@@ -149,6 +149,9 @@ public class AiHubTurnToolDispatchIntTest {
         inFlightAiHubRunRegistry = aiHubAgentFixtures.inFlightAiHubRunRegistry;
 
         when(catalogChatModelFactory.createChatModel(any(), anyString(), any(), any())).thenReturn(providerChatModel);
+        when(catalogChatModelFactory.createChatModel(any(), anyString(), any(), any(), any(), any()))
+            .thenReturn(providerChatModel);
+        when(aiProviderFacade.getChatTemperature(anyString())).thenReturn(null);
 
         CatalogChatModel catalogChatModel = new CatalogChatModel(aiProviderFacade, catalogChatModelFactory);
         AiHubChatClientResolver aiHubChatClientResolver = new AiHubChatClientResolver(
@@ -196,7 +199,8 @@ public class AiHubTurnToolDispatchIntTest {
         assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
         assertThat(sentToolNames())
             .contains("createProject", "createProjectWorkflow", "buildWorkflow", "openWorkflowTab", "deleteProject");
-        verify(catalogChatModelFactory).createChatModel(Provider.ANTHROPIC, DEFAULT_MODEL, "anthropic-key", null);
+        verify(catalogChatModelFactory).createChatModel(Provider.ANTHROPIC, DEFAULT_MODEL, "anthropic-key", null, null,
+            null);
     }
 
     @Test
@@ -220,7 +224,8 @@ public class AiHubTurnToolDispatchIntTest {
         assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
         assertThat(sentToolNames())
             .contains("createProject", "createProjectWorkflow", "buildWorkflow", "openWorkflowTab", "deleteProject");
-        verify(catalogChatModelFactory).createChatModel(Provider.OPEN_AI, SELECTED_MODEL, "open-ai-key", null);
+        verify(catalogChatModelFactory).createChatModel(Provider.OPEN_AI, SELECTED_MODEL, "open-ai-key", null, null,
+            null);
     }
 
     @Test
@@ -243,7 +248,7 @@ public class AiHubTurnToolDispatchIntTest {
             .asString()
             .contains("No AI provider is enabled in environment " + ENVIRONMENT);
         assertThat(providerChatModel.prompts).isEmpty();
-        verify(catalogChatModelFactory, never()).createChatModel(any(), anyString(), any(), any());
+        verify(catalogChatModelFactory, never()).createChatModel(any(), anyString(), any(), any(), any(), any());
     }
 
     @Test
@@ -284,7 +289,7 @@ public class AiHubTurnToolDispatchIntTest {
                 "The selected model " + SELECTED_MODEL + " (" + Provider.OPEN_AI.getKey() +
                     ") is not available in environment " + ENVIRONMENT);
         assertThat(providerChatModel.prompts).isEmpty();
-        verify(catalogChatModelFactory, never()).createChatModel(any(), anyString(), any(), any());
+        verify(catalogChatModelFactory, never()).createChatModel(any(), anyString(), any(), any(), any(), any());
     }
 
     @Test

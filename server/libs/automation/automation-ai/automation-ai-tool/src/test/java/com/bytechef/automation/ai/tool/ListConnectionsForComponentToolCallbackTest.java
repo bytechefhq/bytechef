@@ -98,7 +98,13 @@ class ListConnectionsForComponentToolCallbackTest {
             List.of(new WorkspaceAgentConnectionLister(workspaceConnectionFacade, resolver)));
 
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(1L, 10L, 0L, "thread-1", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(1L)
+                .userId(10L)
+                .environmentId(0L)
+                .conversationId("thread-1")
+                .build()
+                .toToolContext());
 
         String result = callback.call("{\"componentName\":\"slack\"}", toolContext);
 
@@ -162,7 +168,13 @@ class ListConnectionsForComponentToolCallbackTest {
             List.of(new WorkspaceAgentConnectionLister(workspaceConnectionFacade, resolver)));
 
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(1L, 10L, 0L, "thread-1", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(1L)
+                .userId(10L)
+                .environmentId(0L)
+                .conversationId("thread-1")
+                .build()
+                .toToolContext());
 
         String result = callback.call("{\"componentName\":\"openai\"}", toolContext);
 
@@ -201,7 +213,13 @@ class ListConnectionsForComponentToolCallbackTest {
             List.of(new WorkspaceAgentConnectionLister(mock(WorkspaceConnectionFacade.class), resolver)));
 
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(1L, 10L, 0L, "thread-1", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(1L)
+                .userId(10L)
+                .environmentId(0L)
+                .conversationId("thread-1")
+                .build()
+                .toToolContext());
 
         String result = callback.call("{\"componentName\":\"noConnectionComponent\"}", toolContext);
 
@@ -232,7 +250,13 @@ class ListConnectionsForComponentToolCallbackTest {
             List.of(new WorkspaceAgentConnectionLister(mock(WorkspaceConnectionFacade.class), resolver)));
 
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(1L, 10L, 0L, "thread-1", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(1L)
+                .userId(10L)
+                .environmentId(0L)
+                .conversationId("thread-1")
+                .build()
+                .toToolContext());
 
         String result = callback.call("{\"componentName\":\"slack\"}", toolContext);
 
@@ -268,7 +292,13 @@ class ListConnectionsForComponentToolCallbackTest {
             List.of(new WorkspaceAgentConnectionLister(mock(WorkspaceConnectionFacade.class), resolver)));
 
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(1L, 10L, 0L, "thread-1", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(1L)
+                .userId(10L)
+                .environmentId(0L)
+                .conversationId("thread-1")
+                .build()
+                .toToolContext());
 
         String result = callback.call("{\"componentName\":\"google\"}", toolContext);
 
@@ -339,7 +369,13 @@ class ListConnectionsForComponentToolCallbackTest {
             List.of(new WorkspaceAgentConnectionLister(workspaceConnectionFacade, resolver)));
 
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(1L, 10L, 0L, "thread-1", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(1L)
+                .userId(10L)
+                .environmentId(0L)
+                .conversationId("thread-1")
+                .build()
+                .toToolContext());
 
         String result = callback.call("{\"componentName\":\"" + requestedComponentName + "\"}", toolContext);
 
@@ -388,7 +424,13 @@ class ListConnectionsForComponentToolCallbackTest {
             List.of(new WorkspaceAgentConnectionLister(mock(WorkspaceConnectionFacade.class), resolver)));
 
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(1L, 10L, 0L, "thread-1", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(1L)
+                .userId(10L)
+                .environmentId(0L)
+                .conversationId("thread-1")
+                .build()
+                .toToolContext());
 
         String result = callback.call("{\"componentName\":\"\"}", toolContext);
 
@@ -446,7 +488,13 @@ class ListConnectionsForComponentToolCallbackTest {
             componentDefinitionService, connectionDefinitionService, mock(ToolStateVisibilityMetrics.class),
             List.of());
 
-        Map<String, Object> context = new AgentToolInvocationContext(1L, 10L, 0L, "thread-1", null).toToolContext();
+        Map<String, Object> context = AgentToolInvocationContext.builder()
+            .workspaceId(1L)
+            .userId(10L)
+            .environmentId(0L)
+            .conversationId("thread-1")
+            .build()
+            .toToolContext();
 
         context.put(AllowedComponentNamesUtils.TOOL_CONTEXT_ALLOWED_COMPONENT_NAMES_KEY, Set.of("slack"));
 

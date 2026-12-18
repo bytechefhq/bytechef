@@ -177,6 +177,7 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
         aiHubToolApproval.setMode(readMode(toolContext));
         aiHubToolApproval.setLlmProvider(invocationContext.llmProvider());
         aiHubToolApproval.setLlmModel(invocationContext.llmModel());
+        aiHubToolApproval.setLlmReasoningEffort(invocationContext.llmReasoningEffort());
 
         if (clusterElementToolCallback != null) {
             aiHubToolApproval.setComponentName(clusterElementToolCallback.getComponentName());

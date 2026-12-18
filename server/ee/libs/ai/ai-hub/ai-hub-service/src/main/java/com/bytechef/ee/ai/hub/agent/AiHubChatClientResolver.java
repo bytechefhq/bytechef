@@ -57,6 +57,9 @@ public class AiHubChatClientResolver {
             state.get(AiHubStateKeys.USER_SELECTED_LLM_PROVIDER_KEY));
         copilotState.set(
             AgentStateConstants.STATE_USER_SELECTED_LLM_MODEL, state.get(AiHubStateKeys.USER_SELECTED_LLM_MODEL_KEY));
+        copilotState.set(
+            AgentStateConstants.STATE_USER_SELECTED_REASONING_EFFORT,
+            state.get(AiHubStateKeys.USER_SELECTED_REASONING_EFFORT_KEY));
 
         ChatClient chatClient = copilotChatClientResolver.resolve(copilotState);
 

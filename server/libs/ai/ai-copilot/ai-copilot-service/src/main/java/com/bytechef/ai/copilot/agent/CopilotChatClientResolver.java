@@ -26,6 +26,7 @@ import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolver;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.jspecify.annotations.Nullable;
@@ -77,16 +78,18 @@ public class CopilotChatClientResolver implements OverrideChatClientResolver {
 
         String llmProvider = StringUtils.asString(state.get(AgentStateConstants.STATE_USER_SELECTED_LLM_PROVIDER));
         String llmModel = StringUtils.asString(state.get(AgentStateConstants.STATE_USER_SELECTED_LLM_MODEL));
+        ReasoningEffort chatReasoningEffort =
+            ReasoningEffort.parse(state.get(AgentStateConstants.STATE_USER_SELECTED_REASONING_EFFORT));
 
         if (llmProvider != null && llmModel != null) {
-            return resolveSelected(llmProvider, llmModel, environmentId);
+            return resolveSelected(llmProvider, llmModel, chatReasoningEffort, environmentId);
         }
 
         if (llmProvider != null || llmModel != null) {
             throw new IncompleteChatModelSelectionException(llmProvider, llmModel);
         }
 
-        return resolveEnvironmentDefault(environmentId);
+        return resolveEnvironmentDefault(chatReasoningEffort, environmentId);
     }
 
     @Override
@@ -106,11 +109,14 @@ public class CopilotChatClientResolver implements OverrideChatClientResolver {
         return chatModel;
     }
 
-    private ChatClient resolveSelected(String llmProvider, String llmModel, long environmentId) {
+    private ChatClient resolveSelected(
+        String llmProvider, String llmModel, @Nullable ReasoningEffort chatReasoningEffort, long environmentId) {
+
         ChatClient selected;
 
         try {
-            selected = catalogChatClientResolver.resolve(llmProvider, llmModel, Math.toIntExact(environmentId));
+            selected = catalogChatClientResolver.resolve(
+                llmProvider, llmModel, chatReasoningEffort, Math.toIntExact(environmentId));
         } catch (RuntimeException exception) {
             throw unresolvable(environmentId, exception);
         }
@@ -122,12 +128,13 @@ public class CopilotChatClientResolver implements OverrideChatClientResolver {
         return selected;
     }
 
-    private ChatClient resolveEnvironmentDefault(long environmentId) {
+    private ChatClient resolveEnvironmentDefault(@Nullable ReasoningEffort chatReasoningEffort, long environmentId) {
         int environment = Math.toIntExact(environmentId);
 
         try {
             if (defaultProvider != null && !defaultProvider.isBlank()) {
-                ChatClient preferred = catalogChatClientResolver.resolvePreferred(defaultProvider, environment);
+                ChatClient preferred = catalogChatClientResolver.resolvePreferred(
+                    defaultProvider, chatReasoningEffort, environment);
 
                 if (preferred != null) {
                     return preferred;
@@ -139,7 +146,7 @@ public class CopilotChatClientResolver implements OverrideChatClientResolver {
                     defaultProvider, environmentId);
             }
 
-            ChatClient environmentDefault = catalogChatClientResolver.resolveDefault(environment);
+            ChatClient environmentDefault = catalogChatClientResolver.resolveDefault(chatReasoningEffort, environment);
 
             if (environmentDefault != null) {
                 return environmentDefault;

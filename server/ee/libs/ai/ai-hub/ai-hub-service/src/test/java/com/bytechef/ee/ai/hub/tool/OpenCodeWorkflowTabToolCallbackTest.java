@@ -37,7 +37,13 @@ class OpenCodeWorkflowTabToolCallbackTest {
         "{\"projectId\":\"7\",\"language\":\"JAVASCRIPT\",\"name\":\"My Code Workflow\"}";
 
     private static final ToolContext TOOL_CONTEXT = new ToolContext(
-        new AgentToolInvocationContext(7L, 42L, 0L, "thread-9", null).toToolContext());
+        AgentToolInvocationContext.builder()
+            .workspaceId(7L)
+            .userId(42L)
+            .environmentId(0L)
+            .conversationId("thread-9")
+            .build()
+            .toToolContext());
 
     private final ToolArtifactRecorder artifactRecorder = mock(ToolArtifactRecorder.class);
     private final JsonMapper jsonMapper = new JsonMapper();

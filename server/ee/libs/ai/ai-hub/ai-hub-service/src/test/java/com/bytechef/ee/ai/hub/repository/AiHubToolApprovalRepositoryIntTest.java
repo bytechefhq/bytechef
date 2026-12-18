@@ -15,6 +15,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalRule;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
@@ -91,6 +92,37 @@ public class AiHubToolApprovalRepositoryIntTest {
         aiHubToolApprovalRepository.save(buildApproval(otherChatId));
 
         assertThat(aiHubToolApprovalRepository.findAllByChatIdOrderByCreatedDateDesc(chatId)).hasSize(2);
+    }
+
+    @Test
+    public void testReasoningEffortRoundTrips() {
+        long chatId = saveChat("thread-11");
+
+        AiHubToolApproval aiHubToolApproval = buildApproval(chatId);
+
+        aiHubToolApproval.setLlmProvider("ai.provider.anthropic");
+        aiHubToolApproval.setLlmModel("claude-opus-5-5");
+        aiHubToolApproval.setLlmReasoningEffort(ReasoningEffort.EXTRA);
+
+        AiHubToolApproval savedAiHubToolApproval = aiHubToolApprovalRepository.save(aiHubToolApproval);
+
+        Optional<AiHubToolApproval> found = aiHubToolApprovalRepository.findById(savedAiHubToolApproval.getId());
+
+        assertThat(found).hasValueSatisfying(approval -> {
+            assertThat(approval.getLlmModel()).isEqualTo("claude-opus-5-5");
+            assertThat(approval.getLlmReasoningEffort()).isEqualTo(ReasoningEffort.EXTRA);
+        });
+    }
+
+    @Test
+    public void testMissingReasoningEffortReadsAsNull() {
+        long chatId = saveChat("thread-12");
+
+        AiHubToolApproval savedAiHubToolApproval = aiHubToolApprovalRepository.save(buildApproval(chatId));
+
+        Optional<AiHubToolApproval> found = aiHubToolApprovalRepository.findById(savedAiHubToolApproval.getId());
+
+        assertThat(found).hasValueSatisfying(approval -> assertThat(approval.getLlmReasoningEffort()).isNull());
     }
 
     @Test

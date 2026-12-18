@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -32,6 +33,7 @@ import com.bytechef.ai.agent.AgentStateConstants;
 import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,7 +63,7 @@ class CopilotChatClientResolverTest {
     void testUserSelectedWithEnvironmentDelegatesToCatalog() {
         ChatClient catalogChatClient = mock(ChatClient.class);
 
-        when(catalogChatClientResolver.resolve(OPENAI_KEY, OPENAI_MODEL, 3)).thenReturn(catalogChatClient);
+        when(catalogChatClientResolver.resolve(OPENAI_KEY, OPENAI_MODEL, null, 3)).thenReturn(catalogChatClient);
 
         State state = new State();
 
@@ -74,7 +76,7 @@ class CopilotChatClientResolverTest {
 
     @Test
     void testUnresolvableUserSelectionFailsInsteadOfFallingBack() {
-        when(catalogChatClientResolver.resolve(OPENAI_KEY, OPENAI_MODEL, 3)).thenReturn(null);
+        when(catalogChatClientResolver.resolve(OPENAI_KEY, OPENAI_MODEL, null, 3)).thenReturn(null);
 
         State state = new State();
 
@@ -87,14 +89,14 @@ class CopilotChatClientResolverTest {
 
         assertTrue(exception.getMessage()
             .contains(OPENAI_MODEL));
-        verify(catalogChatClientResolver, never()).resolveDefault(anyInt());
+        verify(catalogChatClientResolver, never()).resolveDefault(any(), anyInt());
     }
 
     @Test
     void testFailingCatalogLookupOfTheUserSelectionFailsInsteadOfFallingBack() {
         IllegalStateException cause = new IllegalStateException("cannot decrypt the API key");
 
-        when(catalogChatClientResolver.resolve(OPENAI_KEY, OPENAI_MODEL, 3)).thenThrow(cause);
+        when(catalogChatClientResolver.resolve(OPENAI_KEY, OPENAI_MODEL, null, 3)).thenThrow(cause);
 
         State state = new State();
 
@@ -111,7 +113,7 @@ class CopilotChatClientResolverTest {
 
         assertTrue(message.contains("IllegalStateException"));
         assertFalse(message.contains("cannot decrypt the API key"));
-        verify(catalogChatClientResolver, never()).resolveDefault(anyInt());
+        verify(catalogChatClientResolver, never()).resolveDefault(any(), anyInt());
     }
 
     @Test
@@ -122,7 +124,7 @@ class CopilotChatClientResolverTest {
         state.set(AgentStateConstants.STATE_USER_SELECTED_LLM_MODEL, OPENAI_MODEL);
 
         assertThrows(ChatModelUnavailableException.class, () -> resolver.resolve(state));
-        verify(catalogChatClientResolver, never()).resolve(anyString(), anyString(), anyInt());
+        verify(catalogChatClientResolver, never()).resolve(anyString(), anyString(), any(), anyInt());
     }
 
     @Test
@@ -142,12 +144,12 @@ class CopilotChatClientResolverTest {
 
         assertTrue(exception.getMessage()
             .contains("incomplete"));
-        verify(catalogChatClientResolver, never()).resolveDefault(anyInt());
+        verify(catalogChatClientResolver, never()).resolveDefault(any(), anyInt());
     }
 
     @Test
     void testNoEnabledProviderFailsInsteadOfUsingTheStartupModel() {
-        when(catalogChatClientResolver.resolveDefault(1)).thenReturn(null);
+        when(catalogChatClientResolver.resolveDefault(null, 1)).thenReturn(null);
 
         State state = new State();
 
@@ -164,7 +166,7 @@ class CopilotChatClientResolverTest {
     void testFailingCatalogDefaultLookupFails() {
         IllegalStateException cause = new IllegalStateException("catalog down");
 
-        when(catalogChatClientResolver.resolveDefault(1)).thenThrow(cause);
+        when(catalogChatClientResolver.resolveDefault(null, 1)).thenThrow(cause);
 
         State state = new State();
 
@@ -202,7 +204,7 @@ class CopilotChatClientResolverTest {
     void testDefaultProviderPreferredWhenNoUserSelection() {
         ChatClient preferredChatClient = mock(ChatClient.class);
 
-        when(catalogChatClientResolver.resolvePreferred("anthropic", 3)).thenReturn(preferredChatClient);
+        when(catalogChatClientResolver.resolvePreferred("anthropic", null, 3)).thenReturn(preferredChatClient);
 
         CopilotChatClientResolver preferringResolver =
             new CopilotChatClientResolver(applicationProperties("anthropic"), catalogChatClientResolver);
@@ -213,15 +215,15 @@ class CopilotChatClientResolverTest {
 
         assertSame(preferredChatClient, preferringResolver.resolve(state));
 
-        verify(catalogChatClientResolver, never()).resolveDefault(anyInt());
+        verify(catalogChatClientResolver, never()).resolveDefault(any(), anyInt());
     }
 
     @Test
     void testDefaultProviderFallsBackWhenNotResolvable() {
         ChatClient defaultChatClient = mock(ChatClient.class);
 
-        when(catalogChatClientResolver.resolvePreferred("anthropic", 3)).thenReturn(null);
-        when(catalogChatClientResolver.resolveDefault(3)).thenReturn(defaultChatClient);
+        when(catalogChatClientResolver.resolvePreferred("anthropic", null, 3)).thenReturn(null);
+        when(catalogChatClientResolver.resolveDefault(null, 3)).thenReturn(defaultChatClient);
 
         CopilotChatClientResolver preferringResolver =
             new CopilotChatClientResolver(applicationProperties("anthropic"), catalogChatClientResolver);
@@ -237,7 +239,7 @@ class CopilotChatClientResolverTest {
     void testNoDefaultProviderUsesEnvironmentDefault() {
         ChatClient defaultChatClient = mock(ChatClient.class);
 
-        when(catalogChatClientResolver.resolveDefault(3)).thenReturn(defaultChatClient);
+        when(catalogChatClientResolver.resolveDefault(null, 3)).thenReturn(defaultChatClient);
 
         State state = new State();
 
@@ -245,7 +247,7 @@ class CopilotChatClientResolverTest {
 
         assertSame(defaultChatClient, resolver.resolve(state));
 
-        verify(catalogChatClientResolver, never()).resolvePreferred(anyString(), anyInt());
+        verify(catalogChatClientResolver, never()).resolvePreferred(anyString(), any(), anyInt());
     }
 
     private static ApplicationProperties applicationProperties(String provider) {
@@ -258,5 +260,70 @@ class CopilotChatClientResolverTest {
         copilot.setProvider(provider);
 
         return applicationProperties;
+    }
+
+    @Test
+    void testSelectedEffortPassedToResolver() {
+        ChatClient catalogChatClient = mock(ChatClient.class);
+
+        when(catalogChatClientResolver.resolve(OPENAI_KEY, OPENAI_MODEL, ReasoningEffort.EXTRA, 3))
+            .thenReturn(catalogChatClient);
+
+        State state = new State();
+
+        state.set(AgentStateConstants.STATE_USER_SELECTED_LLM_PROVIDER, OPENAI_KEY);
+        state.set(AgentStateConstants.STATE_USER_SELECTED_LLM_MODEL, OPENAI_MODEL);
+        state.set(AgentStateConstants.STATE_USER_SELECTED_REASONING_EFFORT, "EXTRA");
+        state.set(AgentStateConstants.STATE_ENVIRONMENT_ID, "3");
+
+        assertSame(catalogChatClient, resolver.resolve(state));
+    }
+
+    @Test
+    void testEffortWithoutModelAppliesToDefault() {
+        ChatClient defaultChatClient = mock(ChatClient.class);
+
+        when(catalogChatClientResolver.resolveDefault(ReasoningEffort.HIGH, 3)).thenReturn(defaultChatClient);
+
+        State state = new State();
+
+        state.set(AgentStateConstants.STATE_USER_SELECTED_REASONING_EFFORT, "HIGH");
+        state.set(AgentStateConstants.STATE_ENVIRONMENT_ID, "3");
+
+        assertSame(defaultChatClient, resolver.resolve(state));
+    }
+
+    @Test
+    void testEffortWithoutModelAppliesToPreferredProvider() {
+        ChatClient preferredChatClient = mock(ChatClient.class);
+
+        when(catalogChatClientResolver.resolvePreferred("anthropic", ReasoningEffort.LOW, 3))
+            .thenReturn(preferredChatClient);
+
+        CopilotChatClientResolver preferringResolver =
+            new CopilotChatClientResolver(applicationProperties("anthropic"), catalogChatClientResolver);
+
+        State state = new State();
+
+        state.set(AgentStateConstants.STATE_USER_SELECTED_REASONING_EFFORT, "LOW");
+        state.set(AgentStateConstants.STATE_ENVIRONMENT_ID, "3");
+
+        assertSame(preferredChatClient, preferringResolver.resolve(state));
+    }
+
+    @Test
+    void testUnknownEffortIsIgnored() {
+        ChatClient catalogChatClient = mock(ChatClient.class);
+
+        when(catalogChatClientResolver.resolve(OPENAI_KEY, OPENAI_MODEL, null, 3)).thenReturn(catalogChatClient);
+
+        State state = new State();
+
+        state.set(AgentStateConstants.STATE_USER_SELECTED_LLM_PROVIDER, OPENAI_KEY);
+        state.set(AgentStateConstants.STATE_USER_SELECTED_LLM_MODEL, OPENAI_MODEL);
+        state.set(AgentStateConstants.STATE_USER_SELECTED_REASONING_EFFORT, "TURBO");
+        state.set(AgentStateConstants.STATE_ENVIRONMENT_ID, "3");
+
+        assertSame(catalogChatClient, resolver.resolve(state));
     }
 }

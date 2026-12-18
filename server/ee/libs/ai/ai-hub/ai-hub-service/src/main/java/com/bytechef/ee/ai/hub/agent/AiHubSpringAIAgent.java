@@ -45,6 +45,7 @@ import com.bytechef.ee.ai.hub.tool.memory.AiHubMemoryToolCallbackProvider;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.usage.AiUsageContext;
@@ -330,6 +331,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
             .tenantId(StringUtils.asString(state.get(AiHubStateKeys.VERIFIED_TENANT_ID)))
             .llmProvider(selectedLlm == null ? null : selectedLlm.provider())
             .llmModel(selectedLlm == null ? null : selectedLlm.model())
+            .llmReasoningEffort(resolveSelectedReasoningEffort(state))
             .build();
 
         Map<String, Object> toolContext = new HashMap<>(agentToolInvocationContext.toToolContext());
@@ -398,6 +400,14 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         }
 
         return new SelectedLlm(llmProvider, llmModel);
+    }
+
+    static @Nullable ReasoningEffort resolveSelectedReasoningEffort(@Nullable State state) {
+        if (state == null) {
+            return null;
+        }
+
+        return ReasoningEffort.parse(state.get(AiHubStateKeys.USER_SELECTED_REASONING_EFFORT_KEY));
     }
 
     record SelectedLlm(String provider, String model) {

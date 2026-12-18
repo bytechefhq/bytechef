@@ -24,6 +24,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.tenant.TenantContext;
 import java.util.List;
 import java.util.Map;
@@ -256,5 +257,36 @@ class AiHubContinuationStarterTest {
         aiHubChat.setWorkspaceId(WORKSPACE_ID);
 
         return aiHubChat;
+    }
+
+    @Test
+    void testResumeRestoresSelectedEffort() {
+        InFlightAiHubRunRegistry inFlightAiHubRunRegistry = new InFlightAiHubRunRegistry();
+        AiHubSpringAIAgent buildAgent = agent(Mode.BUILD);
+
+        AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
+            new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()), inFlightAiHubRunRegistry,
+            new AiHubAgents(List.of(agent(Mode.ASK), buildAgent)), aiHubChatService);
+
+        AiHubToolApproval aiHubToolApproval = approval("BUILD");
+
+        when(aiHubToolApproval.getLlmProvider()).thenReturn("ai.provider.anthropic");
+        when(aiHubToolApproval.getLlmModel()).thenReturn("claude-opus-5-5");
+        when(aiHubToolApproval.getLlmReasoningEffort()).thenReturn(ReasoningEffort.EXTRA);
+
+        aiHubContinuationStarter.startContinuation(
+            aiHubToolApproval, chat(), WORKSPACE_ID, "[tool-approval #5] approved");
+
+        ArgumentCaptor<RunAgentParameters> parametersCaptor = ArgumentCaptor.forClass(RunAgentParameters.class);
+
+        verify(buildAgent).runAgent(parametersCaptor.capture(), any(AgentSubscriber.class));
+
+        RunAgentParameters parameters = parametersCaptor.getValue();
+        Map<String, Object> stateMap = parameters.getState()
+            .getState();
+
+        assertThat(stateMap)
+            .containsEntry(AiHubStateKeys.USER_SELECTED_LLM_MODEL_KEY, "claude-opus-5-5")
+            .containsEntry(AiHubStateKeys.USER_SELECTED_REASONING_EFFORT_KEY, "EXTRA");
     }
 }

@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.agui.core.state.State;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent.SelectedLlm;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -51,5 +52,34 @@ class AiHubToolContextModelPropagationTest {
     void testResolveSelectedLlmReturnsNullWhenAbsent() {
         assertThat(AiHubSpringAIAgent.resolveSelectedLlm(new State())).isNull();
         assertThat(AiHubSpringAIAgent.resolveSelectedLlm(null)).isNull();
+    }
+
+    @Test
+    void testResolveSelectedReasoningEffortWithModel() {
+        State state = new State();
+
+        state.set(AiHubStateKeys.USER_SELECTED_LLM_PROVIDER_KEY, OPENAI_KEY);
+        state.set(AiHubStateKeys.USER_SELECTED_LLM_MODEL_KEY, OPENAI_MODEL);
+        state.set(AiHubStateKeys.USER_SELECTED_REASONING_EFFORT_KEY, "HIGH");
+
+        assertThat(AiHubSpringAIAgent.resolveSelectedReasoningEffort(state)).isEqualTo(ReasoningEffort.HIGH);
+    }
+
+    @Test
+    void testResolveSelectedReasoningEffortWithoutModel() {
+        State state = new State();
+
+        state.set(AiHubStateKeys.USER_SELECTED_REASONING_EFFORT_KEY, "low");
+
+        assertThat(AiHubSpringAIAgent.resolveSelectedReasoningEffort(state)).isEqualTo(ReasoningEffort.LOW);
+    }
+
+    @Test
+    void testResolveSelectedReasoningEffortIgnoresUnknownValue() {
+        State state = new State();
+
+        state.set(AiHubStateKeys.USER_SELECTED_REASONING_EFFORT_KEY, "TURBO");
+
+        assertThat(AiHubSpringAIAgent.resolveSelectedReasoningEffort(state)).isNull();
     }
 }

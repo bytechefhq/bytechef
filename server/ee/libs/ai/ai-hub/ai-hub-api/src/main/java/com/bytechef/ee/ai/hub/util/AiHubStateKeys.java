@@ -30,6 +30,8 @@ public final class AiHubStateKeys {
 
     public static final String USER_SELECTED_LLM_MODEL_KEY = "userSelectedLlmModel";
 
+    public static final String USER_SELECTED_REASONING_EFFORT_KEY = "userSelectedReasoningEffort";
+
     public static final String ENVIRONMENT_ID = "environmentId";
 
     public static final String WORKSPACE_ID = "workspaceId";

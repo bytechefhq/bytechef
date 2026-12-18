@@ -49,6 +49,7 @@ import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
@@ -525,6 +526,35 @@ public class AiHubToolApprovalFacadeIntTest {
         assertThat(toolContext.get(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY))
             .isEqualTo(WORKSPACE_ID);
         assertThat(toolContext.get(AiHubApprovalGateToolCallback.TOOL_CONTEXT_MODE_KEY)).isEqualTo("BUILD");
+    }
+
+    @Test
+    public void testApprovedExecutionCarriesTheChatsModelAndReasoningEffort() {
+        AiHubToolApproval aiHubToolApproval = buildPendingApproval(TOOL_NAME, "BUILD");
+
+        aiHubToolApproval.setLlmProvider("ai.provider.anthropic");
+        aiHubToolApproval.setLlmModel("claude-opus-5-5");
+        aiHubToolApproval.setLlmReasoningEffort(ReasoningEffort.HIGH);
+
+        AiHubToolApproval savedAiHubToolApproval = aiHubToolApprovalRepository.save(aiHubToolApproval);
+
+        appendToolCall(TOOL_NAME, ARGUMENTS);
+
+        when(gatedDelegate.call(eq(ARGUMENTS), any())).thenReturn("{\"deleted\":true}");
+
+        aiHubToolApprovalFacade.resolve(WORKSPACE_ID, savedAiHubToolApproval.getId(), true, null);
+
+        ArgumentCaptor<ToolContext> toolContextCaptor = ArgumentCaptor.forClass(ToolContext.class);
+
+        verify(gatedDelegate).call(eq(ARGUMENTS), toolContextCaptor.capture());
+
+        AgentToolInvocationContext agentToolInvocationContext = AgentToolInvocationContext.fromToolContext(
+            toolContextCaptor.getValue());
+
+        assertThat(agentToolInvocationContext).isNotNull();
+        assertThat(agentToolInvocationContext.llmProvider()).isEqualTo("ai.provider.anthropic");
+        assertThat(agentToolInvocationContext.llmModel()).isEqualTo("claude-opus-5-5");
+        assertThat(agentToolInvocationContext.llmReasoningEffort()).isEqualTo(ReasoningEffort.HIGH);
     }
 
     @Test

@@ -76,10 +76,22 @@ final class OpenResourceTabToolCallbackTest {
     private static final long WORKSPACE_ID = 7L;
 
     private static final ToolContext TOOL_CONTEXT = new ToolContext(
-        new AgentToolInvocationContext(WORKSPACE_ID, 42L, ENVIRONMENT_ID, "thread-9", null).toToolContext());
+        AgentToolInvocationContext.builder()
+            .workspaceId(WORKSPACE_ID)
+            .userId(42L)
+            .environmentId(ENVIRONMENT_ID)
+            .conversationId("thread-9")
+            .build()
+            .toToolContext());
 
     private static final ToolContext DEVELOPMENT_TOOL_CONTEXT = new ToolContext(
-        new AgentToolInvocationContext(WORKSPACE_ID, 42L, 0L, "thread-9", null).toToolContext());
+        AgentToolInvocationContext.builder()
+            .workspaceId(WORKSPACE_ID)
+            .userId(42L)
+            .environmentId(0L)
+            .conversationId("thread-9")
+            .build()
+            .toToolContext());
 
     private final A2aServerFacade a2aServerFacade = mock(A2aServerFacade.class);
     private final ApiCollectionFacade apiCollectionFacade = mock(ApiCollectionFacade.class);
