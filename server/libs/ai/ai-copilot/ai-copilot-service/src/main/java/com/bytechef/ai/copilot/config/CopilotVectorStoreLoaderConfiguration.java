@@ -33,6 +33,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
@@ -79,12 +81,14 @@ class CopilotVectorStoreLoaderConfiguration {
     private final CopilotVectorStoreService copilotVectorStoreService;
     private final JdbcTemplate pgVectorJdbcTemplate;
     private final ResourcePatternResolver resourcePatternResolver;
+    private final ObjectProvider<Executor> workerExecutorProvider;
 
     @SuppressFBWarnings(value = "EI")
     public CopilotVectorStoreLoaderConfiguration(
         CopilotVectorStoreService copilotVectorStoreService,
         @Qualifier("copilotDocsLoaderVectorStore") ObjectProvider<VectorStore> copilotDocsLoaderVectorStoreProvider,
-        @Qualifier("pgVectorJdbcTemplate") JdbcTemplate pgVectorJdbcTemplate) {
+        @Qualifier("pgVectorJdbcTemplate") JdbcTemplate pgVectorJdbcTemplate,
+        @Qualifier("workerExecutor") ObjectProvider<Executor> workerExecutorProvider) {
 
         this.batchingStrategy = new TokenCountBatchingStrategy(
             EncodingType.CL100K_BASE, 8191, 0.1, Document.DEFAULT_CONTENT_FORMATTER, MetadataMode.ALL);
@@ -92,10 +96,19 @@ class CopilotVectorStoreLoaderConfiguration {
         this.copilotVectorStoreService = copilotVectorStoreService;
         this.pgVectorJdbcTemplate = pgVectorJdbcTemplate;
         this.resourcePatternResolver = new PathMatchingResourcePatternResolver();
+        this.workerExecutorProvider = workerExecutorProvider;
     }
 
     @EventListener(ApplicationStartedEvent.class)
     public void onApplicationStartedEvent() {
+        Thread thread = Thread.ofVirtual()
+            .name("copilot-docs-indexing")
+            .unstarted(this::startIndexDocs);
+
+        thread.start();
+    }
+
+    void indexDocs() {
         VectorStore vectorStore = copilotDocsLoaderVectorStoreProvider.getIfAvailable();
 
         if (vectorStore == null) {
@@ -117,6 +130,26 @@ class CopilotVectorStoreLoaderConfiguration {
 
             return null;
         });
+    }
+
+    private void startIndexDocs() {
+        Executor executor = workerExecutorProvider.getIfAvailable(() -> Runnable::run);
+
+        try {
+            executor.execute(this::indexDocsAndLogFailure);
+        } catch (RejectedExecutionException exception) {
+            log.warn("Copilot documentation indexing could not start", exception);
+        }
+    }
+
+    private void indexDocsAndLogFailure() {
+        log.info("Copilot documentation indexing started");
+
+        try {
+            indexDocs();
+        } catch (RuntimeException exception) {
+            log.error("Copilot documentation indexing failed", exception);
+        }
     }
 
     private void addDocumentChunks(

@@ -28,9 +28,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +45,7 @@ import org.springframework.ai.embedding.EmbeddingRequest;
 import org.springframework.ai.embedding.EmbeddingResponse;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.pgvector.PgVectorStore;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -90,7 +94,7 @@ class CopilotVectorStoreLoaderConfigurationIntTest {
     void testNodesStartingTogetherIndexTheDocsOnce() {
         CopilotVectorStoreLoaderConfiguration loaderConfiguration = createLoaderConfiguration();
 
-        loaderConfiguration.onApplicationStartedEvent();
+        loaderConfiguration.indexDocs();
 
         long chunkCount = countChunks();
 
@@ -108,7 +112,7 @@ class CopilotVectorStoreLoaderConfigurationIntTest {
                 startups.add(CompletableFuture.runAsync(() -> {
                     await(cyclicBarrier);
 
-                    nodeLoaderConfiguration.onApplicationStartedEvent();
+                    nodeLoaderConfiguration.indexDocs();
                 }, executorService));
             }
 
@@ -119,10 +123,43 @@ class CopilotVectorStoreLoaderConfigurationIntTest {
     }
 
     @Test
+    void testApplicationStartedEventIndexesTheDocsOffTheStartingThread() throws InterruptedException {
+        CountDownLatch permitLatch = new CountDownLatch(1);
+        CountDownLatch indexedLatch = new CountDownLatch(1);
+
+        Executor workerExecutor = task -> {
+            try {
+                permitLatch.await();
+            } catch (InterruptedException exception) {
+                Thread.currentThread()
+                    .interrupt();
+
+                return;
+            }
+
+            task.run();
+
+            indexedLatch.countDown();
+        };
+
+        CopilotVectorStoreLoaderConfiguration loaderConfiguration = createLoaderConfiguration(
+            new StaticListableBeanFactory(Map.of("workerExecutor", workerExecutor)).getBeanProvider(Executor.class));
+
+        loaderConfiguration.onApplicationStartedEvent();
+
+        assertThat(countChunks()).isZero();
+
+        permitLatch.countDown();
+
+        assertThat(indexedLatch.await(60, TimeUnit.SECONDS)).isTrue();
+        assertThat(countChunks()).isPositive();
+    }
+
+    @Test
     void testTheLockIsReleasedAfterTheDocsAreIndexed() {
         CopilotVectorStoreLoaderConfiguration loaderConfiguration = createLoaderConfiguration();
 
-        loaderConfiguration.onApplicationStartedEvent();
+        loaderConfiguration.indexDocs();
 
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'", Long.class))
             .isZero();
@@ -156,6 +193,12 @@ class CopilotVectorStoreLoaderConfigurationIntTest {
     }
 
     private static CopilotVectorStoreLoaderConfiguration createLoaderConfiguration() {
+        return createLoaderConfiguration(new StaticListableBeanFactory().getBeanProvider(Executor.class));
+    }
+
+    private static CopilotVectorStoreLoaderConfiguration createLoaderConfiguration(
+        ObjectProvider<Executor> workerExecutorProvider) {
+
         JdbcTemplate nodeJdbcTemplate = createJdbcTemplate();
 
         StaticListableBeanFactory beanFactory = new StaticListableBeanFactory(
@@ -163,7 +206,7 @@ class CopilotVectorStoreLoaderConfigurationIntTest {
 
         return new CopilotVectorStoreLoaderConfiguration(
             new JdbcCopilotVectorStoreService(nodeJdbcTemplate), beanFactory.getBeanProvider(VectorStore.class),
-            nodeJdbcTemplate);
+            nodeJdbcTemplate, workerExecutorProvider);
     }
 
     private static PgVectorStore createPgVectorStore(JdbcTemplate jdbcTemplate, boolean initializeSchema) {
