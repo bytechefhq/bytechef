@@ -470,6 +470,12 @@ public class A2AAgentExecutorImpl implements A2AAgentExecutor {
     }
 
     private String describePendingApproval(Job job) {
+        if (isApprovalReviewerRequired(job)) {
+            return "Approval required. An agent rule paused the workflow run until an identified approver decides: " +
+                "an administrator can approve it in ByteChef under Approval Tasks. A form or a link can only " +
+                "discard it.";
+        }
+
         Object jobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
 
         return ApprovalFormUrls
@@ -479,6 +485,18 @@ public class A2AAgentExecutorImpl implements A2AAgentExecutor {
             .map(formUrl -> "Approval required — the workflow run is paused waiting for a human decision. " +
                 "Resolve it at: " + formUrl)
             .orElse("Approval required — the workflow run is paused waiting for a human decision.");
+    }
+
+    private boolean isApprovalReviewerRequired(Job job) {
+        Object taskExecutionResumeId = job.getMetadata(MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+        if (taskExecutionResumeId == null) {
+            return false;
+        }
+
+        return taskExecutionService.fetchTaskExecution(ConvertUtils.convertValue(taskExecutionResumeId, Long.class))
+            .map(taskExecution -> SuspendUtils.isApprovalReviewerRequired(taskExecution.getMetadata()))
+            .orElse(false);
     }
 
     private @Nullable Instant resolveApprovalExpiresAt(Job job) {

@@ -69,8 +69,8 @@ public class CallAiAgentTaskDispatcherDefinitionFactory implements TaskDispatche
                 string(CONVERSATION_ID)
                     .label("Conversation ID")
                     .description(
-                        "Memory-thread key passed to the agent. Left blank, the agent starts or continues whatever "
-                            + "thread its own conversationId input resolves to."))
+                        "Optional memory-thread key passed to the called agent. Left blank, every call starts a new " +
+                            "conversation with a freshly generated key."))
             .output(inputParameters -> output(inputParameters, subflowAiAgentDataSource, subflowDataSource));
     }
 

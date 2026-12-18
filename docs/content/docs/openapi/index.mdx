@@ -15,6 +15,9 @@ The public REST API your application calls to manage and run integrations on beh
 Each embedded resource is reachable two ways, and the reference documents them separately because
 the credential decides which one you can use.
 
+From TypeScript or JavaScript, call it through the `@bytechef/embedded-api` client, generated from the same
+specifications; see [The TypeScript client](/platform/embedded/build/headless-embedding#the-typescript-client).
+
 **Backend - API Key**
 
 Called from your own server. The connected user is named by the `{externalUserId}` path segment.
@@ -31,7 +34,7 @@ Called from your own server. The connected user is named by the `{externalUserId
 - **[Workflow Catalog](/openapi/backend/embedded-configuration-automation-project)** - the catalog projects available to connected users.
 - **[App Events](/openapi/backend/embedded-webhook-app-event-trigger)** - fire an App Event to start every one of a connected user's subscribed workflows.
 - **[Request Trigger](/openapi/backend/embedded-webhook-request-trigger)** - execute a connected user's workflow synchronously and return its result.
-- **Workflow Executions** - fetch a tenant's workflow executions. Served by the internal API rather than a public spec, so it has no reference page; read executions in the ByteChef admin UI.
+- **[Workflow Executions](/openapi/backend/embedded-workflow-execution)** - list a connected user's workflow executions, and fetch one with its inputs, outputs and task executions.
 - **[External Invocations](/openapi/backend/embedded-external-invocation)** - fetch a connected user's tool and action invocation history, and the delivery of every trigger event.
 
 **Frontend - Signing Key JWT**

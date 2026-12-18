@@ -20,6 +20,7 @@ import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.ai.copilot.domain.CopilotVectorStore;
 import com.bytechef.ai.copilot.repository.CopilotVectorStoreRepository;
 import java.util.List;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
@@ -27,6 +28,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @ConditionalOnCopilot
+@ConditionalOnProperty(prefix = "bytechef.ai.vectorstore", name = "provider", havingValue = "pgvector")
+@ConditionalOnProperty(prefix = "bytechef.ai.vectorstore.pgvector", name = "url")
 public class CopilotVectorStoreService {
     private final CopilotVectorStoreRepository repository;
 

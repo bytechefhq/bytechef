@@ -38,6 +38,7 @@ import com.bytechef.platform.configuration.security.WorkflowConnectionAccessReso
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.UUID;
@@ -343,10 +344,11 @@ class ProjectDeploymentFacadeChatWorkflowTest {
             .thenReturn("http://localhost/webhooks/{id}");
 
         return new ProjectDeploymentFacadeImpl(
-            null, null, environmentService, null, null, null, null, projectDeploymentService,
+            null, null, null, environmentService, null, null, null, null, projectDeploymentService,
             projectDeploymentWorkflowService, null, projectService, projectWorkflowService, null,
             triggerDefinitionService,
-            null, null, applicationProperties, null, workflowService, List.of(),
+            null, null, applicationProperties, null, workflowService, null, List.of(),
+            new StaticListableBeanFactory().getBeanProvider(SubflowAiAgentDataSource.class),
             new StaticListableBeanFactory().getBeanProvider(WorkflowConnectionAccessResolver.class));
     }
 

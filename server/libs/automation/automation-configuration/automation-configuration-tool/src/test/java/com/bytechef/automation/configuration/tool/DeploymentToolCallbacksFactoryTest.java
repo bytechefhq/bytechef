@@ -20,7 +20,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
-import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -33,18 +32,18 @@ import org.springframework.ai.tool.ToolCallback;
 class DeploymentToolCallbacksFactoryTest {
 
     private final DeploymentToolCallbacksFactory factory = new DeploymentToolCallbacksFactory(
-        Mockito.mock(ProjectDeploymentFacade.class), Mockito.mock(ProjectFacade.class),
-        Mockito.mock(ProjectWorkflowService.class));
+        Mockito.mock(ProjectDeploymentFacade.class), Mockito.mock(ProjectFacade.class));
 
     @Test
     void readListExcludesMutations() {
         List<String> names = toolNames(factory.readToolCallbacks());
 
         assertThat(names)
-            .containsExactlyInAnyOrder("listProjectDeployments")
+            .containsExactlyInAnyOrder("listProjectDeployments", "getProjectDeployment")
             .doesNotContain(
                 "createProjectDeployment", "updateProjectDeployment", "deleteProjectDeployment",
-                "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow");
+                "rollbackProjectDeployment", "toggleProjectDeployment", "updateProjectDeploymentWorkflow",
+                "promoteWorkflow");
     }
 
     @Test
@@ -52,8 +51,9 @@ class DeploymentToolCallbacksFactoryTest {
         List<String> names = toolNames(factory.writeToolCallbacks());
 
         assertThat(names).containsExactlyInAnyOrder(
-            "listProjectDeployments", "createProjectDeployment", "updateProjectDeployment",
-            "deleteProjectDeployment", "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow");
+            "listProjectDeployments", "getProjectDeployment", "createProjectDeployment", "updateProjectDeployment",
+            "deleteProjectDeployment", "rollbackProjectDeployment", "toggleProjectDeployment",
+            "updateProjectDeploymentWorkflow", "promoteWorkflow");
     }
 
     private static List<String> toolNames(List<ToolCallback> toolCallbacks) {

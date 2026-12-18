@@ -21,6 +21,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.BeforeEach;
@@ -161,6 +162,18 @@ class AiHubChatGraphQlControllerIntTest {
     }
 
     @Test
+    void testRunningChatIdsReturnsTheChatsWithATurnInFlight() {
+        when(aiHubChatFacade.getRunningChatIds(WORKSPACE_ID, 0)).thenReturn(List.of(CHAT_ID));
+
+        graphQlTester
+            .document("{ aiHubRunningChatIds(workspaceId: \"7\", environment: 0) }")
+            .execute()
+            .path("aiHubRunningChatIds")
+            .entityList(String.class)
+            .containsExactly("42");
+    }
+
+    @Test
     void testUpdateChatPassesThePatch() {
         AiHubChatPatch aiHubChatPatch = new AiHubChatPatch("Renamed", null, AiHubChatStatus.ARCHIVED);
 
@@ -258,6 +271,43 @@ class AiHubChatGraphQlControllerIntTest {
             .path("cancelWorkflowChatTurn")
             .entity(Boolean.class)
             .isEqualTo(true);
+    }
+
+    @Test
+    void testDecideWorkflowChatApprovalReturnsTheRunThatStreamsTheAnswer() {
+        when(
+            aiHubChatFacade.decideWorkflowChatApproval(
+                WORKSPACE_ID, CHAT_ID, "token", true, Map.of("comment", "Go ahead")))
+                    .thenReturn("run-2");
+
+        graphQlTester.document("""
+            mutation ($data: Map) {
+                decideAiHubWorkflowChatApproval(
+                    workspaceId: "7", id: "42", resumeId: "token", approved: true, data: $data
+                )
+            }
+            """)
+            .variable("data", Map.of("comment", "Go ahead"))
+            .execute()
+            .path("decideAiHubWorkflowChatApproval")
+            .entity(String.class)
+            .isEqualTo("run-2");
+    }
+
+    @Test
+    void testDecideWorkflowChatApprovalTakesADecisionWithoutData() {
+        when(aiHubChatFacade.decideWorkflowChatApproval(WORKSPACE_ID, CHAT_ID, "token", false, Map.of()))
+            .thenReturn("run-2");
+
+        graphQlTester.document("""
+            mutation {
+                decideAiHubWorkflowChatApproval(workspaceId: "7", id: "42", resumeId: "token", approved: false)
+            }
+            """)
+            .execute()
+            .path("decideAiHubWorkflowChatApproval")
+            .entity(String.class)
+            .isEqualTo("run-2");
     }
 
     @Test

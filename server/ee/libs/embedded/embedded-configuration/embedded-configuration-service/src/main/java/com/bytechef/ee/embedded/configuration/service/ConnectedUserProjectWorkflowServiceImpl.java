@@ -45,6 +45,26 @@ public class ConnectedUserProjectWorkflowServiceImpl implements ConnectedUserPro
     }
 
     @Override
+    public void delete(List<ConnectedUserProjectWorkflow> connectedUserProjectWorkflows) {
+        connectedUserProjectWorkflowRepository.deleteAll(connectedUserProjectWorkflows);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ConnectedUserProjectWorkflow> fetchConnectedUserProjectWorkflow(long id) {
+        return connectedUserProjectWorkflowRepository.findById(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ConnectedUserProjectWorkflow> fetchConnectedUserProjectWorkflow(
+        long connectedUserProjectId, String automationUuid) {
+
+        return connectedUserProjectWorkflowRepository.findByConnectedUserProjectIdAndAutomationUuid(
+            connectedUserProjectId, automationUuid);
+    }
+
+    @Override
     public Optional<ConnectedUserProjectWorkflow> fetchConnectedUserProjectWorkflow(
         long connectedUserProjectId, long projectWorkflowId) {
 
@@ -100,6 +120,25 @@ public class ConnectedUserProjectWorkflowServiceImpl implements ConnectedUserPro
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<ConnectedUserProjectWorkflow> getAutomationConnectedUserProjectWorkflows(Set<String> automationUuids) {
+        return connectedUserProjectWorkflowRepository.findAllByAutomationUuidIn(automationUuids);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ConnectedUserProjectWorkflow> getAllConnectedUserProjectWorkflows(long connectedUserId) {
+        return connectedUserProjectWorkflowRepository.findAllByConnectedUserId(connectedUserId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ConnectedUserProjectWorkflow>
+        getProjectDeploymentConnectedUserProjectWorkflows(long projectDeploymentId) {
+        return connectedUserProjectWorkflowRepository.findAllByProjectDeploymentId(projectDeploymentId);
+    }
+
+    @Override
     public void incrementWorkflowVersion(long connectedUserProjectId, long projectWorkflowId) {
         ConnectedUserProjectWorkflow connectedUserProjectWorkflow = getConnectedUserProjectWorkflow(
             connectedUserProjectId, projectWorkflowId);
@@ -113,5 +152,15 @@ public class ConnectedUserProjectWorkflowServiceImpl implements ConnectedUserPro
         connectedUserProjectWorkflow.setWorkflowVersion(workflowVersion + 1);
 
         connectedUserProjectWorkflowRepository.save(connectedUserProjectWorkflow);
+    }
+
+    @Override
+    public ConnectedUserProjectWorkflow update(ConnectedUserProjectWorkflow connectedUserProjectWorkflow) {
+        return connectedUserProjectWorkflowRepository.save(connectedUserProjectWorkflow);
+    }
+
+    @Override
+    public void update(List<ConnectedUserProjectWorkflow> connectedUserProjectWorkflows) {
+        connectedUserProjectWorkflowRepository.saveAll(connectedUserProjectWorkflows);
     }
 }

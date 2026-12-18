@@ -1,20 +1,29 @@
 import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
+import {Collapsible} from '@/components/ui/collapsible';
+import ProjectDeploymentDataSyncList from '@/pages/automation/project-deployments/components/project-deployment-data-sync-list/ProjectDeploymentDataSyncList';
 import {useProjectDeploymentListItemActions} from '@/pages/automation/project-deployments/components/project-deployment-list/useProjectDeploymentListItemActions';
 import ProjectDeploymentWorkflowList from '@/pages/automation/project-deployments/components/project-deployment-workflow-list/ProjectDeploymentWorkflowList';
+import useProjectDeploymentContents from '@/pages/automation/project-deployments/hooks/useProjectDeploymentContents';
 import useProjectDeploymentWorkflowSheetStore from '@/pages/automation/project-deployments/stores/useProjectDeploymentWorkflowSheetStore';
 import {useProjectDeploymentsEnabledStore} from '@/pages/automation/project-deployments/stores/useProjectDeploymentsEnabledStore';
 import useWorkflowExecutionSheetStore from '@/pages/automation/workflow-executions/stores/useWorkflowExecutionSheetStore';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import TagList from '@/shared/components/TagList';
+import ListRowWorkflowsPanel from '@/shared/components/list2/ListRowWorkflowsPanel';
 import {LIST_ROW_DATA_ATTRIBUTE} from '@/shared/components/list2/listViewTransition';
 import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
 } from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
 import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
-import {ProjectBasic, ProjectDeployment, Tag, WorkflowApi} from '@/shared/middleware/automation/configuration';
+import {
+    ProjectBasic,
+    ProjectDeployment,
+    ProjectDeploymentWorkflow,
+    Tag,
+    WorkflowApi,
+} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
 import {useQueryClient} from '@tanstack/react-query';
@@ -49,6 +58,14 @@ interface DeploymentRowProps {
 
 const pluralize = (count: number, singular: string) => `${count} ${singular}${count === 1 ? '' : 's'}`;
 
+const describeEnabledCount = (workflows: ProjectDeploymentWorkflow[], singular: string) => {
+    const enabledCount = workflows.filter((workflow) => workflow.enabled).length;
+
+    return workflows.length === enabledCount
+        ? pluralize(workflows.length, singular)
+        : `${enabledCount} of ${pluralize(workflows.length, singular)}`;
+};
+
 const DeploymentRow = ({
     arrived = false,
     attention,
@@ -75,11 +92,14 @@ const DeploymentRow = ({
     const {dialogs, enabledSwitch, menu, openChangeProjectVersion, openEdit, updateProjectDeploymentTagsMutation} =
         useProjectDeploymentListItemActions(projectDeployment, onChanged);
 
+    const {dataSyncDeployments, dataSyncWorkflows, workflows} = useProjectDeploymentContents(projectDeployment);
+
     const queryClient = useQueryClient();
 
     const deploymentWorkflows = projectDeployment.projectDeploymentWorkflows ?? [];
-    const enabledWorkflowCount = deploymentWorkflows.filter((deploymentWorkflow) => deploymentWorkflow.enabled).length;
     const updateAvailable = isUpdateAvailable(projectDeployment, latestPublishedVersion);
+    const hasDataSyncs = dataSyncWorkflows.length > 0;
+    const showWorkflows = workflows.length > 0 || !hasDataSyncs;
     const isExpandable = deploymentWorkflows.length > 0 && project?.id !== undefined;
 
     const projectDeploymentEnabled = projectDeploymentMap.has(projectDeployment.id!)
@@ -94,13 +114,13 @@ const DeploymentRow = ({
         const projectId = project.id;
         const projectVersion = projectDeployment.projectVersion;
 
-        const workflows = await queryClient.query({
+        const versionWorkflows = await queryClient.query({
             queryFn: () =>
                 new WorkflowApi().getProjectVersionWorkflows({id: projectId, includeAllFields: true, projectVersion}),
             queryKey: ProjectWorkflowKeys.projectVersionWorkflows(projectId, projectVersion),
         });
 
-        const failedWorkflow = workflows.find((workflow) => workflow.id === attention.workflowId);
+        const failedWorkflow = versionWorkflows.find((workflow) => workflow.id === attention.workflowId);
 
         if (!failedWorkflow) {
             onOpenChange(true);
@@ -190,7 +210,7 @@ const DeploymentRow = ({
                         className={twMerge(
                             DEPLOYMENT_ROW_GRID_CLASS_NAME,
                             'min-h-12 py-2 @4xl/list2:py-1.5',
-                            embedded && 'pr-[1.1875rem]',
+                            embedded && 'pr-0',
                             isExpandable && 'cursor-pointer'
                         )}
                         onClick={
@@ -228,12 +248,16 @@ const DeploymentRow = ({
                         <div
                             className={twMerge(
                                 DEPLOYMENT_ROW_AREA_CLASS_NAMES.workflows,
-                                'truncate text-sm text-content-neutral-secondary tabular-nums'
+                                'flex flex-col text-sm text-content-neutral-secondary tabular-nums'
                             )}
                         >
-                            {deploymentWorkflows.length === enabledWorkflowCount
-                                ? pluralize(deploymentWorkflows.length, 'workflow')
-                                : `${enabledWorkflowCount} of ${pluralize(deploymentWorkflows.length, 'workflow')}`}
+                            {showWorkflows && (
+                                <span className="truncate">{describeEnabledCount(workflows, 'workflow')}</span>
+                            )}
+
+                            {hasDataSyncs && (
+                                <span className="truncate">{describeEnabledCount(dataSyncWorkflows, 'data sync')}</span>
+                            )}
                         </div>
 
                         <div
@@ -266,9 +290,9 @@ const DeploymentRow = ({
                             {updateAvailable && (
                                 <Button
                                     aria-label={`Update ${projectDeployment.name} to V${latestPublishedVersion}`}
-                                    className="h-6 px-2 text-xs"
+                                    className="h-auto rounded-full bg-surface-warning-secondary px-2 py-0.5 text-xs font-semibold text-content-warning-primary hover:bg-surface-warning-secondary-hover active:bg-surface-warning-secondary-active"
                                     label={`V${latestPublishedVersion} available`}
-                                    onClick={openChangeProjectVersion}
+                                    onClick={() => openChangeProjectVersion(latestPublishedVersion)}
                                     size="sm"
                                     title="Update to the latest published version"
                                     variant="secondary"
@@ -307,22 +331,37 @@ const DeploymentRow = ({
                     )}
 
                     {isExpandable && (
-                        <CollapsibleContent className="pr-1.5 pb-1.5 pl-12">
-                            <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-2 pr-1.5 pl-3 [&_li]:pr-1.5 [&_li>div:last-child]:gap-x-3">
+                        <ListRowWorkflowsPanel className="[&_li>div:last-child]:gap-x-3" embedded={embedded}>
+                            {showWorkflows && (
                                 <ProjectDeploymentWorkflowList
                                     componentDefinitions={componentDefinitions}
                                     environmentId={projectDeployment.environmentId!}
-                                    hideTitle
+                                    hideTitle={!hasDataSyncs}
                                     projectDeploymentEnabled={projectDeploymentEnabled}
                                     projectDeploymentId={projectDeployment.id!}
-                                    projectDeploymentWorkflows={deploymentWorkflows}
+                                    projectDeploymentWorkflows={workflows}
                                     projectId={project!.id!}
                                     projectName={project!.name}
                                     projectVersion={projectDeployment.projectVersion!}
                                     taskDispatcherDefinitions={taskDispatcherDefinitions}
                                 />
-                            </div>
-                        </CollapsibleContent>
+                            )}
+
+                            {hasDataSyncs && (
+                                <section aria-label="Data Syncs">
+                                    <h3 className="flex justify-start pt-3 pl-3 text-sm heading-tertiary">
+                                        Data Syncs
+                                    </h3>
+
+                                    {dataSyncDeployments.length > 0 && (
+                                        <ProjectDeploymentDataSyncList
+                                            dataSyncDeployments={dataSyncDeployments}
+                                            projectDeploymentWorkflows={deploymentWorkflows}
+                                        />
+                                    )}
+                                </section>
+                            )}
+                        </ListRowWorkflowsPanel>
                     )}
                 </div>
             </Collapsible>

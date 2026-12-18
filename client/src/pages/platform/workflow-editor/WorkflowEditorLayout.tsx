@@ -307,7 +307,7 @@ const WorkflowEditorLayout = ({
         <ReactFlowProvider>
             <div
                 className={twMerge(
-                    'relative mx-3 mt-1.5 mb-3 flex w-full overflow-hidden rounded-lg border border-stroke-neutral-secondary',
+                    'relative mx-3 mb-3 flex w-full overflow-hidden rounded-lg border border-stroke-neutral-secondary',
                     leftSidebarOpen && 'ml-0',
                     copilotLayoutShifted && 'mr-0'
                 )}
@@ -330,6 +330,7 @@ const WorkflowEditorLayout = ({
                             headerless
                             invalidateWorkflowQueries={invalidateWorkflowQueries}
                             language={codeWorkflowLanguage}
+                            onCopilotClick={showCopilot ? handleCopilotClick : undefined}
                             onTestConfigurationClick={() => setShowCodeWorkflowTestConfigurationDialog(true)}
                             testConfigurationDisabled={testConfigurationDisabled}
                             workflowId={workflow.id}
@@ -342,6 +343,7 @@ const WorkflowEditorLayout = ({
                             integrationId={integrationId}
                             invalidateWorkflowQueries={invalidateWorkflowQueries}
                             language={codeWorkflowLanguage}
+                            onCopilotClick={showCopilot ? handleCopilotClick : undefined}
                             onTestConfigurationClick={() => setShowCodeWorkflowTestConfigurationDialog(true)}
                             testConfigurationDisabled={testConfigurationDisabled}
                             workflowId={workflow.id}
@@ -353,6 +355,7 @@ const WorkflowEditorLayout = ({
                             headerless
                             invalidateWorkflowQueries={invalidateWorkflowQueries}
                             language={codeWorkflowLanguage}
+                            onCopilotClick={showCopilot ? handleCopilotClick : undefined}
                             onTestConfigurationClick={() => setShowCodeWorkflowTestConfigurationDialog(true)}
                             projectId={projectId}
                             testConfigurationDisabled={testConfigurationDisabled}

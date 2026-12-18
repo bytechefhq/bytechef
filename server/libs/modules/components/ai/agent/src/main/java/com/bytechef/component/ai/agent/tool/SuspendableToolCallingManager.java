@@ -25,9 +25,13 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequ
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,6 +67,7 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
 
     private static final Logger log = LoggerFactory.getLogger(SuspendableToolCallingManager.class);
 
+    private static final String GENERATED_TOOL_CALL_ID_PREFIX = "call_";
     private static final String REQUEST_ID = "requestId";
 
     private final ToolCallingManager delegate;
@@ -83,7 +88,7 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
         ToolExecutionResult result;
 
         try {
-            result = executeToolCallsUntilSuspended(prompt, chatResponse);
+            result = executeToolCallsUntilSuspended(prompt, withUniqueToolCallIds(chatResponse));
         } catch (RuntimeException exception) {
             if (actionContext.getSuspend() != null) {
                 log.warn(
@@ -294,6 +299,57 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
             .conversationHistory(conversation)
             .returnDirect(returnDirect)
             .build();
+    }
+
+    private static ChatResponse withUniqueToolCallIds(ChatResponse chatResponse) {
+        Set<String> toolCallIds = new HashSet<>();
+        List<Generation> generations = new ArrayList<>();
+        boolean changed = false;
+
+        for (Generation generation : chatResponse.getResults()) {
+            AssistantMessage assistantMessage = generation.getOutput();
+
+            List<AssistantMessage.ToolCall> toolCalls = assistantMessage.getToolCalls();
+
+            List<AssistantMessage.ToolCall> uniqueToolCalls = new ArrayList<>();
+
+            for (AssistantMessage.ToolCall toolCall : toolCalls) {
+                uniqueToolCalls.add(withUniqueId(toolCall, toolCallIds));
+            }
+
+            if (uniqueToolCalls.equals(toolCalls)) {
+                generations.add(generation);
+
+                continue;
+            }
+
+            changed = true;
+
+            AssistantMessage uniqueAssistantMessage = assistantMessage.mutate()
+                .toolCalls(uniqueToolCalls)
+                .build();
+
+            generations.add(new Generation(uniqueAssistantMessage, generation.getMetadata()));
+        }
+
+        return changed ? new ChatResponse(generations, chatResponse.getMetadata()) : chatResponse;
+    }
+
+    private static AssistantMessage.ToolCall withUniqueId(
+        AssistantMessage.ToolCall toolCall, Set<String> toolCallIds) {
+
+        String toolCallId = toolCall.id();
+
+        if (!StringUtils.isBlank(toolCallId) && toolCallIds.add(toolCallId)) {
+            return toolCall;
+        }
+
+        String uniqueToolCallId = GENERATED_TOOL_CALL_ID_PREFIX + UUID.randomUUID();
+
+        toolCallIds.add(uniqueToolCallId);
+
+        return new AssistantMessage.ToolCall(
+            uniqueToolCallId, toolCall.type(), toolCall.name(), toolCall.arguments());
     }
 
     private static List<Message> withEmptiedLastToolResponse(List<Message> conversation) {

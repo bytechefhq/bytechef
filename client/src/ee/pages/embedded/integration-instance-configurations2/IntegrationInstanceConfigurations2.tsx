@@ -12,7 +12,11 @@ import {useGetIntegrationInstanceConfigurationsQuery} from '@/ee/shared/queries/
 import {useGetIntegrationsQuery} from '@/ee/shared/queries/embedded/integrations.queries';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
-import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
+import ListToolbar, {
+    LIST_BODY_CLASS_NAME,
+    LIST_CONTAINER_CLASS_NAME,
+    LIST_GROUP_HEADER_CLASS_NAME,
+} from '@/shared/components/list2/ListToolbar';
 import {type ListSortI, getNextSort, parseListFilter, parseSort} from '@/shared/components/list2/listSort';
 import {LIST_VIEW_TRANSITION_CSS, runListViewTransition} from '@/shared/components/list2/listViewTransition';
 import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
@@ -33,7 +37,6 @@ import {twMerge} from 'tailwind-merge';
 
 import ConfigurationListSkeleton, {ConfigurationListColumnHeader} from './components/ConfigurationListSkeleton';
 import ConfigurationRow from './components/ConfigurationRow';
-import {CONFIGURATION_ROW_GRID_CLASS_NAME} from './components/configurationRowGrid';
 import {useLatestPublishedIntegrationVersions} from './hooks/useLatestPublishedIntegrationVersions';
 import {
     CONFIGURATION_SORT_KEYS,
@@ -277,15 +280,12 @@ const IntegrationInstanceConfigurations2 = () => {
                         key={integrationGroup.integrationId ?? 'none'}
                     >
                         <h3
-                            className={twMerge(
-                                CONFIGURATION_ROW_GRID_CLASS_NAME,
-                                'min-h-10 border-b border-stroke-neutral-secondary bg-surface-neutral-secondary/60 py-1.5'
-                            )}
+                            className={LIST_GROUP_HEADER_CLASS_NAME}
                             style={{
                                 viewTransitionName: `configuration-integration-${integrationGroup.integrationId ?? 'none'}`,
                             }}
                         >
-                            <span className="col-[2/-1] flex min-w-0 items-center gap-2">
+                            <span className="flex min-w-0 items-center gap-2">
                                 {integrationGroup.integrationIcon ? (
                                     <InlineSVG
                                         aria-hidden="true"

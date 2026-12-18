@@ -30,8 +30,10 @@ import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.connection.tool.ConnectionTools;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.ActionDefinitionService;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
@@ -60,7 +62,8 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 class WorkflowAuthoringMcpContributorTest {
 
     private static final List<String> AUTHORING_TOOL_NAMES = List.of(
-        "getComponent", "getTrigger", "getTriggerDefinition", "listActions", "listComponents", "listTriggers",
+        "lookupClusterElementPropertyOptions", "getComponent", "getTrigger", "getTriggerDefinition", "listActions",
+        "listComponents", "listTriggers",
         "searchComponents", "searchTriggers", "getAction", "searchClusterElements", "getClusterElement",
         "searchActions", "getActionDefinition", "getOutputProperty", "getProperties", "getTask",
         "getTaskProperties", "getTaskOutputProperty", "getTaskDefinition", "getTaskDispatcherBuildInstructions",
@@ -71,6 +74,10 @@ class WorkflowAuthoringMcpContributorTest {
         "actionDefinitionService", "actionDefinitionFacade", "triggerDefinitionService", "triggerDefinitionFacade",
         "propertyOptionsResolver", "scopedConnectionGuard", "workspaceConnectionFacade");
 
+    private static final List<String> CLUSTER_ELEMENT_LOOKUP_BEAN_NAMES = List.of(
+        "clusterElementDefinitionService", "clusterElementDefinitionFacade", "propertyOptionsResolver",
+        "scopedConnectionGuard", "workspaceConnectionFacade");
+
     private final WorkflowAuthoringMcpContributorConfiguration configuration =
         new WorkflowAuthoringMcpContributorConfiguration();
 
@@ -79,7 +86,7 @@ class WorkflowAuthoringMcpContributorTest {
         List<String> toolNames = getToolNames(getToolCallbacks());
 
         assertThat(toolNames)
-            .hasSize(27)
+            .hasSize(28)
             .doesNotHaveDuplicates()
             .containsExactlyInAnyOrderElementsOf(AUTHORING_TOOL_NAMES);
     }
@@ -132,9 +139,48 @@ class WorkflowAuthoringMcpContributorTest {
             beans.remove(beanName);
 
             assertThat(getToolNames(getToolCallbacks(new StaticListableBeanFactory(beans)))).as(beanName)
-                .hasSize(26)
                 .doesNotContain("lookupPropertyOptions");
         }
+    }
+
+    @Test
+    void testOmitsLookupClusterElementPropertyOptionsWhenAnyOfItsDependenciesIsAbsent() {
+        for (String beanName : CLUSTER_ELEMENT_LOOKUP_BEAN_NAMES) {
+            Map<String, Object> beans = new HashMap<>(allBeans());
+
+            beans.remove(beanName);
+
+            assertThat(getToolNames(getToolCallbacks(new StaticListableBeanFactory(beans)))).as(beanName)
+                .doesNotContain("lookupClusterElementPropertyOptions");
+        }
+    }
+
+    @Test
+    void testLookupClusterElementPropertyOptionsRefusesAConnectionOutsideTheWorkspace() {
+        Map<String, Object> beans = new HashMap<>(allBeans());
+
+        WorkspaceFacade workspaceFacade = mock(WorkspaceFacade.class);
+
+        when(workspaceFacade.getMyWorkspaces()).thenReturn(List.of(new Workspace(42L, "Workspace 42")));
+
+        WorkspaceConnectionFacade workspaceConnectionFacade = mock(WorkspaceConnectionFacade.class);
+
+        when(workspaceConnectionFacade.getConnections(eq(42L), eq("airtable"), isNull(), eq(0L), isNull()))
+            .thenReturn(List.of());
+
+        beans.put("workspaceConnectionFacade", workspaceConnectionFacade);
+
+        ToolCallback lookupToolCallback = getToolCallback(
+            getToolCallbacks(new StaticListableBeanFactory(beans), workspaceFacade),
+            "lookupClusterElementPropertyOptions");
+
+        String result = lookupToolCallback.call(
+            "{\"workspaceId\":42,\"environment\":\"DEVELOPMENT\",\"componentName\":\"airtable\","
+                + "\"clusterElementName\":\"getRecords\",\"propertyName\":\"baseId\",\"connectionId\":99}");
+
+        assertThat(result).contains("Connection 99", "listConnections");
+
+        verifyNoInteractions(beans.get("clusterElementDefinitionFacade"));
     }
 
     @Test
@@ -203,6 +249,16 @@ class WorkflowAuthoringMcpContributorTest {
 
             previous = matcher.start();
         }
+    }
+
+    @Test
+    void testCreatesTheWorkflowFromItsDefinitionInOneCall() {
+        String instructions = WorkflowAuthoringMcpContributorConfiguration.authoringInstructions(
+            authoringLoopToolNames());
+
+        assertThat(instructions)
+            .contains("createProjectWorkflow with the complete definition")
+            .doesNotContain("empty workflow");
     }
 
     @Test
@@ -281,6 +337,8 @@ class WorkflowAuthoringMcpContributorTest {
             beanFactory.getBeanProvider(ConnectionTools.class),
             beanFactory.getBeanProvider(ActionDefinitionService.class),
             beanFactory.getBeanProvider(ActionDefinitionFacade.class),
+            beanFactory.getBeanProvider(ClusterElementDefinitionService.class),
+            beanFactory.getBeanProvider(ClusterElementDefinitionFacade.class),
             beanFactory.getBeanProvider(TriggerDefinitionService.class),
             beanFactory.getBeanProvider(TriggerDefinitionFacade.class),
             beanFactory.getBeanProvider(PropertyOptionsResolver.class),
@@ -304,6 +362,8 @@ class WorkflowAuthoringMcpContributorTest {
         return Map.of(
             "actionDefinitionService", mock(ActionDefinitionService.class),
             "actionDefinitionFacade", mock(ActionDefinitionFacade.class),
+            "clusterElementDefinitionService", mock(ClusterElementDefinitionService.class),
+            "clusterElementDefinitionFacade", mock(ClusterElementDefinitionFacade.class),
             "triggerDefinitionService", mock(TriggerDefinitionService.class),
             "triggerDefinitionFacade", mock(TriggerDefinitionFacade.class),
             "propertyOptionsResolver", mock(PropertyOptionsResolver.class),

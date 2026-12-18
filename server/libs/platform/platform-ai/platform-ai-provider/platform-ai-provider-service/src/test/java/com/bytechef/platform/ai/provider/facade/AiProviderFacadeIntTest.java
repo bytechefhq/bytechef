@@ -327,6 +327,44 @@ class AiProviderFacadeIntTest {
     }
 
     @Test
+    void testUpdateAiProviderRemovesSavedValuesWhenEveryValueIsCleared() {
+        saveOllamaProperty(Map.of("apiKey", "secret-token", "url", "http://ollama.internal:11434"));
+
+        aiProviderFacade.updateAiProvider(Provider.OLLAMA.getId(), "", "", ENVIRONMENT);
+
+        assertThat(propertyService.fetchProperty(Provider.OLLAMA.getKey(), Scope.PLATFORM, null, (long) ENVIRONMENT))
+            .isEmpty();
+
+        AiProviderDTO ollama = getAiProvider(Provider.OLLAMA);
+
+        assertThat(ollama.apiKey()).isNull();
+        assertThat(ollama.url()).isNull();
+        assertThat(ollama.enabled()).isFalse();
+        assertThat(aiProviderFacade.getApiKey(Provider.OLLAMA.getKey(), ENVIRONMENT)).isNull();
+        assertThat(aiProviderFacade.getUrl(Provider.OLLAMA.getKey(), ENVIRONMENT)).isNull();
+    }
+
+    @Test
+    void testUpdateAiProviderKeepsProviderDisabledWhenEveryValueIsCleared() {
+        saveOllamaProperty(Map.of("url", "http://ollama.internal:11434"));
+
+        aiProviderFacade.updateAiProvider(Provider.OLLAMA.getId(), false, ENVIRONMENT);
+
+        applicationProperties.getAi()
+            .getProvider()
+            .getOllama()
+            .setUrl("http://localhost:11434");
+
+        aiProviderFacade.updateAiProvider(Provider.OLLAMA.getId(), null, "", ENVIRONMENT);
+
+        Property property = getSavedProperty(Provider.OLLAMA);
+
+        assertThat(property.getValue()).isEmpty();
+        assertThat(property.isEnabled()).isFalse();
+        assertThat(getAiProvider(Provider.OLLAMA).enabled()).isFalse();
+    }
+
+    @Test
     void testUpdateAiProviderSavesNewApiKeyAndUrl() {
         assertThat(propertyService.fetchProperty(Provider.OLLAMA.getKey(), Scope.PLATFORM, null, (long) ENVIRONMENT))
             .isEmpty();
@@ -340,7 +378,9 @@ class AiProviderFacadeIntTest {
 
     @Test
     void testDeleteOfAnUnconfiguredProviderFails() {
-        assertThatThrownBy(() -> aiProviderFacade.deleteAiProvider(Provider.OLLAMA.getId(), ENVIRONMENT))
+        int ollamaId = Provider.OLLAMA.getId();
+
+        assertThatThrownBy(() -> aiProviderFacade.deleteAiProvider(ollamaId, ENVIRONMENT))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -432,7 +472,8 @@ class AiProviderFacadeIntTest {
     void testGetChatProviderCatalogExcludesUnsupportedProviders() {
         List<String> keys = getCatalogKeys();
 
-        assertThat(keys).contains("ai.provider.anthropic", "ai.provider.openAi", "ai.provider.groq")
+        assertThat(keys)
+            .contains("ai.provider.anthropic", "ai.provider.openAi", "ai.provider.grok", "ai.provider.groq")
             .doesNotContain("ai.provider.stability", "ai.provider.huggingFace");
     }
 

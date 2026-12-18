@@ -16,6 +16,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -234,6 +235,8 @@ class ConnectedUserRunResolverIntTest {
 
         ComponentConnection slot = new ComponentConnection("slack", 1, "postMessage1", "slack", true);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenReturn(List.of(slot));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("postMessage1"), eq("slack")))

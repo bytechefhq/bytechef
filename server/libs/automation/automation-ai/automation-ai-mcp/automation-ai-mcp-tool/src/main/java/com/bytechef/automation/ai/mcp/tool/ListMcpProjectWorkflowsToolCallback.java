@@ -41,7 +41,7 @@ public class ListMcpProjectWorkflowsToolCallback implements ToolCallback {
         value may be a fromAi(...) expression string; inputSchema is the JSON schema the workflow's
         callable trigger declares for its input. A row with toolCallable=false cannot be exposed as a tool
         at all (its workflow lacks a callable trigger). A row with a null toolName is attached but NOT yet
-        servable — complete it with updateMcpProjectWorkflowParameters.""";
+        servable until its tool mapping is complete.""";
 
     private static final String INPUT_SCHEMA = """
         {

@@ -82,6 +82,7 @@ export type ThreadComponents = {
 };
 
 export type ThreadProps = {
+  assistantMessageActions?: ReactNode | undefined;
   components?: ThreadComponents | undefined;
   /**
    * Controls rendered on the RIGHT of the composer action row (after the send
@@ -125,11 +126,14 @@ const ThreadDataComponentsContext = createContext<
   Record<string, DataMessagePartComponent> | undefined
 >(undefined);
 
+const ThreadAssistantMessageActionsContext = createContext<ReactNode>(undefined);
+
 const isNewChatView = (s: AssistantState) =>
   s.thread.messages.length === 0 &&
   (!s.thread.isLoading || s.threads.isLoading);
 
 export const Thread: FC<ThreadProps> = ({
+  assistantMessageActions,
   components = EMPTY_COMPONENTS,
   composerActions,
   composerPlaceholder,
@@ -142,13 +146,15 @@ export const Thread: FC<ThreadProps> = ({
   return (
     <ThreadComponentsContext.Provider value={components}>
       <ThreadDataComponentsContext.Provider value={dataComponents}>
-        <ThreadRoot
-          composerActions={composerActions}
-          composerPlaceholder={composerPlaceholder}
-          isEmpty={isEmpty}
-          leadingComposerActions={leadingComposerActions}
-          transparent={transparent}
-        />
+        <ThreadAssistantMessageActionsContext.Provider value={assistantMessageActions}>
+          <ThreadRoot
+            composerActions={composerActions}
+            composerPlaceholder={composerPlaceholder}
+            isEmpty={isEmpty}
+            leadingComposerActions={leadingComposerActions}
+            transparent={transparent}
+          />
+        </ThreadAssistantMessageActionsContext.Provider>
       </ThreadDataComponentsContext.Provider>
     </ThreadComponentsContext.Provider>
   );
@@ -537,6 +543,8 @@ const AssistantMessage: FC = () => {
 };
 
 const AssistantActionBar: FC = () => {
+  const assistantMessageActions = useContext(ThreadAssistantMessageActionsContext);
+
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning
@@ -560,6 +568,7 @@ const AssistantActionBar: FC = () => {
           </TooltipIconButton>
         </ActionBarPrimitive.Reload>
       </AuiIf>
+      {assistantMessageActions}
       <ActionBarMorePrimitive.Root>
         <ActionBarMorePrimitive.Trigger asChild>
           <TooltipIconButton

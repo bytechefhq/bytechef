@@ -27,6 +27,7 @@ import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFact
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
+import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
 import com.bytechef.atlas.execution.repository.memory.InMemoryContextRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryJobRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryTaskExecutionRepository;
@@ -146,7 +147,8 @@ class SyncExecutionSuspendRejectingTaskDispatcherIntTest {
                 contextService, evaluator, eventPublisher, taskDispatcher, taskExecutionService, taskFileStorage));
 
         jobSyncExecutor = new JobSyncExecutor(
-            contextService, evaluator, event -> {}, jobService, -1, asyncMessageBroker, List.of(),
+            contextService, evaluator, event -> {}, new JobFacadeFactoryImpl(), jobService, -1, asyncMessageBroker,
+            List.of(),
             taskCompletionHandlerFactories, List.of(), List.of(), taskDispatcherResolverFactories, taskExecutionService,
             new SyncTaskExecutor(), taskHandlerMap::get, taskFileStorage, 10, workflowService);
     }

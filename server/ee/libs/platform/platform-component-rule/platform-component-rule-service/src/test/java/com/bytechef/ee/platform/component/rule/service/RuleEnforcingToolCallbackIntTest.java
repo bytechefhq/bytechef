@@ -9,6 +9,8 @@ package com.bytechef.ee.platform.component.rule.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -31,6 +33,7 @@ import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RulePhase;
 import com.bytechef.ee.platform.component.rule.repository.ComponentRuleRepository;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
@@ -145,6 +148,7 @@ public class RuleEnforcingToolCallbackIntTest {
 
         actionContext = mock(ActionContextAware.class);
 
+        when(actionContext.getJobId()).thenReturn(null);
         when(actionContext.getJobPrincipalId()).thenReturn(deploymentId);
         when(actionContext.getPlatformType()).thenReturn(PlatformType.AUTOMATION);
 
@@ -183,7 +187,14 @@ public class RuleEnforcingToolCallbackIntTest {
 
     @Test
     public void testARequireApprovalRuleInTheEditorReturnsTheEditorResultWithoutRunningTheDelegate() {
+        when(actionContext.getJobId()).thenReturn(999_999L);
+        when(actionContext.getTaskExecutionId()).thenReturn(999_999L);
         when(actionContext.isEditorEnvironment()).thenReturn(true);
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinitionService.getClusterElementDefinition(anyString(), anyInt(), anyString()))
+            .thenReturn(clusterElementDefinition);
 
         saveComponentRule(RuleAction.REQUIRE_APPROVAL, "true", null, false);
 
@@ -200,7 +211,7 @@ public class RuleEnforcingToolCallbackIntTest {
         saveComponentRule(RuleAction.REQUIRE_APPROVAL, "true", null, false);
 
         RuleEnforcingToolCallback toolCallback = new RuleEnforcingToolCallback(
-            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, actionContext, List.of(), Map.of(),
+            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, actionContext,
             clusterElementDefinitionService, false, inputParameters -> inputParameters);
 
         String result = toolCallback.call(RESTRICTED_CHANNEL_INPUT, null);
@@ -266,7 +277,7 @@ public class RuleEnforcingToolCallbackIntTest {
 
     private RuleEnforcingToolCallback createToolCallback() {
         return new RuleEnforcingToolCallback(
-            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, actionContext, List.of(), Map.of(),
+            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, actionContext,
             clusterElementDefinitionService, true, inputParameters -> inputParameters);
     }
 

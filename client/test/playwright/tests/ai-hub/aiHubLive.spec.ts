@@ -43,12 +43,8 @@ import {
     readGraphQlOperationName,
 } from '../../utils/copilotUtils';
 import getRandomString from '../../utils/getRandomString';
-import {
-    McpClient,
-    type McpToolCallResultI,
-    buildWorkflowAnsweringQuestions,
-    toolResultText,
-} from '../../utils/mcpClient';
+import {connectManagementMcp, deleteAdminApiKey} from '../../utils/managementMcpUtils';
+import {type McpToolCallResultI, buildWorkflowAnsweringQuestions, toolResultText} from '../../utils/mcpClient';
 import workflowChatMemory from './fixtures/workflow-chat-memory.json';
 
 export const test = mergeTests(loginTest(), aiHubChatsTest, projectTest, workflowTest);
@@ -57,13 +53,18 @@ const LIVE_TURN_TIMEOUT = 540000;
 
 const TURN_START_TIMEOUT = 15000;
 
-const MCP_SECRET_KEY = process.env.PLAYWRIGHT_MCP_SECRET_KEY ?? '';
-
 const HUB_CONFIG = process.env.PLAYWRIGHT_HUB_CONFIG ?? '';
 
 const READ_ONLY_TOOL_NAME_PATTERN = /^(list|get|search|read|find|openWorkflowTab$|select|ask)/;
 
 const ANTHROPIC_API_KEY = process.env.PLAYWRIGHT_ANTHROPIC_API_KEY ?? '';
+
+const DEPLOYED_WORKFLOW = {
+    inputs: [],
+    label: 'Log a greeting',
+    tasks: [{label: 'Log', name: 'logger_1', parameters: {text: 'Hello'}, type: 'logger/v1/debug'}],
+    triggers: [],
+};
 
 const WORKFLOW_CHAT_AGENT_NODE_NAME = 'aiAgent_1';
 
@@ -187,7 +188,7 @@ const expectSuccessfulToolResult = async (
 const MAX_APPROVALS_PER_TURN = 3;
 
 const approvePendingApprovals = async (page: Page, aiHubPage: AiHubPage) => {
-    const approveButton = page.getByRole('button', {name: 'Approve'});
+    const approveButton = page.getByRole('button', {exact: true, name: 'Allow'});
 
     for (let approvalCount = 0; approvalCount < MAX_APPROVALS_PER_TURN; approvalCount++) {
         if ((await approveButton.count()) === 0) {
@@ -374,6 +375,8 @@ test.describe('@live AI Hub', () => {
             const {aiHubPage, workspaceId} = await openLiveHub(page);
 
             const projectId = Number(project.id);
+
+            await createProjectWorkflowThroughApi(page, {definition: DEPLOYED_WORKFLOW, projectId});
 
             await publishProjectThroughApi(page, projectId, 'First version');
             await publishProjectThroughApi(page, projectId, 'Second version');
@@ -693,7 +696,7 @@ test.describe('@live AI Hub', () => {
             );
         };
 
-        test('a delete renders an approval card, nothing runs until decided, and Approve runs it once', async ({
+        test('a delete renders an approval card, nothing runs until decided, and Allow runs it once', async ({
             authenticatedPage: page,
             project,
         }) => {
@@ -707,7 +710,7 @@ test.describe('@live AI Hub', () => {
 
             expect(await readProject(page, Number(project.id))).toBeDefined();
 
-            await page.getByRole('button', {name: 'Approve'}).dblclick();
+            await page.getByRole('button', {exact: true, name: 'Allow'}).dblclick();
 
             await expect(page.getByText('Approved - the tool ran.')).toBeVisible({timeout: 60000});
 
@@ -720,7 +723,7 @@ test.describe('@live AI Hub', () => {
             ).toEqual(['APPROVED']);
         });
 
-        test('Reject runs nothing and the agent is told', async ({authenticatedPage: page, project}) => {
+        test('Deny runs nothing and the agent is told', async ({authenticatedPage: page, project}) => {
             const {aiHubPage, workspaceId} = await openLiveHub(page);
 
             await requireDeleteProjectGate(page, workspaceId);
@@ -729,7 +732,7 @@ test.describe('@live AI Hub', () => {
 
             const assistantMessageCount = await aiHubPage.assistantMessages.count();
 
-            await page.getByRole('button', {name: 'Reject'}).click();
+            await page.getByRole('button', {exact: true, name: 'Deny'}).click();
 
             await expect(page.getByText('Rejected.')).toBeVisible();
 
@@ -814,7 +817,7 @@ test.describe('@live AI Hub', () => {
 
                         expect(await findProjectByName(page, workspaceId, requiredProjectName)).toBeUndefined();
 
-                        await page.getByRole('button', {name: 'Reject'}).click();
+                        await page.getByRole('button', {exact: true, name: 'Deny'}).click();
 
                         await aiHubPage.waitForTurnEnd(LIVE_TURN_TIMEOUT);
                     });
@@ -854,7 +857,7 @@ test.describe('@live AI Hub', () => {
             expect(await readProject(page, Number(project.id))).toBeDefined();
         });
 
-        test('a second tab gets "a turn is already running" and Stop cancels the running turn', async ({
+        test('a second tab joins the running turn and Stop cancels it in both tabs', async ({
             authenticatedPage: firstTab,
         }) => {
             const {aiHubPage: firstHubPage, workspaceId} = await openLiveHub(firstTab);
@@ -881,28 +884,26 @@ test.describe('@live AI Hub', () => {
 
                 const secondHubPage = new AiHubPage(secondTab);
 
-                await test.step('Send from a second tab', async () => {
+                await test.step('Open the chat in a second tab', async () => {
                     await secondTab.goto(new URL(firstTab.url()).pathname);
 
-                    await expect(secondHubPage.composerInput).toBeEnabled({timeout: 30000});
+                    await expect(secondHubPage.stopGeneratingButton).toBeVisible({timeout: 30000});
 
-                    await secondHubPage.send('Also add an error notification.');
-
-                    await expect(secondHubPage.toasts.filter({hasText: TURN_IN_FLIGHT_TOAST})).toBeVisible();
-
-                    expect(new URL(secondTab.url()).pathname).toMatch(/^\/automation\/ai-hub\/chats\/\d+$/);
-
-                    expect(
-                        (await readRecordedToasts(secondTab)).filter((recordedToast) => recordedToast.type === 'error')
-                    ).toEqual([]);
-
-                    await secondTab.close();
+                    await expect(secondHubPage.composerInput).toBeDisabled();
                 });
 
                 await test.step('Stop the running turn and send again', async () => {
                     await firstHubPage.stopGeneratingButton.click();
 
                     await firstHubPage.waitForTurnEnd();
+
+                    await expect(secondHubPage.composerInput).toBeEnabled({timeout: 30000});
+
+                    expect(
+                        (await readRecordedToasts(secondTab)).filter((recordedToast) => recordedToast.type === 'error')
+                    ).toEqual([]);
+
+                    await secondTab.close();
 
                     const assistantMessageCount = await firstHubPage.assistantMessages.count();
 
@@ -925,8 +926,6 @@ test.describe('@live AI Hub', () => {
     });
 
     test.describe('8. Parity across the three doors', () => {
-        test.skip(!MCP_SECRET_KEY, 'Set PLAYWRIGHT_MCP_SECRET_KEY to the management MCP secret key');
-
         const PARITY_INSTRUCTION =
             'every day at 9:00, post the message "hello" to the #general Slack channel. Use the Schedule ' +
             "component's daily trigger and the Slack component's send message action, and nothing else. Do not ask " +
@@ -940,11 +939,11 @@ test.describe('@live AI Hub', () => {
             const builtTypes: Record<string, WorkflowComponentTypesI> = {};
             const projectIdsToDelete: number[] = [];
 
-            const mcpClient = new McpClient(request, MCP_SECRET_KEY);
+            const apiKeyName = `playwright_hub_parity_${getRandomString()}`;
 
             try {
                 await test.step('Build through the management MCP', async () => {
-                    await mcpClient.initialize();
+                    const mcpClient = await connectManagementMcp(page, request, apiKeyName);
 
                     const workspaces = readStructuredResult<Array<{id: number}>>(
                         await mcpClient.callTool('listWorkspaces', {})
@@ -960,6 +959,7 @@ test.describe('@live AI Hub', () => {
                     projectIdsToDelete.push(mcpProject.id);
 
                     const buildResult = await buildWorkflowAnsweringQuestions(mcpClient, {
+                        environment: 'DEVELOPMENT',
                         request: `Create a new workflow in project ${mcpProject.id} that, ${PARITY_INSTRUCTION}`,
                         workspaceId: workspaces[0].id,
                     });
@@ -1031,6 +1031,8 @@ test.describe('@live AI Hub', () => {
                     expect(builtTypes.hub, JSON.stringify(builtTypes)).toEqual(builtTypes.mcp);
                 });
             } finally {
+                await deleteAdminApiKey(page, apiKeyName);
+
                 for (const projectId of projectIdsToDelete) {
                     await deleteProjectThroughApi(page, projectId);
                 }
@@ -1079,11 +1081,11 @@ test.describe('@live AI Hub configuration', () => {
             await expect(aiHubLinks).toHaveCount(hubOn ? 1 : 0);
 
             const hubEndpointResponse = await page.request.get(
-                `/api/platform/internal/ai/chat/ai_hub/${getRandomString()}/attach`
+                `/api/platform/internal/ai/chat/ai_hub/${getRandomString()}/attach?runId=${getRandomString()}`
             );
 
             if (hubOn) {
-                expect(await hubEndpointResponse.json()).toEqual({error: 'Unknown thread'});
+                expect(await hubEndpointResponse.json()).toMatchObject({detail: 'Unknown thread', status: 404});
             } else {
                 expect(hubEndpointResponse.ok()).toBe(false);
 
@@ -1099,23 +1101,23 @@ test.describe('@live AI Hub configuration', () => {
             await expect(page.getByRole('button', {exact: true, name: 'Copilot'})).toHaveCount(copilotOn ? 1 : 0);
         });
 
-        if (!MCP_SECRET_KEY) {
-            return;
-        }
-
         await test.step('Assert the management MCP', async () => {
-            const mcpClient = new McpClient(request, MCP_SECRET_KEY);
+            const apiKeyName = `playwright_hub_configuration_${getRandomString()}`;
 
-            await mcpClient.initialize();
+            try {
+                const mcpClient = await connectManagementMcp(page, request, apiKeyName);
 
-            const toolNames = (await mcpClient.listTools()).map((tool) => tool.name);
+                const toolNames = (await mcpClient.listTools()).map((tool) => tool.name);
 
-            expect(toolNames).toContain('listProjects');
+                expect(toolNames).toContain('listProjects');
 
-            if (copilotOn) {
-                expect(toolNames).toContain('buildWorkflow');
-            } else {
-                expect(toolNames).not.toContain('buildWorkflow');
+                if (copilotOn) {
+                    expect(toolNames).toContain('buildWorkflow');
+                } else {
+                    expect(toolNames).not.toContain('buildWorkflow');
+                }
+            } finally {
+                await deleteAdminApiKey(page, apiKeyName);
             }
         });
     });

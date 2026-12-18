@@ -18,6 +18,7 @@ package com.bytechef.component.ai.agent.utils.cluster;
 
 import com.bytechef.component.ai.llm.tool.GatedToolCallback;
 import com.bytechef.component.ai.llm.util.ToolApprovalRequestUtils;
+import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -40,8 +41,7 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
 
     private final ToolCallback delegate;
     private final @Nullable String gateName;
-    private final String gatedComponentName;
-    private final String gatedWorkflowNodeName;
+    private final ClusterElement gatedClusterElement;
 
     private final List<ClusterElement> approvalChannelClusterElements;
     private final Map<String, ComponentConnection> componentConnections;
@@ -59,8 +59,7 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
 
         this.delegate = delegate;
         this.gateName = gateName;
-        this.gatedComponentName = gatedClusterElement.getComponentName();
-        this.gatedWorkflowNodeName = gatedClusterElement.getWorkflowNodeName();
+        this.gatedClusterElement = gatedClusterElement;
         this.approvalChannelClusterElements = List.copyOf(approvalChannelClusterElements);
         this.componentConnections = Map.copyOf(componentConnections);
         this.clusterElementDefinitionService = clusterElementDefinitionService;
@@ -80,12 +79,12 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
 
     @Override
     public String getGatedComponentName() {
-        return gatedComponentName;
+        return gatedClusterElement.getComponentName();
     }
 
     @Override
     public String getGatedWorkflowNodeName() {
-        return gatedWorkflowNodeName;
+        return gatedClusterElement.getWorkflowNodeName();
     }
 
     @Override
@@ -102,13 +101,22 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
 
         String formTitle = gateName == null || gateName.isBlank()
             ? "Approve tool call: " + toolName : gateName + ": approve tool call " + toolName;
-        String formDescription =
-            "The AI agent wants to call the tool '" + toolName + "' with these arguments:\n\n" + toolInput;
+        String formDescription = ToolApprovalRequestUtils.describeToolCall(
+            toolName, toolInput, gatedClusterElement, clusterElementDefinitionService);
 
         return ToolApprovalRequestUtils.raise(
             new ToolApprovalRequestUtils.Request(
-                toolName, toolInput, formTitle, formDescription, expiresAt, approvalChannelClusterElements,
-                componentConnections, Map.of(), clusterElementDefinitionService, actionContext));
+                toolName, toolInput, formTitle, formDescription, expiresAt, null, getApprovalChannels(),
+                Map.of(), clusterElementDefinitionService, actionContext));
+    }
+
+    private List<ApprovalChannel> getApprovalChannels() {
+        return approvalChannelClusterElements.stream()
+            .map(clusterElement -> new ApprovalChannel(
+                clusterElement.getComponentName(), clusterElement.getComponentVersion(),
+                clusterElement.getClusterElementName(), clusterElement.getParameters(),
+                componentConnections.get(clusterElement.getWorkflowNodeName())))
+            .toList();
     }
 
     private String getName() {

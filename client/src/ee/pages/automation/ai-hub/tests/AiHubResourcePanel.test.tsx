@@ -1,7 +1,9 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import AiHubResourcePanel from '@/ee/pages/automation/ai-hub/AiHubResourcePanel';
 import {type ResourcePickerSelectionType} from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
+import {AI_HUB_RESOURCE_KINDS} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {act, fireEvent, render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -17,6 +19,13 @@ vi.mock('@/ee/pages/automation/ai-hub/AiHubWorkflowViewer', () => ({
 }));
 
 const hoisted = vi.hoisted(() => ({
+    codeWorkflowDetailProps: {current: null as Record<string, unknown> | null},
+    customComponentDetailProps: {
+        current: null as {
+            customComponentId?: string;
+            onCustomComponentIdChange?: (customComponentId: string) => void;
+        } | null,
+    },
     pickerProps: {
         current: null as {onSelect: (selection: ResourcePickerSelectionType) => void; workspaceId: number} | null,
     },
@@ -34,6 +43,28 @@ vi.mock('@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu', () =>
     },
 }));
 
+vi.mock('@/ee/pages/automation/ai-hub/resources/AiHubResourceViewer', () => ({
+    default: ({tab}: {tab: {kind: string; resourceId: string}}) => (
+        <div data-testid="resource-viewer">{`${tab.kind}:${tab.resourceId}`}</div>
+    ),
+}));
+
+vi.mock('@/ee/pages/settings/platform/custom-components/CustomComponentDetail', () => ({
+    default: (props: {customComponentId?: string; onCustomComponentIdChange?: (customComponentId: string) => void}) => {
+        hoisted.customComponentDetailProps.current = props;
+
+        return <div data-testid="custom-component-detail">{`custom-component:${props.customComponentId}`}</div>;
+    },
+}));
+
+vi.mock('@/pages/platform/code-workflow/ProjectCodeWorkflowDetail', () => ({
+    default: (props: Record<string, unknown>) => {
+        hoisted.codeWorkflowDetailProps.current = props;
+
+        return <div data-testid="code-workflow-detail">{`code-workflow:${String(props.projectId)}`}</div>;
+    },
+}));
+
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     useWorkspaceStore: vi.fn((selector: (state: {currentWorkspaceId: number}) => unknown) =>
         selector({currentWorkspaceId: 7})
@@ -41,6 +72,7 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
 }));
 
 vi.mock('@/shared/queries/automation/projects.queries', () => ({
+    ProjectKeys: {projects: ['projects']},
     useGetProjectQuery: () => ({data: undefined}),
 }));
 
@@ -62,6 +94,8 @@ const renderPanel = () =>
 
 describe('AiHubResourcePanel', () => {
     beforeEach(() => {
+        useSourceDraftStore.getState().reset();
+
         aiHubTabsStore.setState({
             activeChatId: undefined,
             activeTabId: undefined,
@@ -80,6 +114,95 @@ describe('AiHubResourcePanel', () => {
         renderPanel();
 
         expect(screen.getByTestId('workflow-viewer')).toHaveTextContent('workflow:22');
+    });
+
+    it.each(AI_HUB_RESOURCE_KINDS)('opens a picked %s in its own tab', (kind) => {
+        renderPanel();
+
+        act(() => hoisted.pickerProps.current?.onSelect({id: '9', kind, name: 'Orders'}));
+
+        expect(aiHubTabsStore.getState().openTabs[0]).toMatchObject({kind, name: 'Orders', resourceId: '9'});
+        expect(screen.getByTestId('resource-viewer')).toHaveTextContent(`${kind}:9`);
+        expect(screen.getByRole('button', {name: 'Close Orders'})).toBeInTheDocument();
+    });
+
+    it('keeps an open file mounted while another tab is active so typed text is not lost', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-2',
+            openTabs: [
+                {id: 'tab-file', kind: 'file', name: 'report.md', resourceId: '3'},
+                workflowTab('2', 'Leads', 22),
+            ],
+        });
+
+        renderPanel();
+
+        expect(screen.getByTestId('resource-viewer')).toHaveTextContent('file:3');
+        expect(screen.getByTestId('workflow-viewer')).toBeInTheDocument();
+    });
+
+    it('renders the code workflow editor with its own header so its Save button shows', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-cw',
+            openTabs: [
+                {id: 'tab-cw', kind: 'codeWorkflow', language: 'JAVASCRIPT', name: 'My Code Workflow', projectId: '11'},
+            ],
+        });
+
+        renderPanel();
+
+        expect(screen.getByTestId('code-workflow-detail')).toHaveTextContent('code-workflow:11');
+        expect(hoisted.codeWorkflowDetailProps.current).not.toHaveProperty('headerless');
+    });
+
+    it('points the custom component tab at the draft a save created', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-cc',
+            openTabs: [{customComponentId: 'cc-1', id: 'tab-cc', kind: 'customComponent', name: 'My Component'}],
+        });
+
+        renderPanel();
+
+        expect(screen.getByTestId('custom-component-detail')).toHaveTextContent('custom-component:cc-1');
+
+        act(() => {
+            hoisted.customComponentDetailProps.current?.onCustomComponentIdChange?.('cc-2');
+        });
+
+        expect(aiHubTabsStore.getState().openTabs[0]).toMatchObject({customComponentId: 'cc-2', id: 'tab-cc'});
+        expect(aiHubTabsStore.getState().activeTabId).toBe('tab-cc');
+        expect(screen.getByTestId('custom-component-detail')).toHaveTextContent('custom-component:cc-2');
+    });
+
+    it('keeps the unsaved editors mounted while another tab is active', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-cw',
+            openTabs: [
+                {id: 'tab-cw', kind: 'codeWorkflow', language: 'JAVASCRIPT', name: 'My Code Workflow', projectId: '11'},
+                {customComponentId: 'cc-1', id: 'tab-cc', kind: 'customComponent', name: 'My Component'},
+                workflowTab('2', 'Leads', 22),
+            ],
+        });
+
+        renderPanel();
+
+        const codeWorkflowDetail = screen.getByTestId('code-workflow-detail');
+        const customComponentDetail = screen.getByTestId('custom-component-detail');
+
+        expect(codeWorkflowDetail.parentElement).not.toHaveClass('hidden');
+        expect(customComponentDetail.parentElement).toHaveClass('hidden');
+
+        fireEvent.click(screen.getByRole('button', {name: 'Leads'}));
+
+        expect(screen.getByTestId('workflow-viewer')).toHaveTextContent('workflow:22');
+        expect(screen.getByTestId('code-workflow-detail')).toBe(codeWorkflowDetail);
+        expect(codeWorkflowDetail.parentElement).toHaveClass('hidden');
+
+        fireEvent.click(screen.getByRole('button', {name: 'My Component'}));
+
+        expect(screen.queryByTestId('workflow-viewer')).not.toBeInTheDocument();
+        expect(screen.getByTestId('custom-component-detail')).toBe(customComponentDetail);
+        expect(customComponentDetail.parentElement).not.toHaveClass('hidden');
     });
 
     it('activates a tab from its label', () => {
@@ -105,7 +228,9 @@ describe('AiHubResourcePanel', () => {
 
         expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
         expect(
-            screen.getByText('Workflows, AI Agents and data tables you or Basil open appear here.')
+            screen.getByText(
+                'Workflows, AI Agents, data tables, deployments, executions, files and other resources you or Basil open appear here.'
+            )
         ).toBeInTheDocument();
     });
 
@@ -115,6 +240,19 @@ describe('AiHubResourcePanel', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Close resource panel'}));
 
         expect(aiHubTabsStore.getState().rightPanelOpen).toBe(false);
+    });
+
+    it('shows a type icon on a workflow tab', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-1',
+            openTabs: [workflowTab('1', 'Invoices', 11)],
+        });
+
+        renderPanel();
+
+        const tabButton = screen.getByRole('button', {name: 'Invoices'});
+
+        expect(tabButton.querySelector('svg.lucide-workflow')).not.toBeNull();
     });
 
     it('shows the plain right-panel icon on its close control', () => {
@@ -211,5 +349,105 @@ describe('AiHubResourcePanel', () => {
         expect(scrollIntoViewSpy).not.toHaveBeenCalled();
 
         scrollIntoViewSpy.mockRestore();
+    });
+
+    it('asks before closing a code tab with unsaved code, and keeps it when the user keeps editing', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-cw',
+            openTabs: [
+                {id: 'tab-cw', kind: 'codeWorkflow', language: 'JAVASCRIPT', name: 'My Code Workflow', projectId: '11'},
+            ],
+        });
+        useSourceDraftStore.getState().setDraft('codeWorkflow:11', {baseSource: 'saved', content: 'unsaved'});
+
+        renderPanel();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Close My Code Workflow'}));
+
+        expect(screen.getByText('Discard code changes?')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Keep editing'}));
+
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(1);
+        expect(useSourceDraftStore.getState().drafts['codeWorkflow:11']).toBeDefined();
+    });
+
+    it('closes a custom component tab and drops its unsaved code when the user discards it', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-cc',
+            openTabs: [{customComponentId: 'cc-1', id: 'tab-cc', kind: 'customComponent', name: 'My Component'}],
+        });
+        useSourceDraftStore.getState().setDraft('customComponent:cc-1', {content: 'unsaved'});
+
+        renderPanel();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Close My Component'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Close & discard'}));
+
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+        expect(useSourceDraftStore.getState().drafts).toEqual({});
+    });
+
+    it('asks before closing a file tab with unsaved text', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-file',
+            openTabs: [{id: 'tab-file', kind: 'file', name: 'report.md', resourceId: '3'}],
+        });
+        useSourceDraftStore.getState().setDraft('assetFile:3', {baseSource: 'saved', content: 'unsaved'});
+
+        renderPanel();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Close report.md'}));
+
+        expect(screen.getByText('Discard file changes?')).toBeInTheDocument();
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(1);
+
+        fireEvent.click(screen.getByRole('button', {name: 'Close & discard'}));
+
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+        expect(useSourceDraftStore.getState().drafts).toEqual({});
+    });
+
+    it('closes a code tab without asking when nothing is unsaved', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-cw',
+            openTabs: [
+                {id: 'tab-cw', kind: 'codeWorkflow', language: 'JAVASCRIPT', name: 'My Code Workflow', projectId: '11'},
+            ],
+        });
+
+        renderPanel();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Close My Code Workflow'}));
+
+        expect(screen.queryByText('Discard code changes?')).not.toBeInTheDocument();
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+    });
+
+    it("keeps the editors' unsaved code when the chat is switched away and back", () => {
+        aiHubTabsStore.setState({
+            activeChatId: 1,
+            activeTabId: 'tab-cw',
+            openTabs: [
+                {id: 'tab-cw', kind: 'codeWorkflow', language: 'JAVASCRIPT', name: 'My Code Workflow', projectId: '11'},
+            ],
+        });
+
+        renderPanel();
+
+        expect(hoisted.codeWorkflowDetailProps.current).toMatchObject({keepUnsavedDraft: true, projectId: '11'});
+
+        act(() => {
+            aiHubTabsStore.getState().setActiveChatId(2);
+        });
+
+        expect(screen.queryByTestId('code-workflow-detail')).not.toBeInTheDocument();
+
+        act(() => {
+            aiHubTabsStore.getState().setActiveChatId(1);
+        });
+
+        expect(screen.getByTestId('code-workflow-detail')).toHaveTextContent('code-workflow:11');
+        expect(hoisted.codeWorkflowDetailProps.current).toMatchObject({keepUnsavedDraft: true});
     });
 });

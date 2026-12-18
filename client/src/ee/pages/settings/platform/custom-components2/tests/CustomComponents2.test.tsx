@@ -1,4 +1,9 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {
+    ComponentsTabCountSlot,
+    ComponentsTabToolbarProvider,
+    ComponentsTabToolbarSlot,
+} from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import {CustomComponentLanguage, CustomComponentStatus} from '@/shared/middleware/graphql';
 import {render, resetAll, screen, within} from '@/shared/util/test-utils';
 import userEvent from '@testing-library/user-event';
@@ -46,7 +51,13 @@ const renderCustomComponents = () =>
     render(
         <TooltipProvider>
             <MemoryRouter>
-                <CustomComponents2 />
+                <ComponentsTabToolbarProvider>
+                    <ComponentsTabCountSlot />
+
+                    <ComponentsTabToolbarSlot />
+
+                    <CustomComponents2 emptyStateActions={<button type="button">Empty state action</button>} />
+                </ComponentsTabToolbarProvider>
             </MemoryRouter>
         </TooltipProvider>
     );
@@ -69,29 +80,12 @@ afterEach(() => {
 });
 
 describe('CustomComponents2', () => {
-    test('offers creating and importing a component from one New Component menu', async () => {
-        const user = userEvent.setup();
-
+    test('shows the empty state with the actions it is given', () => {
         renderCustomComponents();
 
         expect(screen.getByText('No Custom Components')).toBeInTheDocument();
-        expect(screen.getAllByRole('button', {name: /new component/i})).toHaveLength(1);
-
-        await user.click(screen.getByRole('button', {name: /new component/i}));
-
-        expect(screen.getByRole('menuitem', {name: /new component/i})).toBeInTheDocument();
-        expect(screen.getByRole('menuitem', {name: /import component/i})).toBeInTheDocument();
-    });
-
-    test('opens the create dialog from the New Component menu item', async () => {
-        const user = userEvent.setup();
-
-        renderCustomComponents();
-
-        await user.click(screen.getByRole('button', {name: /new component/i}));
-        await user.click(screen.getByRole('menuitem', {name: /new component/i}));
-
-        expect(await screen.findByRole('dialog', {name: /new custom component/i})).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Empty state action'})).toBeInTheDocument();
+        expect(screen.queryByRole('searchbox', {name: 'Search custom components'})).not.toBeInTheDocument();
     });
 
     test('shows a loading skeleton while the components load', () => {
@@ -99,7 +93,6 @@ describe('CustomComponents2', () => {
 
         renderCustomComponents();
 
-        expect(screen.getByTestId('list-header-skeleton')).toBeInTheDocument();
         expect(screen.getByLabelText('Loading custom components')).toBeInTheDocument();
     });
 

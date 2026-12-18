@@ -16,7 +16,7 @@ Agents create memory entries. This page has no button to create one. Use it to r
 | | Where it happens | Who acts |
 |---|---|---|
 | **Writing a memory** | An agent calls the [Auto Memory tool](/platform/automation/build/workflows/ai/agent/agent-utils#auto-memory) mid-run | The agent, automatically |
-| **Managing memories** | The Memories page (**Settings → Current Workspace → Memories**, `/automation/settings/ai/memories`) | You |
+| **Managing memories** | The Memories tab (**Settings → Current Workspace → AI → Agents**, `/automation/settings/ai/agents/memories`) | You |
 
 Auto Memory complements chat memory: chat memory replays the *current* conversation, while Auto Memory persists facts across *all* future conversations of the same scope. See [Chat memory vs Auto Memory](/platform/automation/build/workflows/ai/agent#chat-memory-vs-auto-memory) for the distinction.
 
@@ -24,11 +24,17 @@ The agent sets each entry's name when it first stores the memory, and the name c
 
 ---
 
+## Where the AI Hub assistant's memories are
+
+The [AI Hub](/platform/automation/build/hub) assistant saves facts per user, not per deployment. While AI Hub is on (Enterprise Edition), those memories are on the **Memories** tab of **Settings → Current Workspace → AI → Hub**, and this page lists only the memories of project deployments. The table, the **Type** filter, search, and the edit and delete dialogs work the same way in both places. The Hub section has no **Owner** filter, because it only ever shows your own memories.
+
+---
+
 ## Accessing Memories
 
-Memories live in the Automation settings under **Settings → Current Workspace → Memories**, because they belong to the current workspace rather than to the whole organization. The page opens at `/automation/settings/ai/memories`; the older `/automation/ai/memories` and `/embedded/settings/ai/memories` addresses redirect there.
+Memories live in the Automation settings under **Settings → Current Workspace → AI → Agents**, because they belong to the current workspace rather than to the whole organization. The page opens at `/automation/settings/ai/agents/memories`; the older `/automation/ai/memories` and `/automation/settings/ai/memories` addresses redirect there.
 
-The page has no left sidebar of its own. Its header shows the title **AI Memories** with the description "Facts the agent has stored while working in this workspace.", and on the right:
+The page has no left sidebar of its own. Admins of the Enterprise Edition see two tabs on it, **Memories** and **Agent Rules**; everyone else sees only the memories. It offers:
 
 - A **Search by title or description...** box (see [Searching](#searching)).
 - A **Filter Memories** button that opens a dropdown with two filter groups, **Owner** and **Type** (see [Filtering](#filtering)).
@@ -58,7 +64,7 @@ Every memory carries a **type** that classifies the kind of fact it holds. The t
 
 ## Viewing the memories table
 
-With the Owner filter on **All**, the table lists the memories you can address in the current workspace and environment: your own memories plus the memories of the workspace's project deployments (deployments of embedded connected-user projects are excluded). Memories are ordered by most recently updated, and the list can be narrowed with the [filters](#filtering) and [search](#searching). Each row shows:
+With the Owner filter on **All**, the table lists the memories you can address in the current workspace and environment: the memories of the workspace's project deployments, plus your own memories while AI Hub is off (deployments of embedded connected-user projects are excluded). Memories are ordered by most recently updated, and the list can be narrowed with the [filters](#filtering) and [search](#searching). Each row shows:
 
 | Column | Description |
 |---|---|
@@ -86,8 +92,8 @@ Open the **Filter Memories** dropdown in the header. Owner and Type are independ
 
 ### Owner
 
-1. **All** (default) - your own memories plus the memories of the workspace's project deployments.
-2. **My memories** - only your own memories.
+1. **All** (default) - the memories of the workspace's project deployments, plus your own memories while AI Hub is off.
+2. **My memories** - only your own memories. Shown while AI Hub is off.
 3. One entry per project deployment that holds memories in this environment, labelled with the deployment's name (or `Deployment <id>` if the deployment was deleted while its memories remain).
 
 Only owners that actually hold memories in the current environment are listed. The Owner group is not shown at all when no owner holds any memories.
@@ -213,9 +219,9 @@ Memories owned by a project deployment can be edited or deleted only by administ
 
 </Accordion>
 
-<Accordion title="How is this different from the AI Hub Memories page?">
+<Accordion title="How is this different from the Memories section on the Hub page?">
 
-Both surfaces manage the same underlying Auto Memory capability. On the [AI Hub](/platform/automation/build/hub) *(coming soon)* the assistant saves facts per user; inside a deployed [AI Agent](/platform/automation/build/workflows/ai/agent) the facts belong to the deployed workflow. This page shows, per environment, your own memories plus the memories of the workspace's project deployments.
+Both surfaces manage the same underlying Auto Memory capability. On the [AI Hub](/platform/automation/build/hub) the assistant saves facts per user; inside a deployed [AI Agent](/platform/automation/build/workflows/ai/agent) the facts belong to the deployed workflow. See [Where the AI Hub assistant's memories are](#where-the-ai-hub-assistants-memories-are).
 
 </Accordion>
 

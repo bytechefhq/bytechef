@@ -12,6 +12,8 @@ const renderProjectListItemTabs = (activeTab: ProjectListItemTabType, onTabChang
             activeTab={activeTab}
             agentCount={2}
             agentsContent={<div>Agents content</div>}
+            dataSyncCount={0}
+            dataSyncsContent={<div>Data Syncs content</div>}
             deploymentsContent={<div>Deployments content</div>}
             onTabChange={onTabChange}
             workflowCount={3}
@@ -39,7 +41,7 @@ describe('ProjectListItemTabs', () => {
     it('shows the agents content when agents is active', () => {
         renderProjectListItemTabs('agents');
 
-        expect(screen.getByRole('tab', {name: 'Agents (2)'})).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', {name: 'Agents (2) Beta'})).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByText('Agents content')).toBeInTheDocument();
         expect(screen.queryByText('Workflows content')).not.toBeInTheDocument();
     });

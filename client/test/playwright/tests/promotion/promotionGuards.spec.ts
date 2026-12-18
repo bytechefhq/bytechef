@@ -1,8 +1,8 @@
 import {expect} from '@playwright/test';
 
 import {loginTest, mergeTests, projectTest} from '../../fixtures';
+import {createWorkspace, deleteWorkspace} from '../../utils/agentRuleUtils';
 import {DEVELOPMENT_ENVIRONMENT_ID} from '../../utils/apiUtils';
-import {getProjectWorkspaceId} from '../../utils/deploymentUtils';
 import getRandomString from '../../utils/getRandomString';
 import {login} from '../../utils/login';
 import {
@@ -33,12 +33,11 @@ test.describe('Promotion guards', () => {
         await setCurrentEnvironment(authenticatedPage, DEVELOPMENT_ENVIRONMENT_ID);
     });
 
-    test('refuses to promote an A2A server for a user without the admin role', async ({
+    test('refuses to promote an A2A server for a user who is not a member of its workspace', async ({
         authenticatedPage: page,
         browser,
-        project,
     }) => {
-        const workspaceId = await getProjectWorkspaceId(page, project.id);
+        const workspaceId = await createWorkspace(page);
 
         const a2aServerId = await createA2aServer(page, workspaceId, `server_${getRandomString()}`);
 
@@ -86,6 +85,8 @@ test.describe('Promotion guards', () => {
             await nonAdminContext.close();
 
             await deleteA2aServerQuietly(page, a2aServerId);
+
+            await deleteWorkspace(page, workspaceId);
         }
     });
 

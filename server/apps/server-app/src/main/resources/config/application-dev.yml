@@ -26,8 +26,20 @@ spring:
 
 bytechef:
   ai:
+    copilot:
+      embedding:
+        provider: OLLAMA
+    provider:
+      embedding:
+        ollama:
+          options:
+            model: nomic-embed-text
+      ollama:
+        # Ollama of docker-compose.dev.infra.yml; a native Ollama listens on http://localhost:11434
+        url: http://localhost:11435
     vectorstore:
       pgvector:
+        dimensions: 768
         url: jdbc:postgresql://localhost:5433/bytechef_vectorstore
         username: postgres
         password: postgres

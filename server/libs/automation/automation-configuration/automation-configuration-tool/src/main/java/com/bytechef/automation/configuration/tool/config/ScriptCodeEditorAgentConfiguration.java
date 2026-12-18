@@ -20,11 +20,11 @@ import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ScriptTools;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.workflow.tool.PlatformWorkflowAgentType;
 import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
@@ -76,7 +76,7 @@ public class ScriptCodeEditorAgentConfiguration {
     @Bean
     ScriptCodeEditorSpringAIAgent scriptCodeEditorAskSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, ReadProjectWorkflowTools readProjectWorkflowTools,
-        ComponentTools componentTools, WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        ComponentTools componentTools, WebSearchToolCallbacks webSearchToolCallbackProvider,
         SecurityContextRehydrator securityContextRehydrator,
         OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
         List<Object> tools = new ArrayList<>(
@@ -101,7 +101,7 @@ public class ScriptCodeEditorAgentConfiguration {
     ScriptCodeEditorSpringAIAgent scriptCodeEditorBuildSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, ScriptTools scriptTools,
         ReadProjectWorkflowTools readProjectWorkflowTools, ComponentTools componentTools,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        WebSearchToolCallbacks webSearchToolCallbackProvider,
         SecurityContextRehydrator securityContextRehydrator,
         OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {

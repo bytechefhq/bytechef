@@ -10,13 +10,16 @@ package com.bytechef.ee.ai.hub.config;
 import com.agui.spring.ai.TurnEndingToolCallingManager;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
+import com.bytechef.ai.tool.advisor.UnknownToolRecoveringToolCallingManager;
 import com.bytechef.ai.tool.connection.AgentConnectionLister;
+import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.MemoizationUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.advisor.PinnedToolSearchToolCallingAdvisor;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubClusterElementToolCallbacks;
+import com.bytechef.ee.ai.hub.tool.AiHubDisabledToolPolicy;
 import com.bytechef.ee.ai.hub.tool.AiHubToolCallbackWrappers;
 import com.bytechef.ee.ai.hub.tool.ClusterElementToolCallback;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
@@ -27,7 +30,6 @@ import com.bytechef.ee.ai.hub.toolsearch.RunCatalogToolCallingManager;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogWarmup;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchSessionEvictor;
-import com.bytechef.ee.ai.hub.toolsearch.UnknownToolRecoveringToolCallingManager;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
@@ -52,7 +54,6 @@ import org.springframework.ai.model.tool.DefaultToolCallingManager;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.execution.DefaultToolExecutionExceptionProcessor;
-import org.springframework.ai.tool.toolsearch.ToolIndex;
 import org.springframework.ai.tool.toolsearch.index.vectorstore.VectorToolIndex;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreProperties;
@@ -132,7 +133,7 @@ public class ToolSearchAdvisorConfiguration {
         if (clusterElementDefinitionService == null || clusterElementDefinitionFacade == null ||
             connectionDefinitionService == null || workspaceAgentConnectionLister == null) {
 
-            log.warn("AI Hub cluster element tools are unavailable: the component and connection services are missing");
+            log.warn("AI Hub component tools are unavailable: the component and connection services are missing");
 
             return null;
         }
@@ -149,7 +150,7 @@ public class ToolSearchAdvisorConfiguration {
         ObjectProvider<ObservationRegistry> observationRegistryProvider,
         ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
         SecurityContextRehydrator securityContextRehydrator, ToolSearchCatalogWarmup toolSearchCatalogWarmup,
-        AiHubApprovalGate aiHubApprovalGate,
+        AiHubApprovalGate aiHubApprovalGate, AiHubDisabledToolPolicy aiHubDisabledToolPolicy,
         ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider,
         @Qualifier("copilotEmbeddingProviderStatusProvider") //
         ObjectProvider<EmbeddingProviderStatusProvider> copilotEmbeddingProviderStatusProvider) {
@@ -160,7 +161,7 @@ public class ToolSearchAdvisorConfiguration {
             findCatalog(globalToolCatalogProvider, ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID),
             clusterElementToolCallbacksProvider.getIfAvailable(), securityContextRehydrator,
             toolSearchAvailability(toolSearchCatalogWarmup, copilotEmbeddingProviderStatusProvider.getIfAvailable()),
-            aiHubApprovalGate);
+            aiHubApprovalGate, aiHubDisabledToolPolicy);
     }
 
     @Bean(defaultCandidate = false)
@@ -170,7 +171,7 @@ public class ToolSearchAdvisorConfiguration {
         ObjectProvider<ObservationRegistry> observationRegistryProvider,
         ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
         SecurityContextRehydrator securityContextRehydrator, ToolSearchCatalogWarmup toolSearchCatalogWarmup,
-        AiHubApprovalGate aiHubApprovalGate,
+        AiHubApprovalGate aiHubApprovalGate, AiHubDisabledToolPolicy aiHubDisabledToolPolicy,
         ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider,
         @Qualifier("copilotEmbeddingProviderStatusProvider") //
         ObjectProvider<EmbeddingProviderStatusProvider> copilotEmbeddingProviderStatusProvider) {
@@ -181,7 +182,7 @@ public class ToolSearchAdvisorConfiguration {
             findCatalog(globalToolCatalogProvider, ToolSearchCatalogFeeder.GLOBAL_BUILD_SESSION_ID),
             clusterElementToolCallbacksProvider.getIfAvailable(), securityContextRehydrator,
             toolSearchAvailability(toolSearchCatalogWarmup, copilotEmbeddingProviderStatusProvider.getIfAvailable()),
-            aiHubApprovalGate);
+            aiHubApprovalGate, aiHubDisabledToolPolicy);
     }
 
     @Bean
@@ -207,7 +208,8 @@ public class ToolSearchAdvisorConfiguration {
         @Nullable AiHubGlobalToolCatalog aiHubGlobalToolCatalog,
         @Nullable AiHubClusterElementToolCallbacks aiHubClusterElementToolCallbacks,
         SecurityContextRehydrator securityContextRehydrator,
-        Predicate<@Nullable Environment> toolSearchAvailability, AiHubApprovalGate aiHubApprovalGate) {
+        Predicate<@Nullable Environment> toolSearchAvailability, AiHubApprovalGate aiHubApprovalGate,
+        AiHubDisabledToolPolicy aiHubDisabledToolPolicy) {
 
         if (aiHubGlobalToolCatalog == null) {
             return null;
@@ -216,7 +218,7 @@ public class ToolSearchAdvisorConfiguration {
         if (toolSearchPgVectorStore == null) {
             log.warn(
                 "AI Hub tool search is unavailable, so the agent gets the {} catalog tools of session {} directly " +
-                    "and no cluster element tools",
+                    "and no component tools",
                 aiHubGlobalToolCatalog.toolCallbacks()
                     .size(),
                 aiHubGlobalToolCatalog.sessionId());
@@ -224,13 +226,13 @@ public class ToolSearchAdvisorConfiguration {
             return null;
         }
 
-        ToolIndex searcher = new CatalogToolIndex(
+        CatalogToolIndex searcher = new CatalogToolIndex(
             toolSearchPgVectorStore, searchSessionIds(mode, aiHubGlobalToolCatalog, aiHubClusterElementToolCallbacks));
 
         Supplier<Map<String, ToolCallback>> callbackMapSupplier = MemoizationUtils.memoize(
             () -> catalogCallbackMap(
                 mode, aiHubGlobalToolCatalog, aiHubClusterElementToolCallbacks, securityContextRehydrator,
-                aiHubApprovalGate));
+                aiHubApprovalGate, aiHubDisabledToolPolicy));
 
         Supplier<List<String>> directToolNamesSupplier = MemoizationUtils.memoize(
             () -> aiHubGlobalToolCatalog.toolCallbacks()
@@ -241,7 +243,23 @@ public class ToolSearchAdvisorConfiguration {
 
         return new PinnedToolSearchToolCallingAdvisor(
             buildToolCallingManager(observationRegistry, callbackMapSupplier), searcher, MAX_SEARCH_RESULTS,
-            ChatMemory.CONVERSATION_ID, callbackMapSupplier, directToolNamesSupplier, toolSearchAvailability);
+            ChatMemory.CONVERSATION_ID, callbackMapSupplier, directToolNamesSupplier, toolSearchAvailability,
+            invocationContext -> disabledToolNames(
+                mode, aiHubClusterElementToolCallbacks, aiHubDisabledToolPolicy, invocationContext));
+    }
+
+    private static Set<String> disabledToolNames(
+        Mode mode, @Nullable AiHubClusterElementToolCallbacks aiHubClusterElementToolCallbacks,
+        AiHubDisabledToolPolicy aiHubDisabledToolPolicy, @Nullable AgentToolInvocationContext invocationContext) {
+
+        if (aiHubClusterElementToolCallbacks == null) {
+            return Set.of();
+        }
+
+        Map<String, ClusterElementToolCallback> clusterElementToolCallbacks =
+            aiHubClusterElementToolCallbacks.toolCallbacks(mode);
+
+        return aiHubDisabledToolPolicy.getDisabledToolNames(invocationContext, clusterElementToolCallbacks.values());
     }
 
     static Predicate<@Nullable Environment> toolSearchAvailability(
@@ -256,7 +274,8 @@ public class ToolSearchAdvisorConfiguration {
     static Map<String, ToolCallback> catalogCallbackMap(
         Mode mode, AiHubGlobalToolCatalog aiHubGlobalToolCatalog,
         @Nullable AiHubClusterElementToolCallbacks aiHubClusterElementToolCallbacks,
-        SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate) {
+        SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate,
+        AiHubDisabledToolPolicy aiHubDisabledToolPolicy) {
 
         Map<String, ToolCallback> callbackMap = wrapCatalogToolCallbacks(
             aiHubGlobalToolCatalog.toolCallbacks(), securityContextRehydrator, aiHubApprovalGate);
@@ -271,7 +290,9 @@ public class ToolSearchAdvisorConfiguration {
         for (Map.Entry<String, ClusterElementToolCallback> entry : modeClusterElementToolCallbacks.entrySet()) {
             callbackMap.putIfAbsent(
                 entry.getKey(),
-                AiHubToolCallbackWrappers.wrap(entry.getValue(), securityContextRehydrator, aiHubApprovalGate));
+                aiHubDisabledToolPolicy.wrap(
+                    AiHubToolCallbackWrappers.wrap(entry.getValue(), securityContextRehydrator, aiHubApprovalGate),
+                    entry.getValue()));
         }
 
         return callbackMap;

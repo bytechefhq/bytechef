@@ -25,6 +25,9 @@ public class AiHubChatErrorType extends AbstractErrorType {
     public static final AiHubChatErrorType CONVERSATION_CHANGED = new AiHubChatErrorType(105);
     public static final AiHubChatErrorType GENERATE_TITLE = new AiHubChatErrorType(106);
     public static final AiHubChatErrorType CHAT_DELETED = new AiHubChatErrorType(107);
+    public static final AiHubChatErrorType WORKFLOW_APPROVAL_NOT_FOUND = new AiHubChatErrorType(108);
+    public static final AiHubChatErrorType WORKFLOW_APPROVAL_REFUSED = new AiHubChatErrorType(109);
+    public static final AiHubChatErrorType WORKFLOW_APPROVAL_NOT_SUBMITTED = new AiHubChatErrorType(110);
 
     private AiHubChatErrorType(int errorKey) {
         super(AiHubChat.class, errorKey);

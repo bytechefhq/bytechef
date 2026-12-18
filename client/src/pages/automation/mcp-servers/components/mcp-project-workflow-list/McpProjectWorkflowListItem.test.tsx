@@ -74,11 +74,12 @@ vi.mock('@/shared/contexts/McpActivePopoverContext', () => ({
     useMcpActivePopover: () => ({activePopoverId: null, closePopover: vi.fn(), openPopover: vi.fn()}),
 }));
 
-const createMcpProjectWorkflow = (enabled: boolean) =>
+const createMcpProjectWorkflow = (enabled: boolean, projectDeploymentWorkflowEnabled = true) =>
     ({
         enabled,
         id: '9',
         mcpProjectId: 3,
+        projectDeploymentWorkflow: {enabled: projectDeploymentWorkflowEnabled},
         projectDeploymentWorkflowId: 4,
         workflow: {id: 'workflow-a', label: 'Lead intake'},
     }) as unknown as McpProjectWorkflowItemType;
@@ -124,6 +125,22 @@ describe('McpProjectWorkflowListItem', () => {
         });
 
         expect(screen.getByRole('switch', {name: 'Enable Lead intake'})).not.toBeChecked();
+    });
+
+    it('shows a workflow whose deployment workflow is disabled as switched off and enables it', async () => {
+        const user = userEvent.setup();
+
+        render(<McpProjectWorkflowListItem mcpProjectWorkflow={createMcpProjectWorkflow(true, false)} />, {
+            wrapper: Wrapper,
+        });
+
+        const enabledSwitch = screen.getByRole('switch', {name: 'Enable Lead intake'});
+
+        expect(enabledSwitch).not.toBeChecked();
+
+        await user.click(enabledSwitch);
+
+        await waitFor(() => expect(hoisted.updateMutate).toHaveBeenCalledWith({id: '9', input: {enabled: true}}));
     });
 
     it('offers configure before the toggle and edit and delete in the actions menu', async () => {

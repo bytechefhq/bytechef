@@ -6,10 +6,17 @@ interface SchemaPropertiesProps {
     parentPath?: string;
     properties: Array<PropertyAllType>;
     sampleOutput: object;
+    showCopyButton?: boolean;
     workflowNodeName: string;
 }
 
-const SchemaProperties = ({parentPath, properties, sampleOutput, workflowNodeName}: SchemaPropertiesProps) => (
+const SchemaProperties = ({
+    parentPath,
+    properties,
+    sampleOutput,
+    showCopyButton,
+    workflowNodeName,
+}: SchemaPropertiesProps) => (
     <ul className="ml-2">
         {properties.map((property, index) => {
             const {items, name, properties} = property;
@@ -23,6 +30,7 @@ const SchemaProperties = ({parentPath, properties, sampleOutput, workflowNodeNam
                         parentPath={parentPath}
                         property={property}
                         sampleOutput={sampleOutput}
+                        showCopyButton={showCopyButton}
                         workflowNodeName={workflowNodeName}
                     />
 
@@ -32,6 +40,7 @@ const SchemaProperties = ({parentPath, properties, sampleOutput, workflowNodeNam
                                 parentPath={path}
                                 properties={properties}
                                 sampleOutput={sampleOutput}
+                                showCopyButton={showCopyButton}
                                 workflowNodeName={workflowNodeName}
                             />
                         </div>
@@ -43,6 +52,7 @@ const SchemaProperties = ({parentPath, properties, sampleOutput, workflowNodeNam
                                 parentPath={path}
                                 properties={items}
                                 sampleOutput={sampleOutput}
+                                showCopyButton={showCopyButton}
                                 workflowNodeName={workflowNodeName}
                             />
                         </div>

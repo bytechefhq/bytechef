@@ -34,8 +34,10 @@ import com.bytechef.task.dispatcher.condition.ConditionTaskDispatcher;
 import com.bytechef.task.dispatcher.condition.completion.ConditionTaskCompletionHandler;
 import com.bytechef.task.dispatcher.map.completion.MapTaskCompletionHandler;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -123,6 +125,23 @@ public class MapTaskDispatcherIntTest {
             .toList();
 
         Assertions.assertEquals(expected, outputs.get("map"));
+    }
+
+    @Test
+    public void testIterateeFormulasAreEvaluatedForEachItem() {
+        TaskDispatcherJobExecution jobExecution = taskDispatcherJobTestExecutor.execute(
+            EncodingUtils.base64EncodeToString("map_v1_iteration_formulas"),
+            this::getTaskCompletionHandlerFactories, this::getTaskDispatcherResolverFactories, getTaskHandlerMap());
+
+        Job job = jobExecution.job();
+
+        Map<String, ?> outputs = taskFileStorage.readJobOutputs(job.getOutputs());
+
+        Assertions.assertEquals(List.of(true, false), outputs.get("map"));
+
+        Set<Object> codes = new HashSet<>(testVarTaskHandler.get("codeOrDefault"));
+
+        Assertions.assertEquals(Set.of("12345678901", "none"), codes);
     }
 
     @Test

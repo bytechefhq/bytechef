@@ -1,4 +1,5 @@
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {invalidateAiHubResourceQueries} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
@@ -8,7 +9,7 @@ import {aiChatRetryableErrorStore} from '@/shared/components/ai-chat/stores/useA
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {readLastUsedModel, writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
 import {AiHubChatKind, AiHubChatStatus} from '@/shared/middleware/graphql';
-import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
+import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {WorkflowTestConfigurationKeys} from '@/shared/queries/platform/workflowTestConfigurations.queries';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {EventType} from '@ag-ui/core';
@@ -25,6 +26,7 @@ import {
     getLastUserMessageText,
     getOptimisticTurnMarker,
     hasLivePropertyOptionPicker,
+    invalidateAiHubCodeResourceQueries,
     invalidateAiHubWorkflowQueries,
     isCachedWorkflowChat,
     isForbiddenTurnError,
@@ -473,16 +475,146 @@ describe('buildAiHubSubscriber', () => {
         });
     });
 
+    describe('resource open-tab tools', () => {
+        it.each([
+            ['openA2aServerTab', 'a2aServerId', 'a2aServer'],
+            ['openApiCollectionTab', 'apiCollectionId', 'apiCollection'],
+            ['openDataSyncTab', 'dataSyncId', 'dataSync'],
+            ['openFileTab', 'assetFileId', 'file'],
+            ['openKnowledgeBaseTab', 'knowledgeBaseId', 'knowledgeBase'],
+            ['openMcpServerTab', 'mcpServerId', 'mcpServer'],
+            ['openProjectDeploymentTab', 'projectDeploymentId', 'projectDeployment'],
+            ['openWorkflowExecutionTab', 'workflowExecutionId', 'workflowExecution'],
+        ])('opens a tab when the %s tool result arrives', (toolName, idArgument, kind) => {
+            deliverToolResult(
+                createSubscriber(),
+                `call-${toolName}`,
+                toolName,
+                JSON.stringify({[idArgument]: '9', name: 'Orders', opened: true})
+            );
+
+            const {activeTabId, openTabs} = aiHubTabsStore.getState();
+
+            expect(openTabs).toEqual([expect.objectContaining({kind, name: 'Orders', resourceId: '9'})]);
+            expect(activeTabId).toBe(openTabs[0]!.id);
+        });
+
+        it('opens no tab when the tool reports an error or leaves the id out', () => {
+            const subscriber = createSubscriber();
+
+            deliverToolResult(subscriber, 'call-error', 'openFileTab', JSON.stringify({error: 'Not found.'}));
+            deliverToolResult(subscriber, 'call-no-id', 'openFileTab', JSON.stringify({name: 'x', opened: true}));
+
+            expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+        });
+
+        it('reports every successful tool call so the resource queries can refresh', () => {
+            const onResourceMutated = vi.fn();
+            const subscriber = createSubscriber({onResourceMutated});
+
+            deliverToolResult(subscriber, 'call-create', 'createAssetFile', '{"id":"3"}');
+            deliverToolResult(subscriber, 'call-failed', 'createKnowledgeBase', '{"error":"Denied"}');
+
+            expect(onResourceMutated.mock.calls).toEqual([['createAssetFile']]);
+        });
+    });
+
+    describe('code resource open-tab tools', () => {
+        it('opens a custom component tab when the openCustomComponentTab tool result arrives', () => {
+            deliverToolResult(
+                createSubscriber(),
+                'call-cc',
+                'openCustomComponentTab',
+                JSON.stringify({customComponentId: 'cc-1', name: 'My Component', opened: true})
+            );
+
+            expect(aiHubTabsStore.getState().openTabs[0]).toMatchObject({
+                customComponentId: 'cc-1',
+                kind: 'customComponent',
+                name: 'My Component',
+            });
+        });
+
+        it('opens a code workflow tab when the openCodeWorkflowTab tool result arrives', () => {
+            deliverToolResult(
+                createSubscriber(),
+                'call-cw',
+                'openCodeWorkflowTab',
+                JSON.stringify({language: 'PYTHON', name: 'My Code Workflow', opened: true, projectId: '11'})
+            );
+
+            expect(aiHubTabsStore.getState().openTabs[0]).toMatchObject({
+                kind: 'codeWorkflow',
+                language: 'PYTHON',
+                name: 'My Code Workflow',
+                projectId: '11',
+            });
+        });
+
+        it('opens no tab when the tool reports opened:false', () => {
+            deliverToolResult(
+                createSubscriber(),
+                'call-cc',
+                'openCustomComponentTab',
+                JSON.stringify({error: 'customComponentId is required', opened: false})
+            );
+
+            expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+        });
+    });
+
+    describe('code resource-mutating tools', () => {
+        it('notifies onCodeResourceMutated after buildCodeWorkflow and buildCustomComponent finish', () => {
+            const onCodeResourceMutated = vi.fn();
+            const subscriber = createSubscriber({onCodeResourceMutated});
+
+            deliverToolResult(subscriber, 'call-cw', 'buildCodeWorkflow', 'Code workflow updated.');
+            deliverToolResult(subscriber, 'call-cc', 'buildCustomComponent', 'Custom component updated.');
+            deliverToolResult(subscriber, 'call-other', 'listProjects', '[]');
+
+            expect(onCodeResourceMutated).toHaveBeenCalledTimes(2);
+        });
+
+        it('refreshes the open code workflow and custom component editors', () => {
+            const queryClient = new QueryClient();
+            const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+            aiHubTabsStore.getState().openCodeWorkflowTab({language: 'JAVASCRIPT', name: 'Code', projectId: '11'});
+            aiHubTabsStore.getState().openCustomComponentTab({customComponentId: 'cc-1', name: 'Component'});
+
+            const subscriber = createSubscriber({
+                onCodeResourceMutated: () => invalidateAiHubCodeResourceQueries(queryClient),
+            });
+
+            deliverToolResult(subscriber, 'call-cw', 'buildCodeWorkflow', 'Code workflow updated.');
+
+            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['codeWorkflowSource']});
+            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['customComponent']});
+            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['customComponentSource']});
+            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['customComponents']});
+        });
+
+        it('does not invalidate the code resource queries when no code resource tab is open', () => {
+            const queryClient = new QueryClient();
+            const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+            invalidateAiHubCodeResourceQueries(queryClient);
+
+            expect(invalidateQueriesSpy).not.toHaveBeenCalled();
+        });
+    });
+
     describe('AI Agent-mutating tools', () => {
-        it('notifies onAiAgentMutated for the agent builder mutations only', () => {
+        it('notifies onAiAgentMutated for the tools that change or remove agents only', () => {
             const onAiAgentMutated = vi.fn();
             const subscriber = createSubscriber({onAiAgentMutated});
 
             deliverToolResult(subscriber, 'call-create', 'createAiAgent', '{"id":"42"}');
             deliverToolResult(subscriber, 'call-element', 'addAiAgentElement', '{"id":"7"}');
+            deliverToolResult(subscriber, 'call-delete-project', 'deleteProject', 'null');
             deliverToolResult(subscriber, 'call-list', 'listAiAgents', '[]');
 
-            expect(onAiAgentMutated).toHaveBeenCalledTimes(2);
+            expect(onAiAgentMutated).toHaveBeenCalledTimes(3);
         });
 
         it('notifies onAiAgentMutated when an approved call resumes in a continuation run', () => {
@@ -501,7 +633,7 @@ describe('buildAiHubSubscriber', () => {
     });
 
     describe('workflow-mutating tools', () => {
-        it('notifies onWorkflowMutated with the tool result for buildWorkflow and importWorkflow', () => {
+        it('notifies onWorkflowMutated for buildWorkflow and importWorkflow', () => {
             const onWorkflowMutated = vi.fn();
             const subscriber = createSubscriber({onWorkflowMutated});
 
@@ -510,7 +642,6 @@ describe('buildAiHubSubscriber', () => {
             deliverToolResult(subscriber, 'call-other', 'listProjects', '[]');
 
             expect(onWorkflowMutated).toHaveBeenCalledTimes(2);
-            expect(onWorkflowMutated).toHaveBeenNthCalledWith(1, 'Workflow updated.');
         });
 
         it.each(['updateScriptComponentCode', 'updateWorkflow'])(
@@ -520,7 +651,7 @@ describe('buildAiHubSubscriber', () => {
 
                 deliverToolResult(createSubscriber({onWorkflowMutated}), 'call-update', toolName, '{"id":"wf-1"}');
 
-                expect(onWorkflowMutated).toHaveBeenCalledWith('{"id":"wf-1"}');
+                expect(onWorkflowMutated).toHaveBeenCalledOnce();
             }
         );
 
@@ -606,26 +737,21 @@ describe('buildAiHubSubscriber', () => {
             });
         });
 
-        it('invalidates ProjectWorkflowKeys for the project of the built workflow', () => {
+        it('refreshes the projects and the test configurations once after a built workflow', () => {
             const queryClient = new QueryClient();
             const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
-            aiHubTabsStore
-                .getState()
-                .openWorkflowTab({name: 'Leads', projectId: '7', projectWorkflowId: 3, workflowId: 'wf-7'});
-
             const subscriber = createSubscriber({
-                onWorkflowMutated: (toolResultContent) =>
-                    invalidateAiHubWorkflowQueries(queryClient, toolResultContent),
+                onResourceMutated: (toolName) => invalidateAiHubResourceQueries(queryClient, toolName),
+                onWorkflowMutated: () => invalidateAiHubWorkflowQueries(queryClient),
             });
 
             deliverToolResult(subscriber, 'call-build', 'buildWorkflow', 'Workflow updated.');
 
-            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ProjectWorkflowKeys.projectWorkflows(7)});
-            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ProjectWorkflowKeys.workflows});
-            expect(invalidateQueriesSpy).toHaveBeenCalledWith({
-                queryKey: WorkflowTestConfigurationKeys.workflowTestConfigurations,
-            });
+            expect(invalidateQueriesSpy.mock.calls).toEqual([
+                [{queryKey: WorkflowTestConfigurationKeys.workflowTestConfigurations}],
+                [{queryKey: ProjectKeys.projects}],
+            ]);
         });
 
         it('notifies onWorkflowMutated for every workflow-mutating hub tool', () => {
@@ -650,13 +776,9 @@ describe('buildAiHubSubscriber', () => {
             const queryClient = new QueryClient();
             const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
-            aiHubTabsStore
-                .getState()
-                .openWorkflowTab({name: 'Leads', projectId: '7', projectWorkflowId: 3, workflowId: 'wf-7'});
-
             const subscriber = createSubscriber({
-                onWorkflowMutated: (toolResultContent) =>
-                    invalidateAiHubWorkflowQueries(queryClient, toolResultContent),
+                onResourceMutated: (toolName) => invalidateAiHubResourceQueries(queryClient, toolName),
+                onWorkflowMutated: () => invalidateAiHubWorkflowQueries(queryClient),
             });
 
             deliverToolResult(
@@ -669,7 +791,7 @@ describe('buildAiHubSubscriber', () => {
             expect(invalidateQueriesSpy).toHaveBeenCalledWith({
                 queryKey: WorkflowTestConfigurationKeys.workflowTestConfigurations,
             });
-            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ProjectWorkflowKeys.projectWorkflows(7)});
+            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ProjectKeys.projects});
         });
 
         it('does not invalidate anything when saveWorkflowTestConnection returns an error envelope', () => {
@@ -677,8 +799,8 @@ describe('buildAiHubSubscriber', () => {
             const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
             const subscriber = createSubscriber({
-                onWorkflowMutated: (toolResultContent) =>
-                    invalidateAiHubWorkflowQueries(queryClient, toolResultContent),
+                onResourceMutated: (toolName) => invalidateAiHubResourceQueries(queryClient, toolName),
+                onWorkflowMutated: () => invalidateAiHubWorkflowQueries(queryClient),
             });
 
             deliverToolResult(
@@ -859,6 +981,71 @@ describe('buildAiHubSubscriber', () => {
             aiHubStore.setState({chatId: 'thread-2'});
 
             subscriber.onCustomEvent!(makeCustomEventParams('ask-workflow-question', {questions: [workflowQuestion]}));
+
+            expect(addMessage).not.toHaveBeenCalled();
+            expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBeUndefined();
+        });
+    });
+
+    describe('approval_request', () => {
+        const approvalRequest = {
+            expiresAt: '2026-12-20T10:00:00Z',
+            formDescription: 'To the whole team',
+            formTitle: 'Send the report?',
+            formUrl: 'http://localhost/resume/token',
+            resumeId: 'token',
+            resumeUrl: 'http://localhost/job/resume/token',
+        };
+
+        it('shows the approval card and keeps the chat paused for the decision', () => {
+            const addMessage = vi.fn();
+            const subscriber = createSubscriber({addMessage});
+
+            subscriber.onCustomEvent!(makeCustomEventParams('approval_request', approvalRequest));
+
+            expect(addMessage).toHaveBeenCalledWith({
+                content: [
+                    {
+                        data: {
+                            expiresAt: '2026-12-20T10:00:00Z',
+                            formDescription: 'To the whole team',
+                            formTitle: 'Send the report?',
+                            formUrl: 'http://localhost/resume/token',
+                            hasInputs: false,
+                            kind: 'approval-request',
+                            resumeId: 'token',
+                        },
+                        type: 'data-approval-request',
+                    },
+                ],
+                role: 'assistant',
+            });
+
+            subscriber.onRunFinishedEvent!(makeRunFinishedParams());
+
+            expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBe('paused');
+        });
+
+        it('marks an approval with form fields', () => {
+            const addMessage = vi.fn();
+            const subscriber = createSubscriber({addMessage});
+
+            subscriber.onCustomEvent!(
+                makeCustomEventParams('approval_request', {...approvalRequest, inputs: [{name: 'reason'}]})
+            );
+
+            expect(addMessage.mock.calls[0]![0].content[0].data.hasInputs).toBe(true);
+        });
+
+        it('ignores an approval without a resume id and one for a chat no longer shown', () => {
+            const addMessage = vi.fn();
+            const subscriber = createSubscriber({addMessage});
+
+            subscriber.onCustomEvent!(makeCustomEventParams('approval_request', {formTitle: 'Send the report?'}));
+
+            aiHubStore.setState({chatId: 'thread-2'});
+
+            subscriber.onCustomEvent!(makeCustomEventParams('approval_request', approvalRequest));
 
             expect(addMessage).not.toHaveBeenCalled();
             expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBeUndefined();
@@ -1431,6 +1618,26 @@ describe('buildStateToSend', () => {
         expect(state.activeTab).toBeNull();
     });
 
+    it('still names the tab the user looks at once the context is cleared', () => {
+        aiHubTabsStore.getState().openCustomComponentTab({customComponentId: '2', name: 'acmeTickets'});
+        aiHubTabsStore.getState().clearContext();
+
+        const state = buildStateToSend({mode: MODE.BUILD, providerCatalog: undefined, workspaceId: 1});
+
+        expect(state.currentTabs).toEqual([]);
+        expect(state.activeTab).toEqual({id: '2', kind: 'customComponent', name: 'acmeTickets'});
+    });
+
+    it('does not name a tab in a closed resource panel once the context is cleared', () => {
+        aiHubTabsStore.getState().openCustomComponentTab({customComponentId: '2', name: 'acmeTickets'});
+        aiHubTabsStore.getState().clearContext();
+        aiHubTabsStore.getState().setRightPanelOpen(false);
+
+        const state = buildStateToSend({mode: MODE.BUILD, providerCatalog: undefined, workspaceId: 1});
+
+        expect(state.activeTab).toBeNull();
+    });
+
     it('includes the current chat LLM selection only when both halves are set', () => {
         aiHubChatsStore.getState().setCurrentChatId(5);
         aiHubChatsStore.getState().setChatLlmSelection(5, 'anthropic', 'claude');
@@ -1662,6 +1869,124 @@ describe('projectMessagesWithToolCalls', () => {
         const parts = result[1]!.content as ReadonlyArray<{toolCallId?: string}>;
 
         expect(parts.map((part) => part.toolCallId)).toEqual(['call-b']);
+    });
+
+    it('drops a live tool call the reloaded transcript of the running turn already holds', () => {
+        const result = projectMessagesWithToolCalls(
+            [
+                {content: 'What can you do?', role: 'user'},
+                {
+                    content: [
+                        {
+                            args: {path: 'MEMORY.md'},
+                            argsText: '{"path": "MEMORY.md"}',
+                            result: 'empty',
+                            toolCallId: 'toolu_saved',
+                            toolName: 'MemoryView',
+                            type: 'tool-call',
+                        },
+                    ],
+                    role: 'assistant',
+                },
+                {content: '', role: 'assistant'},
+            ],
+            [
+                {
+                    args: {path: 'MEMORY.md'},
+                    messageIndex: 2,
+                    progress: [],
+                    progressiveOutput: '',
+                    result: 'empty',
+                    status: 'success',
+                    toolCallId: 'live-uuid',
+                    toolName: 'MemoryView',
+                },
+            ]
+        );
+
+        const toolCallIds = result.flatMap((message) =>
+            typeof message.content === 'string'
+                ? []
+                : (message.content as ReadonlyArray<{toolCallId?: string; type: string}>)
+                      .filter((part) => part.type === 'tool-call')
+                      .map((part) => part.toolCallId)
+        );
+
+        expect(toolCallIds).toEqual(['toolu_saved']);
+    });
+
+    it('drops only as many live tool calls as the running turn has saved', () => {
+        const liveToolCall = (toolCallId: string) => ({
+            args: {query: 'leads'},
+            messageIndex: 3,
+            progress: [],
+            progressiveOutput: '',
+            status: 'success' as const,
+            toolCallId,
+            toolName: 'searchWorkflows',
+        });
+
+        const result = projectMessagesWithToolCalls(
+            [
+                {content: 'Find leads twice', role: 'user'},
+                {
+                    content: [
+                        {
+                            args: {query: 'leads'},
+                            argsText: '{"query":"leads"}',
+                            toolCallId: 'toolu_saved',
+                            toolName: 'searchWorkflows',
+                            type: 'tool-call',
+                        },
+                    ],
+                    role: 'assistant',
+                },
+                {content: 'Searching again', role: 'assistant'},
+                {content: 'Done', role: 'assistant'},
+            ],
+            [liveToolCall('live-1'), liveToolCall('live-2')]
+        );
+
+        const parts = result[3]!.content as ReadonlyArray<{toolCallId?: string; type: string}>;
+
+        expect(parts.filter((part) => part.type === 'tool-call').map((part) => part.toolCallId)).toEqual(['live-2']);
+    });
+
+    it('keeps a live tool call that matches a saved one from an earlier turn', () => {
+        const result = projectMessagesWithToolCalls(
+            [
+                {content: 'What can you do?', role: 'user'},
+                {
+                    content: [
+                        {
+                            args: {path: 'MEMORY.md'},
+                            argsText: '{"path": "MEMORY.md"}',
+                            toolCallId: 'toolu_earlier',
+                            toolName: 'MemoryView',
+                            type: 'tool-call',
+                        },
+                    ],
+                    role: 'assistant',
+                },
+                {content: 'Look again', role: 'user'},
+                {content: '', role: 'assistant'},
+            ],
+            [
+                {
+                    args: {path: 'MEMORY.md'},
+                    messageIndex: 3,
+                    progress: [],
+                    progressiveOutput: '',
+                    status: 'success',
+                    toolCallId: 'live-uuid',
+                    toolName: 'MemoryView',
+                },
+            ]
+        );
+
+        const parts = result[3]!.content as ReadonlyArray<{toolCallId?: string}>;
+
+        expect(parts.map((part) => part.toolCallId)).toEqual(['live-uuid']);
     });
 
     it('strips leaked tool markup from assistant text', () => {

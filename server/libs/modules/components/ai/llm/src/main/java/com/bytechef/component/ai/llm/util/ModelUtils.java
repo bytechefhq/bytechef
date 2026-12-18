@@ -103,12 +103,6 @@ public class ModelUtils {
      * {@code guardrail.*} metadata key stamped on the underlying {@link ChatResponse}.
      */
     public static ChatActionResult getChatActionResult(
-        CallResponseSpec callResponseSpec, Parameters parameters, Context context) {
-
-        return getChatActionResult(callResponseSpec, parameters, true, context);
-    }
-
-    public static ChatActionResult getChatActionResult(
         CallResponseSpec callResponseSpec, Parameters parameters, boolean responseFormatRequired, Context context) {
 
         Object response = null;

@@ -28,6 +28,7 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -260,5 +261,25 @@ class TaskExecutionDTOTest {
         TaskExecutionDTO taskExecutionDTO = new TaskExecutionDTO(taskExecution, "Task", "icon", Map.of(), null, null);
 
         assertThat(taskExecutionDTO.clusterElementCallRecords()).isEmpty();
+    }
+
+    @Test
+    void testLabelPrefersTheStepLabelOverTheComponentTitle() {
+        assertThat(toLabel(Map.of("label", "Get user", "name", "httpClient_1", "type", "httpClient/v1/get"), "HTTP"))
+            .isEqualTo("Get user");
+        assertThat(toLabel(Map.of("name", "httpClient_1", "type", "httpClient/v1/get"), "HTTP")).isEqualTo("HTTP");
+        assertThat(toLabel(Map.of("name", "httpClient_1", "type", "httpClient/v1/get"), null))
+            .isEqualTo("httpClient/v1/get");
+    }
+
+    private static String toLabel(Map<String, Object> workflowTask, @Nullable String title) {
+        TaskExecution taskExecution = TaskExecution.builder()
+            .id(1L)
+            .workflowTask(new WorkflowTask(workflowTask))
+            .build();
+
+        TaskExecutionDTO taskExecutionDTO = new TaskExecutionDTO(taskExecution, title, null, Map.of(), null, null);
+
+        return taskExecutionDTO.label();
     }
 }

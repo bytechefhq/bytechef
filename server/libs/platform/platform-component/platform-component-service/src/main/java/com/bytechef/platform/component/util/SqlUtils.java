@@ -18,6 +18,7 @@ package com.bytechef.platform.component.util;
 
 import static com.bytechef.component.definition.ComponentDsl.option;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.Option;
 import com.bytechef.component.definition.Property.Type;
 import com.bytechef.exception.ConfigurationException;
@@ -29,20 +30,26 @@ import java.sql.JDBCType;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.SqlParameterValue;
+import org.springframework.jdbc.support.JdbcUtils;
+import org.springframework.jdbc.support.MetaDataAccessException;
 
 /**
  * @author Ivica Cardic
@@ -74,11 +81,21 @@ public class SqlUtils {
         DateTimeFormatter.ofPattern("MMM dd yyyy"));
 
     /**
-     * Quotes a SQL identifier (table, column, schema name) using double quotes to prevent SQL injection. Any embedded
-     * double quotes are escaped by doubling them per the SQL standard.
+     * Quotes a SQL identifier (table, column, schema name) with the quote string of its database, for example a
+     * backtick in MySQL, to prevent SQL injection. Any embedded quote string is escaped by doubling it.
      */
-    public static String quoteIdentifier(String identifier) {
-        return "\"" + identifier.replace("\"", "\"\"") + "\"";
+    public static String quoteIdentifier(String identifier, String identifierQuoteString) {
+        return identifierQuoteString +
+            identifier.replace(identifierQuoteString, identifierQuoteString + identifierQuoteString) +
+            identifierQuoteString;
+    }
+
+    public static String getIdentifierQuoteString(DataSource dataSource) {
+        try {
+            return JdbcUtils.extractDatabaseMetaData(dataSource, DatabaseMetaData::getIdentifierQuoteString);
+        } catch (MetaDataAccessException metaDataAccessException) {
+            throw new RuntimeException(metaDataAccessException);
+        }
     }
 
     @SuppressFBWarnings("ODR")
@@ -93,6 +110,10 @@ public class SqlUtils {
             ResultSet resultSet = databaseMetaData.getColumns(null, schema, table, null);
 
             while (resultSet.next()) {
+                if (!isColumnOfTable(resultSet, schema, table)) {
+                    continue;
+                }
+
                 String columnName = resultSet.getString("COLUMN_NAME");
                 int columnDataType = resultSet.getInt("DATA_TYPE");
 
@@ -122,6 +143,12 @@ public class SqlUtils {
                             }
                         }
                     }
+                } else {
+                    for (Map<String, Object> row : rows) {
+                        if (row.containsKey(columnName)) {
+                            row.put(columnName, toColumnValue(row.get(columnName), columnDataType));
+                        }
+                    }
                 }
             }
         } catch (SQLException e) {
@@ -137,6 +164,36 @@ public class SqlUtils {
         return types.stream()
             .map(type -> option(type.name(), type.name()))
             .collect(Collectors.toList());
+    }
+
+    private static boolean isColumnOfTable(ResultSet resultSet, String schema, String table) throws SQLException {
+        if (!table.equalsIgnoreCase(resultSet.getString("TABLE_NAME"))) {
+            return false;
+        }
+
+        String tableSchema = resultSet.getString("TABLE_SCHEM");
+
+        if (tableSchema == null) {
+            tableSchema = resultSet.getString("TABLE_CAT");
+        }
+
+        return tableSchema == null || tableSchema.equalsIgnoreCase(schema);
+    }
+
+    private static @Nullable Object toColumnValue(@Nullable Object value, int columnDataType) {
+        Object columnValue = value instanceof Map || value instanceof Collection ? JsonUtils.write(value) : value;
+
+        if (!(columnValue instanceof String string)) {
+            return columnValue;
+        }
+
+        return switch (columnDataType) {
+            case Types.BIGINT, Types.BIT, Types.BOOLEAN, Types.DECIMAL, Types.DOUBLE, Types.FLOAT, Types.INTEGER,
+                Types.NUMERIC, Types.REAL, Types.SMALLINT, Types.TIME, Types.TINYINT -> string.isBlank()
+                    ? null : new SqlParameterValue(columnDataType, string.trim());
+            case Types.OTHER -> new SqlParameterValue(columnDataType, string);
+            default -> string;
+        };
     }
 
     private static Object parseDateTime(String dateTimeString) {

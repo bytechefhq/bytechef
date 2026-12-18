@@ -55,8 +55,9 @@ public class AddAiAgentChannelToolCallback implements ToolCallback {
             registered agent channel, for example schedule, slack or telegram. An unknown channelType is rejected
             with the list of channel types this server supports and which of them need a connectionId; schedule
             never needs one. parameters carries the channel's own configured input. A schedule channel requires parameters.prompt (the message the
-            agent receives on every run) and parameters.expression (a five-field cron expression: minute hour
-            day-of-month month day-of-week, e.g. "0 9 ? * MON-FRI" for weekdays at 9:00), plus an optional
+            agent receives on every run) and parameters.expression (a cron expression of exactly five fields, without
+            seconds: minute hour day-of-month month day-of-week, with ? in the day field that does not matter,
+            e.g. "0 9 ? * MON-FRI" for weekdays at 9:00), plus an optional
             timezone (default UTC) and name. For the other channels leave parameters empty and ask the user,
             or use sensible defaults, when unsure. Returns the new channel's id and channelType.""";
 

@@ -15,7 +15,6 @@ dependencies {
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-user:platform-user-api"))
     implementation(project(":server:ee:libs:ai:ai-hub:ai-hub-api"))
-    implementation(project(":server:ee:libs:ai:ai-hub:ai-hub-service"))
 
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:libs:core:rest:rest-impl"))

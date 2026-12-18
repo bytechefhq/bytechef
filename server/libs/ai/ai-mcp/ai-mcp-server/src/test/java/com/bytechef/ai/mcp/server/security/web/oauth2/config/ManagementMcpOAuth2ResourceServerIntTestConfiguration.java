@@ -27,6 +27,9 @@ import com.bytechef.ai.mcp.server.security.web.configurer.ManagementMcpServerSec
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.config.ApplicationProperties.Oauth2;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer.Issuer;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.Property;
@@ -36,8 +39,6 @@ import com.bytechef.platform.security.service.ApiKeyService;
 import com.bytechef.platform.security.web.config.McpDiscoverySecurityConfigurerContributor;
 import com.bytechef.platform.security.web.config.McpJwtSecurityConfigurerContributor;
 import com.bytechef.platform.security.web.config.McpOAuth2ResourceServerSecurityConfigurerContributor;
-import com.bytechef.platform.security.web.config.McpResourceServerProperties;
-import com.bytechef.platform.security.web.config.McpResourceServerProperties.Issuer;
 import com.bytechef.platform.security.web.mcp.McpAuthenticationRequiredResolver;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.security.web.mcp.McpServerSecretVerifier;
@@ -121,18 +122,22 @@ public class ManagementMcpOAuth2ResourceServerIntTestConfiguration {
     }
 
     @Bean
-    McpResourceServerProperties mcpResourceServerProperties() {
+    ApplicationProperties applicationProperties() {
         Issuer embeddedIssuer = new Issuer();
 
         embeddedIssuer.setUri(ISSUER_URI);
         embeddedIssuer.setTenantClaim(TENANT_CLAIM);
         embeddedIssuer.setSelf(true);
 
-        McpResourceServerProperties mcpResourceServerProperties = new McpResourceServerProperties();
+        ApplicationProperties applicationProperties = new ApplicationProperties();
 
-        mcpResourceServerProperties.setIssuers(List.of(embeddedIssuer));
+        Oauth2 oauth2 = applicationProperties.getOauth2();
 
-        return mcpResourceServerProperties;
+        ResourceServer resourceServer = oauth2.getResourceServer();
+
+        resourceServer.setIssuers(List.of(embeddedIssuer));
+
+        return applicationProperties;
     }
 
     @Bean
@@ -157,23 +162,22 @@ public class ManagementMcpOAuth2ResourceServerIntTestConfiguration {
     McpOAuth2ResourceServerSecurityConfigurerContributor mcpOAuth2ResourceServerSecurityConfigurerContributor(
         ObjectProvider<McpEndpoint> mcpEndpointProvider,
         ObjectProvider<McpJwtDecoderFactory> mcpJwtDecoderFactoryProvider,
-        McpResourceServerProperties mcpResourceServerProperties) {
+        ApplicationProperties applicationProperties) {
 
         return new McpOAuth2ResourceServerSecurityConfigurerContributor(
-            mcpEndpointProvider, mcpJwtDecoderFactoryProvider, mcpResourceServerProperties,
-            new ApplicationProperties());
+            mcpEndpointProvider, mcpJwtDecoderFactoryProvider, applicationProperties);
     }
 
     @Bean
     McpJwtSecurityConfigurerContributor mcpJwtSecurityConfigurerContributor(
-        McpResourceServerProperties mcpResourceServerProperties, UserService userService,
+        ApplicationProperties applicationProperties, UserService userService,
         AuthorityService authorityService, ObjectProvider<McpEndpoint> mcpEndpointProvider,
         ObjectProvider<McpServerSecretVerifier> mcpServerSecretVerifierProvider,
         ObjectProvider<SelfIssuedTokenRevocationChecker> selfIssuedTokenRevocationCheckerProvider) {
 
         return new McpJwtSecurityConfigurerContributor(
-            mcpResourceServerProperties, userService, authorityService, mcpEndpointProvider,
-            mcpServerSecretVerifierProvider, selfIssuedTokenRevocationCheckerProvider, new ApplicationProperties());
+            userService, authorityService, mcpEndpointProvider, mcpServerSecretVerifierProvider,
+            selfIssuedTokenRevocationCheckerProvider, applicationProperties);
     }
 
     @Bean
@@ -193,13 +197,12 @@ public class ManagementMcpOAuth2ResourceServerIntTestConfiguration {
 
     @Bean
     McpDiscoverySecurityConfigurerContributor mcpDiscoverySecurityConfigurerContributor(
-        McpResourceServerProperties mcpResourceServerProperties,
+        ApplicationProperties applicationProperties,
         ObjectProvider<McpAuthenticationRequiredResolver> mcpAuthenticationRequiredResolverProvider,
         ObjectProvider<McpEndpoint> mcpEndpointProvider) {
 
         return new McpDiscoverySecurityConfigurerContributor(
-            mcpResourceServerProperties, mcpAuthenticationRequiredResolverProvider, mcpEndpointProvider,
-            new ApplicationProperties());
+            mcpAuthenticationRequiredResolverProvider, mcpEndpointProvider, applicationProperties);
     }
 
     @Bean

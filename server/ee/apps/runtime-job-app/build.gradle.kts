@@ -2,7 +2,7 @@ group = "com.bytechef.runtime"
 description = "ByteChef runtime app"
 
 springBoot {
-    mainClass.set("com.bytechef.runtime.job.RuntimeJobApplication")
+    mainClass.set("com.bytechef.ee.runtime.job.RuntimeJobApplication")
 }
 
 dependencies {
@@ -10,7 +10,6 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-cache")
     implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
-    implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-config"))
     implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-converter"))
     implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-repository:atlas-configuration-repository-git"))
     implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-repository:atlas-configuration-repository-resource"))
@@ -60,6 +59,7 @@ dependencies {
     implementation(project(":server:libs:modules:components:ai:llm:anthropic"))
     implementation(project(":server:libs:modules:components:ai:llm:azure-open-ai"))
     implementation(project(":server:libs:modules:components:ai:llm:deepseek"))
+    implementation(project(":server:libs:modules:components:ai:llm:grok"))
     implementation(project(":server:libs:modules:components:ai:llm:groq"))
     implementation(project(":server:libs:modules:components:ai:llm:mistral"))
     implementation(project(":server:libs:modules:components:ai:llm:nvidia"))

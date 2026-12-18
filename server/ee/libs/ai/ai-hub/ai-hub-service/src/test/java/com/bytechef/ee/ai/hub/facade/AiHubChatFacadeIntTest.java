@@ -11,7 +11,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -22,6 +26,7 @@ import com.agui.core.agent.AgentSubscriber;
 import com.agui.core.agent.RunAgentParameters;
 import com.agui.core.state.State;
 import com.agui.core.tool.Tool;
+import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
@@ -39,6 +44,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.repository.AiHubChatArtifactRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
@@ -127,6 +133,7 @@ public class AiHubChatFacadeIntTest {
     private AiHubToolApprovalServiceImpl aiHubToolApprovalService;
     private UserService userService;
     private ProjectDeploymentFacade projectDeploymentFacade;
+    private WebhookBridgeAgent webhookBridgeAgent;
 
     @BeforeEach
     public void beforeEach() {
@@ -139,6 +146,7 @@ public class AiHubChatFacadeIntTest {
         aiHubToolApprovalService = new AiHubToolApprovalServiceImpl(aiHubToolApprovalRepository);
         userService = mock(UserService.class);
         projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
+        webhookBridgeAgent = mock(WebhookBridgeAgent.class);
 
         when(askAgent.getMode()).thenReturn(Mode.ASK);
         when(buildAgent.getMode()).thenReturn(Mode.BUILD);
@@ -283,6 +291,33 @@ public class AiHubChatFacadeIntTest {
 
         assertThat(chats).extracting(AiHubChat::getId)
             .containsExactly(activeChat.getId());
+    }
+
+    @Test
+    public void testGetRunningChatIdsReturnsTheCurrentUsersChatsWithALiveRun() {
+        AiHubChat firstChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, "thread-first");
+        AiHubChat secondChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, "thread-second");
+
+        saveChat(OWNER_USER_ID, WORKSPACE_ID, "thread-idle");
+        saveChat(OTHER_USER_ID, WORKSPACE_ID, "thread-other-user");
+        saveChat(OWNER_USER_ID, OTHER_WORKSPACE_ID, "thread-other-workspace");
+
+        InFlightAiHubRunRegistry.InFlightRun firstRun = inFlightAiHubRunRegistry.tryStart("thread-first", "run-1")
+            .orElseThrow();
+
+        inFlightAiHubRunRegistry.tryStart("thread-second", "run-2")
+            .orElseThrow();
+        inFlightAiHubRunRegistry.tryStart("thread-other-user", "run-3")
+            .orElseThrow();
+        inFlightAiHubRunRegistry.tryStart("thread-other-workspace", "run-4")
+            .orElseThrow();
+
+        assertThat(aiHubChatFacade.getRunningChatIds(WORKSPACE_ID, 0))
+            .containsExactlyInAnyOrder(firstChat.getId(), secondChat.getId());
+
+        firstRun.complete();
+
+        assertThat(aiHubChatFacade.getRunningChatIds(WORKSPACE_ID, 0)).containsExactly(secondChat.getId());
     }
 
     @Test
@@ -659,6 +694,69 @@ public class AiHubChatFacadeIntTest {
         assertThat(run.isTerminated()).isTrue();
     }
 
+    @Test
+    public void testDecideWorkflowChatApprovalStreamsTheRestOfTheRunIntoTheChat() {
+        AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
+        LocalAgent continuationAgent = mock(LocalAgent.class);
+
+        when(webhookBridgeAgent.decideApproval(any(AiHubChat.class), anyString(), anyBoolean(), anyMap()))
+            .thenReturn(continuationAgent);
+
+        String runId = aiHubChatFacade.decideWorkflowChatApproval(
+            WORKSPACE_ID, aiHubChat.getId(), "token", true, Map.of("comment", "Go ahead"));
+
+        verify(webhookBridgeAgent).decideApproval(
+            any(AiHubChat.class), eq("token"), eq(true), eq(Map.of("comment", "Go ahead")));
+
+        RunAgentParameters runAgentParameters = capturedParameters(continuationAgent);
+
+        assertThat(runAgentParameters.getRunId()).isEqualTo(runId);
+        assertThat(runAgentParameters.getThreadId()).isEqualTo(aiHubChat.getThreadId());
+        assertThat(inFlightAiHubRunRegistry.fetchActiveRunId(aiHubChat.getThreadId())).contains(runId);
+    }
+
+    @Test
+    public void testARefusedWorkflowChatApprovalLeavesTheChatFree() {
+        AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
+
+        when(webhookBridgeAgent.decideApproval(any(AiHubChat.class), anyString(), anyBoolean(), anyMap()))
+            .thenThrow(new ConflictException("Expired", AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED));
+
+        assertThatThrownBy(
+            () -> aiHubChatFacade.decideWorkflowChatApproval(
+                WORKSPACE_ID, aiHubChat.getId(), "token", true, Map.of()))
+                    .isInstanceOf(ConflictException.class)
+                    .hasMessage("Expired");
+
+        assertThat(inFlightAiHubRunRegistry.isInFlight(aiHubChat.getThreadId())).isFalse();
+    }
+
+    @Test
+    public void testDecideWorkflowChatApprovalIsAConflictWhileATurnRuns() {
+        AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
+
+        inFlightAiHubRunRegistry.tryStart(aiHubChat.getThreadId(), "run-1");
+
+        assertThatThrownBy(
+            () -> aiHubChatFacade.decideWorkflowChatApproval(
+                WORKSPACE_ID, aiHubChat.getId(), "token", true, Map.of()))
+                    .isInstanceOf(ConflictException.class);
+
+        verify(webhookBridgeAgent, never()).decideApproval(any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    public void testDecideWorkflowChatApprovalIsNotFoundInAnAssistantChat() {
+        AiHubChat aiHubChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
+
+        assertThatThrownBy(
+            () -> aiHubChatFacade.decideWorkflowChatApproval(
+                WORKSPACE_ID, aiHubChat.getId(), "token", true, Map.of()))
+                    .isInstanceOf(NotFoundException.class);
+
+        verify(webhookBridgeAgent, never()).decideApproval(any(), any(), anyBoolean(), any());
+    }
+
     private AiHubChatFacade chatFacade(
         AiHubChatServiceImpl aiHubChatService, AiHubToolApprovalServiceImpl aiHubToolApprovalService,
         List<AiHubSpringAIAgent> agents) {
@@ -673,7 +771,7 @@ public class AiHubChatFacadeIntTest {
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()),
             aiHubChatTitleGenerator, inFlightAiHubRunRegistry, new AiHubAgents(agents), aiHubToolApprovalService,
             userService,
-            projectDeploymentFacade, mock(PropertyService.class), mock(WebhookBridgeAgent.class));
+            projectDeploymentFacade, mock(PropertyService.class), webhookBridgeAgent);
     }
 
     private void startTurn(Mode mode, AgUiParameters agUiParameters) {
@@ -777,10 +875,10 @@ public class AiHubChatFacadeIntTest {
         return aiHubChat;
     }
 
-    private static RunAgentParameters capturedParameters(AiHubSpringAIAgent aiHubSpringAIAgent) {
+    private static RunAgentParameters capturedParameters(LocalAgent agent) {
         ArgumentCaptor<RunAgentParameters> parametersCaptor = ArgumentCaptor.forClass(RunAgentParameters.class);
 
-        verify(aiHubSpringAIAgent).runAgent(parametersCaptor.capture(), any(AgentSubscriber.class));
+        verify(agent).runAgent(parametersCaptor.capture(), any(AgentSubscriber.class));
 
         return parametersCaptor.getValue();
     }

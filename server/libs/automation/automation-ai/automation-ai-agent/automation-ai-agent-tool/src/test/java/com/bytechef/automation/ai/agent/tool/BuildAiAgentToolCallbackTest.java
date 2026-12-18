@@ -69,6 +69,17 @@ class BuildAiAgentToolCallbackTest {
     }
 
     @Test
+    void testCallReportsABuilderThatStopsWithoutASummary() {
+        stubSubAgentReply("");
+
+        String result = buildAiAgentToolCallback.call(
+            "{\"projectId\": 12, \"instruction\": \"An agent called Support Triage.\"}");
+
+        assertThat(result).contains("The agent builder stopped without a summary")
+            .contains("getAiAgent");
+    }
+
+    @Test
     void testCallRequiresAnInstruction() {
         assertThat(buildAiAgentToolCallback.call("{\"projectId\": 12}")).contains("instruction is required");
     }

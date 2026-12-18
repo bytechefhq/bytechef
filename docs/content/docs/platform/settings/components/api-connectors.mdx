@@ -12,7 +12,7 @@ An **API connector** turns a REST API into a ByteChef component, with one action
 Unlike a [custom component](/platform/settings/components/custom-components), an API connector has no source you maintain: the component definition is derived from the stored specification, and you manage the whole thing from the UI.
 
 <Callout title="Availability">
-    API connectors are an Enterprise Edition feature, behind the `ff-207` feature flag. Creating, editing, enabling, and deleting connectors requires the `ADMIN` authority, which the server enforces for every caller.
+    API connectors are an Enterprise Edition feature in beta. The page and every connector operation, viewing included, require the `ADMIN` authority, which the server enforces for every caller.
 </Callout>
 
 ---
@@ -45,7 +45,7 @@ Click an endpoint to open its **detail panel** - a side sheet showing the method
 
 ![An endpoint's detail panel - method, path, connector, description and the read-only spec](api-connectors/endpoint-detail.png)
 
-Each endpoint row also has its own ellipsis menu holding a single **Edit** item, which is **disabled** and titled *"Edit workflow (coming soon)"*. Editing an endpoint today means editing the connector's specification and uploading it again with **Edit** on the connector row, below.
+Each endpoint row also has its own ellipsis menu holding a single **Edit** item, which is **disabled** and titled *"Edit workflow (coming soon)"*. Editing an endpoint today means editing the connector's specification and uploading it again with **Edit** on the connector row, below, or asking [Copilot](#using-copilot) to change it.
 
 <Callout title="Unparseable specifications degrade, they don't break the page">
     If a stored specification cannot be parsed, the connector lists with zero endpoints rather than failing the whole connectors query. A connector showing no endpoints when you expect some is a signal to fix the specification file and upload it again with **Edit**.
@@ -76,23 +76,23 @@ Steps: **Basic Info → Define Endpoints → Review**.
 
      | Field | Notes |
      |---|---|
-     | **Method** | `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, or `HEAD`. |
+     | **Method** | `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`. |
      | **Path** | The endpoint path, e.g. `/users/{id}` (required). |
      | **Operation ID** | A unique identifier for the endpoint, e.g. `getUserById` (required). |
      | **Summary** | Short one-line label. |
      | **Description** | Longer description. |
-     | **Parameters** | Query, path, and header parameters with type and required flag. |
+     | **Parameters** | Query, path, and header parameters with type and required flag. A path parameter is always required. |
      | **Request Body** | Content type, schema, required flag. |
-     | **Responses** | Status code, description, content type, and schema per response. |
+     | **Responses** | Status code, content type, and description per response. A JSON or XML response without a schema is returned as an object; describe its fields on the **YAML** tab. |
 
-   - **YAML** - edit the same endpoint directly as OpenAPI YAML.
+   - **YAML** - edit the same endpoint directly as OpenAPI YAML. The document must describe exactly one endpoint, and that endpoint needs an `operationId`.
 4. Click **Add** (or **Update** when editing) to save the endpoint. Repeat per endpoint. Click a row to edit it, or the trash icon to remove it.
 5. Click **Next** to reach **Review**, confirm the name, base URL, and endpoint list - you can still remove endpoints here - then click **Save**.
 
 {/* TODO screenshot: the manual Define Endpoints step with the Add/Edit Endpoint dialog open on its Form tab, showing Method, Path, Operation ID, Summary, Description, and the Parameters / Request Body / Responses sections */}
 
 <Callout title="What the visual editor round-trips">
-    Regenerating the specification from the visual model is a merge, not a rewrite: top-level sections such as `components` and `securitySchemes`, and per-operation `tags`, `security`, and `x-*` extensions all survive. Body and response schemas and parameter schemas ride along as opaque JSON, so `$ref`s round-trip. Two things are lossy - HTTP methods outside `DELETE`, `GET`, `HEAD`, `PATCH`, `POST`, `PUT`, and cookie parameters, both of which drop from the visual model. The per-endpoint **YAML** tab is the escape hatch for either.
+    Regenerating the specification from the visual model is a merge, not a rewrite: top-level sections such as `components` and `securitySchemes`, and per-operation `tags`, `security`, and `x-*` extensions all survive. Body and response schemas and parameter schemas ride along as opaque JSON, so `$ref`s round-trip. Two things are lossy - HTTP methods other than `DELETE`, `GET`, `PATCH`, `POST`, `PUT`, and cookie parameters, both of which drop from the visual model. The per-endpoint **YAML** tab is the escape hatch for either.
 </Callout>
 
 ### Route 2 - Import Open API File
@@ -103,7 +103,13 @@ Steps: **Import File → Review**.
 2. Click **Next** to review the parsed endpoints and the generated specification.
 3. Click **Save**.
 
-An import upserts **by name**: importing under a name that already exists replaces that connector's specification rather than creating a second one.
+The document must:
+
+- be an OpenAPI 3.x document; Swagger 2.0 is not supported
+- give every operation an `operationId`, because it names the connector's action
+- be complete: a `$ref` to another file or address is refused
+
+Each connector needs its own name. Importing under a name that already exists is refused. To replace a connector's specification, [edit that connector](#editing-a-connector).
 
 ### Route 3 - Create from documentation URL (AI-assisted)
 
@@ -114,7 +120,6 @@ Steps: **Basic Info → Select Endpoints → Review**. This route uses AI to rea
    - **Icon** - optional `.svg` upload.
    - **Documentation URL** - the URL to analyze (required; must start with `http://` or `https://`).
    - **Endpoint Instructions (Optional)** - free-text guidance on which endpoints you need, e.g. *"Only authentication and user management endpoints"*.
-   - **Crawl linked documentation pages** - a checkbox; when ticked, ByteChef follows linked pages. Enter the maximum number of pages to crawl, between **2 and 50**.
 2. Click **Generate**. The generation job runs asynchronously behind a **Generating OpenAPI specification…** spinner. It typically takes under a minute and **times out after 5 minutes**. While it runs, the left button becomes **Cancel Generation**.
 3. When generation completes, the wizard advances to **Select Endpoints**. Discovered endpoints are grouped by resource and all start selected. Use the checkboxes, or the **Select All** / **Deselect All** buttons; the counter reads *"N of M endpoints selected"*, and at least one must stay selected.
 4. Click **Next** to reach **Review**, then **Save**. Only the selected endpoints are included.
@@ -125,13 +130,36 @@ Steps: **Basic Info → Select Endpoints → Review**. This route uses AI to rea
     The AI route generates a specification by reading the documentation you point at. Review the generated spec and endpoint list before saving - treat it as a draft to verify, not a guaranteed-correct connector.
 </Callout>
 
+If generation fails, the AI does not return a usable OpenAPI document, or the page describes no endpoints, the wizard stays on **Basic Info** and shows the reason in a **Generation failed** message. With Copilot enabled, click **Ask Copilot** in that message to open a conversation that already knows which generation failed.
+
+ByteChef refuses a documentation URL whose host resolves to a private, loopback or link-local address. An administrator can allow specific internal hosts with [`BYTECHEF_AI_AGENT_UTILS_ALLOWED_PRIVATE_HOSTS`](/platform/use-bytechef/self-hosted/configuration/environment-variables#ai-agent-utils-configuration).
+
+## Using Copilot
+
+With [Copilot](/platform/automation/build/ai-copilot) enabled, click an endpoint to open its details, then use the Copilot button in the panel's header. Copilot knows the connector and the endpoint you opened.
+
+| Mode | What it can do |
+|---|---|
+| **Ask** | List connectors, describe a connector and its endpoints, and explain why a generation failed |
+| **Build** | Everything in Ask mode, plus create a connector from a documentation URL, an OpenAPI document or a description, and add, change or remove endpoints |
+
+For example:
+
+- *"Create a connector from https://docs.example.com/api with only the customer endpoints."*
+- *"Add a `GET /customers/{id}` endpoint to this connector."*
+- *"Why did the last generation fail?"*
+
+Listing, reading, creating, changing, enabling and deleting connectors requires the `ADMIN` authority, whether you use the page, Copilot or the GraphQL API. A connector Copilot creates starts **disabled**: review its endpoints, then turn it on with the row's switch. Copilot cannot enable, disable or delete a connector.
+
+The same tools are available to [AI Hub](/platform/automation/build/hub) and to clients of the [management MCP server](/platform/settings/mcp-server#api-connectors-enterprise-edition). In AI Hub, changing an existing connector or its endpoints waits for your approval, because workflows that use the connector change with it.
+
 ## Editing a connector
 
 Choose **Edit** from the row's ellipsis menu to open the **Edit API Connector** dialog. The **Name** is read-only. Upload a new **Icon** (`.svg`), a new **Open API Specification** (`.yml` or `.yaml`), or both, and click **Save**. A new specification replaces the stored one, and the endpoint list is rebuilt from it.
 
 ![The Edit API Connector dialog with the read-only Name, the Icon upload and the Open API Specification upload](api-connectors/edit-api-connector-dialog.png)
 
-To add, change or remove an endpoint, edit the specification file and upload it with **Edit**.
+To add, change or remove an endpoint, edit the specification file and upload it with **Edit**, or ask [Copilot](#using-copilot) to change it.
 
 ## Enabling a connector
 
@@ -139,9 +167,28 @@ Each row has an **enable/disable switch**. Only **enabled** connectors are regis
 
 Once enabled, the connector behaves like any built-in component: open a workflow, add the connector, and each endpoint is available as an action with typed inputs and outputs.
 
+A connector whose document lists a server needs a [connection](/platform/automation/build/connections), even when the API has no authentication, because the server URL is part of the connection. Each entry in `servers` must be a full `http://` or `https://` address. If the document lists several servers, the connection lets you choose one of them, and the first is preselected.
+
+### Authentication
+
+The connection asks for the credentials that the document's `securitySchemes` describe:
+
+| Security scheme | What the connection asks for |
+|---|---|
+| `apiKey` | The key, sent in the header or query parameter that the document names |
+| `http` with `basic` | Username and password |
+| `http` with `bearer` | Token |
+| `oauth2` | Client ID and client secret. The authorization URL, token URL and scopes come from the document. For the client credentials flow, the token URL and the scopes are filled in and you can change them. |
+
+A document that uses `digest` or `openIdConnect` is refused. The OAuth2 password flow can be imported, but ByteChef does not request a token for it.
+
+### Disabling a connector that is in use
+
+Workflows that already use the connector keep running, and their past executions still open. To stop a workflow from calling the API, disable the workflow or its deployment.
+
 ## Deleting a connector
 
-Choose **Delete** from the row's ellipsis menu and confirm in the **Are you absolutely sure?** dialog. Deletion is permanent and removes the connector as a usable component, so migrate any workflow that references it first.
+Choose **Delete** from the row's ellipsis menu and confirm in the **Are you absolutely sure?** dialog. Deletion is permanent. A workflow that still uses the connector fails at that step, so change those workflows first. Their past executions still open, but show the connector's name without its icon.
 
 ## See also
 

@@ -26,6 +26,8 @@ import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherPreSendProce
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
+import com.bytechef.atlas.execution.factory.ExecutionServiceFactory;
+import com.bytechef.atlas.execution.factory.JobFacadeFactory;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.JobService;
@@ -47,6 +49,8 @@ import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.message.broker.memory.AsyncMessageBroker;
 import com.bytechef.message.event.MessageEvent;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskCompletionHandler;
@@ -116,13 +120,14 @@ public class WorkflowSubflowSyncExecutorConfiguration {
     SubflowSyncExecutor subflowSyncExecutor(
         ApplicationProperties applicationProperties, ChildJobPrincipalFactory childJobPrincipalFactory,
         ContextService contextService, CounterService counterService, TaskFileStorage durableTaskFileStorage,
-        Environment environment, Evaluator evaluator, ApplicationEventPublisher eventPublisher, JobService jobService,
+        Environment environment, Evaluator evaluator, ApplicationEventPublisher eventPublisher,
+        ExecutionServiceFactory executionServiceFactory, JobFacadeFactory jobFacadeFactory, JobService jobService,
         ObjectProvider<PrincipalJobFacade> principalJobFacadeProvider,
         ObjectProvider<SharedApplicationEventListener> sharedApplicationEventListenerProvider,
         SubflowAiAgentDataSource subflowAiAgentDataSource, SubflowResolver subflowResolver,
         List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors,
         TaskExecutionService taskExecutionService, TaskHandlerRegistry taskHandlerRegistry,
-        WorkflowService workflowService) {
+        WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         int maxSubflowDepth = getMaxSubflowDepth(applicationProperties);
         int maxParallelAgentSubflows = getMaxParallelAgentSubflows(applicationProperties);
@@ -136,15 +141,16 @@ public class WorkflowSubflowSyncExecutorConfiguration {
         ApplicationEventPublisher coordinatorEventPublisher = createEventPublisher(asyncMessageBroker);
 
         JobSyncExecutor jobSyncExecutor = new JobSyncExecutor(
-            contextService, evaluator, eventPublisher, jobService, -1, asyncMessageBroker,
+            contextService, evaluator, eventPublisher, jobFacadeFactory, jobService, -1, asyncMessageBroker,
             getAdditionalApplicationEventListeners(
                 evaluator, coordinatorEventPublisher, jobService, sharedApplicationEventListenerProvider,
                 taskExecutionService, taskFileStorage),
             getTaskCompletionHandlerFactories(
                 contextService, coordinatorEventPublisher, counterService, evaluator, jobService, taskExecutionService,
                 taskFileStorage),
-            getTaskDispatcherAdapterFactories(evaluator),
-            getTaskDispatcherPreSendProcessors(jobService, taskDispatcherPreSendProcessors),
+            getTaskDispatcherAdapterFactories(evaluator, executionServiceFactory),
+            getTaskDispatcherPreSendProcessors(
+                jobService, taskDispatcherPreSendProcessors, workflowTestConfigurationService),
             getTaskDispatcherResolverFactories(
                 childJobPrincipalFactory, contextService, counterService, coordinatorEventPublisher, evaluator,
                 jobService, subflowAiAgentDataSource, subflowResolver, taskExecutionService, taskFileStorage),
@@ -177,14 +183,16 @@ public class WorkflowSubflowSyncExecutorConfiguration {
 
                     job = jobSyncExecutor.execute(
                         createJobParameters(
-                            childJobTarget.workflowId(), subflow.inputsName(), inputs, depth, environmentId),
+                            childJobTarget.workflowId(), subflow.inputsName(), inputs, depth, editorEnvironment,
+                            environmentId),
                         jobParametersDTO -> principalJobFacade.createSyncJob(
                             jobParametersDTO, childJobTarget.jobPrincipalId(), PlatformType.AUTOMATION),
                         true, taskExecutionCompleteEvent -> {});
                 } else {
                     job = jobSyncExecutor.execute(
                         createJobParameters(
-                            subflow.workflowId(), subflow.inputsName(), inputs, depth, environmentId),
+                            subflow.workflowId(), subflow.inputsName(), inputs, depth, editorEnvironment,
+                            environmentId),
                         true);
                 }
 
@@ -211,17 +219,27 @@ public class WorkflowSubflowSyncExecutorConfiguration {
     }
 
     static JobParametersDTO createJobParameters(
-        String workflowId, String inputsName, Map<String, ?> inputs, int depth, @Nullable Long environmentId) {
+        String workflowId, String inputsName, Map<String, ?> inputs, int depth, boolean editorEnvironment,
+        @Nullable Long environmentId) {
 
         Map<String, Object> metadata = new HashMap<>();
 
         metadata.put(SubflowRequestConstants.SUBFLOW_DEPTH, depth);
 
+        if (editorEnvironment) {
+            metadata.put(MetadataConstants.EDITOR_ENVIRONMENT, true);
+        }
+
         if (environmentId != null) {
             metadata.put(MetadataConstants.ENVIRONMENT_ID, environmentId);
         }
 
-        return new JobParametersDTO(workflowId, Map.of(inputsName, inputs), metadata);
+        Map<String, Object> jobInputs = new HashMap<>();
+
+        jobInputs.put(inputsName, inputs);
+        jobInputs.put(JobInputConstants.TRIGGER_NAME_INPUT, inputsName);
+
+        return new JobParametersDTO(workflowId, jobInputs, metadata);
     }
 
     static SimpleAsyncTaskExecutor createTaskExecutor() {
@@ -233,11 +251,14 @@ public class WorkflowSubflowSyncExecutorConfiguration {
     }
 
     static List<TaskDispatcherPreSendProcessor> getTaskDispatcherPreSendProcessors(
-        JobService jobService, List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors) {
+        JobService jobService, List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors,
+        WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         List<TaskDispatcherPreSendProcessor> allTaskDispatcherPreSendProcessors = new ArrayList<>();
 
         allTaskDispatcherPreSendProcessors.add(new SubflowEnvironmentTaskDispatcherPreSendProcessor(jobService));
+        allTaskDispatcherPreSendProcessors.add(
+            new SubflowEditorTaskDispatcherPreSendProcessor(jobService, workflowTestConfigurationService));
         allTaskDispatcherPreSendProcessors.addAll(taskDispatcherPreSendProcessors);
 
         return allTaskDispatcherPreSendProcessors;
@@ -363,13 +384,16 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                 counterService, taskCompletionHandler, taskExecutionService));
     }
 
-    private List<TaskDispatcherAdapterFactory> getTaskDispatcherAdapterFactories(Evaluator evaluator) {
+    private List<TaskDispatcherAdapterFactory> getTaskDispatcherAdapterFactories(
+        Evaluator evaluator, ExecutionServiceFactory executionServiceFactory) {
+
         return List.of(
             new TaskDispatcherAdapterFactory() {
 
                 @Override
                 public TaskHandler<?> create(TaskHandlerResolver taskHandlerResolver) {
-                    return new MapTaskDispatcherAdapterTaskHandler(evaluator, taskHandlerResolver);
+                    return new MapTaskDispatcherAdapterTaskHandler(evaluator, executionServiceFactory,
+                        taskHandlerResolver);
                 }
 
                 @Override

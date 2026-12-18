@@ -1,17 +1,23 @@
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import useCodeWorkflowHeaderStore from '@/pages/platform/code-workflow/stores/useCodeWorkflowHeaderStore';
+import CopilotIconButton from '@/shared/components/copilot/CopilotIconButton';
+import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {SaveIcon, Settings2Icon} from 'lucide-react';
 import {useShallow} from 'zustand/react/shallow';
 
 const CodeWorkflowHeaderActions = () => {
-    const {onSaveClick, onTestConfigurationClick, testConfigurationDisabled} = useCodeWorkflowHeaderStore(
-        useShallow((state) => ({
-            onSaveClick: state.onSaveClick,
-            onTestConfigurationClick: state.onTestConfigurationClick,
-            testConfigurationDisabled: state.testConfigurationDisabled,
-        }))
-    );
+    const {onCopilotClick, onSaveClick, onTestConfigurationClick, testConfigurationDisabled} =
+        useCodeWorkflowHeaderStore(
+            useShallow((state) => ({
+                onCopilotClick: state.onCopilotClick,
+                onSaveClick: state.onSaveClick,
+                onTestConfigurationClick: state.onTestConfigurationClick,
+                testConfigurationDisabled: state.testConfigurationDisabled,
+            }))
+        );
+
+    const copilotEnabled = useApplicationInfoStore((state) => state.ai.copilot.enabled);
 
     if (!onSaveClick) {
         return null;
@@ -19,6 +25,10 @@ const CodeWorkflowHeaderActions = () => {
 
     return (
         <div className="flex items-center gap-2">
+            {copilotEnabled && onCopilotClick && (
+                <CopilotIconButton ariaLabel="Open Copilot panel" onClick={onCopilotClick} />
+            )}
+
             {onTestConfigurationClick && (
                 <Tooltip>
                     <TooltipTrigger asChild>

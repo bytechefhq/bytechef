@@ -13,6 +13,7 @@ import {
     RequestBodyDefinitionI,
     ResponseDefinitionI,
 } from '../../../types/api-connector-wizard.types';
+import {getDefaultResponseSchema} from '../../../utils/endpointEditor-utils';
 import {safeJsonParse} from '../../../utils/json-utils';
 
 interface EndpointFormDataI {
@@ -58,7 +59,12 @@ interface ParsedYamlDataI {
     summary: string;
 }
 
+const HTTP_METHODS: string[] = Object.values(HttpMethod);
+
+const YAML_ERROR_TOAST_ID = 'endpoint-yaml-error';
+
 const DEFAULT_RESPONSE: ResponseDefinitionI = {
+    contentType: 'application/json',
     description: 'Successful response',
     statusCode: '200',
 };
@@ -142,6 +148,12 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
                         schema: parsedResponseSchema,
                     },
                 };
+            } else if (response.contentType) {
+                responseObj.content = {
+                    [response.contentType]: {
+                        schema: getDefaultResponseSchema(response.contentType),
+                    },
+                };
             }
 
             (operation.responses as Record<string, unknown>)[response.statusCode] = responseObj;
@@ -165,6 +177,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
             if (!parsed.paths) {
                 toast.error('Invalid OpenAPI structure', {
                     description: 'The YAML must contain a "paths" section with endpoint definitions.',
+                    id: YAML_ERROR_TOAST_ID,
                 });
 
                 return null;
@@ -175,31 +188,50 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
             if (pathEntries.length === 0) {
                 toast.error('No endpoints found', {
                     description: 'The "paths" section is empty. Add at least one endpoint path.',
+                    id: YAML_ERROR_TOAST_ID,
                 });
 
                 return null;
             }
 
             const [path, methods] = pathEntries[0];
-            const methodEntries = Object.entries(methods as Record<string, Record<string, unknown>>);
+            const pathItem = (methods ?? {}) as Record<string, Record<string, unknown>>;
+
+            const methodEntries = Object.entries(pathItem).filter(([key]) => HTTP_METHODS.includes(key.toUpperCase()));
 
             if (methodEntries.length === 0) {
                 toast.error('No methods found', {
                     description: `The path "${path}" has no HTTP methods defined. Add at least one method (get, post, etc.).`,
+                    id: YAML_ERROR_TOAST_ID,
                 });
 
                 return null;
             }
 
-            const [method, operation] = methodEntries[0];
+            if (pathEntries.length > 1 || methodEntries.length > 1) {
+                toast.error('More than one endpoint', {
+                    description: 'Describe one endpoint here, and add the others with Add Endpoint.',
+                    id: YAML_ERROR_TOAST_ID,
+                });
+
+                return null;
+            }
+
+            const [method, endpointOperation] = methodEntries[0];
+
+            const operation = endpointOperation ?? {};
+
+            const operationParameters = [pathItem.parameters, operation.parameters]
+                .filter((parameterList) => Array.isArray(parameterList))
+                .flat() as Record<string, unknown>[];
 
             let parsedParams: ParameterDefinitionI[] = [];
 
-            if (Array.isArray(operation.parameters)) {
+            if (operationParameters.length > 0) {
                 const validLocations: ParameterLocationType[] = ['path', 'query', 'header'];
                 const validTypes: ParameterTypeType[] = ['string', 'number', 'integer', 'boolean', 'array', 'object'];
 
-                parsedParams = operation.parameters.map((param: Record<string, unknown>) => {
+                parsedParams = operationParameters.map((param) => {
                     const rawLocation = param.in as string;
                     const location: ParameterLocationType = validLocations.includes(
                         rawLocation as ParameterLocationType
@@ -218,7 +250,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
                         id: uuidv4(),
                         in: location,
                         name: (param.name as string) || '',
-                        required: !!param.required,
+                        required: location === 'path' || !!param.required,
                         type,
                     };
                 });
@@ -278,6 +310,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
 
             toast.error('Invalid YAML', {
                 description: 'Unable to parse the YAML. Please check that your YAML syntax is valid.',
+                id: YAML_ERROR_TOAST_ID,
             });
 
             return null;
@@ -289,7 +322,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
             const parsedData = parseYamlData(yaml);
 
             if (!parsedData) {
-                return;
+                return false;
             }
 
             setValue('path', parsedData.path);
@@ -300,6 +333,8 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
             setParameters(parsedData.parameters);
             setRequestBody(parsedData.requestBody);
             setResponses(parsedData.responses);
+
+            return true;
         },
         [parseYamlData, setValue]
     );
@@ -318,6 +353,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
                     toast.error('Invalid YAML', {
                         description:
                             'Fix the YAML syntax errors before switching to form view, or your changes may be lost.',
+                        id: YAML_ERROR_TOAST_ID,
                     });
 
                     return;
@@ -326,13 +362,15 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
                 if (!parsed?.paths) {
                     toast.error('Invalid OpenAPI structure', {
                         description: 'The YAML must contain a "paths" section to switch to form view.',
+                        id: YAML_ERROR_TOAST_ID,
                     });
 
                     return;
                 }
 
-                parseYamlToForm(yamlValue);
-                setEditorMode('form');
+                if (parseYamlToForm(yamlValue)) {
+                    setEditorMode('form');
+                }
             }
         },
         [editorMode, generateYamlFromForm, parseYamlToForm, yamlValue]
@@ -344,6 +382,15 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
                 const parsedData = parseYamlData(yamlValue);
 
                 if (!parsedData) {
+                    return;
+                }
+
+                if (!parsedData.operationId) {
+                    toast.error('Operation ID is missing', {
+                        description: `Add an "operationId" to ${parsedData.httpMethod} ${parsedData.path}.`,
+                        id: YAML_ERROR_TOAST_ID,
+                    });
+
                     return;
                 }
 

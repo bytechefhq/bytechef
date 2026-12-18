@@ -16,9 +16,11 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
@@ -57,6 +59,7 @@ import com.bytechef.ee.automation.promotion.test.config.RecordingPermissionServi
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
@@ -382,7 +385,7 @@ class ApiCollectionPromotionContributorIntTest {
             .containsExactly(
                 new PromotionConnectionMapping(
                     developmentConnectionId, CONNECTION_NAME, COMPONENT_NAME, CONNECTION_VERSION, stagingConnectionId,
-                    List.of("Test Workflow › " + WORKFLOW_NODE_NAME),
+                    List.of(), List.of("Test Workflow › " + WORKFLOW_NODE_NAME),
                     List.of(new PromotionConnectionCandidate(stagingConnectionId, CONNECTION_NAME))));
         assertThat(preview.warnings())
             .containsExactly("The promoted collection is created disabled; enable it after reviewing its connections.");
@@ -560,7 +563,7 @@ class ApiCollectionPromotionContributorIntTest {
         EnvironmentPromotionResult result = apiCollectionPromotionContributor.promote(
             sourceApiCollectionId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
 
-        assertThat(result).isEqualTo(new EnvironmentPromotionResult(targetId, false, null, List.of()));
+        assertThat(result).isEqualTo(new EnvironmentPromotionResult(targetId, false, null, List.of(), List.of()));
 
         ApiCollection updatedApiCollection = apiCollectionService.getApiCollection(targetId);
 
@@ -592,9 +595,11 @@ class ApiCollectionPromotionContributorIntTest {
 
     @Test
     void testPromoteValidatesPromotableBeforeAnyWrite() {
-        ApiCollectionDTO sourceApiCollection = createApiCollection("billing", "billing", 2);
+        ApiCollectionDTO sourceApiCollection = createApiCollection("billing", "billing", 1);
 
         long sourceApiCollectionId = Objects.requireNonNull(sourceApiCollection.id(), "id");
+
+        changeProjectVersion(sourceApiCollection.projectDeploymentId(), 2);
 
         assertThatThrownBy(
             () -> apiCollectionPromotionContributor.promote(
@@ -725,6 +730,52 @@ class ApiCollectionPromotionContributorIntTest {
             .singleElement()
             .extracting(ApiCollectionPromotionContributorIntTest::connectionIds)
             .isEqualTo(List.of(requestedStagingConnectionId));
+    }
+
+    @Test
+    void testPromoteReportsAWorkflowLeftWithoutItsRequiredConnection() {
+        long unmatchedConnectionId = createConnection(Environment.DEVELOPMENT, "unmatched-account");
+
+        ApiCollectionDTO sourceApiCollection = createApiCollection("billing", "billing", 1);
+
+        long sourceApiCollectionId = Objects.requireNonNull(sourceApiCollection.id(), "id");
+
+        createApiCollectionEndpoint(sourceApiCollectionId, HttpMethod.GET, "/orders");
+        bindConnection(sourceApiCollection.projectDeploymentId(), unmatchedConnectionId);
+
+        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflowService
+            .getProjectDeploymentWorkflows(sourceApiCollection.projectDeploymentId())) {
+
+            projectDeploymentWorkflowService.updateEnabled(projectDeploymentWorkflow.getId(), true);
+        }
+
+        doCallRealMethod().when(componentConnectionFacade)
+            .getComponentConnections(any(Workflow.class));
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+            .thenReturn(
+                List.of(
+                    new ComponentConnection(
+                        COMPONENT_NAME, CONNECTION_VERSION, WORKFLOW_NODE_NAME, WORKFLOW_CONNECTION_KEY, true)));
+
+        EnvironmentPromotionPreview preview = apiCollectionPromotionContributor.preview(
+            sourceApiCollectionId, Environment.DEVELOPMENT, Environment.STAGING);
+
+        assertThat(preview.warnings())
+            .anySatisfy(
+                warning -> assertThat(warning).endsWith(
+                    "will be added disabled unless it gets a connection for " + COMPONENT_NAME));
+
+        EnvironmentPromotionResult result = apiCollectionPromotionContributor.promote(
+            sourceApiCollectionId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
+
+        assertThat(result.unresolvedConnectionIds()).containsExactly(unmatchedConnectionId);
+        assertThat(result.warnings())
+            .singleElement()
+            .satisfies(
+                warning -> assertThat(warning).endsWith(
+                    "needs a connection for " + COMPONENT_NAME + " in the target and was added disabled"));
     }
 
     private int apiCollectionCount() {

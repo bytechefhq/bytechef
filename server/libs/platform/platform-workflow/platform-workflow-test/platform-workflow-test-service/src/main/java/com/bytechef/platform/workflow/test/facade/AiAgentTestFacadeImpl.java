@@ -24,6 +24,8 @@ import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.constant.AiAgentSimulationConstants;
 import com.bytechef.platform.ai.util.TokenUsageHolder;
 import com.bytechef.platform.ai.util.TokenUsageHolder.TokenUsage;
+import com.bytechef.platform.ai.util.ToolCallHolder;
+import com.bytechef.platform.ai.util.ToolCallHolder.ToolCall;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
@@ -138,6 +140,7 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
         List<Object> attachments, Map<String, Map<String, String>> toolSimulations) {
 
         TokenUsageHolder.start();
+        ToolCallHolder.start();
 
         try {
             Object result = executeAiAgentAction(
@@ -145,11 +148,16 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
 
             TokenUsage tokenUsage = TokenUsageHolder.getAndClear();
 
-            return new AiAgentTestResult(result, tokenUsage.promptTokens(), tokenUsage.completionTokens());
-        } catch (Exception exception) {
-            TokenUsageHolder.getAndClear();
+            List<ToolCall> recordedToolCalls = ToolCallHolder.getAndClear();
 
-            throw exception;
+            List<AiAgentToolCall> toolCalls = recordedToolCalls.stream()
+                .map(toolCall -> new AiAgentToolCall(toolCall.name(), toolCall.input(), toolCall.output()))
+                .toList();
+
+            return new AiAgentTestResult(result, tokenUsage.promptTokens(), tokenUsage.completionTokens(), toolCalls);
+        } finally {
+            TokenUsageHolder.getAndClear();
+            ToolCallHolder.getAndClear();
         }
     }
 }

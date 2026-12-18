@@ -16,6 +16,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.agui.spring.ai.TurnEndingToolCallingManager;
@@ -26,11 +27,14 @@ import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.advisor.PinnedToolSearchToolCallingAdvisor;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.domain.AiHubDisabledTool;
 import com.bytechef.ee.ai.hub.event.AiHubChatDeletedEvent;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
+import com.bytechef.ee.ai.hub.service.AiHubDisabledToolService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubClusterElementToolCallbacks;
+import com.bytechef.ee.ai.hub.tool.AiHubDisabledToolPolicy;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.tool.ClusterElementToolCallback;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
@@ -91,7 +95,7 @@ class ToolSearchAdvisorConfigurationTest {
             ToolSearchAdvisorConfiguration.buildModeAdvisor(
                 Mode.ASK, null, ObservationRegistry.NOOP, aiHubGlobalToolCatalog, null, securityContextRehydrator(),
                 environment -> true,
-                passThroughApprovalGate()))
+                passThroughApprovalGate(), noDisabledTools()))
                     .isNull();
     }
 
@@ -100,7 +104,8 @@ class ToolSearchAdvisorConfigurationTest {
         assertThat(
             ToolSearchAdvisorConfiguration.buildModeAdvisor(
                 Mode.ASK, mock(VectorStore.class), ObservationRegistry.NOOP, null, null,
-                securityContextRehydrator(), environment -> true, passThroughApprovalGate()))
+                securityContextRehydrator(), environment -> true, passThroughApprovalGate(),
+                noDisabledTools()))
                     .isNull();
     }
 
@@ -114,7 +119,7 @@ class ToolSearchAdvisorConfigurationTest {
         ToolSearchToolCallingAdvisor advisor = ToolSearchAdvisorConfiguration.buildModeAdvisor(
             Mode.BUILD, mock(VectorStore.class), ObservationRegistry.NOOP, aiHubGlobalToolCatalog, null,
             securityContextRehydrator(),
-            environment -> true, passThroughApprovalGate());
+            environment -> true, passThroughApprovalGate(), noDisabledTools());
 
         assertThat(advisor).isInstanceOf(PinnedToolSearchToolCallingAdvisor.class);
 
@@ -149,12 +154,12 @@ class ToolSearchAdvisorConfigurationTest {
         assertThat(
             ToolSearchAdvisorConfiguration.catalogCallbackMap(
                 Mode.BUILD, aiHubGlobalToolCatalog, aiHubClusterElementToolCallbacks, securityContextRehydrator(),
-                passThroughApprovalGate()))
+                passThroughApprovalGate(), noDisabledTools()))
                     .containsOnlyKeys("listComponents", "slack_sendMessage", "slack_listChannels");
         assertThat(
             ToolSearchAdvisorConfiguration.catalogCallbackMap(
                 Mode.ASK, aiHubGlobalToolCatalog, aiHubClusterElementToolCallbacks, securityContextRehydrator(),
-                passThroughApprovalGate()))
+                passThroughApprovalGate(), noDisabledTools()))
                     .containsOnlyKeys("listComponents", "slack_listChannels");
         verify(clusterElementDefinitionService, never()).getClusterElementDefinition(
             anyString(), anyInt(), anyString());
@@ -186,7 +191,7 @@ class ToolSearchAdvisorConfigurationTest {
             Mode.BUILD,
             new AiHubGlobalToolCatalog(ToolSearchCatalogFeeder.GLOBAL_BUILD_SESSION_ID, List.of()),
             clusterElementToolCallbacks(mock(ClusterElementDefinitionService.class), clusterElementDefinitionFacade),
-            securityContextRehydrator(), aiHubApprovalGate);
+            securityContextRehydrator(), aiHubApprovalGate, noDisabledTools());
 
         String result = callbackMap.get("slack_sendMessage")
             .call(
@@ -204,6 +209,38 @@ class ToolSearchAdvisorConfigurationTest {
         verify(aiHubToolApprovalService).createPending(any());
         verify(clusterElementDefinitionFacade, never()).executeTool(
             anyString(), anyInt(), anyString(), any(), any(), anyLong(), any());
+    }
+
+    @Test
+    void testADisabledClusterElementToolIsRefusedBeforeAnApprovalIsRequested() {
+        AiHubDisabledToolService aiHubDisabledToolService = mock(AiHubDisabledToolService.class);
+        AiHubToolApprovalService aiHubToolApprovalService = mock(AiHubToolApprovalService.class);
+        ClusterElementDefinitionFacade clusterElementDefinitionFacade = mock(ClusterElementDefinitionFacade.class);
+
+        when(aiHubDisabledToolService.getDisabledTools(3L, 7L, "thread-1"))
+            .thenReturn(List.of(new AiHubDisabledTool(3L, 7L, null, "slack", "sendMessage")));
+
+        Map<String, ToolCallback> callbackMap = ToolSearchAdvisorConfiguration.catalogCallbackMap(
+            Mode.BUILD,
+            new AiHubGlobalToolCatalog(ToolSearchCatalogFeeder.GLOBAL_BUILD_SESSION_ID, List.of()),
+            clusterElementToolCallbacks(mock(ClusterElementDefinitionService.class), clusterElementDefinitionFacade),
+            securityContextRehydrator(),
+            new AiHubApprovalGate(
+                mock(AiHubToolApprovalPolicy.class), aiHubToolApprovalService, mock(AiHubChatService.class)),
+            new AiHubDisabledToolPolicy(aiHubDisabledToolService));
+
+        AgentToolInvocationContext agentToolInvocationContext = AgentToolInvocationContext.builder()
+            .workspaceId(7L)
+            .userId(3L)
+            .environmentId(1L)
+            .conversationId("thread-1")
+            .build();
+
+        String result = callbackMap.get("slack_sendMessage")
+            .call("{\"text\":\"hi\"}", new ToolContext(agentToolInvocationContext.toToolContext()));
+
+        assertThat(result).contains("slack_sendMessage", "off");
+        verifyNoInteractions(aiHubToolApprovalService, clusterElementDefinitionFacade);
     }
 
     @Test
@@ -409,5 +446,9 @@ class ToolSearchAdvisorConfigurationTest {
         when(aiHubApprovalGate.wrap(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         return aiHubApprovalGate;
+    }
+
+    private static AiHubDisabledToolPolicy noDisabledTools() {
+        return new AiHubDisabledToolPolicy(mock(AiHubDisabledToolService.class));
     }
 }

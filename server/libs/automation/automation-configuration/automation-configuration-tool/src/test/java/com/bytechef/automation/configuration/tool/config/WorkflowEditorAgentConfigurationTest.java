@@ -26,9 +26,12 @@ import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ScriptTools;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.ActionDefinitionService;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
+import com.bytechef.platform.component.tool.LookupClusterElementPropertyOptionsToolCallback;
 import com.bytechef.platform.component.tool.LookupComponentPropertyOptionsToolCallback;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
@@ -76,6 +79,13 @@ class WorkflowEditorAgentConfigurationTest {
             .getToolDefinition()
             .name();
 
+    private static final String LOOKUP_CLUSTER_ELEMENT_PROPERTY_OPTIONS_TOOL_NAME =
+        new LookupClusterElementPropertyOptionsToolCallback(
+            mock(ClusterElementDefinitionService.class), mock(ClusterElementDefinitionFacade.class),
+            mock(PropertyOptionsResolver.class), ToolStateVisibilityMetrics.NOOP, mock(ScopedConnectionGuard.class))
+                .getToolDefinition()
+                .name();
+
     private static final Resource PROMPT_RESOURCE = new ByteArrayResource("prompt".getBytes(StandardCharsets.UTF_8));
 
     @Test
@@ -111,7 +121,8 @@ class WorkflowEditorAgentConfigurationTest {
         String subAgentSection = buildWorkflowSubAgentSection(newPromptConfiguration(), true);
 
         assertThat(subAgentSection)
-            .contains("Your only option lookup tool is " + LOOKUP_PROPERTY_OPTIONS_TOOL_NAME)
+            .contains("Your option lookup tools are " + LOOKUP_PROPERTY_OPTIONS_TOOL_NAME)
+            .contains(LOOKUP_CLUSTER_ELEMENT_PROPERTY_OPTIONS_TOOL_NAME + " for a cluster element")
             .contains("NEVER invent values for a property whose options come from a lookup")
             .contains("never offer a subset of real values as the only choices")
             .contains("returns more than 4 options, leave the parameter empty")
@@ -206,6 +217,7 @@ class WorkflowEditorAgentConfigurationTest {
         }
 
         toolNames.add(LOOKUP_PROPERTY_OPTIONS_TOOL_NAME);
+        toolNames.add(LOOKUP_CLUSTER_ELEMENT_PROPERTY_OPTIONS_TOOL_NAME);
 
         if (askToolAvailable) {
             toolNames.add("askUserQuestion");
@@ -220,6 +232,7 @@ class WorkflowEditorAgentConfigurationTest {
             new ClassPathResource("prompt_workflow_editor_build_sub_agent.txt"), mock(WorkflowValidatorTools.class),
             mock(WorkflowInstructionTools.class), mock(InteractivePickerToolCallbacks.class),
             mock(ActionDefinitionService.class), mock(ActionDefinitionFacade.class),
+            mock(ClusterElementDefinitionService.class), mock(ClusterElementDefinitionFacade.class),
             mock(TriggerDefinitionService.class), mock(TriggerDefinitionFacade.class),
             mock(PropertyOptionsResolver.class), mock(ScopedConnectionGuard.class),
             emptyAgentToolCallbackContributorProvider());

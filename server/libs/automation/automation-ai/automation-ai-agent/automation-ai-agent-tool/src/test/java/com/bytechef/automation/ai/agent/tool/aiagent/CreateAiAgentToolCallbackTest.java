@@ -53,6 +53,8 @@ class CreateAiAgentToolCallbackTest {
 
         assertThat(node.get("projectId")
             .asLong()).isEqualTo(7L);
+        assertThat(node.get("nextStep")
+            .asText()).contains("no MODEL", "addAiAgentElement");
 
         verify(aiAgentFacade).createAgent("Support Bot", null, WORKSPACE_ID, 7L);
     }

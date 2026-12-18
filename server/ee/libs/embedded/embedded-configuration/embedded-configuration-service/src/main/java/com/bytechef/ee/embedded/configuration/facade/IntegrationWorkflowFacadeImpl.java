@@ -36,6 +36,7 @@ import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowDefinitionDiffService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
+import com.bytechef.platform.configuration.workflow.WorkflowUpdateGuard;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
@@ -70,6 +71,7 @@ public class IntegrationWorkflowFacadeImpl implements IntegrationWorkflowFacade 
     private final WorkflowFacade workflowFacade;
     private final WorkflowValidatorFacade workflowValidatorFacade;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
+    private final List<WorkflowUpdateGuard> workflowUpdateGuards;
 
     @SuppressFBWarnings("EI")
     public IntegrationWorkflowFacadeImpl(
@@ -80,7 +82,7 @@ public class IntegrationWorkflowFacadeImpl implements IntegrationWorkflowFacade 
         WorkflowCacheManager workflowCacheManager, WorkflowDefinitionDiffService workflowDefinitionDiffService,
         WorkflowService workflowService, WorkflowFacade workflowFacade, WorkflowValidatorFacade workflowValidatorFacade,
         WorkflowTestConfigurationService workflowTestConfigurationService,
-        List<WorkflowPreDeleteListener> workflowPreDeleteListeners) {
+        List<WorkflowPreDeleteListener> workflowPreDeleteListeners, List<WorkflowUpdateGuard> workflowUpdateGuards) {
 
         this.environmentService = environmentService;
         this.integrationInstanceConfigurationService = integrationInstanceConfigurationService;
@@ -94,6 +96,7 @@ public class IntegrationWorkflowFacadeImpl implements IntegrationWorkflowFacade 
         this.workflowFacade = workflowFacade;
         this.workflowValidatorFacade = workflowValidatorFacade;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
+        this.workflowUpdateGuards = workflowUpdateGuards;
     }
 
     @Override
@@ -278,6 +281,8 @@ public class IntegrationWorkflowFacadeImpl implements IntegrationWorkflowFacade 
     @Override
     @PreAuthorize("isTenantAdmin()")
     public IntegrationWorkflowDTO updateWorkflow(String workflowId, String definition, int version) {
+        checkUpdatable(workflowId);
+
         workflowValidatorFacade.validateNoReservedInputNames(definition);
         workflowValidatorFacade.validateNoReservedNodeNames(definition);
 
@@ -290,6 +295,12 @@ public class IntegrationWorkflowFacadeImpl implements IntegrationWorkflowFacade 
         }
 
         return getIntegrationWorkflow(workflowId);
+    }
+
+    private void checkUpdatable(String workflowId) {
+        for (WorkflowUpdateGuard workflowUpdateGuard : workflowUpdateGuards) {
+            workflowUpdateGuard.checkUpdatable(workflowId);
+        }
     }
 
     private @Nullable Integer getBaseVersion(long integrationId, int integrationVersion) {

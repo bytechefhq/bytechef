@@ -33,10 +33,12 @@ public final class AiAgentConstants {
     public static final String APPROVAL_COMPONENT = "approval";
     public static final String APPROVAL_EXPIRES_IN_PARAM = "approvalExpiresIn";
     public static final String APPROVAL_EXPIRES_IN_UNIT_PARAM = "approvalExpiresInUnit";
-    public static final String APPROVAL_GATE_ELEMENT_NAME = "approvalGateTool";
+    public static final String APPROVAL_GATE_ELEMENT_NAME = "approvalGate";
     public static final String APPROVAL_GATE_NAME_PARAM = "name";
     public static final String APPROVAL_GATE_NAME_VALUE = "Requires approval";
     public static final String APPROVAL_GATE_NODE_SUFFIX = "approvalGate";
+    public static final String APPROVAL_TASK_CHANNEL_ELEMENT_NAME = "approvalTask";
+    public static final String APPROVAL_TASK_COMPONENT = "approvalTask";
     public static final String APPROVAL_TOOL_ELEMENT_NAME = "requestApproval";
     public static final String APPROVAL_TOOL_NODE_SUFFIX = "approvalTool";
     public static final String ASK_USER_QUESTION = "askUserQuestion";
@@ -49,7 +51,12 @@ public final class AiAgentConstants {
     public static final String BUILT_IN_TOOLS = "builtInTools";
     public static final String CALL_AI_AGENT_CONVERSATION_ID_PARAM = "conversationId";
     public static final String CALL_AI_AGENT_ELEMENT_NAME = "callAiAgent";
+    public static final String CHAT_MEMORY_COMPACTION_STRATEGY_PARAM = "compactionStrategy";
+    public static final String CHAT_MEMORY_COMPACTION_STRATEGY_TURN_WINDOW = "TURN_WINDOW";
     public static final String CHAT_MEMORY_COMPONENT = "chatMemory";
+    public static final int CHAT_MEMORY_COMPONENT_VERSION = 2;
+    public static final int CHAT_MEMORY_MAX_TURNS = 10;
+    public static final String CHAT_MEMORY_MAX_TURNS_PARAM = "maxTurns";
     public static final String CLUSTER_KEY_APPROVAL_CHANNELS = "approvalChannels";
     public static final String CLUSTER_KEY_CHAT_MEMORY = "chatMemory";
     public static final String CLUSTER_KEY_MODEL = "model";
@@ -74,7 +81,7 @@ public final class AiAgentConstants {
     public static final String KNOWLEDGE_BASE_ID_PARAM = "knowledgeBaseId";
     public static final String MAX_TOOL_CALLS = "maxToolCalls";
     public static final String MESSAGE_FROM_AI_EXPRESSION =
-        "=fromAi('message', 'The message to send to the sub-agent.')";
+        "=fromAi('message', 'STRING', {'description': 'The message to send to the sub-agent.', 'required': true})";
     public static final String MESSAGE_PARAM = "message";
     public static final String MODEL_ELEMENT_NAME = "model";
     public static final String MODEL_PARAM_MODEL = "model";
@@ -99,12 +106,13 @@ public final class AiAgentConstants {
     public static final String SYSTEM_PROMPT_PARAMETER = "systemPrompt";
     public static final String THINKING = "thinking";
     public static final Set<String> THINKING_MODEL_PROVIDERS = Set.of(
-        "anthropic", "azureOpenAi", "gemini", "groq", "mistral", "nvidia", "ollama", "openAi", "perplexity");
+        "anthropic", "azureOpenAi", "gemini", "grok", "groq", "mistral", "nvidia", "ollama", "openAi", "perplexity");
     public static final String TOOL_DESCRIPTION_PARAM = "toolDescription";
     public static final String TOOL_NAME_PARAM = "toolName";
     public static final String TOOL_PARAM_ACTION_NAME = "actionName";
     public static final String TOOL_PARAM_COMPONENT_NAME = "componentName";
     public static final String TOOL_PARAM_COMPONENT_VERSION = "componentVersion";
+    public static final String TOOL_PARAM_MODEL_FILLED_INPUTS = "modelFilledInputs";
     public static final String TOOL_PARAM_PARAMETERS = "parameters";
     public static final String TOOL_PARAM_REQUIRES_APPROVAL = AiAgentElement.PARAM_REQUIRES_APPROVAL;
     public static final String TYPING_INDICATOR_NODE_SUFFIX = "typingIndicator";

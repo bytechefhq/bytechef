@@ -117,7 +117,7 @@ public class JdbcItemReader implements ItemReader {
                 preparedStatement.close();
             }
 
-            if (connection != null && !connection.getAutoCommit()) {
+            if (connection != null && !connection.isClosed() && !connection.getAutoCommit()) {
                 connection.rollback();
             }
         } catch (SQLException sqlException) {
@@ -187,8 +187,6 @@ public class JdbcItemReader implements ItemReader {
     public List<FieldDefinition> getFields(
         Parameters inputParameters, Parameters connectionParameters, ClusterElementContext context) {
 
-        List<FieldDefinition> fieldDefinitions = new ArrayList<>();
-
         try (SingleConnectionDataSource dataSource =
             DataSourceFactory.getDataSource(connectionParameters, urlTemplate, jdbcDriverClassName)) {
 
@@ -197,38 +195,21 @@ public class JdbcItemReader implements ItemReader {
 
             String query = "SELECT * FROM %s.%s WHERE 1=0".formatted(schema, table);
 
-            JdbcExecutor.query(
-                query, Map.of(), (ResultSet resultSet, int rowNum) -> {
-                    ResultSetMetaData metaData = resultSet.getMetaData();
-                    int columnCount = metaData.getColumnCount();
+            return JdbcExecutor.query(query, Map.of(), JdbcItemReader::getFieldDefinitions, dataSource);
+        }
+    }
 
-                    for (int i = 1; i <= columnCount; i++) {
-                        String columnName = metaData.getColumnName(i);
-                        int columnType = metaData.getColumnType(i);
-                        Class<?> javaType = getJavaType(columnType);
+    private static List<FieldDefinition> getFieldDefinitions(ResultSet resultSet) throws SQLException {
+        List<FieldDefinition> fieldDefinitions = new ArrayList<>();
 
-                        fieldDefinitions.add(new FieldDefinition(columnName, columnName, javaType));
-                    }
+        ResultSetMetaData metaData = resultSet.getMetaData();
+        int columnCount = metaData.getColumnCount();
 
-                    return null;
-                }, dataSource);
+        for (int i = 1; i <= columnCount; i++) {
+            String columnName = metaData.getColumnName(i);
+            Class<?> javaType = getJavaType(metaData.getColumnType(i));
 
-            if (fieldDefinitions.isEmpty()) {
-                try (var connection = dataSource.getConnection();
-                    var columnsResultSet = connection.getMetaData()
-                        .getColumns(null, schema, table, null)) {
-
-                    while (columnsResultSet.next()) {
-                        String columnName = columnsResultSet.getString("COLUMN_NAME");
-                        int columnType = columnsResultSet.getInt("DATA_TYPE");
-                        Class<?> javaType = getJavaType(columnType);
-
-                        fieldDefinitions.add(new FieldDefinition(columnName, columnName, javaType));
-                    }
-                }
-            }
-        } catch (SQLException sqlException) {
-            throw new RuntimeException("Failed to get table column metadata", sqlException);
+            fieldDefinitions.add(new FieldDefinition(columnName, columnName, javaType));
         }
 
         return fieldDefinitions;
@@ -263,7 +244,7 @@ public class JdbcItemReader implements ItemReader {
         return queryBuilder.toString();
     }
 
-    private Class<?> getJavaType(int sqlType) {
+    private static Class<?> getJavaType(int sqlType) {
         return switch (sqlType) {
             case Types.BIGINT -> Long.class;
             case Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY -> byte[].class;

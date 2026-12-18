@@ -18,6 +18,7 @@ package com.bytechef.ai.mcp.server.config;
 
 import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.ai.mcp.server.tool.PlatformTypeGatedToolCallback;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
@@ -27,21 +28,25 @@ import com.bytechef.automation.getting.started.signal.AutomationGettingStartedSi
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.mcp.server.FilterableMcpAsyncServer;
+import com.bytechef.platform.mcp.server.FilterableMcpServerBuilder;
 import com.bytechef.platform.mcp.server.McpApps;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.modelcontextprotocol.server.McpAsyncServer;
-import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
@@ -51,6 +56,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerResponse;
 
@@ -61,6 +69,8 @@ import org.springframework.web.servlet.function.ServerResponse;
 @ConditionalOnProperty(name = "bytechef.ai.mcp.server.enabled", havingValue = "true", matchIfMissing = true)
 @DependsOn(JacksonConfiguration.JSON_UTILS_CONFIGURATION)
 public class ManagementMcpServerConfiguration {
+
+    private static final Duration REQUEST_TIMEOUT = Duration.ofHours(10);
 
     private final ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider;
     private final AutomationGettingStartedSignalRecorder mcpUsedSignalRecorder;
@@ -103,19 +113,19 @@ public class ManagementMcpServerConfiguration {
     }
 
     @Bean
-    McpAsyncServer mcpAsyncServer(ApplicationProperties applicationProperties) {
+    FilterableMcpAsyncServer mcpAsyncServer(ApplicationProperties applicationProperties) {
         return createMcpAsyncServer(
             webMvcStreamableHttpServerTransportProvider(), applicationProperties.getPublicUrl());
     }
 
     @Bean
-    McpAsyncServer canonicalMcpAsyncServer(ApplicationProperties applicationProperties) {
+    FilterableMcpAsyncServer canonicalMcpAsyncServer(ApplicationProperties applicationProperties) {
         return createMcpAsyncServer(
             canonicalWebMvcStreamableHttpServerTransportProvider(), applicationProperties.getPublicUrl());
     }
 
     static List<McpServerFeatures.AsyncToolSpecification> attachApprovalHints(
-        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications, Set<String> approvalRequiredToolNames) {
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications, Set<String> destructiveToolNames) {
 
         return toolSpecifications.stream()
             .map(toolSpecification -> {
@@ -127,15 +137,15 @@ public class ManagementMcpServerConfiguration {
 
                 McpSchema.Tool annotatedTool = new McpSchema.Tool(
                     tool.name(), tool.title(), tool.description(), tool.inputSchema(), tool.outputSchema(),
-                    toApprovalHints(tool.name(), approvalRequiredToolNames), tool.meta(), tool.icons());
+                    toApprovalHints(tool.name(), destructiveToolNames), tool.meta(), tool.icons());
 
                 return new McpServerFeatures.AsyncToolSpecification(annotatedTool, toolSpecification.callHandler());
             })
             .toList();
     }
 
-    static McpSchema.ToolAnnotations toApprovalHints(String toolName, Set<String> approvalRequiredToolNames) {
-        if (approvalRequiredToolNames.contains(toolName) || ToolApprovalDefaults.isGatedByPrefix(toolName)) {
+    static McpSchema.ToolAnnotations toApprovalHints(String toolName, Set<String> destructiveToolNames) {
+        if (destructiveToolNames.contains(toolName) || ToolApprovalDefaults.isGatedByPrefix(toolName)) {
             return McpSchema.ToolAnnotations.builder()
                 .readOnlyHint(false)
                 .destructiveHint(true)
@@ -185,17 +195,55 @@ public class ManagementMcpServerConfiguration {
     }
 
     ToolCallbackProvider toolCallbackProvider() {
-        List<ToolCallback> toolCallbacks = new ArrayList<>();
-
-        for (McpServerToolCallbackContributor contributor : mcpServerToolCallbackContributors) {
-            toolCallbacks.addAll(contributor.getToolCallbacks());
-        }
-
-        return ToolCallbackProvider.from(toolCallbacks);
+        return ToolCallbackProvider.from(List.copyOf(getPlatformTypeGatedToolCallbacks()));
     }
 
     List<McpServerFeatures.AsyncToolSpecification> toolSpecifications() {
         return toolSpecifications(List.of(toolCallbackProvider().getToolCallbacks()));
+    }
+
+    Function<@Nullable Authentication, List<McpServerFeatures.AsyncToolSpecification>> toolSpecificationsResolver() {
+        List<PlatformTypeGatedToolCallback> platformTypeGatedToolCallbacks = getPlatformTypeGatedToolCallbacks();
+
+        Map<String, PlatformTypeGatedToolCallback> platformTypeGatedToolCallbackMap = new HashMap<>();
+
+        for (PlatformTypeGatedToolCallback platformTypeGatedToolCallback : platformTypeGatedToolCallbacks) {
+            ToolDefinition toolDefinition = platformTypeGatedToolCallback.getToolDefinition();
+
+            platformTypeGatedToolCallbackMap.putIfAbsent(toolDefinition.name(), platformTypeGatedToolCallback);
+        }
+
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = toolSpecifications(
+            List.copyOf(platformTypeGatedToolCallbacks));
+
+        return authentication -> toolSpecifications.stream()
+            .filter(toolSpecification -> {
+                McpSchema.Tool tool = toolSpecification.tool();
+
+                PlatformTypeGatedToolCallback platformTypeGatedToolCallback = platformTypeGatedToolCallbackMap.get(
+                    tool.name());
+
+                return platformTypeGatedToolCallback != null &&
+                    platformTypeGatedToolCallback.isAvailableTo(authentication);
+            })
+            .toList();
+    }
+
+    private List<PlatformTypeGatedToolCallback> getPlatformTypeGatedToolCallbacks() {
+        List<PlatformTypeGatedToolCallback> platformTypeGatedToolCallbacks = new ArrayList<>();
+
+        for (McpServerToolCallbackContributor contributor : mcpServerToolCallbackContributors) {
+            for (ToolCallback toolCallback : contributor.getToolCallbacks()) {
+                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                platformTypeGatedToolCallbacks.add(
+                    new PlatformTypeGatedToolCallback(
+                        toolCallback, contributor.getPlatformTypes(toolDefinition.name()),
+                        contributor.isAdminRequired(toolDefinition.name())));
+            }
+        }
+
+        return platformTypeGatedToolCallbacks;
     }
 
     private List<McpServerFeatures.AsyncToolSpecification> toolSpecifications(List<ToolCallback> toolCallbacks) {
@@ -204,7 +252,21 @@ public class ManagementMcpServerConfiguration {
                 ToolErrorReportingToolSpecifications.toAsyncToolSpecifications(toolCallbacks), mcpUsedSignalRecorder),
             collectMcpAppUiDescriptors());
 
-        return attachApprovalHints(toolSpecifications, collectApprovalRequiredToolNames());
+        Set<String> destructiveToolNames = new HashSet<>(collectApprovalRequiredToolNames());
+
+        destructiveToolNames.addAll(collectDestructiveToolNames());
+
+        return attachApprovalHints(toolSpecifications, destructiveToolNames);
+    }
+
+    private Set<String> collectDestructiveToolNames() {
+        return mcpServerToolCallbackContributors.stream()
+            .flatMap(contributor -> contributor.getToolCallbacks()
+                .stream()
+                .map(toolCallback -> toolCallback.getToolDefinition()
+                    .name())
+                .filter(contributor::isDestructive))
+            .collect(Collectors.toUnmodifiableSet());
     }
 
     private Set<String> collectApprovalRequiredToolNames() {
@@ -248,11 +310,15 @@ public class ManagementMcpServerConfiguration {
         return ManagementMcpInstructions.build(contributedInstructions, viewerInstructions);
     }
 
-    private McpAsyncServer createMcpAsyncServer(
+    private FilterableMcpAsyncServer createMcpAsyncServer(
         WebMvcStreamableServerTransportProvider transportProvider, String publicUrl) {
 
-        return McpServer.async(transportProvider)
+        Function<@Nullable Authentication, List<McpServerFeatures.AsyncToolSpecification>> toolSpecificationsResolver =
+            toolSpecificationsResolver();
+
+        return new FilterableMcpServerBuilder(transportProvider)
             .serverInfo("mcp-server", "1.0.0")
+            .requestTimeout(REQUEST_TIMEOUT)
             .instructions(instructions())
             .capabilities(
                 McpSchema.ServerCapabilities.builder()
@@ -261,7 +327,12 @@ public class ManagementMcpServerConfiguration {
                     .prompts(true)
                     .logging()
                     .build())
-            .tools(toolSpecifications())
+            .validateToolInputs(true)
+            .toolFilter(exchange -> {
+                SecurityContext securityContext = SecurityContextHolder.getContext();
+
+                return toolSpecificationsResolver.apply(securityContext.getAuthentication());
+            })
             .resources(mcpAppResourceSpecifications(publicUrl))
             .build();
     }

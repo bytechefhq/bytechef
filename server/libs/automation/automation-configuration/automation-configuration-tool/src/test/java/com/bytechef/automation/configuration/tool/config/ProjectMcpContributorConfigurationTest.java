@@ -61,7 +61,7 @@ class ProjectMcpContributorConfigurationTest {
         List<ToolCallback> toolCallbacks = createContributor(true).getToolCallbacks();
 
         assertThat(toolCallbacks)
-            .filteredOn(toolCallback -> toolCallback instanceof EnvironmentScopedToolCallback)
+            .filteredOn(EnvironmentScopedToolCallback.class::isInstance)
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .containsExactlyInAnyOrder(
@@ -100,7 +100,7 @@ class ProjectMcpContributorConfigurationTest {
 
         McpAppUiDescriptor descriptor = descriptors.get("getWorkflow");
 
-        assertThat(descriptor.resourceUri()).isEqualTo(ProjectMcpContributorConfiguration.WORKFLOW_EDITOR_URI);
+        assertThat(descriptor.resourceUri()).isEqualTo(ProjectMcpContributorConfiguration.WORKFLOW_VIEWER_URI);
         assertThat(descriptor.viewerInstruction()).startsWith("getWorkflow shows a workflow's canvas");
     }
 

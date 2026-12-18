@@ -4,17 +4,18 @@ import {useParams} from 'react-router-dom';
 interface UseKnowledgeBaseResultI {
     documents: KnowledgeBaseDocument[];
     error: unknown;
+    failureReason: unknown;
     isLoading: boolean;
     knowledgeBase: (KnowledgeBase & {documents: KnowledgeBaseDocument[]}) | undefined;
     knowledgeBaseId: string;
 }
 
-export default function useKnowledgeBase(): UseKnowledgeBaseResultI {
-    const {id} = useParams<{id: string}>();
+export default function useKnowledgeBase(id?: string): UseKnowledgeBaseResultI {
+    const {id: routeId} = useParams<{id: string}>();
 
-    const knowledgeBaseId = id ?? '';
+    const knowledgeBaseId = id ?? routeId ?? '';
 
-    const {data, error, isLoading} = useKnowledgeBaseQuery(
+    const {data, error, failureReason, isLoading} = useKnowledgeBaseQuery(
         {id: knowledgeBaseId},
         {
             enabled: !!knowledgeBaseId,
@@ -34,6 +35,7 @@ export default function useKnowledgeBase(): UseKnowledgeBaseResultI {
     return {
         documents,
         error,
+        failureReason,
         isLoading,
         knowledgeBase: knowledgeBaseWithDocuments,
         knowledgeBaseId,

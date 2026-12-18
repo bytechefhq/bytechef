@@ -14,6 +14,8 @@ import {useQueryClient} from '@tanstack/react-query';
 import {useState} from 'react';
 import {toast} from 'sonner';
 
+const NO_MODEL: AgentModelDialogValuesI = {connectionId: null, model: '', parameters: {}, provider: ''};
+
 interface AgentModelCardProps {
     agentId: string;
     elements: AiAgentElement[];
@@ -29,14 +31,7 @@ const AgentModelCard = ({agentId, elements}: AgentModelCardProps) => {
 
     const nestedParameters = (modelElement?.parameters?.parameters ?? {}) as Record<string, unknown>;
 
-    const buildParameters = (
-        next: {provider: string; model: string},
-        nested: Record<string, unknown> = nestedParameters
-    ) => ({
-        model: next.model,
-        parameters: nested,
-        provider: next.provider,
-    });
+    const buildParameters = ({model, parameters, provider}: AgentModelDialogValuesI) => ({model, parameters, provider});
 
     const [elementId, setElementId] = useState<string | undefined>(modelElement?.id);
     const [committedConnectionId, setCommittedConnectionId] = useState<string | null>(
@@ -64,21 +59,36 @@ const AgentModelCard = ({agentId, elements}: AgentModelCardProps) => {
         updateModelElementMutation.isPending ||
         deleteModelElementMutation.isPending;
 
-    const addElement = (
-        next: {provider: string; model: string; connectionId: string | null},
-        nested: Record<string, unknown> = nestedParameters
-    ) => {
+    const savedModel: AgentModelDialogValuesI = {
+        connectionId: committedConnectionId,
+        model,
+        parameters: nestedParameters,
+        provider,
+    };
+
+    const showModel = (agentModel: AgentModelDialogValuesI) => {
+        setProvider(agentModel.provider);
+        setModel(agentModel.model);
+        setConnectionId(agentModel.connectionId);
+    };
+
+    const showNoModel = () => {
+        showModel(NO_MODEL);
+        invalidateAgentQueries(queryClient);
+    };
+
+    const addElement = (next: AgentModelDialogValuesI, onAddError: () => void = showNoModel) => {
         addModelElementMutation.mutate(
             {
                 input: {
                     agentId,
                     connectionId: next.connectionId,
                     kind: 'MODEL',
-                    parameters: buildParameters(next, nested),
+                    parameters: buildParameters(next),
                 },
             },
             {
-                onError: () => invalidateAgentQueries(queryClient),
+                onError: onAddError,
                 onSuccess: (data) => {
                     setElementId(data.addAiAgentElement.id);
                     setCommittedConnectionId(next.connectionId);
@@ -89,10 +99,7 @@ const AgentModelCard = ({agentId, elements}: AgentModelCardProps) => {
         );
     };
 
-    const replaceElement = (
-        next: {provider: string; model: string; connectionId: string | null},
-        nested: Record<string, unknown> = nestedParameters
-    ) => {
+    const replaceElement = (next: AgentModelDialogValuesI) => {
         if (!elementId) {
             return;
         }
@@ -100,20 +107,23 @@ const AgentModelCard = ({agentId, elements}: AgentModelCardProps) => {
         deleteModelElementMutation.mutate(
             {id: elementId},
             {
+                onError: () => showModel(savedModel),
                 onSuccess: () => {
                     setElementId(undefined);
                     setCommittedConnectionId(null);
 
-                    addElement(next, nested);
+                    addElement(next, () => {
+                        showModel(savedModel);
+                        setIsSyncing(true);
+
+                        addElement(savedModel);
+                    });
                 },
             }
         );
     };
 
-    const commit = (
-        next: {provider: string; model: string; connectionId: string | null},
-        nested: Record<string, unknown> = nestedParameters
-    ) => {
+    const commit = (next: AgentModelDialogValuesI) => {
         if (!next.provider || !next.model) {
             return;
         }
@@ -121,7 +131,7 @@ const AgentModelCard = ({agentId, elements}: AgentModelCardProps) => {
         setIsSyncing(true);
 
         if (!elementId) {
-            addElement(next, nested);
+            addElement(next);
 
             return;
         }
@@ -129,7 +139,7 @@ const AgentModelCard = ({agentId, elements}: AgentModelCardProps) => {
         const clearingConnection = next.connectionId === null && committedConnectionId != null;
 
         if (clearingConnection) {
-            replaceElement(next, nested);
+            replaceElement(next);
 
             return;
         }
@@ -139,10 +149,11 @@ const AgentModelCard = ({agentId, elements}: AgentModelCardProps) => {
                 input: {
                     connectionId: next.connectionId,
                     id: elementId,
-                    parameters: buildParameters(next, nested),
+                    parameters: buildParameters(next),
                 },
             },
             {
+                onError: () => showModel(savedModel),
                 onSuccess: () => {
                     setCommittedConnectionId(next.connectionId);
                     invalidateAgentQueries(queryClient);
@@ -152,32 +163,25 @@ const AgentModelCard = ({agentId, elements}: AgentModelCardProps) => {
         );
     };
 
-    const handleDialogSubmit = ({
-        connectionId: nextConnectionId,
-        model: nextModel,
-        parameters: nextParameters,
-        provider: nextProvider,
-    }: AgentModelDialogValuesI) => {
-        const providerChanged = nextProvider !== provider;
+    const handleDialogSubmit = (next: AgentModelDialogValuesI) => {
+        const providerChanged = next.provider !== provider;
 
-        setProvider(nextProvider);
-        setModel(nextModel);
-        setConnectionId(nextConnectionId);
+        showModel(next);
         setShowModelDialog(false);
 
-        if (!nextProvider || !nextModel) {
+        if (!next.provider || !next.model) {
             return;
         }
 
         if (providerChanged && elementId) {
             setIsSyncing(true);
 
-            replaceElement({connectionId: nextConnectionId, model: nextModel, provider: nextProvider}, nextParameters);
+            replaceElement(next);
 
             return;
         }
 
-        commit({connectionId: nextConnectionId, model: nextModel, provider: nextProvider}, nextParameters);
+        commit(next);
     };
 
     return (

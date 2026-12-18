@@ -21,6 +21,7 @@ import static com.bytechef.platform.component.definition.ai.agent.rag.QueryTrans
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import com.bytechef.platform.component.definition.ai.agent.rag.QueryTransformerFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import org.springframework.ai.chat.client.ChatClient;
@@ -63,7 +64,8 @@ public class TranslationQueryTransformer extends AbstractQueryTransformer {
     @Override
     protected QueryTransformer build(Parameters inputParameters, ChatModel chatModel) {
         return org.springframework.ai.rag.preretrieval.query.transformation.TranslationQueryTransformer.builder()
-            .chatClientBuilder(ChatClient.builder(chatModel))
+            .chatClientBuilder(ChatClient.builder(chatModel)
+                .defaultAdvisors(new TextGenerationFirstAdvisor()))
             .targetLanguage(inputParameters.getRequiredString(TARGET_LANGUAGE))
             .build();
     }

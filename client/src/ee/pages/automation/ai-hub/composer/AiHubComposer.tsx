@@ -1,9 +1,8 @@
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {useAiHubComposerStore} from '@/ee/pages/automation/ai-hub/composer/stores/useAiHubComposerStore';
-import ResourcePickerMenu, {
-    ResourcePickerSelectionType,
-} from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
-import {aiHubTabsStore, useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import ResourcePickerMenu from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
+import openPickedResource from '@/ee/pages/automation/ai-hub/resource-picker/openPickedResource';
+import {useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {PlusIcon} from 'lucide-react';
 
@@ -13,26 +12,11 @@ const AiHubComposer = () => {
     const openTabCount = useAiHubTabsStore((state) => state.openTabs.length);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
-    const handleResourceSelect = (selection: ResourcePickerSelectionType) => {
-        if (selection.kind === 'aiAgent') {
-            aiHubTabsStore.getState().openAiAgentTab({aiAgentId: selection.id, name: selection.name});
-
-            return;
-        }
-
-        aiHubTabsStore.getState().openWorkflowTab({
-            name: selection.name,
-            projectId: selection.projectId,
-            projectWorkflowId: selection.projectWorkflowId,
-            workflowId: selection.id,
-        });
-    };
-
     return (
         <Tooltip>
             <ResourcePickerMenu
                 onOpenChange={setResourcePickerOpen}
-                onSelect={handleResourceSelect}
+                onSelect={openPickedResource}
                 open={resourcePickerOpen}
                 trigger={
                     <TooltipTrigger asChild>
@@ -50,7 +34,7 @@ const AiHubComposer = () => {
                 workspaceId={currentWorkspaceId ?? 0}
             />
 
-            <TooltipContent side="bottom">Add resources</TooltipContent>
+            <TooltipContent side="bottom">Add resources and choose tools</TooltipContent>
         </Tooltip>
     );
 };

@@ -21,11 +21,11 @@ import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE_FORMAT;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE_SCHEMA;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.SUBAGENT_CONVERSATION_ID;
-import static com.bytechef.component.definition.approval.ApprovalChannelFunction.APPROVAL_CHANNELS;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.RESPONSE_PROMPT;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.SIMULATION_MODEL;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.TOOL_SIMULATIONS;
 import static com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction.CHAT_MEMORY;
+import static com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction.CONVERSATION_SCOPE;
 import static com.bytechef.platform.component.definition.ai.agent.GuardrailsFunction.GUARDRAILS;
 import static com.bytechef.platform.component.definition.ai.agent.ModelFunction.MODEL;
 import static com.bytechef.platform.component.definition.ai.agent.RagFunction.RAG;
@@ -46,7 +46,6 @@ import com.bytechef.component.ai.llm.ChatModel.ResponseFormat;
 import com.bytechef.component.ai.llm.advisor.CodeFenceStrippingAdvisor;
 import com.bytechef.component.ai.llm.advisor.ContextLoggerAdvisor;
 import com.bytechef.component.ai.llm.advisor.JsonSchemaValidationAdvisor;
-import com.bytechef.component.ai.llm.advisor.TextGenerationFirstAdvisor;
 import com.bytechef.component.ai.llm.converter.JsonSchemaStructuredOutputConverter;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.ClusterElementCallObservingToolCallback;
@@ -58,12 +57,14 @@ import com.bytechef.component.ai.llm.util.ModelUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
+import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.GateDecision;
 import com.bytechef.platform.ai.tool.GatedToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
+import com.bytechef.platform.ai.util.ToolCallHolder;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -88,6 +89,7 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -101,6 +103,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -128,10 +131,15 @@ public abstract class AbstractAiAgentChatAction {
     private static final Logger log = LoggerFactory.getLogger(AbstractAiAgentChatAction.class);
 
     private static final String ANONYMOUS_RULE_APPROVAL_REASON =
-        "Not approved: a component rule requires this approval, and it was resolved without an identified reviewer " +
-            "(from the chat card, the approval form, an approval link or Mattermost). A rule approval must be " +
-            "resolved through an approval channel that identifies the reviewer: Slack, Telegram, Discord or WhatsApp.";
+        "Not approved: a component rule requires this approval, and it was resolved without an identified reviewer. " +
+            "That request is closed. Calling the tool again raises a new one, which an administrator can decide in ByteChef under "
+            +
+            "Approval Tasks, or a reviewer with the buttons of a Slack, Telegram, Discord or WhatsApp message.";
     private static final String APPROVED = "approved";
+    private static final int MAX_CONVERSATION_ID_LENGTH = 255;
+    private static final String SELF_RULE_APPROVAL_REASON =
+        "Not approved: a component rule requires this approval, and the person who started the run cannot approve " +
+            "it. That request is closed. Calling the tool again raises a new one, which someone else must approve.";
     private static final String TOOL_SIMULATION_UNAVAILABLE = "[tool simulation unavailable]";
 
     static final String NO_HUMAN_RESPONSE_TOOL_RESULT = "{\"status\":\"NO_RESPONSE\",\"message\":\"No response was " +
@@ -172,13 +180,22 @@ public abstract class AbstractAiAgentChatAction {
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters,
         ClusterElementMap clusterElementMap, ActionContext context) {
 
-        ClusterElement modelClusterElement = clusterElementMap.getClusterElement(MODEL);
+        Optional<ClusterElement> modelClusterElementOptional = clusterElementMap.fetchClusterElement(MODEL);
+
+        ClusterElement modelClusterElement = modelClusterElementOptional.orElseThrow(
+            () -> new IllegalStateException("The AI agent has no model. Select a model and try again."));
 
         ModelFunction modelFunction = clusterElementDefinitionService.getClusterElement(
             modelClusterElement.getComponentName(), modelClusterElement.getComponentVersion(),
             modelClusterElement.getClusterElementName());
 
         ComponentConnection modelConnection = connectionParameters.get(modelClusterElement.getWorkflowNodeName());
+
+        if (modelConnection == null) {
+            throw new IllegalStateException(
+                "The AI agent's model '" + modelClusterElement.getComponentName() +
+                    "' has no connection. Select a connection for the model and try again.");
+        }
 
         Map<String, Object> concatenatedInputParameters = MapUtils.concat(
             new HashMap<>(inputParameters.toMap()), new HashMap<>(modelClusterElement.getParameters()));
@@ -226,7 +243,7 @@ public abstract class AbstractAiAgentChatAction {
         }
 
         String conversationId = clusterElementMap.fetchClusterElement(CHAT_MEMORY)
-            .map(clusterElement -> resolveConversationId(inputParameters, clusterElement))
+            .map(clusterElement -> resolveConversationId(inputParameters, clusterElement, context))
             .orElse(null);
 
         Optional<ChatMemoryFunction.Result> chatMemoryResult =
@@ -254,8 +271,8 @@ public abstract class AbstractAiAgentChatAction {
                     concatToolCallbacks(
                         getToolCallbacks(
                             clusterElementMap.getClusterElements(BaseToolFunction.TOOLS),
-                            clusterElementMap.getClusterElements(APPROVAL_CHANNELS), connectionParameters,
-                            toolExecutionListener, toolSimulations, providerChatModel, conversationId, context),
+                            connectionParameters, toolExecutionListener, toolSimulations, providerChatModel,
+                            conversationId, context),
                         chatMemoryResult, toolExecutionListener, context)
                             .toArray());
 
@@ -488,7 +505,8 @@ public abstract class AbstractAiAgentChatAction {
 
         chatClientRequestSpec.toolContext(new AiAgentToolContext(context).toMap());
 
-        return ModelUtils.getChatActionResult(chatClientRequestSpec.call(), inputParameters, context);
+        return ModelUtils.getChatActionResult(
+            chatClientRequestSpec.call(), inputParameters, isResponseFormatRequired(inputParameters), context);
     }
 
     protected ChatClient.@Nullable ChatClientRequestSpec buildResumedRequestSpec(
@@ -739,15 +757,24 @@ public abstract class AbstractAiAgentChatAction {
             return JsonUtils.write(denial);
         }
 
-        if (!ruleIds.isEmpty() && reviewer == null) {
-            ActionContextAware ruleActionContext = (ActionContextAware) context;
+        if (!ruleIds.isEmpty()) {
+            String triggeredBy = continueParameters.getString(ToolSuspendConstants.RULE_TRIGGERED_BY);
 
-            clusterElementToolCallbacks.recordRuleApprovalResolution(
-                ruleIds, ruleComponentName, ruleToolName, gatedToolName, false, null,
-                ComponentRuleEnforcer.ANONYMOUS_REVIEWER, ruleActionContext.getJobId(),
-                ruleActionContext.getTaskExecutionId());
+            String rejectionReason = getRuleApprovalRejectionReason(reviewer, triggeredBy);
 
-            return JsonUtils.write(Map.of("denied", true, "reason", ANONYMOUS_RULE_APPROVAL_REASON));
+            if (rejectionReason != null) {
+                ActionContextAware ruleActionContext = (ActionContextAware) context;
+
+                clusterElementToolCallbacks.recordRuleApprovalResolution(
+                    ruleIds, ruleComponentName, ruleToolName, gatedToolName, false, reviewer, rejectionReason,
+                    ruleActionContext.getJobId(), ruleActionContext.getTaskExecutionId());
+
+                return JsonUtils.write(
+                    Map.of(
+                        "denied", true, "reason",
+                        ComponentRuleEnforcer.SELF_APPROVAL.equals(rejectionReason)
+                            ? SELF_RULE_APPROVAL_REASON : ANONYMOUS_RULE_APPROVAL_REASON));
+            }
         }
 
         String gatedToolInput = gatedToolSuspension.toolInput();
@@ -755,15 +782,12 @@ public abstract class AbstractAiAgentChatAction {
 
         ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
 
-        List<ClusterElement> approvalChannelClusterElements = clusterElementMap.getClusterElements(
-            APPROVAL_CHANNELS);
-
         ClusterElement gatedClusterElement = null;
         ToolCallback gatedToolCallback = null;
 
         for (ClusterElement clusterElement : clusterElementMap.getClusterElements(BaseToolFunction.TOOLS)) {
             for (ToolCallback toolCallback : clusterElementToolCallbacks.build(
-                clusterElement, connectionParameters, context, approvalChannelClusterElements)) {
+                clusterElement, connectionParameters, context)) {
 
                 ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
@@ -850,6 +874,16 @@ public abstract class AbstractAiAgentChatAction {
         }
 
         return JsonUtils.write(approvedResult);
+    }
+
+    private static @Nullable String getRuleApprovalRejectionReason(
+        @Nullable String reviewer, @Nullable String triggeredBy) {
+
+        if (reviewer == null) {
+            return ComponentRuleEnforcer.ANONYMOUS_REVIEWER;
+        }
+
+        return reviewer.equalsIgnoreCase(triggeredBy) ? ComponentRuleEnforcer.SELF_APPROVAL : null;
     }
 
     private static @Nullable GatedToolCallback findGatedToolCallback(ToolCallback toolCallback) {
@@ -947,10 +981,7 @@ public abstract class AbstractAiAgentChatAction {
     private static ChatClient.ChatClientRequestSpec createPrompt(
         ChatClient chatClient, Parameters inputParameters, ActionContext context) {
 
-        ResponseFormat responseFormat = inputParameters.getFromPath(
-            RESPONSE + "." + RESPONSE_FORMAT, ResponseFormat.class, ResponseFormat.TEXT);
-
-        if (responseFormat == ResponseFormat.TEXT) {
+        if (!isResponseFormatRequired(inputParameters)) {
             return chatClient.prompt();
         }
 
@@ -960,13 +991,17 @@ public abstract class AbstractAiAgentChatAction {
         return chatClient.prompt(converter.getFormat());
     }
 
-    protected static void applyStructuredOutputValidation(
-        ChatClient.ChatClientRequestSpec chatClientRequestSpec, Parameters inputParameters, ActionContext context) {
-
+    protected static boolean isResponseFormatRequired(Parameters inputParameters) {
         ResponseFormat responseFormat = inputParameters.getFromPath(
             RESPONSE + "." + RESPONSE_FORMAT, ResponseFormat.class, ResponseFormat.TEXT);
 
-        if (responseFormat == ResponseFormat.TEXT) {
+        return responseFormat != ResponseFormat.TEXT;
+    }
+
+    protected static void applyStructuredOutputValidation(
+        ChatClient.ChatClientRequestSpec chatClientRequestSpec, Parameters inputParameters, ActionContext context) {
+
+        if (!isResponseFormatRequired(inputParameters)) {
             return;
         }
 
@@ -976,6 +1011,34 @@ public abstract class AbstractAiAgentChatAction {
         chatClientRequestSpec.advisors(
             new JsonSchemaValidationAdvisor(converter.getJsonSchema()),
             new CodeFenceStrippingAdvisor());
+    }
+
+    private static ToolCallback createToolCallRecordingToolCallback(ToolCallback delegate) {
+        return new ToolCallback() {
+
+            private final ToolDefinition toolDefinition = delegate.getToolDefinition();
+
+            @Override
+            public ToolDefinition getToolDefinition() {
+                return toolDefinition;
+            }
+
+            @Override
+            public ToolMetadata getToolMetadata() {
+                return delegate.getToolMetadata();
+            }
+
+            @Override
+            public String call(String toolInput) {
+                return ToolCallHolder.record(toolDefinition.name(), toolInput, () -> delegate.call(toolInput));
+            }
+
+            @Override
+            public String call(String toolInput, @Nullable ToolContext toolContext) {
+                return ToolCallHolder.record(
+                    toolDefinition.name(), toolInput, () -> delegate.call(toolInput, toolContext));
+            }
+        };
     }
 
     private static ToolCallback createSimulationAwareToolCallback(
@@ -1228,6 +1291,7 @@ public abstract class AbstractAiAgentChatAction {
 
         try {
             ChatClient simulationClient = ChatClient.builder(chatModel)
+                .defaultAdvisors(new TextGenerationFirstAdvisor())
                 .build();
 
             String prompt =
@@ -1276,8 +1340,7 @@ public abstract class AbstractAiAgentChatAction {
     }
 
     private List<ToolCallback> getToolCallbacks(
-        List<ClusterElement> toolClusterElements, List<ClusterElement> approvalChannelClusterElements,
-        Map<String, ComponentConnection> connectionParameters,
+        List<ClusterElement> toolClusterElements, Map<String, ComponentConnection> connectionParameters,
         @Nullable ToolExecutionListener toolExecutionListener,
         @Nullable Map<String, Map<String, String>> toolSimulations, ChatModel chatModel,
         @Nullable String conversationId, ActionContext context) {
@@ -1288,7 +1351,7 @@ public abstract class AbstractAiAgentChatAction {
         for (ClusterElement clusterElement : toolClusterElements) {
             List<ToolCallback> clusterElementCallbacks = clusterElementToolCallbacks.build(
                 clusterElement, connectionParameters, getSubagentConversationId(clusterElement, conversationId),
-                context, approvalChannelClusterElements);
+                context);
 
             if (toolSimulations != null && !toolSimulations.isEmpty()) {
                 clusterElementCallbacks = clusterElementCallbacks.stream()
@@ -1296,6 +1359,10 @@ public abstract class AbstractAiAgentChatAction {
                         toolCallback, toolSimulations, chatModel, context))
                     .toList();
             }
+
+            clusterElementCallbacks = clusterElementCallbacks.stream()
+                .map(AbstractAiAgentChatAction::createToolCallRecordingToolCallback)
+                .toList();
 
             if (toolExecutionListener != null) {
                 clusterElementCallbacks = clusterElementCallbacks.stream()
@@ -1409,7 +1476,9 @@ public abstract class AbstractAiAgentChatAction {
         return size <= 3 ? List.copyOf(messages) : List.copyOf(messages.subList(size - 3, size));
     }
 
-    private static String resolveConversationId(Parameters inputParameters, ClusterElement chatMemoryClusterElement) {
+    static String resolveConversationId(
+        Parameters inputParameters, ClusterElement chatMemoryClusterElement, ActionContext context) {
+
         String subagentConversationId = inputParameters.getString(SUBAGENT_CONVERSATION_ID);
 
         if (subagentConversationId != null && !subagentConversationId.isBlank()) {
@@ -1420,13 +1489,33 @@ public abstract class AbstractAiAgentChatAction {
 
         String conversationId = chatMemoryParameters.getString("conversationId");
 
-        if (conversationId != null) {
+        if (conversationId == null) {
+            conversationId = String.valueOf(UUID.randomUUID());
+        }
+
+        String conversationScope = chatMemoryParameters.getString(CONVERSATION_SCOPE);
+
+        if (StringUtils.isBlank(conversationScope)) {
             return conversationId;
         }
 
-        UUID uuid = UUID.randomUUID();
+        return getScopedConversationId(conversationScope, conversationId, (ActionContextAware) context);
+    }
 
-        return uuid.toString();
+    private static String getScopedConversationId(
+        String conversationScope, String conversationId, ActionContextAware actionContextAware) {
+
+        String prefix = "%s:%s:%s:".formatted(
+            conversationScope, actionContextAware.getEnvironmentId(),
+            actionContextAware.isEditorEnvironment() ? "test" : "live");
+
+        String scopedConversationId = prefix + conversationId;
+
+        if (scopedConversationId.length() <= MAX_CONVERSATION_ID_LENGTH) {
+            return scopedConversationId;
+        }
+
+        return prefix + UUID.nameUUIDFromBytes(conversationId.getBytes(StandardCharsets.UTF_8));
     }
 
     private static @Nullable String getSubagentConversationId(

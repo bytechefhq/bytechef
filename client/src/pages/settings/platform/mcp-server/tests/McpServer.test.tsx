@@ -186,7 +186,7 @@ describe('McpServer', () => {
         );
     });
 
-    it('asks for an admin API key in Embedded mode', () => {
+    it('asks for an Embedded API key in Embedded mode, with an admin API key for scripts', () => {
         usePlatformTypeStore.setState({currentType: PlatformType.EMBEDDED});
 
         renderMcpServer();
@@ -195,9 +195,12 @@ describe('McpServer', () => {
 
         expect(configuration).toHaveAttribute(
             'data-api-key-source',
-            'an admin API key created under Settings → Admin API Keys'
+            'an Embedded API key created under Settings → API Keys (it reaches only the Embedded integration and automation tools, in its own environment)'
         );
-        expect(configuration).not.toHaveAttribute('data-api-key-alternative');
+        expect(configuration).toHaveAttribute(
+            'data-api-key-alternative',
+            'an admin API key created under Settings → Admin API Keys, for administration scripts'
+        );
     });
 
     it('shows no url for external identity providers', () => {

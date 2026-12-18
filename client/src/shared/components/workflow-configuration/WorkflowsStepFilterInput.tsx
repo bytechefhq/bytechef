@@ -1,5 +1,5 @@
 import {useDialogSteps} from '@/components/Dialog';
-import {Input} from '@/components/Input/Input';
+import ListSearchInput from '@/shared/components/list2/ListSearchInput';
 
 interface WorkflowsStepFilterInputProps {
     filterQuery: string;
@@ -15,13 +15,12 @@ const WorkflowsStepFilterInput = ({filterQuery, hidden, onFilterQueryChange}: Wo
     }
 
     return (
-        <Input
-            aria-label="Filter workflows"
-            className="h-8 w-44 sm:w-56"
-            onChange={(event) => onFilterQueryChange(event.target.value)}
-            placeholder="Filter workflows"
-            type="search"
-            value={filterQuery}
+        <ListSearchInput
+            onSearchTextChange={onFilterQueryChange}
+            searchLabel="Filter workflows"
+            searchPlaceholder="Filter workflows"
+            searchText={filterQuery}
+            shortcutHint={false}
         />
     );
 };

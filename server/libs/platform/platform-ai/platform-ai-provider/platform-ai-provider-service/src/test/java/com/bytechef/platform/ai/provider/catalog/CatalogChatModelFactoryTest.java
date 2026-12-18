@@ -20,9 +20,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.component.ai.llm.anthropic.constant.AnthropicConstants;
 import com.bytechef.platform.ai.llm.Provider;
+import com.bytechef.platform.ai.usage.AiUsageRecordingChatModel;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.ai.chat.prompt.ChatOptions;
 
 /**
  * @author Ivica Cardic
@@ -37,7 +39,7 @@ class CatalogChatModelFactoryTest {
         org.springframework.ai.chat.model.ChatModel chatModel =
             factory.createChatModel(Provider.OPEN_AI, "gpt-4o", "sk-test-key", null);
 
-        assertThat(chatModel).isNotNull();
+        assertThat(chatModel).isInstanceOf(AiUsageRecordingChatModel.class);
     }
 
     @Test
@@ -64,6 +66,18 @@ class CatalogChatModelFactoryTest {
             Provider.AZURE_OPEN_AI, "gpt-4o", "sk-test-key", "https://test-resource.openai.azure.com");
 
         assertThat(chatModel).isNotNull();
+    }
+
+    @Test
+    void testCreateChatModelForGrokReturnsModel() {
+        org.springframework.ai.chat.model.ChatModel chatModel =
+            factory.createChatModel(Provider.GROK, "grok-4.7", "test-key", null);
+
+        assertThat(chatModel).isNotNull();
+
+        ChatOptions chatOptions = chatModel.getOptions();
+
+        assertThat(chatOptions.getModel()).isEqualTo("grok-4.7");
     }
 
     @Test

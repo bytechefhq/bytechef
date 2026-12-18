@@ -20,7 +20,7 @@ net-javacrumbs-shedlock = "7.12.0"
 openai-java = "4.38.0"
 org-mapstruct = "1.6.3"
 org-mapstruct-extensions-spring = "2.0.0"
-org-springdoc = "3.2.1"
+org-springdoc = "3.2.0"
 pmd = "7.28.0"
 spotbugs = "4.10.5"
 spring-ai = "2.0.1"
@@ -46,13 +46,14 @@ com-googlecode-owasp-java-html-sanitizer = "com.googlecode.owasp-java-html-sanit
 com-julien-dubois-bootui-bootui-spring-boot-starter = { module = "com.julien-dubois.bootui:bootui-spring-boot-starter", version.ref = "bootui" }
 com-oracle-database-jdbc-ojdbc11 = "com.oracle.database.jdbc:ojdbc11:23.26.4.0.0"
 com-squareup-javapoet = "com.squareup:javapoet:1.13.0"
+com-tngtech-archunit = "com.tngtech.archunit:archunit:1.5.1"
 com-vladsch-flexmark = "com.vladsch.flexmark:flexmark-all:0.64.8"
 commons-compress = "org.apache.commons:commons-compress:1.28.0"
 commons-text = "org.apache.commons:commons-text:1.15.0"
 commons-validator = "commons-validator:commons-validator:1.11.0"
 io-github-a2asdk-a2a-java-sdk-client = { module = "io.github.a2asdk:a2a-java-sdk-client", version.ref = "a2a-java-sdk" }
 io-github-a2asdk-a2a-java-sdk-spec = { module = "io.github.a2asdk:a2a-java-sdk-spec", version.ref = "a2a-java-sdk" }
-io-swagger-core-v3-swagger-annotations = "io.swagger.core.v3:swagger-annotations:3.0.0"
+io-swagger-core-v3-swagger-annotations = "io.swagger.core.v3:swagger-annotations:2.2.55"
 io-swagger-parser-v3-swagger-parser = "io.swagger.parser.v3:swagger-parser:2.1.49"
 jjwt-api = { module = "io.jsonwebtoken:jjwt-api", version.ref = "jjwt" }
 jjwt-impl = { module = "io.jsonwebtoken:jjwt-impl", version.ref = "jjwt" }
@@ -61,6 +62,7 @@ net-javacrumbs-shedlock-shedlock-provider-jdbc-template = { module = "net.javacr
 net-javacrumbs-shedlock-shedlock-provider-redis-spring = { module = "net.javacrumbs.shedlock:shedlock-provider-redis-spring", version.ref = "net-javacrumbs-shedlock" }
 net-javacrumbs-shedlock-shedlock-spring = { module = "net.javacrumbs.shedlock:shedlock-spring", version.ref = "net-javacrumbs-shedlock" }
 org-apache-activemq-artemis-jakarta-server = "org.apache.activemq:artemis-jakarta-server:2.57.0"
+org-apache-httpcomponents-httpmime = "org.apache.httpcomponents:httpmime:4.5.14"
 org-apache-poi-poi-ooxml = "org.apache.poi:poi-ooxml:6.0.0"
 org-eclipse-jgit-org-eclipse-jgit = "org.eclipse.jgit:org.eclipse.jgit:7.8.1.202611041320-r"
 org-graalvm-polyglot-java = { module = "org.graalvm.polyglot:java", version.ref = "graalvm" }

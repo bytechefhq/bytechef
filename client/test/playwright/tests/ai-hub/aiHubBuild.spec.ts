@@ -354,7 +354,7 @@ test.describe('AI Hub building a workflow', () => {
             await page.getByRole('button', {name: 'Engineering'}).click();
 
             expect(lastMessageOf(await hubRun.waitForRequest(1))).toMatchObject({
-                content: 'User picked: Engineering',
+                content: 'User picked:\n- Which team should receive the alerts? → Engineering',
                 role: 'user',
             });
 
@@ -366,7 +366,7 @@ test.describe('AI Hub building a workflow', () => {
         });
     });
 
-    test('the artifacts card lists created, updated and referenced workflows and opens one', async ({
+    test('the artifacts card, once shown, lists created, updated and referenced workflows and opens one', async ({
         authenticatedPage: page,
         workflow,
     }) => {
@@ -408,7 +408,9 @@ test.describe('AI Hub building a workflow', () => {
             .filter({has: page.getByRole('button', {name: /^Artifacts/})})
             .last();
 
-        await test.step('Assert the three rows', async () => {
+        await test.step('Show the artifacts and assert the three rows', async () => {
+            await page.getByRole('button', {name: 'Show artifacts'}).click();
+
             await expect(page.getByRole('button', {name: /^Artifacts\s*3/})).toBeVisible();
 
             for (const action of ['CREATED', 'UPDATED', 'REFERENCED']) {

@@ -1,4 +1,5 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {AiChatIdContext} from '@/shared/components/ai-chat/aiChatIdContext';
 import {
     findExternalStoreMessageIndex,
     findTurnUserMessageIndex,
@@ -17,6 +18,7 @@ import {
 } from '@/shared/components/copilot/stores/useCopilotStore';
 import useCopilotToolResultHandlerRegistry from '@/shared/components/copilot/stores/useCopilotToolResultHandlerRegistry';
 import {toAgentMessages} from '@/shared/components/copilot/utils/toAgentMessages';
+import {AiChatMessageFeedbackRatingType, useAnalytics, useIsAnalyticsEnabled} from '@/shared/hooks/useAnalytics';
 import {useAiProviderCatalogQuery} from '@/shared/middleware/graphql';
 import {environmentStore, useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {getCookie} from '@/shared/util/cookie-utils';
@@ -28,6 +30,7 @@ import {
     AuiConfig,
     type SuggestionConfig,
     Suggestions,
+    ThreadMessage,
     ThreadMessageLike,
     useExternalStoreRuntime,
 } from '@assistant-ui/react';
@@ -77,6 +80,9 @@ export function CopilotRuntimeProvider({
     );
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+
+    const analytics = useAnalytics();
+    const analyticsEnabled = useIsAnalyticsEnabled();
 
     const sourceKey = sourceProp ?? context?.source ?? Source.WORKFLOW_EDITOR;
 
@@ -361,7 +367,14 @@ export function CopilotRuntimeProvider({
         }
     };
 
+    const onFeedbackSubmit = ({message, type}: {message: ThreadMessage; type: AiChatMessageFeedbackRatingType}) => {
+        if (analyticsEnabled) {
+            analytics.captureCopilotMessageFeedback(sourceKey, message.id, type);
+        }
+    };
+
     const runtime = useExternalStoreRuntime({
+        adapters: connectedUser ? undefined : {feedback: {submit: onFeedbackSubmit}},
         convertMessage,
         isRunning,
         messages,
@@ -405,7 +418,7 @@ export function CopilotRuntimeProvider({
 
     return (
         <AssistantRuntimeProvider config={AuiConfig({suggestions: Suggestions(suggestions ?? [])})} runtime={runtime}>
-            {children}
+            <AiChatIdContext.Provider value={conversationId}>{children}</AiChatIdContext.Provider>
         </AssistantRuntimeProvider>
     );
 }

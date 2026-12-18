@@ -9,6 +9,8 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import ProjectDeployments2 from '../ProjectDeployments2';
 
 const hoisted = vi.hoisted(() => ({
+    agentDeployments: [] as {id: string; workflows: {triggers: {type: string}[]}[]}[],
+    dataSyncDeployments: [] as {id: string; triggerType: string}[],
     isFetchedAfterMount: true,
     latestPublishedVersions: new Map<number, number>(),
     onChangedByDeploymentId: new Map<number, (() => void) | undefined>(),
@@ -21,6 +23,24 @@ const hoisted = vi.hoisted(() => ({
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     useWorkspaceStore: (selector: (state: {currentWorkspaceId: number}) => unknown) =>
         selector({currentWorkspaceId: 1}),
+}));
+
+vi.mock('@/pages/automation/data-syncs/hooks/useDataSyncs', () => ({default: () => ({dataSyncs: []})}));
+
+vi.mock('@/pages/automation/project-deployments/hooks/useAgentDeployments', () => ({
+    default: () => ({
+        agentDeployments: hoisted.agentDeployments,
+        agentDeploymentsError: null,
+        agentDeploymentsIsLoading: false,
+    }),
+}));
+
+vi.mock('@/pages/automation/project-deployments/hooks/useDataSyncDeployments', () => ({
+    default: () => ({
+        dataSyncDeployments: hoisted.dataSyncDeployments,
+        dataSyncDeploymentsError: null,
+        dataSyncDeploymentsIsLoading: false,
+    }),
 }));
 
 vi.mock('@/shared/queries/automation/projects.queries', () => ({
@@ -132,8 +152,13 @@ const PageUnderTest = ({initialEntry = '/automation/project-deployments2'}: {ini
 
 const getAttentionList = () => screen.queryByRole('list', {name: 'Needs attention'});
 
+const getScheduledFilterLink = (filterName: 'agents' | 'dataSyncs') =>
+    screen.getAllByRole('link', {name: 'Scheduled'})[filterName === 'agents' ? 0 : 1];
+
 beforeEach(() => {
     environmentStore.setState({currentEnvironmentId: 2});
+    hoisted.agentDeployments = [];
+    hoisted.dataSyncDeployments = [];
     hoisted.isFetchedAfterMount = true;
     hoisted.projectsIsLoading = false;
     hoisted.latestPublishedVersions = new Map([[1, 2]]);
@@ -155,6 +180,70 @@ describe('ProjectDeployments2', () => {
         expect(arrivedRow).toHaveAttribute('data-list-arrival', 'true');
         expect(arrivedRow.querySelector('[data-state="open"]')).not.toBeNull();
         expect(otherRow).not.toHaveAttribute('data-list-arrival');
+    });
+
+    it('lists only the deployments with a matching agent under the Agents filter', async () => {
+        hoisted.agentDeployments = [
+            {id: '1', workflows: [{triggers: [{type: 'chat/v1/newChatRequest'}]}]},
+            {id: '2', workflows: [{triggers: [{type: 'schedule/v1/everyDay'}]}]},
+        ];
+        hoisted.projectDeployments = [failingDeployment, healthyDeployment, deployment({id: 3, name: 'Payroll'})];
+
+        render(<PageUnderTest initialEntry="/automation/project-deployments2?dataSyncs=all" />);
+
+        await userEvent.click(screen.getByRole('link', {name: 'All Agents'}));
+
+        expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('Deployments with agents2');
+        expect(screen.getByText('Invoices')).toBeInTheDocument();
+        expect(screen.getByText('Reports')).toBeInTheDocument();
+        expect(screen.queryByText('Payroll')).not.toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'Billing'})).toHaveAttribute(
+            'href',
+            expect.stringContaining('?projectId=1&agents=all')
+        );
+
+        await userEvent.click(getScheduledFilterLink('agents'));
+
+        expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('Deployments with scheduled agents1');
+        expect(screen.queryByText('Invoices')).not.toBeInTheDocument();
+        expect(screen.getByText('Reports')).toBeInTheDocument();
+    });
+
+    it('lists only the deployments with a matching data sync under the Data Syncs filter', async () => {
+        hoisted.dataSyncDeployments = [
+            {id: '1', triggerType: 'MANUAL'},
+            {id: '2', triggerType: 'SCHEDULE'},
+        ];
+        hoisted.projectDeployments = [failingDeployment, healthyDeployment, deployment({id: 3, name: 'Payroll'})];
+
+        render(<PageUnderTest />);
+
+        await userEvent.click(screen.getByRole('link', {name: 'All Data Syncs'}));
+
+        expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('Deployments with data syncs2');
+        expect(screen.getByText('Invoices')).toBeInTheDocument();
+        expect(screen.getByText('Reports')).toBeInTheDocument();
+        expect(screen.queryByText('Payroll')).not.toBeInTheDocument();
+
+        await userEvent.click(getScheduledFilterLink('dataSyncs'));
+
+        expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('Deployments with scheduled data syncs1');
+        expect(screen.queryByText('Invoices')).not.toBeInTheDocument();
+        expect(screen.getByText('Reports')).toBeInTheDocument();
+
+        await userEvent.click(getScheduledFilterLink('dataSyncs'));
+
+        expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('All deployments3');
+    });
+
+    it('keeps the Data Syncs filter when a project is picked', () => {
+        render(<PageUnderTest initialEntry="/automation/project-deployments2?dataSyncs=all" />);
+
+        expect(screen.getByRole('link', {name: 'Billing'})).toHaveAttribute(
+            'href',
+            expect.stringContaining('?projectId=1&dataSyncs=all')
+        );
+        expect(screen.getByText('No project deployments match the current filter.')).toBeInTheDocument();
     });
 
     it('shows a header placeholder while the list loads', () => {

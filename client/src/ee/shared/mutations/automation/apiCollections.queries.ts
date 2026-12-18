@@ -17,8 +17,9 @@ export const ApiCollectionKeys = {
     apiCollections: ['apiCollections'] as const,
 };
 
-export const useGetApiCollectionsQuery = (request: GetWorkspaceApiCollectionsRequest) =>
+export const useGetApiCollectionsQuery = (request: GetWorkspaceApiCollectionsRequest, enabled?: boolean) =>
     useQuery<ApiCollection[], Error>({
         queryKey: ApiCollectionKeys.filteredProjectDeployments(request),
         queryFn: () => new ApiCollectionApi().getWorkspaceApiCollections(request),
+        enabled: enabled === undefined ? true : enabled,
     });

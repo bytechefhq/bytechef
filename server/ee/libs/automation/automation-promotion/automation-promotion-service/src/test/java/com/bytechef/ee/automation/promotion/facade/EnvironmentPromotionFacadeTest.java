@@ -198,7 +198,7 @@ class EnvironmentPromotionFacadeTest {
             this.sourceEnvironment = sourceEnvironment;
             this.targetEnvironment = targetEnvironment;
 
-            return new EnvironmentPromotionResult(70L, true, null, List.of());
+            return new EnvironmentPromotionResult(70L, true, null, List.of(), List.of());
         }
     }
 

@@ -10,6 +10,7 @@ package com.bytechef.ee.embedded.configuration.promotion.contributor;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.ee.automation.configuration.promotion.connection.PromotionConnectionScope;
+import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SourceBinding;
 import com.bytechef.ee.automation.configuration.promotion.deployment.PromotionPreviews;
 import com.bytechef.ee.automation.configuration.promotion.deployment.WorkflowDefinitions;
@@ -20,8 +21,10 @@ import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange.Kind;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionMapping;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
+import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
 import com.bytechef.ee.automation.promotion.util.PromotionEnvironmentUtils;
+import com.bytechef.ee.embedded.configuration.domain.Integration;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfiguration;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfigurationWorkflow;
@@ -36,11 +39,15 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigu
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationWorkflowService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceWorkflowService;
+import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationWorkflowService;
 import com.bytechef.ee.embedded.configuration.util.InternalOnlyInputUtils;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
+import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.tag.domain.Tag;
@@ -75,6 +82,7 @@ public class IntegrationInstanceConfigurationPromotionContributor implements Env
 
     private static final String ASSET_TYPE = "CONFIGURATION_WORKFLOW";
 
+    private final ComponentConnectionFacade componentConnectionFacade;
     private final ConnectionService connectionService;
     private final EmbeddedConnectionCandidates embeddedConnectionCandidates;
     private final IntegrationInstanceConfigurationFacade integrationInstanceConfigurationFacade;
@@ -82,21 +90,24 @@ public class IntegrationInstanceConfigurationPromotionContributor implements Env
     private final IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService;
     private final IntegrationInstanceService integrationInstanceService;
     private final IntegrationInstanceWorkflowService integrationInstanceWorkflowService;
+    private final IntegrationService integrationService;
     private final IntegrationWorkflowService integrationWorkflowService;
     private final TagService tagService;
     private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
     public IntegrationInstanceConfigurationPromotionContributor(
-        ConnectionService connectionService, EmbeddedConnectionCandidates embeddedConnectionCandidates,
+        ComponentConnectionFacade componentConnectionFacade, ConnectionService connectionService,
+        EmbeddedConnectionCandidates embeddedConnectionCandidates,
         IntegrationInstanceConfigurationFacade integrationInstanceConfigurationFacade,
         IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
         IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService,
         IntegrationInstanceService integrationInstanceService,
         IntegrationInstanceWorkflowService integrationInstanceWorkflowService,
-        IntegrationWorkflowService integrationWorkflowService, TagService tagService,
-        WorkflowService workflowService) {
+        IntegrationService integrationService, IntegrationWorkflowService integrationWorkflowService,
+        TagService tagService, WorkflowService workflowService) {
 
+        this.componentConnectionFacade = componentConnectionFacade;
         this.connectionService = connectionService;
         this.embeddedConnectionCandidates = embeddedConnectionCandidates;
         this.integrationInstanceConfigurationFacade = integrationInstanceConfigurationFacade;
@@ -104,6 +115,7 @@ public class IntegrationInstanceConfigurationPromotionContributor implements Env
         this.integrationInstanceConfigurationWorkflowService = integrationInstanceConfigurationWorkflowService;
         this.integrationInstanceService = integrationInstanceService;
         this.integrationInstanceWorkflowService = integrationInstanceWorkflowService;
+        this.integrationService = integrationService;
         this.integrationWorkflowService = integrationWorkflowService;
         this.tagService = tagService;
         this.workflowService = workflowService;
@@ -142,8 +154,12 @@ public class IntegrationInstanceConfigurationPromotionContributor implements Env
         List<PromotionChange> changes = predictChanges(
             source, sourceWorkflows, workflowUuidsByWorkflowId, existingTarget.orElse(null));
 
+        Map<NodeBindingKey, Long> existingNodeBindings = existingNodeBindings(sourceBindings, targetWorkflowsByUuid);
+        ExistingTargetConnectionMap existingTargetConnectionMap = existingTargetConnectionMap(
+            sourceBindings, existingNodeBindings);
+
         List<PromotionConnectionMapping> connectionMappings = PromotionPreviews.connectionMappings(
-            sourceBindings, existingTargetBindings(sourceBindings, targetWorkflowsByUuid), connectionService,
+            sourceBindings, existingTargetConnectionMap, connectionService,
             connection -> embeddedConnectionCandidates.candidates(connection.getComponentName(), targetEnvironment));
 
         String environmentName = PromotionEnvironmentUtils.displayName(targetEnvironment);
@@ -159,7 +175,43 @@ public class IntegrationInstanceConfigurationPromotionContributor implements Env
             inputWarnings(
                 sourceWorkflows, workflowUuidsByWorkflowId, targetWorkflowsByUuid, environmentName));
 
-        warnings.addAll(EmbeddedPromotionSupport.unresolvedConnectionWarnings(connectionMappings, environmentName));
+        warnings.addAll(
+            EmbeddedPromotionSupport.unresolvedConnectionWarnings(
+                connectionMappings, "need it are disabled", environmentName));
+
+        Integration integration = integrationService.getIntegration(source.getIntegrationId());
+        ConnectionResolver connectionResolver = new ConnectionResolver(
+            Map.of(), existingNodeBindings, existingTargetConnectionMap,
+            EmbeddedPromotionSupport.suggestedConnectionMappings(
+                PromotionConnectionScope.sourceConnectionIds(sourceBindings), targetEnvironment, connectionService,
+                embeddedConnectionCandidates));
+
+        for (IntegrationInstanceConfigurationWorkflow sourceWorkflow : sourceWorkflows) {
+            String workflowUuid = workflowUuidsByWorkflowId.get(sourceWorkflow.getWorkflowId());
+
+            IntegrationInstanceConfigurationWorkflow targetWorkflow = targetWorkflowsByUuid.get(workflowUuid);
+
+            boolean enabled = targetWorkflow == null ? sourceWorkflow.isEnabled() : targetWorkflow.isEnabled();
+
+            if (!enabled) {
+                continue;
+            }
+
+            Workflow workflow = workflowService.getWorkflow(sourceWorkflow.getWorkflowId());
+
+            List<ComponentConnection> missingConnections = missingAdministratorConnections(
+                workflow,
+                promotedConnections(
+                    workflow, sourceWorkflow, workflowUuid, targetWorkflow, integration.getComponentName(),
+                    connectionResolver, new LinkedHashSet<>()),
+                integration.getComponentName());
+
+            if (!missingConnections.isEmpty()) {
+                warnings.add(
+                    ProjectDeploymentPromoter.predictedMissingConnectionWarning(
+                        EmbeddedPromotionSupport.workflowLabel(workflow), missingConnections, targetWorkflow == null));
+            }
+        }
 
         return new EnvironmentPromotionPreview(
             RESOURCE_TYPE, sourceId, sourceEnvironment, targetEnvironment,
@@ -213,8 +265,19 @@ public class IntegrationInstanceConfigurationPromotionContributor implements Env
         Map<String, IntegrationInstanceConfigurationWorkflow> targetWorkflowsByUuid =
             created ? Map.of() : configurationWorkflowsByUuid(target, workflowUuidsByWorkflowId);
 
+        Map<NodeBindingKey, Long> existingNodeBindings = existingNodeBindings(sourceBindings, targetWorkflowsByUuid);
+        ExistingTargetConnectionMap existingTargetConnectionMap = existingTargetConnectionMap(
+            sourceBindings, existingNodeBindings);
+
+        ConnectionResolver connectionResolver = new ConnectionResolver(
+            connectionMappings, existingNodeBindings, existingTargetConnectionMap, suggestedMappings);
+
+        Integration integration = integrationService.getIntegration(source.getIntegrationId());
+
+        String environmentName = PromotionEnvironmentUtils.displayName(targetEnvironment);
         long targetId = Objects.requireNonNull(target.getId(), "id");
         Set<Long> unresolvedConnectionIds = new LinkedHashSet<>();
+        List<String> warnings = new ArrayList<>();
         List<IntegrationInstanceConfigurationWorkflowDTO> workflowDTOs = new ArrayList<>();
 
         for (IntegrationInstanceConfigurationWorkflow sourceWorkflow : sourceWorkflows) {
@@ -222,14 +285,39 @@ public class IntegrationInstanceConfigurationPromotionContributor implements Env
 
             IntegrationInstanceConfigurationWorkflow targetWorkflow = targetWorkflowsByUuid.get(workflowUuid);
 
+            Workflow workflow = workflowService.getWorkflow(sourceWorkflow.getWorkflowId());
+
             IntegrationInstanceConfigurationWorkflow promotedWorkflow = promotedWorkflow(
-                targetId, sourceWorkflow, workflowUuid, targetWorkflow, connectionMappings, suggestedMappings,
-                unresolvedConnectionIds);
+                targetId, sourceWorkflow, targetWorkflow,
+                promotedConnections(
+                    workflow, sourceWorkflow, workflowUuid, targetWorkflow, integration.getComponentName(),
+                    connectionResolver, unresolvedConnectionIds));
 
-            if (EmbeddedPromotionSupport.isCreatedDisabled(
-                targetWorkflow == null, promotedWorkflow.isEnabled(), missingInternalOnlyInputName(promotedWorkflow))) {
+            if (promotedWorkflow.isEnabled()) {
+                String missingInternalOnlyInputName = InternalOnlyInputUtils.findMissingRequiredInternalOnlyInput(
+                    workflow, promotedWorkflow.getInputs());
 
-                promotedWorkflow.setEnabled(false);
+                if (EmbeddedPromotionSupport.isCreatedDisabled(
+                    targetWorkflow == null, true, missingInternalOnlyInputName)) {
+
+                    promotedWorkflow.setEnabled(false);
+
+                    warnings.add(
+                        EmbeddedPromotionSupport.createdDisabledWarning(
+                            workflow, missingInternalOnlyInputName, environmentName));
+                }
+
+                List<ComponentConnection> missingConnections = missingAdministratorConnections(
+                    workflow, promotedWorkflow.getConnections(), integration.getComponentName());
+
+                if (!missingConnections.isEmpty()) {
+                    promotedWorkflow.setEnabled(false);
+
+                    warnings.add(
+                        ProjectDeploymentPromoter.missingConnectionWarning(
+                            EmbeddedPromotionSupport.workflowLabel(workflow), missingConnections,
+                            targetWorkflow == null));
+                }
             }
 
             workflowDTOs
@@ -239,7 +327,8 @@ public class IntegrationInstanceConfigurationPromotionContributor implements Env
         integrationInstanceConfigurationFacade.updateIntegrationInstanceConfiguration(
             updatedConfiguration(source, integrationVersion, target, workflowDTOs));
 
-        return new EnvironmentPromotionResult(targetId, created, null, new ArrayList<>(unresolvedConnectionIds));
+        return new EnvironmentPromotionResult(
+            targetId, created, null, new ArrayList<>(unresolvedConnectionIds), warnings);
     }
 
     private static void checkSourceEnvironment(
@@ -305,25 +394,86 @@ public class IntegrationInstanceConfigurationPromotionContributor implements Env
         return integrationInstanceConfigurationService.create(counterpart);
     }
 
-    private static Map<Long, Long> existingTargetBindings(
+    private Map<NodeBindingKey, Long> existingNodeBindings(
         List<SourceBinding> sourceBindings,
         Map<String, IntegrationInstanceConfigurationWorkflow> targetWorkflowsByUuid) {
 
         Map<NodeBindingKey, Long> targetConnectionIdsByNode = targetConnectionIdsByNode(targetWorkflowsByUuid);
-        Map<Long, Long> existingTargetBindings = new HashMap<>();
+
+        if (sourceBindings.isEmpty() || targetConnectionIdsByNode.isEmpty()) {
+            return Map.of();
+        }
+
+        Set<Long> connectionIds = new HashSet<>(targetConnectionIdsByNode.values());
 
         for (SourceBinding sourceBinding : sourceBindings) {
-            Long targetConnectionId = targetConnectionIdsByNode.get(
-                new NodeBindingKey(
-                    Objects.requireNonNull(sourceBinding.workflowUuid()), sourceBinding.nodeName(),
-                    sourceBinding.key()));
+            connectionIds.add(sourceBinding.connectionId());
+        }
 
-            if (targetConnectionId != null) {
-                existingTargetBindings.putIfAbsent(sourceBinding.connectionId(), targetConnectionId);
+        Map<Long, String> componentNamesByConnectionId = new HashMap<>();
+
+        for (Connection connection : connectionService.getConnections(List.copyOf(connectionIds))) {
+            componentNamesByConnectionId.put(connection.getId(), connection.getComponentName());
+        }
+
+        Map<NodeBindingKey, Long> existingNodeBindings = new HashMap<>();
+
+        for (SourceBinding sourceBinding : sourceBindings) {
+            NodeBindingKey nodeBindingKey = nodeBindingKey(sourceBinding);
+
+            Long targetConnectionId = targetConnectionIdsByNode.get(nodeBindingKey);
+
+            if (targetConnectionId == null) {
+                continue;
+            }
+
+            String sourceComponentName = componentNamesByConnectionId.get(sourceBinding.connectionId());
+            String targetComponentName = componentNamesByConnectionId.get(targetConnectionId);
+
+            if (sourceComponentName != null && sourceComponentName.equals(targetComponentName)) {
+                existingNodeBindings.put(nodeBindingKey, targetConnectionId);
             }
         }
 
-        return existingTargetBindings;
+        return existingNodeBindings;
+    }
+
+    private List<ComponentConnection> missingAdministratorConnections(
+        Workflow workflow, List<IntegrationInstanceConfigurationWorkflowConnection> connections,
+        String integrationComponentName) {
+
+        List<ComponentConnection> requiredComponentConnections =
+            componentConnectionFacade.getRequiredComponentConnections(workflow);
+
+        return requiredComponentConnections.stream()
+            .filter(componentConnection -> !Objects.equals(
+                componentConnection.componentName(), integrationComponentName))
+            .filter(componentConnection -> connections.stream()
+                .noneMatch(connection -> isSameConnectionSlot(connection, componentConnection)))
+            .toList();
+    }
+
+    private static boolean isSameConnectionSlot(
+        IntegrationInstanceConfigurationWorkflowConnection connection, ComponentConnection componentConnection) {
+
+        return Objects.equals(connection.getWorkflowNodeName(), componentConnection.workflowNodeName()) &&
+            Objects.equals(connection.getWorkflowConnectionKey(), componentConnection.key());
+    }
+
+    private static ExistingTargetConnectionMap existingTargetConnectionMap(
+        List<SourceBinding> sourceBindings, Map<NodeBindingKey, Long> existingNodeBindings) {
+
+        ExistingTargetConnectionMap existingTargetConnectionMap = new ExistingTargetConnectionMap();
+
+        for (SourceBinding sourceBinding : sourceBindings) {
+            Long targetConnectionId = existingNodeBindings.get(nodeBindingKey(sourceBinding));
+
+            if (targetConnectionId != null) {
+                existingTargetConnectionMap.add(sourceBinding.connectionId(), targetConnectionId);
+            }
+        }
+
+        return existingTargetConnectionMap;
     }
 
     private Optional<IntegrationInstanceConfiguration> fetchTarget(
@@ -368,14 +518,6 @@ public class IntegrationInstanceConfigurationPromotionContributor implements Env
         }
 
         return warnings;
-    }
-
-    private @Nullable String missingInternalOnlyInputName(
-        IntegrationInstanceConfigurationWorkflow configurationWorkflow) {
-
-        Workflow workflow = workflowService.getWorkflow(configurationWorkflow.getWorkflowId());
-
-        return InternalOnlyInputUtils.findMissingRequiredInternalOnlyInput(workflow, configurationWorkflow.getInputs());
     }
 
     private IntegrationInstanceConfiguration loadSource(
@@ -509,6 +651,11 @@ public class IntegrationInstanceConfigurationPromotionContributor implements Env
         return changes;
     }
 
+    private static NodeBindingKey nodeBindingKey(SourceBinding sourceBinding) {
+        return new NodeBindingKey(
+            Objects.requireNonNull(sourceBinding.workflowUuid()), sourceBinding.nodeName(), sourceBinding.key());
+    }
+
     private static boolean overwritesDifferingField(
         IntegrationInstanceConfiguration source, IntegrationInstanceConfiguration target) {
 
@@ -519,28 +666,20 @@ public class IntegrationInstanceConfigurationPromotionContributor implements Env
             !Objects.equals(new HashSet<>(source.getTagIds()), new HashSet<>(target.getTagIds()));
     }
 
-    private static IntegrationInstanceConfigurationWorkflow promotedWorkflow(
-        long targetId, IntegrationInstanceConfigurationWorkflow sourceWorkflow, String workflowUuid,
-        @Nullable IntegrationInstanceConfigurationWorkflow targetWorkflow, Map<Long, Long> connectionMappings,
-        Map<Long, Long> suggestedMappings, Set<Long> unresolvedConnectionIds) {
+    private List<IntegrationInstanceConfigurationWorkflowConnection> promotedConnections(
+        Workflow workflow, IntegrationInstanceConfigurationWorkflow sourceWorkflow, String workflowUuid,
+        @Nullable IntegrationInstanceConfigurationWorkflow targetWorkflow, String integrationComponentName,
+        ConnectionResolver connectionResolver, Set<Long> unresolvedConnectionIds) {
 
-        Map<NodeBindingKey, Long> targetConnectionIdsByNode = targetWorkflow == null
-            ? Map.of() : targetConnectionIdsByNode(Map.of(workflowUuid, targetWorkflow));
+        List<IntegrationInstanceConfigurationWorkflowConnection> sourceConnections = sourceWorkflow.getConnections();
         List<IntegrationInstanceConfigurationWorkflowConnection> connections = new ArrayList<>();
 
-        for (IntegrationInstanceConfigurationWorkflowConnection sourceConnection : sourceWorkflow.getConnections()) {
-            Long targetConnectionId = connectionMappings.get(sourceConnection.getConnectionId());
-
-            if (targetConnectionId == null) {
-                targetConnectionId = targetConnectionIdsByNode.get(
-                    new NodeBindingKey(
-                        workflowUuid, sourceConnection.getWorkflowNodeName(),
-                        sourceConnection.getWorkflowConnectionKey()));
-            }
-
-            if (targetConnectionId == null) {
-                targetConnectionId = suggestedMappings.get(sourceConnection.getConnectionId());
-            }
+        for (IntegrationInstanceConfigurationWorkflowConnection sourceConnection : sourceConnections) {
+            Long targetConnectionId = connectionResolver.resolve(
+                sourceConnection.getConnectionId(),
+                new NodeBindingKey(
+                    workflowUuid, sourceConnection.getWorkflowNodeName(),
+                    sourceConnection.getWorkflowConnectionKey()));
 
             if (targetConnectionId == null) {
                 unresolvedConnectionIds.add(sourceConnection.getConnectionId());
@@ -551,6 +690,65 @@ public class IntegrationInstanceConfigurationPromotionContributor implements Env
                         sourceConnection.getWorkflowNodeName()));
             }
         }
+
+        if (targetWorkflow != null) {
+            connections.addAll(
+                targetOnlyConnections(
+                    workflow, sourceConnections, targetWorkflow.getConnections(), integrationComponentName));
+        }
+
+        return connections;
+    }
+
+    private List<IntegrationInstanceConfigurationWorkflowConnection> targetOnlyConnections(
+        Workflow workflow, List<IntegrationInstanceConfigurationWorkflowConnection> sourceConnections,
+        List<IntegrationInstanceConfigurationWorkflowConnection> targetConnections, String integrationComponentName) {
+
+        List<IntegrationInstanceConfigurationWorkflowConnection> candidateConnections = targetConnections.stream()
+            .filter(targetConnection -> sourceConnections.stream()
+                .noneMatch(sourceConnection -> isSameConnectionSlot(sourceConnection, targetConnection)))
+            .toList();
+
+        if (candidateConnections.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> connectionIds = candidateConnections.stream()
+            .map(IntegrationInstanceConfigurationWorkflowConnection::getConnectionId)
+            .distinct()
+            .toList();
+
+        Map<Long, String> componentNamesByConnectionId = new HashMap<>();
+
+        for (Connection connection : connectionService.getConnections(connectionIds)) {
+            componentNamesByConnectionId.put(connection.getId(), connection.getComponentName());
+        }
+
+        List<ComponentConnection> componentConnections = componentConnectionFacade.getComponentConnections(workflow);
+
+        return candidateConnections.stream()
+            .filter(candidateConnection -> {
+                String componentName = componentNamesByConnectionId.get(candidateConnection.getConnectionId());
+
+                return !Objects.equals(componentName, integrationComponentName) && componentConnections.stream()
+                    .anyMatch(componentConnection -> isSameConnectionSlot(candidateConnection, componentConnection) &&
+                        Objects.equals(componentConnection.componentName(), componentName));
+            })
+            .toList();
+    }
+
+    private static boolean isSameConnectionSlot(
+        IntegrationInstanceConfigurationWorkflowConnection connection,
+        IntegrationInstanceConfigurationWorkflowConnection otherConnection) {
+
+        return Objects.equals(connection.getWorkflowNodeName(), otherConnection.getWorkflowNodeName()) &&
+            Objects.equals(connection.getWorkflowConnectionKey(), otherConnection.getWorkflowConnectionKey());
+    }
+
+    private static IntegrationInstanceConfigurationWorkflow promotedWorkflow(
+        long targetId, IntegrationInstanceConfigurationWorkflow sourceWorkflow,
+        @Nullable IntegrationInstanceConfigurationWorkflow targetWorkflow,
+        List<IntegrationInstanceConfigurationWorkflowConnection> connections) {
 
         IntegrationInstanceConfigurationWorkflow promotedWorkflow = new IntegrationInstanceConfigurationWorkflow();
 
@@ -660,6 +858,27 @@ public class IntegrationInstanceConfigurationPromotionContributor implements Env
         }
 
         return workflowUuidsByWorkflowId;
+    }
+
+    private record ConnectionResolver(
+        Map<Long, Long> requestedMappings, Map<NodeBindingKey, Long> existingNodeBindings,
+        ExistingTargetConnectionMap existingTargetConnectionMap, Map<Long, Long> suggestedMappings) {
+
+        @Nullable
+        private Long resolve(long sourceConnectionId, NodeBindingKey nodeBindingKey) {
+            Long targetConnectionId = requestedMappings.get(sourceConnectionId);
+
+            if (targetConnectionId == null) {
+                targetConnectionId = existingNodeBindings.get(nodeBindingKey);
+            }
+
+            if (targetConnectionId == null) {
+                targetConnectionId = existingTargetConnectionMap.findTargetConnectionId(
+                    sourceConnectionId, suggestedMappings.get(sourceConnectionId));
+            }
+
+            return targetConnectionId;
+        }
     }
 
     private record NodeBindingKey(String workflowUuid, String nodeName, String key) {

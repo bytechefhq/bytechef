@@ -1,5 +1,5 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import {render, screen, userEvent, within} from '@/shared/util/test-utils';
+import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -41,6 +41,31 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
     };
 });
 
+vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
+    useGetComponentDefinitionsQuery: () => ({
+        data: [
+            {clusterElementsCount: {TOOLS: 1}, name: 'slack', title: 'Slack', version: 1},
+            {clusterElementsCount: {}, name: 'logger', title: 'Logger', version: 1},
+        ],
+        isLoading: false,
+    }),
+}));
+
+vi.mock('@/shared/queries/platform/componentDefinitions.queries', () => ({
+    useGetComponentDefinitionQuery: ({componentName}: {componentName: string}, enabled: boolean) => ({
+        data:
+            enabled && componentName === 'slack'
+                ? {
+                      clusterElements: [
+                          {name: 'sendMessage', title: 'Send Message', type: 'TOOLS'},
+                          {name: 'approvalChannel', title: 'Approval Channel', type: 'APPROVAL_CHANNELS'},
+                      ],
+                  }
+                : undefined,
+        isLoading: false,
+    }),
+}));
+
 vi.mock(import('@tanstack/react-query'), async (importOriginal) => ({
     ...(await importOriginal()),
     useQueryClient: vi.fn(() => ({invalidateQueries: vi.fn()}) as never),
@@ -52,6 +77,8 @@ const renderPage = () =>
             <ToolApprovals />
         </MemoryRouter>
     );
+
+const getApprovalSwitch = (toolName: string) => screen.getByRole('switch', {name: `Require approval for ${toolName}`});
 
 describe('ToolApprovals', () => {
     beforeEach(() => {
@@ -67,88 +94,137 @@ describe('ToolApprovals', () => {
         useWorkspaceStore.setState({currentWorkspaceId: 7});
     });
 
-    it('renders as a Tool Approvals section with its description', () => {
+    it('exempts a default tool when its approval is switched off', async () => {
         renderPage();
 
-        expect(screen.getByRole('region', {name: 'Tool Approvals'})).toHaveTextContent(
-            'Choose which AI Hub tool calls this workspace requires a person to approve before they run.'
-        );
-    });
+        const approvalSwitch = getApprovalSwitch('deleteRecord');
 
-    it('creates a catalog exempt rule when a default tool switch is toggled on', async () => {
-        renderPage();
+        expect(approvalSwitch).toBeChecked();
 
-        const deleteRecordRow = screen.getByText('deleteRecord').closest('tr');
-
-        const exemptSwitch = within(deleteRecordRow as HTMLElement).getByRole('switch', {name: 'Exempt'});
-
-        expect(exemptSwitch).not.toBeChecked();
-
-        await userEvent.click(exemptSwitch);
+        await userEvent.click(approvalSwitch);
 
         expect(hoisted.createRuleMutate).toHaveBeenCalledWith({
             mode: 'EXEMPT',
-
             toolName: 'deleteRecord',
             workspaceId: '7',
         });
     });
 
-    it('renders an existing exempt rule as checked and deletes it when toggled off', async () => {
+    it('removes the exemption when the approval is switched back on', async () => {
         renderPage();
 
-        const sendEmailRow = screen.getByText('sendEmail').closest('tr');
+        const approvalSwitch = getApprovalSwitch('sendEmail');
 
-        const exemptSwitch = within(sendEmailRow as HTMLElement).getByRole('switch', {name: 'Exempt'});
+        expect(approvalSwitch).not.toBeChecked();
 
-        expect(exemptSwitch).toBeChecked();
-
-        await userEvent.click(exemptSwitch);
+        await userEvent.click(approvalSwitch);
 
         expect(hoisted.deleteRuleMutate).toHaveBeenCalledWith({ruleId: 'rule-1', workspaceId: '7'});
+        expect(hoisted.createRuleMutate).not.toHaveBeenCalled();
     });
 
-    it('lets an admin delete a workspace rule', async () => {
+    it('keeps the rules of other tools on the Rules tab and deletes one', async () => {
         renderPage();
 
-        const ruleRow = screen.getByText('archiveChat').closest('tr');
+        expect(screen.queryByText('archiveChat')).not.toBeInTheDocument();
 
-        await userEvent.click(within(ruleRow as HTMLElement).getByRole('button', {name: /delete/i}));
+        await userEvent.click(screen.getByRole('tab', {name: 'Rules'}));
+
+        expect(screen.getByText('archiveChat')).toBeInTheDocument();
+        expect(screen.queryByText('sendEmail')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Delete the rule for archiveChat'}));
 
         expect(hoisted.deleteRuleMutate).toHaveBeenCalledWith({ruleId: 'rule-2', workspaceId: '7'});
     });
 
-    it('submits a new catalog rule from the Add rule dialog without a component or kind field', async () => {
+    it('adds a rule for a tool picked from a component', async () => {
         renderPage();
 
+        await userEvent.click(screen.getByRole('tab', {name: 'Rules'}));
         await userEvent.click(screen.getByRole('button', {name: 'Add rule'}));
 
-        expect(screen.queryByLabelText('Component')).not.toBeInTheDocument();
-        expect(screen.queryByLabelText('Kind')).not.toBeInTheDocument();
+        expect(screen.getByRole('combobox', {name: 'Tool'})).toBeDisabled();
 
-        await userEvent.type(screen.getByLabelText('Tool name'), 'publishWorkflow');
+        await userEvent.click(screen.getByRole('combobox', {name: 'Component'}));
+
+        expect(screen.queryByRole('option', {name: 'Logger'})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('option', {name: 'Slack'}));
+        await userEvent.click(screen.getByRole('combobox', {name: 'Tool'}));
+
+        expect(screen.queryByRole('option', {name: 'Approval Channel'})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('option', {name: 'Send Message'}));
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
-        expect(hoisted.createRuleMutate).toHaveBeenCalledWith({
-            mode: 'REQUIRE',
-
-            toolName: 'publishWorkflow',
-            workspaceId: '7',
-        });
+        expect(hoisted.createRuleMutate).toHaveBeenCalledWith(
+            {mode: 'REQUIRE', toolName: 'slack_sendMessage', workspaceId: '7'},
+            expect.anything()
+        );
     });
 
-    it('hides mutation controls for a non-admin but still shows the data', () => {
+    it('adds a rule for another tool but not for a built-in or an already ruled one', async () => {
+        renderPage();
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Rules'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Add rule'}));
+        await userEvent.click(screen.getByRole('combobox', {name: 'Component'}));
+        await userEvent.click(screen.getByRole('option', {name: 'Other tool'}));
+
+        const toolNameInput = screen.getByLabelText('Tool name');
+
+        await userEvent.type(toolNameInput, 'deleteRecord');
+
+        expect(screen.getByRole('alert')).toHaveTextContent(/built in/);
+        expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+
+        await userEvent.clear(toolNameInput);
+        await userEvent.type(toolNameInput, 'archiveChat');
+
+        expect(screen.getByRole('alert')).toHaveTextContent(/already has a rule/);
+
+        await userEvent.clear(toolNameInput);
+        await userEvent.type(toolNameInput, 'createProject');
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(hoisted.createRuleMutate).toHaveBeenCalledWith(
+            {mode: 'REQUIRE', toolName: 'createProject', workspaceId: '7'},
+            expect.anything()
+        );
+    });
+
+    it('shows the tools to a non-admin with disabled switches', () => {
         hoisted.isTenantAdmin = false;
 
         renderPage();
 
-        expect(screen.getByText('deleteRecord')).toBeInTheDocument();
-        expect(screen.getByText('archiveChat')).toBeInTheDocument();
-        expect(screen.queryByRole('button', {name: 'Add rule'})).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', {name: /delete/i})).not.toBeInTheDocument();
+        expect(getApprovalSwitch('deleteRecord')).toBeDisabled();
+        expect(getApprovalSwitch('sendEmail')).toBeDisabled();
+    });
+});
 
-        const sendEmailRow = screen.getByText('sendEmail').closest('tr');
+describe('ToolApprovals without rules', () => {
+    beforeEach(() => {
+        hoisted.rules = [];
+    });
 
-        expect(within(sendEmailRow as HTMLElement).getByRole('switch', {name: 'Exempt'})).toBeDisabled();
+    it.each([
+        {addRuleButtons: 1, isTenantAdmin: true},
+        {addRuleButtons: 0, isTenantAdmin: false},
+    ])('shows an empty card, admin: $isTenantAdmin', async ({addRuleButtons, isTenantAdmin}) => {
+        hoisted.isTenantAdmin = isTenantAdmin;
+
+        render(
+            <MemoryRouter>
+                <ToolApprovals />
+            </MemoryRouter>
+        );
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Rules'}));
+
+        expect(screen.getByRole('heading', {name: 'No rules yet'})).toBeInTheDocument();
+        expect(screen.queryByRole('table')).not.toBeInTheDocument();
+        expect(screen.queryAllByRole('button', {name: 'Add rule'})).toHaveLength(addRuleButtons);
     });
 });

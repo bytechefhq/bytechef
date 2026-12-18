@@ -328,6 +328,42 @@ class WebhookBridgeAgentResumeTest {
     }
 
     @Test
+    void testStreamingResumeThatPausesAgainWithoutAReplyShowsAndPersistsTheWaitingMessage() throws AGUIException {
+        httpServer.createContext("/resume", exchange -> {
+            byte[] response = "event: suspended\ndata: \"\"\n\n".getBytes(StandardCharsets.UTF_8);
+
+            exchange.getResponseHeaders()
+                .set("Content-Type", "text/event-stream");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody()
+                .write(response);
+            exchange.close();
+        });
+
+        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(createWorkflowChat()));
+
+        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
+
+        WebhookBridgeAgent webhookBridgeAgent = createAgent();
+
+        webhookBridgeAgent.runAgent(parametersOf(buildInput("Yes")), subscriber);
+
+        verify(subscriber, timeout(5000)).onRunFinalized(any());
+        verify(subscriber).onTextMessageContentEvent(any(TextMessageContentEvent.class));
+
+        List<Message> sessionMessages = sessionRepository.findEvents(THREAD_ID, EventFilter.all())
+            .stream()
+            .map(SessionEvent::getMessage)
+            .toList();
+
+        assertThat(sessionMessages)
+            .extracting(Message::getMessageType, Message::getText)
+            .containsExactly(
+                tuple(MessageType.USER, "Yes"),
+                tuple(MessageType.ASSISTANT, "The workflow is waiting for a response before it can continue."));
+    }
+
+    @Test
     void testStreamingResumeResultEventIsShownAndPersistedAsTheReply() throws AGUIException {
         httpServer.createContext("/resume", exchange -> {
             byte[] response = "event: result\ndata: {\"message\":\"Final answer\"}\n\n"

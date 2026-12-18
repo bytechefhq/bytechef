@@ -34,15 +34,20 @@ runs.
 ## Tune it on the Settings tab
 
 - **Stream response** sends the reply word by word instead of all at once.
-- **Chat memory** keeps the conversation, so the agent remembers earlier turns. **Auto memory** lets it remember
-  facts across conversations.
-- **Ask user question** lets the agent stop and ask you something mid-conversation.
+- **Chat memory** keeps the last 10 turns of the conversation, so the agent remembers what was said and which tools it
+  called. Each agent has its own memory, separate per environment, and test runs never share it with deployed runs,
+  even when they use the same conversation ID. **Auto memory** lets it remember facts across conversations.
+- **Ask user question** lets the agent stop and ask you something mid-conversation. It works in chats. In a run
+  nobody is watching, such as a scheduled one, the agent decides itself or tells you what was missing.
 - **Skill management** lets the agent create and update skills.
 - **Web search** lets the agent search the web, through Brave, Firecrawl or the model provider's own search.
 - **Thinking**, **Reasoning effort** and **Max tool calls** control how much work the model does per request.
 - **Tool approval** pauses every tool marked **Requires approval** until a person approves it, and **Approval
   expires after (days)** sets how long a request waits. **Agent may request approval** gives the agent its own tool to
-  ask a person mid-conversation. Approval requests reach people over the agent's own channels.
+  ask a person mid-conversation. Approval requests reach people over the agent's own channels. An agent with a
+  schedule also lists them under **Approval Tasks**, where an administrator decides them, because a scheduled run has
+  no conversation to ask in. Any other agent lists a request there only when none of its channels can deliver it, for
+  example when a workflow without a chat calls the agent.
 
 ## Test it
 
@@ -61,18 +66,21 @@ You do not have to fill in every section by hand:
 - From any MCP client connected to the management MCP server, call `buildAiAgent` with a plain-language instruction.
 
 The assistant looks up the tools, skills, knowledge bases and connections you name, and asks you when it needs a
-decision, such as which of several connections to use.
+decision, such as which of several connections to use. For each required tool input it sets the value you give,
+such as a Slack channel, lets the model fill an input that changes on every call, such as the message text, and asks
+you for any other, such as where a tool posts or whom it emails. A required input with a default keeps that default,
+and the model fills a required input that applies only under a condition or is an advanced option.
 
 ## Sample prompts
 
-These are the prompts ByteChef's own end-to-end tests send to the AI Hub, the AI Copilot and the management MCP
-server. Copy one and change the names to fit your workspace. Only the opening changes between surfaces:
+Most of these are the prompts ByteChef's own end-to-end tests send to the AI Hub, the AI Copilot and the management
+MCP server. Copy one and change the names to fit your workspace. Only the opening changes between surfaces:
 
 | Where you type it | How to phrase it |
 | --- | --- |
 | **AI Hub**, Build mode | `Create a new project "Support" with this AI agent. <prompt>` |
 | **AI Copilot**, Build mode, on a new agent's page | `Set up this agent. <prompt>` |
-| **Management MCP**, `buildAiAgent` tool | `instruction` set to `<prompt>`, plus the `projectId` to create the agent in |
+| **Management MCP**, `buildAiAgent` tool | `instruction` set to `<prompt>`, plus the `projectId` to create the agent in, the `workspaceId` and the `environment` (`DEVELOPMENT`, `STAGING` or `PRODUCTION`) |
 
 ### Support triage
 
@@ -156,6 +164,34 @@ search to summarize news about our competitors.
 
 Turns on **Web search** with the model provider's own search, which needs no extra connection.
 
+### A Telegram bot
+
+```text
+An AI agent called "Concierge" that uses an OpenAI model, answers the people who message our Telegram bot, can tell the
+current date and can do arithmetic.
+```
+
+Adds a Telegram channel with your Telegram connection, a current-date tool and the math tools.
+
+### Rocket.Chat posts behind human approval
+
+```text
+An AI agent called "Release Announcer" that uses an Anthropic Claude model and posts release announcements to the
+#general Rocket.Chat channel, but a human must approve every post before it is sent.
+```
+
+Adds the Rocket.Chat **Send Channel Message** tool with your Rocket.Chat connection and the channel set to `#general`,
+marks it as needing approval and turns on **Tool approval**. The model writes each message.
+
+### A fact checker that searches with Brave
+
+```text
+An AI agent called "Fact Checker" that uses an Anthropic Claude model, searches the web with Brave Search and answers
+each claim with True, False or Unclear and the source it relied on.
+```
+
+Adds the Brave Search tool with your Brave connection. The model writes each search query.
+
 ### Changing an existing agent
 
 Open the agent and choose **Ask Copilot**, name it in the AI Hub (`In the project "Orders", update the AI agent "Order
@@ -172,6 +208,12 @@ Rewrites the instructions, adds a current-date tool and keeps the model.
 In Ask mode, on the agent page or with the agent referenced in the AI Hub composer (type `@` and pick it under **AI
 Agents**), ask things like `Explain what this agent does and which tools it uses.` or `Which tools would help this
 agent?`. The assistant answers without changing the agent.
+
+### From prompt to a running agent
+
+After the agent is built, continue in the same AI Hub chat: `Publish the project, deploy it to Development and turn the
+deployment on.` See [the whole conversation](/platform/automation/build/ai-examples#from-prompt-to-a-running-agent),
+with the management MCP tools for each step.
 
 [AI Building Examples](/platform/automation/build/ai-examples#building-ai-agents) has the same prompts next to the
 workflow examples.

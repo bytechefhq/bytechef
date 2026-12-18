@@ -26,6 +26,7 @@ import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.GuardrailsFunction;
@@ -158,7 +159,9 @@ public final class SanitizeText {
                         returnedType));
         }
 
-        return ChatClient.create(chatModel);
+        return ChatClient.builder(chatModel)
+            .defaultAdvisors(new TextGenerationFirstAdvisor())
+            .build();
     }
 
     private static boolean hasLlmSanitizer(List<ResolvedSanitizerChild> resolvedChildren) {

@@ -16,6 +16,7 @@
 
 package com.bytechef.task.dispatcher.callaiagent;
 
+import static com.bytechef.component.definition.AgentChannelDefinition.ATTACHMENTS;
 import static com.bytechef.platform.component.constant.WorkflowConstants.NEW_WORKFLOW_CALL;
 import static com.bytechef.task.dispatcher.callaiagent.constant.CallAiAgentTaskDispatcherConstants.AGENT_UUID;
 import static com.bytechef.task.dispatcher.callaiagent.constant.CallAiAgentTaskDispatcherConstants.CALL_AI_AGENT;
@@ -38,8 +39,10 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.apache.commons.lang3.StringUtils;
 
 /**
@@ -77,15 +80,17 @@ public class CallAiAgentTaskDispatcher implements TaskDispatcher<TaskExecution>,
         Subflow subflow = subflowResolver.resolveSubflow(
             resolvedAiAgent.workflowUuid(), NEW_WORKFLOW_CALL, editorEnvironment);
 
-        Map<String, Object> inputValues = new HashMap<>();
-
-        inputValues.put(MESSAGE, MapUtils.getRequiredString(taskExecution.getParameters(), MESSAGE));
-
         String conversationId = MapUtils.getString(taskExecution.getParameters(), CONVERSATION_ID);
 
-        if (StringUtils.isNotBlank(conversationId)) {
-            inputValues.put(CONVERSATION_ID, conversationId);
+        if (StringUtils.isBlank(conversationId)) {
+            conversationId = String.valueOf(UUID.randomUUID());
         }
+
+        Map<String, Object> inputValues = new HashMap<>();
+
+        inputValues.put(ATTACHMENTS, List.of());
+        inputValues.put(CONVERSATION_ID, conversationId);
+        inputValues.put(MESSAGE, MapUtils.getRequiredString(taskExecution.getParameters(), MESSAGE));
 
         SubflowChildJobLauncher.launch(childJobPrincipalFactory, job, taskExecution, subflow, inputValues);
     }

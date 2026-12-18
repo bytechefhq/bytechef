@@ -18,14 +18,14 @@ export type EnvironmentPromotionPreviewQueryVariables = Exact<{
 }>;
 
 
-export type EnvironmentPromotionPreviewQuery = { environmentPromotionPreview: { destructiveChangesHash: string, existingTargetId: string | null, existingTargetName: string | null, resourceType: Types.PromotionResourceType, sourceEnvironmentId: string, sourceId: string, targetEnvironmentId: string, warnings: Array<string>, changes: Array<{ assetType: string, destructive: boolean, detail: string | null, key: string, kind: Types.PromotionChangeKind, name: string, parentName: string | null }>, connections: Array<{ componentName: string, connectionVersion: number, sourceConnectionId: string, sourceConnectionName: string, suggestedTargetConnectionId: string | null, usedBy: Array<string>, targetCandidates: Array<{ connectionId: string, name: string }> }> } };
+export type EnvironmentPromotionPreviewQuery = { environmentPromotionPreview: { destructiveChangesHash: string, existingTargetId: string | null, existingTargetName: string | null, resourceType: Types.PromotionResourceType, sourceEnvironmentId: string, sourceId: string, targetEnvironmentId: string, warnings: Array<string>, changes: Array<{ assetType: string, destructive: boolean, detail: string | null, key: string, kind: Types.PromotionChangeKind, name: string, parentName: string | null }>, connections: Array<{ componentName: string, connectionVersion: number, existingTargetConnectionIds: Array<string>, sourceConnectionId: string, sourceConnectionName: string, suggestedTargetConnectionId: string | null, usedBy: Array<string>, targetCandidates: Array<{ connectionId: string, name: string }> }> } };
 
 export type PromoteToEnvironmentMutationVariables = Exact<{
   input: Types.PromoteToEnvironmentInput;
 }>;
 
 
-export type PromoteToEnvironmentMutation = { promoteToEnvironment: { created: boolean, targetId: string, targetUrl: string | null, unresolvedConnectionIds: Array<string> } };
+export type PromoteToEnvironmentMutation = { promoteToEnvironment: { created: boolean, targetId: string, targetUrl: string | null, unresolvedConnectionIds: Array<string>, warnings: Array<string> } };
 
 export type AiAgentEvalResultQueryVariables = Exact<{
   id: string | number;
@@ -285,6 +285,14 @@ export type AiHubChatsQueryVariables = Exact<{
 
 export type AiHubChatsQuery = { aiHubChats: Array<{ id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean, kind: Types.AiHubChatKind, workflowExecutionId: string | null }> };
 
+export type AiHubRunningChatIdsQueryVariables = Exact<{
+  workspaceId: string | number;
+  environment: number;
+}>;
+
+
+export type AiHubRunningChatIdsQuery = { aiHubRunningChatIds: Array<string> };
+
 export type CancelAiHubRunMutationVariables = Exact<{
   workspaceId: string | number;
   id: string | number;
@@ -312,6 +320,17 @@ export type CreateWorkflowChatAiHubChatMutationVariables = Exact<{
 
 
 export type CreateWorkflowChatAiHubChatMutation = { createWorkflowChatAiHubChat: { id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean, kind: Types.AiHubChatKind, workflowExecutionId: string | null } };
+
+export type DecideAiHubWorkflowChatApprovalMutationVariables = Exact<{
+  workspaceId: string | number;
+  id: string | number;
+  resumeId: string;
+  approved: boolean;
+  data?: any;
+}>;
+
+
+export type DecideAiHubWorkflowChatApprovalMutation = { decideAiHubWorkflowChatApproval: string };
 
 export type DeleteAiHubChatMutationVariables = Exact<{
   workspaceId: string | number;
@@ -345,6 +364,25 @@ export type UpdateAiHubChatMutationVariables = Exact<{
 
 
 export type UpdateAiHubChatMutation = { updateAiHubChat: { id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean, kind: Types.AiHubChatKind, workflowExecutionId: string | null } };
+
+export type AiHubDisabledToolsQueryVariables = Exact<{
+  workspaceId: string | number;
+  threadId?: string | null | undefined;
+}>;
+
+
+export type AiHubDisabledToolsQuery = { aiHubDisabledTools: Array<{ id: string, threadId: string | null, componentName: string, toolName: string | null }> };
+
+export type UpdateAiHubToolEnabledMutationVariables = Exact<{
+  workspaceId: string | number;
+  threadId?: string | null | undefined;
+  componentName: string;
+  toolName?: string | null | undefined;
+  enabled: boolean;
+}>;
+
+
+export type UpdateAiHubToolEnabledMutation = { updateAiHubToolEnabled: boolean };
 
 export type AiHubToolApprovalDefaultToolNamesQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -589,13 +627,6 @@ export type AiAgentDeploymentsQueryVariables = Exact<{
 
 export type AiAgentDeploymentsQuery = { aiAgentDeployments: Array<{ id: string, name: string, agentId: string, agentTitle: string, projectId: string, environmentId: number, enabled: boolean, projectVersion: number, lastExecutionDate: string | null, workflows: Array<{ workflowId: string, enabled: boolean, triggers: Array<{ name: string, type: string, parameters: any, staticWebhookUrl: string | null }> }> }> };
 
-export type AiAgentVersionsQueryVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type AiAgentVersionsQuery = { aiAgentVersions: Array<{ description: string | null, publishedDate: string | null, status: string, version: number }> };
-
 export type AiAgentsQueryVariables = Exact<{
   workspaceId: string | number;
 }>;
@@ -691,6 +722,13 @@ export type ApprovalTaskQueryVariables = Exact<{
 
 export type ApprovalTaskQuery = { approvalTask: { assigneeId: string | null, createdBy: string | null, createdDate: string | null, description: string | null, dueDate: string | null, id: string, jobResumeId: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, name: string, priority: Types.ApprovalTaskPriority, status: Types.ApprovalTaskStatus, version: number } | null };
 
+export type ApprovalTaskDecisionRouteQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type ApprovalTaskDecisionRouteQuery = { approvalTask: { id: string, decisionRoute: Types.ApprovalTaskDecisionRoute } | null };
+
 export type ApprovalTasksQueryVariables = Exact<{
   environmentId?: number | null | undefined;
 }>;
@@ -704,6 +742,15 @@ export type CreateApprovalTaskMutationVariables = Exact<{
 
 
 export type CreateApprovalTaskMutation = { createApprovalTask: { assigneeId: string | null, description: string | null, id: string, name: string, priority: Types.ApprovalTaskPriority, status: Types.ApprovalTaskStatus } | null };
+
+export type DecideApprovalTaskMutationVariables = Exact<{
+  id: string | number;
+  approved: boolean;
+  comment?: string | null | undefined;
+}>;
+
+
+export type DecideApprovalTaskMutation = { decideApprovalTask: { id: string, status: Types.ApprovalTaskStatus } | null };
 
 export type DeleteApprovalTaskMutationVariables = Exact<{
   id: string | number;
@@ -828,7 +875,7 @@ export type A2aProjectWorkflowsByA2aProjectIdQueryVariables = Exact<{
 }>;
 
 
-export type A2aProjectWorkflowsByA2aProjectIdQuery = { a2aProjectWorkflowsByA2aProjectId: Array<{ enabled: boolean, id: string, skillDescription: string | null, skillName: string | null, workflowId: string | null, workflowLabel: string | null } | null> | null };
+export type A2aProjectWorkflowsByA2aProjectIdQuery = { a2aProjectWorkflowsByA2aProjectId: Array<{ enabled: boolean, id: string, projectDeploymentWorkflowEnabled: boolean, skillDescription: string | null, skillName: string | null, workflowId: string | null, workflowLabel: string | null } | null> | null };
 
 export type A2aProjectsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -1346,6 +1393,77 @@ export type WorkspaceMcpServersQueryVariables = Exact<{
 
 
 export type WorkspaceMcpServersQuery = { workspaceMcpServers: Array<{ id: string, name: string, type: Types.PlatformType, environmentId: string, enabled: boolean, enforceToolAuthorization: boolean, authenticationRequired: boolean, url: string, lastModifiedDate: any, mcpComponents: Array<{ id: string, mcpServerId: string, componentName: string, componentVersion: number, title: string | null, mcpTools: Array<{ id: string } | null> | null } | null> | null, tags: Array<{ id: string, name: string } | null> | null } | null> | null };
+
+export type CreateDataSyncMutationVariables = Exact<{
+  input: Types.CreateDataSyncInput;
+}>;
+
+
+export type CreateDataSyncMutation = { createDataSync: { id: string, projectId: string } };
+
+export type DataSyncQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DataSyncQuery = { dataSync: { id: string, name: string, title: string, description: string | null, workspaceId: string | null, projectId: string, projectWorkflowUuid: string, triggerType: Types.DataSyncTriggerType, triggerParameters: any, lastPublishedVersion: number, lastModifiedDate: string | null, draftWorkflowId: string, elements: Array<{ id: string, kind: Types.DataSyncElementKind, componentName: string, componentVersion: number, operationName: string, parameters: any, connectionId: string | null }> } | null };
+
+export type DataSyncDeploymentsQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type DataSyncDeploymentsQuery = { dataSyncDeployments: Array<{ id: string, name: string, dataSyncId: string, dataSyncTitle: string, projectId: string, environmentId: number, enabled: boolean, projectVersion: number, triggerType: Types.DataSyncTriggerType, workflowId: string, lastExecutionDate: string | null }> };
+
+export type DataSyncsQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type DataSyncsQuery = { dataSyncs: Array<{ id: string, name: string, title: string, description: string | null, projectId: string, projectWorkflowUuid: string, triggerType: Types.DataSyncTriggerType, triggerParameters: any, lastPublishedVersion: number, lastModifiedDate: string | null, elements: Array<{ id: string, kind: Types.DataSyncElementKind, componentName: string, componentVersion: number, operationName: string }> }> };
+
+export type DeleteDataSyncMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteDataSyncMutation = { deleteDataSync: boolean };
+
+export type RunDataSyncDeploymentMutationVariables = Exact<{
+  id: string | number;
+  projectDeploymentId: string | number;
+}>;
+
+
+export type RunDataSyncDeploymentMutation = { runDataSyncDeployment: string };
+
+export type SetDataSyncElementMutationVariables = Exact<{
+  input: Types.SetDataSyncElementInput;
+}>;
+
+
+export type SetDataSyncElementMutation = { setDataSyncElement: { id: string, kind: Types.DataSyncElementKind, componentName: string, componentVersion: number, operationName: string, parameters: any, connectionId: string | null } };
+
+export type UpdateDataSyncMutationVariables = Exact<{
+  input: Types.UpdateDataSyncInput;
+}>;
+
+
+export type UpdateDataSyncMutation = { updateDataSync: { id: string, title: string, description: string | null } };
+
+export type UpdateDataSyncElementMutationVariables = Exact<{
+  input: Types.UpdateDataSyncElementInput;
+}>;
+
+
+export type UpdateDataSyncElementMutation = { updateDataSyncElement: boolean };
+
+export type UpdateDataSyncTriggerMutationVariables = Exact<{
+  input: Types.UpdateDataSyncTriggerInput;
+}>;
+
+
+export type UpdateDataSyncTriggerMutation = { updateDataSyncTrigger: boolean };
 
 export type AddDataTableColumnMutationVariables = Exact<{
   input: Types.AddColumnInput;
@@ -2858,13 +2976,6 @@ export type CancelGenerationJobMutationVariables = Exact<{
 
 export type CancelGenerationJobMutation = { cancelGenerationJob: boolean };
 
-export type CreateApiConnectorMutationVariables = Exact<{
-  input: Types.CreateApiConnectorInput;
-}>;
-
-
-export type CreateApiConnectorMutation = { createApiConnector: { id: string, name: string, title: string | null, description: string | null, icon: string | null, connectorVersion: number, enabled: boolean | null, specification: string | null, definition: string | null, createdBy: string | null, createdDate: any, lastModifiedBy: string | null, lastModifiedDate: any, version: number | null, endpoints: Array<{ id: string, name: string, description: string | null, path: string | null, httpMethod: Types.HttpMethod | null }> | null } };
-
 export type DeleteApiConnectorMutationVariables = Exact<{
   id: string | number;
 }>;
@@ -2983,6 +3094,40 @@ export type TriggerExecutionFileLogsExistQueryVariables = Exact<{
 
 export type TriggerExecutionFileLogsExistQuery = { triggerExecutionFileLogsExist: boolean };
 
+export type ComponentOperationPoliciesQueryVariables = Exact<{
+  componentName: string;
+}>;
+
+
+export type ComponentOperationPoliciesQuery = { componentOperationPolicies: Array<{ componentName: string, operationType: Types.ComponentPolicyOperationType, operationName: string }> };
+
+export type ComponentPoliciesQueryVariables = Exact<{
+  search?: string | null | undefined;
+  pageNumber: number;
+  pageSize: number;
+}>;
+
+
+export type ComponentPoliciesQuery = { componentPolicies: { number: number, totalElements: number, totalPages: number, content: Array<{ name: string, title: string | null, description: string | null, icon: string | null, version: number, enabled: boolean }> } };
+
+export type UpdateComponentOperationPolicyMutationVariables = Exact<{
+  componentName: string;
+  operationType: Types.ComponentPolicyOperationType;
+  operationName: string;
+  enabled: boolean;
+}>;
+
+
+export type UpdateComponentOperationPolicyMutation = { updateComponentOperationPolicy: boolean };
+
+export type UpdateComponentPolicyMutationVariables = Exact<{
+  name: string;
+  enabled: boolean;
+}>;
+
+
+export type UpdateComponentPolicyMutation = { updateComponentPolicy: { name: string, title: string | null, icon: string | null, version: number, enabled: boolean } };
+
 export type ComponentRuleSettingsQueryVariables = Exact<{
   workspaceId?: string | number | null | undefined;
 }>;
@@ -2996,7 +3141,7 @@ export type ComponentRulesQueryVariables = Exact<{
 }>;
 
 
-export type ComponentRulesQuery = { componentRules: Array<{ id: string, componentName: string, componentTitle: string | null, componentIcon: string | null, toolName: string | null, toolRiskLevel: Types.RiskLevel | null, phase: Types.ComponentRulePhase, ruleAction: Types.ComponentRuleActionType, condition: string, description: string | null, enabled: boolean, strict: boolean, workspaceId: string | null }> };
+export type ComponentRulesQuery = { componentRules: Array<{ id: string, componentName: string, componentTitle: string | null, componentIcon: string | null, toolName: string | null, toolRiskLevel: Types.RiskLevel | null, phase: Types.ComponentRulePhase, ruleAction: Types.ComponentRuleActionType, condition: string, description: string | null, enabled: boolean, strict: boolean, workspaceId: string | null, approvalChannels: Array<{ clusterElementName: string, componentName: string, componentVersion: number, connectionId: string | null, parameters: any }> }> };
 
 export type DeleteComponentRuleMutationVariables = Exact<{
   id: string | number;
@@ -3022,11 +3167,12 @@ export type SaveComponentRuleMutationVariables = Exact<{
   description?: string | null | undefined;
   enabled: boolean;
   strict: boolean;
+  approvalChannels?: Array<Types.ComponentRuleApprovalChannelInput> | Types.ComponentRuleApprovalChannelInput | null | undefined;
   workspaceId?: string | number | null | undefined;
 }>;
 
 
-export type SaveComponentRuleMutation = { saveComponentRule: { id: string, componentName: string, componentTitle: string | null, componentIcon: string | null, toolName: string | null, toolRiskLevel: Types.RiskLevel | null, phase: Types.ComponentRulePhase, ruleAction: Types.ComponentRuleActionType, condition: string, description: string | null, enabled: boolean, strict: boolean, workspaceId: string | null } };
+export type SaveComponentRuleMutation = { saveComponentRule: { id: string, componentName: string, componentTitle: string | null, componentIcon: string | null, toolName: string | null, toolRiskLevel: Types.RiskLevel | null, phase: Types.ComponentRulePhase, ruleAction: Types.ComponentRuleActionType, condition: string, description: string | null, enabled: boolean, strict: boolean, workspaceId: string | null, approvalChannels: Array<{ clusterElementName: string, componentName: string, componentVersion: number, connectionId: string | null, parameters: any }> } };
 
 export type UpdateComponentRuleSettingsMutationVariables = Exact<{
   observeMode: boolean;
@@ -3078,7 +3224,20 @@ export type ClusterElementDefinitionQuery = { clusterElementDefinition: { compon
           | { controlType: Types.ControlType, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, integerDefaultValue: any, options: Array<{ description: string | null, label: string | null, value: any }> | null, optionsDataSource: { optionsLookupDependsOn: Array<string> | null } | null }
           | { controlType: Types.ControlType, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType }
           | { controlType: Types.ControlType, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, numberDefaultValue: number | null, options: Array<{ description: string | null, label: string | null, value: any }> | null, optionsDataSource: { optionsLookupDependsOn: Array<string> | null } | null }
-          | { controlType: Types.ControlType, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, objectDefaultValue: any }
+          | { controlType: Types.ControlType, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, objectDefaultValue: any, properties: Array<
+              | { controlType: Types.ControlType, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, arrayDefaultValue: Array<any> | null }
+              | { controlType: Types.ControlType, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, booleanDefaultValue: boolean | null }
+              | { controlType: Types.ControlType, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, dateDefaultValue: string | null }
+              | { controlType: Types.ControlType, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, dateTimeDefaultValue: string | null }
+              | { advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, propertiesDataSource: { propertiesLookupDependsOn: Array<string> | null } | null }
+              | { advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType }
+              | { controlType: Types.ControlType, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, integerDefaultValue: any, options: Array<{ description: string | null, label: string | null, value: any }> | null, optionsDataSource: { optionsLookupDependsOn: Array<string> | null } | null }
+              | { controlType: Types.ControlType, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType }
+              | { controlType: Types.ControlType, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, numberDefaultValue: number | null, options: Array<{ description: string | null, label: string | null, value: any }> | null, optionsDataSource: { optionsLookupDependsOn: Array<string> | null } | null }
+              | { advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType }
+              | { controlType: Types.ControlType, defaultValue: string | null, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, options: Array<{ description: string | null, label: string | null, value: any }> | null, optionsDataSource: { optionsLookupDependsOn: Array<string> | null } | null }
+              | { controlType: Types.ControlType, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, timeDefaultValue: string | null }
+            > | null }
           | { controlType: Types.ControlType, defaultValue: string | null, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, options: Array<{ description: string | null, label: string | null, value: any }> | null, optionsDataSource: { optionsLookupDependsOn: Array<string> | null } | null }
           | { controlType: Types.ControlType, label: string | null, placeholder: string | null, advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType, timeDefaultValue: string | null }
         > | null }
@@ -3731,6 +3890,7 @@ export const EnvironmentPromotionPreviewDocument = new TypedDocumentString(`
     connections {
       componentName
       connectionVersion
+      existingTargetConnectionIds
       sourceConnectionId
       sourceConnectionName
       suggestedTargetConnectionId
@@ -3775,6 +3935,7 @@ export const PromoteToEnvironmentDocument = new TypedDocumentString(`
     targetId
     targetUrl
     unresolvedConnectionIds
+    warnings
   }
 }
     `);
@@ -4758,6 +4919,28 @@ export const useAiHubChatsQuery = <
   }
     )};
 
+export const AiHubRunningChatIdsDocument = new TypedDocumentString(`
+    query aiHubRunningChatIds($workspaceId: ID!, $environment: Int!) {
+  aiHubRunningChatIds(workspaceId: $workspaceId, environment: $environment)
+}
+    `);
+
+export const useAiHubRunningChatIdsQuery = <
+      TData = AiHubRunningChatIdsQuery,
+      TError = unknown
+    >(
+      variables: AiHubRunningChatIdsQueryVariables,
+      options?: Omit<UseQueryOptions<AiHubRunningChatIdsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiHubRunningChatIdsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiHubRunningChatIdsQuery, TError, TData>(
+      {
+    queryKey: ['aiHubRunningChatIds', variables],
+    queryFn: fetcher<AiHubRunningChatIdsQuery, AiHubRunningChatIdsQueryVariables>(AiHubRunningChatIdsDocument, variables),
+    ...options
+  }
+    )};
+
 export const CancelAiHubRunDocument = new TypedDocumentString(`
     mutation cancelAiHubRun($workspaceId: ID!, $id: ID!, $runId: String) {
   cancelAiHubRun(workspaceId: $workspaceId, id: $id, runId: $runId)
@@ -4838,6 +5021,31 @@ export const useCreateWorkflowChatAiHubChatMutation = <
       {
     mutationKey: ['createWorkflowChatAiHubChat'],
     mutationFn: (variables?: CreateWorkflowChatAiHubChatMutationVariables) => fetcher<CreateWorkflowChatAiHubChatMutation, CreateWorkflowChatAiHubChatMutationVariables>(CreateWorkflowChatAiHubChatDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DecideAiHubWorkflowChatApprovalDocument = new TypedDocumentString(`
+    mutation decideAiHubWorkflowChatApproval($workspaceId: ID!, $id: ID!, $resumeId: String!, $approved: Boolean!, $data: Map) {
+  decideAiHubWorkflowChatApproval(
+    workspaceId: $workspaceId
+    id: $id
+    resumeId: $resumeId
+    approved: $approved
+    data: $data
+  )
+}
+    `);
+
+export const useDecideAiHubWorkflowChatApprovalMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DecideAiHubWorkflowChatApprovalMutation, TError, DecideAiHubWorkflowChatApprovalMutationVariables, TContext>) => {
+    
+    return useMutation<DecideAiHubWorkflowChatApprovalMutation, TError, DecideAiHubWorkflowChatApprovalMutationVariables, TContext>(
+      {
+    mutationKey: ['decideAiHubWorkflowChatApproval'],
+    mutationFn: (variables?: DecideAiHubWorkflowChatApprovalMutationVariables) => fetcher<DecideAiHubWorkflowChatApprovalMutation, DecideAiHubWorkflowChatApprovalMutationVariables>(DecideAiHubWorkflowChatApprovalDocument, variables)(),
     ...options
   }
     )};
@@ -4937,6 +5145,58 @@ export const useUpdateAiHubChatMutation = <
       {
     mutationKey: ['updateAiHubChat'],
     mutationFn: (variables?: UpdateAiHubChatMutationVariables) => fetcher<UpdateAiHubChatMutation, UpdateAiHubChatMutationVariables>(UpdateAiHubChatDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const AiHubDisabledToolsDocument = new TypedDocumentString(`
+    query aiHubDisabledTools($workspaceId: ID!, $threadId: String) {
+  aiHubDisabledTools(workspaceId: $workspaceId, threadId: $threadId) {
+    id
+    threadId
+    componentName
+    toolName
+  }
+}
+    `);
+
+export const useAiHubDisabledToolsQuery = <
+      TData = AiHubDisabledToolsQuery,
+      TError = unknown
+    >(
+      variables: AiHubDisabledToolsQueryVariables,
+      options?: Omit<UseQueryOptions<AiHubDisabledToolsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiHubDisabledToolsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiHubDisabledToolsQuery, TError, TData>(
+      {
+    queryKey: ['aiHubDisabledTools', variables],
+    queryFn: fetcher<AiHubDisabledToolsQuery, AiHubDisabledToolsQueryVariables>(AiHubDisabledToolsDocument, variables),
+    ...options
+  }
+    )};
+
+export const UpdateAiHubToolEnabledDocument = new TypedDocumentString(`
+    mutation updateAiHubToolEnabled($workspaceId: ID!, $threadId: String, $componentName: String!, $toolName: String, $enabled: Boolean!) {
+  updateAiHubToolEnabled(
+    workspaceId: $workspaceId
+    threadId: $threadId
+    componentName: $componentName
+    toolName: $toolName
+    enabled: $enabled
+  )
+}
+    `);
+
+export const useUpdateAiHubToolEnabledMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAiHubToolEnabledMutation, TError, UpdateAiHubToolEnabledMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAiHubToolEnabledMutation, TError, UpdateAiHubToolEnabledMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAiHubToolEnabled'],
+    mutationFn: (variables?: UpdateAiHubToolEnabledMutationVariables) => fetcher<UpdateAiHubToolEnabledMutation, UpdateAiHubToolEnabledMutationVariables>(UpdateAiHubToolEnabledDocument, variables)(),
     ...options
   }
     )};
@@ -5841,33 +6101,6 @@ export const useAiAgentDeploymentsQuery = <
   }
     )};
 
-export const AiAgentVersionsDocument = new TypedDocumentString(`
-    query aiAgentVersions($id: ID!) {
-  aiAgentVersions(id: $id) {
-    description
-    publishedDate
-    status
-    version
-  }
-}
-    `);
-
-export const useAiAgentVersionsQuery = <
-      TData = AiAgentVersionsQuery,
-      TError = unknown
-    >(
-      variables: AiAgentVersionsQueryVariables,
-      options?: Omit<UseQueryOptions<AiAgentVersionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiAgentVersionsQuery, TError, TData>['queryKey'] }
-    ) => {
-    
-    return useQuery<AiAgentVersionsQuery, TError, TData>(
-      {
-    queryKey: ['aiAgentVersions', variables],
-    queryFn: fetcher<AiAgentVersionsQuery, AiAgentVersionsQueryVariables>(AiAgentVersionsDocument, variables),
-    ...options
-  }
-    )};
-
 export const AiAgentsDocument = new TypedDocumentString(`
     query aiAgents($workspaceId: ID!) {
   aiAgents(workspaceId: $workspaceId) {
@@ -6179,6 +6412,31 @@ export const useApprovalTaskQuery = <
   }
     )};
 
+export const ApprovalTaskDecisionRouteDocument = new TypedDocumentString(`
+    query approvalTaskDecisionRoute($id: ID!) {
+  approvalTask(id: $id) {
+    id
+    decisionRoute
+  }
+}
+    `);
+
+export const useApprovalTaskDecisionRouteQuery = <
+      TData = ApprovalTaskDecisionRouteQuery,
+      TError = unknown
+    >(
+      variables: ApprovalTaskDecisionRouteQueryVariables,
+      options?: Omit<UseQueryOptions<ApprovalTaskDecisionRouteQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ApprovalTaskDecisionRouteQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ApprovalTaskDecisionRouteQuery, TError, TData>(
+      {
+    queryKey: ['approvalTaskDecisionRoute', variables],
+    queryFn: fetcher<ApprovalTaskDecisionRouteQuery, ApprovalTaskDecisionRouteQueryVariables>(ApprovalTaskDecisionRouteDocument, variables),
+    ...options
+  }
+    )};
+
 export const ApprovalTasksDocument = new TypedDocumentString(`
     query approvalTasks($environmentId: Int) {
   approvalTasks(environmentId: $environmentId) {
@@ -6237,6 +6495,28 @@ export const useCreateApprovalTaskMutation = <
       {
     mutationKey: ['createApprovalTask'],
     mutationFn: (variables?: CreateApprovalTaskMutationVariables) => fetcher<CreateApprovalTaskMutation, CreateApprovalTaskMutationVariables>(CreateApprovalTaskDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DecideApprovalTaskDocument = new TypedDocumentString(`
+    mutation decideApprovalTask($id: ID!, $approved: Boolean!, $comment: String) {
+  decideApprovalTask(id: $id, approved: $approved, comment: $comment) {
+    id
+    status
+  }
+}
+    `);
+
+export const useDecideApprovalTaskMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DecideApprovalTaskMutation, TError, DecideApprovalTaskMutationVariables, TContext>) => {
+    
+    return useMutation<DecideApprovalTaskMutation, TError, DecideApprovalTaskMutationVariables, TContext>(
+      {
+    mutationKey: ['decideApprovalTask'],
+    mutationFn: (variables?: DecideApprovalTaskMutationVariables) => fetcher<DecideApprovalTaskMutation, DecideApprovalTaskMutationVariables>(DecideApprovalTaskDocument, variables)(),
     ...options
   }
     )};
@@ -6680,6 +6960,7 @@ export const A2aProjectWorkflowsByA2aProjectIdDocument = new TypedDocumentString
   a2aProjectWorkflowsByA2aProjectId(a2aProjectId: $a2aProjectId) {
     enabled
     id
+    projectDeploymentWorkflowEnabled
     skillDescription
     skillName
     workflowId
@@ -8594,6 +8875,272 @@ export const useWorkspaceMcpServersQuery = <
       {
     queryKey: ['workspaceMcpServers', variables],
     queryFn: fetcher<WorkspaceMcpServersQuery, WorkspaceMcpServersQueryVariables>(WorkspaceMcpServersDocument, variables),
+    ...options
+  }
+    )};
+
+export const CreateDataSyncDocument = new TypedDocumentString(`
+    mutation createDataSync($input: CreateDataSyncInput!) {
+  createDataSync(input: $input) {
+    id
+    projectId
+  }
+}
+    `);
+
+export const useCreateDataSyncMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<CreateDataSyncMutation, TError, CreateDataSyncMutationVariables, TContext>) => {
+    
+    return useMutation<CreateDataSyncMutation, TError, CreateDataSyncMutationVariables, TContext>(
+      {
+    mutationKey: ['createDataSync'],
+    mutationFn: (variables?: CreateDataSyncMutationVariables) => fetcher<CreateDataSyncMutation, CreateDataSyncMutationVariables>(CreateDataSyncDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DataSyncDocument = new TypedDocumentString(`
+    query dataSync($id: ID!) {
+  dataSync(id: $id) {
+    id
+    name
+    title
+    description
+    workspaceId
+    projectId
+    projectWorkflowUuid
+    triggerType
+    triggerParameters
+    elements {
+      id
+      kind
+      componentName
+      componentVersion
+      operationName
+      parameters
+      connectionId
+    }
+    lastPublishedVersion
+    lastModifiedDate
+    draftWorkflowId
+  }
+}
+    `);
+
+export const useDataSyncQuery = <
+      TData = DataSyncQuery,
+      TError = unknown
+    >(
+      variables: DataSyncQueryVariables,
+      options?: Omit<UseQueryOptions<DataSyncQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<DataSyncQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<DataSyncQuery, TError, TData>(
+      {
+    queryKey: ['dataSync', variables],
+    queryFn: fetcher<DataSyncQuery, DataSyncQueryVariables>(DataSyncDocument, variables),
+    ...options
+  }
+    )};
+
+export const DataSyncDeploymentsDocument = new TypedDocumentString(`
+    query dataSyncDeployments($workspaceId: ID!) {
+  dataSyncDeployments(workspaceId: $workspaceId) {
+    id
+    name
+    dataSyncId
+    dataSyncTitle
+    projectId
+    environmentId
+    enabled
+    projectVersion
+    triggerType
+    workflowId
+    lastExecutionDate
+  }
+}
+    `);
+
+export const useDataSyncDeploymentsQuery = <
+      TData = DataSyncDeploymentsQuery,
+      TError = unknown
+    >(
+      variables: DataSyncDeploymentsQueryVariables,
+      options?: Omit<UseQueryOptions<DataSyncDeploymentsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<DataSyncDeploymentsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<DataSyncDeploymentsQuery, TError, TData>(
+      {
+    queryKey: ['dataSyncDeployments', variables],
+    queryFn: fetcher<DataSyncDeploymentsQuery, DataSyncDeploymentsQueryVariables>(DataSyncDeploymentsDocument, variables),
+    ...options
+  }
+    )};
+
+export const DataSyncsDocument = new TypedDocumentString(`
+    query dataSyncs($workspaceId: ID!) {
+  dataSyncs(workspaceId: $workspaceId) {
+    id
+    name
+    title
+    description
+    projectId
+    projectWorkflowUuid
+    triggerType
+    triggerParameters
+    elements {
+      id
+      kind
+      componentName
+      componentVersion
+      operationName
+    }
+    lastPublishedVersion
+    lastModifiedDate
+  }
+}
+    `);
+
+export const useDataSyncsQuery = <
+      TData = DataSyncsQuery,
+      TError = unknown
+    >(
+      variables: DataSyncsQueryVariables,
+      options?: Omit<UseQueryOptions<DataSyncsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<DataSyncsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<DataSyncsQuery, TError, TData>(
+      {
+    queryKey: ['dataSyncs', variables],
+    queryFn: fetcher<DataSyncsQuery, DataSyncsQueryVariables>(DataSyncsDocument, variables),
+    ...options
+  }
+    )};
+
+export const DeleteDataSyncDocument = new TypedDocumentString(`
+    mutation deleteDataSync($id: ID!) {
+  deleteDataSync(id: $id)
+}
+    `);
+
+export const useDeleteDataSyncMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteDataSyncMutation, TError, DeleteDataSyncMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteDataSyncMutation, TError, DeleteDataSyncMutationVariables, TContext>(
+      {
+    mutationKey: ['deleteDataSync'],
+    mutationFn: (variables?: DeleteDataSyncMutationVariables) => fetcher<DeleteDataSyncMutation, DeleteDataSyncMutationVariables>(DeleteDataSyncDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RunDataSyncDeploymentDocument = new TypedDocumentString(`
+    mutation runDataSyncDeployment($id: ID!, $projectDeploymentId: ID!) {
+  runDataSyncDeployment(id: $id, projectDeploymentId: $projectDeploymentId)
+}
+    `);
+
+export const useRunDataSyncDeploymentMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RunDataSyncDeploymentMutation, TError, RunDataSyncDeploymentMutationVariables, TContext>) => {
+    
+    return useMutation<RunDataSyncDeploymentMutation, TError, RunDataSyncDeploymentMutationVariables, TContext>(
+      {
+    mutationKey: ['runDataSyncDeployment'],
+    mutationFn: (variables?: RunDataSyncDeploymentMutationVariables) => fetcher<RunDataSyncDeploymentMutation, RunDataSyncDeploymentMutationVariables>(RunDataSyncDeploymentDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const SetDataSyncElementDocument = new TypedDocumentString(`
+    mutation setDataSyncElement($input: SetDataSyncElementInput!) {
+  setDataSyncElement(input: $input) {
+    id
+    kind
+    componentName
+    componentVersion
+    operationName
+    parameters
+    connectionId
+  }
+}
+    `);
+
+export const useSetDataSyncElementMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<SetDataSyncElementMutation, TError, SetDataSyncElementMutationVariables, TContext>) => {
+    
+    return useMutation<SetDataSyncElementMutation, TError, SetDataSyncElementMutationVariables, TContext>(
+      {
+    mutationKey: ['setDataSyncElement'],
+    mutationFn: (variables?: SetDataSyncElementMutationVariables) => fetcher<SetDataSyncElementMutation, SetDataSyncElementMutationVariables>(SetDataSyncElementDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateDataSyncDocument = new TypedDocumentString(`
+    mutation updateDataSync($input: UpdateDataSyncInput!) {
+  updateDataSync(input: $input) {
+    id
+    title
+    description
+  }
+}
+    `);
+
+export const useUpdateDataSyncMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateDataSyncMutation, TError, UpdateDataSyncMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateDataSyncMutation, TError, UpdateDataSyncMutationVariables, TContext>(
+      {
+    mutationKey: ['updateDataSync'],
+    mutationFn: (variables?: UpdateDataSyncMutationVariables) => fetcher<UpdateDataSyncMutation, UpdateDataSyncMutationVariables>(UpdateDataSyncDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateDataSyncElementDocument = new TypedDocumentString(`
+    mutation updateDataSyncElement($input: UpdateDataSyncElementInput!) {
+  updateDataSyncElement(input: $input)
+}
+    `);
+
+export const useUpdateDataSyncElementMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateDataSyncElementMutation, TError, UpdateDataSyncElementMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateDataSyncElementMutation, TError, UpdateDataSyncElementMutationVariables, TContext>(
+      {
+    mutationKey: ['updateDataSyncElement'],
+    mutationFn: (variables?: UpdateDataSyncElementMutationVariables) => fetcher<UpdateDataSyncElementMutation, UpdateDataSyncElementMutationVariables>(UpdateDataSyncElementDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateDataSyncTriggerDocument = new TypedDocumentString(`
+    mutation updateDataSyncTrigger($input: UpdateDataSyncTriggerInput!) {
+  updateDataSyncTrigger(input: $input)
+}
+    `);
+
+export const useUpdateDataSyncTriggerMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateDataSyncTriggerMutation, TError, UpdateDataSyncTriggerMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateDataSyncTriggerMutation, TError, UpdateDataSyncTriggerMutationVariables, TContext>(
+      {
+    mutationKey: ['updateDataSyncTrigger'],
+    mutationFn: (variables?: UpdateDataSyncTriggerMutationVariables) => fetcher<UpdateDataSyncTriggerMutation, UpdateDataSyncTriggerMutationVariables>(UpdateDataSyncTriggerDocument, variables)(),
     ...options
   }
     )};
@@ -13956,47 +14503,6 @@ export const useCancelGenerationJobMutation = <
   }
     )};
 
-export const CreateApiConnectorDocument = new TypedDocumentString(`
-    mutation createApiConnector($input: CreateApiConnectorInput!) {
-  createApiConnector(input: $input) {
-    id
-    name
-    title
-    description
-    icon
-    connectorVersion
-    enabled
-    specification
-    definition
-    endpoints {
-      id
-      name
-      description
-      path
-      httpMethod
-    }
-    createdBy
-    createdDate
-    lastModifiedBy
-    lastModifiedDate
-    version
-  }
-}
-    `);
-
-export const useCreateApiConnectorMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<CreateApiConnectorMutation, TError, CreateApiConnectorMutationVariables, TContext>) => {
-    
-    return useMutation<CreateApiConnectorMutation, TError, CreateApiConnectorMutationVariables, TContext>(
-      {
-    mutationKey: ['createApiConnector'],
-    mutationFn: (variables?: CreateApiConnectorMutationVariables) => fetcher<CreateApiConnectorMutation, CreateApiConnectorMutationVariables>(CreateApiConnectorDocument, variables)(),
-    ...options
-  }
-    )};
-
 export const DeleteApiConnectorDocument = new TypedDocumentString(`
     mutation deleteApiConnector($id: ID!) {
   deleteApiConnector(id: $id)
@@ -14453,6 +14959,115 @@ export const useTriggerExecutionFileLogsExistQuery = <
   }
     )};
 
+export const ComponentOperationPoliciesDocument = new TypedDocumentString(`
+    query ComponentOperationPolicies($componentName: String!) {
+  componentOperationPolicies(componentName: $componentName) {
+    componentName
+    operationType
+    operationName
+  }
+}
+    `);
+
+export const useComponentOperationPoliciesQuery = <
+      TData = ComponentOperationPoliciesQuery,
+      TError = unknown
+    >(
+      variables: ComponentOperationPoliciesQueryVariables,
+      options?: Omit<UseQueryOptions<ComponentOperationPoliciesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ComponentOperationPoliciesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ComponentOperationPoliciesQuery, TError, TData>(
+      {
+    queryKey: ['ComponentOperationPolicies', variables],
+    queryFn: fetcher<ComponentOperationPoliciesQuery, ComponentOperationPoliciesQueryVariables>(ComponentOperationPoliciesDocument, variables),
+    ...options
+  }
+    )};
+
+export const ComponentPoliciesDocument = new TypedDocumentString(`
+    query ComponentPolicies($search: String, $pageNumber: Int!, $pageSize: Int!) {
+  componentPolicies(search: $search, pageNumber: $pageNumber, pageSize: $pageSize) {
+    content {
+      name
+      title
+      description
+      icon
+      version
+      enabled
+    }
+    number
+    totalElements
+    totalPages
+  }
+}
+    `);
+
+export const useComponentPoliciesQuery = <
+      TData = ComponentPoliciesQuery,
+      TError = unknown
+    >(
+      variables: ComponentPoliciesQueryVariables,
+      options?: Omit<UseQueryOptions<ComponentPoliciesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ComponentPoliciesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ComponentPoliciesQuery, TError, TData>(
+      {
+    queryKey: ['ComponentPolicies', variables],
+    queryFn: fetcher<ComponentPoliciesQuery, ComponentPoliciesQueryVariables>(ComponentPoliciesDocument, variables),
+    ...options
+  }
+    )};
+
+export const UpdateComponentOperationPolicyDocument = new TypedDocumentString(`
+    mutation UpdateComponentOperationPolicy($componentName: String!, $operationType: ComponentPolicyOperationType!, $operationName: String!, $enabled: Boolean!) {
+  updateComponentOperationPolicy(
+    componentName: $componentName
+    operationType: $operationType
+    operationName: $operationName
+    enabled: $enabled
+  )
+}
+    `);
+
+export const useUpdateComponentOperationPolicyMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateComponentOperationPolicyMutation, TError, UpdateComponentOperationPolicyMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateComponentOperationPolicyMutation, TError, UpdateComponentOperationPolicyMutationVariables, TContext>(
+      {
+    mutationKey: ['UpdateComponentOperationPolicy'],
+    mutationFn: (variables?: UpdateComponentOperationPolicyMutationVariables) => fetcher<UpdateComponentOperationPolicyMutation, UpdateComponentOperationPolicyMutationVariables>(UpdateComponentOperationPolicyDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateComponentPolicyDocument = new TypedDocumentString(`
+    mutation UpdateComponentPolicy($name: String!, $enabled: Boolean!) {
+  updateComponentPolicy(name: $name, enabled: $enabled) {
+    name
+    title
+    icon
+    version
+    enabled
+  }
+}
+    `);
+
+export const useUpdateComponentPolicyMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateComponentPolicyMutation, TError, UpdateComponentPolicyMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateComponentPolicyMutation, TError, UpdateComponentPolicyMutationVariables, TContext>(
+      {
+    mutationKey: ['UpdateComponentPolicy'],
+    mutationFn: (variables?: UpdateComponentPolicyMutationVariables) => fetcher<UpdateComponentPolicyMutation, UpdateComponentPolicyMutationVariables>(UpdateComponentPolicyDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const ComponentRuleSettingsDocument = new TypedDocumentString(`
     query ComponentRuleSettings($workspaceId: ID) {
   componentRuleSettings(workspaceId: $workspaceId) {
@@ -14494,6 +15109,13 @@ export const ComponentRulesDocument = new TypedDocumentString(`
     description
     enabled
     strict
+    approvalChannels {
+      clusterElementName
+      componentName
+      componentVersion
+      connectionId
+      parameters
+    }
     workspaceId
   }
 }
@@ -14558,7 +15180,7 @@ export const useResetComponentRuleSettingsMutation = <
     )};
 
 export const SaveComponentRuleDocument = new TypedDocumentString(`
-    mutation SaveComponentRule($id: ID, $componentName: String!, $toolName: String, $phase: ComponentRulePhase!, $ruleAction: ComponentRuleActionType!, $condition: String!, $description: String, $enabled: Boolean!, $strict: Boolean!, $workspaceId: ID) {
+    mutation SaveComponentRule($id: ID, $componentName: String!, $toolName: String, $phase: ComponentRulePhase!, $ruleAction: ComponentRuleActionType!, $condition: String!, $description: String, $enabled: Boolean!, $strict: Boolean!, $approvalChannels: [ComponentRuleApprovalChannelInput!], $workspaceId: ID) {
   saveComponentRule(
     id: $id
     componentName: $componentName
@@ -14569,6 +15191,7 @@ export const SaveComponentRuleDocument = new TypedDocumentString(`
     description: $description
     enabled: $enabled
     strict: $strict
+    approvalChannels: $approvalChannels
     workspaceId: $workspaceId
   ) {
     id
@@ -14583,6 +15206,13 @@ export const SaveComponentRuleDocument = new TypedDocumentString(`
     description
     enabled
     strict
+    approvalChannels {
+      clusterElementName
+      componentName
+      componentVersion
+      connectionId
+      parameters
+    }
     workspaceId
   }
 }
@@ -14868,6 +15498,98 @@ export const ClusterElementDefinitionDocument = new TypedDocumentString(`
             label
             objectDefaultValue: defaultValue
             placeholder
+            properties {
+              advancedOption
+              description
+              displayCondition
+              expressionEnabled
+              hidden
+              name
+              required
+              type
+              ... on StringProperty {
+                controlType
+                defaultValue
+                label
+                placeholder
+                options {
+                  description
+                  label
+                  value
+                }
+                optionsDataSource {
+                  optionsLookupDependsOn
+                }
+              }
+              ... on IntegerProperty {
+                controlType
+                integerDefaultValue: defaultValue
+                label
+                placeholder
+                options {
+                  description
+                  label
+                  value
+                }
+                optionsDataSource {
+                  optionsLookupDependsOn
+                }
+              }
+              ... on NumberProperty {
+                controlType
+                label
+                numberDefaultValue: defaultValue
+                placeholder
+                options {
+                  description
+                  label
+                  value
+                }
+                optionsDataSource {
+                  optionsLookupDependsOn
+                }
+              }
+              ... on BooleanProperty {
+                booleanDefaultValue: defaultValue
+                controlType
+                label
+                placeholder
+              }
+              ... on ArrayProperty {
+                arrayDefaultValue: defaultValue
+                controlType
+                label
+                placeholder
+              }
+              ... on DateProperty {
+                controlType
+                dateDefaultValue: defaultValue
+                label
+                placeholder
+              }
+              ... on DateTimeProperty {
+                controlType
+                dateTimeDefaultValue: defaultValue
+                label
+                placeholder
+              }
+              ... on TimeProperty {
+                controlType
+                label
+                placeholder
+                timeDefaultValue: defaultValue
+              }
+              ... on NullProperty {
+                controlType
+                label
+                placeholder
+              }
+              ... on DynamicPropertiesProperty {
+                propertiesDataSource {
+                  propertiesLookupDependsOn
+                }
+              }
+            }
           }
           ... on DateProperty {
             controlType

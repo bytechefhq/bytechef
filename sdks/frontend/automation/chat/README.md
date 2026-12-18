@@ -5,7 +5,7 @@ A complete React-based chat SDK for ByteChef workflow automation, featuring both
 ## 📁 Structure
 
 ```
-sdks/automation/chat/
+sdks/frontend/automation/chat/
 ├── library/          # React SDK library (Vite + TypeScript)
 │   ├── src/
 │   │   ├── components/    # Chat components
@@ -58,10 +58,9 @@ npm install @bytechef/chat
 ### Embeddable Chat
 
 ```tsx
-import {ByteChefChat} from '@bytechef/chat';
-import '@bytechef/chat/dist/style.css';
+import {AutomationChat} from '@bytechef/chat';
 
-<ByteChefChat
+<AutomationChat
     config={{
         webhookUrl: 'https://your-bytechef-instance.com/webhooks/your-webhook-id/sse',
     }}
@@ -71,10 +70,9 @@ import '@bytechef/chat/dist/style.css';
 ### Modal Chat
 
 ```tsx
-import {ByteChefChatModal} from '@bytechef/chat';
-import '@bytechef/chat/dist/style.css';
+import {AutomationChatModal} from '@bytechef/chat';
 
-<ByteChefChatModal
+<AutomationChatModal
     config={{
         webhookUrl: 'https://your-bytechef-instance.com/webhooks/your-webhook-id/sse',
         title: 'Chat with us',
@@ -140,9 +138,9 @@ npm run build      # Build for production
 
 ### Key Components
 
-- **ByteChefChat** - Embeddable full-page chat
-- **ByteChefChatModal** - Floating modal chat
-- **ByteChefChatProvider** - Runtime provider with SSE support
+- **AutomationChat** - Embeddable full-page chat
+- **AutomationChatModal** - Floating modal chat
+- **AutomationChatProvider** - Runtime provider with SSE support
 - **Thread** - Message thread UI component
 - **useSSE** - Server-Sent Events hook
 - **useChatStore** - Zustand state management
@@ -169,7 +167,7 @@ Contributions are welcome! Please read the contributing guidelines in the main B
 ## 💬 Support
 
 - [GitHub Issues](https://github.com/bytechefhq/bytechef/issues)
-- [Documentation](https://docs.bytechef.com)
+- [Documentation](https://docs.bytechef.io/platform/automation/build/hub/workflow-chats/chat-widget)
 - Email: support@bytechef.io
 
 ## 🔗 Related

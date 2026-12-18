@@ -22,6 +22,7 @@ public class ComponentRuleErrorType extends AbstractErrorType {
     public static final ComponentRuleErrorType COMPONENT_RULE_NOT_FOUND = new ComponentRuleErrorType(102);
     public static final ComponentRuleErrorType APPROVAL_AFTER_UNSUPPORTED = new ComponentRuleErrorType(103);
     public static final ComponentRuleErrorType INVALID_APPROVAL_EXPIRY = new ComponentRuleErrorType(104);
+    public static final ComponentRuleErrorType INVALID_APPROVAL_CHANNEL = new ComponentRuleErrorType(105);
 
     private ComponentRuleErrorType(int errorKey) {
         super(ComponentRule.class, errorKey);

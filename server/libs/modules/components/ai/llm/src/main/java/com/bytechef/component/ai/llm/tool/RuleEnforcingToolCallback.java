@@ -21,7 +21,8 @@ import com.bytechef.component.ai.llm.util.ToolApprovalRequestUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
-import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.ApprovalChannel;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
@@ -55,13 +56,20 @@ public class RuleEnforcingToolCallback implements ToolCallback {
     private static final String NON_SUSPENDABLE_APPROVAL_REASON =
         "a subagent cannot pause for an approval. Ask the user to run it from the main agent instead.";
 
+    private static final ApprovalChannel INBOX_APPROVAL_CHANNEL = new ApprovalChannel(
+        "approvalTask", 1, "approvalTask", Map.of(), null);
+
+    private static final String REVIEWER_NOTE =
+        "\n\nAn administrator rule requires this approval, so the reviewer must be identified and must not be the " +
+            "person who started the run. Decide it in ByteChef under Approval Tasks, or with the Approve and Discard " +
+            "buttons of a Slack, Telegram, Discord or WhatsApp message. A form, a link or a Mattermost button can " +
+            "only discard it, because it does not tell ByteChef who approved.";
+
     private static final Logger log = LoggerFactory.getLogger(RuleEnforcingToolCallback.class);
 
     private final ActionContextAware actionContext;
-    private final List<ClusterElement> approvalChannelClusterElements;
     private final ClusterElement clusterElement;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
-    private final Map<String, ComponentConnection> componentConnections;
     private final List<ComponentRuleEnforcer> componentRuleEnforcers;
 
     @Nullable
@@ -75,7 +83,6 @@ public class RuleEnforcingToolCallback implements ToolCallback {
     public RuleEnforcingToolCallback(
         ToolCallback delegate, ClusterElement clusterElement, List<ComponentRuleEnforcer> componentRuleEnforcers,
         @Nullable Long connectionId, ActionContext actionContext,
-        List<ClusterElement> approvalChannelClusterElements, Map<String, ComponentConnection> componentConnections,
         ClusterElementDefinitionService clusterElementDefinitionService, boolean suspendable,
         Function<Map<String, Object>, Map<String, ?>> inputParametersResolver) {
 
@@ -86,8 +93,6 @@ public class RuleEnforcingToolCallback implements ToolCallback {
         this.componentRuleEnforcers = List.copyOf(componentRuleEnforcers);
         this.connectionId = connectionId;
         this.actionContext = (ActionContextAware) actionContext;
-        this.approvalChannelClusterElements = List.copyOf(approvalChannelClusterElements);
-        this.componentConnections = Map.copyOf(componentConnections);
         this.clusterElementDefinitionService = clusterElementDefinitionService;
     }
 
@@ -132,18 +137,17 @@ public class RuleEnforcingToolCallback implements ToolCallback {
                 return DEFERRED_RESULT;
             }
 
-            String formDescription = requireApproval.description() + "\n\nThe AI agent wants to call the tool '" +
-                toolCall.toolCallName() + "' with these arguments:\n\n" + toolInput;
+            String toolCallDescription = ToolApprovalRequestUtils.describeToolCall(
+                toolCall.toolCallName(), toolInput, clusterElement, clusterElementDefinitionService);
+
+            String formDescription = requireApproval.description() + "\n\n" + toolCallDescription + REVIEWER_NOTE;
 
             return ToolApprovalRequestUtils.raise(
                 new ToolApprovalRequestUtils.Request(
                     toolCall.toolCallName(), toolInput, requireApproval.title(), formDescription,
-                    requireApproval.expiresAt(), approvalChannelClusterElements, componentConnections,
-                    Map.of(
-                        ToolSuspendConstants.RULE_IDS, requireApproval.ruleIds(),
-                        ToolSuspendConstants.RULE_COMPONENT_NAME, toolCall.componentName(),
-                        ToolSuspendConstants.RULE_TOOL_NAME, toolCall.toolName()),
-                    clusterElementDefinitionService, actionContext));
+                    requireApproval.expiresAt(), INBOX_APPROVAL_CHANNEL, requireApproval.approvalChannels(),
+                    toContinueParameters(requireApproval, toolCall), clusterElementDefinitionService,
+                    actionContext));
         }
 
         String result = delegate.call(toolInput, toolContext);
@@ -155,12 +159,35 @@ public class RuleEnforcingToolCallback implements ToolCallback {
 
     private ToolCall toToolCall(String toolInput, @Nullable ToolContext toolContext) {
         ToolDefinition toolDefinition = delegate.getToolDefinition();
+        boolean persistedJob = !actionContext.isEditorEnvironment();
 
         return new ToolCall(
             clusterElement.getComponentName(), clusterElement.getClusterElementName(), toolDefinition.name(),
-            resolveInputParameters(toolInput), connectionId, actionContext.getJobId(),
-            actionContext.getTaskExecutionId(), fetchApprovedBy(toolContext), actionContext.getJobPrincipalId(),
+            resolveInputParameters(toolInput), connectionId, persistedJob ? actionContext.getJobId() : null,
+            persistedJob ? actionContext.getTaskExecutionId() : null, fetchApprovedBy(toolContext),
+            actionContext.getJobPrincipalId(),
             actionContext.getPlatformType(), actionContext.getWorkflowId(), null);
+    }
+
+    private static Map<String, Object> toContinueParameters(
+        Decision.RequireApproval requireApproval, ToolCall toolCall) {
+
+        Map<String, Object> continueParameters = new HashMap<>();
+
+        continueParameters.put(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true);
+        continueParameters.put(ToolSuspendConstants.RULE_IDS, requireApproval.ruleIds());
+        continueParameters.put(ToolSuspendConstants.RULE_COMPONENT_NAME, toolCall.componentName());
+        continueParameters.put(ToolSuspendConstants.RULE_TOOL_NAME, toolCall.toolName());
+
+        if (requireApproval.triggeredBy() != null) {
+            continueParameters.put(ToolSuspendConstants.RULE_TRIGGERED_BY, requireApproval.triggeredBy());
+        }
+
+        if (requireApproval.approverWorkspaceId() != null) {
+            continueParameters.put(ToolSuspendConstants.RULE_WORKSPACE_ID, requireApproval.approverWorkspaceId());
+        }
+
+        return continueParameters;
     }
 
     @Nullable

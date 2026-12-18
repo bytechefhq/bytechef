@@ -14,12 +14,15 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.security.access.AccessDeniedException;
@@ -96,6 +99,33 @@ class OpenWorkflowTabToolCallbackTest {
         openWorkflowTabToolCallback.call(input, toolContext);
 
         verify(artifactRecorder).recordWorkflowReference("thread-9", 42L, "wf-1", 9L, 55L, "My Flow");
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {
+        1L, 2L
+    })
+    void testCallPointsToTheDeploymentOutsideDevelopment(long environmentId) throws Exception {
+        ProjectWorkflowFacade projectWorkflowFacade = visibleResources();
+        ToolArtifactRecorder artifactRecorder = mock(ToolArtifactRecorder.class);
+
+        OpenWorkflowTabToolCallback openWorkflowTabToolCallback =
+            new OpenWorkflowTabToolCallback(projectWorkflowFacade, artifactRecorder);
+
+        ToolContext toolContext = new ToolContext(
+            new AgentToolInvocationContext(7L, 42L, environmentId, "thread-9", null).toToolContext());
+
+        String result = openWorkflowTabToolCallback.call(
+            "{\"workflowId\":\"wf-1\",\"projectId\":\"9\",\"projectWorkflowId\":55,\"name\":\"My Flow\"}", toolContext);
+
+        JsonNode node = jsonMapper.readTree(result);
+
+        assertThat(node.get("error")
+            .asText()).contains("Development", "openProjectDeploymentTab");
+        assertThat(node.has("opened")).isFalse();
+
+        verifyNoInteractions(artifactRecorder);
+        verify(projectWorkflowFacade, never()).getWorkflowProjectId(anyString());
     }
 
     @Test

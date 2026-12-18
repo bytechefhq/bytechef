@@ -1,10 +1,10 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
-import {AiHubChatI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {AI_HUB_RUNNING_CHATS_POLL_INTERVAL, AiHubChatI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {AiHubChatKind, AiHubChatStatus} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -12,6 +12,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import AiHubChatsSidebar, {CHATS_PAGE_SIZE, getChatsPage} from '../AiHubChatsSidebar';
 
 const {
+    aiHubRunningChatIdsMock,
     generateAiHubChatTitleMock,
     liveWorkflowLabelRef,
     mockChatsDataRef,
@@ -20,6 +21,7 @@ const {
     updateChatMock,
     useAiHubChatsQueryMock,
 } = vi.hoisted(() => ({
+    aiHubRunningChatIdsMock: vi.fn(),
     generateAiHubChatTitleMock: vi.fn(),
     liveWorkflowLabelRef: {current: null as string | null},
     mockChatsDataRef: {current: [] as AiHubChatI[]},
@@ -45,7 +47,7 @@ vi.mock('@/shared/stores/useEnvironmentStore', () => ({
         selector({currentEnvironmentId: 2}),
 }));
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
-    const {useMutation} = await import('@tanstack/react-query');
+    const {useMutation, useQuery} = await import('@tanstack/react-query');
 
     return {
         ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
@@ -54,6 +56,12 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
 
             return {data: mockChatsDataRef.current, isLoading: mockChatsLoadingRef.current};
         },
+        useAiHubRunningChatIdsQuery: (variables: unknown, options: object) =>
+            useQuery({
+                queryFn: () => aiHubRunningChatIdsMock(variables),
+                queryKey: ['aiHubRunningChatIds', variables],
+                ...options,
+            }),
         useCancelAiHubRunMutation: () => ({mutate: vi.fn()}),
         useDeleteAiHubChatMutation: () => ({mutate: vi.fn()}),
         useGenerateAiHubChatTitleMutation: (options: object) =>
@@ -90,6 +98,7 @@ function renderSidebar(path = '/automation/ai-hub') {
 beforeEach(() => {
     aiHubChatsStore.getState().reset();
     aiHubRunStateStore.setState({runIdByChat: {}, runningByChat: {}});
+    aiHubRunningChatIdsMock.mockResolvedValue({aiHubRunningChatIds: []});
 });
 
 afterEach(() => {
@@ -294,6 +303,61 @@ describe('AiHubChatsSidebar', () => {
 
         expect(screen.getByLabelText('Chat is running')).toBeInTheDocument();
         expect(screen.getByLabelText('Chat is waiting for your answer or approval')).toBeInTheDocument();
+    });
+
+    it('marks every chat the server is running, and asks again when a turn of this page ends', async () => {
+        mockChatsDataRef.current = [
+            buildChat({id: 1, threadId: 'thread-1', title: 'Here'}),
+            buildChat({id: 2, threadId: 'thread-2', title: 'Background'}),
+            buildChat({id: 3, threadId: 'thread-3', title: 'Idle'}),
+        ];
+
+        aiHubRunStateStore.setState({runningByChat: {'thread-1': true}});
+        aiHubRunningChatIdsMock.mockResolvedValue({aiHubRunningChatIds: ['1', '2']});
+
+        renderSidebar();
+
+        await waitFor(() => expect(screen.getAllByLabelText('Chat is running')).toHaveLength(2));
+
+        expect(aiHubRunningChatIdsMock).toHaveBeenCalledWith({environment: 2, workspaceId: '1'});
+
+        aiHubRunningChatIdsMock.mockResolvedValue({aiHubRunningChatIds: ['2']});
+
+        act(() => aiHubRunStateStore.getState().setChatRunning('thread-1', false));
+
+        await waitFor(() => expect(screen.getAllByLabelText('Chat is running')).toHaveLength(1));
+
+        expect(screen.getByRole('button', {name: /^Background/})).toContainElement(
+            screen.getByLabelText('Chat is running')
+        );
+    });
+
+    it('asks the server repeatedly only while a chat is running', async () => {
+        vi.useFakeTimers({shouldAdvanceTime: true});
+
+        try {
+            mockChatsDataRef.current = [buildChat({id: 2, threadId: 'thread-2', title: 'Background'})];
+
+            aiHubRunningChatIdsMock.mockResolvedValue({aiHubRunningChatIds: ['2']});
+
+            renderSidebar();
+
+            await screen.findByLabelText('Chat is running');
+
+            aiHubRunningChatIdsMock.mockResolvedValue({aiHubRunningChatIds: []});
+
+            await act(() => vi.advanceTimersByTimeAsync(AI_HUB_RUNNING_CHATS_POLL_INTERVAL));
+
+            await waitFor(() => expect(screen.queryByLabelText('Chat is running')).toBeNull());
+
+            const callCount = aiHubRunningChatIdsMock.mock.calls.length;
+
+            await act(() => vi.advanceTimersByTimeAsync(AI_HUB_RUNNING_CHATS_POLL_INTERVAL * 3));
+
+            expect(aiHubRunningChatIdsMock).toHaveBeenCalledTimes(callCount);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('offers rename, archive and delete in the row menu, and archives from it', async () => {

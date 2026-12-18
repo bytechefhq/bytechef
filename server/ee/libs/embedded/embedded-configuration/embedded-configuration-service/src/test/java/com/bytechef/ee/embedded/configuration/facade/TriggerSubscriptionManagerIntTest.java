@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -34,7 +35,6 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.IThrowableProxy;
 import ch.qos.logback.core.read.ListAppender;
-import com.bytechef.ai.copilot.service.CopilotWorkflowGenerator;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
@@ -63,6 +63,7 @@ import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionErrorCod
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionStatus;
 import com.bytechef.ee.embedded.configuration.exception.TriggerSubscriptionEnableException;
 import com.bytechef.ee.embedded.configuration.exception.TriggerSubscriptionErrorType;
+import com.bytechef.ee.embedded.configuration.generator.ConnectedUserWorkflowGenerator;
 import com.bytechef.ee.embedded.configuration.listener.AutomationProjectConfigurationUpdatedEventListener;
 import com.bytechef.ee.embedded.configuration.repository.IntegrationRepository;
 import com.bytechef.ee.embedded.configuration.security.EmbeddedPermissionEvaluator;
@@ -214,7 +215,7 @@ class TriggerSubscriptionManagerIntTest {
     private ConnectedUserService connectedUserService;
 
     @MockitoBean
-    private CopilotWorkflowGenerator copilotWorkflowGenerator;
+    private ConnectedUserWorkflowGenerator connectedUserWorkflowGenerator;
 
     @Autowired
     private EmbeddedPermissionEvaluator embeddedPermissionEvaluator;
@@ -1414,6 +1415,8 @@ class TriggerSubscriptionManagerIntTest {
 
     @Test
     void testEnableAndDisablePassTheConnectionAndTheEnvironmentToTheTrigger() {
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
             .thenReturn(
                 List.of(

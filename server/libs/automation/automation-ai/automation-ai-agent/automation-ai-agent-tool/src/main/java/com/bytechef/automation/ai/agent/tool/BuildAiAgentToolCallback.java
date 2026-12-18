@@ -135,18 +135,18 @@ public class BuildAiAgentToolCallback implements ToolCallback {
                     .call()
                     .content());
 
-            if (result == null) {
-                log.warn("buildAiAgent subagent returned null");
+            if (result == null || result.isBlank()) {
+                log.warn("buildAiAgent subagent returned no summary");
 
-                return ToolErrors.toolError("buildAiAgent subagent returned null");
+                return ToolErrors.toolError(
+                    "The agent builder stopped without a summary. Call getAiAgent or listAiAgents to see what it " +
+                        "built, then call buildAiAgent again with what is still missing.");
             }
 
             return result;
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (ChatModelUnavailableException exception) {
-            log.warn("buildAiAgent cannot run its sub-agent: {}", exception.getMessage());
-
             throw exception;
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(BuildAiAgentToolCallback.class, TOOL_NAME, exception);

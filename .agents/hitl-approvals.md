@@ -10,6 +10,9 @@ Tasks inbox section). Load-bearing pieces:
 - **Two primitives, disjoint jobs.** **Approval** is a decision: resume data carries a boolean `approved`, plus
   `comment` (valid on BOTH outcomes) and `approvedBy`. **AskUserQuestion** (`aiAgentUtils` `askUserQuestion` tool)
   is LLM clarification and resumes with `STREAMING_RESUME`. Typing in chat NEVER resolves an approval.
+  A question needs a run started from a chat (`STREAMED_EXECUTION` on the job). In any other run (schedule, webhook,
+  Slack, a called sub-agent) the tool does not suspend; it tells the model that nobody can answer. When a chat's
+  connection is gone before the question arrives, `SseStreamBridgeRegistry` resumes the run without an answer.
 - **The approval step** is `approval/v1/requestApproval` (`RequestApprovalApprovalAction`) plus the same action
   as an agent TOOLS element (`RequestApprovalApprovalTool`, same component). Both take `APPROVAL_CHANNELS`
   children (`ApprovalComponentDefinition`). Expiry comes from `expiresIn`/`expiresInUnit` (HOURS/DAYS); blank means
@@ -56,6 +59,10 @@ Tasks inbox section). Load-bearing pieces:
     which only the chat-trigger streaming path sets, so a non-chat run needs a fallback channel.
   - One-click `?approved=` links NEVER auto-submit: `ApprovalForm` shows a pre-selected Confirm view, so link
     scanners cannot resolve approvals.
+- **Fallback channels.** An approval task channel with `fallback: true` is tried last and skipped once another channel
+  has delivered. Both delivery loops (`RequestApprovalApprovalAction`, `ToolApprovalRequestUtils`) apply it.
+  `AiAgentWorkflowUtils` adds one to every agent, so a chat-only agent called in a run without a chat can still be
+  approved. An agent with a schedule gets the approval task without the flag, so each of its approvals is listed.
 - **In-place resolution (5 interactivity controllers** in `platform-webhook-rest-impl`, anonymous, permit-listed by
   `WebhookAuthorizeHttpRequestContributor`). The tenant always comes from the resume id, and each controller then
   verifies the callback against that tenant's connections:
@@ -75,6 +82,13 @@ Tasks inbox section). Load-bearing pieces:
   On `GONE`, `ApprovalResolutionLookup.describe` words the reply by how the approval closed: `EXPIRED` (the job's
   `expiredJobResumeId` marker), `RESOLVED` (consumed id, or the run moved past it) or `UNAVAILABLE` (cancelled via the
   `cancelledJobResumeId` marker, failed, or not found). Twilio/Infobip and Rocket.Chat stay on URL buttons.
+
+  A run waits on one suspend at a time, so a second approval raised in parallel waits in `QUEUED_SUSPENDS`. A decision
+  on it answers `INVALID_ID` although it is still open. The controllers check `ApprovalResolutionLookup.isQueued` for
+  that outcome: they keep the message with its buttons and tell only the person who pressed to try again once the
+  other step is done. Every other `INVALID_ID` closes the message. The WhatsApp handler
+  never edits a message, so there only the reply differs. The hosted form of a queued approval answers 409 instead of 404
+  (`ApprovalFormFacade.isQueued`), and the page says it is still open instead of no longer available.
 - **Resume contract** (`JobResumeController` `/job/resume/{id}` → `JobResumeFacadeImpl`):
   - An approval resume requires a **signed** token, whatever `bytechef.approval.signed-token.required` is set to, and
     `approved` must be a JSON boolean. Otherwise the result is `INVALID_ID` → 400.
@@ -82,11 +96,14 @@ Tasks inbox section). Load-bearing pieces:
     suspends (wait webhooks) still work. A **HEAD** of any resume link answers 405 and resumes nothing.
   - A streaming resume (`Accept: text/event-stream`) is allowed only when the job has `STREAMING_RESUME` or
     `STREAMED_EXECUTION`; otherwise 406.
+  - An approval that a component rule raised (`APPROVAL_REVIEWER_REQUIRED` in the suspend's continue parameters) and
+    that names no reviewer answers `REVIEWER_REQUIRED` 403 and stays open. Discarding it needs no reviewer, and other
+    approvals are unaffected. See `.agents/component-rules.md`.
   - Other outcomes: `GONE` 410 (consumed, expired, or lost `tryClaimResume`), `JOB_FAILED` 422, `NOT_YET_SUSPENDED`
     409 after a 10s backoff retry. A job suspended for a sub-workflow returns `NOT_YET_SUSPENDED` and resumes only
     itself.
   - **Restart** of an approval-suspended run: `JobApiController.restartJob` → **409**. Restarting a failed run clears
-    its previous error.
+    its previous error and its suspends, so an expired approval is raised again instead of being resumed undecided.
   - **Stop** → `JobResumeFacade.cancelApproval`: CANCELLED, resume id consumed and recorded as cancelled
     (`JobSuspends.closeCancelledApproval`), `JobApprovalClosedEvent`. Falls back to `stopJob` when the run is not
     waiting on an approval.
@@ -102,7 +119,7 @@ Tasks inbox section). Load-bearing pieces:
   `expiredJobResumeId`; the resume and timer paths also fail the suspended task execution. All paths that fail or
   cancel publish `JobApprovalClosedEvent`, and `ApprovalTaskExpiryListener` marks that job's open rows EXPIRED.
 - **No approval reminders or escalation.** Approvers get the request through the approval channels and the
-  pending-approvals inbox, and an expired approval fails the run, which fires `JOB_FAILED`.
+  Approval Tasks inbox, and an expired approval fails the run, which fires `JOB_FAILED`.
   - `ApprovalExpiryMonitor` holds a ShedLock lock, so only one coordinator runs the sweep: JDBC (`public.shedlock`)
     in server-app, Redis in the distributed coordinator-app.
   - Inbox, MCP and A2A form links are signed to expire with the approval.
@@ -118,9 +135,10 @@ Tasks inbox section). Load-bearing pieces:
   - `ApprovalTaskReconciliationMonitor` (automation-task-service, 15 min,
     `bytechef.automation.approval-task.reconciliation.enabled`) catches what the listeners miss: COMPLETED run or
     moved-on resume id → COMPLETED; FAILED/CANCELLED/purged run, or an unparseable token past `dueDate` → EXPIRED.
+    A resume id that waits in `QUEUED_SUSPENDS` behind another approval leaves its row OPEN.
 
-  The **pending-approvals inbox** (`ApprovalTaskFacade.getPendingApprovals` → `pendingApprovals` GraphQL →
-  `PendingApprovalsList`) lists only `isAwaitingApproval` runs, with form links signed to the approval's expiry.
+  `ApprovalTaskFacade.getPendingApprovals` (the `pendingApprovals` GraphQL query; no page shows it) lists only
+  `isAwaitingApproval` runs, with form links signed to the approval's expiry.
   Distributed EE: worker-app's `RemoteApprovalTaskFacadeClient` makes real calls to configuration-app's
   `/remote/approval-task-facade`. configuration-app hosts `automation-task-service`, which includes the reconciliation
   monitor and listeners.
@@ -168,8 +186,9 @@ Tasks inbox section). Load-bearing pieces:
 - **Client.**
   - `ApprovalRequestMessage` (`data-approval-request` in `aiChatDataComponents`) renders buttons and a comment field;
     it embeds `ApprovalForm` only when the request has `inputs`.
-  - `ApprovalResolutionContext` is provided only by the CE Chats page (`ChatRuntimeProvider`), which streams the
-    continuation. Other surfaces use the resume mutation.
+  - `ApprovalResolutionContext` is provided by the CE Chats page (`ChatRuntimeProvider`), which streams the
+    continuation, and by the AI Hub (`AiHubRuntimeProvider`), whose workflow chats decide through
+    `decideAiHubWorkflowChatApproval` (see `docs/agents/ai-hub.md`). Other surfaces use the resume mutation.
   - The `@bytechef/chat` SDK has its own `ApprovalCard` plus a `drainSseResponse` continuation.
   - A 410 reads as "expired or already resolved".
 - **Config** (declared in `ApplicationProperties`; defaults from `application-bytechef.yml`):

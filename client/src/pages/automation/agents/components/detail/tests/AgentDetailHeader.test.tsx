@@ -1,0 +1,255 @@
+import {DropdownMenu, DropdownMenuContent} from '@/components/DropdownMenu/DropdownMenu';
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import AgentDetailHeader from '@/pages/automation/agents/components/detail/AgentDetailHeader';
+import {QueryClient, QueryClientProvider, onlineManager} from '@tanstack/react-query';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {ReactNode} from 'react';
+import {MemoryRouter} from 'react-router-dom';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+const hoisted = vi.hoisted(() => ({
+    exportAgentMock: vi.fn(),
+    toastErrorMock: vi.fn(),
+}));
+
+vi.mock('sonner', () => ({toast: {error: hoisted.toastErrorMock, success: vi.fn()}}));
+
+vi.mock('@/pages/automation/agents/utils/agentImportExport', () => ({default: hoisted.exportAgentMock}));
+
+vi.mock('@/pages/automation/agents/components/AgentDialog', () => ({
+    default: ({agent}: {agent: {id: string; title: string}}) => (
+        <div data-testid="agent-dialog">{`${agent.id}:${agent.title}`}</div>
+    ),
+}));
+vi.mock('@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons', () => ({
+    default: ({onBeforePublish, project}: {onBeforePublish?: () => Promise<boolean>; project: {name: string}}) => (
+        <button onClick={() => void onBeforePublish?.()}>{`Publish and deploy ${project.name}`}</button>
+    ),
+}));
+
+const mockSettingsMenu = vi.fn();
+
+vi.mock('@/pages/automation/project/components/project-header/components/settings-menu/SettingsMenu', () => ({
+    default: (props: {
+        firstTab?: {
+            ariaLabel: string;
+            content: () => ReactNode;
+            label: string;
+            value: string;
+        };
+        project: {id?: number};
+    }) => {
+        mockSettingsMenu(props);
+
+        return <div data-testid="settings-menu" />;
+    },
+}));
+
+const mockDeleteAiAgentMutate = vi.fn();
+
+vi.mock('@/shared/middleware/graphql', () => ({
+    useDeleteAiAgentMutation: () => ({isPending: false, mutate: mockDeleteAiAgentMutate}),
+}));
+
+const createQueryClient = () => new QueryClient({defaultOptions: {mutations: {retry: false}, queries: {retry: false}}});
+
+const wrap = (ui: ReactNode, queryClient = createQueryClient()) =>
+    render(
+        <QueryClientProvider client={queryClient}>
+            <MemoryRouter>
+                <TooltipProvider>{ui}</TooltipProvider>
+            </MemoryRouter>
+        </QueryClientProvider>
+    );
+
+const renderHeaderElement = (
+    project?: {id: number; name: string; workspaceId: number},
+    {id = 'agent-1', title = 'Agent1'}: {id?: string; title?: string} = {}
+) => <AgentDetailHeader id={id} onToggleTestPanel={vi.fn()} project={project} testPanelOpen={false} title={title} />;
+
+const renderHeader = (project?: {id: number; name: string; workspaceId: number}) => wrap(renderHeaderElement(project));
+
+const openAgentTab = () => {
+    const {firstTab} = mockSettingsMenu.mock.calls.at(-1)![0] as {
+        firstTab: {content: () => ReactNode};
+    };
+
+    return wrap(
+        <DropdownMenu open>
+            <DropdownMenuContent>{firstTab.content()}</DropdownMenuContent>
+        </DropdownMenu>
+    );
+};
+
+beforeEach(() => {
+    hoisted.exportAgentMock.mockReset();
+    hoisted.toastErrorMock.mockReset();
+
+    onlineManager.setOnline(true);
+});
+
+afterEach(() => {
+    onlineManager.setOnline(true);
+});
+
+describe('AgentDetailHeader', () => {
+    it('does not render an agent-only version badge', () => {
+        renderHeader();
+
+        expect(screen.queryByText('DRAFT')).not.toBeInTheDocument();
+        expect(screen.queryByText('V4')).not.toBeInTheDocument();
+    });
+
+    it('shows no saving indicator while nothing is being saved', () => {
+        renderHeader();
+
+        expect(screen.queryByLabelText('Loading indicator')).not.toBeInTheDocument();
+    });
+
+    it('shows no saving indicator while data is only being fetched', () => {
+        const queryClient = createQueryClient();
+
+        void queryClient.fetchQuery({queryFn: () => new Promise<never>(() => {}), queryKey: ['pending']});
+
+        wrap(renderHeaderElement(), queryClient);
+
+        expect(queryClient.isFetching()).toBe(1);
+        expect(screen.queryByLabelText('Loading indicator')).not.toBeInTheDocument();
+    });
+
+    it('shows the labelled saving indicator only while a change is being saved', async () => {
+        const queryClient = createQueryClient();
+
+        let finishSaving = () => {};
+
+        const mutation = queryClient.getMutationCache().build(queryClient, {
+            mutationFn: () =>
+                new Promise<void>((resolve) => {
+                    finishSaving = resolve;
+                }),
+        });
+
+        wrap(renderHeaderElement(), queryClient);
+
+        act(() => {
+            void mutation.execute(undefined);
+        });
+
+        await waitFor(() => expect(screen.getByLabelText('Loading indicator')).toHaveTextContent('Saving…'));
+
+        act(() => finishSaving());
+
+        await waitFor(() => expect(screen.queryByLabelText('Loading indicator')).not.toBeInTheDocument());
+    });
+
+    it('shows the offline indicator while the connection is down', () => {
+        renderHeader();
+
+        act(() => onlineManager.setOnline(false));
+
+        expect(screen.getByLabelText('Loading indicator')).toHaveTextContent('Offline');
+
+        act(() => onlineManager.setOnline(true));
+
+        expect(screen.queryByLabelText('Loading indicator')).not.toBeInTheDocument();
+    });
+
+    it('shows a settings menu with an Agent tab once the project has loaded', () => {
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
+
+        expect(screen.getByTestId('settings-menu')).toBeInTheDocument();
+        expect(mockSettingsMenu).toHaveBeenCalledWith(
+            expect.objectContaining({
+                firstTab: expect.objectContaining({ariaLabel: 'Agent tab', label: 'Agent', value: 'agent'}),
+                project: {id: 7, name: 'Support Project', workspaceId: 1},
+            })
+        );
+    });
+
+    it('puts the settings menu after the Deploy button', () => {
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
+
+        const deployButton = screen.getByRole('button', {name: 'Publish and deploy Support Project'});
+        const position = deployButton.compareDocumentPosition(screen.getByTestId('settings-menu'));
+
+        expect(position).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('does not render the settings menu before the project has loaded', () => {
+        renderHeader();
+
+        expect(screen.queryByTestId('settings-menu')).not.toBeInTheDocument();
+    });
+
+    it('no longer renders its own agent menu', () => {
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
+
+        expect(screen.queryByLabelText('Agent menu')).not.toBeInTheDocument();
+    });
+
+    it('wires the settings menu Agent tab to delete the agent through the shared agent-actions mutation, guarded by a confirmation dialog', () => {
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
+
+        openAgentTab();
+
+        fireEvent.click(screen.getByRole('menuitem', {name: 'Delete'}));
+
+        expect(mockDeleteAiAgentMutate).not.toHaveBeenCalled();
+        expect(screen.getByText('Are you absolutely sure?')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Confirm Agent Deletion'}));
+
+        expect(mockDeleteAiAgentMutate).toHaveBeenCalledWith({id: 'agent-1'});
+    });
+
+    it('mounts the edit dialog only when opened, seeded with the agent shown at that time', () => {
+        const project = {id: 7, name: 'Support Project', workspaceId: 1};
+
+        const {rerender} = wrap(renderHeaderElement(project));
+
+        expect(screen.queryByTestId('agent-dialog')).not.toBeInTheDocument();
+
+        rerender(
+            <QueryClientProvider client={new QueryClient()}>
+                <MemoryRouter>
+                    <TooltipProvider>{renderHeaderElement(project, {id: 'agent-2', title: 'Agent2'})}</TooltipProvider>
+                </MemoryRouter>
+            </QueryClientProvider>
+        );
+
+        openAgentTab();
+
+        fireEvent.click(screen.getByRole('menuitem', {name: 'Edit'}));
+
+        expect(screen.getByTestId('agent-dialog')).toHaveTextContent('agent-2:Agent2');
+    });
+
+    it('exports the agent from the Agent tab', async () => {
+        hoisted.exportAgentMock.mockResolvedValue(undefined);
+
+        wrap(renderHeaderElement({id: 7, name: 'Support Project', workspaceId: 1}, {id: 'agent-3', title: 'Billing'}));
+
+        openAgentTab();
+
+        fireEvent.click(screen.getByRole('menuitem', {name: 'Export'}));
+
+        await waitFor(() => expect(hoisted.exportAgentMock).toHaveBeenCalledWith('agent-3', 'Billing'));
+
+        expect(hoisted.toastErrorMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [new Error('Export failed'), 'Export failed'],
+        ['boom', 'Failed to export the agent.'],
+    ])('reports a failed export (%s)', async (error, message) => {
+        hoisted.exportAgentMock.mockRejectedValue(error);
+
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
+
+        openAgentTab();
+
+        fireEvent.click(screen.getByRole('menuitem', {name: 'Export'}));
+
+        await waitFor(() => expect(hoisted.toastErrorMock).toHaveBeenCalledWith(message));
+    });
+});

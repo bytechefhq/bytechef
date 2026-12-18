@@ -19,6 +19,8 @@ const {
     mockArchivedChatsDataRef,
     mockChatsDataRef,
     modelPickerPropsRef,
+    providerCatalogPendingRef,
+    providerEnabledRef,
     threadPropsRef,
 } = vi.hoisted(() => ({
     artifactsCardStateRef: {current: {available: false, visible: false}},
@@ -35,7 +37,13 @@ const {
               }
             | undefined,
     },
+    providerCatalogPendingRef: {current: false},
+    providerEnabledRef: {current: true},
     threadPropsRef: {current: undefined as {showSuggestions?: boolean} | undefined},
+}));
+
+vi.mock('@/shared/components/ai/NoAiProvidersEmptyState', () => ({
+    default: ({description}: {description?: string}) => <div data-testid="no-ai-providers">{description}</div>,
 }));
 
 vi.mock('@/ee/pages/automation/ai-hub/messages/AiHubThread', () => ({
@@ -86,18 +94,21 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
         isLoading: false,
     }),
     useAiProviderCatalogQuery: () => ({
-        data: {
-            aiProviderCatalog: [
-                {
-                    enabled: true,
-                    icon: null,
-                    key: 'ai.provider.anthropic',
-                    models: [{label: 'Claude Sonnet 4.6', name: 'claude-sonnet-4-6'}],
-                    name: 'Anthropic',
-                    supportsModelById: false,
-                },
-            ],
-        },
+        data: providerCatalogPendingRef.current
+            ? undefined
+            : {
+                  aiProviderCatalog: [
+                      {
+                          enabled: providerEnabledRef.current,
+                          icon: null,
+                          key: 'ai.provider.anthropic',
+                          models: [{label: 'Claude Sonnet 4.6', name: 'claude-sonnet-4-6'}],
+                          name: 'Anthropic',
+                          supportsModelById: false,
+                      },
+                  ],
+              },
+        isPending: providerCatalogPendingRef.current,
     }),
     useCancelAiHubRunMutation: () => ({mutate: vi.fn()}),
 }));
@@ -143,6 +154,8 @@ beforeEach(() => {
 afterEach(() => {
     mockArchivedChatsDataRef.current = [];
     mockChatsDataRef.current = [];
+    providerCatalogPendingRef.current = false;
+    providerEnabledRef.current = true;
     artifactsCardStateRef.current = {available: false, visible: false};
     useAiHubSettingsStore.setState({artifactsCardHidden: false});
     aiHubChatsStore.getState().reset();
@@ -204,6 +217,51 @@ describe('AiHubPanel', () => {
             onSelectWorkflowChat: launcherSelectMock,
             workflowChats: [{label: 'Acme - Support', workflowExecutionId: 'exec-1'}],
         });
+    });
+
+    it('keeps the thread readable and shows the no AI provider state instead of the composer when no provider is enabled', () => {
+        providerEnabledRef.current = false;
+
+        renderPanel();
+
+        expect(screen.getByTestId('no-ai-providers')).toHaveTextContent('continue this chat');
+        expect(screen.getByTestId('ai-hub-thread')).toBeInTheDocument();
+        expect(threadPropsRef.current?.showSuggestions).toBe(false);
+        expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
+        expect(screen.getByText('New Chat')).toBeInTheDocument();
+    });
+
+    it('shows neither the composer nor the no AI provider state until the provider catalog has loaded', () => {
+        providerCatalogPendingRef.current = true;
+
+        renderPanel();
+
+        expect(screen.getByTestId('ai-hub-thread')).toBeInTheDocument();
+        expect(threadPropsRef.current?.showSuggestions).toBe(false);
+        expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
+        expect(screen.queryByTestId('no-ai-providers')).toBeNull();
+        expect(screen.getByTestId('ai-hub-composer-skeleton')).toBeInTheDocument();
+    });
+
+    it('shows the composer of a workflow chat before the provider catalog has loaded', () => {
+        providerCatalogPendingRef.current = true;
+        mockChatsDataRef.current = [buildChat({id: 43, kind: AiHubChatKind.WorkflowChat, title: 'Acme - Support'})];
+        aiHubChatsStore.getState().setCurrentChatId(43);
+
+        renderPanel();
+
+        expect(screen.getByTestId('ai-hub-composer')).toBeInTheDocument();
+    });
+
+    it('keeps a workflow chat usable when no provider is enabled', () => {
+        providerEnabledRef.current = false;
+        mockChatsDataRef.current = [buildChat({id: 42, kind: AiHubChatKind.WorkflowChat, title: 'Acme - Support'})];
+        aiHubChatsStore.getState().setCurrentChatId(42);
+
+        renderPanel();
+
+        expect(screen.queryByTestId('no-ai-providers')).toBeNull();
+        expect(screen.getByTestId('ai-hub-composer')).toBeInTheDocument();
     });
 
     it('hides the model picker and the suggestions in a workflow chat and shows the workflow badge', () => {

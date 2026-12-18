@@ -1,9 +1,21 @@
 # Component Rules (EE): agent tool governance
 
-`server/ee/libs/platform/platform-component-rule/` (`-api`, `-service`, `-graphql`). The settings page lives at
-**Settings → Current Workspace → Agent Rules** (`ai/rules` among the workspace settings routes,
-`client/src/ee/pages/settings/automation/ai/rules/`). The route is admin-only and EE-only; there is no read-only
-workspace-member view.
+`server/ee/libs/platform/platform-component-rule/` (`-api`, `-service`, `-graphql`). The rules are managed at two levels,
+and each page creates and edits only the rules and settings of its own level:
+
+- **Organization**: **Settings → AI → Agents → Agent Rules** (`/settings/ai/rules`) lists the rules that apply to every workspace
+  (`workspaceId` null) and holds the default settings.
+- **Workspace**: the **Agent Rules** tab of **Current Workspace → AI → Agents**
+  (`/automation/settings/ai/agents/rules`) lists the current workspace's rules, plus the organization's
+  rules as read-only rows, and holds the workspace's settings.
+
+Both render `AgentRulesPanel` with a different `level`: the `AgentRules` page for the organization, the `Agents` page
+(`client/src/pages/settings/automation/agents/`) for the workspace. They are admin-only and EE-only; there is no read-only
+workspace-member view. With `ff-7980` on they show `ai/rules2/ComponentRules2`, otherwise `ai/rules/ComponentRulesTab`,
+both under `client/src/ee/pages/settings/automation/`; a null `workspaceId` prop means the organization level. The
+`componentRules` query returns every rule of the tenant for a null `workspaceId`, so `useScopedComponentRules` filters
+the organization level on the client. An organization rule's approval channel picks its connection from the current
+workspace.
 
 ## What a rule governs
 
@@ -13,9 +25,9 @@ A `component_rule` row governs one **AI agent tool call**, not a workflow action
 Enforcement never touches `ActionDefinitionServiceImpl`: a workflow node that is not inside an agent's TOOLS list
 is never evaluated against any rule.
 
-Each row also carries `phase` (`BEFORE`/`AFTER`, relative to the tool running), `ruleAction`
-(`BLOCK`/`TAG`/`REQUIRE_APPROVAL`), a `condition`, `enabled` and `strict`. `BLOCK` and `REQUIRE_APPROVAL` are
-rejected at save time in the `AFTER` phase, since the tool has already run by then.
+Each row also carries `approvalChannels` (see "The approval route"), `phase` (`BEFORE`/`AFTER`, relative to the
+tool running), `ruleAction` (`BLOCK`/`TAG`/`REQUIRE_APPROVAL`), a `condition`, `enabled` and `strict`. `BLOCK` and
+`REQUIRE_APPROVAL` are rejected at save time in the `AFTER` phase, since the tool has already run by then.
 
 ## Where enforcement happens
 
@@ -77,12 +89,11 @@ proceeds. A block returns a JSON denial (`{"blocked": true, "reason": ...}`) to 
 the agent can explain and replan.
 
 `REQUIRE_APPROVAL` reuses the gate's suspend flow through `ToolApprovalRequestUtils.raise(...)`, the helper
-`ApprovalGateToolCallback` now delegates to as well, so both share one set of semantics:
+`ApprovalGateToolCallback` now delegates to as well, so both share the suspend flow. For a rule:
 
 - In the editor environment it returns `EDITOR_ENVIRONMENT_RESULT` and does not suspend.
-- Delivery goes to the agent node's `APPROVAL_CHANNELS`, or to the chat channel when none are configured. Each
-  channel is best-effort; the request fails only when every channel fails. There is no approval-task backstop on
-  this branch, so a webhook- or schedule-triggered run with no channels has no listener for the chat channel.
+- Delivery goes to the rule's own channels plus the Approval Tasks inbox, never to the agent node's
+  `APPROVAL_CHANNELS` or the chat. See "The approval route".
 - When another tool already suspended this round, the call returns `DEFERRED_RESULT`.
 
 The suspend payload carries the rule ids under `ToolSuspendConstants.RULE_IDS`, `RULE_COMPONENT_NAME` and
@@ -95,27 +106,89 @@ approval (and its own audit event) instead of being satisfied by the gate review
 
 `approvedBy` is what stops a loop: the enforcer raises `REQUIRE_APPROVAL` only when `approvedBy` is null.
 
-**A rule approval needs an identified reviewer.** The chat card, the hosted form, the approvals inbox (which opens
-the form), plain resume links and Mattermost all resume anonymously, so the chat user who triggered the call could
-approve their own call there. A rule-raised approval that resumes with no `approvedBy` is therefore treated as
-rejected: the tool does not run, the model gets a `denied` result that names the channels that identify a reviewer
-(Slack, Telegram, Discord, WhatsApp), and `COMPONENT_RULE_APPROVAL_DECIDED` records `decision = REJECTED` with
-`rejectionReason = ANONYMOUS_REVIEWER`. A plain gate approval is unaffected and still runs as `"anonymous"`.
+**A rule approval needs an identified reviewer.** The chat card, the hosted form, plain resume links, an approval
+answered inside an MCP client and Mattermost all resume anonymously, so the person who triggered the call could approve
+their own call there. A rule's suspend therefore carries `MetadataConstants.APPROVAL_REVIEWER_REQUIRED` in its continue
+parameters. `JobResumeFacadeImpl` answers an approval of such a suspend that names no reviewer with
+`REVIEWER_REQUIRED` and consumes nothing, so the request stays open. Over HTTP that is a 403 with a problem detail; the
+form, the chat card, the messengers and the MCP result say the request is still open and where to approve it. The MCP
+and A2A servers do not offer the form for such a request at all: their result points to Approval Tasks. Discarding
+needs no reviewer. An approval that no rule raised never carries the flag, so it still resumes anonymously.
 
-Two parts of the "approver must not be the restrained user" requirement are not built, because the identities do
-not exist yet:
+`AbstractAiAgentChatAction` keeps a second check on resume. A rule approval that reaches it with no `approvedBy` counts
+as rejected: the tool does not run and `COMPONENT_RULE_APPROVAL_DECIDED` records `decision = REJECTED` with
+`rejectionReason = ANONYMOUS_REVIEWER`.
 
-- **Self-approval by an identified reviewer.** `approvedBy` from Slack, Telegram, Discord or WhatsApp is the
-  channel's own `@handle`, not a ByteChef user, and the run carries no triggering user an agent can read on resume
-  (`Job.createdBy` is not exposed to `ActionContext`, and a chat-trigger user is anonymous). There is nothing to
-  compare. It needs a ByteChef identity on both sides: the triggering user stored on the suspend, and an
-  authenticated decision path.
-- **An admin-chosen route.** Delivery still goes to the agent node's `APPROVAL_CHANNELS`, which the workflow author
-  picks. The approvals inbox lists every run awaiting approval to tenant admins, but deciding there opens the
-  hosted form, which resumes through the anonymous `/job/resume/{token}` with no check of who decides. Routing rule
-  approvals to scope admins needs an authenticated decide mutation (`ApprovalTaskFacade`, `@PreAuthorize` on the
-  rule's workspace or tenant scope, passing the caller as `approvedBy`), approval channels stored on the rule, and
-  the rule's suspend no longer falling back to the agent's channels.
+**Anyone who can press a channel's buttons can approve, admin or not.** This is intended: the admin who adds a channel
+to a rule chooses its approvers by choosing who can see it. Slack, Telegram, Discord and WhatsApp (Meta) messages carry
+in-place Approve and Discard buttons when their interactivity callback is configured: a secret on the Slack, Telegram or
+WhatsApp connection, or, for Discord, the application public key on the connection and the same key in
+`bytechef.webhook.discord.public-key`. Those presses are verified and name the presser by the channel's own handle
+(WhatsApp uses the profile name, which its owner picks). Without that setup the buttons open the hosted form, which is
+anonymous.
+
+**The person who started the run cannot approve it.** The enforcer puts the triggering user in the suspend payload
+under `ToolSuspendConstants.RULE_TRIGGERED_BY`. On resume, an approval whose `approvedBy` equals that login (ignoring
+case) is rejected, with `rejectionReason = SELF_APPROVAL`. Rejecting your own call is allowed.
+`decideApprovalTask` refuses a self-approval before anything is resumed, so the request stays open for someone else.
+
+A rejection on resume closes the request: the run continues with the denial, and calling the tool again raises a new
+request.
+
+`ComponentRuleApprovalRouteResolver` finds the triggering user by climbing from the run:
+
+- The nearest job with `MetadataConstants.RESTARTED_BY` names the user. `JobResumeFacade.restartJob` records it, because
+  whoever restarts a run starts it again.
+- Otherwise it follows the parent task execution of a subflow, or the `AgentSubflowLink` metadata of a workflow an agent
+  called as a tool.
+- At the root it uses `createdBy`. `system` and `anonymousUser` count as unknown, and then nothing is stored.
+
+A lookup that fails denies the call and is audited as `BLOCKED` with the matching rules' ids. Known limits:
+
+- A channel handle is not a ByteChef login, so a self-approval made in Slack, Telegram, Discord or WhatsApp is not
+  recognized.
+- A run started by a webhook, a schedule or an anonymous chat visitor has no known triggering user.
+
+An editor test run keeps its job in memory, so `RuleEnforcingToolCallback` passes the enforcer no job or task execution
+id there: looking one up would fail, or name nothing that exists in the audit log.
+
+## The approval route
+
+A rule carries `approvalChannels`, a list of `ComponentRuleApprovalChannel` (component, version, cluster element,
+parameters, connection id) stored as JSON in `component_rule.approval_channels`. Saving rejects an incomplete channel,
+`chat` (it reaches the person the rule restrains) and `approvalTask` (always added) with `INVALID_APPROVAL_CHANNEL`.
+
+`ComponentRuleApprovalRouteResolver` (`platform-component-rule-enforcer`) turns the matching rules into the route:
+
+- the channels of every matching `REQUIRE_APPROVAL` rule, with their connections;
+- the triggering user;
+- the approver workspace, stored as `RULE_WORKSPACE_ID` only when every one of those rules belongs to a workspace. One
+  tenant-wide rule among them leaves it empty, and then only a tenant admin can decide.
+
+`RuleEnforcingToolCallback` passes the `approvalTask` channel to `ToolApprovalRequestUtils` as the required channel, so
+each request becomes an approval task. It is delivered first, and the call fails when it cannot be stored: without the
+task no admin could find the request. The rule's own channels are notifications and best effort. A channel whose
+connection cannot be read is logged and skipped. A channel's connection is picked once for the rule and is used in every
+environment the rule applies to.
+
+**The authenticated decision** is `ApprovalTaskFacade.decideApprovalTask(id, approved, comment)`, the GraphQL mutation
+`decideApprovalTask`. It passes the caller's login to `JobResumeFacade.resumeJob` as `approvedBy` and is audited as
+`APPROVAL_TASK_DECIDED`. `@PreAuthorize` allows a tenant admin for any pending approval, and an admin of the stored
+approver workspace, through `ApprovalTaskRuleApprovalResolver.isRuleWorkspaceAdmin`, for a rule approval only.
+
+**`ApprovalTask.decisionRoute`** tells the client how a task is decided:
+
+- `RULE`: through the mutation.
+- `RULE_SELF_STARTED`: the same, but the signed-in user started the run and can only discard.
+- `NOT_PAUSED`: not yet. The task is stored before the run pauses, and with parallel approvals only one is active while
+  the others wait in `QUEUED_SUSPENDS`. The client polls until the route changes.
+- `FORM`: through the hosted form, as for any approval no rule raised.
+
+`ApprovalTaskDecision` never shows the form while the route is unknown or `NOT_PAUSED`, because the form cannot approve
+a request a rule raised.
+
+The inbox reads are still for tenant admins only. A workspace admin can decide through the API, but the Approval Tasks
+page loads no tasks for them.
 
 ## Workspace scoping
 
@@ -131,7 +204,8 @@ enforcer resolves the workspace through `JobPrincipalWorkspaceResolver`
 When that yields nothing, as in a workflow editor test run, which carries no job principal, it falls back to
 `ToolCall.workflowId` → the workflow's project → project workspace (`resolveByWorkflowId`), so workspace rules also
 apply in the editor. Only a run that has no workspace resolves to `null`, which is exactly the tenant-wide query: a
-non-automation run, a null principal and workflow, or a workflow outside any project. **A lookup that fails
+non-automation run (so only tenant-wide rules apply to an Embedded run), a null principal and workflow, or a
+workflow outside any project. **A lookup that fails
 throws**, a deleted deployment included, and the enforcer then denies the call; it never narrows to tenant-wide
 rules, which would silently skip the workspace's own. Failed lookups are not cached. On worker-app the workflow
 lookup goes to configuration-app through `RemoteProjectServiceClient.fetchWorkflowProject`, and the principal lookup
@@ -154,8 +228,8 @@ tenant default and the current workspace's override separately; "Reset to tenant
 `action = reset`.
 
 With `observeMode` on, every rule is still evaluated, but a would-be `BLOCK` or `REQUIRE_APPROVAL` is published as
-`RULE_OBSERVED` and the call proceeds. That lets a tenant, or one workspace, roll rules out without a mis-authored
-rule taking agents offline.
+`COMPONENT_RULE_MATCHED` with outcome `OBSERVED`, and the call proceeds. That lets a tenant, or one workspace, roll
+rules out without a mis-authored rule taking agents offline.
 
 `strict` is per-rule and only governs an **unevaluable** condition (an unresolved reference or an evaluator
 exception). A non-strict rule treats it as no match (fails open); a strict rule treats it as a match (fails
@@ -208,8 +282,10 @@ The enforcement side lives in `platform-component-rule-enforcer`: `ComponentRule
 `JobPrincipalWorkspaceResolver` and its caches, and the enforcement audit mapper. The data side, the JDBC
 `ComponentRuleServiceImpl`, `ComponentRuleSettingsServiceImpl`, the repository, the changelog and the facade, stays in
 `platform-component-rule-service`. The audit event names both sides record live in `platform-component-rule-api`.
-server-app takes both modules; configuration-app takes only the data side, since it runs no agent tool calls;
-worker-app takes only the enforcer module plus `platform-component-rule-remote-client`.
+`JobPrincipalWorkspaceResolver` looks the workspace up through `ComponentRuleWorkspaceResolver`, which
+`automation-component-rule-workspace` implements on `ProjectService`; an app with the enforcer module needs that module
+too, or it does not start. server-app takes all three modules; configuration-app takes only the data side, since it runs
+no agent tool calls; worker-app takes the enforcer and workspace modules plus `platform-component-rule-remote-client`.
 
 On a distributed EE deployment configuration-app owns the rule data (service, GraphQL and
 `platform-component-rule-remote-rest`). worker-app's `RemoteComponentRuleServiceClient` reads the enabled rules
@@ -225,8 +301,57 @@ Two gaps remain:
   long as configuration-app is down, even those no rule covers.
 - Audit events from worker-app are not recorded.
 
+The approval route works there too: worker-app reads the job and the channel's connection through its remote
+`JobService` and `ConnectionService` clients. Remote calls carry no user, though: a run created through one has
+`createdBy = system`, so its starter is unknown and a self-approval of it is not recognized.
+
+## AI authoring tools and the rule copilot
+
+GraphQL is not the only write path.
+`server/ee/libs/platform/platform-component-rule/platform-component-rule-tool/.../tool/componentrule/` holds six tool
+callbacks, built by `ComponentRuleToolCallbacksFactory`: `listComponentRules`, `searchComponentTools`,
+`describeComponentToolParameters` and `proposeComponentRuleCondition` (the read list), plus `createComponentRule` and
+`updateComponentRule` (the write list adds them). `proposeComponentRuleCondition` persists nothing; it only validates a
+condition, so it sits on the read list and the Ask agent can answer "how would I write this rule" without a mode
+switch. The list, create and update tools go through `ComponentRuleFacade`, never `ComponentRuleService`, so a tool
+call gets the same `@PreAuthorize(ADMIN)` check and `COMPONENT_RULE_CHANGED` audit event as the settings page. No tool
+deletes a rule, changes the rule settings or chooses approval channels; `updateComponentRule` drops a rule's channels
+when its action stops being `REQUIRE_APPROVAL`. The list, create and update tools return `observeMode` of the chat's level, so
+the model can say that a `BLOCK` or `REQUIRE_APPROVAL` rule is only recorded for now. In AI Hub chats
+`createComponentRule` and `updateComponentRule` ask for an approval by default (`APPROVAL_REQUIRED_TOOL_NAMES` in
+`ComponentRuleAgentToolCallbackContributorConfiguration`); the rule Copilot and the management MCP server do not use
+that gate.
+
+`ComponentRuleAgentConfiguration` (same module, `tool/config/`) registers the factory and the `component_rule_ask` /
+`component_rule_build` Copilot agents. It is gated on `@ConditionalOnEEVersion` plus Copilot OR AI Hub enabled, since
+both surfaces consume the factory. `ComponentRuleAgentToolCallbackContributorConfiguration` contributes the read list
+to the `AI_HUB_ASK` scope and the write list to `AI_HUB`, pinned rather than catalog-demoted; `AiHubConfiguration`
+collects them from those scopes.
+
+Both Agent Rules pages offer Copilot when `ai.copilot.enabled` is on:
+
+- **New Rule → Create With AI** opens a full-page Build conversation (`AgentRuleComposer`, `/new` under each
+  page) and returns to the list when the turn that created a rule ends. The same conversation can change existing rules.
+  The list page itself has no Copilot button, like every other list page.
+- **Generate with AI** in the rule dialog opens a panel inside the dialog, in Ask mode, scoped to the chosen component
+  and tool (`useComponentRuleCopilot`). A second click while the panel is open does nothing, and closing the panel or
+  the dialog restores the conversation that was active before. A valid `proposeComponentRuleCondition` result is
+  dropped into the condition field only while that panel is open, and nothing is saved until the admin clicks Save.
+
+The page decides which rules a conversation works on, never the model. The client sends
+`parameters.ruleLevel`, `ComponentRuleSpringAIAgent` copies it into the tool context, and `ComponentRuleScope` resolves
+it: `ORGANIZATION` means the rules of every workspace (`workspaceId` null), anything else means the workspace from
+`AgentToolInvocationContext.fromToolContext(...)`. No tool has a level or `workspaceId` field on its schema. AI Hub
+never sets the level, so its chats work on workspace rules only.
+
+An unresolvable workspace returns a tool error and writes nothing, because a null `workspaceId` would silently widen
+the rule to every workspace. `updateComponentRule` refuses a rule of the other level or of another workspace.
+`listComponentRules` returns the workspace's rules plus the ones for every workspace, each with its own `workspaceId`;
+at the organization level, or when the workspace cannot be resolved, it returns only the rules for every workspace.
+
+The confirmation before a rule is saved is an instruction in `prompt_component_rule_build.txt`, not a check in code.
+The tool result carries `appliesTo` (`EVERY_WORKSPACE` or `THIS_WORKSPACE`) so the model reports the real scope.
+
 ## Not on this branch
 
-The 0_732 version of this feature also has AI authoring tools and a Copilot rule-builder agent, an approval-task
-backstop channel, a `RULE_BLOCKED` tool-invocation log event, and a tabbed Settings → AI → Agents page. None of
-those are here.
+Planned but not here yet: a `RULE_BLOCKED` tool-invocation log event and a tabbed Settings → AI → Agents page.

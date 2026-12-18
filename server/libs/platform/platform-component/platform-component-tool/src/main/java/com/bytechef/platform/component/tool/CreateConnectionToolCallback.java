@@ -26,6 +26,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,8 +54,9 @@ public class CreateConnectionToolCallback implements ToolCallback {
         Gmail, HubSpot, or any other integration. Call this when the user says "connect Slack",
         "add my Gmail account", "hook up HubSpot", etc. The client renders a "Connect
         <ComponentLabel>" button inline in the chat; clicking it opens the ConnectionDialog
-        prefilled with the component. Do NOT try to create connections via any other tool —
-        the UI handles credentials, OAuth, and persistence.""";
+        prefilled with the component. Once it is saved, its name and id arrive as the next
+        message: "User connected: <name> (ID: <id>)". End your turn and wait for it. Do NOT try to
+        create connections via any other tool: the UI handles credentials, OAuth, and persistence.""";
 
     private static final String INPUT_SCHEMA =
         """
@@ -137,9 +139,11 @@ public class CreateConnectionToolCallback implements ToolCallback {
 
             String componentLabel = resolveComponentLabel(componentDefinition.get(), componentName);
 
+            UUID cardId = UUID.randomUUID();
+
             return JsonUtils.write(
                 new CreateConnectionOutput(
-                    "create-connection", componentName, componentLabel, resolvedFromComponentName,
+                    "create-connection", cardId.toString(), componentName, componentLabel, resolvedFromComponentName,
                     input.suggestedName(), true));
         } catch (JacksonException exception) {
             log.warn(
@@ -168,7 +172,7 @@ public class CreateConnectionToolCallback implements ToolCallback {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record CreateConnectionOutput(String kind, String componentName, String componentLabel,
+    public record CreateConnectionOutput(String kind, String cardId, String componentName, String componentLabel,
         @Nullable String resolvedFromComponentName, @Nullable String suggestedName, boolean awaitingAnswer) {
     }
 }

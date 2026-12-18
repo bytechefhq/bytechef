@@ -358,6 +358,8 @@ export type WorkflowTaskType = {
 
 export type WorkflowTriggerType = {
     label?: string;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    metadata?: {[key: string]: any};
     name: string;
     parameters?: {[key: string]: object};
     timeout?: string;

@@ -48,10 +48,12 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.Validate;
@@ -154,6 +156,26 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
         requireAutomationConnection(connectionId);
 
         return connectionFacade.getConnection(connectionId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Long> getConnectionIds(long workspaceId, long environmentId) {
+        Set<Long> workspaceConnectionIds = new HashSet<>(
+            CollectionUtils.map(
+                workspaceConnectionService.getWorkspaceConnections(workspaceId), WorkspaceConnection::getConnectionId));
+
+        if (workspaceConnectionIds.isEmpty()) {
+            return List.of();
+        }
+
+        List<Connection> connections = connectionService.getConnections(
+            null, null, null, environmentId, PlatformType.AUTOMATION);
+
+        return connections.stream()
+            .map(Connection::getId)
+            .filter(workspaceConnectionIds::contains)
+            .toList();
     }
 
     @Override

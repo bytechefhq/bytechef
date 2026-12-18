@@ -142,7 +142,7 @@ describe('useSwitchChat', () => {
         aiHubRunStateStore.getState().reset();
 
         aiHubStore.setState({chatId: 'thread-source', messages: []});
-        aiHubChatsStore.setState({currentChatId: 1});
+        aiHubChatsStore.setState({chatActivity: {}, currentChatId: 1});
         aiChatToolCallStore.setState({order: [], toolCalls: {}});
     });
 
@@ -395,6 +395,38 @@ describe('useSwitchChat', () => {
         expect(content.find((part) => part.type === 'tool-call')?.result).toBe(expected);
     });
 
+    it('restores the problem report card after the user has written again', async () => {
+        const problemReport = {
+            additionalContext: 'Edition: EE',
+            description: 'The wrong column was used',
+            expectedResult: 'Column B',
+            kind: 'problem-report',
+            operatingSystem: 'Linux amd64',
+            stepsToReproduce: '1. Create an empty workflow',
+            title: 'Wrong column',
+            version: '1.0.0',
+        };
+
+        mockGetChatMessages.mockResolvedValue([
+            buildMessage({content: 'report it', role: 'user'}),
+            buildMessage({
+                content: 'Please review it.',
+                role: 'assistant',
+                toolEventsJson: JSON.stringify([
+                    {arguments: '{}', id: 'call-1', kind: 'call', name: 'reportProblem'},
+                    {id: 'call-1', kind: 'result', name: 'reportProblem', response: JSON.stringify(problemReport)},
+                ]),
+            }),
+            buildMessage({content: 'thanks', id: 'event-thanks', role: 'user'}),
+        ]);
+
+        await switchTo(buildChat());
+
+        const content = aiHubStore.getState().messages[1].content as unknown as Array<{data?: unknown; type: string}>;
+
+        expect(content.find((part) => part.type === 'data-problem-report')?.data).toEqual(problemReport);
+    });
+
     it('stitches a settled approval status onto its restored approval card', async () => {
         mockGetChatMessages.mockResolvedValue([
             buildMessage({
@@ -546,6 +578,101 @@ describe('useSwitchChat', () => {
             await switchTo(buildChat({kind: AiHubChatKind.WorkflowChat}));
 
             expect(findDataPart('data-ask-user-question')?.data).toEqual(questionResult);
+        });
+
+        const toToolEvents = (id: string, name: string, response: Record<string, unknown>) => [
+            {arguments: '{}', id, kind: 'call', name},
+            {id, kind: 'result', name, response: JSON.stringify(response)},
+        ];
+
+        const approvalRequestEvents = toToolEvents('workflow-chat-1', 'requestWorkflowApproval', {
+            formTitle: 'Send the report?',
+            hasInputs: false,
+            jobId: 77,
+            kind: 'approval-request',
+            resumeId: 'token',
+            resumeUrl: 'http://localhost/job/resume/token',
+        });
+
+        it('restores an open workflow approval as a card to decide, even after another message', async () => {
+            mockGetChatMessages.mockResolvedValue([
+                buildMessage({
+                    content: 'Send the report',
+                    role: 'USER',
+                    toolEventsJson: JSON.stringify(approvalRequestEvents),
+                }),
+                buildMessage({content: 'Hello?', role: 'USER'}),
+            ]);
+
+            await switchTo(buildChat({kind: AiHubChatKind.WorkflowChat}));
+
+            expect(findDataPart('data-approval-request')?.data).toEqual({
+                formTitle: 'Send the report?',
+                hasInputs: false,
+                kind: 'approval-request',
+                resumeId: 'token',
+            });
+            expect(aiHubChatsStore.getState().chatActivity['thread-target']).toBe('paused');
+        });
+
+        it('does not show a chat as waiting for an approval that has expired', async () => {
+            mockGetChatMessages.mockResolvedValue([
+                buildMessage({
+                    content: 'Send the report',
+                    role: 'USER',
+                    toolEventsJson: JSON.stringify(
+                        toToolEvents('workflow-chat-1', 'requestWorkflowApproval', {
+                            expiresAt: '2026-04-01T00:00:00Z',
+                            kind: 'approval-request',
+                            resumeId: 'token',
+                        })
+                    ),
+                }),
+            ]);
+
+            await switchTo(buildChat({kind: AiHubChatKind.WorkflowChat}));
+
+            expect(findDataPart('data-approval-request')).toBeDefined();
+            expect(aiHubChatsStore.getState().chatActivity['thread-target']).toBeUndefined();
+        });
+
+        it('does not show a chat as waiting while its turn is still running', async () => {
+            mockGetActiveRunId.mockResolvedValue('run-9');
+            mockGetChatMessages.mockResolvedValue([
+                buildMessage({
+                    content: 'Send the report',
+                    role: 'USER',
+                    toolEventsJson: JSON.stringify(approvalRequestEvents),
+                }),
+            ]);
+
+            await switchTo(buildChat({kind: AiHubChatKind.WorkflowChat}));
+
+            expect(aiHubChatsStore.getState().chatActivity['thread-target']).toBeUndefined();
+        });
+
+        it.each([true, false])('restores a workflow approval decided with approved %s as decided', async (approved) => {
+            mockGetChatMessages.mockResolvedValue([
+                buildMessage({
+                    content: 'Send the report',
+                    role: 'USER',
+                    toolEventsJson: JSON.stringify([
+                        ...approvalRequestEvents,
+                        ...toToolEvents('workflow-chat-2', 'decideWorkflowApproval', {
+                            approved,
+                            kind: 'approval-decision',
+                            resumeId: 'token',
+                        }),
+                    ]),
+                }),
+                buildMessage({content: 'Done.', role: 'ASSISTANT'}),
+            ]);
+
+            await switchTo(buildChat({kind: AiHubChatKind.WorkflowChat}));
+
+            expect(findDataPart('data-approval-request')?.data).toMatchObject({approved, resumeId: 'token'});
+            expect(aiHubChatsStore.getState().chatActivity['thread-target']).toBeUndefined();
+            expect(findDataPart('tool-call')).toBeUndefined();
         });
 
         const SLACK_PICKER = {
@@ -902,6 +1029,7 @@ describe('useSwitchChat', () => {
 
             expect(lastMessage.role).toBe('assistant');
             expect(lastParts[0]!.type).toBe('data-tool-approval-request');
+            expect(aiHubChatsStore.getState().chatActivity['thread-target']).toBe('paused');
             expect(lastParts[0]!.data).toMatchObject({approvalId: 3, awaitingApproval: true});
             expect(lastParts[0]!.data!.resolvedStatus).toBeUndefined();
         });
@@ -1051,12 +1179,26 @@ describe('useSwitchChat', () => {
             }
         );
 
-        it('skips non-workflow artifacts', async () => {
-            mockGetChatArtifacts.mockResolvedValue([buildArtifact({action: 'CREATED', type: 'FILE'})]);
+        it.each([
+            ['A2A_SERVER', 'openA2aServerTab', 'a2aServerId'],
+            ['API_COLLECTION', 'openApiCollectionTab', 'apiCollectionId'],
+            ['BINARY_FILE', 'openFileTab', 'assetFileId'],
+            ['DATA_SYNC', 'openDataSyncTab', 'dataSyncId'],
+            ['FILE', 'openFileTab', 'assetFileId'],
+            ['KNOWLEDGE_BASE', 'openKnowledgeBaseTab', 'knowledgeBaseId'],
+            ['MCP_SERVER', 'openMcpServerTab', 'mcpServerId'],
+            ['PROJECT_DEPLOYMENT', 'openProjectDeploymentTab', 'projectDeploymentId'],
+            ['WORKFLOW_EXECUTION', 'openWorkflowExecutionTab', 'workflowExecutionId'],
+        ])('rebuilds the card of a %s artifact', async (type, toolName, idArgument) => {
+            mockGetChatArtifacts.mockResolvedValue([
+                buildArtifact({action: 'CREATED', artifactId: '9', artifactName: 'Orders', type}),
+            ]);
 
             await switchTo(buildChat());
 
-            expect(aiHubStore.getState().messages).toEqual([]);
+            expect(aiHubStore.getState().messages[0]!.content).toEqual([
+                expect.objectContaining({args: {[idArgument]: '9', name: 'Orders'}, toolName}),
+            ]);
         });
 
         it('rebuilds one card per workflow even when it was recorded twice', async () => {
@@ -1113,6 +1255,41 @@ describe('useSwitchChat', () => {
             ]);
         });
 
+        it('still adds the card of an artifact whose restored open call had failed', async () => {
+            mockGetChatMessages.mockResolvedValue([
+                buildMessage({
+                    content: 'Show the file',
+                    id: 'event-ask',
+                    role: 'USER',
+                    toolEventsJson: JSON.stringify([
+                        {
+                            arguments: JSON.stringify({assetFileId: '3', name: 'report.md'}),
+                            id: 'call-1',
+                            kind: 'call',
+                            name: 'openFileTab',
+                        },
+                        {id: 'call-1', kind: 'result', name: 'openFileTab', response: '{"error":"not found"}'},
+                    ]),
+                }),
+                buildMessage({content: 'Here it is.', id: 'event-shown', role: 'ASSISTANT'}),
+            ]);
+            mockGetChatArtifacts.mockResolvedValue([
+                buildArtifact({artifactId: '3', artifactName: 'report.md', metadataJson: null, type: 'FILE'}),
+            ]);
+
+            await switchTo(buildChat());
+
+            const openParts = aiHubStore
+                .getState()
+                .messages.flatMap((message) => (Array.isArray(message.content) ? message.content : []))
+                .filter((part) => part.type === 'tool-call' && part.toolName === 'openFileTab');
+
+            expect(openParts).toEqual([
+                expect.objectContaining({result: {error: 'not found'}}),
+                expect.objectContaining({result: {opened: true}}),
+            ]);
+        });
+
         it('restores a persisted openAiAgentTab call where it was made instead of after the last reply', async () => {
             mockGetChatMessages.mockResolvedValue([
                 buildMessage({
@@ -1148,6 +1325,53 @@ describe('useSwitchChat', () => {
                 'event-shown',
             ]);
         });
+
+        it.each([
+            {
+                arguments: {customComponentId: 'component-1', name: 'Invoice Parser'},
+                artifactId: 'component-1',
+                toolName: 'openCustomComponentTab',
+                type: 'CUSTOM_COMPONENT' as const,
+            },
+            {
+                arguments: {name: 'Nightly Sync', projectId: 'project-1'},
+                artifactId: 'project-1',
+                toolName: 'openCodeWorkflowTab',
+                type: 'CODE_WORKFLOW' as const,
+            },
+        ])(
+            'restores a persisted $toolName call where it was made',
+            async ({arguments: openArguments, artifactId, toolName, type}) => {
+                mockGetChatMessages.mockResolvedValue([
+                    buildMessage({
+                        content: 'Show it',
+                        id: 'event-ask',
+                        role: 'USER',
+                        toolEventsJson: JSON.stringify([
+                            {arguments: JSON.stringify(openArguments), id: 'call-1', kind: 'call', name: toolName},
+                        ]),
+                    }),
+                    buildMessage({content: 'Here it is.', id: 'event-shown', role: 'ASSISTANT'}),
+                ]);
+                mockGetChatArtifacts.mockResolvedValue([
+                    buildArtifact({
+                        action: 'REFERENCED',
+                        artifactId,
+                        artifactName: openArguments.name,
+                        metadataJson: null,
+                        type,
+                    }),
+                ]);
+
+                await switchTo(buildChat());
+
+                expect(aiHubStore.getState().messages.map((message) => message.id)).toEqual([
+                    'event-ask',
+                    'event-ask-tools',
+                    'event-shown',
+                ]);
+            }
+        );
 
         it('adds the card of a workflow whose persisted open call cannot identify it to the last reply', async () => {
             mockGetChatMessages.mockResolvedValue([

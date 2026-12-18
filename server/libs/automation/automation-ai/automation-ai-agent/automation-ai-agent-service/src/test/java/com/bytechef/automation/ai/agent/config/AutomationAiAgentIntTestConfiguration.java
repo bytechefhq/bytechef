@@ -34,6 +34,7 @@ import com.bytechef.automation.knowledgebase.domain.WorkspaceKnowledgeBase;
 import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseService;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
@@ -41,13 +42,20 @@ import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.EnvironmentServiceImpl;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServiceImpl;
+import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.scheduler.QuartzTriggerScheduler;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
 import org.mockito.Mockito;
+import org.quartz.Scheduler;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
@@ -74,7 +82,11 @@ import tools.jackson.databind.json.JsonMapper;
 @Configuration
 public class AutomationAiAgentIntTestConfiguration {
 
-    public static final List<Long> WORKSPACE_CONNECTION_IDS = List.of(42L, 55L, 77L, 99L, 100L);
+    public static final Map<Long, String> CONNECTION_COMPONENT_NAMES = Map.of(
+        42L, "openAi", 55L, "slack", 56L, "slack", 77L, "slack", 88L, "gmail", 99L, "openAi", 100L, "telegram");
+
+    public static final List<Long> WORKSPACE_CONNECTION_IDS = List.copyOf(new TreeSet<>(
+        CONNECTION_COMPONENT_NAMES.keySet()));
 
     public static final List<Long> WORKSPACE_KNOWLEDGE_BASE_IDS = List.of(300L);
 
@@ -94,8 +106,33 @@ public class AutomationAiAgentIntTestConfiguration {
     }
 
     @Bean
+    ConnectionService connectionService() {
+        ConnectionService connectionService = Mockito.mock(ConnectionService.class);
+
+        Mockito.when(connectionService.getConnection(Mockito.anyLong()))
+            .thenAnswer(invocation -> {
+                long connectionId = invocation.getArgument(0);
+
+                Connection connection = new Connection();
+
+                connection.setId(connectionId);
+                connection.setComponentName(CONNECTION_COMPONENT_NAMES.get(connectionId));
+
+                return connection;
+            });
+
+        return connectionService;
+    }
+
+    @Bean
     PrincipalJobService principalJobService() {
         return Mockito.mock(PrincipalJobService.class);
+    }
+
+    @Bean
+    TriggerScheduler triggerScheduler() {
+        return new QuartzTriggerScheduler(
+            new ApplicationProperties.Coordinator.Trigger.Polling(), Mockito.mock(Scheduler.class));
     }
 
     @Bean

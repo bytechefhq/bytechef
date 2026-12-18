@@ -26,6 +26,7 @@ import org.springframework.ai.tool.toolsearch.ToolSearchResponse;
 import org.springframework.ai.tool.toolsearch.index.vectorstore.VectorToolIndex;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.filter.Filter;
 import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 
 /**
@@ -45,11 +46,21 @@ public class CatalogToolIndex implements ToolIndex {
 
     private final VectorStore vectorStore;
     private final Set<String> catalogSessionIds;
+    private final Set<String> hiddenToolNames;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public CatalogToolIndex(VectorStore vectorStore, Set<String> catalogSessionIds) {
+        this(vectorStore, catalogSessionIds, Set.of());
+    }
+
+    private CatalogToolIndex(VectorStore vectorStore, Set<String> catalogSessionIds, Set<String> hiddenToolNames) {
         this.vectorStore = vectorStore;
         this.catalogSessionIds = Set.copyOf(catalogSessionIds);
+        this.hiddenToolNames = Set.copyOf(hiddenToolNames);
+    }
+
+    public CatalogToolIndex withoutTools(Set<String> hiddenToolNames) {
+        return new CatalogToolIndex(vectorStore, catalogSessionIds, hiddenToolNames);
     }
 
     @Override
@@ -89,10 +100,7 @@ public class CatalogToolIndex implements ToolIndex {
             .query(toolSearchRequest.query())
             .topK(topK)
             .similarityThreshold(SIMILARITY_THRESHOLD)
-            .filterExpression(
-                new FilterExpressionBuilder()
-                    .in(METADATA_SESSION_ID, sessionIds.toArray())
-                    .build())
+            .filterExpression(visibleToolsFilter(sessionIds))
             .build();
 
         Map<String, ToolReference> bestByToolName = new LinkedHashMap<>();
@@ -112,7 +120,10 @@ public class CatalogToolIndex implements ToolIndex {
     }
 
     private @Nullable List<Document> exactNameDocuments(String query, List<String> sessionIds) {
-        List<String> toolNames = identifierTokens(query);
+        List<String> toolNames = identifierTokens(query)
+            .stream()
+            .filter(toolName -> !hiddenToolNames.contains(toolName))
+            .toList();
 
         if (toolNames.isEmpty()) {
             return null;
@@ -132,6 +143,22 @@ public class CatalogToolIndex implements ToolIndex {
             .build();
 
         return vectorStore.similaritySearch(searchRequest);
+    }
+
+    private Filter.Expression visibleToolsFilter(List<String> sessionIds) {
+        FilterExpressionBuilder filterExpressionBuilder = new FilterExpressionBuilder();
+
+        FilterExpressionBuilder.Op sessionFilter = filterExpressionBuilder.in(
+            METADATA_SESSION_ID, sessionIds.toArray());
+
+        if (hiddenToolNames.isEmpty()) {
+            return sessionFilter.build();
+        }
+
+        return filterExpressionBuilder.and(
+            sessionFilter,
+            filterExpressionBuilder.nin(VectorToolIndex.METADATA_TOOL_NAME, hiddenToolNames.toArray()))
+            .build();
     }
 
     static List<String> identifierTokens(@Nullable String query) {

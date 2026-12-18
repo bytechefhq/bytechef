@@ -26,7 +26,7 @@ class EmbeddedCopilotSourceTest {
         assertThat(EmbeddedCopilotSource.values())
             .filteredOn(source -> source.name()
                 .endsWith("_EMBEDDED"))
-            .hasSize(1)
+            .hasSize(3)
             .allMatch(source -> EmbeddedCopilotWorkflowOwners.INTEGRATION.equals(source.workflowOwner()));
     }
 
@@ -40,6 +40,15 @@ class EmbeddedCopilotSourceTest {
         assertThat(source.workflowOwner()).isEqualTo(EmbeddedCopilotWorkflowOwners.AUTOMATION_PROJECT);
 
         assertThatThrownBy(() -> source.resolveMode(null)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void testEmbeddedAutomationCodeWorkflowSourceRunsItsOwnAgentsOnTheAutomationProject() {
+        EmbeddedCopilotSource source = EmbeddedCopilotSource.CODE_WORKFLOW_EMBEDDED_AUTOMATION;
+
+        assertThat(source.agentId(Mode.ASK)).isEqualTo("code_workflow_embedded_automation_ask");
+        assertThat(source.agentId(Mode.BUILD)).isEqualTo("code_workflow_embedded_automation_build");
+        assertThat(source.workflowOwner()).isEqualTo(EmbeddedCopilotWorkflowOwners.AUTOMATION_PROJECT);
     }
 
     @Test

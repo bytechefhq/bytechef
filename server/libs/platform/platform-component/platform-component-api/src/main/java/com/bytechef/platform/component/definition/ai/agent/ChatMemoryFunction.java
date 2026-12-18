@@ -38,6 +38,8 @@ public interface ChatMemoryFunction {
 
     ClusterElementType CHAT_MEMORY = new ClusterElementType("CHAT_MEMORY", "chatMemory", "Memory");
 
+    String CONVERSATION_SCOPE = "conversationScope";
+
     int TOOL_MESSAGE_PERSISTENCE_ADVISOR_ORDER = Ordered.HIGHEST_PRECEDENCE + 400;
 
     Result apply(

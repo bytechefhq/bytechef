@@ -17,11 +17,16 @@
 package com.bytechef.automation.configuration.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
 import java.util.NoSuchElementException;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -34,10 +39,14 @@ public class ToggleProjectDeploymentToolCallback implements ToolCallback {
 
     static final String TOOL_NAME = "toggleProjectDeployment";
 
+    private static final Logger log = LoggerFactory.getLogger(ToggleProjectDeploymentToolCallback.class);
+
     private static final String DESCRIPTION = """
-        Enable or disable an existing project deployment. Enabling cascades to enabling each contained
-        workflow's static-webhook triggers; disabling tears those triggers down. Supply projectDeploymentId
-        and enabled (boolean). Returns {projectDeploymentId, enabled} on success.""";
+        Enable or disable an existing project deployment. Enabling starts the triggers of every enabled workflow
+        in it; disabling stops them, and nothing in the deployment runs while it is disabled. Supply
+        projectDeploymentId and enabled (boolean). Returns {projectDeploymentId, enabled, enabledWorkflowCount,
+        disabledWorkflowCount} on success; a disabled workflow does not run even when the deployment is enabled.
+        Fails when enabling a deployment without an enabled workflow, because nothing would run.""";
 
     private static final String INPUT_SCHEMA = """
         {
@@ -99,14 +108,49 @@ public class ToggleProjectDeploymentToolCallback implements ToolCallback {
                 return toolError(workspaceError);
             }
 
+            ProjectDeploymentDTO projectDeployment;
+
             try {
-                projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, input.enabled());
+                projectDeployment = projectDeploymentFacade.getProjectDeployment(projectDeploymentId);
             } catch (NoSuchElementException exception) {
                 return toolError("Project deployment " + projectDeploymentId + " not found");
             }
 
+            List<ProjectDeploymentWorkflowDTO> projectDeploymentWorkflows =
+                projectDeployment.projectDeploymentWorkflows();
+
+            int enabledWorkflowCount = (int) projectDeploymentWorkflows.stream()
+                .filter(ProjectDeploymentWorkflowDTO::enabled)
+                .count();
+
+            if (input.enabled() && projectDeploymentWorkflows.isEmpty()) {
+                return toolError(
+                    "Project deployment " + projectDeploymentId + " contains no workflows, so nothing would run.");
+            }
+
+            if (input.enabled() && enabledWorkflowCount == 0) {
+                return toolError(
+                    "Project deployment " + projectDeploymentId + " has no enabled workflow, so nothing would run. " +
+                        "Call getProjectDeployment to see what is missing, then set it and switch on a workflow with " +
+                        "updateProjectDeploymentWorkflow.");
+            }
+
+            try {
+                projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, input.enabled());
+            } catch (RuntimeException exception) {
+                log.warn("Unable to change the enabled state of project deployment id={}", projectDeploymentId,
+                    exception);
+
+                return toolError(
+                    "Project deployment %s could not be %s: %s".formatted(
+                        projectDeploymentId, input.enabled() ? "enabled" : "disabled",
+                        EnableFailures.getReason(exception)));
+            }
+
             return writeResult(
-                new ToggleProjectDeploymentOutput(projectDeploymentId, input.enabled()));
+                new ToggleProjectDeploymentOutput(
+                    projectDeploymentId, input.enabled(), enabledWorkflowCount,
+                    projectDeploymentWorkflows.size() - enabledWorkflowCount));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (IllegalArgumentException | com.bytechef.exception.ConfigurationException exception) {
@@ -123,7 +167,8 @@ public class ToggleProjectDeploymentToolCallback implements ToolCallback {
     public record ToggleProjectDeploymentInput(String projectDeploymentId, Boolean enabled) {
     }
 
-    public record ToggleProjectDeploymentOutput(long projectDeploymentId, boolean enabled) {
+    public record ToggleProjectDeploymentOutput(
+        long projectDeploymentId, boolean enabled, int enabledWorkflowCount, int disabledWorkflowCount) {
     }
 
     private static String writeResult(Object result) {

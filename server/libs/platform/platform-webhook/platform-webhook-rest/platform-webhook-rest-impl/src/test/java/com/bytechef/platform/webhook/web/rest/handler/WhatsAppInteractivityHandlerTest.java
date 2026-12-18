@@ -203,6 +203,37 @@ class WhatsAppInteractivityHandlerTest {
     }
 
     @Test
+    void testApprovalWithoutAReviewerRepliesThatTheRequestIsStillOpen() throws Exception {
+        String rawBody = buttonReplyBody("a:" + RESUME_ID);
+
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq("Jane")))
+            .thenReturn(JobResumeOutcome.REVIEWER_REQUIRED);
+
+        expectReply("This request needs an identified approver. It is still open under Approval Tasks in ByteChef.");
+
+        whatsAppInteractivityHandler.handle(rawBody, sign(rawBody, APP_SECRET));
+
+        mockRestServiceServer.verify();
+    }
+
+    @Test
+    void testQueuedApprovalRepliesThatTheRequestIsStillOpen() throws Exception {
+        String rawBody = buttonReplyBody("a:" + RESUME_ID);
+
+        when(approvalResolutionLookup.isQueued(RESUME_ID)).thenReturn(true);
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq("Jane")))
+            .thenReturn(JobResumeOutcome.INVALID_ID);
+
+        expectReply(
+            "This approval is still open, but the run is waiting for another step first. "
+                + "Try again once that step is done.");
+
+        whatsAppInteractivityHandler.handle(rawBody, sign(rawBody, APP_SECRET));
+
+        mockRestServiceServer.verify();
+    }
+
+    @Test
     void testInvalidIdRepliesThatTheApprovalIsNoLongerAvailable() throws Exception {
         String rawBody = buttonReplyBody("a:" + RESUME_ID);
 

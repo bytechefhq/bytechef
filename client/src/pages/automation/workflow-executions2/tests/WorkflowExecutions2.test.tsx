@@ -106,6 +106,17 @@ describe('WorkflowExecutions2', () => {
         expect(hoisted.state.handlePaginationClick).toHaveBeenCalledWith(1);
     });
 
+    it('renders the pager in the page footer, outside the scrolling list', () => {
+        renderPage();
+
+        const listFooter = screen.getByTestId('list-footer');
+
+        expect(listFooter).toContainElement(screen.getByRole('navigation', {name: 'Execution pages'}));
+        expect(screen.getByRole('list', {name: 'Executions'}).closest('.overflow-y-auto')).not.toContainElement(
+            listFooter
+        );
+    });
+
     it('shows a badge for a chosen source that resets it to Any', async () => {
         hoisted.state = buildState({
             filterSource: GetWorkflowExecutionsPageSourceEnum.McpServer,

@@ -4,7 +4,7 @@ description: Prompts you can give the AI Copilot, the AI Hub and the management 
 ee: true
 ---
 
-These are the prompts ByteChef's own end-to-end tests send to the [AI Copilot](/platform/automation/build/ai-copilot),
+Most of these are the prompts ByteChef's own end-to-end tests send to the [AI Copilot](/platform/automation/build/ai-copilot),
 the [AI Hub](/platform/automation/build/hub) and the management MCP server, run against a real model. Each one shows
 something the assistants can do today, from workflows to [AI Agents](#building-ai-agents). Copy a prompt, adapt the
 names and channels to your workspace, and compare the result with what the example says it builds.
@@ -153,7 +153,7 @@ and channels such as Slack or a schedule.
 | **AI Hub**, Build mode, new agent | `Create a new project "Support" with this AI agent. <instruction>` |
 | **AI Hub**, Build mode, existing agent | `In the project "Support", update the AI agent "Support Triage". <instruction>` |
 | **AI Copilot**, Build mode, opened with **Ask Copilot** on the agent page | `Set up this agent. <instruction>` for a new agent, or just `<instruction>` to change it - the open agent is the one it changes |
-| **Management MCP**, `buildAiAgent` tool | `instruction` set to `<instruction>`, plus `projectId` for a new agent or `aiAgentId` to change one |
+| **Management MCP**, `buildAiAgent` tool | `instruction` set to `<instruction>`, plus `projectId` for a new agent or `aiAgentId` to change one, and the `workspaceId` and `environment` |
 
 An agent needs a model with a connection before it can run, so the assistant asks you to pick a connection to the
 model's provider, or to create one. When the agent is ready, try it in the agent page's **Test** panel, then publish
@@ -247,6 +247,99 @@ search to summarize news about our competitors.
 
 Turns on web search with the model provider's own search, which needs no extra connection.
 
+### A Telegram bot
+
+```text
+An AI agent called "Concierge" that uses an OpenAI model, answers the people who message our Telegram bot, can tell the
+current date and can do arithmetic.
+```
+
+Adds a Telegram channel bound to your Telegram connection, so the agent replies in the chat it was messaged from, plus
+a current-date tool and the math tools.
+
+### Rocket.Chat posts behind human approval
+
+```text
+An AI agent called "Release Announcer" that uses an Anthropic Claude model and posts release announcements to the
+#general Rocket.Chat channel, but a human must approve every post before it is sent.
+```
+
+Adds the Rocket.Chat **Send Channel Message** tool bound to your Rocket.Chat connection, with the channel set to
+`#general`, marks it as needing approval and adds the approval gate. The model writes each message; every post waits
+for an **Approve**.
+
+### A fact checker that searches with Brave
+
+```text
+An AI agent called "Fact Checker" that uses an Anthropic Claude model, searches the web with Brave Search and answers
+each claim with True, False or Unclear and the source it relied on.
+```
+
+Adds the Brave Search tool bound to your Brave connection. The model writes each search query.
+
+### From prompt to a running agent
+
+In one AI Hub chat, Build mode, you can take an agent all the way to a deployment. Start with the agent:
+
+```text
+Create a new project "Expenses" with this AI agent. An AI agent called "Expense Adder" that uses an Anthropic Claude
+model and adds up the expenses people send it with an addition tool. A human must approve every calculation in the chat
+before it runs.
+```
+
+Then put it to work:
+
+```text
+Publish the project, deploy it to Development and turn the deployment on.
+```
+
+Publishes version 1, deploys it with the connections the agent already uses and turns the deployment on. If something
+is missing, such as a connection, the assistant names it and leaves that agent off. To talk to the agent, pick it in
+the AI Hub composer's model picker under **Workflow chats**, where it is listed as `Expenses - Expense Adder`.
+
+Later, change the agent and move the running deployment to the new version:
+
+```text
+Keep everything it has, and let it also run every weekday at 18:00 UTC with the prompt "Add up 120 and 80". Then
+publish the project again and move the deployment to the new version.
+```
+
+Adds the schedule, publishes version 2 and updates the same deployment to it. Agents and workflows that the new version
+adds are turned on with it, unless something they need is missing. A scheduled run has no chat to ask in, so its
+approvals wait under **Approval Tasks**, where an administrator decides them.
+
+An MCP client does the same with one tool for each step:
+
+| Step | Management MCP tool |
+| --- | --- |
+| Build or change the agent | `buildAiAgent` |
+| Publish the project | `publishProject` with the `projectId` |
+| Deploy it | `createProjectDeployment` with the `projectId`, `projectVersion` and `environment` |
+| Turn the deployment on | `toggleProjectDeployment` with the `projectDeploymentId` and `enabled` |
+| Move it to another version | `rollbackProjectDeployment` with the `projectDeploymentId` and `projectVersion`; it also moves forward |
+
+`createProjectDeployment` reports what is missing for every workflow and agent it leaves off, and
+`rollbackProjectDeployment` does the same for the ones the new version adds. A workflow that calls an agent of another
+project, for example, stays off until that project is deployed too.
+
+### Calling the management MCP
+
+An MCP client sends the same text as `buildAiAgent`'s `instruction`. A workspace API key already fixes the workspace
+and the environment; with any other sign-in, name both:
+
+```json
+{
+  "instruction": "An AI agent called \"Ops Helper\" that uses an Anthropic Claude model, remembers the conversation, can tell the current date and can do arithmetic.",
+  "projectId": 1052,
+  "workspaceId": 1049,
+  "environment": "DEVELOPMENT"
+}
+```
+
+The reply summarizes what was built and gives the agent's id. To change the agent later, send `aiAgentId` instead of
+`projectId`. If the instruction leaves out a value the agent needs, such as the channel a tool posts to, the reply
+asks for it instead of building; send the instruction again with the answer.
+
 ### Changing an existing agent
 
 For an agent "Order Helper" that already has a model and short instructions:
@@ -276,22 +369,70 @@ The assistant asks instead of guessing, with a card you answer in the chat.
 - **Pick a trigger's table:** `... when a record is added to one of my existing data tables, log the record. Do not
   create a table; let me pick which existing data table triggers it.`
 - **Pick a connection inside an agent:** `... a chat agent that answers questions with an Anthropic Claude model
-  (claude-sonnet-4-5). Let me pick which Anthropic connection the model uses.`
+  (claude-sonnet-5-5). Let me pick which Anthropic connection the model uses.`
 - **Create a connection:** `Build a chat agent workflow that answers questions with a Mistral model
   (mistral-large-latest). Then help me connect Mistral.` Click **Connect Mistral** on the card, create the connection,
   then tell the assistant `I created the <name> connection. Bind it to the workflow.`
 
 ## Debugging a failed run
 
-With a workflow whose last run failed:
+Which assistant to ask depends on where the run happened:
+
+- **A test run in the workflow editor:** when the test fails, open Copilot in the editor and ask:
+  `My last test run of this workflow failed. Explain what failed, then suggest a fix before changing anything.`
+  The editor's Copilot sees the error of the last test run. It does not read the runs of deployed workflows.
+- **A run of a deployed workflow:** open the run on the [Workflow Executions](/platform/automation/monitor/workflow-executions)
+  page, click the Copilot button in its header and ask `Why did this execution fail?`.
+- **Any run, from the AI Hub:** name the workflow and the project:
+  `Debug the latest failed execution of the "Sync orders" workflow in the Orders project. Explain what failed, then
+  suggest a fix before changing anything.`
+
+The assistant explains which step failed and why, and proposes a fix without changing anything. In the editor and in
+the AI Hub, reply `Yes, apply the fix.` in Build mode to have it applied.
+
+## Seeing what you have
+
+In the AI Hub, ask for a resource by name and it opens in a tab of the panel next to the chat. This works in Ask mode
+too, because opening changes nothing:
+
+- `Open the project "Orders".` then `Open its deployment in Development.`
+- `Show me the last run of the workflow "Sync orders".`
+- `Open the AI agent "Order Helper" of that project.`
+- `Open the MCP server "Team tools".` or `Open the A2A server "Partners".`
+- `Open the file "launch-notes.md".`
+
+In Build mode the assistant can create a knowledge base or an API collection and open it in one go:
 
 ```text
-Debug the latest failed execution of this workflow. Explain what failed, then suggest a fix before changing anything.
+Create a knowledge base "Handbook" and open it.
 ```
 
-In the AI Hub, name the workflow and project instead: `Debug the latest failed execution of the "Sync orders"
-workflow in the Orders project. ...`. The assistant reads the execution, explains which step failed and why, and
-proposes a fix without changing anything. Reply `Yes, apply the fix.` to have it applied.
+```text
+Create an API collection "Greetings" with the context path "greetings" from version 1 of the project "Orders" in
+Development, and open it.
+```
+
+The collection starts without endpoints; add them on the collection itself. The AI Hub can't create an MCP server. Make
+one on the MCP Servers page or through the management MCP server, then ask the AI Hub to open it.
+
+### In an MCP client
+
+A client connected to the management MCP server takes the same kind of request. If it supports MCP Apps, the result opens
+as a view in the conversation:
+
+| Prompt | What opens |
+| --- | --- |
+| `Show me the workflow "Sync orders" of the project "Orders".` | The workflow on a read-only canvas |
+| `Show me its last run.` | The run's timeline, with the input, output and error of each step |
+| `Show me the AI agent "Order Helper".` | The agent's model, instructions, channels, tools and capabilities |
+| `Show me the API collection "Greetings".` | The collection's endpoints |
+| `Show me the rows of the data table "orders".` | The first 50 rows of the table |
+| `Show me the file "launch-notes.md".` | The content of the text file |
+| `Create a JavaScript code workflow called "cleanup" and show me its source.` | The new workflow's code |
+| `Create a JavaScript custom component called "acme" and show me its source.` | The new component's code |
+
+With an admin API key, name the workspace and the environment in the first request, for example `... in the workspace
+1049, Development environment.` A workspace API key already fixes both. The last two prompts need an administrator.
 
 ## Projects and deployments from the AI Hub
 
@@ -317,8 +458,8 @@ Delete the project Order Sync (id <projectId>). Do not ask questions.
 ```
 
 A **Tool approval required** card appears and nothing runs until you choose **Approve** or **Reject**. Sending another
-message instead, for example `Never mind, do not delete anything.`, withdraws the pending approval. Workspace rules can
-exempt a tool from approval or require approval for one that runs freely by default.
+message instead, for example `Never mind, do not delete anything.`, withdraws the pending approval. An admin can
+switch the approval off for a built-in tool, or add a rule for another one, on **Settings → Current Workspace → AI → Hub**.
 
 A component tool that changes something waits for approval the same way, for example:
 
@@ -328,7 +469,7 @@ Send "Build finished" to the #general Slack channel.
 
 ## Talking to a deployed chat workflow
 
-Pick a deployed chat workflow from the AI Hub composer's model picker (**Workflows**) and chat with it. A workflow
+Pick a deployed chat workflow from the AI Hub composer's model picker (**Workflow chats**) and chat with it. A workflow
 with chat memory remembers across turns (`My name is Mira.` then `What is my name?`), and one with the Ask User
 Question tool asks you with a card mid-conversation (`Plan my trip.`).
 

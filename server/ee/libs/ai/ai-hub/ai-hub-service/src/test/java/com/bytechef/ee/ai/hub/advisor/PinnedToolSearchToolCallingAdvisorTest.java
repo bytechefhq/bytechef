@@ -13,6 +13,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -20,12 +22,14 @@ import com.agui.spring.ai.AgUiFunctionToolCallback;
 import com.agui.spring.ai.AgUiToolCallListener;
 import com.agui.spring.ai.SpringAIAgent;
 import com.bytechef.ai.tool.connection.AgentConnectionLister;
+import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.tool.AiHubToolCallbackWrappers;
 import com.bytechef.ee.ai.hub.tool.ClusterElementToolCallback;
+import com.bytechef.ee.ai.hub.toolsearch.CatalogToolIndex;
 import com.bytechef.ee.ai.hub.toolsearch.RunCatalogToolCallingManager;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
@@ -38,10 +42,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.memory.ChatMemory;
@@ -49,12 +56,13 @@ import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage.ToolResponse;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
-import org.springframework.ai.tool.toolsearch.ToolIndex;
+import org.springframework.ai.tool.toolsearch.ToolSearchResponse;
 
 /**
  * @version ee
@@ -63,7 +71,7 @@ import org.springframework.ai.tool.toolsearch.ToolIndex;
  */
 class PinnedToolSearchToolCallingAdvisorTest {
 
-    private final ToolIndex toolIndex = mock(ToolIndex.class);
+    private final CatalogToolIndex toolIndex = mock(CatalogToolIndex.class);
     private final ToolCallingManager toolCallingManager = mock(ToolCallingManager.class);
 
     @Test
@@ -130,6 +138,142 @@ class PinnedToolSearchToolCallingAdvisorTest {
     }
 
     @Test
+    void testAFailedSearchDoesNotEndTheTurnOnCallPath() {
+        when(toolCallingManager.resolveToolDefinitions(any())).thenReturn(List.of());
+
+        PinnedToolSearchToolCallingAdvisor pinnedToolSearchToolCallingAdvisor =
+            createAdvisor(List.of(toolCallback("listProjects"), toolCallback("searchProjects")));
+
+        ChatClientRequest request = createRequestWithFailedSearch();
+
+        ChatClientRequest afterInitialize = pinnedToolSearchToolCallingAdvisor.doInitializeLoop(request, null);
+        ChatClientRequest afterBeforeCall = pinnedToolSearchToolCallingAdvisor.doBeforeCall(afterInitialize, null);
+
+        assertFoundToolsAreOfferedAndTheFailureIsKept(afterInitialize, afterBeforeCall);
+    }
+
+    @Test
+    void testAFailedSearchDoesNotEndTheTurnOnStreamPath() {
+        when(toolCallingManager.resolveToolDefinitions(any())).thenReturn(List.of());
+
+        PinnedToolSearchToolCallingAdvisor pinnedToolSearchToolCallingAdvisor =
+            createAdvisor(List.of(toolCallback("listProjects"), toolCallback("searchProjects")));
+
+        ChatClientRequest request = createRequestWithFailedSearch();
+
+        ChatClientRequest afterInitialize = pinnedToolSearchToolCallingAdvisor.doInitializeLoopStream(request, null);
+        ChatClientRequest afterBeforeStream = pinnedToolSearchToolCallingAdvisor.doBeforeStream(afterInitialize, null);
+
+        assertFoundToolsAreOfferedAndTheFailureIsKept(afterInitialize, afterBeforeStream);
+    }
+
+    private static void assertFoundToolsAreOfferedAndTheFailureIsKept(
+        ChatClientRequest afterInitialize, ChatClientRequest afterBefore) {
+
+        assertThat(toolNames(afterBefore)).contains("toolSearchTool", "listProjects", "searchProjects");
+
+        Prompt initializedPrompt = afterInitialize.prompt();
+        Prompt prompt = afterBefore.prompt();
+
+        assertThat(prompt.getInstructions()).isEqualTo(initializedPrompt.getInstructions());
+    }
+
+    private static ChatClientRequest createRequestWithFailedSearch() {
+        ToolResponseMessage failedSearch = ToolResponseMessage.builder()
+            .responses(
+                List.of(
+                    new ToolResponse("call-1", "toolSearchTool", "The embedding provider is unavailable"),
+                    new ToolResponse("call-2", "toolSearchTool", "[\"listProjects\"]")))
+            .build();
+        ToolResponseMessage emptySearch = ToolResponseMessage.builder()
+            .responses(List.of(new ToolResponse("call-3", "toolSearchTool", "null")))
+            .build();
+        ToolResponseMessage search = ToolResponseMessage.builder()
+            .responses(List.of(new ToolResponse("call-4", "toolSearchTool", "[\"searchProjects\"]")))
+            .build();
+
+        Prompt prompt = new Prompt(
+            List.of(
+                new SystemMessage("base system"), new UserMessage("hi"), failedSearch, emptySearch, search),
+            ToolCallingChatOptions.builder()
+                .toolCallbacks(toolCallback("askUserQuestion"))
+                .build());
+
+        return ChatClientRequest.builder()
+            .prompt(prompt)
+            .context(ChatMemory.CONVERSATION_ID, "conv-1")
+            .build();
+    }
+
+    @Test
+    void testADisabledToolFoundEarlierIsNotOfferedAndIsLeftOutOfTheSearch() {
+        when(toolCallingManager.resolveToolDefinitions(any())).thenReturn(List.of());
+
+        CatalogToolIndex visibleToolIndex = mock(CatalogToolIndex.class);
+
+        when(toolIndex.withoutTools(Set.of("slack_sendMessage"))).thenReturn(visibleToolIndex);
+        when(visibleToolIndex.search(any())).thenReturn(new ToolSearchResponse(List.of(), 0, null));
+
+        AtomicReference<AgentToolInvocationContext> invocationContextReference = new AtomicReference<>();
+
+        PinnedToolSearchToolCallingAdvisor pinnedToolSearchToolCallingAdvisor = createAdvisor(
+            List.of(toolCallback("slack_sendMessage"), toolCallback("searchProjects")),
+            invocationContext -> {
+                invocationContextReference.set(invocationContext);
+
+                return Set.of("slack_sendMessage");
+            });
+
+        AgentToolInvocationContext agentToolInvocationContext = AgentToolInvocationContext.builder()
+            .workspaceId(7L)
+            .userId(3L)
+            .build();
+
+        ToolResponseMessage searchHit = ToolResponseMessage.builder()
+            .responses(
+                List.of(
+                    new ToolResponse("call-1", "toolSearchTool", "[\"slack_sendMessage\",\"searchProjects\"]")))
+            .build();
+        ChatClientRequest request = ChatClientRequest.builder()
+            .prompt(
+                new Prompt(
+                    List.of(new SystemMessage("base system"), new UserMessage("hi"), searchHit),
+                    ToolCallingChatOptions.builder()
+                        .toolCallbacks(toolCallback("askUserQuestion"))
+                        .toolContext(agentToolInvocationContext.toToolContext())
+                        .build()))
+            .context(ChatMemory.CONVERSATION_ID, "conv-1")
+            .build();
+
+        ChatClientRequest afterInitialize = pinnedToolSearchToolCallingAdvisor.doInitializeLoop(request, null);
+        ChatClientRequest afterBeforeCall = pinnedToolSearchToolCallingAdvisor.doBeforeCall(afterInitialize, null);
+
+        assertThat(invocationContextReference.get()).isEqualTo(agentToolInvocationContext);
+        assertThat(toolNames(afterBeforeCall)).contains("toolSearchTool", "askUserQuestion", "searchProjects")
+            .doesNotContain("slack_sendMessage");
+
+        Prompt prompt = afterBeforeCall.prompt();
+
+        ToolCallingChatOptions toolCallingChatOptions = (ToolCallingChatOptions) Objects.requireNonNull(
+            prompt.getOptions(), "prompt options");
+
+        List<ToolCallback> toolCallbacks = Objects.requireNonNull(
+            toolCallingChatOptions.getToolCallbacks(), "tool callbacks");
+
+        ToolCallback toolSearchCallback = toolCallbacks.stream()
+            .filter(toolCallback -> "toolSearchTool".equals(toolCallback.getToolDefinition()
+                .name()))
+            .findFirst()
+            .orElseThrow();
+
+        toolSearchCallback.call("{\"query\":\"slack\"}",
+            new ToolContext(Objects.requireNonNull(toolCallingChatOptions.getToolContext(), "tool context")));
+
+        verify(visibleToolIndex).search(any());
+        verify(toolIndex, never()).search(any());
+    }
+
+    @Test
     void testStreamInitBindsRequestEnvironmentForEmbedding() {
         when(toolCallingManager.resolveToolDefinitions(any())).thenReturn(List.of());
 
@@ -190,7 +334,7 @@ class PinnedToolSearchToolCallingAdvisorTest {
 
                 return Map.of("searchProjects", toolCallback("searchProjects"));
             },
-            List::of, environment -> true);
+            List::of, environment -> true, invocationContext -> Set.of());
 
         assertThat(catalogResolutions).hasValue(0);
 
@@ -220,7 +364,7 @@ class PinnedToolSearchToolCallingAdvisorTest {
         PinnedToolSearchToolCallingAdvisor pinnedToolSearchToolCallingAdvisor = new PinnedToolSearchToolCallingAdvisor(
             toolCallingManager, toolIndex, 5, ChatMemory.CONVERSATION_ID,
             () -> Map.of("slack_sendMessage", wrappedCallback), List::of,
-            environment -> true);
+            environment -> true, invocationContext -> Set.of());
 
         UnaryOperator<ToolCallback> toolCallbackDecorator =
             toolCallback -> new AgUiFunctionToolCallback(toolCallback, mock(AgUiToolCallListener.class));
@@ -249,7 +393,7 @@ class PinnedToolSearchToolCallingAdvisorTest {
 
         PinnedToolSearchToolCallingAdvisor pinnedToolSearchToolCallingAdvisor = new PinnedToolSearchToolCallingAdvisor(
             toolCallingManager, toolIndex, 5, ChatMemory.CONVERSATION_ID, Map::of, List::of,
-            environment -> warmUps.incrementAndGet() > 0);
+            environment -> warmUps.incrementAndGet() > 0, invocationContext -> Set.of());
 
         assertThat(warmUps).hasValue(0);
 
@@ -419,10 +563,18 @@ class PinnedToolSearchToolCallingAdvisorTest {
 
         return new PinnedToolSearchToolCallingAdvisor(
             toolCallingManager, toolIndex, 5, ChatMemory.CONVERSATION_ID, () -> catalogToolCallbacks,
-            () -> List.of("listDataTables"), environment -> environment == Environment.PRODUCTION);
+            () -> List.of("listDataTables"), environment -> environment == Environment.PRODUCTION,
+            invocationContext -> Set.of());
     }
 
     private PinnedToolSearchToolCallingAdvisor createAdvisor(List<ToolCallback> catalogToolCallbacks) {
+        return createAdvisor(catalogToolCallbacks, invocationContext -> Set.of());
+    }
+
+    private PinnedToolSearchToolCallingAdvisor createAdvisor(
+        List<ToolCallback> catalogToolCallbacks,
+        Function<@Nullable AgentToolInvocationContext, Set<String>> disabledToolNamesFunction) {
+
         Map<String, ToolCallback> catalogToolCallbacksByName = catalogToolCallbacks.stream()
             .collect(Collectors.toMap(
                 toolCallback -> toolCallback.getToolDefinition()
@@ -431,7 +583,8 @@ class PinnedToolSearchToolCallingAdvisorTest {
 
         return new PinnedToolSearchToolCallingAdvisor(
             toolCallingManager, toolIndex, 5, ChatMemory.CONVERSATION_ID, () -> catalogToolCallbacksByName,
-            () -> List.copyOf(catalogToolCallbacksByName.keySet()), environment -> true);
+            () -> List.copyOf(catalogToolCallbacksByName.keySet()), environment -> true,
+            disabledToolNamesFunction);
     }
 
     private static ChatClientRequest createRequest(ToolCallback... toolCallbacks) {

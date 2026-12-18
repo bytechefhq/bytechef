@@ -30,6 +30,7 @@ import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.message.route.TaskCoordinatorMessageRoute;
 import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.atlas.execution.factory.ExecutionServiceFactoryImpl;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.atlas.file.storage.TaskFileStorageImpl;
 import com.bytechef.atlas.worker.TaskWorker;
@@ -69,7 +70,7 @@ public class MapTaskDispatcherAdapterTaskHandlerTest {
         TaskHandlerResolver resolver = task -> t -> MapUtils.get(t.getParameters(), "value");
 
         MapTaskDispatcherAdapterTaskHandler taskHandler = new MapTaskDispatcherAdapterTaskHandler(
-            EVALUATOR, resolver);
+            EVALUATOR, new ExecutionServiceFactoryImpl(), resolver);
 
         TaskExecution taskExecution = TaskExecution.builder()
             .workflowTask(
@@ -101,7 +102,7 @@ public class MapTaskDispatcherAdapterTaskHandlerTest {
                 throw new IllegalStateException("i'm rogue");
             };
             MapTaskDispatcherAdapterTaskHandler taskHandler = new MapTaskDispatcherAdapterTaskHandler(
-                EVALUATOR, taskHandlerResolver);
+                EVALUATOR, new ExecutionServiceFactoryImpl(), taskHandlerResolver);
 
             TaskExecution taskExecution = TaskExecution.builder()
                 .workflowTask(
@@ -160,7 +161,7 @@ public class MapTaskDispatcherAdapterTaskHandlerTest {
             EXECUTOR_SERVICE::execute, taskHandlerResolver, taskFileStorage, List.of());
 
         mapAdapterTaskHandlerRefs[0] = new MapTaskDispatcherAdapterTaskHandler(
-            EVALUATOR, taskHandlerResolver);
+            EVALUATOR, new ExecutionServiceFactoryImpl(), taskHandlerResolver);
 
         TaskExecution taskExecution = TaskExecution.builder()
             .workflowTask(

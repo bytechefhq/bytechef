@@ -20,6 +20,7 @@ import {type JobI, getJob, getProjectJobs, postWebhook, waitForNewProjectJob} fr
 import {type ProjectFixturesType} from './project';
 
 interface DeployOptionsI {
+    connectionIds?: Record<string, number>;
     enabledWorkflowLabels?: string[];
     projectId?: string;
 }
@@ -82,6 +83,7 @@ export const workflowDeploymentTest = base.extend<WorkflowDeploymentFixturesType
 
                 const deployedProject = await deployProject({
                     connectionIdResolver: resolveConnectionId,
+                    connectionIds: options.connectionIds,
                     enabledWorkflowLabels: options.enabledWorkflowLabels,
                     page,
                     projectId,

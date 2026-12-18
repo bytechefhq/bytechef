@@ -1,27 +1,15 @@
-import Button from '@/components/Button/Button';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from '@/components/DropdownMenu/DropdownMenu';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
-import CreateCustomComponentDialog from '@/ee/pages/settings/platform/custom-components/components/CreateCustomComponentDialog';
-import UploadCustomComponentDialog from '@/ee/pages/settings/platform/custom-components/components/UploadCustomComponentDialog';
+import ComponentsTabToolbar from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import {CUSTOM_COMPONENTS_DOCUMENTATION_URL} from '@/pages/settings/settingsDocumentationUrls';
-import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
-import ListPageTitle from '@/shared/components/list2/ListPageTitle';
 import ListTable, {ListTableSkeleton} from '@/shared/components/list2/ListTable';
 import ListToolbar from '@/shared/components/list2/ListToolbar';
 import {parseListFilter} from '@/shared/components/list2/listSort';
 import {useListControls} from '@/shared/components/list2/useListControls';
 import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
-import Header from '@/shared/layout/Header';
-import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {CustomComponent, useCustomComponentsQuery} from '@/shared/middleware/graphql';
-import {ChevronDownIcon, Link2Icon, PlusIcon, UploadIcon} from 'lucide-react';
-import {useMemo} from 'react';
+import {Link2Icon} from 'lucide-react';
+import {ReactNode, useMemo} from 'react';
 
 import CustomComponentListColumnHeader, {
     CustomComponentSkeletonRow,
@@ -44,36 +32,11 @@ import {
 
 const EMPTY_CUSTOM_COMPONENTS: CustomComponent[] = [];
 
-const preventMenuClose = (event: Event) => event.preventDefault();
-
-interface NewCustomComponentMenuProps {
-    align?: 'end' | 'start';
+interface CustomComponents2Props {
+    emptyStateActions?: ReactNode;
 }
 
-const NewCustomComponentMenu = ({align = 'end'}: NewCustomComponentMenuProps) => (
-    <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-            <Button>
-                New Component
-                <ChevronDownIcon />
-            </Button>
-        </DropdownMenuTrigger>
-
-        <DropdownMenuContent align={align}>
-            <CreateCustomComponentDialog
-                trigger={<DropdownMenuItem icon={<PlusIcon />} label="New Component" onSelect={preventMenuClose} />}
-            />
-
-            <UploadCustomComponentDialog
-                trigger={
-                    <DropdownMenuItem icon={<UploadIcon />} label="Import Component" onSelect={preventMenuClose} />
-                }
-            />
-        </DropdownMenuContent>
-    </DropdownMenu>
-);
-
-const CustomComponents2 = () => {
+const CustomComponents2 = ({emptyStateActions}: CustomComponents2Props) => {
     const {data, error, isLoading} = useCustomComponentsQuery();
 
     const customComponents = data?.customComponents ?? EMPTY_CUSTOM_COMPONENTS;
@@ -137,52 +100,6 @@ const CustomComponents2 = () => {
         updateListSearchParams({status: undefined});
     };
 
-    let header = (
-        <Header
-            centerTitle
-            description="Add your own components to the catalog."
-            position="main"
-            right={
-                <div className="flex items-center gap-2">
-                    {showList && (
-                        <ListToolbar
-                            counts={statusCounts}
-                            defaultSortDirections={DEFAULT_CUSTOM_COMPONENT_SORT_DIRECTIONS}
-                            filterLabels={CUSTOM_COMPONENT_STATUS_FILTER_LABELS}
-                            filters={CUSTOM_COMPONENT_STATUS_FILTERS}
-                            onFilterChange={handleStatusFilterChange}
-                            onSearchTextChange={handleSearchTextChange}
-                            onSortChange={handleSortChange}
-                            searchInputRef={searchInputRef}
-                            searchLabel="Search custom components"
-                            searchPlaceholder="Search custom components"
-                            searchText={searchText}
-                            sort={sort}
-                            sortDirectionLabel={getCustomComponentSortDirectionLabel}
-                            sortKeyLabels={CUSTOM_COMPONENT_SORT_KEY_LABELS}
-                            sortKeys={CUSTOM_COMPONENT_SORT_KEYS}
-                            statusFilter={statusFilter}
-                        />
-                    )}
-
-                    {showList && <NewCustomComponentMenu />}
-                </div>
-            }
-            title={
-                <ListPageTitle
-                    count={showList ? statusFilteredCustomComponents.length : undefined}
-                    plural="custom components"
-                    singular="custom component"
-                    title="Custom Components"
-                />
-            }
-        />
-    );
-
-    if (isLoading) {
-        header = <ListHeaderSkeleton />;
-    }
-
     let content = null;
 
     if (isLoading) {
@@ -197,7 +114,7 @@ const CustomComponents2 = () => {
     } else if (isFirstRun) {
         content = (
             <EmptyState
-                actions={<NewCustomComponentMenu align="start" />}
+                actions={emptyStateActions}
                 description="Upload a JavaScript or Python file, or a Java jar, to add your own component to the catalog."
                 docsLink={{href: CUSTOM_COMPONENTS_DOCUMENTATION_URL, label: 'How custom components work'}}
                 icon={<Link2Icon />}
@@ -222,11 +139,35 @@ const CustomComponents2 = () => {
     }
 
     return (
-        <LayoutContainer header={header} leftSidebarOpen={false}>
-            <PageLoader errors={[error]} loading={false}>
-                {content}
-            </PageLoader>
-        </LayoutContainer>
+        <PageLoader errors={[error]} loading={false}>
+            {showList && (
+                <ComponentsTabToolbar
+                    count={statusFilteredCustomComponents.length}
+                    countLabel={statusFilteredCustomComponents.length === 1 ? 'custom component' : 'custom components'}
+                >
+                    <ListToolbar
+                        counts={statusCounts}
+                        defaultSortDirections={DEFAULT_CUSTOM_COMPONENT_SORT_DIRECTIONS}
+                        filterLabels={CUSTOM_COMPONENT_STATUS_FILTER_LABELS}
+                        filters={CUSTOM_COMPONENT_STATUS_FILTERS}
+                        onFilterChange={handleStatusFilterChange}
+                        onSearchTextChange={handleSearchTextChange}
+                        onSortChange={handleSortChange}
+                        searchInputRef={searchInputRef}
+                        searchLabel="Search custom components"
+                        searchPlaceholder="Search custom components"
+                        searchText={searchText}
+                        sort={sort}
+                        sortDirectionLabel={getCustomComponentSortDirectionLabel}
+                        sortKeyLabels={CUSTOM_COMPONENT_SORT_KEY_LABELS}
+                        sortKeys={CUSTOM_COMPONENT_SORT_KEYS}
+                        statusFilter={statusFilter}
+                    />
+                </ComponentsTabToolbar>
+            )}
+
+            {content}
+        </PageLoader>
     );
 };
 

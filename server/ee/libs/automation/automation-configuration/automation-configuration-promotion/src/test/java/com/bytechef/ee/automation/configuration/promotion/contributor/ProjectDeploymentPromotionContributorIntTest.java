@@ -42,6 +42,8 @@ import com.bytechef.ee.automation.promotion.test.config.PromotionIntTestSharedMo
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
+import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
+import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
@@ -51,10 +53,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -73,6 +78,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 @WithMockUser(username = "admin@localhost.com", authorities = AuthorityConstants.ADMIN)
 class ProjectDeploymentPromotionContributorIntTest {
 
+    private static final String AGENT_LABEL = "Support Agent";
     private static final String CREATED_DISABLED_WARNING =
         "The promoted deployment is created disabled; enable it after reviewing its connections.";
     private static final String DEPLOYMENT_DESCRIPTION = "Billing deployment";
@@ -91,6 +97,9 @@ class ProjectDeploymentPromotionContributorIntTest {
 
     @Autowired
     private ProjectDeploymentFacade projectDeploymentFacade;
+
+    @Autowired
+    private KnowledgeBaseService knowledgeBaseService;
 
     @Autowired
     private EnvironmentPromotionContributor projectDeploymentPromotionContributor;
@@ -119,7 +128,7 @@ class ProjectDeploymentPromotionContributorIntTest {
     void beforeEach() {
         workspaceId = fixture.setUp();
 
-        reset(workspaceDataTableFacade);
+        reset(knowledgeBaseService, workspaceDataTableFacade);
 
         projectId = fixture.createProject(workspaceId, PROJECT_NAME);
 
@@ -370,6 +379,65 @@ class ProjectDeploymentPromotionContributorIntTest {
     }
 
     @Test
+    void testPromoteCopiesAnAgentAndMapsItsConnections() {
+        long sourceProjectDeploymentId = createAgentProjectDeployment();
+
+        EnvironmentPromotionResult result = promote(sourceProjectDeploymentId, Map.of());
+
+        assertThat(result.unresolvedConnectionIds()).isEmpty();
+        assertThat(deploymentWorkflowUuids(result.targetId()))
+            .isEqualTo(deploymentWorkflowUuids(sourceProjectDeploymentId));
+
+        List<ProjectDeploymentWorkflow> targetProjectDeploymentWorkflows =
+            projectDeploymentWorkflowService.getProjectDeploymentWorkflows(result.targetId());
+
+        assertThat(targetProjectDeploymentWorkflows).hasSize(1);
+
+        ProjectDeploymentWorkflow targetProjectDeploymentWorkflow = targetProjectDeploymentWorkflows.getFirst();
+
+        assertThat(targetProjectDeploymentWorkflow.isEnabled()).isTrue();
+        assertThat(targetProjectDeploymentWorkflow.getConnections())
+            .containsExactly(new ProjectDeploymentWorkflowConnection(stagingConnectionId, "slack", "aiAgent_1"));
+    }
+
+    @Test
+    void testPreviewWarnsAboutResourcesOfAnAgentMissingInTarget() {
+        long sourceProjectDeploymentId = createAgentProjectDeployment();
+
+        stubKnowledgeBase(workspaceId, Environment.DEVELOPMENT);
+
+        assertThat(preview(sourceProjectDeploymentId).warnings())
+            .containsExactly(
+                CREATED_DISABLED_WARNING,
+                "Data table \"orders\" does not exist in Staging; promote it before enabling this deployment.",
+                "Knowledge base \"Handbook\" does not exist in Staging; promote it before enabling this deployment.");
+    }
+
+    @Test
+    void testPreviewDoesNotWarnWhenTheResourcesOfAnAgentExist() {
+        long sourceProjectDeploymentId = createAgentProjectDeployment();
+
+        stubTargetDataTables("orders");
+
+        KnowledgeBase knowledgeBase = stubKnowledgeBase(workspaceId, Environment.DEVELOPMENT);
+
+        when(knowledgeBaseService.fetchKnowledgeBase(workspaceId, "Handbook", Environment.STAGING.ordinal()))
+            .thenReturn(Optional.of(knowledgeBase));
+
+        assertThat(preview(sourceProjectDeploymentId).warnings()).containsExactly(CREATED_DISABLED_WARNING);
+    }
+
+    @Test
+    void testPreviewDoesNotNameAKnowledgeBaseOfAnotherWorkspace() {
+        long sourceProjectDeploymentId = createAgentProjectDeployment();
+
+        stubTargetDataTables("orders");
+        stubKnowledgeBase(workspaceId + 1, Environment.DEVELOPMENT);
+
+        assertThat(preview(sourceProjectDeploymentId).warnings()).containsExactly(CREATED_DISABLED_WARNING);
+    }
+
+    @Test
     void testPreviewDeletesEqualPromoteDeletes() {
         long sourceProjectDeploymentId = createProjectDeploymentWithExtraProjectWorkflow(DEPLOYMENT_NAME);
 
@@ -541,6 +609,99 @@ class ProjectDeploymentPromotionContributorIntTest {
                 projectDeploymentWorkflow -> assertThat(projectDeploymentWorkflow.getConnections()).isEmpty());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testRePromotionDropsATargetConnectionOfAnotherComponent(boolean sameNameConnectionExists) {
+        long sourceProjectDeploymentId = getId(createProjectDeployment(DEPLOYMENT_NAME));
+
+        bindConnection(sourceProjectDeploymentId, developmentConnectionId, "source_1", "dataStream_1");
+
+        EnvironmentPromotionResult firstResult = promote(sourceProjectDeploymentId, Map.of());
+
+        assertThat(firstResult.unresolvedConnectionIds()).isEmpty();
+
+        long githubConnectionId =
+            fixture.createConnection("github", 1, Environment.DEVELOPMENT, "github-account");
+
+        fixture.createConnection("github", 1, Environment.STAGING, "other-github");
+
+        List<Long> expectedConnectionIds = sameNameConnectionExists
+            ? List.of(fixture.createConnection("github", 1, Environment.STAGING, "github-account")) : List.of();
+
+        bindConnection(sourceProjectDeploymentId, githubConnectionId, "source_1", "dataStream_1");
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.connections())
+            .singleElement()
+            .extracting(PromotionConnectionMapping::suggestedTargetConnectionId)
+            .isEqualTo(sameNameConnectionExists ? expectedConnectionIds.getFirst() : null);
+
+        EnvironmentPromotionResult secondResult = promote(sourceProjectDeploymentId, Map.of());
+
+        assertThat(secondResult.targetId()).isEqualTo(firstResult.targetId());
+        assertThat(secondResult.unresolvedConnectionIds())
+            .isEqualTo(sameNameConnectionExists ? List.of() : List.of(githubConnectionId));
+        assertThat(projectDeploymentWorkflowService.getProjectDeploymentWorkflows(secondResult.targetId()))
+            .singleElement()
+            .satisfies(
+                projectDeploymentWorkflow -> assertThat(connectionIds(projectDeploymentWorkflow))
+                    .isEqualTo(expectedConnectionIds));
+    }
+
+    @Test
+    void testRePromotionReportsAndKeepsTwoTargetConnectionsOfOneSourceConnection() {
+        long sourceProjectDeploymentId = getId(createProjectDeployment(DEPLOYMENT_NAME));
+
+        bindConnections(sourceProjectDeploymentId, developmentConnectionId, developmentConnectionId);
+
+        EnvironmentPromotionResult firstResult = promote(sourceProjectDeploymentId, Map.of());
+
+        long otherStagingConnectionId = fixture.createConnection("slack", 1, Environment.STAGING, "other-slack");
+
+        bindConnections(firstResult.targetId(), otherStagingConnectionId, stagingConnectionId);
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.connections())
+            .singleElement()
+            .extracting(PromotionConnectionMapping::existingTargetConnectionIds)
+            .isEqualTo(List.of(otherStagingConnectionId, stagingConnectionId));
+
+        promote(sourceProjectDeploymentId, Map.of());
+
+        assertThat(projectDeploymentWorkflowService.getProjectDeploymentWorkflows(firstResult.targetId()))
+            .singleElement()
+            .satisfies(
+                projectDeploymentWorkflow -> assertThat(connectionIds(projectDeploymentWorkflow))
+                    .containsExactly(otherStagingConnectionId, stagingConnectionId));
+    }
+
+    @Test
+    void testPromoteReturnsTheWarningsOfTheSync() {
+        fixture.addWorkflowDefinition(
+            projectId,
+            workflowDefinition(
+                EXTRA_WORKFLOW_LABEL,
+                "[{\"name\": \"accountId\", \"label\": \"Account\", \"type\": \"string\", \"required\": true}]",
+                "[]"));
+        fixture.publish(projectId, "v2");
+
+        ProjectDeployment source = fixture.createProjectDeployment(
+            projectId, 2, Environment.DEVELOPMENT, DEPLOYMENT_NAME,
+            List.of(
+                projectDeploymentWorkflow(
+                    fixture.workflowId(projectId, 2, EXTRA_WORKFLOW_LABEL), true, Map.of("accountId", "dev-1"),
+                    List.of())));
+
+        EnvironmentPromotionResult result = promote(getId(source), Map.of());
+
+        assertThat(result.warnings())
+            .containsExactly("Workflow Extra Workflow needs input values in the target and was added disabled");
+    }
+
     private void addExtraWorkflowToTarget(long targetProjectDeploymentId) {
         ProjectDeployment targetProjectDeployment =
             projectDeploymentService.getProjectDeployment(targetProjectDeploymentId);
@@ -606,6 +767,19 @@ class ProjectDeploymentPromotionContributorIntTest {
         }
     }
 
+    private void bindConnections(long projectDeploymentId, long firstConnectionId, long secondConnectionId) {
+        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflowService
+            .getProjectDeploymentWorkflows(projectDeploymentId)) {
+
+            projectDeploymentWorkflow.setConnections(
+                List.of(
+                    new ProjectDeploymentWorkflowConnection(firstConnectionId, "slack", "slack_1"),
+                    new ProjectDeploymentWorkflowConnection(secondConnectionId, "slack", "slack_2")));
+
+            projectDeploymentWorkflowService.update(projectDeploymentWorkflow);
+        }
+    }
+
     private void changeProjectVersion(long projectDeploymentId, int projectVersion) {
         ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(projectDeploymentId);
         Map<String, String> workflowIdsByUuid = new HashMap<>();
@@ -633,6 +807,62 @@ class ProjectDeploymentPromotionContributorIntTest {
 
         projectDeploymentFacade.updateProjectDeployment(
             projectDeployment, updatedProjectDeploymentWorkflows, List.of());
+    }
+
+    private long createAgentProjectDeployment() {
+        long agentProjectId = fixture.createProject(workspaceId, "Agent Project");
+
+        fixture.addAgentWorkflow(
+            agentProjectId,
+            workflowDefinition(
+                AGENT_LABEL, "[]",
+                """
+                    [{
+                        "name": "aiAgent_1",
+                        "type": "aiAgent/v1/chat",
+                        "parameters": {},
+                        "clusterElements": {
+                            "tools": [
+                                {"name": "slack", "type": "slack/v1/sendMessage", "parameters": {}},
+                                {
+                                    "name": "aiAgentUtils_1",
+                                    "type": "aiAgentUtils/v1/approvalGate",
+                                    "parameters": {},
+                                    "clusterElements": {
+                                        "tools": [{
+                                            "name": "dataTable_1",
+                                            "type": "dataTable/v1/createRecords",
+                                            "parameters": {"table": "orders"}
+                                        }]
+                                    }
+                                }
+                            ],
+                            "rag": [{
+                                "name": "questionAnswerRag_1",
+                                "type": "questionAnswerRag/v1/rag",
+                                "parameters": {},
+                                "clusterElements": {
+                                    "vectorStore": {
+                                        "name": "knowledgeBase_1",
+                                        "type": "knowledgeBase/v1/vectorStore",
+                                        "parameters": {"knowledgeBaseId": 7}
+                                    }
+                                }
+                            }]
+                        }
+                    }]
+                    """));
+        fixture.publish(agentProjectId, "v1");
+
+        ProjectDeployment projectDeployment = fixture.createProjectDeployment(
+            agentProjectId, 1, Environment.DEVELOPMENT, "agent-deployment",
+            List.of(
+                projectDeploymentWorkflow(
+                    fixture.workflowId(agentProjectId, 1, AGENT_LABEL), true, Map.of(),
+                    List.of(
+                        new ProjectDeploymentWorkflowConnection(developmentConnectionId, "slack", "aiAgent_1")))));
+
+        return getId(projectDeployment);
     }
 
     private long createDataTableProjectDeployment(String... tableNames) {
@@ -736,6 +966,19 @@ class ProjectDeploymentPromotionContributorIntTest {
     private EnvironmentPromotionResult promote(long sourceProjectDeploymentId, Map<Long, Long> connectionMappings) {
         return projectDeploymentPromotionContributor.promote(
             sourceProjectDeploymentId, Environment.DEVELOPMENT, Environment.STAGING, connectionMappings, null);
+    }
+
+    private KnowledgeBase stubKnowledgeBase(long knowledgeBaseWorkspaceId, Environment environment) {
+        KnowledgeBase knowledgeBase = new KnowledgeBase();
+
+        knowledgeBase.setEnvironment(environment);
+        knowledgeBase.setId(7L);
+        knowledgeBase.setName("Handbook");
+        knowledgeBase.setWorkspaceId(knowledgeBaseWorkspaceId);
+
+        when(knowledgeBaseService.getKnowledgeBases(List.of(7L))).thenReturn(List.of(knowledgeBase));
+
+        return knowledgeBase;
     }
 
     private void stubTargetDataTables(String... tableNames) {

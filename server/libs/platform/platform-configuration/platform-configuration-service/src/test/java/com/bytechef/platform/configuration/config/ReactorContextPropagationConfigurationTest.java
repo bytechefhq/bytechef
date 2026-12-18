@@ -18,6 +18,9 @@ package com.bytechef.platform.configuration.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.tenant.TenantContext;
@@ -47,9 +50,31 @@ class ReactorContextPropagationConfigurationTest {
 
     @AfterEach
     void tearDown() {
+        AiUsageContextHolder.clear();
         EnvironmentContext.clear();
         SecurityContextHolder.clearContext();
         TenantContext.resetCurrentTenantId();
+    }
+
+    @Test
+    void testAiUsageContextPropagatesAcrossBoundedElasticHop() {
+        AiUsageContext aiUsageContext = AiUsageContext.builder(AiUsageSource.AI_HUB)
+            .workspaceId(3L)
+            .build();
+
+        AiUsageContextHolder.set(aiUsageContext);
+
+        AtomicReference<AiUsageContext> onScheduler = new AtomicReference<>();
+
+        Mono.fromSupplier(() -> {
+            onScheduler.set(AiUsageContextHolder.fetchCurrent());
+
+            return true;
+        })
+            .subscribeOn(Schedulers.boundedElastic())
+            .block();
+
+        assertThat(onScheduler.get()).isEqualTo(aiUsageContext);
     }
 
     @Test

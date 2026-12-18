@@ -41,9 +41,13 @@ import com.bytechef.ai.agent.IncompleteChatModelSelectionException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
+import com.bytechef.ai.tool.ReportProblemToolCallbacks;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.automation.configuration.tool.agent.ConverterSpringAIAgent;
 import com.bytechef.platform.ai.llm.NoChatProviderActivatedException;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.tenant.TenantContext;
@@ -71,6 +75,7 @@ import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.task.TaskExecutor;
 
 /**
@@ -445,6 +450,28 @@ class CopilotSpringAIAgentTest {
         }
 
         @Test
+        void testRunBindsTheAiUsageContextOfTheRun() throws AGUIException {
+            State state = stateWithTenantId(CALLER_TENANT_ID);
+
+            state.set(CopilotConstants.STATE_AUTHENTICATED_USER_ID, 7L);
+            state.set(CopilotConstants.STATE_WORKSPACE_ID, 3L);
+            state.set("workflowId", "workflow-1");
+
+            TenantCapturingAgent agent = newTenantCapturingAgent();
+
+            agent.run(newInput(state), new AgentSubscriber() {});
+
+            AiUsageContext aiUsageContext = agent.capturedAiUsageContext.get();
+
+            assertThat(aiUsageContext.source()).isEqualTo(AiUsageSource.COPILOT);
+            assertThat(aiUsageContext.tenantId()).isEqualTo(CALLER_TENANT_ID);
+            assertThat(aiUsageContext.userId()).isEqualTo(7L);
+            assertThat(aiUsageContext.workflowId()).isEqualTo("workflow-1");
+            assertThat(aiUsageContext.workspaceId()).isEqualTo(3L);
+            assertThat(AiUsageContextHolder.fetchCurrent()).isNull();
+        }
+
+        @Test
         void testRunLeavesTheWorkerThreadOnItsPreviousTenant() throws AGUIException {
             TenantCapturingAgent agent = newTenantCapturingAgent();
 
@@ -611,6 +638,96 @@ class CopilotSpringAIAgentTest {
         }
     }
 
+    @Nested
+    class ReportProblemToolsTest {
+
+        @Test
+        void testOffersTheReportToolToAPlatformUser() throws AGUIException {
+            ReportProblemToolCallbacks reportProblemToolCallbacks = mock(ReportProblemToolCallbacks.class);
+            ToolCallback reportProblemToolCallback = mock(ToolCallback.class);
+
+            when(reportProblemToolCallbacks.getToolCallbacks()).thenReturn(List.of(reportProblemToolCallback));
+
+            CopilotSpringAIAgent copilotSpringAIAgent = newAgentWithATool();
+
+            copilotSpringAIAgent.setReportProblemToolCallbacks(reportProblemToolCallbacks);
+
+            State state = new State();
+
+            state.set(CopilotConstants.STATE_AUTHENTICATED_USER_ID, 1L);
+
+            assertThat(copilotSpringAIAgent.additionalToolCallbacks(newInput(state)))
+                .containsExactly(reportProblemToolCallback);
+        }
+
+        @Test
+        void testOffersNoReportToolWithoutAPlatformUser() throws AGUIException {
+            ReportProblemToolCallbacks reportProblemToolCallbacks = mock(ReportProblemToolCallbacks.class);
+
+            CopilotSpringAIAgent copilotSpringAIAgent = newAgentWithATool();
+
+            copilotSpringAIAgent.setReportProblemToolCallbacks(reportProblemToolCallbacks);
+
+            assertThat(copilotSpringAIAgent.additionalToolCallbacks(newInput(new State()))).isEmpty();
+
+            verifyNoInteractions(reportProblemToolCallbacks);
+        }
+
+        @Test
+        void testOffersNoReportToolToAnAgentWithoutTools() throws AGUIException {
+            ReportProblemToolCallbacks reportProblemToolCallbacks = mock(ReportProblemToolCallbacks.class);
+
+            CopilotSpringAIAgent copilotSpringAIAgent = newConverterAgent(null);
+
+            copilotSpringAIAgent.setReportProblemToolCallbacks(reportProblemToolCallbacks);
+
+            State state = new State();
+
+            state.set(CopilotConstants.STATE_AUTHENTICATED_USER_ID, 1L);
+
+            assertThat(copilotSpringAIAgent.additionalToolCallbacks(newInput(state))).isEmpty();
+
+            verifyNoInteractions(reportProblemToolCallbacks);
+        }
+
+        @Test
+        void testSpringGivesTheReportToolToTheAgent() {
+            ReportProblemToolCallbacks reportProblemToolCallbacks = mock(ReportProblemToolCallbacks.class);
+            ToolCallback reportProblemToolCallback = mock(ToolCallback.class);
+
+            when(reportProblemToolCallbacks.getToolCallbacks()).thenReturn(List.of(reportProblemToolCallback));
+
+            State state = new State();
+
+            state.set(CopilotConstants.STATE_AUTHENTICATED_USER_ID, 1L);
+
+            try (AnnotationConfigApplicationContext applicationContext = new AnnotationConfigApplicationContext()) {
+                applicationContext.registerBean(ReportProblemToolCallbacks.class, () -> reportProblemToolCallbacks);
+                applicationContext.registerBean(CopilotSpringAIAgent.class, () -> newAgentWithATool());
+                applicationContext.refresh();
+
+                CopilotSpringAIAgent copilotSpringAIAgent = applicationContext.getBean(CopilotSpringAIAgent.class);
+
+                assertThat(copilotSpringAIAgent.additionalToolCallbacks(newInput(state)))
+                    .containsExactly(reportProblemToolCallback);
+            }
+        }
+
+        private static CopilotSpringAIAgent newAgentWithATool() {
+            try {
+                return ConverterSpringAIAgent.builder()
+                    .agentId("test")
+                    .chatModel(mock(ChatModel.class))
+                    .systemMessage("system")
+                    .state(new State())
+                    .toolCallbacks(List.of(mock(ToolCallback.class)))
+                    .build();
+            } catch (AGUIException exception) {
+                throw new IllegalStateException(exception);
+            }
+        }
+    }
+
     private static AgentSubscriber newRunErrorCollector(List<RunErrorEvent> runErrorEvents) {
         return new AgentSubscriber() {
 
@@ -720,6 +837,7 @@ class CopilotSpringAIAgentTest {
 
     private static final class TenantCapturingAgent extends CopilotSpringAIAgent {
 
+        private final AtomicReference<AiUsageContext> capturedAiUsageContext = new AtomicReference<>();
         private final AtomicReference<String> capturedTenantId = new AtomicReference<>();
 
         private TenantCapturingAgent(SpringAIAgent.Builder builder) throws AGUIException {
@@ -732,6 +850,7 @@ class CopilotSpringAIAgentTest {
 
         @Override
         protected SystemMessage createSystemMessage(State state, List<Context> contexts) {
+            capturedAiUsageContext.set(AiUsageContextHolder.fetchCurrent());
             capturedTenantId.set(TenantContext.getCurrentTenantId());
 
             throw new SystemMessageReachedException();

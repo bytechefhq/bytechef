@@ -17,7 +17,6 @@ import com.bytechef.automation.ai.a2a.service.A2aProjectWorkflowService;
 import com.bytechef.automation.ai.a2a.service.A2aServerService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
-import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
@@ -30,6 +29,7 @@ import com.bytechef.ee.automation.configuration.promotion.deployment.AiServerPro
 import com.bytechef.ee.automation.configuration.promotion.deployment.AiServerProjectPromoter.TargetProject;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SourceBinding;
+import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SyncResult;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectWorkflowMappingReconciler.Mapping;
 import com.bytechef.ee.automation.configuration.promotion.deployment.PromotionPreviews;
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
@@ -37,6 +37,7 @@ import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
+import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -152,28 +153,16 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
             warnings.add("A new server URL and secret key will be generated for the promoted server.");
         }
 
-        List<SourceBinding> sourceBindings = new ArrayList<>();
-        Map<Long, Long> existingTargetBindings = new LinkedHashMap<>();
+        List<SourceBinding> sourceBindings = sourceBindings(sourceProjects);
+        List<SourceProjectView> sourceProjectViews = sourceProjectViews(sourceProjects);
+        ExistingTargetConnectionMap existingTargetConnectionMap = aiServerProjectPromoter.existingTargetConnectionMap(
+            sourceProjectViews, targetProjectsByProjectId);
+        Map<Long, Long> suggestedMappings = workspaceConnectionEnvironmentMapper.suggest(
+            workspaceId, PromotionConnectionScope.sourceConnectionIds(sourceBindings), targetEnvironment);
 
-        for (SourceProject sourceProject : sourceProjects) {
-            ProjectDeployment sourceProjectDeployment = sourceProject.projectDeployment();
-
-            long projectId = AiServerProjectPromoter.getProjectId(sourceProjectDeployment);
-
-            sourceBindings.addAll(projectDeploymentPromoter.collectSourceBindings(sourceProjectDeployment));
-
-            TargetProject targetProject =
-                AiServerProjectPromoter.pollTargetProject(targetProjectsByProjectId, projectId);
-
-            if (targetProject != null) {
-                ProjectDeployment targetProjectDeployment = targetProject.projectDeployment();
-
-                AiServerProjectPromoter.putAllIfAbsent(
-                    existingTargetBindings,
-                    projectDeploymentPromoter.existingTargetBindings(
-                        sourceProjectDeployment, targetProjectDeployment));
-            }
-        }
+        warnings.addAll(
+            aiServerProjectPromoter.predictMissingConnectionWarnings(
+                sourceProjectViews, targetProjectsByProjectId, existingTargetConnectionMap, suggestedMappings));
 
         return new EnvironmentPromotionPreview(
             RESOURCE_TYPE, sourceId, source.getEnvironment(), targetEnvironment,
@@ -182,7 +171,7 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
             existingA2aServer.map(A2aServer::getName)
                 .orElse(null),
             PromotionPreviews.connectionMappings(
-                sourceBindings, existingTargetBindings, connectionService,
+                sourceBindings, existingTargetConnectionMap, connectionService,
                 workspaceConnectionEnvironmentMapper.candidatesLookup(workspaceId, targetEnvironment)),
             warnings, changes, PromotionChangeHashes.destructiveChangesHash(changes));
     }
@@ -201,11 +190,7 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
 
         validatePromotable(sourceProjects);
 
-        List<SourceBinding> sourceBindings = new ArrayList<>();
-
-        for (SourceProject sourceProject : sourceProjects) {
-            sourceBindings.addAll(projectDeploymentPromoter.collectSourceBindings(sourceProject.projectDeployment()));
-        }
+        List<SourceBinding> sourceBindings = sourceBindings(sourceProjects);
 
         Set<Long> sourceConnectionIds = PromotionConnectionScope.sourceConnectionIds(sourceBindings);
 
@@ -229,13 +214,18 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
 
         Map<Long, Deque<TargetProject>> targetProjectsByProjectId =
             created ? new LinkedHashMap<>() : targetProjects(target);
+        ExistingTargetConnectionMap existingTargetConnectionMap = aiServerProjectPromoter.existingTargetConnectionMap(
+            sourceProjectViews(sourceProjects), targetProjectsByProjectId);
         Set<Long> unresolvedConnectionIds = new LinkedHashSet<>();
+        List<String> warnings = new ArrayList<>();
 
         for (SourceProject sourceProject : sourceProjects) {
-            unresolvedConnectionIds.addAll(
-                aiServerProjectPromoter.promoteProject(
-                    sourceProjectView(sourceProject), targetId, targetProjectsByProjectId, requestedMappings,
-                    suggestedMappings, aiServerProjectStore()));
+            SyncResult syncResult = aiServerProjectPromoter.promoteProject(
+                sourceProjectView(sourceProject), targetId, targetProjectsByProjectId, requestedMappings,
+                existingTargetConnectionMap, suggestedMappings, aiServerProjectStore());
+
+            unresolvedConnectionIds.addAll(syncResult.unresolvedConnectionIds());
+            warnings.addAll(syncResult.warnings());
         }
 
         for (Deque<TargetProject> staleTargetProjects : targetProjectsByProjectId.values()) {
@@ -245,7 +235,7 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
         }
 
         return new EnvironmentPromotionResult(
-            targetId, created, getTargetUrl(targetId), List.copyOf(unresolvedConnectionIds));
+            targetId, created, getTargetUrl(targetId), List.copyOf(unresolvedConnectionIds), warnings);
     }
 
     @Nullable
@@ -261,17 +251,11 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
     private List<PromotionChange> predictChanges(
         List<SourceProject> sourceProjects, @Nullable A2aServer targetA2aServer) {
 
-        List<SourceProjectView> sourceProjectViews = new ArrayList<>();
-
-        for (SourceProject sourceProject : sourceProjects) {
-            sourceProjectViews.add(sourceProjectView(sourceProject));
-        }
-
         Map<Long, Deque<TargetProject>> targetProjectsByProjectId =
             targetA2aServer == null ? new LinkedHashMap<>() : targetProjects(targetA2aServer);
 
         return aiServerProjectPromoter.predictProjectChanges(
-            sourceProjectViews, targetProjectsByProjectId, PROJECT_ASSET_TYPE, this::getProjectName,
+            sourceProjectViews(sourceProjects), targetProjectsByProjectId, PROJECT_ASSET_TYPE, this::getProjectName,
             aiServerProjectStore());
     }
 
@@ -341,20 +325,39 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
         return project.getWorkspaceId();
     }
 
+    private List<SourceBinding> sourceBindings(List<SourceProject> sourceProjects) {
+        List<SourceBinding> sourceBindings = new ArrayList<>();
+
+        for (SourceProject sourceProject : sourceProjects) {
+            sourceBindings.addAll(projectDeploymentPromoter.collectSourceBindings(sourceProject.projectDeployment()));
+        }
+
+        return sourceBindings;
+    }
+
+    private List<SourceProjectView> sourceProjectViews(List<SourceProject> sourceProjects) {
+        List<SourceProjectView> sourceProjectViews = new ArrayList<>();
+
+        for (SourceProject sourceProject : sourceProjects) {
+            sourceProjectViews.add(sourceProjectView(sourceProject));
+        }
+
+        return sourceProjectViews;
+    }
+
     private SourceProjectView sourceProjectView(SourceProject sourceProject) {
         return new SourceProjectView(
-            sourceProject.projectDeployment(), sourceParameters(sourceProject), () -> workflowIds(sourceProject));
+            sourceProject.projectDeployment(), sourceParameters(sourceProject));
     }
 
     private AiServerProjectStore aiServerProjectStore() {
         return new AiServerProjectStore() {
 
             @Override
-            public TargetProject createTargetProject(
-                long targetServerId, long projectId, int projectVersion, List<String> workflowIds) {
+            public TargetProject createTargetProject(long targetServerId, long projectId, int projectVersion) {
 
                 A2aProject createdA2aProject =
-                    a2aProjectFacade.createA2aProject(targetServerId, projectId, projectVersion, workflowIds);
+                    a2aProjectFacade.createA2aProject(targetServerId, projectId, projectVersion, List.of());
 
                 return new TargetProject(
                     Objects.requireNonNull(createdA2aProject.getId(), "id"),
@@ -416,33 +419,6 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
         a2aProjects.sort(Comparator.comparing(A2aProject::getId));
 
         return a2aProjects;
-    }
-
-    private List<String> workflowIds(SourceProject sourceProject) {
-        Map<Long, String> workflowIdsByProjectDeploymentWorkflowId = new LinkedHashMap<>();
-
-        List<ProjectDeploymentWorkflow> projectDeploymentWorkflows =
-            projectDeploymentWorkflowService.getProjectDeploymentWorkflows(
-                Objects.requireNonNull(sourceProject.projectDeployment()
-                    .getId(), "id"));
-
-        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflows) {
-            workflowIdsByProjectDeploymentWorkflowId.put(
-                projectDeploymentWorkflow.getId(), projectDeploymentWorkflow.getWorkflowId());
-        }
-
-        List<String> workflowIds = new ArrayList<>();
-
-        for (A2aProjectWorkflow a2aProjectWorkflow : sourceProject.a2aProjectWorkflows()) {
-            String workflowId =
-                workflowIdsByProjectDeploymentWorkflowId.get(a2aProjectWorkflow.getProjectDeploymentWorkflowId());
-
-            if (workflowId != null && !workflowIds.contains(workflowId)) {
-                workflowIds.add(workflowId);
-            }
-        }
-
-        return workflowIds;
     }
 
     private long createMapping(long a2aProjectId, long projectDeploymentWorkflowId) {

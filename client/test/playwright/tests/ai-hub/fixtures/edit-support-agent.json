@@ -36,7 +36,7 @@
                     "name": "anthropic_1",
                     "type": "anthropic/v1/model",
                     "parameters": {
-                        "model": "claude-sonnet-4-5",
+                        "model": "claude-sonnet-5-5",
                         "maxTokens": 1024
                     }
                 }

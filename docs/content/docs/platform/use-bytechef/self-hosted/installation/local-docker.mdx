@@ -15,7 +15,8 @@ unavailable.
 <Tabs items={['Docker Compose', 'Single container (H2)', 'Docker (manual)']}>
 <Tab value="Docker Compose">
 
-This starts PostgreSQL and ByteChef with one command.
+This starts PostgreSQL, a pgvector database, an [Ollama](https://ollama.com) server and ByteChef
+with one command.
 
 **Requirement:** [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 
@@ -58,6 +59,12 @@ For a multi-replica deployment, or any host where you would rather hold the key 
 set `BYTECHEF_ENCRYPTION_PROVIDER=PROPERTY` with your own `BYTECHEF_ENCRYPTION_PROPERTY_KEY`
 instead. See [Configuration](/platform/use-bytechef/self-hosted/configuration#the-key).
 
+To run an image you built yourself instead of the published one, set `BYTECHEF_IMAGE`:
+
+```bash
+BYTECHEF_IMAGE=bytechef:latest docker compose -f docker-compose.yml up
+```
+
 To point ByteChef at a PostgreSQL server you run yourself instead, override the datasource settings
 on the `bytechef` service:
 
@@ -68,6 +75,31 @@ services:
       BYTECHEF_DATASOURCE_URL: jdbc:postgresql://your-host:5432/bytechef
       BYTECHEF_DATASOURCE_USERNAME: postgres
       BYTECHEF_DATASOURCE_PASSWORD: your_password
+```
+
+The `pgvector` container holds the vector index that AI Hub tool search and the Copilot
+documentation search use, in its own volume, `storage_vectorstore`. The index is built with the
+Ollama embedding model, so it works without an API key. See
+[Run on a local LLM (Ollama)](#run-on-a-local-llm-ollama) for the models, and
+[AI Vectorstore Configuration](/platform/use-bytechef/self-hosted/configuration/environment-variables#ai-vectorstore-configuration)
+for the settings.
+
+To embed with OpenAI instead, pass the provider, its key and the model's vector width from your
+shell:
+
+```bash
+BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER=OPENAI \
+BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY=your_openai_api_key \
+BYTECHEF_AI_VECTORSTORE_PGVECTOR_DIMENSIONS=1536 \
+docker compose -f docker-compose.yml up
+```
+
+The width is fixed when the index table is created, so switching between Ollama (`768`) and OpenAI
+(`1536`) needs an empty index. Stop the stack and remove its volume first:
+
+```bash
+docker compose -f docker-compose.yml down
+docker volume rm "$(basename "$PWD")_storage_vectorstore"
 ```
 
 To drop the database server altogether, run ByteChef on H2 with a Compose file holding a single
@@ -183,57 +215,93 @@ docker run --name bytechef -it -p 8080:8080 \
 </Tab>
 </Tabs>
 
-## Run ByteChef with a local LLM (Ollama)
+## Run on a local LLM (Ollama)
 
-`docker-compose.ollama.yml` adds an [Ollama](https://ollama.com) server to the PostgreSQL and
-ByteChef pair, so AI steps can run on a model that never leaves your machine.
+The Compose file runs an [Ollama](https://ollama.com) server next to ByteChef, so AI steps can run
+on a model that never leaves your machine.
 
-```bash
-curl -O https://raw.githubusercontent.com/bytechefhq/bytechef/master/docker-compose.ollama.yml
-docker compose -f docker-compose.ollama.yml up
-```
+On first start the one-off `ollama-pull-embedding-model` service downloads the embedding model
+(`nomic-embed-text`, about 300 MB). ByteChef waits for it, because it builds the tool search index
+at startup. Later starts skip it when Ollama already has the model, so they work offline.
 
-Like `docker-compose.yml`, the file uses the PostgreSQL password `postgres` and keeps the encryption
-key in `~/.bytechef`. PostgreSQL's port is not published, so only the containers in the stack reach
-the database.
-
-On first start the one-off `ollama-pull` service downloads a chat model (`qwen3:8b`, about 5 GB)
-and an embedding model (`nomic-embed-text`). ByteChef starts without waiting for it, and the models
-appear in the **Model** dropdowns once the download finishes. Follow it with:
+A chat model is not downloaded by default. The `qwen3` profile adds the `ollama-pull-chat-model`
+service, which downloads `qwen3:8b` (about 5 GB):
 
 ```bash
-docker compose -f docker-compose.ollama.yml logs -f ollama-pull
+docker compose -f docker-compose.yml --profile qwen3 up
 ```
 
-To use other models, set `OLLAMA_CHAT_MODEL` and `OLLAMA_EMBEDDING_MODEL` before `up`. You can also
-pull more at any time:
+ByteChef starts without waiting for it, and the model appears in the **Model** dropdowns once the
+download finishes. Follow it with:
 
 ```bash
-OLLAMA_CHAT_MODEL=qwen3:4b docker compose -f docker-compose.ollama.yml up
-docker compose -f docker-compose.ollama.yml exec ollama ollama pull llama3.2
+docker compose -f docker-compose.yml logs -f ollama-pull-chat-model
 ```
+
+`OLLAMA_CHAT_MODEL` picks another chat model for the profile and `OLLAMA_EMBEDDING_MODEL` another
+embedding model. You can also pull more at any time:
+
+```bash
+OLLAMA_CHAT_MODEL=qwen3:4b docker compose -f docker-compose.yml --profile qwen3 up
+docker compose -f docker-compose.yml exec ollama ollama pull llama3.2
+```
+
+An embedding model with another vector width also needs `BYTECHEF_AI_VECTORSTORE_PGVECTOR_DIMENSIONS`
+and an empty index, as described for OpenAI above.
 
 Inside the stack Ollama is reachable at `http://ollama:11434`, not `localhost`:
 
 - **Workflows:** create an **Ollama** connection with **URL** set to `http://ollama:11434` and
   leave **Token** empty.
-- **AI Providers:** Ollama is already configured through `BYTECHEF_AI_PROVIDER_OLLAMA_URL`, with the
-  pulled models as the default chat and embedding models.
+- **AI Providers:** Ollama is already configured. Its default chat model is the first chat model
+  Ollama has, so it is empty until you use the `qwen3` profile or pull one yourself.
 
 Ollama's port is not published on the host, so the stack does not clash with an Ollama you already
 run there. The models live in the `ollama_models` volume, so `docker compose down -v` deletes them
 along with the database.
 
+To run without Ollama, for example with OpenAI embeddings, set `OLLAMA_REPLICAS=0`. The `ollama`
+container and the pull services then do not start, and nothing is downloaded:
+
+```bash
+OLLAMA_REPLICAS=0 \
+BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER=OPENAI \
+BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY=your_openai_api_key \
+BYTECHEF_AI_VECTORSTORE_PGVECTOR_DIMENSIONS=1536 \
+docker compose -f docker-compose.yml up
+```
+
+Without Ollama, ByteChef needs another embedding model: OpenAI, as above, or a native Ollama set
+through `OLLAMA_URL`. The same switch works in both development compose files.
+
+Ollama in a container runs the models on the CPU, and the `ollama` service gives it half of the CPUs
+Docker has. Ollama's own default can use all of them, and then every model step waits for the
+slowest thread: some land on a Mac's efficiency cores, others compete with ByteChef. On a Mac with 16
+CPUs that makes Ollama about 60 times slower. Indexing the AI Hub tool catalog, about 900 tools,
+takes under 40 seconds with 8 threads and times out with 16. `OLLAMA_NUM_THREADS` sets another
+number of threads, and `0` keeps Ollama's own default, for example when Ollama runs on a GPU:
+
+```bash
+OLLAMA_NUM_THREADS=6 docker compose -f docker-compose.yml up
+```
+
 <Callout type="warn">
-Docker on macOS (Docker Desktop, OrbStack) cannot give containers the Apple GPU, so Ollama in a container runs on the CPU and is
-many times slower. On a Mac, install Ollama natively, use the plain `docker-compose.yml`, and point
-the Ollama connection at `http://host.docker.internal:11434`.
+Docker on macOS (Docker Desktop, OrbStack) cannot give containers the Apple GPU, so Ollama in a
+container runs on the CPU and is many times slower. On a Mac, install Ollama natively and point the
+stack at it with `OLLAMA_URL`. The pull services then download the models into that Ollama, and the
+`ollama` container stays idle:
+
+```bash
+OLLAMA_URL=http://host.docker.internal:11434 docker compose -f docker-compose.yml up
+```
+
+Workflow **Ollama** connections then use `http://host.docker.internal:11434` too.
 </Callout>
 
 On Linux with an NVIDIA GPU and the
 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html),
 give the `ollama` service the GPU in a `compose.override.yml`, and pass both files to
-`docker compose -f docker-compose.ollama.yml -f compose.override.yml up`:
+`docker compose -f docker-compose.yml -f compose.override.yml up`:
 
 ```yaml
 services:
@@ -251,7 +319,7 @@ services:
 
 This approach is intended for contributors who want to work on the client codebase while running the server in Docker.
 
-The `docker-compose.dev.server.yml` file starts the development stack: PostgreSQL, pgvector, Redis, Mailpit, and the ByteChef server built from source with the `dev` profile.
+The `docker-compose.dev.server.yml` file starts the development stack: PostgreSQL, pgvector, Ollama, Redis, Mailpit, and the ByteChef server built from source with the `dev` profile.
 
 ### Prerequisites
 
@@ -271,12 +339,60 @@ docker compose -f server/docker-compose.dev.server.yml up -d
 
 The first command removes any previously built local images to ensure a clean build. The second command builds and starts all services.
 
+### AI models
+
+Like the root `docker-compose.yml`, both development stacks run Ollama and download its models on
+first start (see [Run on a local LLM (Ollama)](#run-on-a-local-llm-ollama)). The `dev` profile
+embeds with Ollama's `nomic-embed-text` at width `768`, so AI Hub tool search works without an API
+key. The vector store lives in the `pgvector-ollama` volume. `OLLAMA_NUM_THREADS` sets Ollama's
+number of threads in both stacks, as described there.
+
+- `docker-compose.dev.server.yml` passes the settings to the server container. Override them in
+  `server/.env`, not `server/local.env`: the stack's own variables take precedence over `local.env`.
+  Set `OLLAMA_URL=http://host.docker.internal:11434` there to use a native Ollama instead, and
+  `OLLAMA_REPLICAS=0` to leave the Ollama containers out.
+- `docker-compose.dev.infra.yml` publishes Ollama on port `11435`, so it does not clash with a native
+  Ollama on `11434`, and `application-dev.yml` points the server at it. To use a native Ollama, set
+  `bytechef.ai.provider.ollama.url: http://localhost:11434` in `application-local.yml`, and start the
+  stack with `OLLAMA_REPLICAS=0` (or put it in `server/.env`) to leave the Ollama containers out.
+
+To embed with OpenAI instead, set the provider, its key and the width `1536`. With
+`docker-compose.dev.server.yml` put them in `server/.env`:
+
+```bash
+BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER=OPENAI
+BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY=your_openai_api_key
+BYTECHEF_AI_VECTORSTORE_PGVECTOR_DIMENSIONS=1536
+```
+
+When the server runs on the host, put them in `application-local.yml`:
+
+```yaml
+bytechef:
+  ai:
+    copilot:
+      embedding:
+        provider: OPENAI
+        api-key: your_openai_api_key
+    vectorstore:
+      pgvector:
+        dimensions: 1536
+```
+
+Switching models needs an empty vector store, because each model's vectors live in their own space
+and the width is fixed when the table is created. Stop the stack and remove the volume:
+
+```bash
+docker volume rm server_pgvector-ollama
+```
+
 ### Services Started
 
 | Service   | Port(s)        | Description                        |
 |-----------|----------------|------------------------------------|
 | postgres  | 5432           | Main PostgreSQL database           |
 | pgvector  | 5433           | PostgreSQL with pgvector extension |
+| ollama    | -              | Ollama, reachable from the server at `http://ollama:11434` |
 | redis     | 6379           | Redis                              |
 | mailpit   | 1025, 8025     | Local mail server for testing      |
 | server-app | 9555          | ByteChef server application        |
@@ -307,7 +423,7 @@ The `dev` profile seeds two users into an empty database. They do not exist in t
 
 ### Port conflicts
 
-The development stack uses ports `5432`, `5433`, `6379`, `1025`, `8025`, and `9555`. If any of these are in use, stop the conflicting service or update the port mapping in `docker-compose.dev.server.yml`.
+The development stack uses ports `5432`, `5433`, `6379`, `1025`, `8025`, and `9555`; `docker-compose.dev.infra.yml` also uses `11435` for Ollama. If any of these are in use, stop the conflicting service or update the port mapping in `docker-compose.dev.server.yml`.
 
 To check which ports are in use:
 

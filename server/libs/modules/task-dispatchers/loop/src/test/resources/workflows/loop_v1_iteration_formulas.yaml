@@ -1,0 +1,50 @@
+---
+label: "Loop iteration formulas"
+tasks:
+- name: "rows"
+  type: "var/v1/set"
+  parameters:
+    value:
+    - id: "filled"
+      code: "12345678901"
+    - id: "empty"
+      code: ""
+    - id: "missing"
+- name: "condition_1"
+  type: "condition/v1"
+  parameters:
+    rawExpression: true
+    expression: "=size(${rows}) > 0"
+    caseTrue:
+    - name: "loop_1"
+      type: "loop/v1"
+      parameters:
+        items: "${rows}"
+        iteratee:
+        - name: "condition_2"
+          type: "condition/v1"
+          parameters:
+            rawExpression: true
+            expression: "=exists(${loop_1.item.code})"
+            caseTrue:
+            - name: "existingCode"
+              type: "var/v1/set"
+              parameters:
+                value: "${loop_1.item.id}"
+            caseFalse:
+            - name: "missingCode"
+              type: "var/v1/set"
+              parameters:
+                value: "${loop_1.item.id}"
+        - name: "codeOrDefault"
+          type: "var/v1/set"
+          parameters:
+            value: "=getOrDefault(${loop_1.item.code}, 'none')"
+        - name: "codeOrDefaultExists"
+          type: "var/v1/set"
+          parameters:
+            value: "=exists(${codeOrDefault})"
+        - name: "uuid"
+          type: "var/v1/set"
+          parameters:
+            value: "=uuid()"

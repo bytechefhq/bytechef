@@ -9,6 +9,7 @@ package com.bytechef.ee.ai.hub.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -19,13 +20,19 @@ import com.agui.core.message.SystemMessage;
 import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ai.tool.ToolApprovalDefaults;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
+import com.bytechef.ee.ai.hub.tool.memory.AiHubMemoryToolCallbackProvider;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
+import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
+import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
+import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,6 +53,8 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
 class AiHubSpringAIAgentTest {
+
+    private static final String MEMORY_PROMPT = "## Long-term memory";
 
     @Test
     void testToolContextIgnoresClientSuppliedWorkspaceIdWhenVerifiedKeyIsPresent() throws AGUIException {
@@ -88,7 +97,7 @@ class AiHubSpringAIAgentTest {
 
     @Test
     void testOffersTheWebSearchToolsOfTheVerifiedEnvironmentUnderTheirOwnNames() throws AGUIException {
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
+        WebSearchToolCallbacks webSearchToolCallbackProvider = mock(WebSearchToolCallbacks.class);
         ToolCallback braveWebSearchToolCallback = mock(ToolCallback.class);
 
         when(braveWebSearchToolCallback.getToolDefinition()).thenReturn(
@@ -119,7 +128,7 @@ class AiHubSpringAIAgentTest {
 
     @Test
     void testOffersNoWebSearchToolsWithoutAVerifiedEnvironment() throws AGUIException {
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
+        WebSearchToolCallbacks webSearchToolCallbackProvider = mock(WebSearchToolCallbacks.class);
 
         AiHubSpringAIAgent aiHubSpringAIAgent = createAgentBuilder()
             .webSearchToolCallbackProvider(webSearchToolCallbackProvider)
@@ -132,6 +141,71 @@ class AiHubSpringAIAgentTest {
         assertThat(aiHubSpringAIAgent.additionalToolCallbacks(createInput(state))).isEmpty();
 
         verifyNoInteractions(webSearchToolCallbackProvider);
+    }
+
+    @Test
+    void testOffersTheMemoryToolsOfTheVerifiedUser() throws AGUIException {
+        AiAutoMemoryService aiAutoMemoryService = mock(AiAutoMemoryService.class);
+
+        when(aiAutoMemoryService.isAvailable()).thenReturn(true);
+
+        AiHubSpringAIAgent aiHubSpringAIAgent = createAgentBuilder()
+            .memoryToolCallbackProvider(new AiHubMemoryToolCallbackProvider(aiAutoMemoryService, MEMORY_PROMPT))
+            .build();
+
+        State state = verifiedState();
+
+        state.set(AiHubStateKeys.VERIFIED_ENVIRONMENT_ID, 2L);
+        state.set("userId", 99L);
+
+        List<ToolCallback> toolCallbacks = aiHubSpringAIAgent.additionalToolCallbacks(createInput(state));
+
+        assertThat(toolCallbacks)
+            .extracting(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .containsExactlyInAnyOrder(
+                "MemoryView", "MemoryCreate", "MemoryStrReplace", "MemoryInsert", "MemoryDelete", "MemoryRename")
+            .noneMatch(ToolApprovalDefaults::isGatedByPrefix);
+
+        ToolCallback memoryViewToolCallback = toolCallbacks.stream()
+            .filter(toolCallback -> "MemoryView".equals(
+                toolCallback.getToolDefinition()
+                    .name()))
+            .findFirst()
+            .orElseThrow();
+
+        memoryViewToolCallback.call("{\"path\":\"MEMORY.md\"}", new ToolContext(Map.of()));
+
+        verify(aiAutoMemoryService).list(
+            new AiAutoMemoryOwner(7L, AiAutoMemoryPrincipalType.USER, 10L, Environment.PRODUCTION), null);
+
+        assertThat(systemMessage(aiHubSpringAIAgent, state)).contains(MEMORY_PROMPT);
+    }
+
+    @Test
+    void testOffersNoMemoryWithoutAVerifiedUserOrStorage() throws AGUIException {
+        AiAutoMemoryService aiAutoMemoryService = mock(AiAutoMemoryService.class);
+
+        when(aiAutoMemoryService.isAvailable()).thenReturn(true);
+
+        AiHubSpringAIAgent aiHubSpringAIAgent = createAgentBuilder()
+            .memoryToolCallbackProvider(new AiHubMemoryToolCallbackProvider(aiAutoMemoryService, MEMORY_PROMPT))
+            .build();
+
+        State state = verifiedState();
+
+        state.set(AiHubStateKeys.VERIFIED_ENVIRONMENT_ID, 2L);
+        state.set(AiHubStateKeys.AUTHENTICATED_USER_ID, null);
+
+        assertThat(aiHubSpringAIAgent.additionalToolCallbacks(createInput(state))).isEmpty();
+        assertThat(systemMessage(aiHubSpringAIAgent, state)).doesNotContain(MEMORY_PROMPT);
+
+        when(aiAutoMemoryService.isAvailable()).thenReturn(false);
+
+        state.set(AiHubStateKeys.AUTHENTICATED_USER_ID, 10L);
+
+        assertThat(aiHubSpringAIAgent.additionalToolCallbacks(createInput(state))).isEmpty();
+        assertThat(systemMessage(aiHubSpringAIAgent, state)).doesNotContain(MEMORY_PROMPT);
     }
 
     @Test
@@ -281,6 +355,12 @@ class AiHubSpringAIAgentTest {
         assertThat(systemMessage.getContent()).doesNotContain("Referenced Resources");
         assertThat(systemMessage.getContent()).doesNotContain("Active File");
         assertThat(systemMessage.getContent()).doesNotContain("Open Tabs");
+    }
+
+    private static String systemMessage(AiHubSpringAIAgent aiHubSpringAIAgent, State state) {
+        SystemMessage systemMessage = aiHubSpringAIAgent.createSystemMessage(state, new ArrayList<>());
+
+        return systemMessage.getContent();
     }
 
     private static State verifiedState() {

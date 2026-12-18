@@ -19,12 +19,12 @@ package com.bytechef.automation.configuration.tool.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.configuration.tool.ReadProjectTools;
 import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
 import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
 import com.bytechef.platform.ai.skill.tool.SkillsTools;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
 import com.bytechef.platform.workflow.tool.WorkflowValidatorTools;
@@ -68,7 +68,7 @@ class SkillsAgentConfigurationTest {
 
         AgentToolChatClientFactory factory = skillsAgentConfiguration.skillsAskSubAgentChatClientFactory(
             beanClient, chatModel, readProjectTools, readProjectWorkflowTools, readSkillsTools,
-            mock(WebSearchToolCallbackProvider.class));
+            mock(WebSearchToolCallbacks.class));
 
         assertThat(factory.get(null)).isSameAs(beanClient);
         assertThat(factory.get(mock(ChatModel.class))).isNotSameAs(beanClient);

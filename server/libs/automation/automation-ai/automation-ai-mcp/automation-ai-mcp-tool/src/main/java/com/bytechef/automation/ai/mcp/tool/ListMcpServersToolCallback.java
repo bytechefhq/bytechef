@@ -36,9 +36,9 @@ public class ListMcpServersToolCallback implements ToolCallback {
     private static final String TOOL_NAME = "listMcpServers";
 
     private static final String DESCRIPTION = """
-        List the MCP servers belonging to the current workspace. Use this before createMcpProject or
-        cloneMcpProject when the user references an MCP server by name ("the staging MCP server", "my main
-        MCP") so you can resolve the name to a numeric id without inventing one. Returns a JSON array of
+        List the MCP servers belonging to the current workspace. Use it when the user asks which MCP servers exist,
+        and to resolve an MCP server the user names ("the staging MCP server", "my main MCP") to its numeric id
+        before calling a tool that needs one - never invent ids. Returns a JSON array of
         {id, name, type, environment, enabled} entries.""";
 
     private static final String INPUT_SCHEMA = """

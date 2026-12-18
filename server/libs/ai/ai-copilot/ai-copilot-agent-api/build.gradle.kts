@@ -7,6 +7,7 @@ dependencies {
     implementation("org.springframework.ai:spring-ai-client-chat")
     implementation("org.springframework.ai:spring-ai-model")
     implementation("org.springframework.security:spring-security-core")
+    implementation("org.springframework:spring-beans")
     implementation(project(":server:libs:ai:ai-agent-api"))
     implementation(project(":server:libs:ai:ai-tool-api"))
     implementation(project(":server:libs:ai:ai-api"))
@@ -22,9 +23,9 @@ dependencies {
     testImplementation("org.mockito:mockito-core")
     testImplementation("org.mockito:mockito-junit-jupiter")
     testImplementation(project(":server:libs:ai:ai-copilot:ai-copilot-service"))
-    testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-tool"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-tool"))
     testImplementation(project(":server:libs:test:test-support"))
+    testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool-api"))
 }

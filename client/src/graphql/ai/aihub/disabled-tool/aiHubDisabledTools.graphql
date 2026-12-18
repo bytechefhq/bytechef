@@ -1,0 +1,8 @@
+query aiHubDisabledTools($workspaceId: ID!, $threadId: String) {
+    aiHubDisabledTools(workspaceId: $workspaceId, threadId: $threadId) {
+        id
+        threadId
+        componentName
+        toolName
+    }
+}

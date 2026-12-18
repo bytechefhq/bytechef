@@ -65,7 +65,7 @@ const DataPillPanelBody = ({dataPillFilterQuery, operations, workflowInputs}: Da
     }
 
     return (
-        <ScrollArea className="h-full w-full">
+        <ScrollArea className="size-full [&_[data-radix-scroll-area-viewport]>div]:block!">
             <Accordion className="size-full max-w-data-pill-panel-width" collapsible type="single">
                 {hasWorkflowInputs && (
                     <AccordionItem className="group" value="inputs">

@@ -21,6 +21,8 @@ import com.bytechef.automation.ai.agent.domain.AiAgentElement;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.exception.AbstractException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
@@ -46,16 +48,26 @@ public class AddAiAgentElementToolCallback implements ToolCallback {
             Add a building-block element to an AI Agent. kind is one of:
             - MODEL: the LLM the agent runs on. Singleton, required before the agent can be published.
               parameters is {"provider": the model component's name such as "anthropic", "model": the model
-              id, "parameters": optional model settings such as maxTokens}.
+              id, "parameters": optional model settings such as maxTokens}. When the provider publishes a
+              list of its models, an id outside it is rejected and the error names the ids it has: pick one
+              of those.
               connectionId is required: the id of a connection to the provider's component (find one with
               listConnections, or listConnectionsForComponent in the Copilot, or create it first); without it
               the agent cannot run.
             - TOOL: a tool the agent's LLM can call. Find it with searchAiAgentTools first, then pass
               parameters {"componentName", "componentVersion", "actionName"} exactly as it returned them,
-              plus an optional "parameters" object of fixed tool inputs and an optional boolean
-              "requiresApproval". referenceId is not used; connectionId is the tool component's connection
-              when it needs one. A requiresApproval tool runs only after a human approves it, once the agent
-              also has an APPROVAL_GATE element; approval requests go out over the agent's own channels.
+              plus an optional "parameters" object of fixed tool inputs, an optional "modelFilledInputs" list
+              of input names and an optional boolean "requiresApproval". Decide every input in the tool's
+              requiredInputs from searchAiAgentTools: put the value the user gave in parameters.parameters;
+              list its name in parameters.modelFilledInputs when the agent's LLM should choose it on every
+              call, such as the message text; ask the user for any other value, such as the channel or
+              recipient the tool sends to, instead of guessing it. Decide each input one way, never both, and
+              use only the tool's own input names. An undecided required input is rejected; one that is not in
+              requiredInputs uses its default or is filled by the LLM. referenceId is not used; connectionId
+              is the tool component's connection when it needs one. A requiresApproval tool runs only after a human approves it, once the agent
+              also has an APPROVAL_GATE element; approval requests go out over the agent's own channels, and for an
+              agent with a schedule also to Approval Tasks, where an administrator decides them. Any other agent
+              lists one there only when none of its channels can ask.
             - SKILL: referenceId is the skill's id, found by name with searchAiAgentReferences. Multiple
               SKILL elements are aggregated into one skills tool (gated by settings.builtInTools.skills).
             - SUB_AGENT: referenceId is another AiAgent's id from listAiAgents, callable as a tool from this
@@ -67,7 +79,8 @@ public class AddAiAgentElementToolCallback implements ToolCallback {
               parameters approvalExpiresIn integer + approvalExpiresInUnit "HOURS"/"DAYS").
             - APPROVAL_TOOL: singleton, no parameters; gives the LLM its own "ask a human" tool, separate
               from the gate.
-            Returns the new element's id and kind.""";
+            Returns the new element's id and kind, and for a TOOL the inputs the agent's LLM will fill
+            (inputsTheModelFills). To fix one of them instead, use updateAiAgentElement.""";
 
     private static final String INPUT_SCHEMA =
         """
@@ -145,12 +158,23 @@ public class AddAiAgentElementToolCallback implements ToolCallback {
             AiAgentElement element = aiAgentFacade.addAgentElement(
                 input.agentId(), input.kind(), input.referenceId(), input.parameters(), input.connectionId());
 
-            return writeResult(
-                Map.of("created", true, "id", element.getId(), "kind", element.getKind()));
+            Map<String, Object> result = new LinkedHashMap<>();
+
+            result.put("created", true);
+            result.put("id", element.getId());
+            result.put("kind", element.getKind());
+
+            List<String> modelFilledInputNames = AiAgentElementChecks.getModelFilledInputNames(element);
+
+            if (!modelFilledInputNames.isEmpty()) {
+                result.put("inputsTheModelFills", modelFilledInputNames);
+            }
+
+            return writeResult(result);
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (IllegalArgumentException | AbstractException exception) {
-            return toolError(ToolErrors.toUserFacingDetail(exception));
+            return toolError(AiAgentElementChecks.getErrorDetail(exception));
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(jsonMapper, AddAiAgentElementToolCallback.class, TOOL_NAME, exception);
         }

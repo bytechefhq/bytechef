@@ -6,6 +6,8 @@ import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
+import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployments.queries';
+import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {EventType} from '@ag-ui/core';
 import {
     AppendMessage,
@@ -51,21 +53,24 @@ vi.mock('sonner', () => ({
 
 const APPROVAL_ID = 4;
 
-const pendingApprovalMessage = {
-    content: [
-        {
-            data: {
-                approvalId: APPROVAL_ID,
-                arguments: {},
-                awaitingApproval: true,
-                kind: 'tool-approval-request',
-                toolName: 'deleteWorkflow',
+const toPendingApprovalMessage = (toolName: string) =>
+    ({
+        content: [
+            {
+                data: {
+                    approvalId: APPROVAL_ID,
+                    arguments: {},
+                    awaitingApproval: true,
+                    kind: 'tool-approval-request',
+                    toolName,
+                },
+                type: 'data-tool-approval-request',
             },
-            type: 'data-tool-approval-request',
-        },
-    ],
-    role: 'assistant',
-} as ThreadMessageLike;
+        ],
+        role: 'assistant',
+    }) as ThreadMessageLike;
+
+const pendingApprovalMessage = toPendingApprovalMessage('deleteWorkflow');
 
 const respondToToolApproval = (approved: boolean) =>
     (
@@ -74,9 +79,9 @@ const respondToToolApproval = (approved: boolean) =>
         }
     ).onRespondToToolApproval({approvalId: String(APPROVAL_ID), approved});
 
-const renderProviderWithComposer = () =>
+const renderProviderWithComposer = (queryClient = new QueryClient()) =>
     render(
-        <QueryClientProvider client={new QueryClient()}>
+        <QueryClientProvider client={queryClient}>
             <TooltipProvider>
                 <AiHubRuntimeProvider>
                     <AiHubChatComposer />
@@ -138,6 +143,82 @@ describe('AiHubRuntimeProvider resolving a tool approval live', () => {
             'placeholder',
             'Send a message...'
         );
+    });
+
+    it.each([
+        {approved: true, refreshed: true, status: 'APPROVED'},
+        {approved: true, refreshed: true, status: 'FAILED'},
+        {approved: false, refreshed: false, status: 'REJECTED'},
+    ])(
+        'refreshes the open deployments after a tool call ended $status: $refreshed',
+        async ({approved, refreshed, status}) => {
+            const queryClient = new QueryClient();
+            const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+            aiHubStore.setState({
+                messages: [{content: 'disable it', role: 'user'}, toPendingApprovalMessage('toggleProjectDeployment')],
+            });
+            hoisted.resolveMutateAsync.mockResolvedValue({
+                resolveAiHubToolApproval: {approval: {executionError: null, status}, runId: null},
+            });
+
+            renderProviderWithComposer(queryClient);
+
+            await act(async () => {
+                await respondToToolApproval(approved);
+            });
+
+            for (const queryKey of [
+                ProjectDeploymentKeys.projectDeployments,
+                ['aiAgentDeployments'],
+                ['dataSyncDeployments'],
+            ]) {
+                if (refreshed) {
+                    expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey});
+                } else {
+                    expect(invalidateQueriesSpy).not.toHaveBeenCalledWith({queryKey});
+                }
+            }
+        }
+    );
+
+    it('refreshes the workflows after an approved delete', async () => {
+        const queryClient = new QueryClient();
+        const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+        hoisted.resolveMutateAsync.mockResolvedValue({
+            resolveAiHubToolApproval: {approval: {executionError: null, status: 'APPROVED'}, runId: null},
+        });
+
+        renderProviderWithComposer(queryClient);
+
+        await act(async () => {
+            await respondToToolApproval(true);
+        });
+
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ProjectKeys.projects});
+    });
+
+    it('refreshes the open data table after an approved drop', async () => {
+        const queryClient = new QueryClient();
+        const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+        aiHubStore.setState({
+            messages: [{content: 'drop the orders table', role: 'user'}, toPendingApprovalMessage('dropDataTable')],
+        });
+
+        hoisted.resolveMutateAsync.mockResolvedValue({
+            resolveAiHubToolApproval: {approval: {executionError: null, status: 'APPROVED'}, runId: null},
+        });
+
+        renderProviderWithComposer(queryClient);
+
+        await act(async () => {
+            await respondToToolApproval(true);
+        });
+
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['dataTables']});
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['dataTableRowsPage']});
     });
 
     it('keeps the approval pending when the resolve mutation fails', async () => {

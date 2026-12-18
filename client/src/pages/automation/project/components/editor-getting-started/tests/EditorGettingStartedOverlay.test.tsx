@@ -11,7 +11,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../EditorGettingStartedCard', () => ({
-    default: () => <div data-testid="editor-getting-started-card" />,
+    default: ({narrowCanvas}: {narrowCanvas: boolean}) => (
+        <div data-narrow-canvas={narrowCanvas} data-testid="editor-getting-started-card" />
+    ),
 }));
 
 const getPortalWrapper = () => screen.getByTestId('editor-getting-started-card').parentElement!.parentElement!;
@@ -56,6 +58,22 @@ describe('EditorGettingStartedOverlay', () => {
 
         expect(mocks.observe).toHaveBeenCalledWith(placeholder);
         expect(mocks.observe).toHaveBeenCalledWith(placeholder.parentElement);
+    });
+
+    it.each([
+        {narrow: 'true', width: 968},
+        {narrow: 'false', width: 1224},
+    ])('reports a $width pixel wide canvas as narrow: $narrow', ({narrow, width}) => {
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+            height: 400,
+            left: 24,
+            top: 64,
+            width,
+        } as DOMRect);
+
+        render(<EditorGettingStartedOverlay projectId={5} projectWorkflowId={7} />);
+
+        expect(screen.getByTestId('editor-getting-started-card')).toHaveAttribute('data-narrow-canvas', narrow);
     });
 
     it('raises the card above the deployments sheet while it is open', () => {

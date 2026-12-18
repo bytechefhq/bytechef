@@ -509,6 +509,34 @@ public class WorkspaceConnectionFacadeIntTest {
     }
 
     @Test
+    public void testGetConnectionIdsListsOnlyTheWorkspaceConnectionsOfTheEnvironment() {
+        Workspace otherWorkspace = workspaceRepository.save(new Workspace("other"));
+
+        workspaceConnectionRepository.save(new WorkspaceConnection(10L, workspace.getId()));
+        workspaceConnectionRepository.save(new WorkspaceConnection(20L, otherWorkspace.getId()));
+
+        Connection connection = createConnection(ConnectionStatus.ACTIVE, 0);
+
+        connection.setId(10L);
+
+        Connection otherWorkspaceConnection = createConnection(ConnectionStatus.ACTIVE, 0);
+
+        otherWorkspaceConnection.setId(20L);
+
+        when(connectionService.getConnections(null, null, null, 1L, PlatformType.AUTOMATION))
+            .thenReturn(List.of(connection, otherWorkspaceConnection));
+
+        assertThat(workspaceConnectionFacade.getConnectionIds(workspace.getId(), 1L)).containsExactly(10L);
+    }
+
+    @Test
+    public void testGetConnectionIdsOfAWorkspaceWithoutConnectionsIsEmpty() {
+        assertThat(workspaceConnectionFacade.getConnectionIds(workspace.getId(), 1L)).isEmpty();
+
+        verify(connectionService, never()).getConnections(null, null, null, 1L, PlatformType.AUTOMATION);
+    }
+
+    @Test
     public void testGetConnectionTagsLeavesOutEmbeddedConnections() {
         Tag embeddedTag = tagRepository.save(new Tag("embedded-connection-tag"));
 

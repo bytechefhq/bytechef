@@ -29,7 +29,7 @@ import {useShallow} from 'zustand/react/shallow';
 
 export interface SettingsMenuFirstTabProps {
     ariaLabel: string;
-    content: (onCloseDropdownMenu: () => void) => ReactNode;
+    content: () => ReactNode;
     label: string;
     value: string;
 }
@@ -192,7 +192,7 @@ const SettingsMenu = ({
 
                             {resolvedFirstTab && (
                                 <TabsContent className="mt-0" value={resolvedFirstTab.value}>
-                                    {resolvedFirstTab.content(() => setOpenDropdownMenu(false))}
+                                    {resolvedFirstTab.content()}
                                 </TabsContent>
                             )}
 

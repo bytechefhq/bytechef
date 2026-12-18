@@ -24,6 +24,7 @@ import static com.bytechef.platform.component.definition.ai.agent.rag.QueryExpan
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
@@ -93,7 +94,9 @@ public class MultiQueryExpander {
                 ParametersFactory.create(componentConnection.getParameters()), false);
 
         return new org.springframework.ai.rag.preretrieval.query.expansion.MultiQueryExpander(
-            ChatClient.builder(chatModel), null, inputParameters.getBoolean(INCLUDE_ORIGINAL, true),
+            ChatClient.builder(chatModel)
+                .defaultAdvisors(new TextGenerationFirstAdvisor()),
+            null, inputParameters.getBoolean(INCLUDE_ORIGINAL, true),
             inputParameters.getInteger(NUMBER_OF_QUERIES, 3));
     }
 }

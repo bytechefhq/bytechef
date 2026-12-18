@@ -12,6 +12,7 @@ import {
     SOURCE_LABELS,
 } from '@/pages/automation/external-invocations/utils/externalInvocationLabels';
 import ListActiveFilterBadges, {type ListActiveFilterI} from '@/shared/components/list2/ListActiveFilterBadges';
+import ListFooter from '@/shared/components/list2/ListFooter';
 import ListPageTitle from '@/shared/components/list2/ListPageTitle';
 import ListPagination from '@/shared/components/list2/ListPagination';
 import ListStatusChips, {type ListStatusChipOptionI} from '@/shared/components/list2/ListStatusChips';
@@ -174,26 +175,13 @@ const ExternalInvocations2 = ({
         showConnectedUser,
     });
 
-    let content = (
+    const listContent = (
         <ListTable
             columnHeader={
                 <ExternalInvocationListColumnHeader
                     showConnectedUser={showConnectedUser}
                     table={externalInvocationListTable}
                 />
-            }
-            footer={
-                totalPages > 1 && (
-                    <ListPagination
-                        label="External invocation pages"
-                        onNextPage={() => handlePaginationClick(filterPageNumber + 1)}
-                        onPreviousPage={() => handlePaginationClick(filterPageNumber - 1)}
-                        page={filterPageNumber}
-                        pageSize={externalInvocationLogPage?.size}
-                        totalElements={externalInvocationLogPage?.totalElements}
-                        totalPages={totalPages}
-                    />
-                )
             }
             itemCount={externalInvocationLogs.length}
             label="External invocations"
@@ -220,6 +208,8 @@ const ExternalInvocations2 = ({
         </ListTable>
     );
 
+    let content = listContent;
+
     if (externalInvocationLogsError) {
         content = (
             <ExecutionListError
@@ -233,8 +223,23 @@ const ExternalInvocations2 = ({
         content = <>{firstRunEmptyState}</>;
     }
 
+    const footer = content === listContent && totalPages > 0 && (
+        <ListFooter>
+            <ListPagination
+                label="External invocation pages"
+                onNextPage={() => handlePaginationClick(filterPageNumber + 1)}
+                onPreviousPage={() => handlePaginationClick(filterPageNumber - 1)}
+                page={filterPageNumber}
+                pageSize={externalInvocationLogPage?.size}
+                totalElements={externalInvocationLogPage?.totalElements}
+                totalPages={totalPages}
+            />
+        </ListFooter>
+    );
+
     return (
         <LayoutContainer
+            footer={footer}
             header={
                 <Header
                     centerTitle

@@ -8,11 +8,13 @@ import useKnowledgeBasesListPath from './useKnowledgeBasesListPath';
 interface UseKnowledgeBaseDeleteAlertDialogProps {
     knowledgeBaseId: string;
     onClose: () => void;
+    onDeleted?: () => void;
 }
 
 export default function useKnowledgeBaseDeleteAlertDialog({
     knowledgeBaseId,
     onClose,
+    onDeleted,
 }: UseKnowledgeBaseDeleteAlertDialogProps) {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
@@ -23,6 +25,12 @@ export default function useKnowledgeBaseDeleteAlertDialog({
             void queryClient.invalidateQueries({queryKey: ['knowledgeBases']});
 
             toast('Knowledge base deleted successfully.');
+
+            if (onDeleted) {
+                onDeleted();
+
+                return;
+            }
 
             void navigate(listPath);
         },

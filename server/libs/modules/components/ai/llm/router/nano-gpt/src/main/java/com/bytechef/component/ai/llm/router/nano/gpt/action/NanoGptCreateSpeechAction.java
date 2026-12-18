@@ -39,22 +39,22 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition
 import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.exception.ProviderException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @author Marko Kriskovic
  */
 public class NanoGptCreateSpeechAction {
 
-    protected static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    protected static final JsonMapper JSON_MAPPER = new JsonMapper();
     protected static final int MAX_POLL_ATTEMPTS = 40;
     protected static final int POLL_INTERVAL_MS = 3000;
 
@@ -181,7 +181,7 @@ public class NanoGptCreateSpeechAction {
         }
 
         try {
-            Map<String, Object> json = OBJECT_MAPPER.readValue(initialBytes, new TypeReference<>() {});
+            Map<String, Object> json = JSON_MAPPER.readValue(initialBytes, new TypeReference<>() {});
 
             if ("pending".equals(json.get("status"))) {
                 json = pollForCompletion(json, restClient);
@@ -202,7 +202,7 @@ public class NanoGptCreateSpeechAction {
 
                 return new AudioFetchResult(audioBytes, extension, audioUrl);
             }
-        } catch (IOException ignored) {
+        } catch (JacksonException ignored) {
             return new AudioFetchResult(initialBytes, defaultExtension, null);
         }
 
@@ -243,8 +243,8 @@ public class NanoGptCreateSpeechAction {
             Map<String, Object> statusResponse;
 
             try {
-                statusResponse = OBJECT_MAPPER.readValue(statusBytes, new TypeReference<>() {});
-            } catch (IOException parseException) {
+                statusResponse = JSON_MAPPER.readValue(statusBytes, new TypeReference<>() {});
+            } catch (JacksonException parseException) {
                 throw new RuntimeException("Failed to parse TTS status response", parseException);
             }
 

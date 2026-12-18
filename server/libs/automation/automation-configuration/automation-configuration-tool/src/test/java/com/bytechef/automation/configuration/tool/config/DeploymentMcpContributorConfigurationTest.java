@@ -17,21 +17,34 @@
 package com.bytechef.automation.configuration.tool.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.DeploymentToolCallbacksFactory;
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * @author Ivica Cardic
@@ -43,10 +56,15 @@ class DeploymentMcpContributorConfigurationTest {
         new DeploymentMcpContributorConfiguration();
     private final WorkspaceFacade workspaceFacade = mock(WorkspaceFacade.class);
 
+    @AfterEach
+    void afterEach() {
+        SecurityContextHolder.clearContext();
+    }
+
     @Test
-    void contributesTheSevenFlatDeploymentToolsWhenFactoryPresent() {
+    void contributesTheFlatDeploymentToolsWhenFactoryPresent() {
         DeploymentToolCallbacksFactory deploymentToolCallbacksFactory = new DeploymentToolCallbacksFactory(
-            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class), mock(ProjectWorkflowService.class));
+            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class));
 
         McpServerToolCallbackContributor contributor = configuration.deploymentFlatCrudMcpContributor(
             presentFactory(deploymentToolCallbacksFactory), workspaceFacade);
@@ -56,7 +74,8 @@ class DeploymentMcpContributorConfigurationTest {
                 .name())
             .containsExactlyInAnyOrder(
                 "listProjectDeployments", "createProjectDeployment", "updateProjectDeployment",
-                "deleteProjectDeployment", "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow");
+                "deleteProjectDeployment", "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow",
+                "getProjectDeployment", "updateProjectDeploymentWorkflow");
     }
 
     @Test
@@ -68,34 +87,124 @@ class DeploymentMcpContributorConfigurationTest {
     }
 
     @Test
-    void onlyListProjectDeploymentsAcceptsWorkspaceId() {
+    void toolsThatCheckTheWorkspaceOfADeploymentAcceptWorkspaceId() {
         DeploymentToolCallbacksFactory deploymentToolCallbacksFactory = new DeploymentToolCallbacksFactory(
-            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class), mock(ProjectWorkflowService.class));
+            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class));
 
         McpServerToolCallbackContributor contributor = configuration.deploymentFlatCrudMcpContributor(
             presentFactory(deploymentToolCallbacksFactory), workspaceFacade);
 
-        List<ToolCallback> toolCallbacks = contributor.getToolCallbacks();
+        assertThat(contributor.getToolCallbacks())
+            .map(ToolCallback::getToolDefinition)
+            .filteredOn(toolDefinition -> toolDefinition.inputSchema()
+                .contains("workspaceId"))
+            .extracting(ToolDefinition::name)
+            .containsExactlyInAnyOrder(
+                "listProjectDeployments", "getProjectDeployment", "updateProjectDeployment",
+                "deleteProjectDeployment", "rollbackProjectDeployment", "toggleProjectDeployment",
+                "updateProjectDeploymentWorkflow");
+    }
 
-        ToolCallback listToolCallback = toolCallbacks.stream()
-            .filter(toolCallback -> "listProjectDeployments".equals(
-                toolCallback.getToolDefinition()
-                    .name()))
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+            "getProjectDeployment", "updateProjectDeployment", "deleteProjectDeployment", "rollbackProjectDeployment",
+            "toggleProjectDeployment", "updateProjectDeploymentWorkflow"
+        })
+    void toolsThatTakeADeploymentIdRefuseADeploymentOfAnotherEnvironment(String toolName) {
+        ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacade(Environment.PRODUCTION);
+
+        String result = getToolCallback(projectDeploymentFacade, toolName).call(
+            "{\"workspaceId\": 42, \"environment\": \"DEVELOPMENT\", \"projectDeploymentId\": 7}");
+
+        assertThat(result).contains("error", "PRODUCTION", "DEVELOPMENT");
+
+        verify(projectDeploymentFacade, never()).deleteProjectDeployment(anyLong());
+        verify(projectDeploymentFacade, never()).enableProjectDeployment(anyLong(), anyBoolean());
+        verify(projectDeploymentFacade, never()).getProjectDeployment(anyLong());
+    }
+
+    @Test
+    void toolsThatTakeADeploymentIdAcceptItsOwnEnvironment() {
+        ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacade(Environment.PRODUCTION);
+
+        String result = getToolCallback(projectDeploymentFacade, "toggleProjectDeployment").call(
+            """
+                {"workspaceId": 42, "environment": "PRODUCTION", "projectDeploymentId": "7", "enabled": false}""");
+
+        assertThat(result).doesNotContain("\"error\"");
+
+        verify(projectDeploymentFacade).enableProjectDeployment(7L, false);
+    }
+
+    @Test
+    void anApiKeyOfAnotherEnvironmentCannotChangeADeployment() {
+        ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacade(Environment.PRODUCTION);
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.DEVELOPMENT, 42L));
+
+        String result = getToolCallback(projectDeploymentFacade, "deleteProjectDeployment").call(
+            "{\"projectDeploymentId\": 7}");
+
+        assertThat(result).contains("error", "PRODUCTION", "DEVELOPMENT");
+
+        verify(projectDeploymentFacade, never()).deleteProjectDeployment(anyLong());
+    }
+
+    @Test
+    void aCallWithoutAnEnvironmentAsksForIt() {
+        ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacade(Environment.PRODUCTION);
+
+        String result = getToolCallback(projectDeploymentFacade, "toggleProjectDeployment").call(
+            "{\"workspaceId\": 42, \"projectDeploymentId\": 7, \"enabled\": false}");
+
+        assertThat(result).contains("environment is required");
+
+        verify(projectDeploymentFacade, never()).enableProjectDeployment(anyLong(), anyBoolean());
+    }
+
+    private ToolCallback getToolCallback(ProjectDeploymentFacade projectDeploymentFacade, String toolName) {
+        Workspace workspace = new Workspace("test");
+
+        workspace.setId(42L);
+
+        when(workspaceFacade.getMyWorkspaces()).thenReturn(List.of(workspace));
+
+        DeploymentToolCallbacksFactory deploymentToolCallbacksFactory = new DeploymentToolCallbacksFactory(
+            projectDeploymentFacade, mock(ProjectFacade.class));
+
+        McpServerToolCallbackContributor contributor = configuration.deploymentFlatCrudMcpContributor(
+            presentFactory(deploymentToolCallbacksFactory), workspaceFacade);
+
+        return contributor.getToolCallbacks()
+            .stream()
+            .filter(toolCallback -> {
+                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                return toolName.equals(toolDefinition.name());
+            })
             .findFirst()
             .orElseThrow();
+    }
 
-        assertThat(listToolCallback.getToolDefinition()
-            .inputSchema()).contains("workspaceId");
+    private static ProjectDeploymentFacade projectDeploymentFacade(Environment environment) {
+        ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
 
-        List<ToolCallback> otherToolCallbacks = toolCallbacks.stream()
-            .filter(toolCallback -> !"listProjectDeployments".equals(
-                toolCallback.getToolDefinition()
-                    .name()))
-            .toList();
+        ProjectDeploymentDTO projectDeploymentDTO = ProjectDeploymentDTO.builder()
+            .id(7L)
+            .environment(environment)
+            .projectId(5L)
+            .projectVersion(3)
+            .projectDeploymentWorkflows(List.of())
+            .build();
 
-        assertThat(otherToolCallbacks)
-            .allSatisfy(toolCallback -> assertThat(toolCallback.getToolDefinition()
-                .inputSchema()).doesNotContain("workspaceId"));
+        when(projectDeploymentFacade.getWorkspaceProjectDeployments(42L, null, null, null, false)).thenReturn(
+            List.of(projectDeploymentDTO));
+        when(projectDeploymentFacade.getProjectDeployment(7L)).thenReturn(projectDeploymentDTO);
+
+        return projectDeploymentFacade;
     }
 
     @SuppressWarnings("unchecked")

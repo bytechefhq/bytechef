@@ -24,14 +24,18 @@ import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.connection.tool.ConnectionTools;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.ActionDefinitionService;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.tool.ComponentTools;
+import com.bytechef.platform.component.tool.LookupClusterElementPropertyOptionsToolCallback;
 import com.bytechef.platform.component.tool.LookupComponentPropertyOptionsToolCallback;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.component.tool.TaskTools;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
 import java.util.ArrayList;
 import java.util.List;
@@ -63,6 +67,8 @@ public class WorkflowAuthoringMcpContributorConfiguration {
         ObjectProvider<ConnectionTools> connectionToolsProvider,
         ObjectProvider<ActionDefinitionService> actionDefinitionServiceProvider,
         ObjectProvider<ActionDefinitionFacade> actionDefinitionFacadeProvider,
+        ObjectProvider<ClusterElementDefinitionService> clusterElementDefinitionServiceProvider,
+        ObjectProvider<ClusterElementDefinitionFacade> clusterElementDefinitionFacadeProvider,
         ObjectProvider<TriggerDefinitionService> triggerDefinitionServiceProvider,
         ObjectProvider<TriggerDefinitionFacade> triggerDefinitionFacadeProvider,
         ObjectProvider<PropertyOptionsResolver> propertyOptionsResolverProvider,
@@ -70,6 +76,29 @@ public class WorkflowAuthoringMcpContributorConfiguration {
         ObjectProvider<WorkspaceConnectionFacade> workspaceConnectionFacadeProvider, WorkspaceFacade workspaceFacade) {
 
         return new McpServerToolCallbackContributor() {
+
+            @Override
+            public Set<PlatformType> getPlatformTypes(String toolName) {
+                ComponentTools componentTools = componentToolsProvider.getIfAvailable();
+                TaskTools taskTools = taskToolsProvider.getIfAvailable();
+                WorkflowInstructionTools workflowInstructionTools = workflowInstructionToolsProvider.getIfAvailable();
+
+                if (componentTools == null || taskTools == null || workflowInstructionTools == null) {
+                    return Set.of(PlatformType.AUTOMATION);
+                }
+
+                for (ToolCallback toolCallback : ToolCallbacks.from(
+                    componentTools, taskTools, workflowInstructionTools)) {
+
+                    ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                    if (toolName.equals(toolDefinition.name())) {
+                        return Set.of(PlatformType.AUTOMATION, PlatformType.EMBEDDED);
+                    }
+                }
+
+                return Set.of(PlatformType.AUTOMATION);
+            }
 
             @Override
             public List<String> getInstructions(Set<String> toolNames) {
@@ -134,6 +163,27 @@ public class WorkflowAuthoringMcpContributorConfiguration {
                             workspaceFacade));
                 }
 
+                ClusterElementDefinitionService clusterElementDefinitionService =
+                    clusterElementDefinitionServiceProvider.getIfAvailable();
+                ClusterElementDefinitionFacade clusterElementDefinitionFacade =
+                    clusterElementDefinitionFacadeProvider.getIfAvailable();
+
+                if (clusterElementDefinitionService != null && clusterElementDefinitionFacade != null
+                    && propertyOptionsResolver != null && scopedConnectionGuard != null
+                    && workspaceConnectionFacade != null) {
+
+                    ToolCallback lookupClusterElementToolCallback =
+                        new LookupClusterElementPropertyOptionsToolCallback(
+                            clusterElementDefinitionService, clusterElementDefinitionFacade, propertyOptionsResolver,
+                            ToolStateVisibilityMetrics.NOOP, scopedConnectionGuard);
+
+                    toolCallbacks.add(
+                        new WorkspaceScopedFlatToolCallback(
+                            new WorkspaceConnectionScopedToolCallback(
+                                lookupClusterElementToolCallback, workspaceConnectionFacade),
+                            workspaceFacade));
+                }
+
                 return toolCallbacks;
             }
         };
@@ -164,14 +214,19 @@ public class WorkflowAuthoringMcpContributorConfiguration {
                     + "(pass the connectionId of one of the workspace's connections when the component needs one)");
         }
 
-        steps.add("createProjectWorkflow to create an empty workflow in a project");
-
-        steps.add("getWorkflow for the current version");
+        if (names.contains("lookupClusterElementPropertyOptions")) {
+            steps.add("lookupClusterElementPropertyOptions for the same on a cluster element, such as an agent's tool");
+        }
 
         steps.add(
-            "updateWorkflow to save the definition; it is the authoritative check, so errors block the save: fix "
-                + "every reported error and save again; warnings such as a missing connection are fixed after "
-                + "saving");
+            "createProjectWorkflow with the complete definition to create the workflow in a project; it is the "
+                + "authoritative check, so errors block the save: fix every reported error and call it again");
+
+        steps.add("getWorkflow for the current version of a saved workflow");
+
+        steps.add(
+            "updateWorkflow to save a changed definition, with the same checks; warnings such as a missing "
+                + "connection are fixed after saving");
 
         if (names.contains("listConnections") && names.contains("saveWorkflowTestConnection")) {
             steps.add("listConnections and saveWorkflowTestConnection to bind a connection to the workflow");

@@ -34,7 +34,11 @@ const ApiConnectorListItem = ({apiConnector}: ApiConnectorItemProps) => {
     } = useApiConnectorListItem({apiConnector});
 
     return (
-        <Collapsible className="w-full rounded-md px-2 py-1 hover:bg-surface-neutral-primary-hover">
+        <Collapsible
+            aria-label={apiConnector.name}
+            className="w-full rounded-md px-2 py-1 hover:bg-surface-neutral-primary-hover"
+            role="group"
+        >
             <div className="flex items-center justify-between">
                 <ListItemExpandButton hidden={!apiConnector.endpoints?.length} label="Toggle API connector" />
 
@@ -86,7 +90,11 @@ const ApiConnectorListItem = ({apiConnector}: ApiConnectorItemProps) => {
                 <div className="flex items-center justify-end gap-x-6 [&>:last-child]:-ml-3">
                     <div className="flex flex-col items-end gap-y-1 *:flex *:min-h-6 *:items-center">
                         <div>
-                            <Switch checked={apiConnector.enabled ?? false} onCheckedChange={handleOnCheckedChange} />
+                            <Switch
+                                aria-label={`Enable ${apiConnector.name}`}
+                                checked={apiConnector.enabled ?? false}
+                                onCheckedChange={handleOnCheckedChange}
+                            />
                         </div>
 
                         <Tooltip>
@@ -107,6 +115,7 @@ const ApiConnectorListItem = ({apiConnector}: ApiConnectorItemProps) => {
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button
+                                aria-label={`More actions for ${apiConnector.name}`}
                                 icon={<EllipsisVerticalIcon className="size-4 hover:cursor-pointer" />}
                                 size="icon"
                                 variant="ghost"
@@ -139,6 +148,7 @@ const ApiConnectorListItem = ({apiConnector}: ApiConnectorItemProps) => {
                             >
                                 <ApiConnectorEndpointListItem
                                     apiConnectorEndpoint={endpoint}
+                                    apiConnectorId={apiConnector.id}
                                     apiConnectorName={apiConnector.name}
                                     specification={apiConnector.specification ?? undefined}
                                 />

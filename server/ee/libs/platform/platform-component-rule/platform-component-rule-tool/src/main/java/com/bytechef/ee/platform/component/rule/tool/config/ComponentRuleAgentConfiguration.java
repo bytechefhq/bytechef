@@ -1,0 +1,114 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.platform.component.rule.tool.config;
+
+import com.agui.core.exception.AGUIException;
+import com.agui.core.state.State;
+import com.bytechef.ai.agent.OverrideChatClientResolver;
+import com.bytechef.ai.copilot.agent.SliceSpringAIAgent;
+import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
+import com.bytechef.ee.platform.component.rule.tool.ComponentRuleAgentType;
+import com.bytechef.ee.platform.component.rule.tool.agent.ComponentRuleSpringAIAgent;
+import com.bytechef.ee.platform.component.rule.tool.componentrule.ComponentRuleToolCallbacksFactory;
+import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
+import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.Resource;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@Configuration
+@ConditionalOnEEVersion
+@ConditionalOnCopilot
+public class ComponentRuleAgentConfiguration {
+
+    @Value("classpath:prompt_component_rule_ask.txt")
+    private Resource promptComponentRuleAskResource;
+
+    @Value("classpath:prompt_component_rule_build.txt")
+    private Resource promptComponentRuleBuildResource;
+
+    private final State state = new State();
+
+    @Bean
+    SliceSpringAIAgent componentRuleAskSpringAIAgent(
+        ChatMemory chatMemory, ChatModel chatModel,
+        ComponentRuleToolCallbacksFactory componentRuleToolCallbacksFactory,
+        SecurityContextRehydrator securityContextRehydrator,
+        OverrideChatClientResolver overrideChatClientResolver)
+        throws AGUIException {
+
+        return ComponentRuleSpringAIAgent.componentRuleAgentBuilder()
+            .agentId(ComponentRuleAgentType.COMPONENT_RULE_ASK.key())
+            .chatMemory(chatMemory)
+            .chatModel(chatModel)
+            .systemMessage(readPrompt(promptComponentRuleAskResource))
+            .state(state)
+            .toolCallbacks(
+                wrapToolCallbacks(securityContextRehydrator, componentRuleToolCallbacksFactory.readToolCallbacks()))
+            .overrideChatClientResolver(overrideChatClientResolver)
+            .build();
+    }
+
+    @Bean
+    SliceSpringAIAgent componentRuleBuildSpringAIAgent(
+        ChatMemory chatMemory, ChatModel chatModel,
+        ComponentRuleToolCallbacksFactory componentRuleToolCallbacksFactory,
+        SecurityContextRehydrator securityContextRehydrator,
+        OverrideChatClientResolver overrideChatClientResolver)
+        throws AGUIException {
+
+        return ComponentRuleSpringAIAgent.componentRuleAgentBuilder()
+            .agentId(ComponentRuleAgentType.COMPONENT_RULE_BUILD.key())
+            .chatMemory(chatMemory)
+            .chatModel(chatModel)
+            .systemMessage(readPrompt(promptComponentRuleBuildResource))
+            .state(state)
+            .toolCallbacks(
+                wrapToolCallbacks(securityContextRehydrator, componentRuleToolCallbacksFactory.writeToolCallbacks()))
+            .overrideChatClientResolver(overrideChatClientResolver)
+            .build();
+    }
+
+    private List<ToolCallback> wrapToolCallbacks(
+        SecurityContextRehydrator securityContextRehydrator, List<ToolCallback> toolCallbacks) {
+
+        List<ToolCallback> wrapped = new ArrayList<>(toolCallbacks.size());
+
+        for (ToolCallback toolCallback : toolCallbacks) {
+            wrapped.add(RehydrateContextToolCallback.wrap(toolCallback, securityContextRehydrator));
+        }
+
+        return wrapped;
+    }
+
+    private String readPrompt(Resource resource) {
+        try {
+            InputStream inputStream = resource.getInputStream();
+
+            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException exception) {
+            throw new IllegalStateException(
+                "Failed to read component rule prompt resource: " + resource.getDescription(), exception);
+        }
+    }
+}

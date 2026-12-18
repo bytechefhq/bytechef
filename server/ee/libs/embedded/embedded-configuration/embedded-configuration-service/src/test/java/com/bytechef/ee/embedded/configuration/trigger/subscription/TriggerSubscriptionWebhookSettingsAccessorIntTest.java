@@ -81,7 +81,8 @@ class TriggerSubscriptionWebhookSettingsAccessorIntTest {
     void beforeEach() {
         propertyRepository.deleteAll();
 
-        PropertyService delegatePropertyService = new PropertyServiceImpl(propertyRepository);
+        PropertyService delegatePropertyService = new PropertyServiceImpl(
+            platformTransactionManager, propertyRepository);
 
         PropertyService propertyService = mock(PropertyService.class, delegatesTo(delegatePropertyService));
 
@@ -155,7 +156,9 @@ class TriggerSubscriptionWebhookSettingsAccessorIntTest {
     }
 
     private String fetchStoredSigningSecret() {
-        Optional<Property> propertyOptional = new PropertyServiceImpl(propertyRepository).fetchProperty(
+        PropertyService propertyService = new PropertyServiceImpl(platformTransactionManager, propertyRepository);
+
+        Optional<Property> propertyOptional = propertyService.fetchProperty(
             SIGNING_SECRET_KEY, Property.Scope.EMBEDDED, null, (long) ENVIRONMENT.ordinal());
 
         Property property = propertyOptional.orElseThrow();

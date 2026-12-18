@@ -27,16 +27,16 @@ import static com.bytechef.task.dispatcher.each.constant.EachTaskDispatcherConst
 import static com.bytechef.task.dispatcher.each.constant.EachTaskDispatcherConstants.ITEMS;
 import static com.bytechef.task.dispatcher.each.constant.EachTaskDispatcherConstants.ITERATEE;
 
-import com.bytechef.commons.util.MapUtils;
 import com.bytechef.definition.BaseOutputDefinition.OutputResponse;
 import com.bytechef.platform.util.SchemaUtils;
 import com.bytechef.platform.workflow.task.dispatcher.TaskDispatcherDefinitionFactory;
-import com.bytechef.platform.workflow.task.dispatcher.definition.Property.ObjectProperty;
 import com.bytechef.platform.workflow.task.dispatcher.definition.PropertyFactory;
 import com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDefinition;
 import com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.ModifiableValueProperty;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 /**
@@ -63,19 +63,22 @@ public class EachTaskDispatcherDefinitionFactory implements TaskDispatcherDefini
     }
 
     protected static OutputResponse variableProperties(Map<String, ?> inputParameters) {
-        ObjectProperty variableProperties;
+        Collection<?> items = inputParameters.get(ITEMS) instanceof Collection<?> collection ? collection : List.of();
 
-        List<?> items = MapUtils.getList(inputParameters, ITEMS, List.of());
+        Object firstItem = items.stream()
+            .filter(Objects::nonNull)
+            .findFirst()
+            .orElse(null);
 
-        if (items.isEmpty()) {
-            variableProperties = object();
-        } else {
-            variableProperties = object().properties(
-                (ModifiableValueProperty<?, ?>) SchemaUtils.getOutputSchema(
-                    ITEM, items.getFirst(), PropertyFactory.PROPERTY_FACTORY),
-                integer(INDEX));
+        if (firstItem == null) {
+            return OutputResponse.of(
+                object().properties(object(ITEM), integer(INDEX)), Map.of(ITEM, Map.of(), INDEX, 0));
         }
 
-        return OutputResponse.of(variableProperties);
+        ModifiableValueProperty<?, ?> itemProperty = (ModifiableValueProperty<?, ?>) SchemaUtils.getOutputSchema(
+            ITEM, firstItem, PropertyFactory.PROPERTY_FACTORY);
+
+        return OutputResponse.of(
+            object().properties(itemProperty, integer(INDEX)), Map.of(ITEM, firstItem, INDEX, 0));
     }
 }

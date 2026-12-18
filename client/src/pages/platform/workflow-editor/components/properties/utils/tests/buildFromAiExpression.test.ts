@@ -33,6 +33,38 @@ describe('buildFromAiExpression', () => {
         );
     });
 
+    it('names the item type of an array', () => {
+        expect(buildFromAiExpression({itemType: 'OBJECT', name: 'rows', type: 'ARRAY'})).toBe(
+            "=fromAi('rows', 'ARRAY', {'itemType': 'OBJECT', 'required': false})"
+        );
+        expect(buildFromAiExpression({itemType: 'FILE_ENTRY', name: 'files', type: 'ARRAY'})).toBe(
+            "=fromAi('files', 'ARRAY', {'required': false})"
+        );
+    });
+
+    it('writes a description the evaluator accepts', () => {
+        expect(
+            buildFromAiExpression({
+                description: 'The script.\nCall context.component.slack.send(x) or ${name}.',
+                name: 'script',
+                type: 'STRING',
+            })
+        ).toBe(
+            "=fromAi('script', 'STRING', {'description': 'The script. Call context.component.slack.send x or {name}.', 'required': false})"
+        );
+    });
+
+    it('leaves out a default value and options the evaluator refuses', () => {
+        expect(
+            buildFromAiExpression({
+                defaultValue: 'first line\nsecond line',
+                name: 'code',
+                options: [{value: 'a.run()'}, {value: 'b'}],
+                type: 'STRING',
+            })
+        ).toBe("=fromAi('code', 'STRING', {'required': false})");
+    });
+
     it('defaults required to false', () => {
         expect(buildFromAiExpression({name: 'a', type: 'NUMBER'})).toBe("=fromAi('a', 'NUMBER', {'required': false})");
     });

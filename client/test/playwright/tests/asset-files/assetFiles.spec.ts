@@ -54,9 +54,9 @@ test.describe('Workspace Files', () => {
 
             await page.getByTestId('asset-file-edit-toggle').click();
 
-            const editor = sheet.locator('.monaco-editor textarea').first();
+            const editor = sheet.locator('.monaco-editor .view-lines').first();
 
-            await expect(editor).toBeAttached({timeout: 15000});
+            await expect(editor).toBeVisible({timeout: 15000});
 
             await editor.click();
 

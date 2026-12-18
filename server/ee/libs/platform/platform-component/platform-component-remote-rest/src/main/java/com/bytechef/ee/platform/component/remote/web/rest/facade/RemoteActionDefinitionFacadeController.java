@@ -7,6 +7,8 @@
 
 package com.bytechef.ee.platform.component.remote.web.rest.facade;
 
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
@@ -16,6 +18,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -91,13 +94,13 @@ public class RemoteActionDefinitionFacadeController {
             "application/json"
         })
     public ResponseEntity<Object> executePerform(@Valid @RequestBody PerformRequest performRequest) {
-        return ResponseEntity.ok(
-            actionDefinitionFacade.executePerform(
-                performRequest.componentName, performRequest.componentVersion, performRequest.actionName,
-                performRequest.jobPrincipalId, performRequest.jobPrincipalWorkflowId, performRequest.jobId,
-                performRequest.taskExecutionId, performRequest.workflowId, performRequest.inputParameters,
-                performRequest.connectionIds, performRequest.extensions, performRequest.environmentId,
-                performRequest.type, false, null, null, null));
+        AiUsageContext aiUsageContext = performRequest.aiUsageContext;
+
+        Object result = aiUsageContext == null
+            ? doExecutePerform(performRequest)
+            : AiUsageContextHolder.callWith(aiUsageContext, () -> doExecutePerform(performRequest));
+
+        return ResponseEntity.ok(result);
     }
 
     @RequestMapping(
@@ -113,6 +116,15 @@ public class RemoteActionDefinitionFacadeController {
             actionDefinitionFacade.executeOutput(
                 outputRequest.componentName, outputRequest.componentVersion, outputRequest.actionName,
                 outputRequest.inputParameters, outputRequest.connectionIds));
+    }
+
+    private Object doExecutePerform(PerformRequest performRequest) {
+        return actionDefinitionFacade.executePerform(
+            performRequest.componentName, performRequest.componentVersion, performRequest.actionName,
+            performRequest.jobPrincipalId, performRequest.jobPrincipalWorkflowId, performRequest.jobId,
+            performRequest.taskExecutionId, performRequest.workflowId, performRequest.inputParameters,
+            performRequest.connectionIds, performRequest.extensions, performRequest.environmentId,
+            performRequest.type, false, null, null, null);
     }
 
     @SuppressFBWarnings("EI")
@@ -143,8 +155,8 @@ public class RemoteActionDefinitionFacadeController {
     @SuppressFBWarnings("EI")
     public record PerformRequest(
         String componentName, int componentVersion, String actionName, PlatformType type, Long jobPrincipalId,
-        Long jobPrincipalWorkflowId, long jobId, Long taskExecutionId, String workflowId,
+        Long jobPrincipalWorkflowId, @Nullable Long jobId, Long taskExecutionId, String workflowId,
         Map<String, ?> inputParameters, Map<String, Long> connectionIds, Map<String, Long> extensions,
-        Long environmentId) {
+        Long environmentId, @Nullable AiUsageContext aiUsageContext) {
     }
 }

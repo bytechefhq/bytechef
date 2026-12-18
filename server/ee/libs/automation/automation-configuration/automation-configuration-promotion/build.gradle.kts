@@ -1,6 +1,7 @@
 dependencies {
     api(project(":server:ee:libs:automation:automation-promotion:automation-promotion-api"))
 
+    implementation("org.apache.commons:commons-lang3")
     implementation("org.jspecify:jspecify")
     implementation("org.slf4j:slf4j-api")
     implementation("org.springframework:spring-context")
@@ -14,6 +15,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
     implementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
     implementation(project(":server:libs:platform:platform-data-table:platform-data-table-api"))
+    implementation(project(":server:libs:platform:platform-knowledge-base:platform-knowledge-base-api"))
 
     testImplementation("org.assertj:assertj-core")
     testImplementation("org.junit.jupiter:junit-jupiter-api")

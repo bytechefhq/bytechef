@@ -32,6 +32,7 @@ import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange.Kind;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
+import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -119,21 +120,29 @@ public class ApiCollectionPromotionContributor implements EnvironmentPromotionCo
         List<PromotionChange> changes = predictChanges(source, project, existingApiCollection.orElse(null));
         List<SourceBinding> sourceBindings = projectDeploymentPromoter.collectSourceBindings(sourceProjectDeployment);
 
-        Map<Long, Long> existingTargetBindings = Map.of();
+        ExistingTargetConnectionMap existingTargetConnectionMap = new ExistingTargetConnectionMap();
+        ProjectDeployment targetProjectDeployment = null;
         List<String> warnings = new ArrayList<>();
 
         if (existingApiCollection.isPresent()) {
             ApiCollection targetApiCollection = existingApiCollection.get();
 
-            ProjectDeployment targetProjectDeployment = getProjectDeployment(targetApiCollection);
+            targetProjectDeployment = getProjectDeployment(targetApiCollection);
 
-            existingTargetBindings = projectDeploymentPromoter.existingTargetBindings(
+            existingTargetConnectionMap = projectDeploymentPromoter.existingTargetConnectionMap(
                 sourceProjectDeployment, targetProjectDeployment);
 
             addOverwriteWarnings(warnings, source, targetApiCollection);
         } else {
             warnings.add("The promoted collection is created disabled; enable it after reviewing its connections.");
         }
+
+        Map<Long, Long> suggestedMappings = workspaceConnectionEnvironmentMapper.suggest(
+            project.getWorkspaceId(), PromotionConnectionScope.sourceConnectionIds(sourceBindings), targetEnvironment);
+
+        warnings.addAll(
+            projectDeploymentPromoter.predictMissingConnectionWarnings(
+                sourceProjectDeployment, targetProjectDeployment, existingTargetConnectionMap, suggestedMappings));
 
         return new EnvironmentPromotionPreview(
             RESOURCE_TYPE, sourceId, source.environment(), targetEnvironment,
@@ -142,7 +151,7 @@ public class ApiCollectionPromotionContributor implements EnvironmentPromotionCo
             existingApiCollection.map(ApiCollection::getName)
                 .orElse(null),
             PromotionPreviews.connectionMappings(
-                sourceBindings, existingTargetBindings, connectionService,
+                sourceBindings, existingTargetConnectionMap, connectionService,
                 workspaceConnectionEnvironmentMapper.candidatesLookup(project.getWorkspaceId(), targetEnvironment)),
             warnings, changes, PromotionChangeHashes.destructiveChangesHash(changes));
     }
@@ -182,12 +191,16 @@ public class ApiCollectionPromotionContributor implements EnvironmentPromotionCo
             expectedDestructiveChangesHash, PromotionChangeHashes.destructiveChangesHash(changes));
 
         boolean created = existingApiCollection.isEmpty();
+        ExistingTargetConnectionMap existingTargetConnectionMap = existingApiCollection
+            .map(apiCollection -> projectDeploymentPromoter.existingTargetConnectionMap(
+                sourceProjectDeployment, getProjectDeployment(apiCollection)))
+            .orElseGet(ExistingTargetConnectionMap::new);
         ApiCollection targetApiCollection = existingApiCollection.orElseGet(
             () -> createTargetApiCollection(source, workspaceId, targetEnvironment));
 
         SyncResult syncResult = projectDeploymentPromoter.sync(
-            sourceProjectDeployment, getProjectDeployment(targetApiCollection), requestedMappings, suggestedMappings,
-            created);
+            sourceProjectDeployment, getProjectDeployment(targetApiCollection), requestedMappings,
+            existingTargetConnectionMap, suggestedMappings, created);
 
         if (!created) {
             targetApiCollection.setContextPath(source.contextPath());
@@ -200,7 +213,8 @@ public class ApiCollectionPromotionContributor implements EnvironmentPromotionCo
 
         reconcileEndpoints(source, targetId, created);
 
-        return new EnvironmentPromotionResult(targetId, created, null, syncResult.unresolvedConnectionIds());
+        return new EnvironmentPromotionResult(
+            targetId, created, null, syncResult.unresolvedConnectionIds(), syncResult.warnings());
     }
 
     private List<PromotionChange> predictChanges(

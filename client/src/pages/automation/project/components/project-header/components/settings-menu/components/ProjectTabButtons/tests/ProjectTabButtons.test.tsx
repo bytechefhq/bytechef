@@ -1,7 +1,7 @@
 import {DropdownMenu, DropdownMenuContent} from '@/components/DropdownMenu/DropdownMenu';
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import ProjectTabButtons from '@/pages/automation/project/components/project-header/components/settings-menu/components/ProjectTabButtons/ProjectTabButtons';
-import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {MemoryRouter} from 'react-router-dom';
@@ -21,7 +21,7 @@ let queryClient: QueryClient;
 beforeEach(() => {
     queryClient = createTestQueryClient();
 
-    applicationInfoStore.setState({workflowTemplates: {enabled: true}});
+    applicationInfoStore.setState({application: null, workflowTemplates: {enabled: true}});
 });
 
 afterEach(() => {
@@ -170,12 +170,28 @@ describe('ProjectTabButtons Export Functionality', () => {
         expect(screen.getByRole('menuitem', {name: 'Import n8n Workflow'})).toHaveAttribute('aria-disabled', 'true');
     });
 
-    it('should not show Git-related buttons when feature flag is disabled', () => {
+    it('should not show Git-related buttons outside the Enterprise Edition', () => {
         renderProjectTabButtons();
 
-        // These buttons should not be visible when ff_1039 is disabled
         expect(screen.queryByText('Pull Project from Git')).not.toBeInTheDocument();
         expect(screen.queryByText('Git Configuration')).not.toBeInTheDocument();
+    });
+
+    it('should show Git-related buttons in the Enterprise Edition without a feature flag', () => {
+        applicationInfoStore.setState({application: {edition: EditionType.EE}});
+
+        renderProjectTabButtons();
+
+        expect(screen.getByRole('menuitem', {name: 'Pull Project from Git'})).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('menuitem', {name: 'Git Configuration'})).toBeInTheDocument();
+    });
+
+    it('should hide Git-related buttons for a code workflow project in the Enterprise Edition', () => {
+        applicationInfoStore.setState({application: {edition: EditionType.EE}});
+
+        renderProjectTabButtons({...mockProps, codeWorkflow: true} as typeof mockProps);
+
+        expect(screen.queryByText('Pull Project from Git')).not.toBeInTheDocument();
     });
 
     it('should keep only the project actions that support code workflows', () => {

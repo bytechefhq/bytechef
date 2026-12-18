@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -880,6 +881,7 @@ public class ApplicationProperties {
         private Memory memory = new Memory();
         private ModelCatalog modelCatalog = new ModelCatalog();
         private Provider provider = new Provider();
+        private Stt stt = new Stt();
         private Vectorstore vectorstore = new Vectorstore();
 
         public AgentUtils getAgentUtils() {
@@ -924,6 +926,10 @@ public class ApplicationProperties {
 
         public Provider getProvider() {
             return provider;
+        }
+
+        public Stt getStt() {
+            return stt;
         }
 
         public Vectorstore getVectorstore() {
@@ -972,6 +978,10 @@ public class ApplicationProperties {
 
         public void setProvider(Provider provider) {
             this.provider = provider;
+        }
+
+        public void setStt(Stt stt) {
+            this.stt = stt;
         }
 
         public void setVectorstore(Vectorstore vectorstore) {
@@ -1522,6 +1532,69 @@ public class ApplicationProperties {
             }
         }
 
+        public static class Stt {
+
+            public enum Provider {
+                OPENAI
+            }
+
+            private Provider provider;
+
+            private OpenAi openAi = new OpenAi();
+
+            public Provider getProvider() {
+                return provider;
+            }
+
+            public void setProvider(Provider provider) {
+                this.provider = provider;
+            }
+
+            public OpenAi getOpenAi() {
+                return openAi;
+            }
+
+            public void setOpenAi(OpenAi openAi) {
+                this.openAi = openAi;
+            }
+
+            public static class OpenAi {
+
+                private String baseUrl;
+
+                private Options options = new Options();
+
+                public String getBaseUrl() {
+                    return baseUrl;
+                }
+
+                public void setBaseUrl(String baseUrl) {
+                    this.baseUrl = baseUrl;
+                }
+
+                public Options getOptions() {
+                    return options;
+                }
+
+                public void setOptions(Options options) {
+                    this.options = options;
+                }
+
+                public static class Options {
+
+                    private String model;
+
+                    public String getModel() {
+                        return model;
+                    }
+
+                    public void setModel(String model) {
+                        this.model = model;
+                    }
+                }
+            }
+        }
+
         /**
          * Brave Search API configuration.
          */
@@ -1886,6 +1959,11 @@ public class ApplicationProperties {
             private Embedding embedding = new Embedding();
 
             /**
+             * xAI Grok configuration
+             */
+            private Grok grok = new Grok();
+
+            /**
              * Groq configuration
              */
             private Groq groq = new Groq();
@@ -1933,6 +2011,7 @@ public class ApplicationProperties {
             private final Map<String, Supplier<String>> apiKeySuppliers = Map.of(
                 "anthropic", () -> anthropic.getApiKey(),
                 "deepseek", () -> deepSeek.getApiKey(),
+                "grok", () -> grok.getApiKey(),
                 "groq", () -> groq.getApiKey(),
                 "mistral", () -> mistral.getApiKey(),
                 "nvidia", () -> nvidia.getApiKey(),
@@ -1983,6 +2062,10 @@ public class ApplicationProperties {
 
             public Embedding getEmbedding() {
                 return embedding;
+            }
+
+            public Grok getGrok() {
+                return grok;
             }
 
             public Groq getGroq() {
@@ -2075,6 +2158,10 @@ public class ApplicationProperties {
 
             public void setEmbedding(Embedding embedding) {
                 this.embedding = embedding;
+            }
+
+            public void setGrok(Grok grok) {
+                this.grok = grok;
             }
 
             public void setGroq(Groq groq) {
@@ -2289,6 +2376,24 @@ public class ApplicationProperties {
             }
 
             /**
+             * xAI Grok API configuration.
+             */
+            public static class Grok {
+                /**
+                 * API key
+                 */
+                private String apiKey;
+
+                public String getApiKey() {
+                    return apiKey;
+                }
+
+                public void setApiKey(String apiKey) {
+                    this.apiKey = apiKey;
+                }
+            }
+
+            /**
              * Groq API configuration.
              */
             public static class Groq {
@@ -2468,6 +2573,11 @@ public class ApplicationProperties {
                 private DeepSeek deepSeek = new DeepSeek();
 
                 /**
+                 * xAI Grok chat model configuration
+                 */
+                private Grok grok = new Grok();
+
+                /**
                  * Groq chat model configuration
                  */
                 private Groq groq = new Groq();
@@ -2502,27 +2612,29 @@ public class ApplicationProperties {
                  */
                 private VertexGemini vertexGemini = new VertexGemini();
 
-                private final Map<String, Supplier<String>> modelSuppliers = Map.of(
-                    "anthropic", () -> anthropic.getOptions()
-                        .getModel(),
-                    "azureOpenAi", () -> azureOpenAi.getOptions()
-                        .getModel(),
-                    "deepseek", () -> deepSeek.getOptions()
-                        .getModel(),
-                    "groq", () -> groq.getOptions()
-                        .getModel(),
-                    "mistral", () -> mistral.getOptions()
-                        .getModel(),
-                    "nvidia", () -> nvidia.getOptions()
-                        .getModel(),
-                    "ollama", () -> ollama.getOptions()
-                        .getModel(),
-                    "openAi", () -> openAi.getOptions()
-                        .getModel(),
-                    "perplexity", () -> perplexity.getOptions()
-                        .getModel(),
-                    "vertexGemini", () -> vertexGemini.getOptions()
-                        .getModel());
+                private final Map<String, Supplier<String>> modelSuppliers = Map.ofEntries(
+                    Map.entry("anthropic", () -> anthropic.getOptions()
+                        .getModel()),
+                    Map.entry("azureOpenAi", () -> azureOpenAi.getOptions()
+                        .getModel()),
+                    Map.entry("deepseek", () -> deepSeek.getOptions()
+                        .getModel()),
+                    Map.entry("grok", () -> grok.getOptions()
+                        .getModel()),
+                    Map.entry("groq", () -> groq.getOptions()
+                        .getModel()),
+                    Map.entry("mistral", () -> mistral.getOptions()
+                        .getModel()),
+                    Map.entry("nvidia", () -> nvidia.getOptions()
+                        .getModel()),
+                    Map.entry("ollama", () -> ollama.getOptions()
+                        .getModel()),
+                    Map.entry("openAi", () -> openAi.getOptions()
+                        .getModel()),
+                    Map.entry("perplexity", () -> perplexity.getOptions()
+                        .getModel()),
+                    Map.entry("vertexGemini", () -> vertexGemini.getOptions()
+                        .getModel()));
 
                 public String getModel(String providerName) {
                     Supplier<String> modelSupplier = modelSuppliers.get(providerName);
@@ -2552,6 +2664,14 @@ public class ApplicationProperties {
 
                 public void setDeepSeek(DeepSeek deepSeek) {
                     this.deepSeek = deepSeek;
+                }
+
+                public Grok getGrok() {
+                    return grok;
+                }
+
+                public void setGrok(Grok grok) {
+                    this.grok = grok;
                 }
 
                 public Groq getGroq() {
@@ -2724,6 +2844,44 @@ public class ApplicationProperties {
 
                         /**
                          * Chat model name (e.g., deepseek-chat)
+                         */
+                        private String model;
+
+                        public String getModel() {
+                            return model;
+                        }
+
+                        public void setModel(String model) {
+                            this.model = model;
+                        }
+                    }
+                }
+
+                /**
+                 * xAI Grok chat model configuration.
+                 */
+                public static class Grok {
+
+                    /**
+                     * Chat model options
+                     */
+                    private Options options = new Options();
+
+                    public Options getOptions() {
+                        return options;
+                    }
+
+                    public void setOptions(Options options) {
+                        this.options = options;
+                    }
+
+                    /**
+                     * xAI Grok chat model options.
+                     */
+                    public static class Options {
+
+                        /**
+                         * Chat model name (e.g., grok-4.7)
                          */
                         private String model;
 
@@ -5345,6 +5503,12 @@ public class ApplicationProperties {
 
             public void setIssuers(List<Issuer> issuers) {
                 this.issuers = issuers;
+            }
+
+            public Optional<Issuer> findIssuer(String uri) {
+                return issuers.stream()
+                    .filter(issuer -> uri.equals(issuer.getUri()))
+                    .findFirst();
             }
 
             public static class Issuer {

@@ -19,6 +19,8 @@ package com.bytechef.commons.util;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
@@ -31,6 +33,9 @@ public class ObfuscateUtils {
 
     private static final Set<String> SECURITY_INSENSITIVE_KEYS;
     private static final Set<String> SECURITY_SENSITIVE_KEYS;
+    private static final List<String> SECURITY_SENSITIVE_KEY_SUFFIXES = List.of(
+        "password", "passwd", "secret", "token", "apikey", "apitoken", "authorization", "privatekey", "credentials",
+        "credential", "passphrase", "secretkey", "accesskey");
 
     static {
         Set<String> insensitiveKeys = new HashSet<>(
@@ -52,6 +57,15 @@ public class ObfuscateUtils {
     }
 
     private ObfuscateUtils() {
+    }
+
+    public static boolean isSensitiveKey(String key) {
+        String lowerCaseKey = key.toLowerCase(Locale.ROOT);
+        String withoutUnderscores = lowerCaseKey.replace("_", "");
+        String normalizedKey = withoutUnderscores.replace("-", "");
+
+        return SECURITY_SENSITIVE_KEY_SUFFIXES.stream()
+            .anyMatch(normalizedKey::endsWith);
     }
 
     /**

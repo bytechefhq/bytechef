@@ -444,6 +444,13 @@ public class SseStreamBridgeRegistry {
                 return;
             }
 
+            if (jobResumeOutcome == JobResumeOutcome.INVALID_ID) {
+                log.warn("Unable to resume job {} after its question was not delivered: its resume id is invalid",
+                    jobId);
+
+                return;
+            }
+
             if (jobResumeOutcome != JobResumeOutcome.NOT_YET_SUSPENDED) {
                 if (log.isDebugEnabled()) {
                     log.debug(

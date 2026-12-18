@@ -13,6 +13,7 @@ import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
@@ -40,13 +41,19 @@ import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.tool.CreateWorkflowChatToolCallback;
 import com.bytechef.ee.ai.hub.tool.ListChatWorkflowsToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenAiAgentTabToolCallback;
+import com.bytechef.ee.ai.hub.tool.OpenCodeWorkflowTabToolCallback;
+import com.bytechef.ee.ai.hub.tool.OpenCustomComponentTabToolCallback;
+import com.bytechef.ee.ai.hub.tool.OpenResourceTabToolCallbacksFactory;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowChatTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
+import com.bytechef.ee.ai.hub.tool.memory.AiHubMemoryToolCallbackProvider;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
+import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
+import com.bytechef.ee.platform.customcomponent.configuration.facade.CustomComponentFacade;
+import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
@@ -98,14 +105,25 @@ public class AiHubConfiguration {
     AiHubModeToolCallbacks aiHubAskToolCallbacks(
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
         ObjectProvider<AiAgentFacade> aiAgentFacadeProvider, ProjectWorkflowFacade projectWorkflowFacade,
-        AiHubChatService aiHubChatService) {
+        CustomComponentFacade customComponentFacade, ProjectCodeWorkflowFacade projectCodeWorkflowFacade,
+        OpenResourceTabToolCallbacksFactory openResourceTabToolCallbacksFactory, AgentToolCatalog agentToolCatalog,
+        WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, AiHubChatService aiHubChatService,
+        AiHubToolApprovalPolicy aiHubToolApprovalPolicy) {
 
         List<ContributedToolCallback> toolCallbacks = new ArrayList<>(
             contributedToolCallbacks(agentToolCallbackContributorProvider, AgentToolScope.AI_HUB_ASK));
 
         addPinned(toolCallbacks, openAiAgentTabToolCallbacks(aiAgentFacadeProvider.getIfAvailable(), null));
         addPinned(toolCallbacks, List.of(new OpenWorkflowTabToolCallback(projectWorkflowFacade, null)));
+        addPinned(toolCallbacks, openCustomComponentTabToolCallbacks(customComponentFacade, null));
+        addPinned(toolCallbacks, List.of(new OpenCodeWorkflowTabToolCallback(projectCodeWorkflowFacade, null)));
+        addPinned(toolCallbacks, openResourceTabToolCallbacksFactory.getToolCallbacks(null));
         addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(aiHubChatService)));
+        addPinned(
+            toolCallbacks,
+            agentToolCallbacks(
+                agentToolCatalog, AgentToolScope.AI_HUB_ASK, AgentToolVariant.ASK, aiHubToolApprovalPolicy,
+                workspaceScopedToolCallbackFactory));
 
         return new AiHubModeToolCallbacks(toolCallbacks);
     }
@@ -114,8 +132,9 @@ public class AiHubConfiguration {
     AiHubModeToolCallbacks aiHubBuildToolCallbacks(
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
         ObjectProvider<AiAgentFacade> aiAgentFacadeProvider, AgentToolCatalog agentToolCatalog,
-        ProjectWorkflowFacade projectWorkflowFacade,
-        ProjectDeploymentFacade projectDeploymentFacade,
+        CustomComponentFacade customComponentFacade, ProjectCodeWorkflowFacade projectCodeWorkflowFacade,
+        ProjectWorkflowFacade projectWorkflowFacade, ProjectDeploymentFacade projectDeploymentFacade,
+        OpenResourceTabToolCallbacksFactory openResourceTabToolCallbacksFactory,
         WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, AiHubChatService aiHubChatService,
         ToolArtifactRecorder aiHubChatArtifactRecorder, AiHubToolApprovalPolicy aiHubToolApprovalPolicy) {
 
@@ -126,6 +145,13 @@ public class AiHubConfiguration {
             openAiAgentTabToolCallbacks(aiAgentFacadeProvider.getIfAvailable(), aiHubChatArtifactRecorder));
         addPinned(
             toolCallbacks, List.of(new OpenWorkflowTabToolCallback(projectWorkflowFacade, aiHubChatArtifactRecorder)));
+        addPinned(
+            toolCallbacks,
+            openCustomComponentTabToolCallbacks(customComponentFacade, aiHubChatArtifactRecorder));
+        addPinned(
+            toolCallbacks,
+            List.of(new OpenCodeWorkflowTabToolCallback(projectCodeWorkflowFacade, aiHubChatArtifactRecorder)));
+        addPinned(toolCallbacks, openResourceTabToolCallbacksFactory.getToolCallbacks(aiHubChatArtifactRecorder));
         addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(aiHubChatService)));
         addUnpinned(
             toolCallbacks,
@@ -150,7 +176,8 @@ public class AiHubConfiguration {
         @Qualifier("aiHubAskToolCallbacks") AiHubModeToolCallbacks aiHubAskToolCallbacks,
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        WebSearchToolCallbacks webSearchToolCallbackProvider,
+        AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         @Qualifier("aiHubAskToolSearchToolCallAdvisor") //
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
@@ -158,7 +185,8 @@ public class AiHubConfiguration {
         return buildAgent(
             AiHubAgentType.AI_HUB_ASK, Mode.ASK, promptAiHubAskResource, aiHubAskToolCallbacks,
             aiHubSessionMemory, chatModel, securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry,
-            aiHubChatClientResolver, webSearchToolCallbackProvider, toolSearchToolCallAdvisorProvider);
+            aiHubChatClientResolver, webSearchToolCallbackProvider, aiHubMemoryToolCallbackProvider,
+            toolSearchToolCallAdvisorProvider);
     }
 
     @Bean
@@ -167,7 +195,8 @@ public class AiHubConfiguration {
         @Qualifier("aiHubBuildToolCallbacks") AiHubModeToolCallbacks aiHubBuildToolCallbacks,
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        WebSearchToolCallbacks webSearchToolCallbackProvider,
+        AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         @Qualifier("aiHubBuildToolSearchToolCallAdvisor") //
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
@@ -175,7 +204,8 @@ public class AiHubConfiguration {
         return buildAgent(
             AiHubAgentType.AI_HUB_BUILD, Mode.BUILD, promptAiHubBuildResource, aiHubBuildToolCallbacks,
             aiHubSessionMemory, chatModel, securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry,
-            aiHubChatClientResolver, webSearchToolCallbackProvider, toolSearchToolCallAdvisorProvider);
+            aiHubChatClientResolver, webSearchToolCallbackProvider, aiHubMemoryToolCallbackProvider,
+            toolSearchToolCallAdvisorProvider);
     }
 
     @Bean
@@ -189,6 +219,15 @@ public class AiHubConfiguration {
         return new WebhookBridgeAgent(
             webhookWorkflowExecutor, aiHubChatService, webhookResumeRegistry, jsonMapper,
             aiHubSessionMemory, workflowChatGuard, jobFacadeProvider.getIfAvailable(), inFlightAiHubRunRegistry);
+    }
+
+    @Bean
+    AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider(
+        ObjectProvider<AiAutoMemoryService> aiAutoMemoryServiceProvider,
+        @Value("classpath:prompt_ai_hub_memory.txt") Resource promptAiHubMemoryResource) {
+
+        return new AiHubMemoryToolCallbackProvider(
+            aiAutoMemoryServiceProvider.getIfAvailable(), readSystemPrompt(promptAiHubMemoryResource));
     }
 
     @Bean
@@ -281,6 +320,13 @@ public class AiHubConfiguration {
                 new UserRequestForwardingToolCallback(toolCallback)));
     }
 
+    static List<ToolCallback> openCustomComponentTabToolCallbacks(
+        CustomComponentFacade customComponentFacade,
+        @Nullable ToolArtifactRecorder aiHubChatArtifactRecorder) {
+
+        return List.of(new OpenCustomComponentTabToolCallback(customComponentFacade, aiHubChatArtifactRecorder));
+    }
+
     private static void addPinned(
         List<ContributedToolCallback> contributedToolCallbacks, List<ToolCallback> toolCallbacks) {
 
@@ -310,7 +356,8 @@ public class AiHubConfiguration {
         AiHubModeToolCallbacks aiHubModeToolCallbacks, AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        WebSearchToolCallbacks webSearchToolCallbackProvider,
+        AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
 
@@ -340,6 +387,7 @@ public class AiHubConfiguration {
         }
 
         builder.webSearchToolCallbackProvider(webSearchToolCallbackProvider);
+        builder.memoryToolCallbackProvider(aiHubMemoryToolCallbackProvider);
 
         return builder.build();
     }

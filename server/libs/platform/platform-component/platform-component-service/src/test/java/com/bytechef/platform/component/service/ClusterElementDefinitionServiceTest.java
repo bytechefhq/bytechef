@@ -50,6 +50,13 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.exception.ExecutionException;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageEvent;
+import com.bytechef.platform.ai.usage.AiUsageEventListener;
+import com.bytechef.platform.ai.usage.AiUsageEventPublisher;
+import com.bytechef.platform.ai.usage.AiUsageRecordingChatModel;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.ComponentDefinitionRegistry;
 import com.bytechef.platform.component.aspect.TokenRefreshAspect;
@@ -60,6 +67,7 @@ import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProvider;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
+import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
@@ -77,6 +85,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -103,7 +114,7 @@ class ClusterElementDefinitionServiceTest {
     @BeforeEach
     void setUp() {
         clusterElementDefinitionService = new ClusterElementDefinitionServiceImpl(
-            componentDefinitionRegistry, contextFactory, mock());
+            componentDefinitionRegistry, contextFactory, List.of(), mock());
     }
 
     @Test
@@ -351,6 +362,148 @@ class ClusterElementDefinitionServiceTest {
         verify(toolFunction).apply(
             any(Parameters.class), any(Parameters.class), any(Parameters.class), eq(componentConnections),
             eq(clusterElementContext));
+    }
+
+    @Test
+    void testGetClusterElementRecordsTheCallsOfAModel() throws Exception {
+        ChatModel chatModel = mock(ChatModel.class);
+
+        when(chatModel.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of()));
+
+        ModelFunction modelFunction = (inputParameters, connectionParameters, responseFormatRequired) -> chatModel;
+
+        mockClusterElement(COMPONENT_NAME, "model", modelFunction);
+
+        ModelFunction recordingModelFunction = clusterElementDefinitionService.getClusterElement(
+            COMPONENT_NAME, COMPONENT_VERSION, "model");
+
+        ChatModel recordingChatModel = (ChatModel) recordingModelFunction.apply(
+            mock(Parameters.class), mock(Parameters.class), false);
+
+        List<AiUsageEvent> aiUsageEvents = collectAiUsageEvents(() -> recordingChatModel.call(new Prompt("hello")));
+
+        assertEquals(1, aiUsageEvents.size());
+
+        AiUsageEvent aiUsageEvent = aiUsageEvents.getFirst();
+
+        assertEquals(COMPONENT_NAME, aiUsageEvent.provider());
+    }
+
+    @Test
+    void testExecuteToolRecordsOnlyTheModelCallsOfATool() throws Exception {
+        MultipleConnectionsToolFunction toolFunction = mock(MultipleConnectionsToolFunction.class);
+
+        when(toolFunction.apply(any(), any(), any(), any(), any())).thenReturn("ok");
+
+        mockClusterElement("firecrawl", "scrape", toolFunction);
+
+        MultipleConnectionsToolFunction modelToolFunction = mockModelToolFunction();
+
+        mockClusterElement("aiText", "summarize", modelToolFunction);
+
+        AiUsageContext aiUsageContext = AiUsageContext.builder(AiUsageSource.AI_HUB)
+            .build();
+
+        List<AiUsageEvent> toolAiUsageEvents = collectAiUsageEvents(
+            () -> AiUsageContextHolder.runWith(
+                aiUsageContext,
+                () -> clusterElementDefinitionService.executeTool(
+                    "firecrawl", COMPONENT_VERSION, "scrape", Map.of(), Map.of(), Map.of(), null, null, false)));
+        List<AiUsageEvent> modelToolAiUsageEvents = collectAiUsageEvents(
+            () -> AiUsageContextHolder.runWith(
+                aiUsageContext,
+                () -> clusterElementDefinitionService.executeTool(
+                    "aiText", COMPONENT_VERSION, "summarize", Map.of(), Map.of(), Map.of(), null, null, false)));
+
+        assertEquals(0, toolAiUsageEvents.size());
+        assertEquals(1, modelToolAiUsageEvents.size());
+
+        AiUsageEvent aiUsageEvent = modelToolAiUsageEvents.getFirst();
+
+        assertEquals(aiUsageContext.withComponentName("aiText"), aiUsageEvent.context());
+    }
+
+    @Test
+    void testExecuteToolWithoutAnAiUsageContextTakesItFromTheActionContext() throws Exception {
+        MultipleConnectionsToolFunction modelToolFunction = mockModelToolFunction();
+
+        mockClusterElement("aiText", "summarize", modelToolFunction);
+
+        ActionContextAware actionContext = mock(ActionContextAware.class);
+
+        when(actionContext.getEnvironmentId()).thenReturn(2L);
+        when(actionContext.getJobId()).thenReturn(5L);
+        when(actionContext.getJobPrincipalId()).thenReturn(4L);
+        when(actionContext.getPlatformType()).thenReturn(PlatformType.EMBEDDED);
+        when(actionContext.getTaskExecutionId()).thenReturn(6L);
+        when(actionContext.getWorkflowId()).thenReturn("workflow-1");
+        when(actionContext.toClusterElementContext("aiText", COMPONENT_VERSION, "summarize", null))
+            .thenReturn(mock(ClusterElementContext.class));
+
+        List<AiUsageEvent> aiUsageEvents = collectAiUsageEvents(
+            () -> clusterElementDefinitionService.executeTool(
+                "aiText", COMPONENT_VERSION, "summarize", Map.of(), Map.of(), Map.of(), actionContext));
+
+        AiUsageContext expectedAiUsageContext = AiUsageContext.builder(AiUsageSource.WORKFLOW)
+            .componentName("aiText")
+            .environmentId(2L)
+            .jobId(5L)
+            .jobPrincipalId(4L)
+            .platformType(PlatformType.EMBEDDED)
+            .taskExecutionId(6L)
+            .workflowId("workflow-1")
+            .build();
+
+        assertEquals(1, aiUsageEvents.size());
+
+        AiUsageEvent aiUsageEvent = aiUsageEvents.getFirst();
+
+        assertEquals(expectedAiUsageContext, aiUsageEvent.context());
+    }
+
+    private static MultipleConnectionsToolFunction mockModelToolFunction() throws Exception {
+        ChatModel chatModel = mock(ChatModel.class);
+
+        when(chatModel.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of()));
+
+        ChatModel recordingChatModel = AiUsageRecordingChatModel.of(chatModel, "openAi");
+
+        MultipleConnectionsToolFunction toolFunction = mock(MultipleConnectionsToolFunction.class);
+
+        when(toolFunction.apply(any(), any(), any(), any(), any()))
+            .thenAnswer(ignored -> recordingChatModel.call(new Prompt("hello")));
+
+        return toolFunction;
+    }
+
+    private void mockClusterElement(String componentName, String clusterElementName, Object element) {
+        com.bytechef.component.definition.ClusterElementDefinition<?> elementDefinition =
+            mock(com.bytechef.component.definition.ClusterElementDefinition.class);
+
+        when(elementDefinition.getName()).thenReturn(clusterElementName);
+        when(elementDefinition.getElement()).thenAnswer(ignored -> element);
+
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getClusterElements()).thenReturn(List.of(elementDefinition));
+        when(componentDefinitionRegistry.getComponentDefinition(componentName, COMPONENT_VERSION))
+            .thenReturn(componentDefinition);
+    }
+
+    private static List<AiUsageEvent> collectAiUsageEvents(Runnable runnable) {
+        List<AiUsageEvent> aiUsageEvents = new ArrayList<>();
+
+        AiUsageEventListener aiUsageEventListener = aiUsageEvents::add;
+
+        AiUsageEventPublisher.addListener(aiUsageEventListener);
+
+        try {
+            runnable.run();
+        } finally {
+            AiUsageEventPublisher.removeListener(aiUsageEventListener);
+        }
+
+        return aiUsageEvents;
     }
 
     @Test

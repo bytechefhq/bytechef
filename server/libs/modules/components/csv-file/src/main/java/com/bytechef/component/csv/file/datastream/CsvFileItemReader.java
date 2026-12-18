@@ -93,23 +93,31 @@ public class CsvFileItemReader implements ItemReader {
 
     @Override
     public Map<String, Object> read() throws Exception {
-        CSVRecord record = iterator.next();
-
-        if (configuration.headerRow()) {
-            if (iterator.hasNext()) {
-                Map<String, String> row = record.toMap();
-
-                return CsvFileReadUtils.getHeaderRow(configuration, row, enclosingCharacter, context);
-            }
-        } else {
-            if (iterator.hasNext()) {
-                List<?> row = record.toList();
-
-                return CsvFileReadUtils.getColumnRow(configuration, row, enclosingCharacter, context);
-            }
+        if (!iterator.hasNext()) {
+            return null;
         }
 
-        return null;
+        CSVRecord record = iterator.next();
+
+        if (isBlankLastLine(record)) {
+            return null;
+        }
+
+        if (configuration.headerRow()) {
+            return CsvFileReadUtils.getHeaderRow(configuration, record.toMap(), enclosingCharacter, context);
+        }
+
+        return CsvFileReadUtils.getColumnRow(configuration, record.toList(), enclosingCharacter, context);
+    }
+
+    private boolean isBlankLastLine(CSVRecord record) {
+        if (iterator.hasNext() || record.size() != 1) {
+            return false;
+        }
+
+        String value = record.get(0);
+
+        return value.isEmpty();
     }
 
     @Override

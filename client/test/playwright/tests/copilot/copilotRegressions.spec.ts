@@ -12,6 +12,8 @@ import {
     textMessage,
     toolCall,
 } from '../../utils/agUiStreamStub';
+import {createDataTableThroughApi, dropDataTableThroughApi} from '../../utils/aiHubUtils';
+import {DEVELOPMENT_ENVIRONMENT_ID} from '../../utils/apiUtils';
 import {
     AI_PROVIDERS_SETTINGS_PATH,
     ALTERNATE_MODEL,
@@ -25,11 +27,11 @@ import {
     stubGraphQlOperation,
     waitForAppWorkspaceId,
 } from '../../utils/copilotUtils';
+import {getProjectWorkspaceId} from '../../utils/deploymentUtils';
+import getRandomString from '../../utils/getRandomString';
 import {type TestWorkflowI, createWorkflow} from '../../utils/projectUtils';
 
 export const test = mergeTests(loginTest(), projectTest, workflowTest);
-
-const AI_SKILLS_PATH = '/automation/settings/ai/skills';
 
 const TEST_CONFIGURATION_URL = /\/api\/platform\/internal\/workflow-test-configurations\/[^/?]+(\?.*)?$/;
 
@@ -234,21 +236,32 @@ test.describe('Copilot regressions', () => {
                 await copilotPanel.close();
             });
 
-            await test.step('Open the Copilot from the AI Skills page', async () => {
-                await navigateInApp(page, AI_SKILLS_PATH);
-
-                await page.getByRole('button', {name: 'Ask Copilot'}).click();
-
-                await expect(copilotPanel.composerInput).toBeVisible();
+            const tableId = await createDataTableThroughApi(page, {
+                baseName: `copilot_${getRandomString().replaceAll('-', '_').slice(0, 8)}`,
+                columns: [{name: 'name', type: 'STRING'}],
+                environmentId: DEVELOPMENT_ENVIRONMENT_ID,
+                workspaceId: await getProjectWorkspaceId(page, workflow.projectId),
             });
 
-            await test.step('Assert the conversation is an empty Ask one', async () => {
-                await expect(copilotPanel.buildModeSwitch).not.toBeChecked();
+            try {
+                await test.step('Open the Copilot from a data table page', async () => {
+                    await navigateInApp(page, `/automation/datatables/${tableId}`);
 
-                await expect(copilotPanel.userMessages).toHaveCount(0);
+                    await page.getByRole('button', {name: 'Ask Copilot'}).click();
 
-                await expect(copilotPanel.emptyTranscriptWelcome).toBeVisible();
-            });
+                    await expect(copilotPanel.composerInput).toBeVisible();
+                });
+
+                await test.step('Assert the conversation is an empty Ask one', async () => {
+                    await expect(copilotPanel.buildModeSwitch).not.toBeChecked();
+
+                    await expect(copilotPanel.userMessages).toHaveCount(0);
+
+                    await expect(copilotPanel.emptyTranscriptWelcome).toBeVisible();
+                });
+            } finally {
+                await dropDataTableThroughApi(page, {environmentId: DEVELOPMENT_ENVIRONMENT_ID, tableId});
+            }
         });
     });
 
@@ -540,7 +553,7 @@ test.describe('Copilot regressions', () => {
             });
 
             await test.step('Assert the empty state', async () => {
-                await expect(copilotPanel.root.getByText('No AI providers enabled')).toBeVisible();
+                await expect(copilotPanel.root.getByText('No AI provider set up')).toBeVisible();
 
                 await expect(copilotPanel.composerInput).toHaveCount(0);
             });

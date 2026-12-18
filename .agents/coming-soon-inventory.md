@@ -23,7 +23,7 @@ Two ways something here is hidden, and the tables below mark both:
 
 Both are reversible and neither deletes anything.
 
-**26 whole-page** (9 hidden) · **31 partial** pages (7 with a commented-out section)
+**20 whole-page** (9 hidden) · **31 partial** pages (7 with a commented-out section)
 
 ---
 
@@ -39,7 +39,6 @@ Both are reversible and neither deletes anything.
 | Testing Voice In The Editor | [`/platform/automation/build/voice/editor-testing`](/platform/automation/build/voice/editor-testing) | — | **hidden** |
 | Voice Quickstart | [`/platform/automation/build/voice/quickstart`](/platform/automation/build/voice/quickstart) | — | **hidden** |
 | Evals | [`/platform/automation/build/workflows/ai/agent/evals`](/platform/automation/build/workflows/ai/agent/evals) | CE | visible |
-| Data Streams | [`/platform/automation/build/workflows/data-streams`](/platform/automation/build/workflows/data-streams) | CE | visible |
 | Error Workflows | [`/platform/automation/build/workflows/error-workflows`](/platform/automation/build/workflows/error-workflows) | CE | visible |
 | Asset Files | [`/platform/automation/data/asset-files`](/platform/automation/data/asset-files) | CE | visible |
 | Sources | [`/platform/automation/data/knowledge-base/sources`](/platform/automation/data/knowledge-base/sources) | CE | **hidden** |
@@ -47,27 +46,22 @@ Both are reversible and neither deletes anything.
 | Guardrails | [`/platform/automation/settings/ai-agents/guardrails`](/platform/automation/settings/ai-agents/guardrails) | EE | **hidden** |
 | System Prompt | [`/platform/automation/settings/ai-agents/system-prompt`](/platform/automation/settings/ai-agents/system-prompt) | EE | **hidden** |
 | AI Hub Connectors | [`/platform/automation/settings/ai-hub-connectors`](/platform/automation/settings/ai-hub-connectors) | EE | **hidden** |
-| Git Configuration | [`/platform/automation/settings/git-configuration`](/platform/automation/settings/git-configuration) | EE | visible |
 | Users | [`/platform/automation/settings/users`](/platform/automation/settings/users) | EE | visible |
 
 ### Embedded
 
 | Page | Path | Edition | Sidebar |
 |---|---|---|---|
-| Automation Code Workflows | [`/platform/embedded/build/automations/automation-code-workflows`](/platform/embedded/build/automations/automation-code-workflows) | CE | visible |
 | Unified API | [`/platform/embedded/build/unified-api`](/platform/embedded/build/unified-api) | — | **hidden** |
 
 ### Platform Settings
 
 | Page | Path | Edition | Sidebar |
 |---|---|---|---|
-| Admin API Keys | [`/platform/settings/admin-api-keys`](/platform/settings/admin-api-keys) | EE | visible |
 | API Connectors | [`/platform/settings/components/api-connectors`](/platform/settings/components/api-connectors) | — | visible |
 | Component Visibility | [`/platform/settings/components/component-visibility`](/platform/settings/components/component-visibility) | EE | visible |
-| Custom Components | [`/platform/settings/components/custom-components`](/platform/settings/components/custom-components) | EE | visible |
 | Identity Providers | [`/platform/settings/identity-providers`](/platform/settings/identity-providers) | — | visible |
 | License | [`/platform/settings/license`](/platform/settings/license) | EE | visible |
-| MCP Server | [`/platform/settings/mcp-server`](/platform/settings/mcp-server) | CE | visible |
 
 ### Self-Hosted
 
@@ -141,8 +135,7 @@ running instance, or check the gate.
 | `identity-providers` | `ff-1040` | `/platform/settings/identity-providers` |
 | `api-connectors` | `ff-207` | `/platform/settings/components/api-connectors` |
 | `/account/appearance` | `ff-445` | `/platform/your-account/appearance` |
-| `git-configuration` | `ff-1039` | `/platform/automation/settings/git-configuration` |
-| `workspace-api-keys` | `ff-1025` / `ff-1039` / `ff-4814` | `/platform/automation/settings/api-keys` |
+| `workspace-api-keys` | `ff-1025` / `ff-4814` | `/platform/automation/settings/api-keys` |
 
 Section-level cases: **Share** (`ff_1042`) and **Share with Community** (`ff_2939`) on the projects
 page. Sticky notes and voice are the plainer kind — that code is simply not on master at all.

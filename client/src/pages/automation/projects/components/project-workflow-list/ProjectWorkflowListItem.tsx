@@ -19,6 +19,7 @@ import {WorkflowKeys, useGetWorkflowQuery} from '@/shared/queries/automation/wor
 import {WorkflowTestConfigurationKeys} from '@/shared/queries/platform/workflowTestConfigurations.queries';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {isJavaCodeWorkflow} from '@/shared/util/codeWorkflowLanguage-utils';
+import openInPlace from '@/shared/util/openInPlace';
 import {useQueryClient} from '@tanstack/react-query';
 import {CopyPlusIcon, Share2Icon} from 'lucide-react';
 import {MouseEvent, ReactNode, useState} from 'react';
@@ -29,12 +30,14 @@ import {twMerge} from 'tailwind-merge';
 const WorkflowRowLink = ({
     children,
     disabled,
+    onOpen,
     projectWorkflowId,
     to,
     workflowLabel,
 }: {
     children: ReactNode;
     disabled: boolean;
+    onOpen?: () => void;
     projectWorkflowId?: number;
     to: string;
     workflowLabel?: string;
@@ -48,6 +51,7 @@ const WorkflowRowLink = ({
             aria-label={`Link to workflow ${workflowLabel}`}
             className="flex min-w-0 flex-1 items-center gap-2"
             data-testid={`${projectWorkflowId}-link`}
+            onClick={(event) => openInPlace(event, onOpen)}
             to={to}
         >
             {children}
@@ -57,12 +61,14 @@ const WorkflowRowLink = ({
 
 const ProjectWorkflowListItem = ({
     filteredComponentNames,
+    onWorkflowOpen,
     project,
     workflow,
     workflowComponentDefinitions,
     workflowTaskDispatcherDefinitions,
 }: {
     filteredComponentNames?: string[];
+    onWorkflowOpen?: (workflow: Workflow) => void;
     project: Project;
     workflow: Workflow;
     workflowComponentDefinitions: {
@@ -127,10 +133,14 @@ const ProjectWorkflowListItem = ({
 
     const javaCodeWorkflow = isJavaCodeWorkflow(project.codeWorkflow, project.codeWorkflowLanguage);
 
+    const openDisabled = javaCodeWorkflow && !onWorkflowOpen;
+
+    const handleOpen = onWorkflowOpen ? () => onWorkflowOpen(workflow) : undefined;
+
     const workflowUrl = `/automation/projects/${project.id}/project-workflows/${workflow.projectWorkflowId}?${searchParams}`;
 
     const handleWorkflowListItemClick = (event: MouseEvent<HTMLLIElement>) => {
-        if (javaCodeWorkflow) {
+        if (openDisabled) {
             return;
         }
 
@@ -145,6 +155,12 @@ const ProjectWorkflowListItem = ({
             return;
         }
 
+        if (handleOpen) {
+            handleOpen();
+
+            return;
+        }
+
         void navigate(workflowUrl);
     };
 
@@ -152,14 +168,15 @@ const ProjectWorkflowListItem = ({
         <li
             className={twMerge(
                 'group/row flex items-center justify-between rounded-md py-1 pl-3 hover:bg-surface-neutral-primary-hover',
-                !javaCodeWorkflow && 'cursor-pointer'
+                !openDisabled && 'cursor-pointer'
             )}
             key={workflow.id}
             onClick={handleWorkflowListItemClick}
             role="presentation"
         >
             <WorkflowRowLink
-                disabled={javaCodeWorkflow}
+                disabled={openDisabled}
+                onOpen={handleOpen}
                 projectWorkflowId={workflow.projectWorkflowId}
                 to={workflowUrl}
                 workflowLabel={workflow.label}

@@ -134,6 +134,14 @@ abstract class AbstractDataTableToolIntTest {
         return new ToolContext(invocationContext.toToolContext());
     }
 
+    protected static ToolContext workspaceOnlyToolContext() {
+        AgentToolInvocationContext invocationContext = AgentToolInvocationContext.builder()
+            .workspaceId(WORKSPACE_ID)
+            .build();
+
+        return new ToolContext(invocationContext.toToolContext());
+    }
+
     private void dropTestTables() {
         List<DataTable> dataTables = new ArrayList<>(dataTableService.getWorkspaceDataTables(WORKSPACE_ID));
 

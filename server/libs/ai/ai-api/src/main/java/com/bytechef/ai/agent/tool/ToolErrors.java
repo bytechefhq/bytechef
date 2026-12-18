@@ -37,6 +37,9 @@ public final class ToolErrors {
     private static final Pattern FIELD_NAME_PATTERN = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,63}");
 
     private static final Logger log = LoggerFactory.getLogger(ToolErrors.class);
+    private static final String SUB_AGENT_TOOL_CALL_LIMIT =
+        " stopped before it finished because it reached its tool call limit. Anything it saved before it stopped " +
+            "is kept, so check the result before you tell the user the work is done.";
 
     private ToolErrors() {
     }
@@ -79,9 +82,7 @@ public final class ToolErrors {
 
         sourceLogger.warn("{} failed: {}", toolName, exception.toString(), exception);
 
-        Class<? extends RuntimeException> exceptionClass = exception.getClass();
-
-        return toolError(toolName + " failed (" + exceptionClass.getSimpleName() + ")");
+        return toolError(describeFailure(toolName, exception));
     }
 
     public static String toolError(JsonMapper jsonMapper, String message) {
@@ -103,9 +104,17 @@ public final class ToolErrors {
 
         sourceLogger.warn("{} failed: {}", toolName, exception.toString(), exception);
 
+        return toolError(jsonMapper, describeFailure(toolName, exception));
+    }
+
+    private static String describeFailure(String toolName, RuntimeException exception) {
+        if (exception instanceof SubAgentToolCallLimitException) {
+            return toolName + SUB_AGENT_TOOL_CALL_LIMIT;
+        }
+
         Class<? extends RuntimeException> exceptionClass = exception.getClass();
 
-        return toolError(jsonMapper, toolName + " failed (" + exceptionClass.getSimpleName() + ")");
+        return toolName + " failed (" + exceptionClass.getSimpleName() + ")";
     }
 
     public static String invalidInput(JacksonException exception) {

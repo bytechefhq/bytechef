@@ -177,18 +177,41 @@ test.describe('Data Table triggers', () => {
 
             await expect(grid).toBeVisible();
 
-            await test.step('Adding a row in the editor starts the Record Created workflow', async () => {
+            await test.step('Adding a row in the editor starts the Record Created workflow once it has a value', async () => {
+                const rows = grid.getByRole('row');
+
+                const rowCountBeforeDraft = await rows.count();
+
+                await page.getByTitle('Add row').click();
+
+                await expect(rows).toHaveCount(rowCountBeforeDraft + 1);
+
+                const nameCell = rows.nth(1).getByRole('gridcell').nth(1);
+
+                await nameCell.dblclick();
+
+                await expect(page.getByRole('dialog').getByRole('textbox', {name: 'Enter name'})).toBeFocused();
+
+                await page.keyboard.type('added in the editor');
+
+                await page.keyboard.press('Enter');
+
+                await expect(nameCell).toHaveText('added in the editor');
+
                 await page.getByTitle('Add row').click();
 
                 const [createdJob] = await waitForJobs(CREATED_LABEL, 1);
 
                 expect(triggerPayload(createdJob).id).toBeTruthy();
+                expect(triggerPayload(createdJob).name).toBe('added in the editor');
             });
 
             await test.step('Editing a cell starts the Record Updated workflow with the new value', async () => {
                 const nameCell = grid.getByRole('row').nth(1).getByRole('gridcell').nth(1);
 
                 await nameCell.dblclick();
+
+                await page.keyboard.press('ControlOrMeta+a');
 
                 await page.keyboard.type('edited in the editor');
 

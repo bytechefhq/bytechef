@@ -11,7 +11,7 @@ expected to change before release, so no image is taken while the page is still 
 
 The AI Copilot is an AI assistant built into the ByteChef editor. Use it to understand, design, build, and debug automation workflows, and to fill in individual fields, without leaving the editor.
 
-> The AI Copilot is an Enterprise Edition feature and is disabled by default. See [Enabling Copilot](#enabling-copilot).
+> The AI Copilot is an Enterprise Edition feature and is on by default. It needs an AI provider before it can answer. See [Setting up Copilot](#setting-up-copilot).
 
 There are three ways to use Copilot:
 
@@ -36,25 +36,29 @@ Each surface has its own pair of Ask and Build agents with surface-specific tool
 | **Workflow editor** | Understand, design, and build the current workflow |
 | **Workflow code editor** | Explain, validate, and write the workflow's JSON or YAML definition - the Copilot button sits in the [code editor](/platform/automation/build/workflows/workflows#code-editor)'s header, and Build mode applies the new definition to the editor for you to review and save |
 | **Code Editor** (Script component) | Generate and explain code blocks in JavaScript and Python |
+| **Code workflow editor** | Ask and Build assistants scoped to a code-backed project or integration (see [Code Workflows](/platform/automation/build/workflows/code-workflows#copilot)) |
+| **Custom component editor** | Ask and Build assistants scoped to the JavaScript or Python custom component open on its detail page (see [Custom Components](/platform/settings/components/custom-components#the-source-editor)) |
+| **API connector endpoint** details | The Copilot button sits in the header of the panel that opens when you click an endpoint on the API Connectors settings page - list and explain connectors and failed generations in Ask mode; create a connector from a documentation URL or a specification and change its endpoints in Build mode (see [API Connectors](/platform/settings/components/api-connectors#using-copilot)) |
 | **Cluster Elements** (AI Agent component, vector database components) | Generate full element configurations from scratch |
 | **JSON Schema builder** | Describe or change the schema of a structured property, such as an AI action's Response Schema - the Copilot button sits in the builder's header, and Build mode applies the new schema to the builder |
 | **Sample output** (a node's **Upload Sample Output Data** dialog) | Describe or change a step's sample output - the Copilot button sits in the dialog header, and Build mode applies the new JSON to the editor before you click **Upload** |
-| **Workflow execution** | Analyze a finished or failed execution and debug errors |
+| **Workflow execution** | Analyze a finished or failed run of a deployed workflow and debug errors - the Copilot button sits in the header of the panel that opens when you click a run on the Workflow Executions page |
 | **AI Agent page** | Explain an agent and suggest improvements in Ask mode; set up or change its instructions, model, tools, skills, knowledge bases, sub-agents and channels in Build mode (see [AI Agents](/platform/automation/build/ai-agents#sample-prompts)) |
-| **Evals** (AI Agent editor) | Explain and edit an agent's evaluation scenarios, judges, and tests - the Copilot button sits in the **Evals** panel header, beside the agent editor's own |
+| **Evals** (AI Agent editor) | Generate single-turn and multi-turn test scenarios from a description, recommend and configure judges, and explain why a run failed or what changed between two runs - the Copilot button sits in the **Evals** panel header, and Copilot sees the open tab, test and run (see [Evals](/platform/automation/build/workflows/ai/agent/evals#copilot)) |
 | **Skills** | Explain, audit, and edit AI Skills - opens as a side panel for the open skill. To create a skill from a prompt, use **Create Skill → Create With AI** (see [Generating a workflow or skill from a prompt](#generating-a-workflow-or-skill-from-a-prompt)) |
 | **MCP server** | Configure the server and its tools - the Copilot button sits in the header of the panel that opens when you click a server on the MCP Servers page, and Copilot works on that server |
+| **A2A server** details | List the server's projects and skills in Ask mode; change its settings, add or remove projects, choose which workflows it exposes and rewrite skill names and descriptions in Build mode - the Copilot button sits in the header of the panel that opens when you click a server on the A2A Servers page (see [A2A Servers](/platform/automation/deploy/a2a-servers#copilot)) |
+| **Data Sync** page | Explain a Data Sync and what it still needs in Ask mode; set or change its source, destination, field mapping and schedule in Build mode - it does not run, publish, deploy or delete a Data Sync |
 | **Data table** page | List the workspace's data tables and query or aggregate their rows in Ask mode; create or clone a table, add columns, and add, change or delete rows in Build mode - the Copilot button sits in the header of an open table |
 | **Knowledge base** page | List the workspace's knowledge bases and search their content in Ask mode; create or clone a knowledge base and add or delete documents in Build mode - the Copilot button sits in the header of an open knowledge base |
 | **File** details | List, read and summarize workspace files in Ask mode; create files, change a text file and copy files to another environment in Build mode - the Copilot button sits in the header of the sheet that opens when you click a file on the Files page |
+| **API collection** details | List collections and explain a collection's endpoints and the workflows behind them in Ask mode; create a collection in Build mode - the Copilot button sits in the header of the panel that opens when you click a collection on the API Collections page |
 
-An empty conversation shows starter suggestions written for the surface it is on: the workflow editor suggests describing the workflow or finding an action, the workflow code editor suggests explaining or validating the definition, a workflow execution suggests finding why it failed, the JSON Schema builder suggests reviewing or extending the schema, the Code Editor suggests explaining or debugging the script, and Skills suggest summarizing or reviewing a skill. Surfaces without suggestions of their own show none. Click a suggestion to send it as your first message.
+An empty conversation shows starter suggestions written for the surface it is on: the workflow editor suggests describing the workflow or finding an action, the workflow code editor suggests explaining or validating the definition, a workflow execution suggests finding why it failed, the JSON Schema builder suggests reviewing or extending the schema, the Code Editor suggests explaining or debugging the script, Evals suggest generating scenarios, recommending judges or explaining a failed run, the A2A server panel suggests listing the skills or rewriting their descriptions, an MCP server suggests naming and describing its tools, the Embedded MCP server panel suggests listing the tools or adding workflows, Sample output suggests generating a realistic sample, and Skills suggest summarizing or reviewing a skill. Surfaces without suggestions of their own show none. Click a suggestion to send it as your first message.
 
-Copilot has no code-workflow-aware assistant yet; see [Code Workflows](/platform/automation/build/workflows/code-workflows#copilot).
+On the data table and knowledge base pages, opening Copilot while another Copilot conversation is open (for example, from a workflow editor) keeps the earlier conversation. Closing the panel returns you to it. Navigating to a different page closes the panel.
 
-On these two pages, opening Copilot while another Copilot conversation is open (for example, from a workflow editor) keeps the earlier conversation. Closing the panel returns you to it. Navigating to a different page closes the panel.
-
-In the [embedded](/platform/embedded/get-started) product, the **integration workflow editor** has an integration-scoped Copilot panel, the **Automations workflow editor** has a Copilot panel confined to the workflow's automation project, and the **workflow executions** sheet has an execution-analysis Copilot. These match the workflow editor and workflow execution surfaces described above. Connected users get the same Copilot in the [Workflow Builder](/platform/embedded/build/automations/automation-workflows#what-the-connected-user-sees) you embed, confined to their own workflow, and the [Automation Hub](/platform/embedded/build/automations/automation-hub) adds **Create with AI**, which builds a new automation from a description.
+In the [embedded](/platform/embedded/get-started) product, the **integration workflow editor** has an integration-scoped Copilot panel, the **Automations workflow editor** has a Copilot panel confined to the workflow's automation project, and the **workflow executions** sheet has an execution-analysis Copilot. These match the workflow editor and workflow execution surfaces described above. The source editor of an automation written as code has the [code workflow Copilot](/platform/embedded/build/automations/automation-code-workflows#copilot), and the panel that opens when you click a server on the Embedded **MCP Servers** page has a Copilot that [works on that server](/platform/embedded/configure/mcp-servers#copilot). Connected users get the same Copilot in the [Workflow Builder](/platform/embedded/build/automations/automation-workflows#what-the-connected-user-sees) you embed, confined to their own workflow, and the [Automation Hub](/platform/embedded/build/automations/automation-hub) adds **Create with AI**, which builds a new automation from a description.
 
 Copilot outside the Embedded pages does not see Embedded projects: it cannot list, read, or change the automation catalog or your connected users' projects. The Copilot in the Embedded **Automation editor** can work with the catalog's projects and workflows, but not with connected users' projects.
 
@@ -65,7 +69,7 @@ Ask mode is a **read-only** assistant for exploring and understanding the curren
 In the workflow editor, Ask mode has:
 
 - Full context of the current workflow definition
-- The last execution error on the workflow
+- The error of the last test run in the editor, if it failed. For runs of deployed workflows, use the Copilot on the [workflow execution](/platform/automation/monitor/workflow-executions)
 - Read-only access to component and task definitions
 - Grounding in the ByteChef documentation (see [How Copilot grounds answers](#how-copilot-grounds-answers))
 - Web search through the providers an admin enabled on [Settings → AI → Web Search](/platform/settings/ai/web-search) (Brave Search, Firecrawl); without one, Ask mode has no web search
@@ -94,18 +98,31 @@ While building, Copilot may pause to ask you something rather than guess. In the
 
 You answer inline in the chat, and Copilot continues with your choice.
 
+### Reporting a wrong answer
+
+When an answer is wrong, ask Copilot to report the problem. It may first ask what you expected. Copilot then drafts a short bug report and shows it in an editable card.
+
+When [analytics](/platform/use-bytechef/self-hosted/configuration/environment-variables) is on, answers also have thumbs up and thumbs down buttons. After a thumbs down on the latest answer, **Report a problem** asks Copilot for the draft. The rating goes to analytics without the text of the answer.
+
+The report describes the problem in general terms, with made-up values. ByteChef adds its version, edition, the operating system of the server and the AI model you selected, and removes values that look like keys, emails, addresses or ids. It cannot recognize private names, such as a customer or a project, and it does not check what you type into the card, so read the text before you continue.
+
+**Open GitHub issue** opens the ByteChef bug form with the report filled in. Opening it passes the text to GitHub. You submit the form from your own GitHub account, and the issue is then **public**. A report that is too long for a link is copied instead, and you paste each part into the matching field.
+
+AI Hub chats work the same way, except chats with a workflow. An assistant connected to the [MCP server](/platform/settings/mcp-server) returns a link to the filled-in form instead of a card. Reporting is available only when the server's bug report address is a GitHub one, which is the default, and not to connected users of an embedded Copilot.
+
 ---
 
 ## Generating a workflow or skill from a prompt
 
-Two menu items open a Copilot conversation pre-scoped to a specific build task, instead of the general-purpose panel you get from a surface's sparkle button.
+These entry points open a Copilot conversation for a specific build task, instead of the general-purpose panel you get from a surface's sparkle button.
 
 | What | How to open | What it does |
 |---|---|---|
-| **Workflow** | In a project's workflow list (from the project list or project details), **Create Workflow → Generate with AI** | Opens the Copilot panel in **Build mode**, pre-scoped to generating a new workflow - trigger, actions, and data flow - in that project from your description |
+| **Workflow** | Open a new, empty workflow in the editor and click the hint **Describe your workflow and Copilot will build it** | Opens the Copilot panel in **Build mode**, ready for you to describe the workflow - trigger, actions, and data flow - that Copilot builds in the editor. Close the hint with its **X** if you don't need it |
 | **Skill** | On the Skills page, **Create Skill → Create With AI** | Opens a composer on the Skills page where you talk the skill through with the Copilot in **Build mode**. When the Copilot creates the skill - its name, description, `SKILL.md`, and any bundled files - its details page opens in the composer's place; the Copilot side panel is not opened |
+| **Agent rule** | On an Agent Rules page, **New Rule → Create With AI** | Opens a full-page **Build mode** conversation about a rule for every workspace or for the current workspace, depending on the page. Copilot is instructed to show you the complete rule, say where it applies and wait for your confirmation before it saves. Once the rule is created, the rules list opens. You can also ask it to change an existing rule of that page (admins, Enterprise Edition) |
 
-Both open a regular Build-mode conversation. A workflow keeps its conversation, so you can go on refining it there; a skill opens on its details page, where the Copilot button starts a new conversation about it. Configure connections and other details afterward, as with any other workflow or skill.
+All of them open a regular Build-mode conversation. A workflow keeps its conversation, so you can go on refining it there; a skill opens on its details page, where the Copilot button starts a new conversation about it. Configure connections and other details afterward, as with any other workflow or skill.
 
 A description that names the trigger, the systems, the fields and the conditions gives the best first draft. For example:
 
@@ -183,14 +200,16 @@ The documentation corpus is **instance-global**: it is the same for every worksp
 
 ---
 
-## Enabling Copilot
+## Setting up Copilot
 
-Copilot is disabled by default. Use either of the following methods to turn it on.
+Copilot is on by default, but it needs a chat model from an AI provider. Until a provider is set up for the environment, the Copilot panel shows **No AI provider set up** instead of the chat. Admins get a button to the AI Providers page; other users are asked to contact an administrator. Use either of the following methods to set up a provider.
+
+To turn Copilot off, set `BYTECHEF_AI_COPILOT_ENABLED=false`.
 
 ### From AI Providers
 
 Activate a provider on the [AI Providers](/platform/settings/ai/ai-providers) settings page and give it
-credentials. Providers are activated **per environment**, so Copilot can be enabled in Development
+credentials. Providers are activated **per environment**, so Copilot can work in Development
 and not in Production. The key is stored and rotated in ByteChef instead of in the deployment
 configuration.
 
@@ -199,13 +218,12 @@ provider catalog as the [model picker](#choosing-the-model).
 
 ### From environment variables
 
-Set the following variables to enable Copilot at startup, for example on an air-gapped installation
+Set the following variables to give Copilot a provider at startup, for example on an air-gapped installation
 or a deployment whose configuration is managed outside ByteChef.
 
 #### Anthropic (default provider)
 
 ```bash
-BYTECHEF_AI_COPILOT_ENABLED="true"
 BYTECHEF_AI_PROVIDER_ANTHROPIC_API_KEY="sk-..."
 ```
 
@@ -235,6 +253,10 @@ The embedding key only builds the index. Each search uses the same provider, wit
 The embedding key is never used for a search. When OpenAI has no key in either place, Copilot answers without the documentation in that environment. Activating a different embedding provider does not help, because a search must use the provider that built the index. With `OLLAMA`, the server that searches also needs the embedding model that built the index.
 
 When `BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER` is not set, documentation indexing is skipped (the server still starts) and runs on the first restart after you set it.
+
+The Docker Compose files of [Local Docker](/platform/use-bytechef/self-hosted/installation/local-docker) set it to `OLLAMA` and run Ollama with the `nomic-embed-text` model, so the documentation index works without an API key.
+
+The documentation index lives in a pgvector database set with `BYTECHEF_AI_VECTORSTORE_PGVECTOR_URL`. Without one, the server still starts and Copilot answers without the documentation.
 
 The [AI Hub](/platform/automation/build/hub) uses the same provider and keys to index and search its tool catalog, and the management MCP server uses them for its documentation search.
 

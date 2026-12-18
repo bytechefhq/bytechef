@@ -31,7 +31,7 @@ class PropertyCopilotPromptBuilderTest {
     void testBuildTextModeStringDynamicIncludesPromptAndOutputsAndPillInstruction() {
         PropertyCopilotRequest request = new PropertyCopilotRequest(
             "greet the customer by first name", PropertyCopilotMode.TEXT, "wf1", "node2", "message", "STRING", true,
-            0);
+            0, null);
 
         String prompt = promptBuilder.build(request, "trigger_1: {\"firstName\":\"Ada\"}\n", "");
 
@@ -46,7 +46,8 @@ class PropertyCopilotPromptBuilderTest {
     @Test
     void testBuildTextModeNonStringReturnsConstantOnly() {
         PropertyCopilotRequest request = new PropertyCopilotRequest(
-            "the maximum retry count", PropertyCopilotMode.TEXT, "wf1", "node2", "maxRetries", "INTEGER", true, 0);
+            "the maximum retry count", PropertyCopilotMode.TEXT, "wf1", "node2", "maxRetries", "INTEGER", true, 0,
+            null);
 
         String prompt = promptBuilder.build(request, "trigger_1: {\"firstName\":\"Ada\"}\n", "");
 
@@ -60,7 +61,7 @@ class PropertyCopilotPromptBuilderTest {
     void testBuildTextModeDynamicFalseReturnsConstantOnly() {
         PropertyCopilotRequest request = new PropertyCopilotRequest(
             "greet the customer by first name", PropertyCopilotMode.TEXT, "wf1", "node2", "message", "STRING", false,
-            0);
+            0, null);
 
         String prompt = promptBuilder.build(request, "trigger_1: {\"firstName\":\"Ada\"}\n", "");
 
@@ -73,7 +74,7 @@ class PropertyCopilotPromptBuilderTest {
     @Test
     void testBuildFormulaModeIncludesFunctionCatalogAndFormulaInstruction() {
         PropertyCopilotRequest request = new PropertyCopilotRequest(
-            "uppercase the city", PropertyCopilotMode.FORMULA, "wf1", "node2", "city", "STRING", true, 0);
+            "uppercase the city", PropertyCopilotMode.FORMULA, "wf1", "node2", "city", "STRING", true, 0, null);
 
         String prompt = promptBuilder.build(
             request, "trigger_1: {\"city\":\"paris\"}\n", "- upperCase(value): converts to upper case\n");
@@ -87,7 +88,7 @@ class PropertyCopilotPromptBuilderTest {
     @Test
     void testBuildWithoutCurrentValueOmitsTheCurrentValueSection() {
         PropertyCopilotRequest request = new PropertyCopilotRequest(
-            "greet", PropertyCopilotMode.TEXT, "wf1", "n1", "greeting", "STRING", true, 0);
+            "greet", PropertyCopilotMode.TEXT, "wf1", "n1", "greeting", "STRING", true, 0, null);
 
         String prompt = promptBuilder.build(request, "", "");
 

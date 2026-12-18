@@ -81,6 +81,16 @@ public record TaskExecutionDTO(
             taskExecutionDTO.clusterElementCalls(), taskExecutionDTO.clusterElementCallRecords());
     }
 
+    public @Nullable String label() {
+        String taskLabel = workflowTask == null ? null : workflowTask.getLabel();
+
+        if (taskLabel != null && !taskLabel.isBlank()) {
+            return taskLabel;
+        }
+
+        return title == null ? type : title;
+    }
+
     public TaskExecutionDTO withChildCount(@Nullable Integer childCount) {
         return new TaskExecutionDTO(this, children, iterations, childJob, childCount);
     }

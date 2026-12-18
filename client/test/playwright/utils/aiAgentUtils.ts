@@ -26,10 +26,11 @@ export interface AiAgentI {
     projectId: string;
     settings: Record<string, unknown> | null;
     title: string;
+    uuid: string;
 }
 
 const AI_AGENT_FIELDS = `
-    id title description instructions projectId settings
+    id uuid title description instructions projectId settings
     channels { id channelType parameters connectionId }
     elements { id kind referenceId parameters connectionId }
 `;
@@ -99,7 +100,14 @@ export async function addAiAgentElementThroughApi(
         connectionId,
         kind,
         parameters,
-    }: {aiAgentId: number | string; connectionId?: number; kind: string; parameters?: Record<string, unknown>}
+        referenceId,
+    }: {
+        aiAgentId: number | string;
+        connectionId?: number;
+        kind: string;
+        parameters?: Record<string, unknown>;
+        referenceId?: string;
+    }
 ): Promise<void> {
     await postGraphQl(
         page,
@@ -110,8 +118,24 @@ export async function addAiAgentElementThroughApi(
                 connectionId: connectionId === undefined ? undefined : String(connectionId),
                 kind,
                 parameters,
+                referenceId,
             },
         }
+    );
+}
+
+export async function addAiAgentChannelThroughApi(
+    page: Page,
+    {
+        aiAgentId,
+        channelType,
+        parameters,
+    }: {aiAgentId: number | string; channelType: string; parameters?: Record<string, unknown>}
+): Promise<void> {
+    await postGraphQl(
+        page,
+        'mutation addAiAgentChannel($input: AddAiAgentChannelInput!) { addAiAgentChannel(input: $input) { id } }',
+        {input: {agentId: String(aiAgentId), channelType, parameters}}
     );
 }
 
@@ -127,6 +151,20 @@ export async function createKnowledgeBaseThroughApi(
     );
 
     return data.createKnowledgeBase.id;
+}
+
+export async function listKnowledgeBasesThroughApi(
+    page: Page,
+    {environmentId, workspaceId}: {environmentId: number; workspaceId: number}
+): Promise<Array<{id: string; name: string}>> {
+    const data = await postGraphQl<{knowledgeBases: Array<{id: string; name: string}>}>(
+        page,
+        'query knowledgeBases($environmentId: ID!, $workspaceId: ID!) ' +
+            '{ knowledgeBases(environmentId: $environmentId, workspaceId: $workspaceId) { id name } }',
+        {environmentId: String(environmentId), workspaceId: String(workspaceId)}
+    );
+
+    return data.knowledgeBases;
 }
 
 export async function deleteKnowledgeBaseThroughApi(page: Page, knowledgeBaseId: string): Promise<void> {

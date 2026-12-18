@@ -16,9 +16,12 @@
 
 package com.bytechef.platform.configuration.facade;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
+import com.bytechef.atlas.configuration.util.WorkflowTaskUtils;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -39,5 +42,37 @@ public interface ComponentConnectionFacade {
 
     List<ComponentConnection> getComponentConnections(WorkflowTrigger workflowTrigger);
 
+    default List<ComponentConnection> getComponentConnections(Workflow workflow) {
+        return collectComponentConnections(this, workflow);
+    }
+
+    default List<ComponentConnection> getRequiredComponentConnections(Workflow workflow) {
+        List<ComponentConnection> componentConnections = collectComponentConnections(this, workflow);
+
+        return componentConnections.stream()
+            .filter(ComponentConnection::required)
+            .toList();
+    }
+
     List<ComponentConnection> getWorkflowNodeComponentConnections(String workflowId, String workflowNodeName);
+
+    private static List<ComponentConnection> collectComponentConnections(
+        ComponentConnectionFacade componentConnectionFacade, Workflow workflow) {
+
+        List<ComponentConnection> componentConnections = new ArrayList<>();
+
+        for (WorkflowTrigger workflowTrigger : WorkflowTrigger.of(workflow)) {
+            componentConnections.addAll(componentConnectionFacade.getComponentConnections(workflowTrigger));
+        }
+
+        List<String> disabledTaskNames = WorkflowTaskUtils.getDisabledTaskNames(workflow.getTasks());
+
+        for (WorkflowTask workflowTask : workflow.getTasks(true)) {
+            if (!disabledTaskNames.contains(workflowTask.getName())) {
+                componentConnections.addAll(componentConnectionFacade.getComponentConnections(workflowTask));
+            }
+        }
+
+        return componentConnections;
+    }
 }

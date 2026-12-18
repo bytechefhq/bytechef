@@ -2,9 +2,9 @@ import Button from '@/components/Button/Button';
 import ComboBox from '@/components/ComboBox/ComboBox';
 import {Input} from '@/components/Input/Input';
 import {MultiSelect} from '@/components/MultiSelect/MultiSelect';
-import {useAiChatAskedQuestionsStore} from '@/shared/components/ai-chat/stores/useAiChatAskedQuestionsStore';
-import {DataMessagePartProps, useAui} from '@assistant-ui/react';
-import {ArrowLeftIcon, CheckIcon, XIcon} from 'lucide-react';
+import {Checkbox} from '@/components/ui/checkbox';
+import {DataMessagePartProps, useAui, useAuiState} from '@assistant-ui/react';
+import {ArrowLeftIcon, XIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 
 export interface AskUserQuestionOptionDataI {
@@ -32,24 +32,15 @@ export const COMBOBOX_OPTION_THRESHOLD = 8;
 /** Match LLM-supplied option labels that should trigger the free-form input instead of submitting the literal text. */
 const isOtherLabel = (label: string) => /^other\b/i.test(label.trim());
 
-/**
- * Renders the LLM's askUserQuestion tool result: one question is a single card, multiple become a wizard
- * that collects all answers and submits them as one combined user message (persisted to Spring AI chat
- * memory, so picks survive a refresh). An "Other" option opens a free-form input, deduplicated against any
- * "Other" the LLM already supplied. Answers are keyed in {@link useAiChatAskedQuestionsStore} by a
- * fingerprint of the questions array so re-mounting replays the summary instead of re-prompting.
- */
 const AskUserQuestionMessage = ({data}: DataMessagePartProps<AskUserQuestionDataI>) => {
     const questions = useMemo(() => data.questions ?? [], [data.questions]);
 
-    const fingerprint = useMemo(() => fingerprintQuestions(questions), [questions]);
-
-    const isAnswered = useAiChatAskedQuestionsStore((state) => state.hasAnswered(fingerprint));
-    const persistedAnswer = useAiChatAskedQuestionsStore((state) => state.getAnswer(fingerprint));
-    const markAnswered = useAiChatAskedQuestionsStore((state) => state.markAnswered);
-
     const [stepIndex, setStepIndex] = useState(0);
     const [answers, setAnswers] = useState<Record<number, string>>({});
+
+    const isAnswered = useAuiState((state) =>
+        state.thread.messages.slice(state.message.index + 1).some((message) => message.role === 'user')
+    );
 
     const aui = useAui();
 
@@ -58,7 +49,7 @@ const AskUserQuestionMessage = ({data}: DataMessagePartProps<AskUserQuestionData
     }
 
     if (isAnswered) {
-        return <AnsweredSummary persistedAnswer={persistedAnswer} />;
+        return data.answerFormat === 'plain' ? <AnsweredQuestions questions={questions} /> : null;
     }
 
     const totalSteps = questions.length;
@@ -76,15 +67,10 @@ const AskUserQuestionMessage = ({data}: DataMessagePartProps<AskUserQuestionData
             return;
         }
 
-        const summary = buildAnswerSummary(questions, nextAnswers);
         const messageText =
             data.answerFormat === 'plain'
                 ? buildPlainAnswer(questions, nextAnswers)
-                : totalSteps === 1
-                  ? `User picked: ${answer}`
-                  : `User picked:\n${summary}`;
-
-        markAnswered(fingerprint, totalSteps === 1 ? answer : summary);
+                : `User picked:\n${buildAnswerSummary(questions, nextAnswers)}`;
 
         aui.thread.append({
             content: [{text: messageText, type: 'text'}],
@@ -127,6 +113,14 @@ const AskUserQuestionMessage = ({data}: DataMessagePartProps<AskUserQuestionData
         </div>
     );
 };
+
+const AnsweredQuestions = ({questions}: {questions: AskUserQuestionDataI['questions']}) => (
+    <div className="flex flex-col gap-1">
+        {questions.map((question) => (
+            <div key={question.question}>{question.question}</div>
+        ))}
+    </div>
+);
 
 type WizardHeaderPropsType = {
     header?: string;
@@ -363,11 +357,10 @@ const MultiSelectStep = ({initialAnswer, isLastStep, onSubmit, question}: MultiS
         <div className="flex flex-col gap-2">
             {question.options.map((option) => (
                 <label className="flex cursor-pointer items-start gap-2 text-sm hover:bg-muted/50" key={option.label}>
-                    <input
+                    <Checkbox
                         checked={selectedLabels.has(option.label)}
                         className="mt-0.5"
-                        onChange={() => toggle(option.label)}
-                        type="checkbox"
+                        onCheckedChange={() => toggle(option.label)}
                     />
 
                     <span className="flex flex-col">
@@ -391,60 +384,12 @@ const MultiSelectStep = ({initialAnswer, isLastStep, onSubmit, question}: MultiS
     );
 };
 
-const AnsweredSummary = ({persistedAnswer}: {persistedAnswer?: string}) => {
-    if (!persistedAnswer) {
-        return (
-            <div className="mt-2 flex items-center gap-2 rounded-md border border-border bg-muted/30 p-3 text-sm">
-                <CheckIcon className="size-4 text-content-success-primary" />
-
-                <span>
-                    Picked: <span className="font-medium">(answered)</span>
-                </span>
-            </div>
-        );
-    }
-
-    // Multi-line summary means the wizard had multiple questions and we stashed the labeled
-    // "- Q → A" list as the persisted answer. Render as a block so each Q/A pair is on its own line.
-    const isMultiLine = persistedAnswer.includes('\n');
-
-    if (!isMultiLine) {
-        return (
-            <div className="mt-2 flex items-center gap-2 rounded-md border border-border bg-muted/30 p-3 text-sm">
-                <CheckIcon className="size-4 text-content-success-primary" />
-
-                <span>
-                    Picked: <span className="font-medium">{persistedAnswer}</span>
-                </span>
-            </div>
-        );
-    }
-
-    return (
-        <div className="mt-2 flex items-start gap-2 rounded-md border border-border bg-muted/30 p-3 text-sm">
-            <CheckIcon className="mt-0.5 size-4 shrink-0 text-content-success-primary" />
-
-            <div className="flex flex-col gap-1">
-                <span className="font-medium">Picked:</span>
-
-                <pre className="font-sans text-xs whitespace-pre-wrap text-muted-foreground">{persistedAnswer}</pre>
-            </div>
-        </div>
-    );
-};
-
 function buildAnswerSummary(questions: AskUserQuestionDataI['questions'], answers: Record<number, string>): string {
     return questions.map((question, index) => `- ${question.question} → ${answers[index] ?? ''}`).join('\n');
 }
 
 function buildPlainAnswer(questions: AskUserQuestionDataI['questions'], answers: Record<number, string>): string {
     return questions.map((_question, index) => answers[index] ?? '').join('\n');
-}
-
-function fingerprintQuestions(questions: AskUserQuestionDataI['questions']): string {
-    return questions
-        .map((question) => `${question.question}::${question.options.map((option) => option.label).join(',')}`)
-        .join('||');
 }
 
 export default AskUserQuestionMessage;

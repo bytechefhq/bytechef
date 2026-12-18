@@ -1,11 +1,3 @@
-plugins {
-    `java-test-fixtures`
-}
-
-configurations.testFixturesImplementation {
-    extendsFrom(configurations.implementation.get())
-}
-
 dependencies {
     annotationProcessor(rootProject.libs.com.google.auto.service.auto.service)
 
@@ -39,7 +31,9 @@ dependencies {
     implementation(project(":server:libs:platform:platform-ai:platform-ai-api"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-api"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-tool"))
+    implementation(project(":server:libs:automation:automation-ai:automation-ai-tool-api"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-tool"))
+    implementation(project(":server:libs:platform:platform-ai:platform-ai-tool-api"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-component:platform-component-api"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))

@@ -19,11 +19,13 @@ package com.bytechef.ai.tool.advisor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.agent.tool.SubAgentToolCallLimitException;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +33,9 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.FieldSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -48,6 +53,7 @@ import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.function.FunctionToolCallback;
+import org.springframework.ai.tool.metadata.ToolMetadata;
 
 /**
  * @author Ivica Cardic
@@ -70,7 +76,7 @@ class ToolCallBudgetTest {
 
                         AssistantMessage output = generation.getOutput();
 
-                        assertThat(output.getText()).contains("listProjects", "same arguments 3 times");
+                        assertThat(output.getText()).contains("listProjects", "same arguments in 3 replies");
                     });
 
         verify(delegate, never()).executeToolCalls(any(), any());
@@ -106,6 +112,35 @@ class ToolCallBudgetTest {
             new Prompt(turnWithCalls("listProjects", "{}", 1)), toolCallResponse("listProjects", "{}"));
 
         assertThat(result).isSameAs(toolExecutionResult);
+    }
+
+    @Test
+    void testIdenticalCallsInOneReplyCountOnce() {
+        ToolCallingManager delegate = mock(ToolCallingManager.class);
+        ToolExecutionResult toolExecutionResult = ToolExecutionResult.builder()
+            .conversationHistory(List.of())
+            .build();
+
+        when(delegate.executeToolCalls(any(), any())).thenReturn(toolExecutionResult);
+
+        ToolCallingManager guard = ToolCallBudget.guard(delegate);
+
+        List<Message> instructions = new ArrayList<>();
+
+        instructions.add(new UserMessage("Do it"));
+
+        ChatResponse chatResponse = repeatedToolCallResponse("listProjects", "{}", 3);
+
+        ToolExecutionResult firstResult = guard.executeToolCalls(new Prompt(instructions), chatResponse);
+
+        for (Generation generation : chatResponse.getResults()) {
+            instructions.add(generation.getOutput());
+        }
+
+        ToolExecutionResult secondResult = guard.executeToolCalls(new Prompt(instructions), chatResponse);
+
+        assertThat(firstResult).isSameAs(toolExecutionResult);
+        assertThat(secondResult).isSameAs(toolExecutionResult);
     }
 
     @Test
@@ -162,7 +197,119 @@ class ToolCallBudgetTest {
     }
 
     @Test
-    void testAChatClientFromTheBuilderEndsAModelThatRepeatsTheSameCall() {
+    void testTheLimitedManagerLetsABuildMakeFortyCallsInATurn() {
+        ToolCallingManager manager = ToolCallBudget.limit(ToolCallingManager.builder())
+            .build();
+
+        List<String> toolNames = List.of(
+            "searchTasks", "getTaskDefinition", "getTaskProperties", "searchClusterElements", "getClusterElement",
+            "getTaskOutputProperty", "lookupPropertyOptions");
+
+        List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+        for (String toolName : toolNames) {
+            ToolCallback toolCallback = mock(ToolCallback.class);
+
+            when(toolCallback.getToolDefinition()).thenReturn(
+                ToolDefinition.builder()
+                    .name(toolName)
+                    .description("Look something up")
+                    .inputSchema("{}")
+                    .build());
+            when(toolCallback.getToolMetadata()).thenReturn(ToolMetadata.builder()
+                .build());
+            when(toolCallback.call(anyString(), any())).thenReturn("{\"found\":true}");
+
+            toolCallbacks.add(toolCallback);
+        }
+
+        ToolCallingChatOptions chatOptions = ToolCallingChatOptions.builder()
+            .toolCallbacks(toolCallbacks)
+            .build();
+
+        List<Message> instructions = new ArrayList<>();
+
+        instructions.add(new UserMessage("Build an agent with a model, memory, five tools and a guardrail"));
+
+        for (int index = 0; index < 39; index++) {
+            addRound(
+                instructions, toolNames.get(index % toolNames.size()), "{\"position\":" + index + "}",
+                "call-" + index);
+        }
+
+        ToolExecutionResult toolExecutionResult = manager.executeToolCalls(
+            new Prompt(instructions, chatOptions), toolCallResponse("lookupPropertyOptions", "{\"position\":39}"));
+
+        assertThat(toolExecutionResult.conversationHistory()).isNotEmpty();
+
+        addRound(instructions, "lookupPropertyOptions", "{\"position\":39}", "call-39");
+
+        assertThatThrownBy(
+            () -> manager.executeToolCalls(
+                new Prompt(instructions, chatOptions), toolCallResponse("getTaskOutputProperty", "{\"position\":40}")))
+                    .isInstanceOf(ToolCallLimitExceededException.class)
+                    .hasMessageContaining("Total tool call limit (40)");
+    }
+
+    @ParameterizedTest
+    @FieldSource("com.bytechef.ai.tool.advisor.ToolCallBudget#AI_AGENT_ELEMENT_TOOL_NAMES")
+    void testTheLimitedManagerLetsAnAgentBuilderChangeMoreElementsThanTheToolCallBudget(String toolName) {
+        assertToolMayBeCalledMoreOften(toolName, ToolCallBudget.MAX_CALLS_PER_AI_AGENT_ELEMENT_TOOL);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "getClusterElement", "getTaskDefinition", "searchClusterElements"
+    })
+    void testTheLimitedManagerLetsAWorkflowBuilderLookUpMoreDefinitionsThanTheToolCallBudget(String toolName) {
+        assertToolMayBeCalledMoreOften(toolName, 16);
+    }
+
+    private static void assertToolMayBeCalledMoreOften(String toolName, int maxCalls) {
+        ToolCallingManager manager = ToolCallBudget.limit(ToolCallingManager.builder())
+            .build();
+
+        ToolCallback toolCallback = mock(ToolCallback.class);
+
+        when(toolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name(toolName)
+                .description("Work with an element")
+                .inputSchema("{}")
+                .build());
+        when(toolCallback.getToolMetadata()).thenReturn(ToolMetadata.builder()
+            .build());
+        when(toolCallback.call(anyString(), any())).thenReturn("{\"created\":true}");
+
+        ToolCallingChatOptions chatOptions = ToolCallingChatOptions.builder()
+            .toolCallbacks(List.of(toolCallback))
+            .build();
+
+        List<Message> instructions = new ArrayList<>();
+
+        instructions.add(new UserMessage("Build an agent"));
+
+        for (int index = 0; index < ToolCallBudget.MAX_CALLS_PER_TOOL; index++) {
+            addRound(instructions, toolName, "{\"position\":" + index + "}", "call-" + index);
+        }
+
+        ToolExecutionResult toolExecutionResult = manager.executeToolCalls(
+            new Prompt(instructions, chatOptions), toolCallResponse(toolName, "{\"position\":99}"));
+
+        assertThat(toolExecutionResult.conversationHistory()).isNotEmpty();
+
+        for (int index = ToolCallBudget.MAX_CALLS_PER_TOOL; index < maxCalls; index++) {
+            addRound(instructions, toolName, "{\"position\":" + index + "}", "call-" + index);
+        }
+
+        assertThatThrownBy(
+            () -> manager.executeToolCalls(
+                new Prompt(instructions, chatOptions), toolCallResponse(toolName, "{\"position\":99}")))
+                    .isInstanceOf(ToolCallLimitExceededException.class);
+    }
+
+    @Test
+    void testAChatClientFromTheBuilderFailsWhenTheModelReachesAToolCallLimit() {
         AtomicInteger modelCalls = new AtomicInteger();
         AtomicInteger toolCalls = new AtomicInteger();
 
@@ -196,13 +343,40 @@ class ToolCallBudgetTest {
             .defaultTools(toolCallback)
             .build();
 
-        String content = chatClient.prompt("List my projects")
+        assertThatThrownBy(
+            () -> chatClient.prompt("List my projects")
+                .call()
+                .content())
+                    .isInstanceOf(SubAgentToolCallLimitException.class);
+
+        assertThat(modelCalls).hasValue(ToolCallBudget.MAX_IDENTICAL_CALLS + 1);
+        assertThat(toolCalls).hasValue(ToolCallBudget.MAX_IDENTICAL_CALLS);
+    }
+
+    @Test
+    void testChatClientReturnsTheAnswerThatFollowsTheModelsThinking() {
+        ChatModel chatModel = mock(ChatModel.class);
+
+        Generation thinkingGeneration = new Generation(
+            AssistantMessage.builder()
+                .content("")
+                .properties(Map.of("signature", "Eu0LCpABCBIYAipA"))
+                .build());
+        Generation answerGeneration = new Generation(new AssistantMessage("It creates tickets."));
+
+        when(chatModel.getOptions()).thenReturn(ChatOptions.builder()
+            .build());
+        when(chatModel.call(any(Prompt.class)))
+            .thenReturn(new ChatResponse(List.of(thinkingGeneration, answerGeneration)));
+
+        ChatClient chatClient = ToolCallBudget.chatClientBuilder(chatModel)
+            .build();
+
+        String content = chatClient.prompt("Explain the component")
             .call()
             .content();
 
-        assertThat(content).contains("listProjects", "same arguments 3 times");
-        assertThat(modelCalls).hasValue(ToolCallBudget.MAX_IDENTICAL_CALLS + 1);
-        assertThat(toolCalls).hasValue(ToolCallBudget.MAX_IDENTICAL_CALLS);
+        assertThat(content).isEqualTo("It creates tickets.");
     }
 
     private static List<Message> turnWithCalls(String toolName, String arguments, int count) {
@@ -233,6 +407,21 @@ class ToolCallBudgetTest {
         AssistantMessage assistantMessage = AssistantMessage.builder()
             .content("")
             .toolCalls(List.of(new AssistantMessage.ToolCall("next-call", "function", toolName, arguments)))
+            .build();
+
+        return new ChatResponse(List.of(new Generation(assistantMessage)));
+    }
+
+    private static ChatResponse repeatedToolCallResponse(String toolName, String arguments, int count) {
+        List<AssistantMessage.ToolCall> toolCalls = new ArrayList<>();
+
+        for (int index = 0; index < count; index++) {
+            toolCalls.add(new AssistantMessage.ToolCall("call-" + index, "function", toolName, arguments));
+        }
+
+        AssistantMessage assistantMessage = AssistantMessage.builder()
+            .content("")
+            .toolCalls(toolCalls)
             .build();
 
         return new ChatResponse(List.of(new Generation(assistantMessage)));

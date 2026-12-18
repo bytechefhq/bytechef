@@ -21,5 +21,8 @@ package com.bytechef.platform.configuration.workflow;
  */
 public interface WorkflowUpdateGuard {
 
+    default void checkAccessible(String workflowId) {
+    }
+
     void checkUpdatable(String workflowId);
 }

@@ -2,7 +2,7 @@ import {useCreateKnowledgeBaseMutation} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {formatFileSize, uploadSelectedFile} from '@/shared/util/file-upload-utils';
 import {useQueryClient} from '@tanstack/react-query';
-import {ChangeEvent, useState} from 'react';
+import {ChangeEvent, useRef, useState} from 'react';
 
 interface SelectedFileI {
     documentId?: string;
@@ -25,11 +25,15 @@ export default function useCreateKnowledgeBaseDialog({workspaceId}: UseCreateKno
     const [selectedFiles, setSelectedFiles] = useState<SelectedFileI[]>([]);
     const [uploading, setUploading] = useState(false);
 
+    const uploadSessionRef = useRef(0);
+
     const environmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
     const queryClient = useQueryClient();
 
     const resetForm = () => {
+        uploadSessionRef.current += 1;
+
         setName('');
         setDescription('');
         setMinChunkSizeChars('1');
@@ -39,23 +43,28 @@ export default function useCreateKnowledgeBaseDialog({workspaceId}: UseCreateKno
         setUploading(false);
     };
 
-    const uploadFile = (knowledgeBaseId: string, file: File, index: number) =>
+    const uploadFile = (knowledgeBaseId: string, file: File) =>
         uploadSelectedFile({
             fieldName: 'file',
             file,
-            index,
             setSelectedFiles,
             url: `/api/automation/internal/knowledge-bases/${knowledgeBaseId}/documents`,
         });
 
     const uploadFiles = async (knowledgeBaseId: string, files: SelectedFileI[]) => {
+        const uploadSession = uploadSessionRef.current;
+
         setUploading(true);
 
-        await Promise.all(files.map((selectedFile, index) => uploadFile(knowledgeBaseId, selectedFile.file, index)));
+        await Promise.all(files.map((selectedFile) => uploadFile(knowledgeBaseId, selectedFile.file)));
 
         void queryClient.invalidateQueries({queryKey: ['knowledgeBases']});
 
         setTimeout(() => {
+            if (uploadSessionRef.current !== uploadSession) {
+                return;
+            }
+
             setOpen(false);
             resetForm();
         }, 500);

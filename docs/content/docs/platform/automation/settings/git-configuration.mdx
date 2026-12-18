@@ -2,7 +2,6 @@
 title: Git Configuration
 description: Connect a workspace to a Git repository so projects push their workflows on publish and can be pulled back from a branch.
 ee: true
-comingSoon: true
 ---
 
 Every workflow has a file form: a single JSON document with its tasks, their parameters, its
@@ -11,9 +10,9 @@ output schemas. When a workspace is connected to a Git repository, projects push
 branch when they publish, and can be pulled back from that branch.
 
 <Callout>
-    Git integration is gated behind the **`ff-1039`** feature flag as well as Enterprise Edition. With
-    the flag off, the **Git Configuration** settings entry and the per-project Git menu items are
-    hidden.
+    Git integration is part of the Enterprise Edition. In the Community Edition the per-project Git
+    menu items are hidden, and **Settings → Git Configuration** shows an Enterprise notice instead of
+    the form.
 </Callout>
 
 ## Configure the repository
@@ -46,13 +45,13 @@ project editor's **Settings** menu, **Project** tab) and choose **Git Configurat
 One project maps to one branch. The sibling **Pull Project from Git** menu item stays disabled until
 the project's Git configuration is enabled.
 
-### Required permissions
+### Who can do what
 
-| Action | Permission |
+| Action | Who |
 |---|---|
-| Read or configure the workspace repository | `WORKSPACE_MANAGE` on the workspace. The settings page itself is additionally restricted to the organization admin authority. |
-| Push (publishing with sync enabled) | `DEPLOYMENT_PUSH` on the project |
-| Pull Project from Git, and listing the remote branches | `DEPLOYMENT_PULL` on the project |
+| Configure the workspace repository | Organization admins. **Settings → Git Configuration** is restricted to the admin authority. |
+| Pick a project's branch, pull a project | Anyone who can open the project's **⋮** menu or the editor's **Settings** menu. |
+| Push | Happens automatically when the project is published, so it follows whoever can publish the project. |
 
 ## Push on publish
 
@@ -71,14 +70,24 @@ Each workflow is one file, named after its label with the workflow's format as t
 a workflow labeled `Invoice Import` becomes `Invoice Import.json`. Renaming a workflow therefore
 renames its file.
 
+The project's [agents](/platform/automation/build/ai-agents) and [data syncs](/platform/automation/build/data-syncs) travel with it. Each agent is
+written to `agents/<name>.json` and each data sync to `data-syncs/<name>.json`, next to the workflow
+files on the same branch.
+
 ## Pull from Git
 
 **Pull Project from Git** reads the workflow files from the project's configured branch and:
 
 1. Matches each file to an existing workflow **by label**. A file whose label has no match becomes a
    new workflow; a file that matches updates the existing one.
-2. Publishes a new project version, whose description records the Git commit message, the repository,
-   the branch, and the commit hash.
+2. Matches the files under `agents/` and `data-syncs/` to the project's agents and data syncs **by
+   name**, updating a match and importing the rest.
+3. Publishes one new project version, whose description records the Git commit message, the
+   repository, the branch, and the commit hash.
+
+A pull does not publish when the branch holds no files, or when a pulled agent or data sync is not
+ready to publish (for example, an agent that is missing a required setting). The changes are kept in
+the project as a draft; fix them and publish from the editor.
 
 Because a pull ends in a publish, any change on the branch (a merged pull request, a `git revert`,
 a refactor) arrives as an ordinary immutable version that you deploy like one published from the

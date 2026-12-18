@@ -1,16 +1,20 @@
 import {ToolFallbackArgs, ToolFallbackResult} from '@/components/assistant-ui/tool-fallback';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
+import {openCodeWorkflowArtifactTab} from '@/ee/pages/automation/ai-hub/artifacts/artifactOpen';
 import {isToolApprovalArtifact} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
 import AiHubToolApprovalCard from '@/ee/pages/automation/ai-hub/messages/AiHubToolApprovalCard';
+import {AI_HUB_RESOURCES, findResourceKindByOpenToolName} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {ToolCallEntryI, useAiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {type ToolCallMessagePartProps, useAuiState} from '@assistant-ui/react';
 import {
     AlertCircleIcon,
+    BlocksIcon,
     BotIcon,
     CheckCircle2Icon,
     ChevronDownIcon,
     ChevronRightIcon,
+    CodeIcon,
     Loader2Icon,
     WorkflowIcon,
 } from 'lucide-react';
@@ -66,16 +70,76 @@ const summarizeArgs = (args: Record<string, unknown> | undefined): string => {
 
 const ARTIFACT_OPEN_META: Record<string, {icon: ComponentType<{className?: string}>; kind: string}> = {
     openAiAgentTab: {icon: BotIcon, kind: 'AI Agent'},
+    openCodeWorkflowTab: {icon: CodeIcon, kind: 'Code Workflow'},
+    openCustomComponentTab: {icon: BlocksIcon, kind: 'Custom Component'},
     openWorkflowTab: {icon: WorkflowIcon, kind: 'Workflow'},
+    ...Object.fromEntries(
+        Object.values(AI_HUB_RESOURCES).map(({icon, label, openToolName}) => [openToolName, {icon, kind: label}])
+    ),
 };
+
+interface ArtifactOpenCallI {
+    isError?: boolean;
+    result?: unknown;
+    toolName: string;
+}
+
+export const isFailedArtifactOpen = ({isError, result, toolName}: ArtifactOpenCallI): boolean => {
+    if (!ARTIFACT_OPEN_META[toolName]) {
+        return false;
+    }
+
+    if (isError) {
+        return true;
+    }
+
+    if (typeof result !== 'object' || result === null) {
+        return false;
+    }
+
+    const {error, opened} = result as {error?: unknown; opened?: unknown};
+
+    return typeof error === 'string' || opened === false;
+};
+
+const isArtifactLink = (call: ArtifactOpenCallI): boolean =>
+    ARTIFACT_OPEN_META[call.toolName] !== undefined && !isFailedArtifactOpen(call);
 
 export const ARTIFACT_OPEN_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(ARTIFACT_OPEN_META));
 
 const openArtifactTab = (toolName: string, args: Record<string, unknown> | undefined) => {
     const name = typeof args?.name === 'string' && args.name ? args.name : 'Untitled';
 
+    const resourceKind = findResourceKindByOpenToolName(toolName);
+
+    if (resourceKind) {
+        const resourceId = args?.[AI_HUB_RESOURCES[resourceKind].idArgument];
+
+        if (resourceId != null && resourceId !== '') {
+            aiHubTabsStore
+                .getState()
+                .openResourceTab({kind: resourceKind, name, resourceId: String(resourceId)}, {addToContext: false});
+        }
+
+        return;
+    }
+
     if (toolName === 'openAiAgentTab' && typeof args?.aiAgentId === 'string' && args.aiAgentId) {
         aiHubTabsStore.getState().openAiAgentTab({aiAgentId: args.aiAgentId, name}, {addToContext: false});
+    } else if (
+        toolName === 'openCustomComponentTab' &&
+        args?.customComponentId != null &&
+        args.customComponentId !== ''
+    ) {
+        aiHubTabsStore
+            .getState()
+            .openCustomComponentTab({customComponentId: String(args.customComponentId), name}, {addToContext: false});
+    } else if (toolName === 'openCodeWorkflowTab' && args?.projectId != null && args.projectId !== '') {
+        void openCodeWorkflowArtifactTab(
+            String(args.projectId),
+            name,
+            typeof args.language === 'string' ? args.language : undefined
+        );
     } else if (
         toolName === 'openWorkflowTab' &&
         typeof args?.workflowId === 'string' &&
@@ -136,7 +200,7 @@ interface AiHubToolCallRendererProps {
 const AiHubToolCallRenderer = ({args, argsText, isError, result, toolCallId, toolName}: AiHubToolCallRendererProps) => {
     const liveEntry = useAiChatToolCallStore((state) => (toolCallId ? state.toolCalls[toolCallId] : undefined));
 
-    const status: ToolCallEntryI['status'] = liveEntry
+    const callStatus: ToolCallEntryI['status'] = liveEntry
         ? liveEntry.status
         : result !== undefined
           ? isError
@@ -147,7 +211,15 @@ const AiHubToolCallRenderer = ({args, argsText, isError, result, toolCallId, too
     const mergedArgs = liveEntry?.args ?? args;
     const mergedResult = liveEntry?.result ?? result;
 
-    if (ARTIFACT_OPEN_META[toolName]) {
+    const artifactOpenFailed = isFailedArtifactOpen({
+        isError: callStatus === 'error',
+        result: mergedResult,
+        toolName,
+    });
+
+    const status = artifactOpenFailed ? 'error' : callStatus;
+
+    if (ARTIFACT_OPEN_META[toolName] && !artifactOpenFailed) {
         return <ArtifactLink args={mergedArgs} toolName={toolName} />;
     }
 
@@ -243,9 +315,7 @@ export const AiHubToolGroup = ({children, endIndex, startIndex}: PropsWithChildr
                 .slice(startIndex, endIndex + 1)
                 .filter(
                     (part) =>
-                        part.type === 'tool-call' &&
-                        !ARTIFACT_OPEN_META[part.toolName] &&
-                        !isToolApprovalArtifact(part.artifact)
+                        part.type === 'tool-call' && !isArtifactLink(part) && !isToolApprovalArtifact(part.artifact)
                 )
                 .map((part) => {
                     const toolCallPart = part as AiHubToolGroupPartI;
@@ -306,7 +376,7 @@ export const AiHubToolCallFallback = ({
         );
     }
 
-    if (!groupExpanded && !ARTIFACT_OPEN_META[toolName]) {
+    if (!groupExpanded && !isArtifactLink({isError, result, toolName})) {
         return null;
     }
 

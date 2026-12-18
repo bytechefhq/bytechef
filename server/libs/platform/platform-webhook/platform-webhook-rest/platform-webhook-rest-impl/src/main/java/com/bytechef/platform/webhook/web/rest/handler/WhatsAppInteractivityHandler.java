@@ -56,6 +56,11 @@ public class WhatsAppInteractivityHandler {
     private static final String EXPIRED_TEXT = "⌛ This approval expired before it was resolved.";
     private static final String NO_LONGER_AVAILABLE_TEXT = "⚠️ This approval is no longer available.";
     private static final String NOT_YET_SUSPENDED_TEXT = "Still preparing — try again in a moment.";
+    private static final String REVIEWER_REQUIRED_TEXT =
+        "This request needs an identified approver. It is still open under Approval Tasks in ByteChef.";
+    private static final String WAITING_FOR_ANOTHER_STEP_TEXT =
+        "This approval is still open, but the run is waiting for another step first. "
+            + "Try again once that step is done.";
 
     private static final Connection UNAVAILABLE = new Connection();
 
@@ -216,7 +221,10 @@ public class WhatsAppInteractivityHandler {
                 case UNAVAILABLE -> NO_LONGER_AVAILABLE_TEXT;
             };
             case NOT_YET_SUSPENDED -> NOT_YET_SUSPENDED_TEXT;
-            case OK, INVALID_ID, JOB_FAILED, STREAMING_NOT_ALLOWED -> NO_LONGER_AVAILABLE_TEXT;
+            case REVIEWER_REQUIRED -> REVIEWER_REQUIRED_TEXT;
+            case INVALID_ID -> approvalResolutionLookup.isQueued(resumeId)
+                ? WAITING_FOR_ANOTHER_STEP_TEXT : NO_LONGER_AVAILABLE_TEXT;
+            case OK, JOB_FAILED, STREAMING_NOT_ALLOWED -> NO_LONGER_AVAILABLE_TEXT;
         };
     }
 

@@ -173,6 +173,7 @@ The Model slot binds one chat model to the agent.
 | OpenRouter | [openRouter/v1](/reference/components/open-router_v1) |
 | Perplexity | [perplexity/v1](/reference/components/perplexity_v1) |
 | Requesty | [requesty/v1](/reference/components/requesty_v1) |
+| xAI Grok | [grok/v1](/reference/components/grok_v1) |
 
 Many provider components also have standalone workflow actions (image generation, speech synthesis, transcription, embeddings) that you use outside the agent; see each provider's reference page. Some AI components have standalone actions only and cannot fill this slot. For example, [stability/v1](/reference/components/stability_v1) has a Create Image action but no model cluster element.
 
@@ -417,7 +418,7 @@ Agent Utils provides built-in tools you attach one by one. See [Agent Utils Tool
 | **Create AI Skill**, **Update AI Skill**, **Append Files to AI Skill**, **Remove File from AI Skill**, **Delete AI Skill** | Manage skills from within a conversation. |
 | **Todo Write Tool** | Keep a task list with state tracking during the run. |
 | **Task Tool** | Delegate work to **Subagent** elements you define, each with its own instructions, model and tools. |
-| **Ask User Question Tool** | Pause and ask the user clarifying questions; the run resumes with the answers. Requires the **Chat (stream)** action. |
+| **Ask User Question Tool** | Pause and ask the user clarifying questions; the run resumes with the answers. Requires the **Chat (stream)** action and a run started from a chat; in other runs, such as scheduled ones, the agent carries on without asking. |
 | **Approval Gate Tool** | Require a human approval before any tool placed inside it runs. |
 | **Auto Memory Tool** | Keep durable facts across conversations of the same deployment. See [Chat memory vs Auto Memory](#chat-memory-vs-auto-memory). |
 | **Smart Web Fetch Tool** | Fetch a web page and return a summary written by an attached **Model**, with caching. |

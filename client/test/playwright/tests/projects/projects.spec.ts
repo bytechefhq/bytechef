@@ -59,7 +59,10 @@ test.describe('Projects', () => {
         });
 
         await test.step('Create a new workflow', async () => {
-            const createWorkflowButton = projectItem.getByRole('button', {name: 'Create Workflow'});
+            const createWorkflowButton = page
+                .getByLabel(`${projectName}_container`, {exact: true})
+                .locator('..')
+                .getByRole('button', {exact: true, name: 'Create Workflow'});
 
             await clickAndExpectToBeVisible({
                 target: projectsPage.createWorkflowDialogHeading,

@@ -107,8 +107,12 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-web")
+    implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-tool"))
+    implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-mcp-tool"))
     implementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-tool"))
+    implementation(project(":server:ee:libs:embedded:embedded-workflow:embedded-workflow-execution:embedded-workflow-execution-tool"))
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-agent-api"))
+    implementation(project(":server:libs:automation:automation-ai:automation-ai-a2a:automation-ai-a2a-tool"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-tool"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-tool"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
@@ -128,7 +132,6 @@ dependencies {
     implementation(project(":server:libs:platform:platform-ai:platform-ai-model-catalog:platform-ai-model-catalog-service"))
     implementation(project(":server:libs:ai:ai-mcp:ai-mcp-server"))
     implementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-configuration:ai-mcp-server-configuration-graphql"))
-    implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-config"))
     implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-converter"))
     implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-repository:atlas-configuration-repository-git"))
     implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-repository:atlas-configuration-repository-jdbc"))
@@ -146,6 +149,9 @@ dependencies {
     implementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-service"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-auto-memory:automation-ai-auto-memory-graphql"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-auto-memory:automation-ai-auto-memory-service"))
+    implementation(project(":server:libs:automation:automation-data-sync:automation-data-sync-graphql"))
+    implementation(project(":server:libs:automation:automation-data-sync:automation-data-sync-service"))
+    implementation(project(":server:libs:automation:automation-data-sync:automation-data-sync-tool"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-mcp-server"))
     implementation(project(":server:libs:automation:automation-asset-file:automation-asset-file-file-storage:automation-asset-file-file-storage-impl"))
     implementation(project(":server:libs:automation:automation-asset-file:automation-asset-file-graphql"))
@@ -258,6 +264,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-rest:platform-workflow-execution-rest-impl"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-service"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-tool"))
+    implementation(project(":server:libs:platform:platform-workflow:platform-workflow-validator:platform-workflow-validator-service"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-validator:platform-workflow-validator-graphql"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-worker:platform-workflow-worker-api"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-worker:platform-workflow-worker-impl"))
@@ -301,12 +308,17 @@ dependencies {
     implementation(project(":server:ee:libs:ai:ai-hub:ai-hub-graphql"))
     implementation(project(":server:ee:libs:ai:ai-hub:ai-hub-rest"))
     implementation(project(":server:ee:libs:ai:ai-hub:ai-hub-service"))
+    implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-usage:platform-ai-usage-recorder"))
+    implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-usage:platform-ai-usage-service"))
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-graphql"))
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-rest"))
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-service"))
     implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-a2a:automation-ai-a2a-promotion"))
     implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-gateway:automation-ai-gateway-graphql"))
     implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-promotion"))
+    implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-agent-eval-service"))
+    implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-usage-service"))
+    implementation(project(":server:ee:libs:automation:automation-component-rule:automation-component-rule-workspace"))
     implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-rest"))
     implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-service"))
     implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-handler:automation-api-platform-handler-rest"))
@@ -316,6 +328,7 @@ dependencies {
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-public-rest"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-rest"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-service"))
+    implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-tool"))
     implementation(project(":server:ee:libs:automation:automation-data-table:automation-data-table-promotion"))
     implementation(project(":server:ee:libs:automation:automation-data-table:automation-data-table-public-rest"))
     implementation(project(":server:ee:libs:automation:automation-knowledge-base:automation-knowledge-base-promotion"))
@@ -352,8 +365,10 @@ dependencies {
     implementation(project(":server:ee:libs:embedded:embedded-getting-started:embedded-getting-started-service"))
     implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-auto-memory-graphql"))
     implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-auto-memory-service"))
+    implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-copilot-public-rest"))
     implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-mcp-graphql"))
     implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-mcp-service"))
+    implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-usage-service"))
     implementation(project(":server:ee:libs:embedded:embedded-security:embedded-security-rest"))
     implementation(project(":server:ee:libs:embedded:embedded-security:embedded-security-service"))
     implementation(project(":server:ee:libs:embedded:embedded-security-web:embedded-security-web-impl"))
@@ -367,6 +382,9 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-agent:platform-ai-agent-eval:platform-ai-agent-eval-file-storage:platform-ai-agent-eval-file-storage-impl"))
     implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-agent:platform-ai-agent-eval:platform-ai-agent-eval-graphql"))
     implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-agent:platform-ai-agent-eval:platform-ai-agent-eval-service"))
+    implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-agent:platform-ai-agent-eval:platform-ai-agent-eval-tool"))
+    implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-stt:platform-ai-stt-rest"))
+    implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-stt:platform-ai-stt-service"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-provider:platform-ai-provider-service"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-file-storage:platform-ai-skill-file-storage-impl"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-graphql"))
@@ -376,15 +394,19 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-api-connector:platform-api-connector-configuration:platform-api-connector-configuration-service"))
     implementation(project(":server:ee:libs:platform:platform-api-connector:platform-api-connector-file-storage:platform-api-connector-file-storage-impl"))
     implementation(project(":server:ee:libs:platform:platform-api-connector:platform-api-connector-handler"))
+    implementation(project(":server:ee:libs:platform:platform-api-connector:platform-api-connector-tool"))
     implementation(project(":server:ee:libs:platform:platform-audit:platform-audit-graphql"))
     implementation(project(":server:ee:libs:platform:platform-audit:platform-audit-service"))
     implementation(project(":server:ee:libs:platform:platform-code-workflow:platform-code-workflow-configuration:platform-code-workflow-configuration-service"))
     implementation(project(":server:ee:libs:platform:platform-code-workflow:platform-code-workflow-file-storage:platform-code-workflow-file-storage-impl"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-aws-batch"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-kubernetes"))
+    implementation(project(":server:ee:libs:platform:platform-component-policy:platform-component-policy-graphql"))
+    implementation(project(":server:ee:libs:platform:platform-component-policy:platform-component-policy-service"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-enforcer"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-graphql"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-service"))
+    implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-tool"))
     implementation(project(":server:ee:libs:platform:platform-configuration:platform-configuration-rest"))
     implementation(project(":server:ee:libs:platform:platform-configuration:platform-configuration-service"))
     implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-handler"))
@@ -393,6 +415,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-configuration:platform-custom-component-configuration-graphql"))
     implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-configuration:platform-custom-component-configuration-service"))
     implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-file-storage:platform-custom-component-file-storage-impl"))
+    implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-tool"))
     implementation(project(":server:ee:libs:platform:platform-scheduler:platform-scheduler-aws"))
     implementation(project(":server:ee:libs:platform:platform-scheduler:platform-scheduler-impl"))
     implementation(project(":server:ee:libs:platform:platform-security-web:platform-security-web-impl"))
@@ -427,8 +450,12 @@ dependencies {
     runtimeOnly("com.h2database:h2")
     runtimeOnly("com.zaxxer:HikariCP")
     runtimeOnly("org.postgresql:postgresql")
+    runtimeOnly(project(":server:ee:libs:platform:platform-ai:platform-ai-stt:platform-ai-stt-openai"))
 
+    testImplementation(libs.io.swagger.parser.v3.swagger.parser)
+    testImplementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-api"))
     testImplementation(project(":sdks:backend:java:component-api"))
+    testImplementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-api"))
     testImplementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-tool"))
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
@@ -458,7 +485,7 @@ configure<com.gorylenko.GitPropertiesPluginExtension> {
 }
 
 tasks.named<Test>("testIntegration") {
-    maxHeapSize = "1g"
+    maxHeapSize = "2g"
 }
 
 // Task to build component JARs for the fast IntelliJ startup (respects includeComponents/excludeComponents)
@@ -512,4 +539,21 @@ val generateComponentIndex by tasks.registering(JavaExec::class) {
 
 tasks.named<ProcessResources>("processResources") {
     from(generateComponentIndex)
+}
+
+tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
+    doFirst {
+        val bootJar = this as org.springframework.boot.gradle.tasks.bundling.BootJar
+
+        val duplicateJarNames = bootJar.classpath?.files.orEmpty()
+            .filter { it.isFile }
+            .groupBy { it.name }
+            .filterValues { it.size > 1 }
+
+        if (duplicateJarNames.isNotEmpty()) {
+            throw GradleException(
+                "Jars with the same file name would overwrite each other in BOOT-INF/lib: " +
+                    duplicateJarNames.map { (name, files) -> "$name (${files.joinToString()})" })
+        }
+    }
 }

@@ -18,7 +18,6 @@ package com.bytechef.automation.configuration.tool.config;
 
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
-import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.DeploymentToolCallbacksFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -32,12 +31,11 @@ public class DeploymentToolCallbacksFactoryConfiguration {
 
     @Bean
     @ConditionalOnBean({
-        ProjectDeploymentFacade.class, ProjectFacade.class, ProjectWorkflowService.class
+        ProjectDeploymentFacade.class, ProjectFacade.class
     })
     DeploymentToolCallbacksFactory deploymentToolCallbacksFactory(
-        ProjectDeploymentFacade projectDeploymentFacade, ProjectFacade projectFacade,
-        ProjectWorkflowService projectWorkflowService) {
+        ProjectDeploymentFacade projectDeploymentFacade, ProjectFacade projectFacade) {
 
-        return new DeploymentToolCallbacksFactory(projectDeploymentFacade, projectFacade, projectWorkflowService);
+        return new DeploymentToolCallbacksFactory(projectDeploymentFacade, projectFacade);
     }
 }

@@ -1,7 +1,13 @@
 import {act, renderHook} from '@testing-library/react';
 import {beforeEach, describe, expect, it} from 'vitest';
 
-import {aiHubTabsStore, getTabResourceId, useAiHubTabsStore} from '../useAiHubTabsStore';
+import {
+    aiHubTabsStore,
+    getTabResourceId,
+    isTabInContext,
+    isTabVisibleToAgent,
+    useAiHubTabsStore,
+} from '../useAiHubTabsStore';
 
 const AI_AGENT_ONE = {aiAgentId: '42', name: 'Support Agent'};
 
@@ -212,6 +218,102 @@ describe('useAiHubTabsStore', () => {
         expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).not.toBe(true);
     });
 
+    it('opens a resource tab per kind and id, and renames it when opened again', () => {
+        const {openResourceTab} = aiHubTabsStore.getState();
+
+        const fileTabId = openResourceTab({kind: 'file', name: 'report.md', resourceId: '9'});
+        const deploymentTabId = openResourceTab({kind: 'projectDeployment', name: 'Orders', resourceId: '9'});
+        const reopenedFileTabId = openResourceTab({kind: 'file', name: 'renamed.md', resourceId: '9'});
+
+        const {activeTabId, openTabs, rightPanelOpen} = aiHubTabsStore.getState();
+
+        expect(deploymentTabId).not.toBe(fileTabId);
+        expect(reopenedFileTabId).toBe(fileTabId);
+        expect(openTabs).toHaveLength(2);
+        expect(openTabs[0]).toMatchObject({kind: 'file', name: 'renamed.md', resourceId: '9'});
+        expect(getTabResourceId(openTabs[0]!)).toBe('9');
+        expect(activeTabId).toBe(fileTabId);
+        expect(rightPanelOpen).toBe(true);
+    });
+
+    it('opens a resource tab outside the context, then adds it when it is picked', () => {
+        const {openResourceTab} = aiHubTabsStore.getState();
+
+        openResourceTab({kind: 'knowledgeBase', name: 'Handbook', resourceId: '7'}, {addToContext: false});
+
+        expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).toBe(true);
+
+        openResourceTab({kind: 'knowledgeBase', name: 'Handbook', resourceId: '7'});
+
+        expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).toBe(false);
+    });
+
+    it('opens a custom component tab and dedups it by customComponentId', () => {
+        let firstTabId = '';
+        let secondTabId = '';
+
+        act(() => {
+            firstTabId = aiHubTabsStore
+                .getState()
+                .openCustomComponentTab({customComponentId: 'cc-1', name: 'My Component'});
+
+            secondTabId = aiHubTabsStore
+                .getState()
+                .openCustomComponentTab({customComponentId: 'cc-1', name: 'Renamed Component'});
+        });
+
+        const {activeTabId, openTabs, rightPanelOpen} = aiHubTabsStore.getState();
+
+        expect(secondTabId).toBe(firstTabId);
+        expect(openTabs).toHaveLength(1);
+        expect(openTabs[0]).toMatchObject({
+            customComponentId: 'cc-1',
+            kind: 'customComponent',
+            name: 'Renamed Component',
+        });
+        expect(getTabResourceId(openTabs[0]!)).toBe('cc-1');
+        expect(activeTabId).toBe(firstTabId);
+        expect(rightPanelOpen).toBe(true);
+    });
+
+    it('points a custom component tab at a new component id and keeps the tab active', () => {
+        let tabId = '';
+
+        act(() => {
+            tabId = aiHubTabsStore.getState().openCustomComponentTab({customComponentId: 'cc-1', name: 'My Component'});
+
+            aiHubTabsStore.getState().updateCustomComponentTabId(tabId, 'cc-2');
+        });
+
+        const {activeTabId, openTabs} = aiHubTabsStore.getState();
+
+        expect(openTabs).toHaveLength(1);
+        expect(openTabs[0]).toMatchObject({customComponentId: 'cc-2', id: tabId, kind: 'customComponent'});
+        expect(activeTabId).toBe(tabId);
+    });
+
+    it('opens a code workflow tab and dedups it by projectId', () => {
+        let firstTabId = '';
+        let secondTabId = '';
+
+        act(() => {
+            firstTabId = aiHubTabsStore
+                .getState()
+                .openCodeWorkflowTab({language: 'PYTHON', name: 'My Code Workflow', projectId: '11'});
+
+            secondTabId = aiHubTabsStore
+                .getState()
+                .openCodeWorkflowTab({language: 'JAVASCRIPT', name: 'My Code Workflow', projectId: '11'});
+        });
+
+        const {openTabs} = aiHubTabsStore.getState();
+
+        expect(secondTabId).toBe(firstTabId);
+        expect(openTabs).toHaveLength(1);
+        expect(openTabs[0]).toMatchObject({kind: 'codeWorkflow', language: 'JAVASCRIPT', projectId: '11'});
+        expect(getTabResourceId(openTabs[0]!)).toBe('11');
+    });
+
     it('opens a data table tab and focuses it again when the same table is opened twice', () => {
         let firstTabId = '';
         let secondTabId = '';
@@ -245,6 +347,49 @@ describe('useAiHubTabsStore', () => {
         });
 
         expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).toBe(true);
+    });
+
+    it('opens custom component and code workflow tabs outside the chat context when asked not to add them', () => {
+        act(() => {
+            aiHubTabsStore
+                .getState()
+                .openCustomComponentTab({customComponentId: 'cc-1', name: 'My Component'}, {addToContext: false});
+            aiHubTabsStore
+                .getState()
+                .openCodeWorkflowTab({language: 'python', name: 'Script', projectId: 'p-1'}, {addToContext: false});
+        });
+
+        expect(aiHubTabsStore.getState().openTabs.map((tab) => tab.excludedFromContext)).toEqual([true, true]);
+    });
+
+    it('keeps a tab visible to the agent after the context is cleared, while the panel is open', () => {
+        act(() => {
+            aiHubTabsStore.getState().openDataTableTab(DATA_TABLE_ONE);
+            aiHubTabsStore.getState().clearContext();
+        });
+
+        const tab = aiHubTabsStore.getState().openTabs[0]!;
+
+        expect(isTabInContext(tab)).toBe(false);
+        expect(isTabVisibleToAgent(tab, true)).toBe(true);
+        expect(isTabVisibleToAgent(tab, false)).toBe(false);
+    });
+
+    it('hides a tab the user removed from the agent until it is added again', () => {
+        act(() => {
+            const tabId = aiHubTabsStore.getState().openDataTableTab(DATA_TABLE_ONE);
+
+            aiHubTabsStore.getState().removeTabFromContext(tabId);
+            aiHubTabsStore.getState().clearContext();
+        });
+
+        expect(isTabVisibleToAgent(aiHubTabsStore.getState().openTabs[0]!, true)).toBe(false);
+
+        act(() => {
+            aiHubTabsStore.getState().openDataTableTab(DATA_TABLE_ONE);
+        });
+
+        expect(isTabVisibleToAgent(aiHubTabsStore.getState().openTabs[0]!, true)).toBe(true);
     });
 
     describe('setActiveChatId home to chat hand-off', () => {

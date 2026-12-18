@@ -23,6 +23,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -87,6 +88,31 @@ public class ApprovalFormFacadeImpl implements ApprovalFormFacade {
             jobResumeId.getTenantId(),
             () -> Objects.requireNonNull(
                 transactionOperations.execute(transactionStatus -> fetchApprovalForm(jobResumeId))));
+    }
+
+    @Override
+    public boolean isQueued(String id) {
+        Optional<String> innerTokenOptional = resolveInnerToken(id);
+
+        if (innerTokenOptional.isEmpty()) {
+            return false;
+        }
+
+        JobResumeId jobResumeId;
+
+        try {
+            jobResumeId = JobResumeId.parse(innerTokenOptional.get());
+        } catch (IllegalArgumentException illegalArgumentException) {
+            return false;
+        }
+
+        return TenantContext.callWithTenantId(
+            jobResumeId.getTenantId(),
+            () -> Boolean.TRUE.equals(
+                transactionOperations.execute(
+                    transactionStatus -> jobService.fetchJob(jobResumeId.getJobId())
+                        .flatMap(job -> JobSuspends.fetchQueuedSuspend(job, jobResumeId))
+                        .isPresent())));
     }
 
     private Optional<Map<String, ?>> fetchApprovalForm(JobResumeId jobResumeId) {

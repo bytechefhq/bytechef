@@ -17,10 +17,12 @@ import com.bytechef.ee.platform.component.rule.config.ComponentRuleIntTestConfig
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RulePhase;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleApprovalChannel;
 import com.bytechef.ee.platform.component.rule.repository.ComponentRuleRepository;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -173,6 +175,54 @@ public class ComponentRuleServiceIntTest {
         assertThat(reloadedComponentRule.getDescription()).isEqualTo("Now a tag rule");
         assertThat(reloadedComponentRule.isEnabled()).isFalse();
         assertThat(reloadedComponentRule.isStrict()).isTrue();
+    }
+
+    @Test
+    public void testApprovalChannelsRoundTripAndAreReplacedOnUpdate() {
+        ComponentRuleApprovalChannel slackApprovalChannel = new ComponentRuleApprovalChannel(
+            "slack", 1, "approvalRequest", Map.of("channel", "C-ADMINS"), 3L);
+        ComponentRuleApprovalChannel emailApprovalChannel = new ComponentRuleApprovalChannel(
+            "email", 1, "approvalRequest", Map.of("to", List.of("admin@example.com")), null);
+
+        ComponentRule componentRule = createComponentRule(RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        componentRule.setApprovalChannels(List.of(slackApprovalChannel, emailApprovalChannel));
+
+        ComponentRule savedComponentRule = componentRuleService.saveComponentRule(componentRule);
+
+        assertThat(componentRuleService.getComponentRule(savedComponentRule.getId()))
+            .extracting(ComponentRule::getApprovalChannels)
+            .isEqualTo(List.of(slackApprovalChannel, emailApprovalChannel));
+
+        ComponentRule detachedComponentRule = createComponentRule(
+            RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        detachedComponentRule.setId(savedComponentRule.getId());
+        detachedComponentRule.setApprovalChannels(List.of(emailApprovalChannel));
+
+        componentRuleService.saveComponentRule(detachedComponentRule);
+
+        assertThat(componentRuleService.getComponentRule(savedComponentRule.getId()))
+            .extracting(ComponentRule::getApprovalChannels)
+            .isEqualTo(List.of(emailApprovalChannel));
+    }
+
+    @Test
+    public void testSaveRejectsAnApprovalChannelThatCannotCarryARuleApproval() {
+        for (String componentName : List.of("chat", "approvalTask", " ")) {
+            ComponentRule componentRule = createComponentRule(RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+            componentRule.setApprovalChannels(
+                List.of(new ComponentRuleApprovalChannel(componentName, 1, "approvalRequest", Map.of(), null)));
+
+            assertThatThrownBy(() -> componentRuleService.saveComponentRule(componentRule))
+                .isInstanceOfSatisfying(
+                    ConfigurationException.class,
+                    configurationException -> assertThat(configurationException.getErrorKey())
+                        .isEqualTo(ComponentRuleErrorType.INVALID_APPROVAL_CHANNEL.getErrorKey()));
+        }
+
+        assertThat(componentRuleRepository.count()).isZero();
     }
 
     @Test

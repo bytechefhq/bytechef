@@ -19,14 +19,6 @@ import org.jspecify.annotations.Nullable;
 public interface ApiConnectorAiService {
 
     /**
-     * Generates an OpenAPI specification from API documentation URL.
-     *
-     * @param documentationUrl the URL to the API documentation
-     * @return the generated OpenAPI specification in YAML format
-     */
-    String generateOpenApiSpecification(String documentationUrl);
-
-    /**
      * Fetches the API documentation page and returns its readable text content.
      *
      * @param documentationUrl the URL to the API documentation

@@ -24,6 +24,7 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandler;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcher;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolver;
+import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.JobService;
@@ -72,7 +73,8 @@ class WorkflowTestConfigurationTest {
         Set<String> registeredClassNames = workflowTestConfiguration
             .getTaskDispatcherResolverFactories(
                 mock(SubflowAiAgentDataSource.class), mock(ContextService.class), mock(CounterService.class),
-                mock(Evaluator.class), mock(ApplicationEventPublisher.class), mock(JobService.class),
+                mock(Evaluator.class), mock(ApplicationEventPublisher.class), new JobFacadeFactoryImpl(),
+                mock(JobService.class),
                 mock(SubflowResolver.class), mock(TaskExecutionService.class), mock(TaskFileStorage.class),
                 mock(WorkflowService.class))
             .stream()

@@ -34,10 +34,15 @@ import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
+import com.bytechef.ai.tool.ReportProblemToolCallbacks;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
+import com.bytechef.ai.tool.advisor.UnknownToolRecoveringToolCallingManager;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.tenant.TenantContext;
@@ -57,7 +62,9 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * @author Ivica Cardic
@@ -69,6 +76,7 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
     private static final Logger log = LoggerFactory.getLogger(CopilotSpringAIAgent.class);
 
     private final @Nullable OverrideChatClientResolver overrideChatClientResolver;
+    private @Nullable ReportProblemToolCallbacks reportProblemToolCallbacks;
     private @Nullable WebSearchToolCallbacks webSearchToolCallbackProvider;
 
     protected CopilotSpringAIAgent(
@@ -102,7 +110,17 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
             return;
         }
 
-        runWithTenant(tenantId, () -> runWithEnvironment(input, () -> super.run(input, decoratedSubscriber)));
+        runWithTenant(
+            tenantId,
+            () -> runWithEnvironment(
+                input,
+                () -> AiUsageContextHolder.runWith(
+                    createAiUsageContext(input), () -> super.run(input, decoratedSubscriber))));
+    }
+
+    @Autowired(required = false)
+    public void setReportProblemToolCallbacks(@Nullable ReportProblemToolCallbacks reportProblemToolCallbacks) {
+        this.reportProblemToolCallbacks = reportProblemToolCallbacks;
     }
 
     public void setWebSearchToolCallbackProvider(
@@ -149,17 +167,23 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
 
     @Override
     protected List<ToolCallback> additionalToolCallbacks(RunAgentInput input) {
-        if (webSearchToolCallbackProvider == null) {
-            return super.additionalToolCallbacks(input);
+        List<ToolCallback> toolCallbacks = new ArrayList<>(super.additionalToolCallbacks(input));
+
+        if (reportProblemToolCallbacks != null && hasTools()) {
+            if (isPlatformUserRun(input)) {
+                toolCallbacks.addAll(reportProblemToolCallbacks.getToolCallbacks());
+            } else {
+                log.debug("{}: the run has no platform user, so reportProblem is not offered", getClass());
+            }
         }
 
-        Integer environmentId = getEnvironmentId(input);
+        Integer environmentId = webSearchToolCallbackProvider == null ? null : getEnvironmentId(input);
 
-        if (environmentId == null) {
-            return super.additionalToolCallbacks(input);
+        if (environmentId != null) {
+            toolCallbacks.addAll(webSearchToolCallbackProvider.getToolCallbacks(environmentId));
         }
 
-        return webSearchToolCallbackProvider.getToolCallbacks(environmentId);
+        return toolCallbacks;
     }
 
     protected AgentSubscriber decorateSubscriber(AgentSubscriber subscriber) {
@@ -211,12 +235,8 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
         try {
             override = overrideChatClientResolver.resolve(input.state());
         } catch (ChatModelUnavailableException exception) {
-            log.warn("{}: {}", getClass().getSimpleName(), exception.getMessage());
-
             throw new AGUIException(exception.getMessage(), exception);
         } catch (RuntimeException exception) {
-            log.warn("{}: resolving the chat model failed", getClass().getSimpleName(), exception);
-
             throw new AGUIException(
                 "Could not resolve the AI model for this Copilot run: " + ToolErrors.toUserFacingDetail(exception),
                 exception);
@@ -265,6 +285,11 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
 
             return false;
         }
+    }
+
+    @Override
+    protected ToolCallingManager toolCallingManager() {
+        return new UnknownToolRecoveringToolCallingManager(super.toolCallingManager());
     }
 
     @Override
@@ -337,6 +362,29 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
         AgentRunErrorCode agentRunErrorCode = AgentRunErrorCode.of(throwable);
 
         return agentRunErrorCode == null ? null : agentRunErrorCode.name();
+    }
+
+    private AiUsageContext createAiUsageContext(RunAgentInput input) {
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.COPILOT);
+
+        builder.agentId(getAgentId())
+            .conversationId(input.threadId());
+
+        State state = input.state();
+
+        if (state != null) {
+            builder.userId(NumberUtils.asLong(state.get(CopilotConstants.STATE_AUTHENTICATED_USER_ID)))
+                .workflowId(StringUtils.asString(state.get("workflowId")))
+                .workspaceId(NumberUtils.asLong(state.get(CopilotConstants.STATE_WORKSPACE_ID)));
+        }
+
+        return builder.build();
+    }
+
+    private static boolean isPlatformUserRun(RunAgentInput input) {
+        State state = input.state();
+
+        return state != null && state.get(CopilotConstants.STATE_AUTHENTICATED_USER_ID) != null;
     }
 
     private static boolean isScopedRun(RunAgentInput input) {

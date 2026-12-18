@@ -27,6 +27,7 @@ export type A2aProjectWorkflow = {
   __typename?: 'A2aProjectWorkflow';
   enabled: Scalars['Boolean']['output'];
   id: Scalars['ID']['output'];
+  projectDeploymentWorkflowEnabled: Scalars['Boolean']['output'];
   skillDescription?: Maybe<Scalars['String']['output']>;
   skillName?: Maybe<Scalars['String']['output']>;
   workflowId?: Maybe<Scalars['String']['output']>;
@@ -520,6 +521,15 @@ export enum AiHubChatStatus {
   Deleted = 'DELETED'
 }
 
+export type AiHubDisabledTool = {
+  __typename?: 'AiHubDisabledTool';
+  componentName: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  /** The thread the tool is switched off in, or null when it is switched off in all of the user's chats. */
+  threadId?: Maybe<Scalars['String']['output']>;
+  toolName?: Maybe<Scalars['String']['output']>;
+};
+
 export type AiHubToolApproval = {
   __typename?: 'AiHubToolApproval';
   arguments: Scalars['String']['output'];
@@ -665,6 +675,8 @@ export type ApprovalTask = {
   assigneeId?: Maybe<Scalars['ID']['output']>;
   createdBy?: Maybe<Scalars['String']['output']>;
   createdDate?: Maybe<Scalars['String']['output']>;
+  /** How the current user decides the pending approval. Resolved per task: do not request it in a list. */
+  decisionRoute: ApprovalTaskDecisionRoute;
   description?: Maybe<Scalars['String']['output']>;
   dueDate?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
@@ -676,6 +688,20 @@ export type ApprovalTask = {
   status: ApprovalTaskStatus;
   version: Scalars['Int']['output'];
 };
+
+export enum ApprovalTaskDecisionRoute {
+  /** Through the hosted form: no component rule raised the approval, or the run is not running and no longer holds it. */
+  Form = 'FORM',
+  /** Not now: the run is running, or it waits on another approval first. */
+  NotPaused = 'NOT_PAUSED',
+  /**
+   * With decideApprovalTask. A component rule raised the approval, so it needs an identified reviewer. An approval
+   * through the hosted form is refused and leaves the request open.
+   */
+  Rule = 'RULE',
+  /** Like RULE, but the current user started the run, so they can only reject it. */
+  RuleSelfStarted = 'RULE_SELF_STARTED'
+}
 
 export type ApprovalTaskInput = {
   assigneeId?: InputMaybe<Scalars['ID']['input']>;
@@ -1176,14 +1202,51 @@ export type ComponentDefinitionTuple = {
   value: Array<Maybe<ComponentDefinition>>;
 };
 
+export type ComponentOperationPolicy = {
+  __typename?: 'ComponentOperationPolicy';
+  componentName: Scalars['String']['output'];
+  operationName: Scalars['String']['output'];
+  operationType: ComponentPolicyOperationType;
+};
+
 export enum ComponentOperationType {
   Action = 'ACTION',
   ClusterElement = 'CLUSTER_ELEMENT',
   Trigger = 'TRIGGER'
 }
 
+export type ComponentPolicy = {
+  __typename?: 'ComponentPolicy';
+  description?: Maybe<Scalars['String']['output']>;
+  enabled: Scalars['Boolean']['output'];
+  icon?: Maybe<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+  title?: Maybe<Scalars['String']['output']>;
+  version: Scalars['Int']['output'];
+};
+
+export enum ComponentPolicyOperationType {
+  Action = 'ACTION',
+  Trigger = 'TRIGGER'
+}
+
+export type ComponentPolicyPage = {
+  __typename?: 'ComponentPolicyPage';
+  content: Array<ComponentPolicy>;
+  number: Scalars['Int']['output'];
+  size: Scalars['Int']['output'];
+  totalElements: Scalars['Int']['output'];
+  totalPages: Scalars['Int']['output'];
+};
+
 export type ComponentRule = {
   __typename?: 'ComponentRule';
+  /**
+   * Where a REQUIRE_APPROVAL rule announces its requests, besides the Approval Tasks page, which always lists them.
+   * Anyone who can press the in-place buttons of a Slack, Telegram, Discord or WhatsApp channel can approve, admin
+   * or not.
+   */
+  approvalChannels: Array<ComponentRuleApprovalChannel>;
   componentIcon?: Maybe<Scalars['String']['output']>;
   componentName: Scalars['String']['output'];
   componentTitle?: Maybe<Scalars['String']['output']>;
@@ -1205,6 +1268,24 @@ export enum ComponentRuleActionType {
   RequireApproval = 'REQUIRE_APPROVAL',
   Tag = 'TAG'
 }
+
+/** One channel that announces a REQUIRE_APPROVAL rule's requests: a cluster element of type APPROVAL_CHANNELS. */
+export type ComponentRuleApprovalChannel = {
+  __typename?: 'ComponentRuleApprovalChannel';
+  clusterElementName: Scalars['String']['output'];
+  componentName: Scalars['String']['output'];
+  componentVersion: Scalars['Int']['output'];
+  connectionId?: Maybe<Scalars['ID']['output']>;
+  parameters?: Maybe<Scalars['Map']['output']>;
+};
+
+export type ComponentRuleApprovalChannelInput = {
+  clusterElementName: Scalars['String']['input'];
+  componentName: Scalars['String']['input'];
+  componentVersion: Scalars['Int']['input'];
+  connectionId?: InputMaybe<Scalars['ID']['input']>;
+  parameters?: InputMaybe<Scalars['Map']['input']>;
+};
 
 export enum ComponentRulePhase {
   After = 'AFTER',
@@ -1498,12 +1579,11 @@ export type CreateAiAgentInput = {
   workspaceId: Scalars['ID']['input'];
 };
 
-export type CreateApiConnectorInput = {
-  connectorVersion: Scalars['Int']['input'];
+export type CreateDataSyncInput = {
   description?: InputMaybe<Scalars['String']['input']>;
-  icon?: InputMaybe<Scalars['String']['input']>;
-  name: Scalars['String']['input'];
-  title?: InputMaybe<Scalars['String']['input']>;
+  projectId?: InputMaybe<Scalars['ID']['input']>;
+  title: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 export type CreateDataTableInput = {
@@ -1601,6 +1681,68 @@ export type CustomComponentTriggerDefinition = {
   description?: Maybe<Scalars['String']['output']>;
   name: Scalars['String']['output'];
   title?: Maybe<Scalars['String']['output']>;
+};
+
+export type DataSync = {
+  __typename?: 'DataSync';
+  description?: Maybe<Scalars['String']['output']>;
+  draftWorkflowId: Scalars['String']['output'];
+  elements: Array<DataSyncElement>;
+  id: Scalars['ID']['output'];
+  lastModifiedDate?: Maybe<Scalars['String']['output']>;
+  lastPublishedVersion: Scalars['Int']['output'];
+  name: Scalars['String']['output'];
+  projectId: Scalars['ID']['output'];
+  projectWorkflowUuid: Scalars['String']['output'];
+  title: Scalars['String']['output'];
+  triggerParameters?: Maybe<Scalars['Map']['output']>;
+  triggerType: DataSyncTriggerType;
+  workspaceId?: Maybe<Scalars['ID']['output']>;
+};
+
+export type DataSyncDeployment = {
+  __typename?: 'DataSyncDeployment';
+  dataSyncId: Scalars['ID']['output'];
+  dataSyncTitle: Scalars['String']['output'];
+  enabled: Scalars['Boolean']['output'];
+  environmentId: Scalars['Int']['output'];
+  id: Scalars['ID']['output'];
+  lastExecutionDate?: Maybe<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+  projectId: Scalars['ID']['output'];
+  projectVersion: Scalars['Int']['output'];
+  triggerType: DataSyncTriggerType;
+  workflowId: Scalars['String']['output'];
+};
+
+export type DataSyncElement = {
+  __typename?: 'DataSyncElement';
+  componentName: Scalars['String']['output'];
+  componentVersion: Scalars['Int']['output'];
+  connectionId?: Maybe<Scalars['ID']['output']>;
+  id: Scalars['ID']['output'];
+  kind: DataSyncElementKind;
+  operationName: Scalars['String']['output'];
+  parameters?: Maybe<Scalars['Map']['output']>;
+};
+
+export enum DataSyncElementKind {
+  Destination = 'DESTINATION',
+  Processor = 'PROCESSOR',
+  Source = 'SOURCE'
+}
+
+export enum DataSyncTriggerType {
+  Manual = 'MANUAL',
+  Schedule = 'SCHEDULE'
+}
+
+export type DataSyncVersion = {
+  __typename?: 'DataSyncVersion';
+  description?: Maybe<Scalars['String']['output']>;
+  publishedDate?: Maybe<Scalars['String']['output']>;
+  status: Scalars['String']['output'];
+  version: Scalars['Int']['output'];
 };
 
 export type DataTable = {
@@ -1942,6 +2084,8 @@ export type EnvironmentPromotionResult = {
   targetId: Scalars['ID']['output'];
   targetUrl?: Maybe<Scalars['String']['output']>;
   unresolvedConnectionIds: Array<Scalars['ID']['output']>;
+  /** What the promotion did differently than asked, such as a workflow added disabled. */
+  warnings: Array<Scalars['String']['output']>;
 };
 
 export enum EvaluatorFunctionCategory {
@@ -2209,6 +2353,7 @@ export type ImportOpenApiSpecificationInput = {
   icon?: InputMaybe<Scalars['String']['input']>;
   name: Scalars['String']['input'];
   specification: Scalars['String']['input'];
+  version?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type InsertRowInput = {
@@ -2735,7 +2880,6 @@ export type Mutation = {
   createAiHubToolApprovalRule: AiHubToolApprovalRule;
   createAiSkill: AiSkill;
   createAiSkillFromInstructions: AiSkill;
-  createApiConnector: ApiConnector;
   createApiKey: Scalars['String']['output'];
   createApprovalTask?: Maybe<ApprovalTask>;
   createAutomationProject: Scalars['ID']['output'];
@@ -2744,6 +2888,7 @@ export type Mutation = {
   createAutomationProjectWorkflow: Scalars['ID']['output'];
   createCodeWorkflow: Scalars['ID']['output'];
   createCustomComponent: CustomComponent;
+  createDataSync: DataSync;
   createDataTable: Scalars['Boolean']['output'];
   createEmbeddedMcpComponent?: Maybe<McpComponent>;
   createEmbeddedMcpServer?: Maybe<McpServer>;
@@ -2766,6 +2911,18 @@ export type Mutation = {
   createWorkflowChatAiHubChat: AiHubChat;
   createWorkspaceApiKey: Scalars['String']['output'];
   createWorkspaceMcpServer?: Maybe<McpServer>;
+  /**
+   * Submits the decision on an approval a deployed workflow or agent asked for in a workflow chat. {@code data} holds
+   * the comment or the form values sent along. Returns the AG-UI run id that streams the rest of the run into the chat.
+   * Fails with CONFLICT when the approval is closed or refused, or while another turn is running in the chat.
+   */
+  decideAiHubWorkflowChatApproval: Scalars['String']['output'];
+  /**
+   * Approves or rejects the pending approval a task tracks, with the current user as the reviewer. Allowed to tenant
+   * admins and, for a component rule approval scoped to a workspace, to that workspace's admins. Approving a component
+   * rule approval of a run the current user started fails and leaves the approval pending.
+   */
+  decideApprovalTask?: Maybe<ApprovalTask>;
   deleteA2aProject?: Maybe<Scalars['Boolean']['output']>;
   deleteA2aServer?: Maybe<Scalars['Boolean']['output']>;
   deleteAiAgent: Scalars['Boolean']['output'];
@@ -2807,6 +2964,7 @@ export type Mutation = {
   deleteConnectedUserMcpServer?: Maybe<Scalars['Boolean']['output']>;
   deleteConnectedUserProjectWorkflow?: Maybe<Scalars['Boolean']['output']>;
   deleteCustomComponent: Scalars['Boolean']['output'];
+  deleteDataSync: Scalars['Boolean']['output'];
   deleteDataTableRow: Scalars['Boolean']['output'];
   /**
    * Deletes an Embedded memory. Fails with NOT_FOUND when the owner holds no such memory in the environment or is not
@@ -2868,7 +3026,6 @@ export type Mutation = {
    * upstream model is unavailable so the client can surface a retryable error.
    */
   generateAiHubChatTitle: AiHubChat;
-  generateFromDocumentation: ApiConnector;
   generatePropertyValue: GeneratePropertyValuePayload;
   generateSpecification: GenerateSpecificationResponse;
   generateWorkflowDescription: GenerateWorkflowDescriptionPayload;
@@ -2908,6 +3065,7 @@ export type Mutation = {
   revokeRegisteredClientGrant: Scalars['Boolean']['output'];
   revokeRegisteredClientGrants: Scalars['Boolean']['output'];
   rotateTriggerSubscriptionWebhookSecret: TriggerSubscriptionWebhookSettings;
+  runDataSyncDeployment: Scalars['ID']['output'];
   saveClusterElementTestConfigurationConnection?: Maybe<Scalars['Boolean']['output']>;
   saveClusterElementTestOutput?: Maybe<WorkflowNodeTestOutputResult>;
   /**
@@ -2919,6 +3077,7 @@ export type Mutation = {
   saveComponentRule: ComponentRule;
   saveWorkflowTestConfigurationConnection?: Maybe<Scalars['Boolean']['output']>;
   sendTriggerSubscriptionTestEvent: TriggerSubscriptionTestEventResult;
+  setDataSyncElement: DataSyncElement;
   startAiAgentEvalRun: AiAgentEvalRun;
   startDiscoverEndpoints: EndpointDiscoveryResult;
   startGenerateForEndpoints: GenerationJobStatus;
@@ -2962,6 +3121,11 @@ export type Mutation = {
    * must be non-null; an all-null patch is rejected with BAD_REQUEST.
    */
   updateAiHubChat: AiHubChat;
+  /**
+   * Switches a component, or one of its tools when {@code toolName} is given, on or off for the caller. Applies to one
+   * chat when {@code threadId} is given, otherwise to all their chats of the workspace.
+   */
+  updateAiHubToolEnabled: Scalars['Boolean']['output'];
   updateAiSkill: AiSkill;
   updateAiSkillContent: AiSkill;
   updateAiSkillTags: AiSkill;
@@ -2980,6 +3144,10 @@ export type Mutation = {
   updateAutomationProjectWorkflowPermissionExpression: Scalars['Boolean']['output'];
   updateAutomationProjectWorkflowReferencesAllowed: Scalars['Boolean']['output'];
   updateCodeWorkflowSource: Scalars['Boolean']['output'];
+  /** Disables (enabled: false) or re-enables (enabled: true) a single action or trigger tenant-wide. Admin-only. */
+  updateComponentOperationPolicy: Scalars['Boolean']['output'];
+  /** Enables or disables a component tenant-wide. Admin-only. */
+  updateComponentPolicy: ComponentPolicy;
   /**
    * Sets rule settings for the given workspace. A null workspaceId sets the tenant default. Observe mode evaluates
    * every rule and enforces none. approvalExpiresInHours must be between 1 and 2160 (90 days). Admin-only.
@@ -2991,6 +3159,9 @@ export type Mutation = {
    */
   updateConnectionCredentials: Scalars['Boolean']['output'];
   updateCustomComponentSource: CustomComponent;
+  updateDataSync: DataSync;
+  updateDataSyncElement: Scalars['Boolean']['output'];
+  updateDataSyncTrigger: Scalars['Boolean']['output'];
   updateDataTableRow: DataTableRow;
   updateDataTableTags: Scalars['Boolean']['output'];
   /**
@@ -3181,11 +3352,6 @@ export type MutationCreateAiSkillFromInstructionsArgs = {
 };
 
 
-export type MutationCreateApiConnectorArgs = {
-  input: CreateApiConnectorInput;
-};
-
-
 export type MutationCreateApiKeyArgs = {
   environmentId?: InputMaybe<Scalars['ID']['input']>;
   name: Scalars['String']['input'];
@@ -3248,6 +3414,11 @@ export type MutationCreateCodeWorkflowArgs = {
 export type MutationCreateCustomComponentArgs = {
   language: CustomComponentLanguage;
   name: Scalars['String']['input'];
+};
+
+
+export type MutationCreateDataSyncArgs = {
+  input: CreateDataSyncInput;
 };
 
 
@@ -3347,6 +3518,22 @@ export type MutationCreateWorkspaceApiKeyArgs = {
 
 export type MutationCreateWorkspaceMcpServerArgs = {
   input: CreateWorkspaceMcpServerInput;
+};
+
+
+export type MutationDecideAiHubWorkflowChatApprovalArgs = {
+  approved: Scalars['Boolean']['input'];
+  data?: InputMaybe<Scalars['Map']['input']>;
+  id: Scalars['ID']['input'];
+  resumeId: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationDecideApprovalTaskArgs = {
+  approved: Scalars['Boolean']['input'];
+  comment?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['ID']['input'];
 };
 
 
@@ -3482,6 +3669,11 @@ export type MutationDeleteConnectedUserProjectWorkflowArgs = {
 
 
 export type MutationDeleteCustomComponentArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationDeleteDataSyncArgs = {
   id: Scalars['ID']['input'];
 };
 
@@ -3767,11 +3959,6 @@ export type MutationGenerateAiHubChatTitleArgs = {
 };
 
 
-export type MutationGenerateFromDocumentationArgs = {
-  input: GenerateFromDocumentationInput;
-};
-
-
 export type MutationGeneratePropertyValueArgs = {
   input: GeneratePropertyValueInput;
 };
@@ -3933,6 +4120,12 @@ export type MutationRotateTriggerSubscriptionWebhookSecretArgs = {
 };
 
 
+export type MutationRunDataSyncDeploymentArgs = {
+  id: Scalars['ID']['input'];
+  projectDeploymentId: Scalars['ID']['input'];
+};
+
+
 export type MutationSaveClusterElementTestConfigurationConnectionArgs = {
   clusterElementType: Scalars['String']['input'];
   clusterElementWorkflowNodeName: Scalars['String']['input'];
@@ -3955,6 +4148,7 @@ export type MutationSaveClusterElementTestOutputArgs = {
 
 
 export type MutationSaveComponentRuleArgs = {
+  approvalChannels?: InputMaybe<Array<ComponentRuleApprovalChannelInput>>;
   componentName: Scalars['String']['input'];
   condition: Scalars['String']['input'];
   description?: InputMaybe<Scalars['String']['input']>;
@@ -3979,6 +4173,11 @@ export type MutationSaveWorkflowTestConfigurationConnectionArgs = {
 
 export type MutationSendTriggerSubscriptionTestEventArgs = {
   environmentId: Scalars['ID']['input'];
+};
+
+
+export type MutationSetDataSyncElementArgs = {
+  input: SetDataSyncElementInput;
 };
 
 
@@ -4148,6 +4347,15 @@ export type MutationUpdateAiHubChatArgs = {
 };
 
 
+export type MutationUpdateAiHubToolEnabledArgs = {
+  componentName: Scalars['String']['input'];
+  enabled: Scalars['Boolean']['input'];
+  threadId?: InputMaybe<Scalars['String']['input']>;
+  toolName?: InputMaybe<Scalars['String']['input']>;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationUpdateAiSkillArgs = {
   description?: InputMaybe<Scalars['String']['input']>;
   id: Scalars['ID']['input'];
@@ -4266,6 +4474,20 @@ export type MutationUpdateCodeWorkflowSourceArgs = {
 };
 
 
+export type MutationUpdateComponentOperationPolicyArgs = {
+  componentName: Scalars['String']['input'];
+  enabled: Scalars['Boolean']['input'];
+  operationName: Scalars['String']['input'];
+  operationType: ComponentPolicyOperationType;
+};
+
+
+export type MutationUpdateComponentPolicyArgs = {
+  enabled: Scalars['Boolean']['input'];
+  name: Scalars['String']['input'];
+};
+
+
 export type MutationUpdateComponentRuleSettingsArgs = {
   approvalExpiresInHours: Scalars['Int']['input'];
   observeMode: Scalars['Boolean']['input'];
@@ -4281,6 +4503,21 @@ export type MutationUpdateConnectionCredentialsArgs = {
 export type MutationUpdateCustomComponentSourceArgs = {
   content: Scalars['String']['input'];
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationUpdateDataSyncArgs = {
+  input: UpdateDataSyncInput;
+};
+
+
+export type MutationUpdateDataSyncElementArgs = {
+  input: UpdateDataSyncElementInput;
+};
+
+
+export type MutationUpdateDataSyncTriggerArgs = {
+  input: UpdateDataSyncTriggerInput;
 };
 
 
@@ -4770,6 +5007,11 @@ export type PromotionConnectionMapping = {
   __typename?: 'PromotionConnectionMapping';
   componentName: Scalars['String']['output'];
   connectionVersion: Scalars['Int']['output'];
+  /**
+   * The distinct target connections the steps using the source connection have now. With more than one, omit the source
+   * connection from the mappings of `promoteToEnvironment` to let every step keep its own.
+   */
+  existingTargetConnectionIds: Array<Scalars['ID']['output']>;
   sourceConnectionId: Scalars['ID']['output'];
   sourceConnectionName: Scalars['String']['output'];
   suggestedTargetConnectionId?: Maybe<Scalars['ID']['output']>;
@@ -4971,6 +5213,16 @@ export type Query = {
    * lifecycle status (default {@code ACTIVE}).
    */
   aiHubChats: Array<AiHubChat>;
+  /**
+   * Returns what the caller switched off in all their chats of the workspace and, when {@code threadId} is given, what
+   * they switched off in that chat only. The chat need not exist yet.
+   */
+  aiHubDisabledTools: Array<AiHubDisabledTool>;
+  /**
+   * Returns the ids of the caller's active chats in the given workspace and environment whose turn is in flight on any
+   * server.
+   */
+  aiHubRunningChatIds: Array<Scalars['ID']['output']>;
   aiHubToolApprovalDefaultToolNames: Array<Scalars['String']['output']>;
   aiHubToolApprovalRules: Array<AiHubToolApprovalRule>;
   aiHubToolApprovals: Array<AiHubToolApproval>;
@@ -5028,6 +5280,14 @@ export type Query = {
   componentDefinitionSearch: Array<ComponentDefinition>;
   componentDefinitionVersions: Array<ComponentDefinition>;
   componentDefinitions: Array<ComponentDefinition>;
+  /** Lists the disabled operations of a component (deny-list rows only). Admin-only. */
+  componentOperationPolicies: Array<ComponentOperationPolicy>;
+  /**
+   * Lists a page of the registry components, sorted by title, with their tenant-wide visibility flag. The search matches
+   * the title or the name. A page holds at most 100 components. Components with no policy row are reported enabled.
+   * Admin-only.
+   */
+  componentPolicies: ComponentPolicyPage;
   componentPropertyDisplayConditions: Scalars['Map']['output'];
   /**
    * Rule settings for the given workspace: its own override if it has one, else the tenant default. A null
@@ -5057,6 +5317,10 @@ export type Query = {
   customComponentDefinition?: Maybe<CustomComponentDefinition>;
   customComponentSource: Scalars['String']['output'];
   customComponents: Array<CustomComponent>;
+  dataSync?: Maybe<DataSync>;
+  dataSyncDeployments: Array<DataSyncDeployment>;
+  dataSyncVersions: Array<DataSyncVersion>;
+  dataSyncs: Array<DataSync>;
   dataTableLinkOptions: Array<DataTableLinkOption>;
   dataTableRows: Array<DataTableRow>;
   dataTableRowsPage: DataTableRowPage;
@@ -5351,6 +5615,18 @@ export type QueryAiHubChatMessagesArgs = {
 export type QueryAiHubChatsArgs = {
   environment: Scalars['Int']['input'];
   status?: InputMaybe<AiHubChatStatus>;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAiHubDisabledToolsArgs = {
+  threadId?: InputMaybe<Scalars['String']['input']>;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAiHubRunningChatIdsArgs = {
+  environment: Scalars['Int']['input'];
   workspaceId: Scalars['ID']['input'];
 };
 
@@ -5683,6 +5959,18 @@ export type QueryComponentDefinitionsArgs = {
 };
 
 
+export type QueryComponentOperationPoliciesArgs = {
+  componentName: Scalars['String']['input'];
+};
+
+
+export type QueryComponentPoliciesArgs = {
+  pageNumber?: Scalars['Int']['input'];
+  pageSize?: Scalars['Int']['input'];
+  search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
 export type QueryComponentPropertyDisplayConditionsArgs = {
   componentName: Scalars['String']['input'];
   componentVersion: Scalars['Int']['input'];
@@ -5786,6 +6074,26 @@ export type QueryCustomComponentDefinitionArgs = {
 
 export type QueryCustomComponentSourceArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type QueryDataSyncArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QueryDataSyncDeploymentsArgs = {
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryDataSyncVersionsArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QueryDataSyncsArgs = {
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -6552,6 +6860,16 @@ export type SelectedEndpointInput = {
   path: Scalars['String']['input'];
 };
 
+export type SetDataSyncElementInput = {
+  componentName: Scalars['String']['input'];
+  componentVersion: Scalars['Int']['input'];
+  connectionId?: InputMaybe<Scalars['ID']['input']>;
+  dataSyncId: Scalars['ID']['input'];
+  kind: DataSyncElementKind;
+  operationName: Scalars['String']['input'];
+  parameters?: InputMaybe<Scalars['Map']['input']>;
+};
+
 export type SharedProject = {
   __typename?: 'SharedProject';
   description?: Maybe<Scalars['String']['output']>;
@@ -6769,11 +7087,11 @@ export type UpdateAiAutoMemoryInput = {
 };
 
 export type UpdateApiConnectorInput = {
-  connectorVersion?: InputMaybe<Scalars['Int']['input']>;
   description?: InputMaybe<Scalars['String']['input']>;
   icon?: InputMaybe<Scalars['String']['input']>;
   name?: InputMaybe<Scalars['String']['input']>;
   title?: InputMaybe<Scalars['String']['input']>;
+  version?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type UpdateAssetFileInput = {
@@ -6791,6 +7109,24 @@ export type UpdateConnectionCredentialsInput = {
   connectionId: Scalars['ID']['input'];
   parameters: Scalars['Map']['input'];
   version: Scalars['Int']['input'];
+};
+
+export type UpdateDataSyncElementInput = {
+  connectionId?: InputMaybe<Scalars['ID']['input']>;
+  id: Scalars['ID']['input'];
+  parameters?: InputMaybe<Scalars['Map']['input']>;
+};
+
+export type UpdateDataSyncInput = {
+  description?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['ID']['input'];
+  title?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type UpdateDataSyncTriggerInput = {
+  id: Scalars['ID']['input'];
+  triggerParameters?: InputMaybe<Scalars['Map']['input']>;
+  triggerType: DataSyncTriggerType;
 };
 
 export type UpdateDataTableTagsInput = {

@@ -79,7 +79,7 @@ class ClusterElementToolCallbacksTest {
             .thenReturn(toolCallbackProviderFunction);
 
         List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
-            clusterElement("aiAgentUtils/v1/grepTool", "grepTool_1"), Map.of(), mock(ActionContext.class), List.of());
+            clusterElement("aiAgentUtils/v1/grepTool", "grepTool_1"), Map.of(), mock(ActionContext.class));
 
         assertThat(toolCallbacks).containsExactly(providerToolCallback);
 
@@ -99,7 +99,7 @@ class ClusterElementToolCallbacksTest {
             .thenReturn(providerFunction);
 
         List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
-            clusterElement("aiAgentUtils/v1/taskTool", "taskTool_1"), Map.of(), mock(ActionContext.class), List.of());
+            clusterElement("aiAgentUtils/v1/taskTool", "taskTool_1"), Map.of(), mock(ActionContext.class));
 
         assertThat(toolCallbacks).containsExactly(providerToolCallback);
 
@@ -119,7 +119,7 @@ class ClusterElementToolCallbacksTest {
 
         List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
             clusterElement("aiAgentUtils/v1/createAiSkill", "createAiSkill_1"),
-            Map.of("createAiSkill_1", mock(ComponentConnection.class)), mock(ActionContext.class), List.of());
+            Map.of("createAiSkill_1", mock(ComponentConnection.class)), mock(ActionContext.class));
 
         assertThat(toolCallbacks).containsExactly(facadeToolCallback);
     }
@@ -138,7 +138,7 @@ class ClusterElementToolCallbacksTest {
         ActionContext actionContext = mock(ActionContext.class);
 
         assertThatThrownBy(() -> clusterElementToolCallbacks.build(
-            clusterElement("aiAgentUtils/v1/grepTool", "grepTool_1"), Map.of(), actionContext, List.of()))
+            clusterElement("aiAgentUtils/v1/grepTool", "grepTool_1"), Map.of(), actionContext))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContainingAll("grepTool", "aiAgentUtils", "boom");
     }
@@ -151,7 +151,7 @@ class ClusterElementToolCallbacksTest {
             .thenReturn(closeableToolCallbackProvider.toolCallbackProviderFunction());
 
         List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
-            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class), List.of());
+            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class));
 
         assertThat(toolCallbacks)
             .extracting(toolCallback -> toolCallback.getToolDefinition()
@@ -169,7 +169,7 @@ class ClusterElementToolCallbacksTest {
             .thenReturn(closeableToolCallbackProvider.toolCallbackProviderFunction());
 
         List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
-            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class), List.of());
+            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class));
 
         ToolCallback toolCallback = toolCallbacks.getFirst();
 
@@ -188,7 +188,7 @@ class ClusterElementToolCallbacksTest {
             .thenReturn(closeableToolCallbackProvider.toolCallbackProviderFunction());
 
         List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
-            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class), List.of());
+            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class));
 
         ToolCallback toolCallback = toolCallbacks.getFirst();
 
@@ -206,7 +206,7 @@ class ClusterElementToolCallbacksTest {
             .thenReturn(closeableToolCallbackProvider.toolCallbackProviderFunction());
 
         List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
-            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class), List.of());
+            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class));
 
         closeableToolCallbackProvider.toolNames = List.of("fetch");
 
@@ -226,7 +226,7 @@ class ClusterElementToolCallbacksTest {
             .thenReturn(closeableToolCallbackProvider.toolCallbackProviderFunction());
 
         List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
-            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class), List.of());
+            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class));
 
         closeableToolCallbackProvider.openFailure = new IllegalStateException("unreachable");
 
@@ -251,7 +251,7 @@ class ClusterElementToolCallbacksTest {
             .thenReturn(providerFunction);
 
         List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
-            clusterElement("aiAgentUtils/v1/taskTool", "taskTool_1"), Map.of(), mock(ActionContext.class), List.of());
+            clusterElement("aiAgentUtils/v1/taskTool", "taskTool_1"), Map.of(), mock(ActionContext.class));
 
         assertThat(toolCallbacks.getFirst()
             .call("{}")).isEqualTo("search result for {}");
@@ -290,7 +290,7 @@ class ClusterElementToolCallbacksTest {
 
         List<ToolCallback> toolCallbacks = enforcedClusterElementToolCallbacks.build(
             clusterElement("aiAgentUtils/v1/createAiSkill", "createAiSkill_1"),
-            Map.of("createAiSkill_1", componentConnection), actionContext, List.of());
+            Map.of("createAiSkill_1", componentConnection), actionContext);
 
         assertThat(toolCallbacks).hasSize(1);
         assertThat(toolCallbacks.getFirst()).isInstanceOf(RuleEnforcingToolCallback.class);
@@ -338,7 +338,7 @@ class ClusterElementToolCallbacksTest {
             mock(ActionContext.class, withSettings().extraInterfaces(ActionContextAware.class));
 
         List<ToolCallback> toolCallbacks = enforcedClusterElementToolCallbacks.build(
-            clusterElement, Map.of(), actionContext, List.of());
+            clusterElement, Map.of(), actionContext);
 
         toolCallbacks.getFirst()
             .call("{\"message\": \"hello\"}", null);
@@ -387,7 +387,7 @@ class ClusterElementToolCallbacksTest {
 
         List<ToolCallback> toolCallbacks = enforcedClusterElementToolCallbacks.build(
             clusterElement("aiAgentUtils/v1/grepTool", "grepTool_1"), Map.of(),
-            mock(ActionContext.class, withSettings().extraInterfaces(ActionContextAware.class)), List.of());
+            mock(ActionContext.class, withSettings().extraInterfaces(ActionContextAware.class)));
 
         toolCallbacks.getFirst()
             .call("{\"pattern\": \"TODO\"}", null);
@@ -411,8 +411,8 @@ class ClusterElementToolCallbacksTest {
 
         RuleEnforcingToolCallback ruleEnforcingToolCallback = new RuleEnforcingToolCallback(
             mock(ToolCallback.class), clusterElement("slack/v1/sendMessage", "slack_1"), List.of(componentRuleEnforcer),
-            null, mock(ActionContext.class, withSettings().extraInterfaces(ActionContextAware.class)), List.of(),
-            Map.of(), clusterElementDefinitionService, true, inputParameters -> inputParameters);
+            null, mock(ActionContext.class, withSettings().extraInterfaces(ActionContextAware.class)),
+            clusterElementDefinitionService, true, inputParameters -> inputParameters);
 
         DelegatingToolCallback delegatingToolCallback = new DelegatingToolCallback() {
 
@@ -441,8 +441,7 @@ class ClusterElementToolCallbacksTest {
             .thenReturn(toolCallbackProviderFunction);
 
         List<ToolCallback> toolCallbacks = enforcedClusterElementToolCallbacks.build(
-            clusterElement("aiAgentUtils/v1/approvalGate", "approvalGate_1"), Map.of(), mock(ActionContext.class),
-            List.of());
+            clusterElement("aiAgentUtils/v1/approvalGate", "approvalGate_1"), Map.of(), mock(ActionContext.class));
 
         assertThat(toolCallbacks).containsExactly(delegatingToolCallback);
     }

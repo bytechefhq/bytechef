@@ -16,6 +16,10 @@
 
 package com.bytechef.task.dispatcher.fork.join.config;
 
+import static com.bytechef.task.dispatcher.fork.join.constant.ForkJoinTaskDispatcherConstants.BRANCHES;
+import static com.bytechef.task.dispatcher.fork.join.constant.ForkJoinTaskDispatcherConstants.FORK_JOIN;
+
+import com.bytechef.atlas.configuration.domain.DeferredEvaluationParameterKeys;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
 import com.bytechef.atlas.execution.service.ContextService;
@@ -35,6 +39,10 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class ForkJoinTaskDispatcherConfiguration {
+
+    static {
+        DeferredEvaluationParameterKeys.register(FORK_JOIN + "/", BRANCHES);
+    }
 
     @Autowired
     private Evaluator evaluator;

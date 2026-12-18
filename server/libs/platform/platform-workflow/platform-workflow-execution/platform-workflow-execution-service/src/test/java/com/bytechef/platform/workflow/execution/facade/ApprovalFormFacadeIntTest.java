@@ -151,6 +151,37 @@ class ApprovalFormFacadeIntTest {
     }
 
     @Test
+    void testApprovalWaitingBehindAnotherSuspendIsQueued() {
+        JobResumeId activeJobResumeId = JobResumeId.of(JOB_ID);
+        JobResumeId queuedJobResumeId = JobResumeId.of(JOB_ID);
+
+        Job job = stoppedJob(activeJobResumeId);
+
+        job.setMetadata(
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, activeJobResumeId.toString(),
+                MetadataConstants.TASK_EXECUTION_RESUME_ID, TASK_EXECUTION_ID, MetadataConstants.QUEUED_SUSPENDS,
+                List.of(Map.of(MetadataConstants.JOB_RESUME_ID, queuedJobResumeId.toString()))));
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
+
+        String signedQueuedToken = approvalTokens.toSignedToken(queuedJobResumeId.toString(), Duration.ofHours(1));
+
+        assertThat(approvalFormFacade.isQueued(signedQueuedToken)).isTrue();
+        assertThat(approvalFormFacade.isQueued(activeJobResumeId.toString())).isFalse();
+        assertThat(approvalFormFacade.isQueued(JobResumeId.of(JOB_ID)
+            .toString())).isFalse();
+    }
+
+    @Test
+    void testApprovalOfAMissingJobIsNotQueued() {
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.empty());
+
+        assertThat(approvalFormFacade.isQueued(JobResumeId.of(JOB_ID)
+            .toString())).isFalse();
+    }
+
+    @Test
     void testGetApprovalFormRejectsAResumeIdThatDoesNotMatch() {
         JobResumeId storedJobResumeId = JobResumeId.of(JOB_ID);
 

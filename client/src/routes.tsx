@@ -1,5 +1,6 @@
 import ImportApp from '@/ImportApp';
 import AiHubEnabled from '@/ee/pages/automation/ai-hub/AiHubEnabled';
+import AiHubPageSkeleton from '@/ee/pages/automation/ai-hub/AiHubPageSkeleton';
 import AppEventListSkeleton from '@/ee/pages/embedded/app-events2/components/AppEventListSkeleton';
 import DevelopmentAutomationConfigurationsRedirect from '@/ee/pages/embedded/automation-configurations/DevelopmentAutomationConfigurationsRedirect';
 import ConnectedUserListSkeleton from '@/ee/pages/embedded/connected-users2/components/ConnectedUserListSkeleton';
@@ -50,10 +51,14 @@ import Settings from '@/shared/layout/Settings';
 import SettingsLayout from '@/shared/layout/SettingsLayout';
 import {ProjectApi} from '@/shared/middleware/automation/configuration';
 import {EnvironmentApi} from '@/shared/middleware/platform/configuration';
+import LegacyAgentsRedirect from '@/shared/navigation/LegacyAgentsRedirect';
 import OrganizationSettingsRedirect from '@/shared/navigation/OrganizationSettingsRedirect';
 import {
+    AI_HUB_MEMORIES_SETTINGS_PATH,
     AI_SKILLS_SETTINGS_PATH,
     AI_SKILL_COMPOSER_SETTINGS_PATH,
+    API_CONNECTORS_SETTINGS_PATH,
+    CUSTOM_COMPONENTS_SETTINGS_PATH,
     MEMORIES_SETTINGS_PATH,
     ORGANIZATION_SETTINGS_PAGES,
     ORGANIZATION_SETTINGS_PATH,
@@ -66,14 +71,12 @@ import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import redirectOutsideDevelopmentEnvironment from '@/shared/util/redirectOutsideDevelopmentEnvironment';
 import {QueryClient} from '@tanstack/react-query';
 import {Suspense, lazy} from 'react';
-import {createBrowserRouter, redirect} from 'react-router-dom';
+import {Navigate, createBrowserRouter, redirect, useLocation} from 'react-router-dom';
 
 const App = lazy(() => import('@/App'));
 const AccountProfile = lazy(() => import('@/pages/account/settings/AccountProfile'));
 const AiHub = lazy(() => import('@/ee/pages/automation/ai-hub/AiHub'));
 const AiHubSettings = lazy(() => import('@/ee/pages/automation/ai-hub/settings/AiHubSettings'));
-const AiAutoMemories = lazy(() => import('@/pages/automation/ai/memories/Memories'));
-const AiAutoMemories2 = lazy(() => import('@/pages/automation/ai/memories2/Memories2'));
 const AiSkills = lazy(() => import('@/pages/automation/ai/skills/AiSkills'));
 const AiSkills2 = lazy(() => import('@/pages/automation/ai/skills2/AiSkills2'));
 const Appearance = lazy(() => import('@/pages/account/settings/Appearance'));
@@ -116,6 +119,7 @@ const Notifications = lazy(() => import('@/pages/settings/platform/notifications
 const Notifications2 = lazy(() => import('@/pages/settings/platform/notifications2/Notifications2'));
 const Project = lazy(loadProject);
 const ProjectAgent = lazy(() => import('@/pages/automation/project/ProjectAgent'));
+const ProjectDataSync = lazy(() => import('@/pages/automation/project/ProjectDataSync'));
 const ProjectDeployments = lazy(() => import('@/pages/automation/project-deployments/ProjectDeployments'));
 const ProjectDeployments2 = lazy(() => import('@/pages/automation/project-deployments2/ProjectDeployments2'));
 const ProjectTemplate = lazy(() => import('@/pages/automation/template/project-template/ProjectTemplate'));
@@ -133,10 +137,9 @@ const WorkflowTemplates = lazy(() => import('@/pages/automation/templates/workfl
 const AiProviders = lazy(() => import('@/pages/settings/platform/ai-providers/AiProviders'));
 const WebSearchProviders = lazy(() => import('@/pages/settings/platform/web-search-providers/WebSearchProviders'));
 const ApiClients = lazy(() => import('@/ee/pages/automation/api-platform/api-clients/ApiClients'));
+const ApiClients2 = lazy(() => import('@/ee/pages/automation/api-platform/api-clients2/ApiClients2'));
 const ApiCollections = lazy(() => import('@/ee/pages/automation/api-platform/api-collections/ApiCollections'));
 const ApiCollections2 = lazy(() => import('@/ee/pages/automation/api-platform/api-collections2/ApiCollections2'));
-const ApiConnectors = lazy(() => import('@/ee/pages/settings/platform/api-connectors/ApiConnectors'));
-const ApiConnectors2 = lazy(() => import('@/ee/pages/settings/platform/api-connectors2/ApiConnectors2'));
 const ApiConnectorManualPage = lazy(
     () => import('@/ee/pages/settings/platform/api-connectors/pages/ApiConnectorManualPage')
 );
@@ -174,11 +177,18 @@ const AutomationProjectCodeWorkflow = lazy(
     () => import('@/ee/pages/embedded/automation-project-code-workflow/AutomationProjectCodeWorkflow')
 );
 const Automation = lazy(() => import('@/ee/pages/embedded/automation/Automation'));
-const ComponentRules = lazy(() => import('@/ee/pages/settings/automation/ai/rules/ComponentRules'));
 const ConnectedUsers = lazy(() => import('@/ee/pages/embedded/connected-users/ConnectedUsers'));
+const AgentRuleComposer = lazy(() => import('@/ee/pages/settings/automation/ai/rules/AgentRuleComposer'));
+const Agents = lazy(() => import('@/pages/settings/automation/agents/Agents'));
+const AgentRules = lazy(() => import('@/ee/pages/settings/automation/ai/rules/AgentRules'));
+const Components = lazy(() => import('@/ee/pages/settings/platform/components/Components'));
+const ComponentsIndexRedirect = lazy(
+    () => import('@/ee/pages/settings/platform/components/components/ComponentsIndexRedirect')
+);
 const ConnectedUsers2 = lazy(() => import('@/ee/pages/embedded/connected-users2/ConnectedUsers2'));
-const CustomComponents = lazy(() => import('@/ee/pages/settings/platform/custom-components/CustomComponents'));
-const CustomComponents2 = lazy(() => import('@/ee/pages/settings/platform/custom-components2/CustomComponents2'));
+const CustomComponentComposer = lazy(
+    () => import('@/ee/pages/settings/platform/custom-components/CustomComponentComposer')
+);
 const CustomComponentDetail = lazy(
     () => import('@/ee/pages/settings/platform/custom-components/CustomComponentDetail')
 );
@@ -321,32 +331,126 @@ const currentWorkspaceSettingsRoutes = {
             path: 'workspace-api-keys2',
         },
         {
-            element: (
-                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                    <EEVersion>
-                        <AiHubEnabled>
-                            <LazyLoadWrapper>
-                                <AiHubSettings />
-                            </LazyLoadWrapper>
-                        </AiHubEnabled>
-                    </EEVersion>
-                </PrivateRoute>
-            ),
+            children: [
+                {
+                    index: true,
+                    loader: () => redirect(AI_HUB_MEMORIES_SETTINGS_PATH),
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <EEVersion>
+                                <AiHubEnabled>
+                                    <LazyLoadWrapper>
+                                        <AiHubSettings tab="memories" />
+                                    </LazyLoadWrapper>
+                                </AiHubEnabled>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'memories',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <EEVersion>
+                                <AiHubEnabled>
+                                    <LazyLoadWrapper>
+                                        <AiHubSettings tab="tool-approvals" />
+                                    </LazyLoadWrapper>
+                                </AiHubEnabled>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'tool-approvals',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <EEVersion>
+                                <AiHubEnabled>
+                                    <LazyLoadWrapper>
+                                        <AiHubSettings tab="tools" />
+                                    </LazyLoadWrapper>
+                                </AiHubEnabled>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'tools',
+                },
+            ],
             path: 'ai/hub',
         },
         {
-            element: (
-                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
-                    <EEVersion>
-                        <LazyLoadWrapper>
-                            <ComponentRules />
-                        </LazyLoadWrapper>
-                    </EEVersion>
-                </PrivateRoute>
-            ),
-            path: 'ai/rules',
+            children: [
+                {
+                    index: true,
+                    loader: () => redirect(MEMORIES_SETTINGS_PATH),
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <LazyLoadWrapper>
+                                <Agents tab="memories" />
+                            </LazyLoadWrapper>
+                        </PrivateRoute>
+                    ),
+                    path: 'memories',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
+                                    <Agents tab="rules" />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'rules',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
+                                    <AgentRuleComposer level="workspace" />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'rules/new',
+                },
+            ],
+            path: 'ai/agents',
+        },
+        {
+            element: <LegacyAgentsRedirect />,
+            path: 'ai/memories',
+        },
+        {
+            element: <LegacyAgentsRedirect />,
+            path: 'ai/memories2',
+        },
+        {
+            element: <LegacyAgentsRedirect />,
+            path: 'ai/rules/*',
         },
     ],
+};
+
+const LegacyCustomComponentsRedirect = () => {
+    const {hash, pathname, search} = useLocation();
+
+    return <Navigate replace to={`${pathname.replace('/custom-components', '/components/custom')}${search}${hash}`} />;
+};
+
+const LegacyApiConnectorsRedirect = () => {
+    const {hash, pathname, search} = useLocation();
+
+    return (
+        <Navigate replace to={`${pathname.replace('/api-connectors', '/components/api-connectors')}${search}${hash}`} />
+    );
 };
 
 // Platform settings routes
@@ -401,6 +505,30 @@ const platformSettingsRoutes = {
                 </PrivateRoute>
             ),
             path: 'ai/web-search',
+        },
+        {
+            element: (
+                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                    <EEVersion>
+                        <LazyLoadWrapper>
+                            <AgentRules />
+                        </LazyLoadWrapper>
+                    </EEVersion>
+                </PrivateRoute>
+            ),
+            path: 'ai/rules',
+        },
+        {
+            element: (
+                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                    <EEVersion>
+                        <LazyLoadWrapper>
+                            <AgentRuleComposer level="organization" />
+                        </LazyLoadWrapper>
+                    </EEVersion>
+                </PrivateRoute>
+            ),
+            path: 'ai/rules/new',
         },
         {
             element: (
@@ -466,15 +594,35 @@ const platformSettingsRoutes = {
             children: [
                 {
                     element: (
+                        <LazyLoadWrapper>
+                            <ComponentsIndexRedirect />
+                        </LazyLoadWrapper>
+                    ),
+                    index: true,
+                },
+                {
+                    element: (
                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                             <EEVersion>
                                 <LazyLoadWrapper>
-                                    <CustomComponents />
+                                    <Components tab="custom" />
                                 </LazyLoadWrapper>
                             </EEVersion>
                         </PrivateRoute>
                     ),
-                    index: true,
+                    path: 'custom',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
+                                    <CustomComponentComposer />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'custom/new',
                 },
                 {
                     element: (
@@ -486,40 +634,47 @@ const platformSettingsRoutes = {
                             </EEVersion>
                         </PrivateRoute>
                     ),
-                    path: ':id',
+                    path: 'custom/:id',
                 },
-            ],
-            path: 'custom-components',
-        },
-        {
-            element: (
-                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                    <EEVersion>
-                        <LazyLoadWrapper>
-                            <CustomComponents2 />
-                        </LazyLoadWrapper>
-                    </EEVersion>
-                </PrivateRoute>
-            ),
-            path: 'custom-components2',
-        },
-        {
-            children: [
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
+                                    <Components tab="api-connectors" />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'api-connectors',
+                },
                 {
                     element: (
                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                             <EEVersion>
                                 <LazyLoadWrapper>
-                                    <ApiConnectors />
+                                    <Components tab="policies" />
                                 </LazyLoadWrapper>
                             </EEVersion>
                         </PrivateRoute>
                     ),
-                    index: true,
+                    path: 'policies',
                 },
                 {
                     element: (
                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
+                                    <Components tab="component-visibility" />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'component-visibility',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
                             <EEVersion>
                                 <LazyLoadWrapper>
                                     <ApiConnectorManualPage />
@@ -527,11 +682,11 @@ const platformSettingsRoutes = {
                             </EEVersion>
                         </PrivateRoute>
                     ),
-                    path: 'new/manual',
+                    path: 'api-connectors/new/manual',
                 },
                 {
                     element: (
-                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
                             <EEVersion>
                                 <LazyLoadWrapper>
                                     <ApiConnectorImportPage />
@@ -539,11 +694,11 @@ const platformSettingsRoutes = {
                             </EEVersion>
                         </PrivateRoute>
                     ),
-                    path: 'new/import',
+                    path: 'api-connectors/new/import',
                 },
                 {
                     element: (
-                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
                             <EEVersion>
                                 <LazyLoadWrapper>
                                     <ApiConnectorAiPage />
@@ -551,21 +706,25 @@ const platformSettingsRoutes = {
                             </EEVersion>
                         </PrivateRoute>
                     ),
-                    path: 'new/ai',
+                    path: 'api-connectors/new/ai',
                 },
             ],
-            path: 'api-connectors',
+            path: 'components',
         },
         {
-            element: (
-                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                    <EEVersion>
-                        <LazyLoadWrapper>
-                            <ApiConnectors2 />
-                        </LazyLoadWrapper>
-                    </EEVersion>
-                </PrivateRoute>
-            ),
+            element: <Navigate replace to={CUSTOM_COMPONENTS_SETTINGS_PATH} />,
+            path: 'custom-components2',
+        },
+        {
+            element: <LegacyCustomComponentsRedirect />,
+            path: 'custom-components/*',
+        },
+        {
+            element: <LegacyApiConnectorsRedirect />,
+            path: 'api-connectors/*',
+        },
+        {
+            element: <Navigate replace to={API_CONNECTORS_SETTINGS_PATH} />,
             path: 'api-connectors2',
         },
         {
@@ -685,28 +844,6 @@ const platformSettingsRoutes = {
             path: 'audit-events2',
         },
     ],
-};
-
-const automationMemoriesRoute = {
-    element: (
-        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-            <LazyLoadWrapper>
-                <AiAutoMemories />
-            </LazyLoadWrapper>
-        </PrivateRoute>
-    ),
-    path: 'ai/memories',
-};
-
-const automationMemories2Route = {
-    element: (
-        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-            <LazyLoadWrapper>
-                <AiAutoMemories2 />
-            </LazyLoadWrapper>
-        </PrivateRoute>
-    ),
-    path: 'ai/memories2',
 };
 
 const organizationSettingsRedirectRoutes = ORGANIZATION_SETTINGS_PAGES.map((organizationSettingsPage) => ({
@@ -983,6 +1120,16 @@ export const getRouter = (queryClient: QueryClient) =>
                                 {
                                     element: (
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper>
+                                                <ProjectDataSync />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'projects/:projectId/data-syncs/:dataSyncId',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                             <PrebuiltTemplatesRoute>
                                                 <LazyLoadWrapper>
                                                     <ProjectTemplates />
@@ -1116,6 +1263,18 @@ export const getRouter = (queryClient: QueryClient) =>
                                                 </PrivateRoute>
                                             ),
                                             path: 'api-clients',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <ApiClients2 />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'api-clients2',
                                         },
                                     ],
                                     path: 'api-platform',
@@ -1452,7 +1611,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                             <EEVersion>
                                                 <AiHubEnabled>
-                                                    <LazyLoadWrapper>
+                                                    <LazyLoadWrapper fallback={<AiHubPageSkeleton />}>
                                                         <AiHub />
                                                     </LazyLoadWrapper>
                                                 </AiHubEnabled>
@@ -1466,7 +1625,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                             <EEVersion>
                                                 <AiHubEnabled>
-                                                    <LazyLoadWrapper>
+                                                    <LazyLoadWrapper fallback={<AiHubPageSkeleton />}>
                                                         <AiHub />
                                                     </LazyLoadWrapper>
                                                 </AiHubEnabled>
@@ -1551,8 +1710,6 @@ export const getRouter = (queryClient: QueryClient) =>
                                             path: 'workspaces2',
                                         },
                                         ...currentWorkspaceSettingsRoutes.children,
-                                        automationMemoriesRoute,
-                                        automationMemories2Route,
                                         ...organizationSettingsRedirectRoutes,
                                     ],
                                     element: <SettingsLayout />,

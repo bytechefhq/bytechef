@@ -1,9 +1,15 @@
 import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import PageLoader from '@/components/PageLoader';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import MonacoEditorWrapper from '@/shared/components/MonacoEditorWrapper';
+import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
+import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
+import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
+import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {CompletionContextType, ScriptLanguageType} from '@/shared/components/monaco/completion/completionTypes';
 import {useCompletionContext} from '@/shared/components/monaco/completion/useCompletionContext';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {
@@ -18,9 +24,11 @@ import {
     usePublishCustomComponentMutation,
     useUpdateCustomComponentSourceMutation,
 } from '@/shared/middleware/graphql';
+import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {getCustomComponentDraftKey, useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {useQueryClient} from '@tanstack/react-query';
-import {ArrowLeftIcon, SendIcon, ZapIcon} from 'lucide-react';
-import {useMemo, useRef, useState} from 'react';
+import {ArrowLeftIcon, SendIcon, SparklesIcon, ZapIcon} from 'lucide-react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {useLocation, useNavigate, useParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
@@ -41,7 +49,8 @@ interface CustomComponentDetailHeaderProps {
     isPublishing: boolean;
     isSaveDisabled: boolean;
     isSaving: boolean;
-    onBack: () => void;
+    onAskCopilot?: () => void;
+    onBack?: () => void;
     onPublish: () => void;
     onSave: () => void;
     showSaveButton: boolean;
@@ -54,6 +63,7 @@ const CustomComponentDetailHeader = ({
     isPublishing,
     isSaveDisabled,
     isSaving,
+    onAskCopilot,
     onBack,
     onPublish,
     onSave,
@@ -76,18 +86,43 @@ const CustomComponentDetailHeader = ({
                         onClick={onPublish}
                         variant="outline"
                     />
+
+                    {onAskCopilot && (
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    aria-label="Ask Copilot"
+                                    className="relative"
+                                    icon={
+                                        <>
+                                            <SparklesIcon />
+
+                                            <CopilotBetaTag />
+                                        </>
+                                    }
+                                    onClick={onAskCopilot}
+                                    size="icon"
+                                    variant="ghost"
+                                />
+                            </TooltipTrigger>
+
+                            <TooltipContent>Open Copilot panel (Beta)</TooltipContent>
+                        </Tooltip>
+                    )}
                 </div>
             )
         }
         title={
             <div className="flex items-center gap-2">
-                <Button
-                    aria-label="Back"
-                    icon={<ArrowLeftIcon className="size-5" />}
-                    onClick={onBack}
-                    size="icon"
-                    variant="ghost"
-                />
+                {onBack && (
+                    <Button
+                        aria-label="Back"
+                        icon={<ArrowLeftIcon className="size-5" />}
+                        onClick={onBack}
+                        size="icon"
+                        variant="ghost"
+                    />
+                )}
 
                 <span>{customComponent?.title || customComponent?.name || 'Custom Component'}</span>
 
@@ -216,14 +251,33 @@ const CustomComponentSourceEditor = ({monacoLanguage, onChange, value}: CustomCo
     );
 };
 
-const CustomComponentDetail = () => {
+interface CustomComponentDetailProps {
+    customComponentId?: string;
+    keepUnsavedDraft?: boolean;
+    onCustomComponentIdChange?: (customComponentId: string) => void;
+}
+
+const CustomComponentDetail = ({
+    customComponentId: customComponentIdProp,
+    keepUnsavedDraft,
+    onCustomComponentIdChange,
+}: CustomComponentDetailProps = {}) => {
     const params = useParams<{id: string}>();
 
-    const id = params.id ?? '';
+    const id = customComponentIdProp ?? params.id ?? '';
 
-    const [isSourceDirty, setIsSourceDirty] = useState(false);
+    const draftKey = keepUnsavedDraft ? getCustomComponentDraftKey(id) : undefined;
 
-    const latestSourceRef = useRef('');
+    const [initialDraft] = useState(() => (draftKey ? useSourceDraftStore.getState().drafts[draftKey] : undefined));
+    const [isSourceDirty, setIsSourceDirty] = useState(initialDraft !== undefined);
+
+    const latestSourceRef = useRef(initialDraft?.content ?? '');
+
+    const copilotEnabled = useApplicationInfoStore((state) => state.ai.copilot.enabled);
+
+    const registerPostTurn = useCopilotPostTurnRegistry((state) => state.register);
+    const setContext = useCopilotStore((state) => state.setContext);
+    const setCopilotPanelOpen = useCopilotPanelStore((state) => state.setCopilotPanelOpen);
 
     const location = useLocation();
     const navigate = useNavigate();
@@ -254,16 +308,34 @@ const CustomComponentDetail = () => {
 
     const updateCustomComponentSourceMutation = useUpdateCustomComponentSourceMutation({
         onSuccess: (result, variables) => {
-            if (latestSourceRef.current === variables.content) {
+            const savedLatestSource = latestSourceRef.current === variables.content;
+
+            if (savedLatestSource) {
                 setIsSourceDirty(false);
             }
 
             const updatedId = result.updateCustomComponentSource.id;
 
+            if (keepUnsavedDraft) {
+                const {clearDraft, setDraft} = useSourceDraftStore.getState();
+
+                clearDraft(getCustomComponentDraftKey(String(variables.id)));
+
+                if (!savedLatestSource) {
+                    setDraft(getCustomComponentDraftKey(updatedId || String(variables.id)), {
+                        content: latestSourceRef.current,
+                    });
+                }
+            }
+
             if (updatedId && updatedId !== id) {
                 void queryClient.invalidateQueries({queryKey: ['customComponents']});
 
-                void navigate(location.pathname.replace(/\/[^/]+$/, `/${updatedId}`));
+                if (customComponentIdProp) {
+                    onCustomComponentIdChange?.(updatedId);
+                } else {
+                    void navigate(location.pathname.replace(/\/[^/]+$/, `/${updatedId}`));
+                }
             } else {
                 void queryClient.invalidateQueries({queryKey: ['customComponent', {id}]});
                 void queryClient.invalidateQueries({queryKey: ['customComponentSource', {id}]});
@@ -287,7 +359,21 @@ const CustomComponentDetail = () => {
         isSourceDirty ||
         publishCustomComponentMutation.isPending;
 
-    const handleBack = () => navigate(-1);
+    const handleBack = customComponentIdProp ? undefined : () => navigate(-1);
+
+    const handleAskCopilot =
+        copilotEnabled && !customComponentIdProp
+            ? () => {
+                  setContext({
+                      environmentId: DEVELOPMENT_ENVIRONMENT,
+                      mode: MODE.ASK,
+                      parameters: {customComponentId: id},
+                      source: Source.CUSTOM_COMPONENT,
+                  });
+
+                  setCopilotPanelOpen(true);
+              }
+            : undefined;
 
     const handlePublish = () => {
         publishCustomComponentMutation.mutate({id});
@@ -300,7 +386,19 @@ const CustomComponentDetail = () => {
     const handleSourceChange = (value: string | undefined) => {
         setIsSourceDirty(true);
         latestSourceRef.current = value ?? '';
+
+        if (draftKey) {
+            useSourceDraftStore.getState().setDraft(draftKey, {content: latestSourceRef.current});
+        }
     };
+
+    useEffect(() => {
+        return registerPostTurn(Source.CUSTOM_COMPONENT, () => {
+            void queryClient.invalidateQueries({queryKey: ['customComponent', {id}]});
+            void queryClient.invalidateQueries({queryKey: ['customComponentSource', {id}]});
+            void queryClient.invalidateQueries({queryKey: ['customComponents']});
+        });
+    }, [id, queryClient, registerPostTurn]);
 
     return (
         <LayoutContainer
@@ -311,6 +409,7 @@ const CustomComponentDetail = () => {
                     isPublishing={publishCustomComponentMutation.isPending}
                     isSaveDisabled={!isSourceDirty || updateCustomComponentSourceMutation.isPending}
                     isSaving={updateCustomComponentSourceMutation.isPending}
+                    onAskCopilot={handleAskCopilot}
                     onBack={handleBack}
                     onPublish={handlePublish}
                     onSave={handleSave}

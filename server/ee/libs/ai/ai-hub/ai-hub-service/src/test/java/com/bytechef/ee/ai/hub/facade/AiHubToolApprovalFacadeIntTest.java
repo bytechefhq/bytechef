@@ -33,14 +33,17 @@ import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
+import com.bytechef.ee.ai.hub.domain.AiHubDisabledTool;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRepository;
 import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
+import com.bytechef.ee.ai.hub.service.AiHubDisabledToolService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
 import com.bytechef.ee.ai.hub.tool.AiHubClusterElementToolCallbacks;
+import com.bytechef.ee.ai.hub.tool.AiHubDisabledToolPolicy;
 import com.bytechef.ee.ai.hub.tool.ClusterElementToolCallback;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
@@ -127,6 +130,7 @@ public class AiHubToolApprovalFacadeIntTest {
     private AiHubChat aiHubChat;
     private AiHubChatServiceImpl aiHubChatService;
     private AiHubClusterElementToolCallbacks aiHubClusterElementToolCallbacks;
+    private final AiHubDisabledToolService aiHubDisabledToolService = mock(AiHubDisabledToolService.class);
     private AiHubToolApprovalFacadeImpl aiHubToolApprovalFacade;
     private List<AiHubGlobalToolCatalog> globalToolCatalogs;
     private ToolCallback gatedDelegate;
@@ -461,6 +465,22 @@ public class AiHubToolApprovalFacadeIntTest {
     }
 
     @Test
+    public void testApproveNeverRunsAToolTheRequesterTurnedOffMeanwhile() {
+        ClusterElementToolCallback clusterElementTool = clusterElementToolCallback("slack", "sendMessage");
+
+        useClusterElementTool(clusterElementTool);
+
+        when(aiHubDisabledToolService.getDisabledTools(eq(CHAT_OWNER_ID), eq(WORKSPACE_ID), anyString()))
+            .thenReturn(List.of(new AiHubDisabledTool(CHAT_OWNER_ID, WORKSPACE_ID, null, "slack", null)));
+
+        AiHubToolApproval aiHubToolApproval = pendingApproval("slack_sendMessage", "BUILD");
+
+        aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        verify(clusterElementTool, never()).call(anyString(), any());
+    }
+
+    @Test
     public void testApproveInAskModeNeverRunsAClusterElementToolThatWrites() {
         ClusterElementToolCallback clusterElementTool = clusterElementToolCallback("slack", "sendMessage");
 
@@ -623,7 +643,8 @@ public class AiHubToolApprovalFacadeIntTest {
 
         return new AiHubToolApprovalFacadeImpl(
             aiHubToolApprovalService, aiHubChatService, userService, aiHubAgents, globalToolCatalogProvider(),
-            clusterElementToolCallbacksProvider(), aiHubContinuationStarter,
+            clusterElementToolCallbacksProvider(), new AiHubDisabledToolPolicy(aiHubDisabledToolService),
+            aiHubContinuationStarter,
             securityContextRehydrator, transactionManager, clock);
     }
 
@@ -682,6 +703,7 @@ public class AiHubToolApprovalFacadeIntTest {
         ClusterElementToolCallback clusterElementToolCallback = mock(ClusterElementToolCallback.class);
 
         when(clusterElementToolCallback.getToolName()).thenReturn(componentName + "_" + clusterElementName);
+        when(clusterElementToolCallback.getComponentName()).thenReturn(componentName);
         when(clusterElementToolCallback.getClusterElementName()).thenReturn(clusterElementName);
         when(clusterElementToolCallback.getToolDefinition()).thenReturn(
             ToolDefinition.builder()

@@ -4,6 +4,10 @@ export const AI_HUB_CHATS_QUERY_KEY = ['aiHubChats'] as const;
 
 export const AI_HUB_CHAT_ARTIFACTS_QUERY_KEY = ['aiHubChatArtifactsByAiHubChat'] as const;
 
+export const AI_HUB_RUNNING_CHAT_IDS_QUERY_KEY = ['aiHubRunningChatIds'] as const;
+
+export const AI_HUB_RUNNING_CHATS_POLL_INTERVAL = 3_000;
+
 export const AI_HUB_CHATS_STALE_TIME = 30_000;
 
 export const AI_HUB_CHAT_ARTIFACTS_STALE_TIME = 60_000;

@@ -1,0 +1,3 @@
+query aiHubRunningChatIds($workspaceId: ID!, $environment: Int!) {
+    aiHubRunningChatIds(workspaceId: $workspaceId, environment: $environment)
+}

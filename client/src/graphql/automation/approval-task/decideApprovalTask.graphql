@@ -1,0 +1,6 @@
+mutation decideApprovalTask($id: ID!, $approved: Boolean!, $comment: String) {
+    decideApprovalTask(id: $id, approved: $approved, comment: $comment) {
+        id
+        status
+    }
+}

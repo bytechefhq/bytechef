@@ -34,7 +34,7 @@ public class AiProviderConnectionSourceImpl implements AiProviderConnectionSourc
 
     private static final List<Provider> SUPPORTED_PROVIDERS = List.of(
         Provider.OPEN_AI, Provider.ANTHROPIC, Provider.GROQ, Provider.MISTRAL, Provider.NVIDIA, Provider.PERPLEXITY,
-        Provider.DEEPSEEK);
+        Provider.DEEPSEEK, Provider.GROK);
 
     private final PropertyService propertyService;
     private final ApplicationProperties applicationProperties;

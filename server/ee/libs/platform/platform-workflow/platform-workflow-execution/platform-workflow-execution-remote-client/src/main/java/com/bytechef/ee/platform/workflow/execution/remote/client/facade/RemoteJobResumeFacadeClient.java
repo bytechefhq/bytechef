@@ -13,6 +13,7 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
 import java.util.function.LongConsumer;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -55,6 +56,11 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
     }
 
     @Override
+    public void restartJob(long jobId, @Nullable String restartedBy) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public JobResumeOutcome resumeExpiredJob(String id) {
         return loadBalancedRestClient.post(
             uriBuilder -> uriBuilder
@@ -76,7 +82,12 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
 
     @Override
     public JobResumeOutcome resumeJob(String id, Map<String, Object> data, String approvedBy) {
-        throw new UnsupportedOperationException();
+        return loadBalancedRestClient.post(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(JOB_RESUME_FACADE + "/resume-job")
+                .build(),
+            new ResumeJobRequest(id, data, approvedBy), JobResumeOutcome.class);
     }
 
     @Override
@@ -87,5 +98,9 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
     }
 
     private record ResumeExpiredJobRequest(String id) {
+    }
+
+    @SuppressFBWarnings("EI")
+    private record ResumeJobRequest(String id, Map<String, Object> data, String approvedBy) {
     }
 }

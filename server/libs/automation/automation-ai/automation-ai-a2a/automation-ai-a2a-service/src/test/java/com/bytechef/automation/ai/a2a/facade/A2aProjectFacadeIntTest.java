@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -1093,6 +1094,8 @@ class A2aProjectFacadeIntTest {
         }
 
         private void stubSlackConnection(boolean required) {
+            doCallRealMethod().when(componentConnectionFacade)
+                .getRequiredComponentConnections(any());
             when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
                 .thenReturn(List.of(new ComponentConnection("slack", 1, "newWorkflowCall_1", "slack", required)));
         }

@@ -120,6 +120,10 @@ const useWorkflowCodeEditorSheet = ({
     const {updateWorkflowMutation} = useWorkflowEditor();
 
     const handleCopilotClick = useCallback(() => {
+        if (conversationTokenRef.current !== null) {
+            return;
+        }
+
         const {
             context: currentContext,
             generateConversationId,
@@ -143,6 +147,9 @@ const useWorkflowCodeEditorSheet = ({
 
     const handleCopilotClose = useCallback(() => {
         useCopilotStore.getState().restoreConversationState(conversationTokenRef.current);
+
+        conversationTokenRef.current = null;
+
         setCopilotPanelOpen(false);
     }, []);
 
@@ -156,6 +163,9 @@ const useWorkflowCodeEditorSheet = ({
 
             if (!open) {
                 useCopilotStore.getState().restoreConversationState(conversationTokenRef.current);
+
+                conversationTokenRef.current = null;
+
                 setCopilotPanelOpen(false);
             }
 
@@ -261,6 +271,9 @@ const useWorkflowCodeEditorSheet = ({
 
     const handleUnsavedChangesAlertDialogClose = useCallback(() => {
         useCopilotStore.getState().restoreConversationState(conversationTokenRef.current);
+
+        conversationTokenRef.current = null;
+
         setCopilotPanelOpen(false);
         setUnsavedChangesAlertDialogOpen(false);
         onSheetOpenClose(false);
@@ -302,6 +315,15 @@ const useWorkflowCodeEditorSheet = ({
 
         setStreamRequest(getTestWorkflowAttachRequest({jobId}));
     }, [workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning, setJobId, setStreamRequest]);
+
+    useEffect(
+        () => () => {
+            useCopilotStore.getState().restoreConversationState(conversationTokenRef.current);
+
+            conversationTokenRef.current = null;
+        },
+        []
+    );
 
     return {
         copilotEnabled,

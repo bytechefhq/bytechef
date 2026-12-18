@@ -1,0 +1,70 @@
+---
+title: "Command Bar"
+description: Open anything, create resources and run editor actions from the keyboard with the Command Bar, and the workflow editor's keyboard shortcuts.
+---
+
+The **Command Bar** lets you jump to a page, open a project, workflow or other resource, create a new one, or run an action in the workflow editor without leaving the keyboard. It is marked **Beta**.
+
+## Open the Command Bar
+
+- Press **⌘ K** on macOS or **Ctrl+K** on Windows and Linux. The shortcut works anywhere in the app, also while you type in a field.
+- Or click **Search** at the top of the left sidebar, below the workspace and environment selectors. When the sidebar is collapsed, click the search icon.
+
+Type to filter the list. Press **Esc** or click the close button to dismiss it.
+
+## What the Command Bar shows
+
+Entries are grouped. **Recent** comes first and holds the last five pages and resources you went to or created from the Command Bar. Recents are kept per user in your browser.
+
+| Group | Entries |
+|---|---|
+| A resource group, such as **Projects**, **Connections** or **Data Tables** | **Open ...** and **Create ...** entries for that resource |
+| **Workflow Editor** and **Node** | Actions for the workflow on screen and its selected node, shown only in the workflow editor |
+| **Navigation** | **Go to ...** for every page in the left sidebar, such as **Go to Connections** or **Go to Workflow Executions** |
+
+The entries follow the mode you work in. In Automation you get Automation pages and resources, in Embedded the Embedded ones.
+
+## Open a resource
+
+Choose an **Open ...** entry, for example **Open workflow**, and the Command Bar lists matching resources. Type part of a name to narrow the list, and pick one to open it. Press **Backspace** in the empty search field or **Esc** to go back to all entries.
+
+| Mode | Open entries |
+|---|---|
+| Automation | workflow, project, connection, data table, deployment, API collection, MCP server, A2A server, knowledge base |
+| Embedded | integration, instance configuration, connected user, MCP server |
+
+- Results come from the workspace and environment you have selected, and only from workspaces you can access. Projects, workflows and data tables are shared by all environments, so they appear in every environment.
+- Search matches any part of a name, ignoring case; projects, workflows, knowledge bases and API collections also match their description. Connected users match by name or email. Each search shows up to 20 results.
+- **Open deployment** is not offered in the Development environment, since deployments run in Staging and Production.
+- **Open API collection** and the Embedded entries are available in the Enterprise Edition. **Open knowledge base** appears when knowledge bases are enabled.
+
+A project opens its first workflow in the editor; a workflow opens in the editor; a data table opens its table. Connections, deployments, MCP servers, A2A servers and API collections open their list page with that item selected.
+
+## Create a resource
+
+In Automation, **Create project**, **Create connection**, **Create data table** and **Create knowledge base** go to the matching page and open its create dialog. **Create knowledge base** appears when knowledge bases are enabled.
+
+## Workflow editor commands
+
+In the workflow editor, the Command Bar also lists actions for the canvas, such as **Zoom in**, **Fit to screen**, **Add note**, **Undo** and **Redo**, and for the selected node: **Copy node**, **Cut node**, **Paste after node**, **Disable node** and **Delete node**. In an Automation project you can also edit the workflow's inputs and settings, open its source, toggle the bottom panel and test the workflow. Each entry shows its keyboard shortcut, if it has one.
+
+## Keyboard shortcuts
+
+**⌘ K** / **Ctrl+K** is the only shortcut that works on every page. The workflow editor adds these:
+
+| Shortcut (macOS) | Shortcut (Windows and Linux) | Action |
+|---|---|---|
+| ⌘ Enter | Ctrl+Enter | Test the workflow, or open the test chat of a chat-triggered workflow |
+| ⌘ Z | Ctrl+Z | Undo |
+| ⌘ ⇧ Z | Ctrl+Shift+Z or Ctrl+Y | Redo |
+| ⌘ C | Ctrl+C | Copy the selected node |
+| ⌘ X | Ctrl+X | Cut the selected node |
+| ⌘ V | Ctrl+V | Paste after the selected node |
+| Delete or Backspace | Delete or Backspace | Delete the selected node |
+| D | D | Disable or enable the selected node |
+| ⇧ S | Shift+S | Add a note |
+| + or = | + or = | Zoom in |
+| - | - | Zoom out |
+| 1 | 1 | Fit the workflow to the screen |
+
+The editor shortcuts do not fire while you type in a field, while a dialog or popover is open, or while the Command Bar is open. The single-key shortcuts and copy, cut and paste work when the canvas has focus; with text selected, ⌘ C / Ctrl+C and ⌘ X / Ctrl+X copy and cut the text as usual.

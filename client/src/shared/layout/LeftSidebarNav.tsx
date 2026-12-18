@@ -13,7 +13,13 @@ const SidebarSubtitle = ({title}: {title: string}) => (
 const SKELETON_ROW_WIDTHS = ['w-3/4', 'w-1/2', 'w-2/3', 'w-3/5', 'w-4/5'];
 
 const LeftSidebarNavSkeleton = ({rows}: {rows: number}) => (
-    <div aria-busy="true" aria-label="Loading" data-testid="left-sidebar-nav-skeleton" role="status">
+    <div
+        aria-busy="true"
+        aria-label="Loading"
+        className="group-has-[[data-list-loading]]/layout:invisible"
+        data-testid="left-sidebar-nav-skeleton"
+        role="status"
+    >
         {Array.from({length: rows}).map((_, rowIndex) => (
             <div className="flex h-9 items-center px-2" key={rowIndex}>
                 <Skeleton className={twMerge('h-4', SKELETON_ROW_WIDTHS[rowIndex % SKELETON_ROW_WIDTHS.length])} />
@@ -38,6 +44,15 @@ const LeftSidebarNav = ({body, className, loading = false, loadingRows = 4, titl
             {loading ? <LeftSidebarNavSkeleton rows={loadingRows} /> : body}
         </div>
     </div>
+);
+
+const LeftSidebarNavBadge = ({className, label}: {className?: string; label: string}) => (
+    <Badge
+        className={twMerge('px-1.5 py-0 text-[10px] leading-4', className)}
+        label={label}
+        styleType="primary-outline"
+        weight="semibold"
+    />
 );
 
 interface LeftSidebarNavItemProps {
@@ -92,15 +107,8 @@ const LeftSidebarNavItem = ({
 
         <span className={cn('truncate', current && 'font-semibold')}>{name}</span>
 
-        {badge && (
-            <Badge
-                className="ml-auto px-1.5 py-0 text-[10px] leading-4"
-                label={badge}
-                styleType="primary-outline"
-                weight="semibold"
-            />
-        )}
+        {badge && <LeftSidebarNavBadge className="ml-auto" label={badge} />}
     </Link>
 );
 
-export {LeftSidebarNav, LeftSidebarNavItem};
+export {LeftSidebarNav, LeftSidebarNavBadge, LeftSidebarNavItem};

@@ -1,49 +1,28 @@
 import {Collapsible} from '@/components/ui/collapsible';
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
 import getProjectAgentSummaries from '@/pages/automation/agents/utils/getProjectAgentSummaries';
+import useDataSyncs from '@/pages/automation/data-syncs/hooks/useDataSyncs';
+import getProjectDataSyncSummaries from '@/pages/automation/data-syncs/utils/getProjectDataSyncSummaries';
 import ProjectDeploymentsPanel from '@/pages/automation/project/components/ProjectDeploymentsPanel';
 import ProjectListItem from '@/pages/automation/projects/components/project-list/ProjectListItem';
-import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
+import {useOpenProjects} from '@/pages/automation/projects/hooks/useOpenProjects';
 import {ProjectGitConfigurationI} from '@/shared/edition/project-git/projectGitApi';
-import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
 import {Project, Tag} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {useLocation, useSearchParams} from 'react-router-dom';
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
 import ProjectAgentCreationActions from '../project-agent-list/ProjectAgentCreationActions';
 import ProjectAgentList from '../project-agent-list/ProjectAgentList';
+import ProjectDataSyncCreationActions from '../project-data-sync-list/ProjectDataSyncCreationActions';
+import ProjectDataSyncList from '../project-data-sync-list/ProjectDataSyncList';
 import ProjectWorkflowList from '../project-workflow-list/ProjectWorkflowList';
 
 // How long a newly created project stays marked in the list before the mark fades out.
 const ARRIVAL_HIGHLIGHT_MS = 1600;
 
-interface OpenProjectI {
-    expandedProjectDeploymentId?: number;
-    tab: ProjectListItemTabType;
-}
-
-const getInitialOpenProjects = (
-    searchParams: URLSearchParams,
-    locationState: unknown,
-    retainedOpenProjects?: Map<number, OpenProjectI>
-) => {
-    const openProjects = new Map<number, OpenProjectI>(retainedOpenProjects);
-
-    const projectId = Number(searchParams.get('projectId'));
-
-    if (projectId && searchParams.get('tab') === 'deployments') {
-        openProjects.set(projectId, {
-            expandedProjectDeploymentId: (locationState as {projectDeploymentId?: number} | null)?.projectDeploymentId,
-            tab: 'deployments',
-        });
-    }
-
-    return openProjects;
-};
-
-export type ProjectListTabType = 'agents' | 'workflows';
+export type ProjectListTabType = 'agents' | 'dataSyncs' | 'workflows';
 
 const ProjectList = ({
     componentDefinitions,
@@ -66,54 +45,21 @@ const ProjectList = ({
 }) => {
     const [searchParams, setSearchParams] = useSearchParams();
 
-    const location = useLocation();
-
-    const [openProjects, setOpenProjects] = useRetainedListState<Map<number, OpenProjectI>>(
-        'automationProjects',
-        (retainedOpenProjects) => getInitialOpenProjects(searchParams, location.state, retainedOpenProjects)
-    );
+    const {handleTabChange, openProjects} = useOpenProjects(defaultActiveTab);
 
     const [arrivedProjectId, setArrivedProjectId] = useState<number | undefined>();
 
-    const defaultActiveTabRef = useRef(defaultActiveTab);
     const scrollToProjectIdRef = useRef<number | undefined>(
         searchParams.get('tab') === 'deployments' ? Number(searchParams.get('projectId')) || undefined : undefined
     );
     const markedArrivalProjectIdRef = useRef<number | undefined>(undefined);
 
     const {agents} = useAgents();
+    const {dataSyncs} = useDataSyncs();
 
     const agentSummariesByProjectId = useMemo(() => getProjectAgentSummaries(agents), [agents]);
 
-    const handleTabChange = useCallback(
-        (projectId: number, tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => {
-            setOpenProjects((previousOpenProjects) => {
-                const newOpenProjects = new Map(previousOpenProjects);
-
-                if (tab) {
-                    newOpenProjects.set(projectId, {expandedProjectDeploymentId, tab});
-                } else {
-                    newOpenProjects.delete(projectId);
-                }
-
-                return newOpenProjects;
-            });
-        },
-        [setOpenProjects]
-    );
-
-    useEffect(() => {
-        if (defaultActiveTabRef.current === defaultActiveTab) {
-            return;
-        }
-
-        defaultActiveTabRef.current = defaultActiveTab;
-
-        setOpenProjects(
-            (previousOpenProjects) =>
-                new Map([...previousOpenProjects.keys()].map((projectId) => [projectId, {tab: defaultActiveTab}]))
-        );
-    }, [defaultActiveTab, setOpenProjects]);
+    const dataSyncSummariesByProjectId = useMemo(() => getProjectDataSyncSummaries(dataSyncs), [dataSyncs]);
 
     useEffect(() => {
         if (!searchParams.has('projectId') && !searchParams.has('tab')) {
@@ -185,6 +131,8 @@ const ProjectList = ({
                 const projectTagIds = project.tags?.map((tag) => tag.id);
                 const agentSummary = agentSummariesByProjectId.get(project.id!);
                 const agentCount = agentSummary?.count || 0;
+                const dataSyncSummary = dataSyncSummariesByProjectId.get(project.id!);
+                const dataSyncCount = dataSyncSummary?.count || 0;
 
                 return (
                     <Collapsible
@@ -208,6 +156,13 @@ const ProjectList = ({
                                 ) : undefined
                             }
                             agentsContent={<ProjectAgentList project={project} />}
+                            dataSyncCount={dataSyncCount}
+                            dataSyncsActions={
+                                dataSyncCount > 0 ? (
+                                    <ProjectDataSyncCreationActions placement="tabRow" project={project} />
+                                ) : undefined
+                            }
+                            dataSyncsContent={<ProjectDataSyncList project={project} />}
                             defaultTab={defaultActiveTab}
                             deploymentsContent={
                                 <ProjectDeploymentsPanel
@@ -221,6 +176,7 @@ const ProjectList = ({
                                 />
                             }
                             firstAgentPath={agentSummary?.firstAgentPath}
+                            firstDataSyncPath={dataSyncSummary?.firstDataSyncPath}
                             key={project.id}
                             onTabChange={(tab, expandedProjectDeploymentId) =>
                                 handleTabChange(project.id!, tab, expandedProjectDeploymentId)

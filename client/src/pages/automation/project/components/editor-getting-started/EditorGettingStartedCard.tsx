@@ -7,11 +7,12 @@ import useEditorGettingStarted from './useEditorGettingStarted';
 import useEditorGuideActions from './useEditorGuideActions';
 
 interface EditorGettingStartedCardProps {
+    narrowCanvas: boolean;
     projectId: number;
     projectWorkflowId: number;
 }
 
-const EditorGettingStartedCard = ({projectId, projectWorkflowId}: EditorGettingStartedCardProps) => {
+const EditorGettingStartedCard = ({narrowCanvas, projectId, projectWorkflowId}: EditorGettingStartedCardProps) => {
     const {
         collapsed,
         completed,
@@ -23,7 +24,7 @@ const EditorGettingStartedCard = ({projectId, projectWorkflowId}: EditorGettingS
         status,
         toggleCollapsed,
         visible,
-    } = useEditorGettingStarted({projectId, projectWorkflowId});
+    } = useEditorGettingStarted({narrowCanvas, projectId, projectWorkflowId});
 
     const actions = useEditorGuideActions({deployment});
 

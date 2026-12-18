@@ -21,6 +21,7 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import {Alert, AlertDescription} from '@/components/ui/alert';
 import {Form} from '@/components/ui/form';
 import {useWorkflowsEnabledStore} from '@/pages/automation/project-deployments/stores/useWorkflowsEnabledStore';
+import invalidateDeployedContentQueries from '@/pages/automation/project-deployments/utils/invalidateDeployedContentQueries';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowMockProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import WorkflowsStepFilterInput from '@/shared/components/workflow-configuration/WorkflowsStepFilterInput';
@@ -41,11 +42,8 @@ import {
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {ProjectDeploymentTagKeys} from '@/shared/queries/automation/projectDeploymentTags.queries';
 import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployments.queries';
-import {
-    useGetProjectVersionWorkflowsQuery,
-    useGetProjectWorkflowsQuery,
-} from '@/shared/queries/automation/projectWorkflows.queries';
-import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
+import {useGetProjectVersionWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
+import {ProjectKeys, useGetProjectQuery} from '@/shared/queries/automation/projects.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {synchronizeGroupedConnections} from '@/shared/util/synchronizeGroupedConnections';
 import {useQueryClient} from '@tanstack/react-query';
@@ -166,6 +164,7 @@ ProjectDeploymentDialogFooter.displayName = 'ProjectDeploymentDialogFooter';
 interface ProjectDeploymentDialogProps {
     changeProjectVersion?: boolean;
     filterWorkflowUuids?: string[];
+    initialProjectVersion?: number;
     onClose?: () => void;
     onOpenChange?: (isOpen: boolean) => void;
     onSuccess?: (deploymentId: number, environmentId?: number) => void;
@@ -180,6 +179,7 @@ interface ProjectDeploymentDialogProps {
 const ProjectDeploymentDialog = ({
     changeProjectVersion = false,
     filterWorkflowUuids,
+    initialProjectVersion,
     onClose,
     onOpenChange,
     onSuccess,
@@ -223,7 +223,7 @@ const ProjectDeploymentDialog = ({
             name: projectDeployment?.name || undefined,
             projectDeploymentWorkflows: [],
             projectId: projectDeployment?.projectId || undefined,
-            projectVersion: projectDeployment?.projectVersion || undefined,
+            projectVersion: initialProjectVersion ?? (projectDeployment?.projectVersion || undefined),
             tags:
                 projectDeployment?.tags?.map((tag) => ({
                     ...tag,
@@ -278,9 +278,13 @@ const ProjectDeploymentDialog = ({
         return projectVersionWorkflows.filter((workflow) => filterWorkflowUuids.includes(workflow.workflowUuid!));
     }, [projectVersionWorkflows, filterWorkflowUuids]);
 
-    const {data: latestProjectWorkflows} = useGetProjectWorkflowsQuery(
+    const {data: project} = useGetProjectQuery(getValues().projectId!, undefined, isOpen && !!getValues().projectId);
+
+    const {data: latestProjectWorkflows} = useGetProjectVersionWorkflowsQuery(
         getValues().projectId!,
-        isOpen && !!getValues().projectId
+        project?.lastProjectVersion ?? 0,
+        false,
+        isOpen && !!project?.lastProjectVersion
     );
 
     const workflowTestConfigurationConnections = useWorkflowTestConfigurationConnections(
@@ -311,7 +315,7 @@ const ProjectDeploymentDialog = ({
         void queryClient.invalidateQueries({
             queryKey: ProjectDeploymentKeys.projectDeployments,
         });
-        void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+        invalidateDeployedContentQueries(queryClient);
         void queryClient.invalidateQueries({
             queryKey: ProjectDeploymentTagKeys.projectDeploymentTags,
         });
@@ -360,7 +364,7 @@ const ProjectDeploymentDialog = ({
             void queryClient.invalidateQueries({
                 queryKey: ProjectDeploymentKeys.projectDeployments,
             });
-            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+            invalidateDeployedContentQueries(queryClient);
 
             void new ProjectDeploymentApi()
                 .getProjectDeployment({id: variables.id!})

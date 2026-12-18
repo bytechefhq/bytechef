@@ -28,17 +28,19 @@ import com.bytechef.automation.ai.mcp.tool.CreateMcpProjectToolCallback;
 import com.bytechef.automation.ai.mcp.tool.UpdateMcpServerToolCallback;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.CreateProjectDeploymentToolCallback;
 import com.bytechef.automation.configuration.tool.DeleteProjectDeploymentToolCallback;
+import com.bytechef.automation.configuration.tool.GetProjectDeploymentToolCallback;
 import com.bytechef.automation.configuration.tool.ListProjectDeploymentsToolCallback;
 import com.bytechef.automation.configuration.tool.PromoteWorkflowToolCallback;
 import com.bytechef.automation.configuration.tool.RollbackProjectDeploymentToolCallback;
 import com.bytechef.automation.configuration.tool.ToggleProjectDeploymentToolCallback;
 import com.bytechef.automation.configuration.tool.UpdateProjectDeploymentToolCallback;
+import com.bytechef.automation.configuration.tool.UpdateProjectDeploymentWorkflowToolCallback;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
 import com.bytechef.automation.knowledgebase.tool.knowledgebase.AddKnowledgeBaseDocumentToolCallback;
 import com.bytechef.automation.knowledgebase.tool.knowledgebase.DeleteKnowledgeBaseDocumentToolCallback;
@@ -127,6 +129,17 @@ class ManagementToolIdParameterTypeTest {
     void testToggleProjectDeploymentAcceptsAnIntegerAndAStringProjectDeploymentId() {
         ProjectDeploymentFacade projectDeploymentFacade = workspaceFacade(7L);
 
+        when(projectDeploymentFacade.getProjectDeployment(7L)).thenReturn(
+            ProjectDeploymentDTO.builder()
+                .id(7L)
+                .projectVersion(1)
+                .projectDeploymentWorkflows(
+                    List.of(
+                        new ProjectDeploymentWorkflowDTO(
+                            List.of(), null, null, Map.of(), true, null, null, null, null, null, null, null, null, 0,
+                            "workflow", "workflow")))
+                .build());
+
         ToggleProjectDeploymentToolCallback toggleProjectDeploymentToolCallback =
             new ToggleProjectDeploymentToolCallback(projectDeploymentFacade);
 
@@ -152,17 +165,24 @@ class ManagementToolIdParameterTypeTest {
             Arguments.of(new ListProjectDeploymentsToolCallback(projectDeploymentFacade), List.of("projectId")),
             Arguments.of(new CreateProjectDeploymentToolCallback(projectDeploymentFacade, mock(ProjectFacade.class)),
                 List.of("projectId")),
-            Arguments.of(new PromoteWorkflowToolCallback(projectDeploymentFacade), List.of("projectId")),
+            Arguments.of(
+                new PromoteWorkflowToolCallback(projectDeploymentFacade, mock(ProjectFacade.class)),
+                List.of("projectId")),
             Arguments.of(
                 new DeleteProjectDeploymentToolCallback(projectDeploymentFacade), List.of("projectDeploymentId")),
             Arguments.of(
                 new RollbackProjectDeploymentToolCallback(
-                    projectDeploymentFacade, mock(ProjectWorkflowService.class)),
+                    projectDeploymentFacade),
                 List.of("projectDeploymentId")),
             Arguments.of(
                 new ToggleProjectDeploymentToolCallback(projectDeploymentFacade), List.of("projectDeploymentId")),
             Arguments.of(
                 new UpdateProjectDeploymentToolCallback(projectDeploymentFacade), List.of("projectDeploymentId")),
+            Arguments.of(
+                new GetProjectDeploymentToolCallback(projectDeploymentFacade), List.of("projectDeploymentId")),
+            Arguments.of(
+                new UpdateProjectDeploymentWorkflowToolCallback(projectDeploymentFacade),
+                List.of("projectDeploymentId")),
             Arguments.of(new CreateMcpProjectToolCallback(mcpProjectFacade), List.of("mcpServerId", "projectId")),
             Arguments.of(
                 new CloneMcpProjectToolCallback(mcpProjectFacade), List.of("mcpProjectId", "targetMcpServerId")),

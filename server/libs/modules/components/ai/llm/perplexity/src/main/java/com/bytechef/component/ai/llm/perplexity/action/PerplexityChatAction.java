@@ -58,6 +58,7 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
+import com.openai.client.okhttp.OpenAIOkHttpClientAsync;
 import java.time.Duration;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatModel.ResponseFormat;
@@ -112,6 +113,12 @@ public class PerplexityChatAction {
         return OpenAiChatModel.builder()
             .openAiClient(
                 OpenAIOkHttpClient.builder()
+                    .apiKey(connectionParameters.getString(TOKEN))
+                    .baseUrl("https://api.perplexity.ai")
+                    .timeout(Duration.ofMinutes(5))
+                    .build())
+            .openAiClientAsync(
+                OpenAIOkHttpClientAsync.builder()
                     .apiKey(connectionParameters.getString(TOKEN))
                     .baseUrl("https://api.perplexity.ai")
                     .timeout(Duration.ofMinutes(5))

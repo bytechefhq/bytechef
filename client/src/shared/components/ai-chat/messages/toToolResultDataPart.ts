@@ -25,6 +25,7 @@ export const parseJson = <T>(content: string, contextLabel: string): T | null =>
 };
 
 interface CreateConnectionResultI {
+    cardId?: string;
     componentLabel: string;
     componentName: string;
     kind: 'create-connection';
@@ -66,6 +67,27 @@ interface AskUserQuestionResultI {
     }>;
 }
 
+interface ProblemReportResultI {
+    additionalContext: string;
+    description: string;
+    expectedResult: string;
+    kind: 'problem-report';
+    operatingSystem: string;
+    stepsToReproduce: string;
+    title: string;
+    version: string;
+}
+
+const PROBLEM_REPORT_TEXT_FIELDS: Array<keyof ProblemReportResultI> = [
+    'additionalContext',
+    'description',
+    'expectedResult',
+    'operatingSystem',
+    'stepsToReproduce',
+    'title',
+    'version',
+];
+
 export function toToolResultDataPart(toolCallName: string, eventContent: string): ToolResultDataPartType | undefined {
     if (toolCallName === 'createConnection') {
         const parsed = parseJson<CreateConnectionResultI>(eventContent, 'createConnection result');
@@ -80,6 +102,7 @@ export function toToolResultDataPart(toolCallName: string, eventContent: string)
 
         return {
             data: {
+                cardId: parsed.cardId,
                 componentLabel: parsed.componentLabel,
                 componentName: parsed.componentName,
                 kind: parsed.kind,
@@ -137,6 +160,37 @@ export function toToolResultDataPart(toolCallName: string, eventContent: string)
             },
             ok: true,
             type: 'data-select-property-option',
+        };
+    }
+
+    if (toolCallName === 'reportProblem') {
+        const parsed = parseJson<ProblemReportResultI>(eventContent, 'reportProblem result');
+
+        if (
+            !parsed ||
+            parsed.kind !== 'problem-report' ||
+            PROBLEM_REPORT_TEXT_FIELDS.some((fieldName) => typeof parsed[fieldName] !== 'string')
+        ) {
+            const errorMessage = !parsed
+                ? 'reportProblem returned an unparseable payload'
+                : 'reportProblem returned a malformed payload (missing kind or a text field)';
+
+            return {errorMessage, ok: false, toolName: 'reportProblem'};
+        }
+
+        return {
+            data: {
+                additionalContext: parsed.additionalContext,
+                description: parsed.description,
+                expectedResult: parsed.expectedResult,
+                kind: parsed.kind,
+                operatingSystem: parsed.operatingSystem,
+                stepsToReproduce: parsed.stepsToReproduce,
+                title: parsed.title,
+                version: parsed.version,
+            },
+            ok: true,
+            type: 'data-problem-report',
         };
     }
 

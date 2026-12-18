@@ -18,8 +18,8 @@ package com.bytechef.automation.configuration.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
-import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -50,12 +50,17 @@ public class CreateProjectDeploymentToolCallback implements ToolCallback {
 
     private static final String DESCRIPTION = """
         Create a new project deployment that pins a published project version to a target environment.
-        Supply projectId (numeric, from listWorkflows or context), projectVersion (a PUBLISHED version
-        — not the current DRAFT), and environment (one of: %s). Optionally supply name and description.
-        Returns {projectDeploymentId, projectId, projectVersion, environment, enabled} on success or
-        {error: <message>} when the project is not published or the version is in DRAFT. The deployment
-        is created disabled by default — call toggleProjectDeployment to enable it after configuring
-        per-workflow connections in the UI.""".formatted(SUPPORTED_ENVIRONMENTS);
+        Supply projectId (numeric, from listWorkflows or context), projectVersion (a PUBLISHED version,
+        not the current DRAFT), and environment (one of: %s). Optionally supply name (default: the name of
+        the project) and description.
+        Every workflow and agent of the version is added with the connections selected for that environment
+        in the current draft. Returns {projectDeploymentId, projectId, projectVersion, environment, enabled,
+        workflows} on success or {error: <message>} when the project is not published or the version is in
+        DRAFT. workflows lists {workflow, enabled, missing}: one with a non-empty missing list is added
+        switched off and does not run. Tell the user what is missing and why. Once you have it, call
+        getProjectDeployment for the ids and names, and updateProjectDeploymentWorkflow to set it and switch
+        the workflow on. The deployment itself is created disabled, so nothing runs yet: call
+        toggleProjectDeployment to enable it.""".formatted(SUPPORTED_ENVIRONMENTS);
 
     private static final String INPUT_SCHEMA =
         """
@@ -65,7 +70,7 @@ public class CreateProjectDeploymentToolCallback implements ToolCallback {
                     "projectId": {"type": "integer", "description": "Numeric project id"},
                     "projectVersion": {"type": "integer", "description": "A PUBLISHED project version (not the current DRAFT)"},
                     "environment": {"type": "string", "description": "Target environment: DEVELOPMENT, STAGING, or PRODUCTION"},
-                    "name": {"type": "string", "description": "Optional human-readable deployment name"},
+                    "name": {"type": "string", "description": "Optional deployment name, by default the name of the project"},
                     "description": {"type": "string", "description": "Optional description"}
                 },
                 "required": ["projectId", "projectVersion", "environment"]
@@ -139,20 +144,20 @@ public class CreateProjectDeploymentToolCallback implements ToolCallback {
                 return toolError(apiKeyBindingError);
             }
 
-            ProjectDeploymentDTO dto = ProjectDeploymentDTO.builder()
-                .projectId(projectId)
-                .projectVersion(input.projectVersion())
-                .environment(environment)
-                .name(input.name())
-                .description(input.description())
-                .enabled(false)
-                .build();
+            String workspaceError = ProjectDeploymentWorkspaceGuard.findProjectWorkspaceError(
+                projectFacade, toolContext, projectId);
 
-            long projectDeploymentId = projectDeploymentFacade.createProjectDeployment(dto);
+            if (workspaceError != null) {
+                return toolError(workspaceError);
+            }
+
+            DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+                projectId, input.projectVersion(), environment, input.name(), input.description());
 
             return writeResult(
-                new CreateProjectDeploymentOutput(
-                    projectDeploymentId, projectId, input.projectVersion(), environment.name(), false));
+                new DeploymentOutput(
+                    deployedProject.projectDeploymentId(), projectId, input.projectVersion(), environment.name(),
+                    false, null, deployedProject.workflows()));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (IllegalArgumentException | com.bytechef.exception.ConfigurationException exception) {
@@ -198,10 +203,6 @@ public class CreateProjectDeploymentToolCallback implements ToolCallback {
     public record CreateProjectDeploymentInput(
         String projectId, Integer projectVersion, String environment, @Nullable String name,
         @Nullable String description) {
-    }
-
-    public record CreateProjectDeploymentOutput(
-        long projectDeploymentId, long projectId, int projectVersion, String environment, boolean enabled) {
     }
 
     private static String writeResult(Object result) {

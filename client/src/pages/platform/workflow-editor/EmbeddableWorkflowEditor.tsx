@@ -42,16 +42,21 @@ import {WorkflowNodeOutputKeys} from '@/shared/queries/platform/workflowNodeOutp
 import {WorkflowNodeParameterKeys} from '@/shared/queries/platform/workflowNodeParameters.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
-import {useEffect, useRef, useState} from 'react';
+import {ReactNode, useEffect, useRef, useState} from 'react';
 import {PanelImperativeHandle} from 'react-resizable-panels';
 import {useShallow} from 'zustand/react/shallow';
 
 export interface EmbeddableWorkflowEditorPropsI {
+    headerTrailingAction?: ReactNode;
     projectId: number;
     projectWorkflowId: number;
 }
 
-const EmbeddableWorkflowEditor = ({projectId, projectWorkflowId}: EmbeddableWorkflowEditorPropsI) => {
+const EmbeddableWorkflowEditor = ({
+    headerTrailingAction,
+    projectId,
+    projectWorkflowId,
+}: EmbeddableWorkflowEditorPropsI) => {
     const [canvasWidth, setCanvasWidth] = useState(DEFAULT_CANVAS_WIDTH);
 
     const bottomResizablePanelRef = useRef<PanelImperativeHandle>(null);
@@ -258,6 +263,7 @@ const EmbeddableWorkflowEditor = ({projectId, projectWorkflowId}: EmbeddableWork
                         projectId={projectId}
                         projectWorkflowId={projectWorkflowId}
                         runDisabled={runDisabled}
+                        trailingAction={headerTrailingAction}
                         updateWorkflowMutation={updateWorkflowEditorMutation}
                     />
 

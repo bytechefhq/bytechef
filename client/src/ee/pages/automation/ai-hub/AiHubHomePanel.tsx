@@ -1,4 +1,5 @@
 import AiHubChatsSidebarToggle from '@/ee/pages/automation/ai-hub/AiHubChatsSidebarToggle';
+import AiHubHomeSkeleton from '@/ee/pages/automation/ai-hub/AiHubHomeSkeleton';
 import {useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import AiHubChatComposer from '@/ee/pages/automation/ai-hub/composer/AiHubChatComposer';
 import useAiHubChatLaunchers from '@/ee/pages/automation/ai-hub/hooks/useAiHubChatLaunchers';
@@ -20,30 +21,34 @@ const AiHubHomePanel = () => {
 
     const {onSelectWorkflowChat, workflowChats} = useAiHubChatLaunchers();
 
-    const {data: defaultModelData, isPending: isDefaultModelPending} = useAiDefaultModelQuery({
+    const {data: defaultModelData} = useAiDefaultModelQuery({
         environment: String(currentEnvironmentId),
     });
-    const {data: providerCatalogData} = useAiProviderCatalogQuery(
+    const {data: providerCatalogData, isPending: isProviderCatalogPending} = useAiProviderCatalogQuery(
         {environment: String(currentEnvironmentId)},
         {enabled: currentEnvironmentId >= 0}
     );
 
-    const hasEnabledProvider = defaultModelData?.aiDefaultModel != null;
+    const aiProviderCatalog = providerCatalogData?.aiProviderCatalog;
+
+    const showNoProvidersEnabled = aiProviderCatalog != null && !aiProviderCatalog.some((provider) => provider.enabled);
 
     const shownLlmSelection =
         draftLlmSelection?.provider != null && draftLlmSelection.model != null
             ? draftLlmSelection
-            : findAvailableRememberedModel(currentWorkspaceId, providerCatalogData?.aiProviderCatalog);
+            : findAvailableRememberedModel(currentWorkspaceId, aiProviderCatalog);
 
     return (
-        <div className="relative flex size-full flex-col bg-background">
+        <div className="relative flex size-full flex-col">
             <div className="flex items-center justify-between p-4">
                 <AiHubChatsSidebarToggle className="self-start" />
             </div>
 
             <div className="flex flex-1 items-center justify-center px-4">
-                {!isDefaultModelPending && !hasEnabledProvider ? (
-                    <NoAiProvidersEmptyState description="Basil answers questions about your projects and builds workflows with a model from an AI provider. Enable a provider, such as OpenAI or Anthropic, for this environment to start chatting.">
+                {isProviderCatalogPending && <AiHubHomeSkeleton />}
+
+                {!isProviderCatalogPending && showNoProvidersEnabled && (
+                    <NoAiProvidersEmptyState description="Basil needs a model from an AI provider, such as OpenAI or Anthropic, to answer questions and build workflows. Set one up for this environment before you start chatting.">
                         {workflowChats.length > 0 && (
                             <section
                                 aria-labelledby="ai-hub-workflow-chats-heading"
@@ -102,7 +107,9 @@ const AiHubHomePanel = () => {
                             </section>
                         )}
                     </NoAiProvidersEmptyState>
-                ) : (
+                )}
+
+                {!isProviderCatalogPending && !showNoProvidersEnabled && (
                     <div className="flex w-full max-w-2xl flex-col gap-6">
                         <div className="text-center">
                             <h2 className="text-2xl font-semibold text-foreground">What should we get done?</h2>

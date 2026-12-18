@@ -1,0 +1,10 @@
+spring:
+  liquibase:
+    contexts: configuration,connection,user
+
+bytechef:
+  edition: EE
+  workflow:
+    repository:
+      jdbc:
+        enabled: true

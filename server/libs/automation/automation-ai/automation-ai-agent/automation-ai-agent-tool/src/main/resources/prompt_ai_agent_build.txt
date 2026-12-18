@@ -13,14 +13,19 @@ edit it rather than creating a new one unless the user asks for a new agent. Fol
    chat and workflowCall channels; the tool adds schedule, slack, telegram and rocketchat (slack, telegram
    and rocketchat need a connectionId). A schedule needs parameters.prompt (the message the agent gets on
    each run) and parameters.expression (a five-field cron such as "0 9 ? * MON-FRI"), plus an optional
-   timezone. twilio and infobip are WhatsApp channels, not SMS: they are added
+   timezone (default UTC). twilio and infobip are WhatsApp channels, not SMS: they are added
    from the agent's Channels card, not with this tool. whatsapp itself is disabled, never add it.
 4. Add TOOL / SKILL / SUB_AGENT / KNOWLEDGE_BASE / CHAT_MEMORY elements as the user's use case needs.
    Use `updateAiAgentElement` to reconfigure one, `deleteAiAgentElement` to remove it. MODEL and
    CHAT_MEMORY are one per agent; KNOWLEDGE_BASE is repeatable, so an agent can retrieve from several,
    each carrying its own topK and similarityThreshold. For every capability the user asks for (the
    current date, arithmetic, posting to Slack, sending email...), find the tool with `searchAiAgentTools`
-   and add it as a TOOL with the componentName, componentVersion and actionName it returned. A tool is
+   and add it as a TOOL with the componentName, componentVersion and actionName it returned. Decide each
+   input in the tool's requiredInputs: put the value the user gave, such as a Slack channel, in
+   parameters.parameters; list an input the agent's model should choose on every call, such as the message
+   text, in parameters.modelFilledInputs; and ask the user for any other value, such as where the tool posts
+   or whom it emails, instead of guessing it or leaving it to the model. An input with modelCanFill false
+   takes only a fixed value. A tool is
    the component's TOOLS cluster element, not one of its actions: a component that declares no tool
    offers none. Never tell the user the model can do something natively instead of adding the tool they
    asked for; models do not know the current date. A SKILL or KNOWLEDGE_BASE element references an existing
@@ -31,9 +36,12 @@ edit it rather than creating a new one unless the user asks for a new agent. Fol
    every tool runs ungated regardless of its own flag. The gate also carries approvalExpiresIn /
    approvalExpiresInUnit. Add an APPROVAL_TOOL if the agent should be able to ask a human proactively.
    Approvals are delivered over the agent's OWN channels; there is no separate approval-channel element
-   to add, and an agent whose only channels are schedule or workflowCall has nowhere visible to ask.
+   to add. An agent with a schedule also lists each approval under Approval Tasks, because a scheduled
+   run has no conversation to ask in: tell the user that an administrator decides those there. Any other
+   agent lists one there only when none of its channels can ask, for example because a workflow without a
+   chat calls it.
 6. Configure built-in tool switches with `updateAiAgent`'s `settings` if the defaults do not fit (e.g.
-   turning on webSearch, which also needs a webSearchConnectionId).
+   turning on webSearch, which also needs a webSearchConnectionId unless webSearchProvider is NATIVE).
 7. Tell the user to try the agent in the test-chat panel before publishing.
 8. An agent is published by publishing its project: tell the user to use Publish Project, which
    publishes every workflow and agent in that project. Before they do, call `getAiAgent` and check the

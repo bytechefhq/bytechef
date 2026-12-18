@@ -2,7 +2,7 @@ group = "com.bytechef.WebhookApplication"
 description = ""
 
 springBoot {
-    mainClass.set("com.bytechef.webhook.WebhookApplication")
+    mainClass.set("com.bytechef.ee.webhook.WebhookApplication")
 }
 
 dependencies {
@@ -15,6 +15,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.cloud:spring-cloud-starter-config")
     implementation("org.springframework.cloud:spring-cloud-starter-loadbalancer")
+    implementation(project(":server:libs:atlas:atlas-execution:atlas-execution-service"))
     implementation(project(":server:libs:config:app-config"))
     implementation(project(":server:libs:config:async-config"))
     implementation(project(":server:libs:config:cache-config"))

@@ -219,6 +219,26 @@ describe('useFetchInterceptor', () => {
     });
 
     describe('response interceptor - access denied', () => {
+        it('leaves an access-denied 403 of the AI Hub chat turn to the chat, without a toast', async () => {
+            renderHook(() => useFetchInterceptor());
+
+            const response = createMockResponse({
+                jsonData: {detail: 'Access denied', errorCode: 'ACCESS_DENIED', status: 403, title: 'Forbidden'},
+                status: 403,
+                url: 'http://localhost/api/platform/internal/ai/chat/ai_hub',
+            });
+
+            const result = hoisted.registeredHandlers!.response(response);
+
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+
+            expect(result).toBe(response);
+            expect(hoisted.toastError).not.toHaveBeenCalled();
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+        });
+
         it('toasts an access-denied 403 on a csrf-protected url without clearing auth', async () => {
             renderHook(() => useFetchInterceptor());
 
@@ -356,6 +376,25 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.toastError).not.toHaveBeenCalled();
         });
 
+        it('skips toast for resume errors, which the approval surfaces show themselves', async () => {
+            renderHook(() => useFetchInterceptor());
+
+            const response = createMockResponse({
+                jsonData: {detail: 'This request needs an identified approver.', title: 'Approver required'},
+                status: 403,
+                url: 'http://localhost/job/resume/abc123',
+            });
+
+            hoisted.registeredHandlers!.response(response);
+
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+
+            expect(hoisted.toastError).not.toHaveBeenCalled();
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+        });
+
         it('skips toast for AI Hub chat turn errors, which the hub surfaces itself', async () => {
             renderHook(() => useFetchInterceptor());
 
@@ -403,6 +442,24 @@ describe('useFetchInterceptor', () => {
                 jsonData: {detail: 'Unknown thread', title: 'Not Found'},
                 status: 404,
                 url: 'http://localhost/api/platform/internal/ai/chat/ai_hub/thread-1/presence',
+            });
+
+            hoisted.registeredHandlers!.response(response);
+
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+
+            expect(hoisted.toastError).not.toHaveBeenCalled();
+        });
+
+        it('skips toast for a failed transcription, which the composer reports itself', async () => {
+            renderHook(() => useFetchInterceptor());
+
+            const response = createMockResponse({
+                jsonData: {detail: 'Speech-to-text is unavailable', title: 'Error'},
+                status: 400,
+                url: 'http://localhost/api/platform/internal/ai/transcribe',
             });
 
             hoisted.registeredHandlers!.response(response);
@@ -915,6 +972,30 @@ describe('useFetchInterceptor', () => {
                 'Error',
                 expect.objectContaining({description: 'Tool failed\nWorkflow not found'})
             );
+        });
+
+        it('skips the toast for a refused workflow chat approval, which the approval card shows', async () => {
+            renderHook(() => useFetchInterceptor());
+
+            hoisted.registeredHandlers!.response(
+                createMockResponse({
+                    jsonData: {
+                        errors: [
+                            {
+                                extensions: {classification: 'CONFLICT', errorCode: 'error.aiHubChat.109'},
+                                message: 'This approval has expired or was already resolved.',
+                                path: ['decideAiHubWorkflowChatApproval'],
+                            },
+                        ],
+                    },
+                    status: 200,
+                    url: 'http://localhost/graphql',
+                })
+            );
+
+            await flush();
+
+            expect(hoisted.toastError).not.toHaveBeenCalled();
         });
 
         it('skips the toast for a failed AI Hub chat title, which the chats sidebar marks', async () => {

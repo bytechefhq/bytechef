@@ -1,5 +1,9 @@
-import {ApiConnectorEndpoint} from '@/shared/middleware/graphql';
-import {useCallback, useMemo} from 'react';
+import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
+import useListItemDetailsSheet from '@/shared/components/list-item-details-sheet/hooks/useListItemDetailsSheet';
+import {ApiConnectorEndpoint, useApiConnectorsQuery} from '@/shared/middleware/graphql';
+import {useQueryClient} from '@tanstack/react-query';
+import {useCallback, useEffect, useMemo} from 'react';
 import {toast} from 'sonner';
 import {parse as yamlParse, stringify as yamlStringify} from 'yaml';
 
@@ -8,7 +12,8 @@ import {useEndpointDetailPanelStore} from '../../stores/useEndpointDetailPanelSt
 interface UseApiConnectorEndpointDetailPanelI {
     apiConnectorName: string | undefined;
     calculateEditorHeight: (content: string | null) => string;
-    closePanel: () => void;
+    copilotEnabled: boolean;
+    copilotPanelOpen: boolean;
     editorOptions: {
         automaticLayout: boolean;
         folding: boolean;
@@ -18,14 +23,70 @@ interface UseApiConnectorEndpointDetailPanelI {
         scrollBeyondLastLine: boolean;
         wordWrap: 'on';
     };
+    endpointRemoved: boolean;
     endpointYaml: string | null;
+    handleCopilotClick: () => void;
+    handleCopilotClose: () => void;
+    handleOpenChange: (open: boolean) => void;
     isOpen: boolean;
     selectedEndpoint: ApiConnectorEndpoint | undefined;
     specification: string | undefined;
 }
 
 export default function useApiConnectorEndpointDetailPanel(): UseApiConnectorEndpointDetailPanelI {
-    const {apiConnectorName, closePanel, isOpen, selectedEndpoint, specification} = useEndpointDetailPanelStore();
+    const {
+        apiConnectorId,
+        apiConnectorName: openedApiConnectorName,
+        closePanel,
+        isOpen,
+        selectedEndpoint: openedEndpoint,
+        specification: openedSpecification,
+    } = useEndpointDetailPanelStore();
+
+    const registerPostTurn = useCopilotPostTurnRegistry((state) => state.register);
+
+    const queryClient = useQueryClient();
+
+    const {data: apiConnectorsData} = useApiConnectorsQuery({}, {enabled: isOpen});
+
+    const apiConnector = apiConnectorsData?.apiConnectors?.find(
+        (currentApiConnector) => currentApiConnector?.id === apiConnectorId
+    );
+
+    const currentEndpoint = apiConnector?.endpoints?.find(
+        (endpoint) => endpoint?.path === openedEndpoint?.path && endpoint?.httpMethod === openedEndpoint?.httpMethod
+    );
+
+    const endpointRemoved = !!apiConnectorsData && !currentEndpoint;
+    const selectedEndpoint = currentEndpoint ?? openedEndpoint;
+
+    const apiConnectorName = apiConnector?.name ?? openedApiConnectorName;
+    const specification = apiConnector?.specification ?? openedSpecification;
+
+    const copilotParameters = useMemo(
+        () => ({
+            apiConnectorId,
+            httpMethod: openedEndpoint?.httpMethod ?? undefined,
+            path: openedEndpoint?.path ?? undefined,
+        }),
+        [apiConnectorId, openedEndpoint]
+    );
+
+    const handlePanelOpenChange = useCallback(
+        (open: boolean) => {
+            if (!open) {
+                closePanel();
+            }
+        },
+        [closePanel]
+    );
+
+    const {copilotEnabled, copilotPanelOpen, handleCopilotClick, handleCopilotClose, handleOpenChange} =
+        useListItemDetailsSheet({
+            copilotParameters,
+            copilotSource: Source.API_CONNECTOR,
+            onOpenChange: handlePanelOpenChange,
+        });
 
     const extractEndpointSpec = useCallback(() => {
         if (!specification || !selectedEndpoint) {
@@ -98,12 +159,23 @@ export default function useApiConnectorEndpointDetailPanel(): UseApiConnectorEnd
         return `${calculatedHeight}px`;
     }, []);
 
+    useEffect(() => {
+        return registerPostTurn(Source.API_CONNECTOR, () => {
+            void queryClient.invalidateQueries({queryKey: ['apiConnectors']});
+        });
+    }, [queryClient, registerPostTurn]);
+
     return {
         apiConnectorName,
         calculateEditorHeight,
-        closePanel,
+        copilotEnabled,
+        copilotPanelOpen,
         editorOptions,
+        endpointRemoved,
         endpointYaml,
+        handleCopilotClick,
+        handleCopilotClose,
+        handleOpenChange,
         isOpen,
         selectedEndpoint,
         specification,

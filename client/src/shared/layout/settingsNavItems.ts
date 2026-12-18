@@ -1,11 +1,12 @@
 import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
 import {
+    AGENTS_SETTINGS_PATH,
+    AGENT_RULES_SETTINGS_PATH,
+    AI_HUB_SETTINGS_PATH,
     AI_PROVIDERS_SETTINGS_PATH,
     AI_SKILLS_SETTINGS_PATH,
-    API_CONNECTORS_SETTINGS_PATH,
     BILLING_SETTINGS_PATH,
     EMBEDDED_MEMORIES_SETTINGS_PATH,
-    MEMORIES_SETTINGS_PATH,
     ORGANIZATION_SETTINGS_PATH,
     WEB_SEARCH_SETTINGS_PATH,
 } from '@/shared/navigation/settingsPaths';
@@ -29,17 +30,16 @@ const automationSectionNavItems: SettingsNavItemI[] = [
         title: 'API Keys',
     },
     {
+        badge: 'Beta',
         items: [
             {
-                href: MEMORIES_SETTINGS_PATH,
-                title: 'Memories',
+                badge: 'Beta',
+                href: AGENTS_SETTINGS_PATH,
+                title: 'Agents',
             },
             {
-                href: `${AUTOMATION_SETTINGS_PATH}/ai/rules`,
-                title: 'Agent Rules',
-            },
-            {
-                href: `${AUTOMATION_SETTINGS_PATH}/ai/hub`,
+                badge: 'Beta',
+                href: AI_HUB_SETTINGS_PATH,
                 title: 'Hub',
             },
         ],
@@ -87,12 +87,17 @@ const organizationNavItems: SettingsNavItemI[] = [
                 title: 'Providers',
             },
             {
+                href: WEB_SEARCH_SETTINGS_PATH,
+                title: 'Web Search',
+            },
+            {
                 href: AI_SKILLS_SETTINGS_PATH,
                 title: 'Skills',
             },
             {
-                href: WEB_SEARCH_SETTINGS_PATH,
-                title: 'Web Search',
+                badge: 'Beta',
+                href: AGENT_RULES_SETTINGS_PATH,
+                title: 'Agents',
             },
         ],
         title: 'AI',
@@ -103,12 +108,9 @@ const organizationNavItems: SettingsNavItemI[] = [
         title: 'MCP Server',
     },
     {
-        href: `${ORGANIZATION_SETTINGS_PATH}/custom-components`,
-        title: 'Custom Components',
-    },
-    {
-        href: API_CONNECTORS_SETTINGS_PATH,
-        title: 'API Connectors',
+        badge: 'Beta',
+        href: `${ORGANIZATION_SETTINGS_PATH}/components`,
+        title: 'Components',
     },
     {
         href: `${ORGANIZATION_SETTINGS_PATH}/notifications`,

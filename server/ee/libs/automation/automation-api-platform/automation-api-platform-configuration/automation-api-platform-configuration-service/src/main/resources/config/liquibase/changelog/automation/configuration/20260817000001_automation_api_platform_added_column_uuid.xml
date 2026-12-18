@@ -17,6 +17,14 @@
         </sql>
     </changeSet>
 
+    <changeSet id="20260817000001-5" author="Ivica Cardic" dbms="h2">
+        <sql>
+            UPDATE api_collection
+            SET uuid = RANDOM_UUID()
+            WHERE uuid IS NULL
+        </sql>
+    </changeSet>
+
     <changeSet id="20260817000001-3" author="Ivica Cardic">
         <addNotNullConstraint tableName="api_collection" columnName="uuid"/>
         <createIndex indexName="idx_api_collection_uuid" tableName="api_collection">

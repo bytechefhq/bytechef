@@ -1,0 +1,19 @@
+#
+#Thu Dec 17 15:57:45 CET 2026
+@PreAuthorize\ and\ @PostAuthorize\ are\ set\ on\ facade\ methods\ only.=preauthorize-and-postauthorize-are-set-on-facade-methods-only.txt
+@Transactional\ is\ set\ on\ service\ and\ facade\ methods\ only.=transactional-is-set-on-service-and-facade-methods-only.txt
+@Transactional\ is\ set\ on\ services\ and\ facades\ only.=transactional-is-set-on-services-and-facades-only.txt
+Classes\ annotated\ with\ @Table\ are\ in\ a\ domain\ package.=classes-annotated-with-table-are-in-a-domain-package.txt
+Classes\ named\ *DTO\ are\ in\ a\ dto\ package.=classes-named-dto-are-in-a-dto-package.txt
+Classes\ named\ *ErrorType\ are\ in\ an\ exception\ package.=classes-named-errortype-are-in-an-exception-package.txt
+Classes\ named\ *Exception\ are\ in\ an\ exception\ package.=classes-named-exception-are-in-an-exception-package.txt
+Classes\ named\ *Facade\ or\ *FacadeImpl\ are\ in\ a\ facade\ package.=classes-named-facade-or-facadeimpl-are-in-a-facade-package.txt
+Classes\ named\ *Service\ or\ *ServiceImpl\ are\ in\ a\ service\ package.=classes-named-service-or-serviceimpl-are-in-a-service-package.txt
+Classes\ that\ implement\ a\ *Service\ interface\ are\ named\ *ServiceImpl,\ Remote*Client,\ or\ <Variant><Interface>\ when\ the\ interface\ has\ several\ implementations.=classes-that-implement-a-service-interface-are-named-serviceimpl-remote-client-o.txt
+Controllers\ are\ in\ a\ web.rest\ or\ web.graphql\ package.=controllers-are-in-a-web-rest-or-web-graphql-package.txt
+Controllers\ call\ facades,\ not\ services.\ Remote\ controllers,\ which\ expose\ a\ service\ to\ the\ other\ apps,\ are\ the\ exception.=controllers-call-facades-not-services-remote-controllers-which-expose-a-service.txt
+Methods\ are\ not\ @Autowired.\ Inject\ through\ the\ constructor.=methods-are-not-autowired-inject-through-the-constructor.txt
+Packages\ do\ not\ depend\ on\ each\ other\ in\ a\ cycle.=packages-do-not-depend-on-each-other-in-a-cycle.txt
+Repositories\ are\ used\ only\ by\ services,\ other\ repositories\ and\ configuration\ classes.=repositories-are-used-only-by-services-other-repositories-and-configuration-clas.txt
+Services\ do\ not\ use\ facades.=services-do-not-use-facades.txt
+no\ classes\ should\ use\ field\ injection,\ because\ field\ injection\ is\ considered\ harmful;\ use\ constructor\ injection\ or\ setter\ injection\ instead;\ see\ https\://stackoverflow.com/q/39890849\ for\ detailed\ explanations=no-classes-should-use-field-injection-because-field-injection-is-considered-harm.txt

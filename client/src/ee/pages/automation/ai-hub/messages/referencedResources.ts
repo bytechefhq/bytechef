@@ -1,3 +1,5 @@
+import {AI_HUB_RESOURCE_LABELS} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
+
 export interface AiHubReferencedResourceI {
     id: string;
     kind: string;
@@ -5,6 +7,7 @@ export interface AiHubReferencedResourceI {
 }
 
 export const REFERENCED_RESOURCE_KIND_LABELS: Record<string, string> = {
+    ...AI_HUB_RESOURCE_LABELS,
     aiAgent: 'AI Agent',
     codeWorkflow: 'Code Workflow',
     customComponent: 'Custom Component',

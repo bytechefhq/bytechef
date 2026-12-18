@@ -43,6 +43,7 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.facade.JobFacadeImpl;
+import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
 import com.bytechef.atlas.execution.repository.memory.InMemoryContextRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryJobRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryTaskExecutionRepository;
@@ -305,7 +306,8 @@ class AiAgentChatActionIntTest {
                 taskFileStorage));
 
         jobSyncExecutor = new JobSyncExecutor(
-            contextService, evaluator, event -> {}, jobService, -1, asyncMessageBroker, agentSubflowListeners,
+            contextService, evaluator, event -> {}, new JobFacadeFactoryImpl(), jobService, -1, asyncMessageBroker,
+            agentSubflowListeners,
             List.of(
                 (taskCompletionHandler, taskDispatcher) -> new SuspendTaskCompletionHandler(
                     contextService, eventPublisher, jobService, taskExecutionService, taskFileStorage,

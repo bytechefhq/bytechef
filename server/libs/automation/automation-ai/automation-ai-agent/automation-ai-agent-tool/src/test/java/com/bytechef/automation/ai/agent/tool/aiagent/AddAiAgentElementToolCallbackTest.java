@@ -137,6 +137,22 @@ class AddAiAgentElementToolCallbackTest {
     }
 
     @Test
+    void testCallNamesTheToolInputsTheModelFills() {
+        AiAgentElement toolElement = element(AiAgentElement.KIND_TOOL);
+
+        toolElement.setParameters(
+            Map.of("parameters", Map.of("channel", "#general", "text", "=fromAi('text', 'STRING')")));
+
+        when(aiAgentFacade.addAgentElement(anyLong(), anyString(), any(), any(), any())).thenReturn(toolElement);
+
+        JsonNode result = jsonMapper.readTree(addAiAgentElementToolCallback.call(
+            "{\"agentId\": 1, \"kind\": \"TOOL\", " +
+                "\"parameters\": {\"componentName\": \"slack\", \"componentVersion\": 1, \"actionName\": \"send\"}}"));
+
+        assertThat(result.get("inputsTheModelFills")).isEqualTo(jsonMapper.readTree("[\"text\"]"));
+    }
+
+    @Test
     void testCallSurfacesTheMessageOfARejectedElement() {
         when(aiAgentFacade.addAgentElement(1L, AiAgentElement.KIND_CHAT_MEMORY, null, null, null))
             .thenThrow(new ConfigurationException(
@@ -147,6 +163,24 @@ class AddAiAgentElementToolCallbackTest {
 
         assertThat(result.get("error")
             .asString()).isEqualTo("Agent 1 already has a CHAT_MEMORY element");
+    }
+
+    @Test
+    void testCallPointsAnUnknownToolToTheToolSearch() {
+        Map<String, Object> parameters = Map.of("actionName", "chat", "componentName", "ollama", "componentVersion", 1);
+
+        when(aiAgentFacade.addAgentElement(1L, AiAgentElement.KIND_TOOL, null, parameters, null))
+            .thenThrow(new ConfigurationException(
+                "Component 'ollama' has no tool 'chat'. It has no tools.", AiAgentErrorType.UNKNOWN_TOOL));
+
+        JsonNode result = jsonMapper.readTree(addAiAgentElementToolCallback.call(
+            "{\"agentId\": 1, \"kind\": \"TOOL\", " +
+                "\"parameters\": {\"componentName\": \"ollama\", \"componentVersion\": 1, \"actionName\": \"chat\"}}"));
+
+        assertThat(result.get("error")
+            .asString()).isEqualTo(
+                "Component 'ollama' has no tool 'chat'. It has no tools. Find the tool with searchAiAgentTools and " +
+                    "pass the componentName, componentVersion and actionName it returns.");
     }
 
     @Test

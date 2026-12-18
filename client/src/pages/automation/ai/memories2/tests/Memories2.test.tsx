@@ -1,4 +1,9 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {
+    ComponentsTabCountSlot,
+    ComponentsTabToolbarProvider,
+    ComponentsTabToolbarSlot,
+} from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -364,5 +369,34 @@ describe('Memories2', () => {
         expect(mockUsePrincipalsQuery).toHaveBeenLastCalledWith(7, 0);
         expect(mockUseMemoriesQuery.mock.lastCall?.[3]).toBe('PROJECT_DEPLOYMENT');
         expect(mockUseMemoriesQuery.mock.lastCall?.[4]).toBe(9);
+    });
+
+    it('moves its toolbar and count to the tab row and drops its own page header inside a tab', () => {
+        mockMemories([makeMemory(), makeMemory({id: 2, title: 'Second title'})]);
+
+        render(
+            <MemoryRouter>
+                <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
+                    <TooltipProvider>
+                        <ComponentsTabToolbarProvider>
+                            <div data-testid="tab-row">
+                                <ComponentsTabCountSlot />
+
+                                <ComponentsTabToolbarSlot />
+                            </div>
+
+                            <Memories2 tabbed />
+                        </ComponentsTabToolbarProvider>
+                    </TooltipProvider>
+                </QueryClientProvider>
+            </MemoryRouter>
+        );
+
+        const tabRow = within(screen.getByTestId('tab-row'));
+
+        expect(tabRow.getByLabelText('2 memories')).toBeInTheDocument();
+        expect(tabRow.getByRole('button', {name: /^Filter Memories/})).toBeInTheDocument();
+        expect(screen.queryByRole('heading', {level: 1})).not.toBeInTheDocument();
+        expect(getRowTitles()).toEqual(expect.arrayContaining(['Default title', 'Second title']));
     });
 });

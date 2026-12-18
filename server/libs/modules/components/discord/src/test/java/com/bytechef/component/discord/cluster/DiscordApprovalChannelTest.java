@@ -93,13 +93,26 @@ class DiscordApprovalChannelTest {
                 .containsExactly(FORM_URL + "?approved=true", FORM_URL + "?approved=false");
         }
 
+        @Test
+        void testLongDescriptionIsShortenedToFitAMessage() throws Exception {
+            perform("short-1", "word (one) ".repeat(500));
+
+            assertThat(content()).hasSizeLessThanOrEqualTo(2000)
+                .contains("This request is shortened. Read all of it before you decide: " + FORM_URL);
+        }
+
         private void perform(String shortResumeId) throws Exception {
+            perform(shortResumeId, "Send the report");
+        }
+
+        private void perform(String shortResumeId, String formDescription) throws Exception {
             ApprovalChannelFunction approvalChannelFunction = DiscordApprovalChannel.CLUSTER_ELEMENT_DEFINITION
                 .getElement();
 
             Map<String, Object> inputParameters = new HashMap<>(
                 Map.of(
-                    "channelId", "c-1", "inputs", List.of(), ApprovalChannelFunction.PUBLIC_URL, "https://example.com",
+                    ApprovalChannelFunction.FORM_DESCRIPTION, formDescription, "channelId", "c-1", "inputs", List.of(),
+                    ApprovalChannelFunction.PUBLIC_URL, "https://example.com",
                     ApprovalChannelFunction.RESUME_ID, "resume-token"));
 
             if (shortResumeId != null) {
@@ -109,6 +122,15 @@ class DiscordApprovalChannelTest {
             approvalChannelFunction.apply(
                 MockParametersFactory.create(inputParameters),
                 MockParametersFactory.create(Map.of("publicKey", "abcdef")), FORM_URL, context);
+        }
+
+        @SuppressWarnings("unchecked")
+        private String content() {
+            Body body = bodyArgumentCaptor.getValue();
+
+            Map<String, ?> content = (Map<String, ?>) body.getContent();
+
+            return (String) content.get("content");
         }
 
         @SuppressWarnings("unchecked")

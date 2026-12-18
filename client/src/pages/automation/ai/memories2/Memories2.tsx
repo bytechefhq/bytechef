@@ -8,6 +8,10 @@ import {
     useAiAutoMemoryPrincipalsQuery,
 } from '@/pages/automation/ai/memories/hooks/useAiAutoMemories';
 import useMemoryDialogTargets from '@/pages/automation/ai/memories/hooks/useMemoryDialogTargets';
+import {
+    type MemoryOwnerType,
+    useOwnedAiAutoMemories,
+} from '@/pages/automation/ai/memories/hooks/useOwnedAiAutoMemories';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {type FilterGroupI} from '@/shared/components/filters/FilterMenu';
 import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
@@ -22,7 +26,13 @@ import {MEMORY_ROW_AREA_CLASS_NAMES, MEMORY_ROW_GRID_CLASS_NAME} from './compone
 
 type TypeFilterValueType = AiAutoMemoryTypeType | 'ALL';
 
+const AGENTS_EMPTY_STATE_DESCRIPTION =
+    'AI agents that use the Auto Memory tool store what is worth keeping here, such as user preferences and project decisions. You can inspect, edit or delete each memory.';
+
 const ALL_OWNERS = 'ALL_OWNERS';
+
+const HUB_EMPTY_STATE_DESCRIPTION =
+    'The AI Hub assistant stores what is worth keeping about you here, such as your preferences and decisions. Only you can see these memories.';
 
 const COLUMNS: MemoryColumnI[] = [{area: 'description', label: 'Description'}];
 
@@ -36,7 +46,12 @@ const TYPE_FILTER_OPTIONS: {label: string; value: TypeFilterValueType}[] = [
 
 const getPrincipalKey = (principal: AiAutoMemoryPrincipalI) => `${principal.principalType}:${principal.principalId}`;
 
-const Memories2 = () => {
+interface Memories2Props {
+    owner?: MemoryOwnerType;
+    tabbed?: boolean;
+}
+
+const Memories2 = ({owner = 'all', tabbed}: Memories2Props) => {
     const [selectedPrincipalKey, setSelectedPrincipalKey] = useState<string | null>(null);
     const [typeFilter, setTypeFilter] = useState<TypeFilterValueType>('ALL');
 
@@ -46,15 +61,15 @@ const Memories2 = () => {
     const isAdmin = useIsTenantAdmin();
 
     const {
-        data: principals,
+        data: allPrincipals,
         isError: isPrincipalsError,
         refetch: refetchPrincipals,
     } = useAiAutoMemoryPrincipalsQuery(currentWorkspaceId, currentEnvironmentId);
 
-    const selectedPrincipal = principals?.find((principal) => getPrincipalKey(principal) === selectedPrincipalKey);
+    const selectedPrincipal = allPrincipals?.find((principal) => getPrincipalKey(principal) === selectedPrincipalKey);
 
     const {
-        data: memories,
+        data: allMemories,
         error: memoriesError,
         isError: isMemoriesError,
         isLoading,
@@ -66,6 +81,8 @@ const Memories2 = () => {
         selectedPrincipal?.principalType,
         selectedPrincipal?.principalId
     );
+
+    const {memories, principals} = useOwnedAiAutoMemories(owner, allMemories, allPrincipals);
 
     const dialogTargets = useMemoryDialogTargets(memories);
 
@@ -105,10 +122,10 @@ const Memories2 = () => {
         <MemoriesPageLayout2
             columns={COLUMNS}
             description="Facts agents stored while working in this workspace."
-            emptyStateDescription="AI agents that use the Auto Memory tool store what is worth keeping here, such as user preferences and project decisions. You can inspect, edit or delete each memory."
+            emptyStateDescription={owner === 'user' ? HUB_EMPTY_STATE_DESCRIPTION : AGENTS_EMPTY_STATE_DESCRIPTION}
             filterGroups={filterGroups}
             filterLoadError={
-                isPrincipalsError
+                isPrincipalsError && owner !== 'user'
                     ? {
                           message: 'Could not load memory owners, so the Project Deployment filter is unavailable.',
                           onRetry: () => refetchPrincipals(),
@@ -146,6 +163,7 @@ const Memories2 = () => {
                     </p>
                 </MemoryRow2>
             )}
+            tabbed={tabbed}
         >
             {currentWorkspaceId !== undefined && (
                 <>

@@ -82,6 +82,24 @@ class WhatsAppApprovalChannelTest {
         assertThat(bodyContent()).containsEntry("type", "text");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void testLongDescriptionIsShortenedToFitAMessageWithButtons() throws Exception {
+        perform(
+            inputParameters(
+                Map.of(
+                    ApprovalChannelFunction.RESUME_ID, RESUME_ID, ApprovalChannelFunction.FORM_TITLE,
+                    "title ".repeat(100), ApprovalChannelFunction.FORM_DESCRIPTION, "word ".repeat(1000),
+                    ApprovalChannelFunction.EXPIRES_AT, "2026-12-31T23:59:59.123456789Z")),
+            "app-secret");
+
+        Map<String, ?> interactive = (Map<String, ?>) bodyContent().get("interactive");
+        Map<String, String> body = (Map<String, String>) interactive.get("body");
+
+        assertThat(body.get("text")).hasSizeLessThanOrEqualTo(1024)
+            .contains("This request is shortened. Read all of it before you decide: " + FORM_URL);
+    }
+
     private void perform(Parameters inputParameters, String appSecret) throws Exception {
         Map<String, Object> connectionParameters = new HashMap<>();
 

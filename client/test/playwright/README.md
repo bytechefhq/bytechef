@@ -94,6 +94,60 @@ import {importPropertyFormulaModesWorkflowTest} from '../fixtures';
 // Requires: page and project (use with loginTest() and projectTest via mergeTests)
 ```
 
+### Data Sync Fixture
+
+Creates a Postgres schema and a PostgreSQL connection to it, and removes both with every deployment made through
+`deploy`. The specs need the `psql` client and skip themselves when it cannot reach the database. It defaults to the
+Postgres of `server/docker-compose.dev.infra.yml`; `PLAYWRIGHT_DB_HOST`, `PLAYWRIGHT_DB_PORT`, `PLAYWRIGHT_DB_USER`,
+`PLAYWRIGHT_DB_PASSWORD` and `PLAYWRIGHT_DB_NAME` override that. The server must reach it at the same host and port:
+
+```typescript
+import {dataSyncTest} from '../fixtures';
+
+// dataSyncTest provides: dataSyncs fixture (connection, create, deploy, schema, workspaceId)
+// Requires: page and project (use with loginTest() and projectTest via mergeTests)
+// Request authenticatedPage before dataSyncs, so that loginTest() signs in first
+```
+
+### API Connectors
+
+`tests/api-connectors/` needs an Enterprise Edition server that can reach `127.0.0.1` of the machine running
+Playwright: the workflow test lets a connector call a small HTTP server inside the test.
+
+- `apiConnectors.spec.ts` covers the settings pages, a connector running in a deployed workflow, and a user without
+  the admin role.
+- `apiConnectorTools.spec.ts` covers the management MCP tools, the AI Hub tools with a scripted model, and the AI
+  wizard. The wizard reads its documentation from the test as well, so that test skips itself unless the server runs
+  with `BYTECHEF_AI_AGENT_UTILS_ALLOWED_PRIVATE_HOSTS=127.0.0.1`. The generation uses the AI provider of the
+  Production environment.
+- `apiConnectorLogins.spec.ts` imports a connector for each kind of login and checks what its requests carry. The
+  OAuth2 tokens come from the test's own HTTP server.
+- `apiConnectorEditor.spec.ts` covers the endpoint form, the YAML tab, and a document with several servers.
+- `componentInUse.spec.ts` disables and deletes an API connector and a custom component that a workflow uses, and
+  opens the runs of that workflow. It does the same for an embedded integration.
+- `apiConnectorAi.spec.ts` covers endpoint instructions, a failed generation, the Copilot panel, and the generation
+  tools of the management MCP server and the AI Hub, all with a scripted model. It needs the same
+  `BYTECHEF_AI_AGENT_UTILS_ALLOWED_PRIVATE_HOSTS` setting.
+
+### AI Hub Tool Search
+
+`tests/ai-hub/aiHubToolSearch.spec.ts` skips itself unless the server runs with tool search turned on. It needs no real
+embedding provider: `utils/scriptedEmbeddings.ts` answers like Ollama, with vectors made from the words of the text.
+Start it before the server, because the server embeds the documentation while it starts:
+
+```bash
+node test/playwright/utils/scriptedEmbeddings.ts 11939
+```
+
+Start the server with these variables, and with a pgvector database that holds no embeddings from another model:
+
+```bash
+BYTECHEF_AI_VECTORSTORE_PGVECTOR_URL=jdbc:postgresql://localhost:5433/bytechef_e2e_vectorstore
+BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER=OLLAMA
+BYTECHEF_AI_PROVIDER_OLLAMA_URL=http://127.0.0.1:11939
+BYTECHEF_AI_PROVIDER_EMBEDDING_OLLAMA_OPTIONS_MODEL=scripted-embedding:latest
+```
+
 ## Usage Pattern
 
 The key pattern is to use `mergeTests` at the top of your test file to combine independent fixtures:
@@ -261,6 +315,22 @@ clients, so the clients the run registers stay behind (their grants are revoked)
 npx playwright test test/playwright/tests/mcp --workers=1
 ```
 
+## MCP App Specs
+
+`tests/mcp/mcpApps.spec.ts` calls the management MCP tools that have a viewer and renders each viewer with the tool's
+real result: workflow, execution, API collection, AI Agent, data table, file, code workflow and custom component.
+`utils/mcpAppHost.ts` (`renderMcpApp`) stands in for the MCP client: it loads the viewer in a sandboxed frame and
+answers its `ui/*` messages.
+
+The server serves the viewers from its classpath, so build them before the server or the tests skip:
+
+```bash
+cd client
+for viewer in workflow-editor workflow-execution-viewer api-collection-viewer ai-agent-viewer data-table-viewer \
+    file-viewer code-workflow-viewer custom-component-viewer; do npm run "build:mcp-$viewer"; done
+cd .. && ./gradlew :server:apps:server-app:classes
+```
+
 ## Approval Specs
 
 The specs in `tests/approvals` call some server paths directly, not through the client: webhooks, the channel
@@ -270,12 +340,64 @@ interactivity callbacks and the approval short-token endpoint. They read the ser
 | ----------------------- | ----------------------- | ---------------------------------------------------------------------------- |
 | `BYTECHEF_SERVER_URL`   | `http://localhost:9555` | The server the client proxies to; required when `PLAYWRIGHT_BASE_URL` is set |
 | `MAILPIT_URL`           | `http://localhost:8025` | Mailpit, which receives the approval mails                                   |
+| `MAILPIT_SMTP_PORT`     | `1025`                  | The SMTP port on localhost the approval mails are sent to                    |
 | `OPENAI_API_KEY`        | -                       | Runs the AI agent cases, which call gpt-4o-mini                              |
 | `PLAYWRIGHT_SLOW`       | -                       | `1` runs the sweep and one-hour expiry cases                                 |
 | `BYTECHEF_MULTI_TENANT` | -                       | `true` runs the cross-tenant cases against a multi-tenant server             |
 
 When `PLAYWRIGHT_BASE_URL` is set and `BYTECHEF_SERVER_URL` is not, the approval utilities stop with an error instead
 of falling back to `localhost:9555`, so a run against one client never sends its server calls to another server.
+
+## Agent Rule Specs
+
+`tests/agent-rules` covers agent rules (`component_rule`) on both levels: the organization page (Settings → AI →
+Agents → Agent Rules) and the workspace page (Current Workspace → AI → Agents → Agent Rules). They need an EE server.
+
+- **`agentRulesPages.spec.ts`** drives both pages. It turns `ff-7980` on, so only the redesigned pages are covered.
+- **`agentRuleEnforcement.spec.ts`** deploys workflows with an AI Agent and checks what a rule does to a real tool call:
+  block, approval, tag, strict and observe mode.
+- **`agentRuleTools.spec.ts`** covers the rule tools of the management MCP server and the default AI Hub approvals.
+
+No model key is needed. `utils/scriptedModel.ts` starts a small HTTP server that speaks the Ollama chat API, asks for
+one tool call, and also receives that call. The ByteChef server must be able to reach it on `127.0.0.1`.
+
+`fixtures/agentRules.ts` (`agentRulesTest`) creates the workspaces, rules and deployments of a test and removes them.
+Each test matches its rules on its own marker in the request URI, so organization rules do not affect other tests. One
+test turns on observe mode in the organization default and restores it at the end.
+
+Start the server with `BYTECHEF_AUDIT_ENABLED=true` to check the audit events too. Without it those checks are skipped,
+and each affected test says so in an `audit` annotation.
+
+## AI Agent Specs
+
+`tests/agents` covers standalone AI agents, from building one to using its deployment.
+
+- **`aiAgentByHand.spec.ts`** builds an agent on its page with every element set by hand, tests, publishes and deploys
+  it, and approves its tool call in an AI Hub chat.
+- **`aiAgentApprovalTask.spec.ts`** covers agents with nobody to ask: one called by a workflow and one on a schedule.
+  Their approvals land in Approval Tasks. The scheduled one waits for a run, so it takes up to a minute.
+- **`aiAgentApprovalRecovery.spec.ts`** reloads a waiting chat and loses a decision, which must open the card again.
+- **`aiAgentManagementMcp.spec.ts`** builds, deploys and upgrades agents with the management MCP tools.
+- **`aiAgentLifecycleLive.spec.ts`** does the same from prompts, in the AI Hub and over the management MCP server.
+- **`tests/promotion/aiAgentPromotion.spec.ts`** checks the warnings about a missing data table and knowledge base.
+
+Only the `*Live` specs need a model key. The others use `fixtures/scriptedAgents.ts` (`scriptedAgentsTest`), which gives
+a test its own project, a scripted model that always calls the addition tool, and `createAdder`, `createProject` and
+`deploy`. It removes the deployments, projects, chats and connection afterwards. Each test adds a random number, so
+tests that run at the same time do not mistake each other's approvals for their own.
+
+`aiAgentCall.spec.ts` covers the Call AI Agent step of a workflow: an agent keeps its own memory, apart from other agents
+and from editor runs, and the editor says so when the called agent has no model. An agent made with `createListener`
+repeats every user message it was sent, so a leaked conversation shows up in its reply.
+
+`tests/copilot/copilotAgents.spec.ts`, `tests/ai-hub/aiHubAgent.spec.ts` and `tests/data-syncs/dataSyncCopilot.spec.ts` run
+the Copilots and the AI Hub on the real server with a scripted model. `fixtures/scriptedAssistant.ts`
+(`scriptedAssistantTest`) points the Ollama provider at that model and puts the old setting back afterwards. Request
+`authenticatedPage` before `scriptedAssistant`, so that `loginTest()` signs in first.
+
+`tests/copilot/unavailableTools.spec.ts` uses the same fixture for a model that calls tools the chat does not have: a batch
+with such a tool changes nothing, a turn that keeps calling one stops with a readable message, and a specialist of the
+AI Hub goes on. `callToolsTogether` of the scripted model puts several calls into one answer.
 
 ## Invitation Specs
 
@@ -337,8 +459,8 @@ The MCP specs talk JSON-RPC to `/api/management/{secretKey}/mcp` through `utils/
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PLAYWRIGHT_BASE_URL`         | Client URL (default `http://127.0.0.1:5173`). When set, Playwright does not start `npm run dev` and runs against the client already serving that URL                               |
 | `PLAYWRIGHT_LIVE`             | `1` runs the `@live` specs                                                                                                                                                         |
-| `PLAYWRIGHT_MCP_SECRET_KEY`   | The management MCP secret key (the `{secretKey}` path segment)                                                                                                                     |
-| `PLAYWRIGHT_MCP_BEARER_TOKEN` | Optional API key sent as `Authorization: Bearer` to the management MCP                                                                                                             |
+| `PLAYWRIGHT_MCP_SECRET_KEY`   | The management MCP secret key (the `{secretKey}` path segment); read from the server when unset                                                                                    |
+| `PLAYWRIGHT_MCP_BEARER_TOKEN` | API key sent as `Authorization: Bearer` to the management MCP; when unset the specs create an admin API key and delete it afterwards                                               |
 | `PLAYWRIGHT_MCP_ENVIRONMENT`  | `X-ENVIRONMENT` header for the management MCP (default `DEVELOPMENT`)                                                                                                              |
 | `PLAYWRIGHT_COPILOT_DISABLED` | `1` when the server runs with `bytechef.ai.copilot.enabled=false`; runs the MCP spec that checks the management tools still answer and `buildWorkflow`/`importWorkflow` are absent |
 
@@ -360,7 +482,7 @@ npx playwright test tests/copilot/copilotPickers.spec.ts tests/copilot/copilotDe
   tests/copilot/copilotRegressions.spec.ts
 
 # Live, once, without retries
-PLAYWRIGHT_LIVE=1 PLAYWRIGHT_MCP_SECRET_KEY=<secret> npx playwright test tests/copilot/copilotLive.spec.ts \
+PLAYWRIGHT_LIVE=1 npx playwright test tests/copilot/copilotLive.spec.ts \
   tests/mcp/managementMcpLive.spec.ts --workers=1 --retries=0
 ```
 
@@ -384,13 +506,13 @@ The AI Hub specs live in `tests/ai-hub/`. Like the Copilot specs, they come in a
 
 ### Deterministic specs
 
-Every file except `aiHubLive.spec.ts` runs against any local server with the hub turned on, with no AI model
+Every file except `aiHubLive.spec.ts` and `aiHubDataSync.spec.ts` runs against any local server with the hub turned on, with no AI model
 configured. The hub's turns never reach a model:
 
 - **`utils/agUiStreamStub.ts`** serves the hub's turn endpoint (`AI_HUB_CHAT_URL`,
   `POST /api/platform/internal/ai/chat/ai_hub`). On top of what the Copilot specs use, `stubAgUiRun` accepts the
   browser context (every tab of a test shares the stub), `rejectedRun(status, body)` answers with a plain status, such
-  as the hub's `409 {"error":"TURN_IN_FLIGHT"}`, and a turn may hold a gate from `createAgUiGate()`. A gated turn is
+  as the hub's `409 {"detail":"TURN_IN_FLIGHT"}`, and a turn may hold a gate from `createAgUiGate()`. A gated turn is
   streamed through a local server, so the events before the gate reach the page while the turn stays open until the
   spec calls `release()`; that is how a spec sees a tool that is still running, presses Stop, or sends from a second
   tab mid-turn. `toolCallStarted` and `toolCallResult` split a tool call around such a gate.
@@ -405,6 +527,24 @@ configured. The hub's turns never reach a model:
 - **`pages/aiHubPage.ts`** is the hub page object (composer, Build switch, messages, edit and refresh, chats sidebar,
   workflow tabs, toasts).
 
+`aiHubAgent.spec.ts`, `aiHubDataSync.spec.ts`, `aiHubParallelChats.spec.ts`, `aiHubToolSearch.spec.ts` and
+`aiHubResources.spec.ts` are the exceptions: their turns run on
+the real server. `utils/scriptedHubModel.ts` starts a small Ollama-compatible server inside the test that answers with
+the tool calls the test queued, and `pointOllamaAt` sets it as the URL of the Ollama provider and puts the old setting
+back afterwards. It needs a server that has the hub enabled and can reach `127.0.0.1` of the machine running Playwright,
+and a workspace without approval rules of its own. The provider setting is shared by the whole environment, so
+`pointOllamaAt` holds port `11940` until the test ends and the tests that use it take turns. If the run is killed before
+it cleans up, set the Ollama URL again under Settings → AI Providers.
+
+`aiHubResources.spec.ts` opens every kind of resource the hub can show (project, deployment, execution, API collection,
+MCP server, A2A server, knowledge base, file, AI Agent, code workflow, custom component, API connector, agent rule) with
+its `open…Tab` tool and checks what the panel shows, and picks a file and a data table from the panel's own picker. `aiHubResourcesLive.spec.ts` asks a real
+model for resources by name.
+
+`aiHubParallelChats.spec.ts` keeps three chats running at once and checks that each one shows its spinner in the sidebar
+until its own turn ends, also after switching chats and after a reload. `holdAnswer` of the scripted model keeps a turn
+running until the test releases it.
+
 `aiHubWorkflowChats.spec.ts` covers workflow chats: the "Workflow chats" cascade and its search, creating a workflow
 chat and the composer without the model picker, resources and `@` mentions, and Stop sending one cancel.
 
@@ -415,8 +555,8 @@ point at them, so the embedded editor loads real data. No spec depends on an id 
 
 `aiHubLive.spec.ts` is tagged `@live` and skips unless `PLAYWRIGHT_LIVE=1`. It needs a server with
 `bytechef.ai.hub.enabled=true`, `bytechef.ai.copilot.enabled=true` and a configured AI model, and drives sections 2,
-3, 5, 6, 7 and 8 of #6377 end to end. The parity test (section 8) also needs `PLAYWRIGHT_MCP_SECRET_KEY` (and
-`PLAYWRIGHT_MCP_BEARER_TOKEN` when the MCP requires one). The approval tests skip when the workspace already holds a
+3, 5, 6, 7 and 8 of #6377 end to end. The parity test (section 8) and the configuration test call the management MCP
+with an admin API key they create and delete afterwards. The approval tests skip when the workspace already holds a
 rule for the tool they gate.
 
 The "Workflow chats" describe also needs `PLAYWRIGHT_ANTHROPIC_API_KEY`. It creates an Anthropic connection with that
@@ -443,7 +583,7 @@ cd client
 PLAYWRIGHT_BASE_URL=http://127.0.0.1:5174 npx playwright test tests/ai-hub
 
 # Live, once, without retries
-PLAYWRIGHT_BASE_URL=http://127.0.0.1:5174 PLAYWRIGHT_LIVE=1 PLAYWRIGHT_MCP_SECRET_KEY=<secret> \
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:5174 PLAYWRIGHT_LIVE=1 \
   PLAYWRIGHT_ANTHROPIC_API_KEY=<key> npx playwright test tests/ai-hub/aiHubLive.spec.ts --workers=1 --retries=0
 
 # Configuration, once per server setting

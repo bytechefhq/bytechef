@@ -672,6 +672,18 @@ class AutomationMcpToolFacadeIntTest {
     }
 
     @Test
+    void testResolveApprovalAndAwaitKeepsARequestThatNeedsAnIdentifiedReviewerOpen() {
+        when(jobResumeFacade.resumeJob("token", Map.of("approved", true)))
+            .thenReturn(JobResumeOutcome.REVIEWER_REQUIRED);
+
+        Object result = facade.resolveApprovalAndAwait("token", Map.of("approved", true), 4L);
+
+        assertThat((Map<String, Object>) result).containsEntry("status", "approval_reviewer_required");
+        assertThat((String) ((Map<String, Object>) result).get("message")).contains("It is still open");
+        verify(jobService, never()).getJob(anyLong());
+    }
+
+    @Test
     void testResolveApprovalAndAwaitReturnsUnavailableWhenResumeIdIsInvalid() {
         when(jobResumeFacade.resumeJob("token", Map.of())).thenReturn(JobResumeOutcome.INVALID_ID);
 
@@ -774,7 +786,8 @@ class AutomationMcpToolFacadeIntTest {
         when(componentRuleEnforcer.enforceBeforeCall(any()))
             .thenReturn(
                 new Decision.RequireApproval(
-                    List.of(7L), "Approve tool call: SLACK_SEND_MESSAGE", "Rule 7", Instant.now(), List.of()));
+                    List.of(7L), "Approve tool call: SLACK_SEND_MESSAGE", "Rule 7", Instant.now(), List.of(), List.of(),
+                    null, null));
 
         facade = createFacade(List.of(componentRuleEnforcer));
 
@@ -1244,6 +1257,36 @@ class AutomationMcpToolFacadeIntTest {
             .doesNotContain("resumeToken")
             .doesNotContain("formUrl");
         assertThat(captureRecordedExternalInvocationEvent().status()).isEqualTo(ExternalInvocationStatus.SUSPENDED);
+    }
+
+    @Test
+    void testCallOfWorkflowToolSendsARuleApprovalToApprovalTasksInsteadOfTheForm() {
+        Job job = mock(Job.class);
+        TaskExecution taskExecution = mock(TaskExecution.class);
+
+        when(job.getId()).thenReturn(5L);
+        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
+        when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
+        when(job.getMetadata(MetadataConstants.TASK_EXECUTION_RESUME_ID)).thenReturn(7L);
+        doReturn(
+            Map.of(
+                "suspend",
+                Map.of("continueParameters", Map.of(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true))))
+                    .when(taskExecution)
+                    .getMetadata();
+        when(taskExecutionService.fetchTaskExecution(7L)).thenReturn(Optional.of(taskExecution));
+        when(jobService.fetchJob(5L)).thenReturn(Optional.of(job));
+
+        ToolCallback toolCallback = getWorkflowToolCallbackAwaiting(job);
+
+        assertThat(toolCallback.call("{}"))
+            .contains("approval_required")
+            .contains("Approval Tasks")
+            .doesNotContain("formUrl")
+            .doesNotContain("Resolve it at");
+        assertThat(facade.resolvePendingApprovalResumeToken(5L)).isEmpty();
+        assertThat(facade.resolvePendingApprovalFormUrl(5L)).isEmpty();
     }
 
     @Test

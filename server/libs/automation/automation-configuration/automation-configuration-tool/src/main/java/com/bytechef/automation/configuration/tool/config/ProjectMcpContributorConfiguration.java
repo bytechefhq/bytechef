@@ -45,7 +45,7 @@ import org.springframework.core.annotation.Order;
 @Configuration
 public class ProjectMcpContributorConfiguration {
 
-    static final String WORKFLOW_EDITOR_URI = "ui://bytechef/workflow-editor";
+    static final String WORKFLOW_VIEWER_URI = "ui://bytechef/workflow-viewer";
 
     private static final String DEFINITION = "definition";
 
@@ -115,7 +115,7 @@ public class ProjectMcpContributorConfiguration {
                 return Map.of(
                     GET_WORKFLOW_TOOL_NAME,
                     new McpAppUiDescriptor(
-                        WORKFLOW_EDITOR_URI, "ByteChef Workflow Editor",
+                        WORKFLOW_VIEWER_URI, "ByteChef Workflow Viewer",
                         "Read-only workflow canvas rendered while workflows are built via MCP tools",
                         "getWorkflow shows a workflow's canvas (find its id by name with listWorkflows or " +
                             "searchWorkflows)",

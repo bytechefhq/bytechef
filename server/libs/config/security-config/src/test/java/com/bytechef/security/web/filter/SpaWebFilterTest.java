@@ -35,11 +35,11 @@ import org.springframework.mock.web.MockHttpServletResponse;
 class SpaWebFilterTest {
 
     private final SpaWebFilter spaWebFilter = new SpaWebFilter(
-        List.<SpaWebFilterContributor>of(() -> List.of("/job/resume", "/webhooks")));
+        List.<SpaWebFilterContributor>of(() -> List.of("/job/resume", "/oauth", "/webhooks")));
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "/", "/automation/projects", "/resume/abc",
+        "/", "/automation/projects", "/oauth2/consent", "/oauth2/redirect", "/resume/abc", "/webhooksettings",
         "/resume/v1.1798154265.TURBd01ERTJPamM1TURJNk5EWTBZMk0xTVRRdE.Xk3d9Pq_2-ZbW8yHc1nV0aL7sGt4eRfUiOpJkLmNoQr"
     })
     void testForwardsClientRoutesToIndexHtml(String path) throws ServletException, IOException {
@@ -51,7 +51,8 @@ class SpaWebFilterTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "/index.html", "/favicon.ico", "/assets/index-B1a2c3.js", "/assets/inter.woff2", "/api/platform/internal/x",
-        "/job/resume/v1.1798154265.payload.signature", "/webhooks/abc"
+        "/job/resume/v1.1798154265.payload.signature", "/oauth", "/oauth.html", "/oauth/abc", "/webhooks",
+        "/webhooks/abc"
     })
     void testPassesFilesAndServerPathsThrough(String path) throws ServletException, IOException {
         MockHttpServletResponse response = doFilter(path);

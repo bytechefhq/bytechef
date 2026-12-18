@@ -15,8 +15,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RulePhase;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleApprovalChannel;
 import com.bytechef.ee.platform.component.rule.service.ComponentRuleService;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -66,7 +68,16 @@ class RemoteComponentRuleServiceControllerIntTest {
                             "ruleAction": "BLOCK",
                             "condition": "true",
                             "enabled": true,
-                            "strict": true
+                            "strict": true,
+                            "approvalChannels": [
+                              {
+                                "componentName": "discord",
+                                "componentVersion": 1,
+                                "clusterElementName": "approvalRequest",
+                                "parameters": {"channelId": "9"},
+                                "connectionId": 5
+                              }
+                            ]
                           }
                         ]
                         """));
@@ -89,6 +100,8 @@ class RemoteComponentRuleServiceControllerIntTest {
         ComponentRule componentRule = new ComponentRule();
 
         componentRule.setId(7L);
+        componentRule.setApprovalChannels(
+            List.of(new ComponentRuleApprovalChannel("discord", 1, "approvalRequest", Map.of("channelId", "9"), 5L)));
         componentRule.setComponentName("slack");
         componentRule.setToolName("sendMessage");
         componentRule.setWorkspaceId(3L);

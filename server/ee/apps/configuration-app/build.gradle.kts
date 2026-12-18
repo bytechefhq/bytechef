@@ -2,7 +2,7 @@ group = "com.bytechef.configuration"
 description = ""
 
 springBoot {
-    mainClass.set("com.bytechef.configuration.ConfigurationApplication")
+    mainClass.set("com.bytechef.ee.configuration.ConfigurationApplication")
 }
 
 dependencies {
@@ -22,11 +22,11 @@ dependencies {
     implementation("org.springframework.cloud:spring-cloud-starter-config")
     implementation("org.springframework.cloud:spring-cloud-starter-loadbalancer")
     implementation("org.springframework:spring-context-support")
-    implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-config"))
     implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-converter"))
     implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-repository:atlas-configuration-repository-git"))
     implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-repository:atlas-configuration-repository-jdbc"))
     implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-service"))
+    implementation(project(":server:libs:atlas:atlas-execution:atlas-execution-service"))
     implementation(project(":server:libs:atlas:atlas-file-storage:atlas-file-storage-impl"))
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-graphql"))
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-rest:automation-configuration-rest-impl"))
@@ -63,7 +63,9 @@ dependencies {
     implementation(project(":server:libs:platform:platform-component:platform-component-log:platform-component-log-service"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-graphql"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-rest:platform-configuration-rest-impl"))
+    implementation(project(":server:libs:platform:platform-ai:platform-ai-model-catalog:platform-ai-model-catalog-service"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-provider:platform-ai-provider-service"))
+    implementation(project(":server:libs:platform:platform-ai:platform-ai-tool"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-service"))
     implementation(project(":server:libs:platform:platform-mcp:platform-mcp-graphql"))
     implementation(project(":server:libs:platform:platform-mcp:platform-mcp-service"))
@@ -84,6 +86,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-worker:platform-workflow-worker-api"))
 
     implementation(project(":server:ee:libs:atlas:atlas-execution:atlas-execution-remote-client"))
+    implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-usage-service"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-graphql"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-remote-rest"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-service"))
@@ -102,6 +105,7 @@ dependencies {
     implementation(project(":server:ee:libs:embedded:embedded-getting-started:embedded-getting-started-graphql"))
     implementation(project(":server:ee:libs:embedded:embedded-getting-started:embedded-getting-started-service"))
     implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-mcp-remote-client"))
+    implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-usage-service"))
     implementation(project(":server:ee:libs:embedded:embedded-connected-user:embedded-connected-user-graphql"))
     implementation(project(":server:ee:libs:embedded:embedded-connected-user:embedded-connected-user-rest"))
     implementation(project(":server:ee:libs:embedded:embedded-connected-user:embedded-connected-user-service"))
@@ -112,6 +116,9 @@ dependencies {
     implementation(project(":server:ee:libs:config:observability-config"))
     implementation(project(":server:ee:libs:platform:platform-code-workflow:platform-code-workflow-configuration:platform-code-workflow-configuration-service"))
     implementation(project(":server:ee:libs:platform:platform-code-workflow:platform-code-workflow-file-storage:platform-code-workflow-file-storage-impl"))
+    implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-usage:platform-ai-usage-recorder"))
+    implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-usage:platform-ai-usage-remote-rest"))
+    implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-usage:platform-ai-usage-service"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-graphql"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-remote-rest"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-service"))
@@ -120,6 +127,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-configuration:platform-configuration-service"))
     implementation(project(":server:ee:libs:platform:platform-connection:platform-connection-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-external-invocation-log:platform-external-invocation-log-remote-client"))
+    implementation(project(":server:ee:libs:platform:platform-scheduler:platform-scheduler-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-user:platform-user-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-workflow:platform-workflow-task-dispatcher:platform-workflow-task-dispatcher-registry:platform-workflow-task-dispatcher-registry-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-remote-client"))

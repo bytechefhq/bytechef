@@ -18,6 +18,7 @@ package com.bytechef.component.ai.agent.utils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.automation.ai.agent.constant.AiAgentConstants;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDefinition;
@@ -38,6 +39,14 @@ public class AiAgentUtilsComponentHandlerTest {
         JsonFileAssert.assertEquals(
             "definition/ai_agent-utils_v1.json",
             createComponentHandler(true, true, true, "test-key").getDefinition());
+    }
+
+    @Test
+    public void testGetComponentDefinitionHasTheBuiltInElementsTheAiAgentCompilerUses() {
+        assertThat(clusterElementNames(createComponentHandler(false, false, false, null)))
+            .contains(
+                AiAgentConstants.APPROVAL_GATE_ELEMENT_NAME, AiAgentConstants.ASK_USER_QUESTION_TOOL_ELEMENT_NAME,
+                AiAgentConstants.AUTO_MEMORY_TOOL_ELEMENT_NAME);
     }
 
     @Test
@@ -100,6 +109,6 @@ public class AiAgentUtilsComponentHandlerTest {
 
         return new AiAgentUtilsComponentHandler(
             Mockito.mock(AiAgentToolFacade.class), Mockito.mock(AiSkillFacade.class), applicationProperties,
-            List.of(), null, null, null, null, List.of());
+            List.of(), null, null, null, null, null, List.of());
     }
 }

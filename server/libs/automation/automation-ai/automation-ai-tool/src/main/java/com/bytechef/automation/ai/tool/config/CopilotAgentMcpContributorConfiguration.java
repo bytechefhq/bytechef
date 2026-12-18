@@ -18,16 +18,20 @@ package com.bytechef.automation.ai.tool.config;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
+import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.ai.tool.ask.SubAgentQuestionRenderer;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.ai.tool.util.ToolInstructionsUtils;
 import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
+import com.bytechef.platform.constant.PlatformType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
@@ -41,12 +45,26 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class CopilotAgentMcpContributorConfiguration {
 
+    private static final String AGENT_TOOLS_INSTRUCTIONS =
+        ToolInstructionsUtils.read("instructions_agent_tools_mcp.txt");
+
     @Bean
     McpServerToolCallbackContributor copilotAgentToolCallbackContributor(
         ObjectProvider<ReadSkillsTools> readSkillsToolsProvider, AgentToolCatalog agentToolCatalog,
         WorkspaceFacade workspaceFacade) {
 
         return new McpServerToolCallbackContributor() {
+
+            @Override
+            public Set<PlatformType> getPlatformTypes(String toolName) {
+                return hasDefinition(toolName, AgentToolDefinition::embedded) ? Set.of(PlatformType.EMBEDDED)
+                    : Set.of(PlatformType.AUTOMATION);
+            }
+
+            @Override
+            public boolean isAdminRequired(String toolName) {
+                return hasDefinition(toolName, AgentToolDefinition::adminRequired);
+            }
 
             @Override
             public List<ToolCallback> getToolCallbacks() {
@@ -59,8 +77,9 @@ public class CopilotAgentMcpContributorConfiguration {
                     agentToolCatalog.getByScope(
                         AgentToolScope.MANAGEMENT_MCP, AgentToolVariant.BUILD,
                         (chatClient, definition) -> chatClient,
-                        (toolCallback, definition) -> new WorkspaceScopedSubAgentToolCallback(toolCallback,
-                            workspaceFacade),
+                        (toolCallback, definition) -> definition.workspaceScoped()
+                            ? new WorkspaceScopedSubAgentToolCallback(toolCallback, workspaceFacade)
+                            : new EnvironmentScopedToolCallback(toolCallback),
                         SubAgentQuestionRenderer.PLAIN_TEXT));
 
                 return toolCallbacks;
@@ -92,6 +111,13 @@ public class CopilotAgentMcpContributorConfiguration {
 
                 return instructions;
             }
+
+            private boolean hasDefinition(String toolName, Predicate<AgentToolDefinition> definitionPredicate) {
+                return agentToolCatalog.getDefinitions(AgentToolScope.MANAGEMENT_MCP)
+                    .stream()
+                    .filter(definition -> toolName.equals(definition.name()))
+                    .anyMatch(definitionPredicate);
+            }
         };
     }
 
@@ -100,9 +126,6 @@ public class CopilotAgentMcpContributorConfiguration {
             .map(AgentToolDefinition::name)
             .collect(Collectors.joining(", "));
 
-        return "Agent tools (" + names + ") run an inner AI agent and may take minutes; call them for judgment "
-            + "work, not for CRUD. Each call is independent and re-reads current state (e.g. the workflow) rather "
-            + "than remembering earlier calls, so iterate by calling the tool again with the next instruction and "
-            + "restate any context it still needs.";
+        return AGENT_TOOLS_INSTRUCTIONS.formatted(names);
     }
 }

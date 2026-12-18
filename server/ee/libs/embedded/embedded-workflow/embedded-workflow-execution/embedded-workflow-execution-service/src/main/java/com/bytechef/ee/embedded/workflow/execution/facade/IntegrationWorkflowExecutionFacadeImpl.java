@@ -1,17 +1,8 @@
 /*
  * Copyright 2025 ByteChef
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
  */
 
 package com.bytechef.ee.embedded.workflow.execution.facade;
@@ -41,6 +32,8 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigu
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationWorkflowService;
+import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
+import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.ee.embedded.workflow.execution.dto.WorkflowExecutionDTO;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -63,7 +56,6 @@ import com.bytechef.platform.workflow.execution.dto.WorkflowExecutionScopeDTO;
 import com.bytechef.platform.workflow.execution.facade.LazyTaskExecutionTreeBuilder;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
-import com.bytechef.platform.workflow.task.dispatcher.domain.TaskDispatcherDefinition;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
@@ -85,11 +77,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
+ * @version ee
+ *
  * @author Ivica Cardic
  */
 @Service
@@ -99,6 +94,7 @@ public class IntegrationWorkflowExecutionFacadeImpl implements IntegrationWorkfl
     private static final Logger log = LoggerFactory.getLogger(IntegrationWorkflowExecutionFacadeImpl.class);
 
     private final ComponentDefinitionService componentDefinitionService;
+    private final ConnectedUserService connectedUserService;
     private final ContextService contextService;
     private final EnvironmentService environmentService;
     private final Evaluator evaluator;
@@ -119,8 +115,9 @@ public class IntegrationWorkflowExecutionFacadeImpl implements IntegrationWorkfl
 
     @SuppressFBWarnings("EI")
     public IntegrationWorkflowExecutionFacadeImpl(
-        ComponentDefinitionService componentDefinitionService, ContextService contextService,
-        EnvironmentService environmentService, Evaluator evaluator, PrincipalJobService principalJobService,
+        ComponentDefinitionService componentDefinitionService, ConnectedUserService connectedUserService,
+        ContextService contextService, EnvironmentService environmentService, Evaluator evaluator,
+        PrincipalJobService principalJobService,
         IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
         IntegrationInstanceService integrationInstanceService,
         IntegrationService integrationService, IntegrationWorkflowFacade integrationWorkflowFacade,
@@ -130,6 +127,7 @@ public class IntegrationWorkflowExecutionFacadeImpl implements IntegrationWorkfl
         TriggerFileStorage triggerFileStorage, WorkflowService workflowService) {
 
         this.componentDefinitionService = componentDefinitionService;
+        this.connectedUserService = connectedUserService;
         this.contextService = contextService;
         this.environmentService = environmentService;
         this.evaluator = evaluator;
@@ -149,6 +147,81 @@ public class IntegrationWorkflowExecutionFacadeImpl implements IntegrationWorkfl
 
         this.lazyTaskExecutionTreeBuilder = new LazyTaskExecutionTreeBuilder(
             taskExecutionService, jobService, this::createListTaskExecutionDTOConverter);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public WorkflowExecutionDTO getConnectedUserWorkflowExecution(String externalUserId, long environmentId, long id) {
+        ConnectedUser connectedUser = connectedUserService.fetchConnectedUser(externalUserId, environmentId)
+            .orElseThrow(() -> new AccessDeniedException("Access is denied"));
+
+        Job job = jobService.fetchJob(id)
+            .orElseThrow(() -> new AccessDeniedException("Access is denied"));
+
+        Long integrationInstanceId = OptionalUtils.orElse(
+            principalJobService.fetchJobPrincipalId(getRootJobId(job), PlatformType.EMBEDDED), null);
+
+        if (integrationInstanceId == null) {
+            throw new AccessDeniedException("Access is denied");
+        }
+
+        IntegrationInstance integrationInstance = integrationInstanceService.getIntegrationInstance(
+            integrationInstanceId);
+
+        if (!Objects.equals(integrationInstance.getConnectedUserId(), connectedUser.getId())) {
+            throw new AccessDeniedException("Access is denied");
+        }
+
+        return getWorkflowExecution(id, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<WorkflowExecutionDTO> getConnectedUserWorkflowExecutions(
+        String externalUserId, long environmentId, Status jobStatus, Instant jobStartDate, Instant jobEndDate,
+        Long integrationInstanceConfigurationId, int pageNumber) {
+
+        ConnectedUser connectedUser = OptionalUtils.orElse(
+            connectedUserService.fetchConnectedUser(externalUserId, environmentId), null);
+
+        if (connectedUser == null) {
+            return Page.empty();
+        }
+
+        Environment environment = environmentService.getEnvironment(environmentId);
+
+        List<Long> integrationInstanceIds = integrationInstanceService
+            .getConnectedUserIntegrationInstances(Validate.notNull(connectedUser.getId(), "id"), environment)
+            .stream()
+            .filter(integrationInstance -> integrationInstanceConfigurationId == null ||
+                Objects.equals(
+                    integrationInstance.getIntegrationInstanceConfigurationId(), integrationInstanceConfigurationId))
+            .map(IntegrationInstance::getId)
+            .toList();
+
+        if (integrationInstanceIds.isEmpty()) {
+            return Page.empty();
+        }
+
+        List<String> workflowIds = CollectionUtils.map(
+            integrationWorkflowService.getIntegrationWorkflows(), IntegrationWorkflow::getWorkflowId);
+
+        if (workflowIds.isEmpty()) {
+            return Page.empty();
+        }
+
+        Page<Long> jobIdsPage = principalJobService.getJobIds(
+            jobStatus, jobStartDate, jobEndDate, integrationInstanceIds, PlatformType.EMBEDDED, workflowIds, true,
+            pageNumber);
+
+        List<Long> jobIds = jobIdsPage.getContent();
+
+        if (jobIds.isEmpty()) {
+            return new PageImpl<>(List.of(), jobIdsPage.getPageable(), jobIdsPage.getTotalElements());
+        }
+
+        return new PageImpl<>(
+            toWorkflowExecutionDTOs(jobIds, null), jobIdsPage.getPageable(), jobIdsPage.getTotalElements());
     }
 
     @Override
@@ -582,10 +655,11 @@ public class IntegrationWorkflowExecutionFacadeImpl implements IntegrationWorkfl
             return new DefinitionResult(componentDefinition.getTitle(), componentDefinition.getIcon());
         }
 
-        TaskDispatcherDefinition taskDispatcherDefinition = taskDispatcherDefinitionService.getTaskDispatcherDefinition(
-            workflowNodeType.name(), workflowNodeType.version());
-
-        return new DefinitionResult(taskDispatcherDefinition.getTitle(), taskDispatcherDefinition.getIcon());
+        return taskDispatcherDefinitionService.fetchTaskDispatcherDefinition(
+            workflowNodeType.name(), workflowNodeType.version())
+            .map(taskDispatcherDefinition -> new DefinitionResult(
+                taskDispatcherDefinition.getTitle(), taskDispatcherDefinition.getIcon()))
+            .orElseGet(() -> new DefinitionResult(workflowNodeType.name(), null));
     }
 
     private List<TaskExecutionDTO> getJobTaskExecutions(long jobId, boolean includeTaskData) {
@@ -679,6 +753,6 @@ public class IntegrationWorkflowExecutionFacadeImpl implements IntegrationWorkfl
         return new JobDTO(job, outputs, getJobTaskExecutions(Objects.requireNonNull(job.getId()), includeTaskData));
     }
 
-    record DefinitionResult(String title, String icon) {
+    record DefinitionResult(String title, @Nullable String icon) {
     }
 }

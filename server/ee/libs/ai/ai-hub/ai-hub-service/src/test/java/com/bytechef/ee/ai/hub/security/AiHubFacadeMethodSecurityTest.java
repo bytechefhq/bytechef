@@ -18,6 +18,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.agui.server.spring.AgUiParameters;
@@ -35,14 +36,18 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalRule;
+import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
 import com.bytechef.ee.ai.hub.facade.AiHubChatArtifactFacade;
 import com.bytechef.ee.ai.hub.facade.AiHubChatArtifactFacadeImpl;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacadeImpl;
+import com.bytechef.ee.ai.hub.facade.AiHubDisabledToolFacade;
+import com.bytechef.ee.ai.hub.facade.AiHubDisabledToolFacadeImpl;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalRuleFacade;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalRuleFacadeImpl;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
+import com.bytechef.ee.ai.hub.service.AiHubDisabledToolService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalRuleService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
@@ -53,6 +58,7 @@ import com.bytechef.platform.security.web.expression.PlatformUserSecurity;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -103,6 +109,12 @@ class AiHubFacadeMethodSecurityTest {
     private PermissionService permissionService;
 
     @Autowired
+    private AiHubDisabledToolFacade aiHubDisabledToolFacade;
+
+    @Autowired
+    private AiHubDisabledToolService aiHubDisabledToolService;
+
+    @Autowired
     private AiHubToolApprovalRuleFacade aiHubToolApprovalRuleFacade;
 
     @Autowired
@@ -113,7 +125,9 @@ class AiHubFacadeMethodSecurityTest {
 
     @BeforeEach
     void setUp() {
-        reset(aiHubChatArtifactService, aiHubChatService, permissionService, aiHubToolApprovalRuleService);
+        reset(
+            aiHubChatArtifactService, aiHubChatService, aiHubDisabledToolService, permissionService,
+            aiHubToolApprovalRuleService);
         clearInvocations(userService);
 
         authenticate(new TestingAuthenticationToken("user", "password", "ROLE_USER"));
@@ -233,6 +247,31 @@ class AiHubFacadeMethodSecurityTest {
     }
 
     @Test
+    void testWorkflowChatApprovalNeedsTheOwnerAndTheWorkflowViewScope() {
+        when(aiHubChatService.getChat(CHAT_ID, WORKSPACE_ID))
+            .thenThrow(new NotFoundException("AiHubChat not found", AiHubChatErrorType.CHAT_NOT_FOUND));
+        when(permissionService.hasResourceScope(CHAT_ID, "AiHubChat", "AI_HUB_VIEW")).thenReturn(true);
+        when(permissionService.isResourceOwner("AiHubChat", CHAT_ID)).thenReturn(true);
+
+        assertThatThrownBy(
+            () -> aiHubChatFacade.decideWorkflowChatApproval(WORKSPACE_ID, CHAT_ID, "token", true, Map.of()))
+                .isInstanceOf(AccessDeniedException.class);
+
+        when(permissionService.hasResourceScope(CHAT_ID, "AiHubChat", "WORKFLOW_VIEW")).thenReturn(true);
+        when(permissionService.isResourceOwner("AiHubChat", CHAT_ID)).thenReturn(false);
+
+        assertThatThrownBy(
+            () -> aiHubChatFacade.decideWorkflowChatApproval(WORKSPACE_ID, CHAT_ID, "token", true, Map.of()))
+                .isInstanceOf(AccessDeniedException.class);
+
+        when(permissionService.isResourceOwner("AiHubChat", CHAT_ID)).thenReturn(true);
+
+        assertThatThrownBy(
+            () -> aiHubChatFacade.decideWorkflowChatApproval(WORKSPACE_ID, CHAT_ID, "token", true, Map.of()))
+                .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
     void testRestrictedPrincipalCannotRunATurnEvenWithTheScopes() {
         grantWorkspaceScope("AI_HUB_VIEW");
         grantWorkspaceScope("AI_HUB_BUILD");
@@ -336,6 +375,27 @@ class AiHubFacadeMethodSecurityTest {
         verify(aiHubToolApprovalRuleService).delete(WORKSPACE_ID, 42L);
     }
 
+    @Test
+    void testDisabledToolsNeedTheViewScope() {
+        assertThatThrownBy(() -> aiHubDisabledToolFacade.getDisabledTools(WORKSPACE_ID, null))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> aiHubDisabledToolFacade.updateEnabled(WORKSPACE_ID, null, "slack", null, false))
+            .isInstanceOf(AccessDeniedException.class);
+
+        verifyNoInteractions(aiHubDisabledToolService);
+    }
+
+    @Test
+    void testDisabledToolsAreThoseOfTheCurrentUser() {
+        grantWorkspaceScope("AI_HUB_VIEW");
+
+        aiHubDisabledToolFacade.getDisabledTools(WORKSPACE_ID, null);
+        aiHubDisabledToolFacade.updateEnabled(WORKSPACE_ID, null, "slack", " ", false);
+
+        verify(aiHubDisabledToolService).getDisabledTools(10L, WORKSPACE_ID, null);
+        verify(aiHubDisabledToolService).updateEnabled(10L, WORKSPACE_ID, null, "slack", null, false);
+    }
+
     private static AiHubChat workflowChat(long ownerUserId) {
         AiHubChat aiHubChat = new AiHubChat(ownerUserId);
 
@@ -375,7 +435,8 @@ class AiHubFacadeMethodSecurityTest {
     @EnableMethodSecurity
     @ImportAutoConfiguration(AutomationMethodSecurityConfiguration.class)
     @Import({
-        AiHubChatArtifactFacadeImpl.class, AiHubChatFacadeImpl.class, AiHubToolApprovalRuleFacadeImpl.class,
+        AiHubChatArtifactFacadeImpl.class, AiHubChatFacadeImpl.class, AiHubDisabledToolFacadeImpl.class,
+        AiHubToolApprovalRuleFacadeImpl.class,
         AiHubTurnSecurity.class, PlatformUserSecurity.class
     })
     static class MethodSecurityTestConfiguration {
@@ -398,6 +459,11 @@ class AiHubFacadeMethodSecurityTest {
         @Bean
         AiHubToolApprovalPolicy toolApprovalPolicy() {
             return mock(AiHubToolApprovalPolicy.class);
+        }
+
+        @Bean
+        AiHubDisabledToolService disabledToolService() {
+            return mock(AiHubDisabledToolService.class);
         }
 
         @Bean

@@ -2,7 +2,7 @@ group = "com.bytechef.ai.copilot"
 description = ""
 
 springBoot {
-    mainClass.set("com.bytechef.ai.copilot.CopilotApplication")
+    mainClass.set("com.bytechef.ee.ai.copilot.CopilotApplication")
 }
 
 dependencies {
@@ -15,6 +15,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webflux")
     implementation("org.springframework.cloud:spring-cloud-starter-loadbalancer")
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-agent-api"))
+    implementation(project(":server:libs:automation:automation-ai:automation-ai-a2a:automation-ai-a2a-tool"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-tool"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-tool"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
@@ -34,6 +35,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-ai:platform-ai-tool"))
     implementation(project(":server:libs:platform:platform-component:platform-component-tool"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-tool"))
+    implementation(project(":server:libs:platform:platform-workflow:platform-workflow-validator:platform-workflow-validator-service"))
 
     runtimeOnly("com.zaxxer:HikariCP")
     runtimeOnly("org.postgresql:postgresql")

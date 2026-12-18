@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -312,6 +313,8 @@ class ConnectedUserWorkflowReferenceFacadeIntTest {
 
         ComponentConnection slot = new ComponentConnection("slack", 1, "postMessage1", "slack", true);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenReturn(List.of(slot));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("postMessage1"), eq("slack")))
@@ -2063,6 +2066,8 @@ class ConnectedUserWorkflowReferenceFacadeIntTest {
             when(connectionDTO.componentName()).thenReturn("slack");
             when(connectedUserConnectionFacade.getConnections(anyLong(), eq("slack"), eq(List.of())))
                 .thenReturn(List.of(connectionDTO));
+            doCallRealMethod().when(componentConnectionFacade)
+                .getRequiredComponentConnections(any());
             when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class))).thenReturn(List.of(slot));
             when(componentConnectionFacade.getComponentConnection(anyString(), eq("postMessage1"), eq("slack")))
                 .thenReturn(slot);

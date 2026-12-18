@@ -47,7 +47,7 @@ A drag-and-drop **AI Agent** component runs the full agent loop: model, tool sel
 
 [//]: # (| --- | --- |)
 
-[//]: # (| **LLM providers** &#40;14&#41; | OpenAI · Anthropic · Azure OpenAI · Bedrock · Vertex Gemini · Mistral · Groq · DeepSeek · Hugging Face · Nvidia · Perplexity · Stability · Ollama · OpenRouter |)
+[//]: # (| **LLM providers** &#40;15&#41; | OpenAI · Anthropic · Azure OpenAI · Bedrock · Vertex Gemini · Mistral · Groq · DeepSeek · Hugging Face · Nvidia · Perplexity · Stability · Ollama · xAI Grok · OpenRouter |)
 
 [//]: # (| **Tools** | Every component is a tool. Mark properties with `fromAi&#40;"…", "STRING", { required: true }&#41;` and the agent fills them at runtime. Sub-workflows are tools too. |)
 
@@ -110,7 +110,7 @@ curl -O https://raw.githubusercontent.com/bytechefhq/bytechef/master/docker-comp
 docker compose -f docker-compose.yml up
 ```
 
-Both PostgreSQL database and ByteChef containers will start automatically.
+PostgreSQL, a pgvector database, Ollama and ByteChef start automatically. On first start Ollama downloads the `nomic-embed-text` embedding model (274 MB), so AI Hub tool search and the Copilot documentation search work without an API key. Add `--profile qwen3` to also download a local chat model (`qwen3:8b`, about 5 GB). See [Local Docker](https://docs.bytechef.io/platform/use-bytechef/self-hosted/installation/local-docker) for OpenAI, a native Ollama and the other settings.
 
 Open <http://localhost:8080/login> → **Create Account** → sign in.
 
@@ -155,7 +155,7 @@ Open <http://localhost:8080/login> → **Create Account** → sign in.
 
 ### Then build your first agent
 
-An agent needs a model. Connect any of the 12 LLM providers with an API key, or run [Ollama](https://ollama.com) locally and connect it with no key at all. Or import the [Build your first agent](https://www.bytechef.io/workflow-templates/build-your-first-agent) template, which needs only an OpenAI key.
+An agent needs a model. Connect any of the 13 LLM providers with an API key, or run [Ollama](https://ollama.com) locally and connect it with no key at all. Or import the [Build your first agent](https://www.bytechef.io/workflow-templates/build-your-first-agent) template, which needs only an OpenAI key.
 
 1. **New Project → New Workflow**
 2. Keep the **Manual** trigger, or pick another
@@ -239,7 +239,7 @@ Those are libraries you build an application around: you own deployment, persist
 
 ### Which LLM providers ship out of the box?
 
-Twelve direct providers (OpenAI, Anthropic, Azure OpenAI, Amazon Bedrock, Google Gemini, Mistral, Groq, DeepSeek, Nvidia, Perplexity, Stability and Ollama) plus four aggregator components (OpenRouter, Requesty, LiteLLM, NanoGPT) if you would rather route through a gateway.
+Thirteen direct providers (OpenAI, Anthropic, Azure OpenAI, Amazon Bedrock, Google Gemini, Mistral, Groq, DeepSeek, Nvidia, Perplexity, Stability, Ollama and xAI Grok) plus four aggregator components (OpenRouter, Requesty, LiteLLM, NanoGPT) if you would rather route through a gateway.
 
 ### How does an agent get its tools?
 

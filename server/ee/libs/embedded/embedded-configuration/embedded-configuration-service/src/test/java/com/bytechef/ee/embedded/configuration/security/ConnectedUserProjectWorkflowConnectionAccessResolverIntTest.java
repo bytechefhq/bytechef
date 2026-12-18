@@ -17,7 +17,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ai.copilot.service.CopilotWorkflowGenerator;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
@@ -38,6 +37,7 @@ import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationInstanceToolService
 import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationInstanceWorkflowService;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacadeIntTestConfiguration;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserConnectionFacade;
+import com.bytechef.ee.embedded.configuration.generator.ConnectedUserWorkflowGenerator;
 import com.bytechef.ee.embedded.configuration.listener.AutomationProjectConfigurationUpdatedEventListener;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserConnectionService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
@@ -121,7 +121,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     AutomationProjectConfigurationUpdatedEventListener.class, ClusterElementDefinitionService.class,
     ComponentConnectionFacade.class, ComponentDefinitionService.class, ConnectedUserConnectionFacade.class,
     ConnectionDefinitionService.class, ConnectionFacade.class, ConnectionLifecycleFacade.class,
-    ConnectionService.class, CopilotWorkflowGenerator.class, EmbeddedPermissionEvaluator.class,
+    ConnectionService.class, ConnectedUserWorkflowGenerator.class, EmbeddedPermissionEvaluator.class,
     EnvironmentService.class, GitHubProxyClient.class, JobFacade.class, JobService.class, McpAutomationRowFacade.class,
     McpComponentService.class, McpIntegrationInstanceRowFacade.class, McpIntegrationInstanceWorkflowService.class,
     McpIntegrationComponentService.class, McpIntegrationInstanceConfigurationService.class,

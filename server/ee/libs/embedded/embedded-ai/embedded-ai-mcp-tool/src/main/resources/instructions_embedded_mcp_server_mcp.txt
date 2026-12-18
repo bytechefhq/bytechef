@@ -1,0 +1,8 @@
+Embedded MCP servers: each server belongs to one environment and exposes component tools plus the workflows of
+linked automation project configurations and integration instance configurations of that environment. Every
+Embedded MCP server tool takes the server's mcpServerId and works in the environment the call resolves; a server
+of another environment is reported as not found. Read with getEmbeddedMcpServer,
+listEmbeddedMcpServerAutomationProjectConfigurations and listEmbeddedMcpServerIntegrationInstanceConfigurations;
+find what can be linked with listEmbeddedMcpServerCandidateConfigurations and
+listEmbeddedMcpServerEligibleWorkflows; change with updateEmbeddedMcpServer, updateEmbeddedMcpToolEnabled, the
+set...Workflows tools (they replace the whole selection) and the remove... tools.

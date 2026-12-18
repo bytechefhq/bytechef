@@ -1,10 +1,11 @@
 import ComponentRuleDialog from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleDialog';
 import {type ComponentRuleItemType} from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
-import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {ComponentRuleActionType, ComponentRulePhase} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {type ReactNode} from 'react';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 
 beforeAll(() => {
@@ -13,9 +14,19 @@ beforeAll(() => {
     Element.prototype.releasePointerCapture = vi.fn();
 });
 
-const {saveMutateMock, saveMutation} = vi.hoisted(() => ({
+const {copilot, saveMutateMock, saveMutation} = vi.hoisted(() => ({
+    copilot: {enabled: false},
     saveMutateMock: vi.fn(),
     saveMutation: {isPending: false},
+}));
+
+vi.mock('@/shared/components/copilot/CopilotPanel', () => ({
+    default: ({open, source}: {open: boolean; source?: string}) =>
+        open ? <div data-testid="copilot-panel">{source ?? 'no source'}</div> : null,
+}));
+
+vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
+    useApplicationInfoStore: (selector: (state: unknown) => unknown) => selector({ai: {copilot}}),
 }));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
@@ -47,7 +58,43 @@ vi.mock('@/shared/queries/platform/componentDefinitions.queries', () => ({
     }),
 }));
 
+vi.mock('@/shared/queries/platform/clusterElementDefinitions.queries', () => ({
+    useGetRootComponentClusterElementDefinitions: () => ({
+        data: [
+            {componentName: 'approvalTask', componentVersion: 1, name: 'approvalTask', title: 'Approval Task'},
+            {componentName: 'chat', componentVersion: 1, name: 'chat', title: 'Chat Approval'},
+            {componentName: 'discord', componentVersion: 1, name: 'approvalRequest', title: 'Discord Approval'},
+            {componentName: 'slack', componentVersion: 1, name: 'approvalRequest', title: 'Slack Approval'},
+        ],
+    }),
+}));
+
+vi.mock('@/shared/components/component-config/ComponentConfigDialog', () => ({
+    default: ({
+        initialValues,
+        onSubmit,
+        picker,
+        target,
+    }: {
+        initialValues?: {parameters?: Record<string, unknown> | null};
+        onSubmit: (values: {connectionId: string | null; parameters: Record<string, unknown>}) => void;
+        picker?: ReactNode;
+        target: {componentName: string} | null;
+    }) => (
+        <div>
+            {picker}
+
+            <span>{`Configuring ${target?.componentName ?? 'nothing'} ${JSON.stringify(initialValues?.parameters ?? {})}`}</span>
+
+            <button onClick={() => onSubmit({connectionId: '9', parameters: {channel: 'C-ADMINS'}})}>
+                Submit channel
+            </button>
+        </div>
+    ),
+}));
+
 const existingRule: ComponentRuleItemType = {
+    approvalChannels: [],
     componentIcon: null,
     componentName: 'slack',
     componentTitle: 'Slack',
@@ -63,22 +110,65 @@ const existingRule: ComponentRuleItemType = {
     workspaceId: '1',
 };
 
-const tenantWideRule: ComponentRuleItemType = {...existingRule, id: '6', workspaceId: null};
+const approvalRule: ComponentRuleItemType = {
+    ...existingRule,
+    approvalChannels: [
+        {
+            clusterElementName: 'approvalRequest',
+            componentName: 'discord',
+            componentVersion: 1,
+            connectionId: '4',
+            parameters: {channelId: '7'},
+        },
+    ],
+    ruleAction: ComponentRuleActionType.RequireApproval,
+};
 
-const renderDialog = (componentRule?: ComponentRuleItemType) =>
+const organizationRule: ComponentRuleItemType = {...existingRule, id: '6', workspaceId: null};
+
+const renderDialog = (componentRule?: ComponentRuleItemType, workspaceId: string | null = '1') =>
     render(
         <QueryClientProvider client={new QueryClient()}>
-            <ComponentRuleDialog componentRule={componentRule} onOpenChange={vi.fn()} open={true} />
+            <ComponentRuleDialog
+                componentRule={componentRule}
+                onOpenChange={vi.fn()}
+                open={true}
+                workspaceId={workspaceId}
+            />
         </QueryClientProvider>
     );
 
 describe('ComponentRuleDialog', () => {
     beforeEach(() => {
-        useWorkspaceStore.setState({currentWorkspaceId: 1});
+        copilot.enabled = false;
 
         saveMutateMock.mockReset();
 
         saveMutation.isPending = false;
+    });
+
+    it('hides Generate with AI when the Copilot is disabled', () => {
+        renderDialog(existingRule);
+
+        expect(screen.queryByRole('button', {name: 'Generate with AI'})).not.toBeInTheDocument();
+    });
+
+    it('shows Generate with AI when the Copilot is enabled', () => {
+        copilot.enabled = true;
+
+        renderDialog(existingRule);
+
+        expect(screen.getByRole('button', {name: 'Generate with AI'})).toBeEnabled();
+    });
+
+    it('opens the Copilot without the Build switch, so only Save persists the rule', async () => {
+        copilot.enabled = true;
+
+        renderDialog(existingRule);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Generate with AI'}));
+
+        expect(screen.getByTestId('copilot-panel')).toHaveTextContent(Source.COMPONENT_RULE);
     });
 
     it('disables the Block option when the After phase is selected', async () => {
@@ -165,7 +255,7 @@ describe('ComponentRuleDialog', () => {
         );
     });
 
-    it('preserves the rule workspace when editing without touching apply-to-all-workspaces', async () => {
+    it('preserves the rule workspace when editing', async () => {
         renderDialog(existingRule);
 
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
@@ -233,31 +323,6 @@ describe('ComponentRuleDialog', () => {
         expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
     });
 
-    it('keeps Save disabled when the current workspace is unknown, rather than defaulting to every workspace', async () => {
-        useWorkspaceStore.setState({currentWorkspaceId: undefined});
-
-        renderDialog();
-
-        await userEvent.click(screen.getByRole('combobox', {name: 'Component'}));
-        await userEvent.click(screen.getByRole('option', {name: 'Slack'}));
-        await userEvent.type(screen.getByLabelText('Condition'), 'true');
-
-        expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
-    });
-
-    it('re-enables Save when Apply to all workspaces is checked despite an unknown current workspace', async () => {
-        useWorkspaceStore.setState({currentWorkspaceId: undefined});
-
-        renderDialog();
-
-        await userEvent.click(screen.getByRole('combobox', {name: 'Component'}));
-        await userEvent.click(screen.getByRole('option', {name: 'Slack'}));
-        await userEvent.type(screen.getByLabelText('Condition'), 'true');
-        await userEvent.click(screen.getByLabelText('Apply to all workspaces'));
-
-        expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
-    });
-
     it('resets the tool back to All tools when the component is changed', async () => {
         renderDialog();
 
@@ -275,38 +340,119 @@ describe('ComponentRuleDialog', () => {
         expect(screen.getByRole('combobox', {name: 'Tool'})).toHaveTextContent('All tools');
     });
 
-    it('offers the apply-to-all-workspaces control on the admin-only page', () => {
+    it('offers approval channels only for a rule that requires approval', async () => {
         renderDialog();
 
-        expect(screen.getByLabelText('Apply to all workspaces')).not.toBeChecked();
+        expect(screen.queryByRole('button', {name: 'Add channel'})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('radio', {name: 'Require approval'}));
+
+        expect(screen.getByRole('button', {name: 'Add channel'})).toBeInTheDocument();
     });
 
-    it('checks apply-to-all-workspaces when editing an existing tenant-wide rule', () => {
-        renderDialog(tenantWideRule);
+    it('never offers the chat or the approval task channel', async () => {
+        renderDialog(approvalRule);
 
-        expect(screen.getByLabelText('Apply to all workspaces')).toBeChecked();
+        await userEvent.click(screen.getByRole('button', {name: 'Add channel'}));
+        await userEvent.click(screen.getByRole('combobox', {name: 'Channel'}));
+
+        expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+            'Discord Approval',
+            'Slack Approval',
+        ]);
     });
 
-    it('sends a null workspaceId when apply-to-all-workspaces is checked', async () => {
-        renderDialog();
+    it('saves an added channel next to the existing ones', async () => {
+        renderDialog(approvalRule);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Add channel'}));
+        await userEvent.click(screen.getByRole('combobox', {name: 'Channel'}));
+        await userEvent.click(screen.getByRole('option', {name: 'Slack Approval'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Submit channel'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(saveMutateMock).toHaveBeenCalledWith(
+            expect.objectContaining({
+                approvalChannels: [
+                    ...approvalRule.approvalChannels,
+                    {
+                        clusterElementName: 'approvalRequest',
+                        componentName: 'slack',
+                        componentVersion: 1,
+                        connectionId: '9',
+                        parameters: {channel: 'C-ADMINS'},
+                    },
+                ],
+            }),
+            expect.anything()
+        );
+    });
+
+    it('edits a channel with its stored values and removes it', async () => {
+        renderDialog(approvalRule);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Edit Discord Approval channel'}));
+
+        expect(screen.getByText('Configuring discord {"channelId":"7"}')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Submit channel'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(saveMutateMock).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                approvalChannels: [
+                    expect.objectContaining({
+                        componentName: 'discord',
+                        connectionId: '9',
+                        parameters: {channel: 'C-ADMINS'},
+                    }),
+                ],
+            }),
+            expect.anything()
+        );
+
+        await userEvent.click(screen.getByRole('button', {name: 'Remove Discord Approval channel'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(saveMutateMock).toHaveBeenLastCalledWith(
+            expect.objectContaining({approvalChannels: []}),
+            expect.anything()
+        );
+    });
+
+    it('drops the channels when the rule no longer requires approval', async () => {
+        renderDialog(approvalRule);
+
+        await userEvent.click(screen.getByRole('radio', {name: 'Block'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(saveMutateMock).toHaveBeenCalledWith(expect.objectContaining({approvalChannels: []}), expect.anything());
+    });
+
+    it.each([
+        ['1', 'This rule applies to agents in this workspace only.'],
+        [null, 'This rule applies to every workspace in the organization.'],
+    ])('saves a new rule at the level it is added from, workspace %s', async (workspaceId, scopeText) => {
+        renderDialog(undefined, workspaceId);
+
+        expect(screen.getByText(scopeText)).toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('combobox', {name: 'Component'}));
         await userEvent.click(screen.getByRole('option', {name: 'Slack'}));
         await userEvent.type(screen.getByLabelText('Condition'), 'true');
-        await userEvent.click(screen.getByLabelText('Apply to all workspaces'));
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
-        expect(saveMutateMock).toHaveBeenCalledWith(expect.objectContaining({workspaceId: null}), expect.anything());
+        expect(saveMutateMock).toHaveBeenCalledWith(expect.objectContaining({workspaceId}), expect.anything());
     });
 
-    it('sends the current workspace id when apply-to-all-workspaces is left unchecked', async () => {
-        renderDialog();
+    it('keeps an organization rule at the organization level when editing it', async () => {
+        renderDialog(organizationRule, null);
 
-        await userEvent.click(screen.getByRole('combobox', {name: 'Component'}));
-        await userEvent.click(screen.getByRole('option', {name: 'Slack'}));
-        await userEvent.type(screen.getByLabelText('Condition'), 'true');
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
-        expect(saveMutateMock).toHaveBeenCalledWith(expect.objectContaining({workspaceId: '1'}), expect.anything());
+        expect(saveMutateMock).toHaveBeenCalledWith(
+            expect.objectContaining({id: '6', workspaceId: null}),
+            expect.anything()
+        );
     });
 });

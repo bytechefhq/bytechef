@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -28,7 +29,6 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ai.copilot.service.CopilotWorkflowGenerator;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -68,6 +68,7 @@ import com.bytechef.ee.embedded.configuration.dto.ProvisionableAutomationProject
 import com.bytechef.ee.embedded.configuration.exception.AutomationProjectConfigurationErrorType;
 import com.bytechef.ee.embedded.configuration.exception.ConnectedUserProjectWorkflowErrorType;
 import com.bytechef.ee.embedded.configuration.exception.InvalidWorkflowException;
+import com.bytechef.ee.embedded.configuration.generator.ConnectedUserWorkflowGenerator;
 import com.bytechef.ee.embedded.configuration.listener.AutomationProjectConfigurationUpdatedEventListener;
 import com.bytechef.ee.embedded.configuration.repository.ConnectedUserProjectWorkflowRepository;
 import com.bytechef.ee.embedded.configuration.security.EmbeddedPermissionEvaluator;
@@ -288,7 +289,7 @@ class ConnectedUserProjectFacadeIntTest {
     private ConnectionService connectionService;
 
     @MockitoBean
-    private CopilotWorkflowGenerator copilotWorkflowGenerator;
+    private ConnectedUserWorkflowGenerator connectedUserWorkflowGenerator;
 
     @Autowired
     private EmbeddedPermissionEvaluator embeddedPermissionEvaluator;
@@ -556,7 +557,7 @@ class ConnectedUserProjectFacadeIntTest {
             "Workflow generation failed: Your credit balance is too low");
 
         doThrow(generationFailure)
-            .when(copilotWorkflowGenerator)
+            .when(connectedUserWorkflowGenerator)
             .generateWorkflow(anyString(), anyLong(), anyLong(), anyString(), any(), any());
 
         assertThatThrownBy(() -> connectedUserProjectFacade.createProjectWorkflow(
@@ -579,7 +580,7 @@ class ConnectedUserProjectFacadeIntTest {
             externalUserId, workflowUuid, "Post new leads to Slack", "Use the sales channel", Environment.PRODUCTION,
             true);
 
-        verify(copilotWorkflowGenerator).generateWorkflow(
+        verify(connectedUserWorkflowGenerator).generateWorkflow(
             eq(projectWorkflowService.getLastWorkflowId(workflowUuid)), anyLong(), anyLong(),
             eq("Post new leads to Slack"), eq("Use the sales channel"), any());
     }
@@ -1611,6 +1612,8 @@ class ConnectedUserProjectFacadeIntTest {
         doReturn(List.of(connectionDTO))
             .when(connectedUserConnectionFacade)
             .getConnections(anyLong(), eq("slack"), eq(List.of()));
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class))).thenReturn(List.of(slot));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("postMessage1"), eq("slack")))
             .thenReturn(slot);
@@ -2772,6 +2775,8 @@ class ConnectedUserProjectFacadeIntTest {
 
             when(componentDefinitionService.getComponentDefinition(anyString(), anyInt()))
                 .thenReturn(new ComponentDefinition("slack"));
+            doCallRealMethod().when(componentConnectionFacade)
+                .getRequiredComponentConnections(any());
             when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
                 .thenReturn(List.of(slot));
             when(componentConnectionFacade.getComponentConnection(anyString(), eq("postMessage1"), eq("slack")))

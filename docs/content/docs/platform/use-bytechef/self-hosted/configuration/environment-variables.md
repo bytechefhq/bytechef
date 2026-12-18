@@ -21,7 +21,7 @@ Defaults are the values in the server's base configuration. Where the `prod` pro
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_AI_COPILOT_ENABLED` | Enable or disable the AI copilot feature | `false` |
+| `BYTECHEF_AI_COPILOT_ENABLED` | Enable or disable the AI copilot feature | `true` |
 | `BYTECHEF_AI_COPILOT_PROVIDER` | Chat-model provider to prefer for Copilot - accepts the short provider name (e.g. `anthropic`, `openAi`) or the full catalog key (e.g. `ai.provider.anthropic`), case-insensitively; unrecognized values fall back to auto-detection. In CE it overrides auto-detection from the configured provider API keys/endpoints. In EE it is used as the environment default provider when set, provided that provider is enabled and has a configured chat model (`BYTECHEF_AI_PROVIDER_CHAT_<PROVIDER>_OPTIONS_MODEL`); otherwise Copilot falls back to the first enabled chat provider. A per-turn model picked in the Copilot toolbar always overrides this. | - |
 | `BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER` | Embedding provider for the Copilot vector index (OLLAMA, OPENAI) | - |
 | `BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY` | API key for the Copilot embedding provider - OpenAI only. With Ollama, the docs index uses `BYTECHEF_AI_PROVIDER_OLLAMA_URL` and the optional `BYTECHEF_AI_PROVIDER_OLLAMA_API_KEY` (sensitive) | - |
@@ -32,7 +32,7 @@ Settings of the [Agent Utils](/platform/automation/build/workflows/ai/agent/agen
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_AI_AGENT_UTILS_ALLOWED_PRIVATE_HOSTS` | Comma-separated hosts the Smart Web Fetch tool and the A2A Agent Tool may reach even though they resolve to a private, loopback or link-local address. Every other such host is refused | - |
+| `BYTECHEF_AI_AGENT_UTILS_ALLOWED_PRIVATE_HOSTS` | Comma-separated hosts the Smart Web Fetch tool, the A2A Agent Tool and the API connector documentation fetch may reach even though they resolve to a private, loopback or link-local address. Every other such host is refused | - |
 | `BYTECHEF_AI_AGENT_UTILS_WORKSPACE_BASEDIR` | Directory under which each tenant's agents get their own [workspace](/platform/automation/build/workflows/ai/agent/agent-utils#agent-workspace) for the File System, Glob, Grep, List Directory and Shell tools. When empty, those tools fail at run time | `${user.home}/bytechef/data/ai-agent-workspaces` |
 | `BYTECHEF_AI_AGENT_UTILS_WORKSPACE_CLEANUP_INTERVAL` | How often each server removes expired test workspaces and the workspaces of deleted deployments, integration instances, workflows and tenants from its disk | `1h` |
 | `BYTECHEF_AI_AGENT_UTILS_WORKSPACE_IDLE_RETENTION` | Remove the workspace of a deployed workflow when nothing in it has changed for this long. When unset, workspaces are kept while their deployment exists | - |
@@ -95,7 +95,7 @@ fragment while this heading was hidden - give it back.
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_AI_HUB_ENABLED` | Enable or disable the AI Hub surface (REST/GraphQL controllers, JDBC repositories, service beans) | `false` |
+| `BYTECHEF_AI_HUB_ENABLED` | Enable or disable the AI Hub surface (REST/GraphQL controllers, JDBC repositories, service beans); it runs only while the AI copilot is enabled | `true` |
 
 ## AI Chat Memory Configuration
 
@@ -142,6 +142,7 @@ fragment while this heading was hidden - give it back.
 | `BYTECHEF_AI_PROVIDER_AZURE_OPEN_AI_API_KEY`  | Azure OpenAI API key (sensitive) | - |
 | `BYTECHEF_AI_PROVIDER_AZURE_OPEN_AI_ENDPOINT` | Azure OpenAI resource endpoint, e.g. `https://my-resource.openai.azure.com` | - |
 | `BYTECHEF_AI_PROVIDER_DEEP_SEEK_API_KEY`     | DeepSeek API key (sensitive) | - |
+| `BYTECHEF_AI_PROVIDER_GROK_API_KEY`          | xAI Grok API key (sensitive) | - |
 | `BYTECHEF_AI_PROVIDER_GROQ_API_KEY`          | Groq API key (sensitive) | - |
 | `BYTECHEF_AI_PROVIDER_MISTRAL_API_KEY`       | Mistral API key (sensitive) | - |
 | `BYTECHEF_AI_PROVIDER_NVIDIA_API_KEY`        | NVIDIA API key (sensitive) | - |
@@ -160,6 +161,7 @@ fragment while this heading was hidden - give it back.
 | `BYTECHEF_AI_PROVIDER_CHAT_ANTHROPIC_OPTIONS_TEMPERATURE` | Anthropic chat temperature (0.0-1.0) | `0.5` |
 | `BYTECHEF_AI_PROVIDER_CHAT_AZURE_OPEN_AI_OPTIONS_MODEL` | Azure OpenAI chat model name (e.g., `gpt-4o`) | - |
 | `BYTECHEF_AI_PROVIDER_CHAT_DEEP_SEEK_OPTIONS_MODEL` | DeepSeek chat model name | `deepseek-chat` |
+| `BYTECHEF_AI_PROVIDER_CHAT_GROK_OPTIONS_MODEL` | xAI Grok chat model name | `grok-4.7` |
 | `BYTECHEF_AI_PROVIDER_CHAT_GROQ_OPTIONS_MODEL` | Groq chat model name | `llama-3.3-70b-versatile` |
 | `BYTECHEF_AI_PROVIDER_CHAT_MISTRAL_OPTIONS_MODEL` | Mistral chat model name | `mistral-large-latest` |
 | `BYTECHEF_AI_PROVIDER_CHAT_NVIDIA_OPTIONS_MODEL` | NVIDIA chat model name | `meta/llama-3.1-70b-instruct` |

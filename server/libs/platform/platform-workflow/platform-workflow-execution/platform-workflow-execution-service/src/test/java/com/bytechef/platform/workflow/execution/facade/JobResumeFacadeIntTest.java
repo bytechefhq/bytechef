@@ -197,6 +197,65 @@ class JobResumeFacadeIntTest {
     }
 
     @Test
+    void testRestartJobRecordsWhoRestartedIt() {
+        long jobId = saveJob(Job.Status.FAILED, false, null);
+
+        jobResumeFacade.restartJob(jobId, "jane@example.com");
+
+        Job restartedJob = jobService.getJob(jobId);
+
+        assertThat(restartedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(restartedJob.getMetadata(MetadataConstants.RESTARTED_BY)).isEqualTo("jane@example.com");
+    }
+
+    @Test
+    void testRestartJobWithoutAUserForgetsTheEarlierOne() {
+        long jobId = saveJob(Job.Status.FAILED, false, null);
+
+        putJobMetadata(jobId, Map.of(MetadataConstants.RESTARTED_BY, "jane@example.com"));
+
+        jobResumeFacade.restartJob(jobId, null);
+
+        Job restartedJob = jobService.getJob(jobId);
+
+        assertThat(restartedJob.getMetadata(MetadataConstants.RESTARTED_BY)).isNull();
+    }
+
+    @Test
+    void testRestartJobLeavesARunningJobAlone() {
+        long jobId = saveJob(Job.Status.STARTED, false, null);
+
+        assertThatThrownBy(() -> jobResumeFacade.restartJob(jobId, "jane@example.com"))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        Job runningJob = jobService.getJob(jobId);
+
+        assertThat(runningJob.getMetadata(MetadataConstants.RESTARTED_BY)).isNull();
+    }
+
+    @Test
+    void testRestartJobAfterAnExpiredApprovalForgetsTheOldApproval() {
+        long jobId = saveApprovalJob(Map.of(), Map.of());
+
+        String expiredJobResumeId = getStoredJobResumeId(jobId);
+
+        assertThat(jobResumeFacade.resumeExpiredJob(expiredJobResumeId)).isEqualTo(JobResumeOutcome.JOB_FAILED);
+
+        jobResumeFacade.restartJob(jobId, "jane@example.com");
+
+        Job restartedJob = jobService.getJob(jobId);
+
+        assertThat(restartedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(restartedJob.getError()).isNull();
+        assertThat(restartedJob.getMetadata(MetadataConstants.JOB_RESUME_ID)).isNull();
+        assertThat(restartedJob.getMetadata(MetadataConstants.TASK_EXECUTION_RESUME_ID)).isNull();
+
+        String expiredToken = approvalTokens.toSignedToken(expiredJobResumeId, Duration.ofHours(1));
+
+        assertThat(jobResumeFacade.resumeJob(expiredToken, Map.of("approved", true))).isEqualTo(JobResumeOutcome.GONE);
+    }
+
+    @Test
     void testResumeJobReturnsOkForSignedToken() {
         long jobId = saveJob(Job.Status.STOPPED, true, null);
 
@@ -602,6 +661,21 @@ class JobResumeFacadeIntTest {
         assertThat(getConsumedJobResumeId(jobId)).isNull();
 
         assertNothingResumed();
+    }
+
+    @Test
+    void testResumeExpiredJobAcceptsTheSignedTokenOfTheResumeUrl() {
+        long jobId = saveJob(Job.Status.STOPPED, true, null);
+
+        String jobResumeId = getStoredJobResumeId(jobId);
+
+        String signedToken = approvalTokens.toSignedToken(jobResumeId, Duration.ofHours(1));
+
+        assertThat(jobResumeFacade.resumeExpiredJob(signedToken)).isEqualTo(JobResumeOutcome.OK);
+        assertThat(getConsumedJobResumeId(jobId)).isEqualTo(jobResumeId);
+
+        assertResumedWithTaskExecution(jobId, null);
+        assertThat(getJobResumedEvents()).containsExactly(new JobResumedEvent(jobResumeId));
     }
 
     @Test
@@ -1554,6 +1628,190 @@ class JobResumeFacadeIntTest {
             ApprovalId approvalId = ApprovalId.of(jobId, approved);
 
             return approvalTokens.toSignedToken(approvalId.toString(), Duration.ofHours(1));
+        }
+    }
+
+    @Nested
+    class ReviewerRequired {
+
+        @Test
+        void testResumeJobKeepsAnApprovalWithoutAReviewerOpen() {
+            long jobId = saveReviewerRequiredJob();
+
+            String signedToken = signedToken(jobId);
+
+            assertThat(jobResumeFacade.resumeJob(signedToken, Map.of("approved", true)))
+                .isEqualTo(JobResumeOutcome.REVIEWER_REQUIRED);
+            assertThat(jobResumeFacade.resumeJob(signedToken, Map.of("approved", true, "approvedBy", "@attacker")))
+                .isEqualTo(JobResumeOutcome.REVIEWER_REQUIRED);
+            assertThat(jobResumeFacade.resumeJob(signedToken, Map.of("approved", true), " "))
+                .isEqualTo(JobResumeOutcome.REVIEWER_REQUIRED);
+
+            assertStillOpen(jobId);
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeJob(signedToken, Map.of("approved", true), "@jane");
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("approved", true, "approvedBy", "@jane"));
+        }
+
+        @Test
+        void testResumeJobStreamingKeepsAnApprovalWithoutAReviewerOpen() {
+            long jobId = saveReviewerRequiredJob();
+
+            putJobMetadata(jobId, Map.of(MetadataConstants.STREAMING_RESUME, true));
+
+            List<Long> streamedJobIds = new ArrayList<>();
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeJobStreaming(
+                signedToken(jobId), Map.of("approved", true), streamedJobIds::add);
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.REVIEWER_REQUIRED);
+            assertThat(streamedJobIds).isEmpty();
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testResumeApprovalKeepsAnApprovalLinkWithoutAReviewerOpen() {
+            long jobId = saveReviewerRequiredJob();
+
+            assertThat(jobResumeFacade.resumeApproval(signedApprovalToken(jobId, true)))
+                .isEqualTo(JobResumeOutcome.REVIEWER_REQUIRED);
+
+            assertStillOpen(jobId);
+        }
+
+        @Test
+        void testResumeJobDiscardsWithoutAReviewer() {
+            long jobId = saveReviewerRequiredJob();
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeJob(signedToken(jobId), Map.of("approved", false));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("approved", false));
+        }
+
+        @Test
+        void testResumeApprovalDiscardsThroughALinkWithoutAReviewer() {
+            long jobId = saveReviewerRequiredJob();
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeApproval(signedApprovalToken(jobId, false));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("approved", false));
+        }
+
+        @Test
+        void testResumeJobApprovesAnOrdinaryApprovalWithoutAReviewer() {
+            long jobId = saveSuspendedApprovalJob(Map.of("formTitle", "Approve"));
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeJob(signedToken(jobId), Map.of("approved", true));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("approved", true));
+        }
+
+        @Test
+        void testResumeApprovalApprovesAnOrdinaryApprovalThroughALink() {
+            long jobId = saveSuspendedApprovalJob(Map.of("formTitle", "Approve"));
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeApproval(signedApprovalToken(jobId, true));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("approved", true));
+        }
+
+        @Test
+        void testResumeApprovalKeepsTheDiscardLinkOfARefusedApproveLinkUsable() {
+            long jobId = saveReviewerRequiredJob();
+
+            String pairUuid = UUID.randomUUID()
+                .toString();
+            Long taskExecutionId = getStoredTaskExecutionId(jobId);
+
+            String approveToken = signedPairToken(jobId, pairUuid, true, taskExecutionId);
+
+            assertThat(jobResumeFacade.resumeApproval(approveToken)).isEqualTo(JobResumeOutcome.REVIEWER_REQUIRED);
+            assertThat(getJobMetadata(jobId)).doesNotContainKey(MetadataConstants.CONSUMED_APPROVAL_IDS);
+
+            assertStillOpen(jobId);
+
+            JobResumeOutcome outcome = jobResumeFacade.resumeApproval(
+                signedPairToken(jobId, pairUuid, false, taskExecutionId));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("approved", false));
+        }
+
+        @Test
+        void testResumeJobFailsAnExpiredApprovalInsteadOfKeepingItOpen() {
+            long jobId = saveSuspendedApprovalJob(
+                Map.of(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true), Instant.now()
+                    .minusSeconds(60));
+
+            assertThat(jobResumeFacade.resumeJob(signedToken(jobId), Map.of("approved", true)))
+                .isEqualTo(JobResumeOutcome.GONE);
+            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.FAILED);
+            assertThat(getJobApprovalClosedEvents()).containsExactly(new JobApprovalClosedEvent(jobId));
+
+            assertNothingResumed();
+        }
+
+        @Test
+        void testResumeApprovalFailsAnExpiredApprovalInsteadOfKeepingItOpen() {
+            long jobId = saveSuspendedApprovalJob(
+                Map.of(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true), Instant.now()
+                    .minusSeconds(60));
+
+            assertThat(jobResumeFacade.resumeApproval(signedApprovalToken(jobId, true)))
+                .isEqualTo(JobResumeOutcome.GONE);
+            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.FAILED);
+
+            assertNothingResumed();
+        }
+
+        private void assertStillOpen(long jobId) {
+            assertThat(getConsumedJobResumeId(jobId)).isNull();
+            assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+
+            assertNothingResumed();
+        }
+
+        private long saveReviewerRequiredJob() {
+            return saveSuspendedApprovalJob(Map.of(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true));
+        }
+
+        private long saveSuspendedApprovalJob(Map<String, ?> continueParameters) {
+            return saveSuspendedApprovalJob(continueParameters, Instant.now()
+                .plus(Duration.ofHours(1)));
+        }
+
+        private long saveSuspendedApprovalJob(Map<String, ?> continueParameters, Instant expiresAt) {
+            return saveApprovalJob(
+                Map.of(), Map.of(MetadataConstants.SUSPEND, new Suspend(continueParameters, expiresAt)));
+        }
+
+        private String signedPairToken(long jobId, String pairUuid, boolean approved, Long taskExecutionId) {
+            ApprovalId approvalId = ApprovalId.of(TENANT_ID, jobId, pairUuid, approved, taskExecutionId);
+
+            return approvalTokens.toSignedToken(approvalId.toString(), Duration.ofHours(1));
+        }
+
+        private String signedApprovalToken(long jobId, boolean approved) {
+            ApprovalId approvalId = ApprovalId.of(jobId, approved);
+
+            return approvalTokens.toSignedToken(approvalId.toString(), Duration.ofHours(1));
+        }
+
+        private String signedToken(long jobId) {
+            return approvalTokens.toSignedToken(getStoredJobResumeId(jobId), Duration.ofHours(1));
         }
     }
 

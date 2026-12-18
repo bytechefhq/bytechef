@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.component.rule.audit;
 
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleApprovalChannel;
 import com.bytechef.ee.platform.component.rule.service.ComponentRuleService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -15,7 +16,9 @@ import com.bytechef.platform.audit.AuditInvocation;
 import com.bytechef.platform.audit.AuditMapper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -122,5 +125,16 @@ public class ComponentRuleAuditMapper implements AuditMapper {
         data.put("ruleAction", ruleAction.name());
         data.put("enabled", String.valueOf(componentRule.isEnabled()));
         data.put("strict", String.valueOf(componentRule.isStrict()));
+
+        List<ComponentRuleApprovalChannel> approvalChannels = componentRule.getApprovalChannels();
+
+        if (!approvalChannels.isEmpty()) {
+            data.put(
+                "approvalChannels",
+                approvalChannels.stream()
+                    .map(approvalChannel -> approvalChannel.componentName() + "/" +
+                        approvalChannel.clusterElementName())
+                    .collect(Collectors.joining(",")));
+        }
     }
 }

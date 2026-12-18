@@ -17,18 +17,17 @@
 package com.bytechef.automation.configuration.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
-import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
-import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
-import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.AddedWorkflow;
 import com.bytechef.commons.util.JsonUtils;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -39,15 +38,22 @@ import tools.jackson.core.JacksonException;
  */
 public class RollbackProjectDeploymentToolCallback implements ToolCallback {
 
+    private static final Logger log = LoggerFactory.getLogger(RollbackProjectDeploymentToolCallback.class);
+
     static final String TOOL_NAME = "rollbackProjectDeployment";
 
     private static final String DESCRIPTION = """
         Re-point an existing project deployment at a different (typically older) PUBLISHED project version.
         Supply projectDeploymentId (numeric, from listWorkflows or the project deployments view) and the
-        target projectVersion. Returns {projectDeploymentId, projectVersion, previousProjectVersion} on
-        success. Use this to roll a deployment back to a known-good version after a regression, or to roll
-        forward to a newer published version. The deployment's enabled state, environment, and per-workflow
-        connections are preserved across the version change.""";
+        target projectVersion. Returns {projectDeploymentId, projectVersion, previousProjectVersion,
+        addedWorkflows} on success. Use this to roll a deployment back to a known-good version after a
+        regression, or to roll forward to a newer published version. The deployment's enabled state,
+        environment, and per-workflow connections are preserved across the version change. addedWorkflows
+        lists the workflows that are in the target version but not in the previous one, as {workflowId,
+        workflow, enabled, missing, enableError}. Each gets the connections selected in the project draft for
+        the deployment's environment and is switched on when nothing is missing. One with enabled false stays
+        switched off: missing says what it still needs, enableError why it could not be switched on. Set it up
+        and enable it with updateProjectDeploymentWorkflow.""";
 
     private static final String INPUT_SCHEMA = """
         {
@@ -60,14 +66,10 @@ public class RollbackProjectDeploymentToolCallback implements ToolCallback {
         }""";
 
     private final ProjectDeploymentFacade projectDeploymentFacade;
-    private final ProjectWorkflowService projectWorkflowService;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public RollbackProjectDeploymentToolCallback(
-        ProjectDeploymentFacade projectDeploymentFacade, ProjectWorkflowService projectWorkflowService) {
-
+    public RollbackProjectDeploymentToolCallback(ProjectDeploymentFacade projectDeploymentFacade) {
         this.projectDeploymentFacade = projectDeploymentFacade;
-        this.projectWorkflowService = projectWorkflowService;
     }
 
     @Override
@@ -129,37 +131,24 @@ public class RollbackProjectDeploymentToolCallback implements ToolCallback {
                     "Deployment is already on projectVersion=" + previousProjectVersion + " — nothing to roll back");
             }
 
-            ProjectDeploymentDTO updated = ProjectDeploymentDTO.builder()
-                .createdBy(existing.createdBy())
-                .createdDate(existing.createdDate())
-                .description(existing.description())
-                .enabled(existing.enabled())
-                .environment(existing.environment())
-                .id(existing.id())
-                .name(existing.name())
-                .lastModifiedBy(existing.lastModifiedBy())
-                .lastModifiedDate(existing.lastModifiedDate())
-                .project(existing.project())
-                .projectId(existing.projectId())
-                .projectVersion(input.projectVersion())
-                .projectDeploymentWorkflows(
-                    toTargetVersionWorkflows(
-                        existing.projectId(), input.projectVersion(), existing.projectDeploymentWorkflows()))
-                .tags(existing.tags())
-                .version(existing.version())
-                .build();
+            List<AddedWorkflow> addedWorkflows;
 
             try {
-                projectDeploymentFacade.updateProjectDeployment(updated);
+                addedWorkflows = projectDeploymentFacade.changeProjectDeploymentVersion(
+                    projectDeploymentId, input.projectVersion());
             } catch (NoSuchElementException exception) {
                 return toolError(
                     "Project deployment " + projectDeploymentId
                         + " could not be rolled back — one of its workflows no longer exists");
             }
 
+            List<AddedWorkflowOutput> addedWorkflowOutputs = addedWorkflows.stream()
+                .map(addedWorkflow -> enableAddedWorkflow(projectDeploymentId, addedWorkflow))
+                .toList();
+
             return writeResult(
                 new RollbackProjectDeploymentOutput(
-                    projectDeploymentId, input.projectVersion(), previousProjectVersion));
+                    projectDeploymentId, input.projectVersion(), previousProjectVersion, addedWorkflowOutputs));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (IllegalArgumentException | com.bytechef.exception.ConfigurationException exception) {
@@ -169,39 +158,26 @@ public class RollbackProjectDeploymentToolCallback implements ToolCallback {
         }
     }
 
-    private List<ProjectDeploymentWorkflowDTO> toTargetVersionWorkflows(
-        long projectId, int projectVersion, @Nullable List<ProjectDeploymentWorkflowDTO> projectDeploymentWorkflows) {
+    private AddedWorkflowOutput enableAddedWorkflow(long projectDeploymentId, AddedWorkflow addedWorkflow) {
+        String workflowId = addedWorkflow.workflowId();
+        List<String> missing = addedWorkflow.missing();
 
-        List<ProjectDeploymentWorkflowDTO> targetVersionWorkflows = new ArrayList<>();
-
-        if (projectDeploymentWorkflows == null) {
-            return targetVersionWorkflows;
+        if (!missing.isEmpty()) {
+            return new AddedWorkflowOutput(workflowId, addedWorkflow.workflow(), false, missing, null);
         }
 
-        for (ProjectDeploymentWorkflowDTO projectDeploymentWorkflow : projectDeploymentWorkflows) {
-            Optional<ProjectWorkflow> projectWorkflowOptional = projectWorkflowService.fetchProjectWorkflow(
-                projectId, projectVersion, projectDeploymentWorkflow.workflowUuid());
+        try {
+            projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, true);
 
-            if (projectWorkflowOptional.isEmpty()) {
-                continue;
-            }
+            return new AddedWorkflowOutput(workflowId, addedWorkflow.workflow(), true, missing, null);
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Unable to enable workflow id={} in project deployment id={}", workflowId, projectDeploymentId,
+                exception);
 
-            ProjectWorkflow projectWorkflow = projectWorkflowOptional.get();
-
-            targetVersionWorkflows.add(
-                new ProjectDeploymentWorkflowDTO(
-                    projectDeploymentWorkflow.connections(), projectDeploymentWorkflow.createdBy(),
-                    projectDeploymentWorkflow.createdDate(), projectDeploymentWorkflow.inputs(),
-                    projectDeploymentWorkflow.enabled(), projectDeploymentWorkflow.id(),
-                    projectDeploymentWorkflow.lastExecutionDate(), projectDeploymentWorkflow.lastExecutionStartDate(),
-                    projectDeploymentWorkflow.lastExecutionStatus(),
-                    projectDeploymentWorkflow.lastModifiedBy(), projectDeploymentWorkflow.lastModifiedDate(),
-                    projectDeploymentWorkflow.projectDeploymentId(), projectDeploymentWorkflow.staticWebhookUrl(),
-                    projectDeploymentWorkflow.version(), projectWorkflow.getWorkflowId(),
-                    projectDeploymentWorkflow.workflowUuid()));
+            return new AddedWorkflowOutput(
+                workflowId, addedWorkflow.workflow(), false, missing, EnableFailures.getReason(exception));
         }
-
-        return targetVersionWorkflows;
     }
 
     private String toolError(String message) {
@@ -212,7 +188,21 @@ public class RollbackProjectDeploymentToolCallback implements ToolCallback {
     }
 
     public record RollbackProjectDeploymentOutput(
-        long projectDeploymentId, int projectVersion, int previousProjectVersion) {
+        long projectDeploymentId, int projectVersion, int previousProjectVersion,
+        List<AddedWorkflowOutput> addedWorkflows) {
+
+        public RollbackProjectDeploymentOutput {
+            addedWorkflows = List.copyOf(addedWorkflows);
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record AddedWorkflowOutput(
+        String workflowId, String workflow, boolean enabled, List<String> missing, @Nullable String enableError) {
+
+        public AddedWorkflowOutput {
+            missing = List.copyOf(missing);
+        }
     }
 
     private static String writeResult(Object result) {

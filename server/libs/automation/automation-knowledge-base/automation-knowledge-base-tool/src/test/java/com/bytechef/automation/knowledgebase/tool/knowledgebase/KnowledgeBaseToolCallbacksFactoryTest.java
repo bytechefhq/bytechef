@@ -43,7 +43,8 @@ class KnowledgeBaseToolCallbacksFactoryTest {
 
         assertThat(names)
             .contains("listKnowledgeBases", "queryKnowledgeBase")
-            .doesNotContain("createKnowledgeBase", "deleteKnowledgeBase", "addKnowledgeBaseDocument");
+            .doesNotContain(
+                "createKnowledgeBase", "updateKnowledgeBase", "deleteKnowledgeBase", "addKnowledgeBaseDocument");
     }
 
     @Test
@@ -51,8 +52,8 @@ class KnowledgeBaseToolCallbacksFactoryTest {
         List<String> names = toolNames(factory.writeToolCallbacks());
 
         assertThat(names).contains(
-            "listKnowledgeBases", "queryKnowledgeBase", "createKnowledgeBase", "addKnowledgeBaseDocument",
-            "deleteKnowledgeBaseDocument", "cloneKnowledgeBase", "deleteKnowledgeBase");
+            "listKnowledgeBases", "queryKnowledgeBase", "createKnowledgeBase", "updateKnowledgeBase",
+            "addKnowledgeBaseDocument", "deleteKnowledgeBaseDocument", "cloneKnowledgeBase", "deleteKnowledgeBase");
     }
 
     private static List<String> toolNames(List<ToolCallback> toolCallbacks) {

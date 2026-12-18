@@ -24,6 +24,7 @@ public class MetadataConstants {
     public static final String APPROVAL_FORM_PARAMETERS = "approvalFormParameters";
     public static final String APPROVAL_RAISED_AT = "approvalRaisedAt";
     public static final String APPROVAL_RESUME = "__BYTECHEF_APPROVAL_RESUME__";
+    public static final String APPROVAL_REVIEWER_REQUIRED = "approvalReviewerRequired";
     public static final String CALLABLE_RESPONSE = "__callableResponse";
     public static final String CANCELLED_JOB_RESUME_ID = "cancelledJobResumeId";
 
@@ -43,6 +44,7 @@ public class MetadataConstants {
     public static final String JOB_RESUME_ID = "jobResumeId";
     public static final String LAST_RESUMED_TASK_EXECUTION_ID = "lastResumedTaskExecutionId";
     public static final String QUEUED_SUSPENDS = "queuedSuspends";
+    public static final String RESTARTED_BY = "restartedBy";
     public static final String RESUME_DATA = "__resumeData";
     public static final String STREAMING_RESUME = "__BYTECHEF_STREAMING_RESUME__";
 

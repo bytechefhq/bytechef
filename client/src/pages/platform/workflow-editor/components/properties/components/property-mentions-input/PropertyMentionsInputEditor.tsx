@@ -745,12 +745,26 @@ const PropertyMentionsInputEditor = forwardRef<Editor, PropertyMentionsInputEdit
                 });
             }
 
-            editor.view.dom.focus({preventScroll: true});
+            const focusEnd = () => {
+                editor.view.dom.focus({preventScroll: true});
 
-            editor.commands.focus('end');
+                editor.commands.focus('end');
+            };
 
-            if (focusRequest.initialInput) {
-                editor.commands.insertContent(focusRequest.initialInput);
+            focusEnd();
+
+            const {initialInput} = focusRequest;
+
+            if (initialInput) {
+                queueMicrotask(() => {
+                    if (editor.isDestroyed) {
+                        return;
+                    }
+
+                    focusEnd();
+
+                    editor.commands.insertContent(initialInput);
+                });
             }
             // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [editor, focusRequest]);

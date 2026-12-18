@@ -16,28 +16,35 @@
 
 package com.bytechef.automation.configuration.tool;
 
+import static com.bytechef.automation.configuration.tool.DeleteProjectDeploymentToolCallbackTest.WORKSPACE_ID;
+import static com.bytechef.automation.configuration.tool.DeleteProjectDeploymentToolCallbackTest.stubProjectWorkspace;
+import static com.bytechef.automation.configuration.tool.DeleteProjectDeploymentToolCallbackTest.toolContext;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.dto.ProjectDTO;
-import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.JsonNode;
@@ -64,41 +71,82 @@ class CreateProjectDeploymentToolCallbackTest {
     }
 
     @Test
-    void testCreateProjectDeploymentSuccess() throws Exception {
+    void testCreateProjectDeploymentSuccess() {
         ProjectDeploymentFacade facade = mock(ProjectDeploymentFacade.class);
 
-        when(facade.createProjectDeployment(any(ProjectDeploymentDTO.class))).thenReturn(99L);
+        when(facade.deployProject(42L, 3, Environment.STAGING, "My deploy", "About it"))
+            .thenReturn(
+                new DeployedProject(
+                    99L,
+                    List.of(
+                        DeployedWorkflow.of("Daily report", List.of()),
+                        DeployedWorkflow.of("Support agent", List.of("slack connection of slack_1")))));
 
         CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(
             facade, mock(ProjectFacade.class));
 
         String result = callback.call(
-            "{\"projectId\":\"42\",\"projectVersion\":3,\"environment\":\"STAGING\",\"name\":\"My deploy\"}");
+            "{\"projectId\":\"42\",\"projectVersion\":3,\"environment\":\"STAGING\",\"name\":\"My deploy\"," +
+                "\"description\":\"About it\"}");
 
-        JsonNode node = jsonMapper.readTree(result);
+        assertThat(result).isEqualTo(
+            "{\"projectDeploymentId\":99,\"projectId\":42,\"projectVersion\":3,\"environment\":\"STAGING\"," +
+                "\"enabled\":false,\"workflows\":[" +
+                "{\"workflow\":\"Daily report\",\"enabled\":true,\"missing\":[]}," +
+                "{\"workflow\":\"Support agent\",\"enabled\":false," +
+                "\"missing\":[\"slack connection of slack_1\"]}]}");
+    }
 
-        assertThat(node.get("projectDeploymentId")
-            .asLong()).isEqualTo(99L);
-        assertThat(node.get("projectId")
-            .asLong()).isEqualTo(42L);
-        assertThat(node.get("projectVersion")
-            .asInt()).isEqualTo(3);
-        assertThat(node.get("environment")
-            .asText()).isEqualTo("STAGING");
-        assertThat(node.get("enabled")
-            .asBoolean()).isFalse();
+    @Test
+    void testRefusesAProjectOfAnotherWorkspace() {
+        ProjectDeploymentFacade facade = mock(ProjectDeploymentFacade.class);
+        ProjectFacade projectFacade = mock(ProjectFacade.class);
 
-        ArgumentCaptor<ProjectDeploymentDTO> captor = ArgumentCaptor.forClass(ProjectDeploymentDTO.class);
+        stubProjectWorkspace(projectFacade, 42L, WORKSPACE_ID + 1);
 
-        verify(facade).createProjectDeployment(captor.capture());
+        CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(facade, projectFacade);
 
-        ProjectDeploymentDTO captured = captor.getValue();
+        String result = callback.call(
+            "{\"projectId\":42,\"projectVersion\":3,\"environment\":\"STAGING\"}", toolContext());
 
-        assertThat(captured.projectId()).isEqualTo(42L);
-        assertThat(captured.projectVersion()).isEqualTo(3);
-        assertThat(captured.environment()).isEqualTo(Environment.STAGING);
-        assertThat(captured.name()).isEqualTo("My deploy");
-        assertThat(captured.enabled()).isFalse();
+        assertThat(result).isEqualTo("{\"error\":\"Project 42 not found in the current workspace\"}");
+
+        verify(facade, never()).deployProject(anyLong(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void testRefusesAProjectTheUserCannotSee() {
+        ProjectDeploymentFacade facade = mock(ProjectDeploymentFacade.class);
+        ProjectFacade projectFacade = mock(ProjectFacade.class);
+
+        when(projectFacade.getProject(42L)).thenThrow(new AccessDeniedException("Access Denied"));
+
+        CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(facade, projectFacade);
+
+        String result = callback.call(
+            "{\"projectId\":42,\"projectVersion\":3,\"environment\":\"STAGING\"}", toolContext());
+
+        assertThat(result).isEqualTo("{\"error\":\"Project 42 not found in the current workspace\"}");
+
+        verify(facade, never()).deployProject(anyLong(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void testDeploysAProjectOfTheCurrentWorkspace() {
+        ProjectDeploymentFacade facade = mock(ProjectDeploymentFacade.class);
+        ProjectFacade projectFacade = mock(ProjectFacade.class);
+
+        stubProjectWorkspace(projectFacade, 42L, WORKSPACE_ID);
+
+        when(facade.deployProject(42L, 3, Environment.STAGING, null, null))
+            .thenReturn(new DeployedProject(99L, List.of()));
+
+        CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(facade, projectFacade);
+
+        String result = callback.call(
+            "{\"projectId\":42,\"projectVersion\":3,\"environment\":\"STAGING\"}", toolContext());
+
+        assertThat(result).contains("\"projectDeploymentId\":99");
     }
 
     @Test
@@ -133,7 +181,7 @@ class CreateProjectDeploymentToolCallbackTest {
     void testSurfacesConfigurationExceptionAsToolError() throws Exception {
         ProjectDeploymentFacade facade = mock(ProjectDeploymentFacade.class);
 
-        when(facade.createProjectDeployment(any(ProjectDeploymentDTO.class)))
+        when(facade.deployProject(anyLong(), anyInt(), any(), any(), any()))
             .thenThrow(new ConfigurationException("Project id=1 is not published", new ErrorType() {
 
                 @Override
@@ -177,7 +225,8 @@ class CreateProjectDeploymentToolCallbackTest {
             authenticate(Environment.STAGING, 10L);
 
             when(projectFacade.getProject(42L)).thenReturn(project(10L));
-            when(projectDeploymentFacade.createProjectDeployment(any(ProjectDeploymentDTO.class))).thenReturn(99L);
+            when(projectDeploymentFacade.deployProject(42L, 3, Environment.STAGING, null, null))
+                .thenReturn(new DeployedProject(99L, List.of(DeployedWorkflow.of("Daily report", List.of()))));
 
             String result = callback.call("{\"projectId\":42,\"projectVersion\":3,\"environment\":\"STAGING\"}");
 
@@ -192,7 +241,7 @@ class CreateProjectDeploymentToolCallbackTest {
                 "{\"projectId\":42,\"projectVersion\":3,\"environment\":\"PRODUCTION\"}");
 
             assertThat(result).contains("Environment PRODUCTION is not the environment STAGING");
-            verify(projectDeploymentFacade, never()).createProjectDeployment(any(ProjectDeploymentDTO.class));
+            verify(projectDeploymentFacade, never()).deployProject(anyLong(), anyInt(), any(), any(), any());
         }
 
         @Test
@@ -204,7 +253,7 @@ class CreateProjectDeploymentToolCallbackTest {
             String result = callback.call("{\"projectId\":42,\"projectVersion\":3,\"environment\":\"STAGING\"}");
 
             assertThat(result).contains("not found in the workspace this API key belongs to");
-            verify(projectDeploymentFacade, never()).createProjectDeployment(any(ProjectDeploymentDTO.class));
+            verify(projectDeploymentFacade, never()).deployProject(anyLong(), anyInt(), any(), any(), any());
         }
 
         private static void authenticate(Environment environment, long workspaceId) {

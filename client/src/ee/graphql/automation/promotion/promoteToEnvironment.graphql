@@ -4,5 +4,6 @@ mutation promoteToEnvironment($input: PromoteToEnvironmentInput!) {
         targetId
         targetUrl
         unresolvedConnectionIds
+        warnings
     }
 }

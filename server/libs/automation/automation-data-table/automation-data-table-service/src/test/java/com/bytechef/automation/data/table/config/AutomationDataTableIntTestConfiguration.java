@@ -23,7 +23,6 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade;
-import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -38,7 +37,7 @@ import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
  * @author Ivica Cardic
  */
 @ComponentScan(basePackages = {
-    "com.bytechef.automation.data.table", "com.bytechef.platform.data.table"
+    "com.bytechef.automation.data.table", "com.bytechef.platform.data.table", "com.bytechef.platform.tag"
 })
 @EnableAutoConfiguration
 @EnableConfigurationProperties(ApplicationProperties.class)
@@ -54,11 +53,6 @@ public class AutomationDataTableIntTestConfiguration {
     @Bean
     ProjectWorkflowService projectWorkflowService() {
         return mock(ProjectWorkflowService.class);
-    }
-
-    @Bean
-    TagService tagService() {
-        return mock(TagService.class);
     }
 
     @Bean

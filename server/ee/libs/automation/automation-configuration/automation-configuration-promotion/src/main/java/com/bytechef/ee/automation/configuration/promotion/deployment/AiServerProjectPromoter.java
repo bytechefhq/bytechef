@@ -13,6 +13,7 @@ import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectWork
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectWorkflowMappingReconciler.MappingPlan;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange.Kind;
+import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayDeque;
@@ -25,7 +26,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.LongFunction;
-import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -50,10 +50,11 @@ public class AiServerProjectPromoter {
         this.projectWorkflowMappingReconciler = projectWorkflowMappingReconciler;
     }
 
-    public List<Long> promoteProject(
+    public SyncResult promoteProject(
         SourceProjectView sourceProject, long targetServerId,
         Map<Long, Deque<TargetProject>> targetProjectsByProjectId, Map<Long, Long> requestedMappings,
-        Map<Long, Long> suggestedMappings, AiServerProjectStore aiServerProjectStore) {
+        ExistingTargetConnectionMap existingTargetConnectionMap, Map<Long, Long> suggestedMappings,
+        AiServerProjectStore aiServerProjectStore) {
 
         ProjectDeployment sourceProjectDeployment = sourceProject.projectDeployment();
 
@@ -65,9 +66,7 @@ public class AiServerProjectPromoter {
 
         if (existingTargetProject == null) {
             targetProject = aiServerProjectStore.createTargetProject(
-                targetServerId, projectId, sourceProjectDeployment.getProjectVersion(),
-                sourceProject.workflowIds()
-                    .get());
+                targetServerId, projectId, sourceProjectDeployment.getProjectVersion());
         } else {
             targetProject = existingTargetProject;
         }
@@ -82,7 +81,8 @@ public class AiServerProjectPromoter {
         projectWorkflowMappingReconciler.deleteStaleMappings(mappingPlan, aiServerProjectStore::deleteMapping);
 
         SyncResult syncResult = projectDeploymentPromoter.sync(
-            sourceProjectDeployment, targetProjectDeployment, requestedMappings, suggestedMappings, projectIsNew);
+            sourceProjectDeployment, targetProjectDeployment, requestedMappings, existingTargetConnectionMap,
+            suggestedMappings, projectIsNew);
 
         projectWorkflowMappingReconciler.syncMappings(
             mappingPlan, syncResult.workflowIdMapping(),
@@ -90,19 +90,73 @@ public class AiServerProjectPromoter {
                 aiServerProjectId, projectDeploymentWorkflowId),
             aiServerProjectStore::updateMappingParameters);
 
-        return syncResult.unresolvedConnectionIds();
+        return syncResult;
+    }
+
+    public ExistingTargetConnectionMap existingTargetConnectionMap(
+        List<SourceProjectView> sourceProjects, Map<Long, Deque<TargetProject>> targetProjectsByProjectId) {
+
+        Map<Long, Deque<TargetProject>> remainingTargetProjectsByProjectId = copyTargetProjects(
+            targetProjectsByProjectId);
+        ExistingTargetConnectionMap existingTargetConnectionMap = new ExistingTargetConnectionMap();
+
+        for (SourceProjectView sourceProject : sourceProjects) {
+            ProjectDeployment sourceProjectDeployment = sourceProject.projectDeployment();
+
+            TargetProject targetProject = pollTargetProject(
+                remainingTargetProjectsByProjectId, getProjectId(sourceProjectDeployment));
+
+            if (targetProject != null) {
+                existingTargetConnectionMap.addAll(
+                    projectDeploymentPromoter.existingTargetConnectionMap(
+                        sourceProjectDeployment, targetProject.projectDeployment()));
+            }
+        }
+
+        return existingTargetConnectionMap;
+    }
+
+    public List<String> predictMissingConnectionWarnings(
+        List<SourceProjectView> sourceProjects, Map<Long, Deque<TargetProject>> targetProjectsByProjectId,
+        ExistingTargetConnectionMap existingTargetConnectionMap, Map<Long, Long> suggestedMappings) {
+
+        Map<Long, Deque<TargetProject>> remainingTargetProjectsByProjectId = copyTargetProjects(
+            targetProjectsByProjectId);
+        List<String> warnings = new ArrayList<>();
+
+        for (SourceProjectView sourceProject : sourceProjects) {
+            ProjectDeployment sourceProjectDeployment = sourceProject.projectDeployment();
+
+            TargetProject targetProject = pollTargetProject(
+                remainingTargetProjectsByProjectId, getProjectId(sourceProjectDeployment));
+
+            warnings.addAll(
+                projectDeploymentPromoter.predictMissingConnectionWarnings(
+                    sourceProjectDeployment, targetProject == null ? null : targetProject.projectDeployment(),
+                    existingTargetConnectionMap, suggestedMappings));
+        }
+
+        return warnings;
+    }
+
+    private static Map<Long, Deque<TargetProject>> copyTargetProjects(
+        Map<Long, Deque<TargetProject>> targetProjectsByProjectId) {
+
+        Map<Long, Deque<TargetProject>> copiedTargetProjectsByProjectId = new LinkedHashMap<>();
+
+        for (Map.Entry<Long, Deque<TargetProject>> entry : targetProjectsByProjectId.entrySet()) {
+            copiedTargetProjectsByProjectId.put(entry.getKey(), new ArrayDeque<>(entry.getValue()));
+        }
+
+        return copiedTargetProjectsByProjectId;
     }
 
     public List<PromotionChange> predictProjectChanges(
         List<SourceProjectView> sourceProjects, Map<Long, Deque<TargetProject>> targetProjectsByProjectId,
         String projectAssetType, LongFunction<String> projectNames, AiServerProjectStore aiServerProjectStore) {
 
-        Map<Long, Deque<TargetProject>> remainingTargetProjectsByProjectId = new LinkedHashMap<>();
-
-        for (Map.Entry<Long, Deque<TargetProject>> entry : targetProjectsByProjectId.entrySet()) {
-            remainingTargetProjectsByProjectId.put(entry.getKey(), new ArrayDeque<>(entry.getValue()));
-        }
-
+        Map<Long, Deque<TargetProject>> remainingTargetProjectsByProjectId = copyTargetProjects(
+            targetProjectsByProjectId);
         List<PromotionChange> changes = new ArrayList<>();
 
         for (SourceProjectView sourceProject : sourceProjects) {
@@ -231,12 +285,6 @@ public class AiServerProjectPromoter {
         return targetProjects == null ? null : targetProjects.pollFirst();
     }
 
-    public static void putAllIfAbsent(Map<Long, Long> target, Map<Long, Long> source) {
-        for (Map.Entry<Long, Long> entry : source.entrySet()) {
-            target.putIfAbsent(entry.getKey(), entry.getValue());
-        }
-    }
-
     public static void addAmbiguousSourceProjectWarnings(
         List<String> warnings, List<ProjectDeployment> sourceProjectDeployments, String serverKind) {
 
@@ -277,14 +325,12 @@ public class AiServerProjectPromoter {
 
     @SuppressFBWarnings("EI")
     public record SourceProjectView(
-        ProjectDeployment projectDeployment, Map<Long, Map<String, ?>> parameters,
-        Supplier<List<String>> workflowIds) {
+        ProjectDeployment projectDeployment, Map<Long, Map<String, ?>> parameters) {
     }
 
     public interface AiServerProjectStore {
 
-        TargetProject createTargetProject(
-            long targetServerId, long projectId, int projectVersion, List<String> workflowIds);
+        TargetProject createTargetProject(long targetServerId, long projectId, int projectVersion);
 
         List<Mapping> mappings(long aiServerProjectId);
 

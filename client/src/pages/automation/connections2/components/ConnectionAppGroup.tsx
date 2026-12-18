@@ -1,11 +1,10 @@
 import LazyLoadSVG from '@/components/LazyLoadSVG/LazyLoadSVG';
+import {LIST_GROUP_HEADER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {Connection} from '@/shared/middleware/automation/configuration';
 import {ComponentIcon} from 'lucide-react';
 import {type ReactNode} from 'react';
-import {twMerge} from 'tailwind-merge';
 
 import {getConnectionHealth} from '../utils/connectionStatus';
-import {CONNECTION_ROW_GRID_CLASS_NAME} from './connectionRowGrid';
 
 interface ConnectionAppGroupProps<ConnectionType extends Connection> {
     attentionCount: number;
@@ -45,13 +44,10 @@ const ConnectionAppGroup = <ConnectionType extends Connection>({
     return (
         <li className="border-b border-stroke-neutral-secondary last:border-b-0">
             <div
-                className={twMerge(
-                    CONNECTION_ROW_GRID_CLASS_NAME,
-                    'min-h-10 border-b border-stroke-neutral-secondary bg-surface-neutral-secondary/60 py-1.5'
-                )}
+                className={LIST_GROUP_HEADER_CLASS_NAME}
                 style={{viewTransitionName: `connection-app-${componentName}`}}
             >
-                <h3 className="col-[2/-1] flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                <h3 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span className="flex min-w-0 items-center gap-2">
                         {componentIcon ? (
                             <LazyLoadSVG

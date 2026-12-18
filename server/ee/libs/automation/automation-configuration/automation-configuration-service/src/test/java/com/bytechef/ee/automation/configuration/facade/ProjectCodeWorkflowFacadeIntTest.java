@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -62,11 +63,12 @@ import com.bytechef.ee.platform.codeworkflow.configuration.facade.CodeWorkflowCo
 import com.bytechef.ee.platform.codeworkflow.configuration.facade.CodeWorkflowContainerFacade.CodeWorkflowReconciliation;
 import com.bytechef.ee.platform.codeworkflow.configuration.service.CodeWorkflowContainerService;
 import com.bytechef.ee.platform.codeworkflow.file.storage.CodeWorkflowFileStorage;
+import com.bytechef.ee.platform.codeworkflow.loader.automation.ProjectHandlerLoader;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.category.service.CategoryService;
-import com.bytechef.platform.codeworkflow.loader.automation.ProjectHandlerLoader;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.cache.WorkflowCacheManager;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
@@ -134,7 +136,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @MockitoBean(types = {
     CacheManager.class, CategoryService.class, CodeWorkflowContainerFacade.class, CodeWorkflowContainerService.class,
     CodeWorkflowFileStorage.class,
-    ComponentConnectionFacade.class, ComponentDefinitionHelper.class, ConnectionFacade.class,
+    ComponentConnectionFacade.class, ComponentDefinitionHelper.class, ComponentDefinitionService.class,
+    ConnectionFacade.class,
     ConnectionLifecycleFacade.class, ConnectionService.class, EnvironmentService.class, Evaluator.class,
     JobFacade.class, JobService.class, PreBuiltTemplateService.class, PrincipalJobFacade.class,
     PrincipalJobService.class, ProjectCodeWorkflowService.class, ProjectDeploymentService.class,
@@ -465,6 +468,8 @@ class ProjectCodeWorkflowFacadeIntTest {
                 new Workflow(
                     "wf-1", "{\"tasks\":[{\"name\":\"slack_1\",\"type\":\"slack/v1/sendMessage\"}]}",
                     Workflow.Format.JSON));
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "slack_1", "slack", true)));
 
@@ -544,6 +549,8 @@ class ProjectCodeWorkflowFacadeIntTest {
                 new Workflow(
                     "wf-2", "{\"tasks\":[{\"name\":\"slack_1\",\"type\":\"slack/v1/sendMessage\"}]}",
                     Workflow.Format.JSON));
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "slack_1", "slack", true)));
 
@@ -611,6 +618,8 @@ class ProjectCodeWorkflowFacadeIntTest {
                 new Workflow(
                     "wf-1", "{\"tasks\":[{\"name\":\"slack_1\",\"type\":\"slack/v1/sendMessage\"}]}",
                     Workflow.Format.JSON));
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "slack_1", "slack", true)));
 
@@ -636,6 +645,8 @@ class ProjectCodeWorkflowFacadeIntTest {
 
         ComponentConnection componentConnection = new ComponentConnection("slack", 1, "slack_1", "slack", true);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenReturn(List.of(componentConnection));
         when(componentConnectionFacade.getComponentConnection("wf-1", "slack_1", "slack"))
@@ -903,11 +914,15 @@ class ProjectCodeWorkflowFacadeIntTest {
             .thenAnswer(invocation -> new Workflow(invocation.getArgument(0), "{\"tasks\":[]}", Workflow.Format.JSON));
         when(environmentService.getEnvironment(anyLong())).thenCallRealMethod();
         when(permissionService.hasResourceScope(any(), eq("Project"), eq("DEPLOYMENT_PUSH"))).thenReturn(true);
+        when(permissionService.hasResourceScope(any(), eq("ProjectDeployment"), eq("DEPLOYMENT_PUSH")))
+            .thenReturn(true);
     }
 
     private void allowDeployIntoProject() {
         when(permissionService.hasResourceScope(any(), eq("Project"), eq("WORKFLOW_EDIT"))).thenReturn(true);
         when(permissionService.hasResourceScope(any(), eq("Project"), eq("DEPLOYMENT_PUSH"))).thenReturn(true);
+        when(permissionService.hasResourceScope(any(), eq("ProjectDeployment"), eq("DEPLOYMENT_PUSH")))
+            .thenReturn(true);
     }
 
     private void stubPublishedProjectCodeWorkflow(Map<String, String> publishedWorkflowNameIds) {

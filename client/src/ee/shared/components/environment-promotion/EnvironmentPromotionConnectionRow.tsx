@@ -1,7 +1,11 @@
 import Badge from '@/components/Badge/Badge';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 
-import {EnvironmentPromotionPreviewConnectionType} from './hooks/useEnvironmentPromotionDialog';
+import {
+    EnvironmentPromotionPreviewConnectionType,
+    KEEP_EXISTING_CONNECTIONS_VALUE,
+    hasSeveralExistingTargetConnections,
+} from './hooks/useEnvironmentPromotionDialog';
 
 export const UNRESOLVED_CONNECTION_VALUE = 'UNRESOLVED';
 
@@ -16,6 +20,8 @@ const EnvironmentPromotionConnectionRow = ({
     onTargetConnectionIdChange,
     targetConnectionId,
 }: EnvironmentPromotionConnectionRowProps) => {
+    const canKeepExistingConnections = hasSeveralExistingTargetConnections(connection);
+
     return (
         <div className="flex items-center justify-between gap-4 border-b py-3 last:border-b-0">
             <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -54,8 +60,14 @@ const EnvironmentPromotionConnectionRow = ({
                 </SelectTrigger>
 
                 <SelectContent>
-                    {connection.suggestedTargetConnectionId == null && (
+                    {connection.suggestedTargetConnectionId == null && !canKeepExistingConnections && (
                         <SelectItem value={UNRESOLVED_CONNECTION_VALUE}>Unresolved</SelectItem>
+                    )}
+
+                    {canKeepExistingConnections && (
+                        <SelectItem value={KEEP_EXISTING_CONNECTIONS_VALUE}>
+                            {`Keep current connections (${connection.existingTargetConnectionIds.length})`}
+                        </SelectItem>
                     )}
 
                     {connection.targetCandidates.map((targetCandidate) => (

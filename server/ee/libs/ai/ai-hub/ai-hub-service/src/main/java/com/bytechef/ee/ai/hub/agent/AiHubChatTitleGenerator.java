@@ -11,6 +11,7 @@ import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
 import com.bytechef.exception.ExecutionException;
+import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
@@ -45,6 +46,7 @@ public class AiHubChatTitleGenerator {
 
     public AiHubChatTitleGenerator(ChatModel chatModel) {
         this.chatClient = ChatClient.builder(chatModel)
+            .defaultAdvisors(new TextGenerationFirstAdvisor())
             .build();
     }
 

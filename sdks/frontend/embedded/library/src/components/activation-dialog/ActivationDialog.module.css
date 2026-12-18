@@ -1,3 +1,7 @@
+.activationDialog.activationDialog {
+    max-width: 40rem;
+}
+
 .steps {
     display: flex;
     flex-direction: column;
@@ -114,6 +118,7 @@
 
 .footerActions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     justify-content: flex-end;
 }

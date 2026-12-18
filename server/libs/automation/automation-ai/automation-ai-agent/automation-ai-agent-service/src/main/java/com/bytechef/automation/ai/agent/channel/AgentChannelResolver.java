@@ -43,6 +43,8 @@ public class AgentChannelResolver {
     private static final String SCHEDULE_COMPONENT_NAME = "schedule";
     private static final int SCHEDULE_COMPONENT_VERSION = 1;
     private static final String SCHEDULE_CRON_TRIGGER_NAME = "cron";
+    private static final String SCHEDULE_DEFAULT_TIMEZONE = "UTC";
+    private static final String SCHEDULE_TIMEZONE_PROPERTY = "timezone";
 
     private static final ResolvedAgentChannel.Binding SCHEDULE_BINDING = new ResolvedAgentChannel.Binding(
         null, null, null, null, null, null, Map.of(), Map.of(), null, null, null);
@@ -79,12 +81,16 @@ public class AgentChannelResolver {
             SCHEDULE_COMPONENT_NAME, SCHEDULE_COMPONENT_VERSION);
         TriggerDefinition triggerDefinition = getTriggerDefinition(componentDefinition, SCHEDULE_CRON_TRIGGER_NAME);
 
+        Map<String, Object> schedulePropertyDefaults = triggerPropertyDefaults(triggerDefinition);
+
+        schedulePropertyDefaults.putIfAbsent(SCHEDULE_TIMEZONE_PROPERTY, SCHEDULE_DEFAULT_TIMEZONE);
+
         return new ResolvedAgentChannel(
             AiAgentChannelType.SCHEDULE, title(null, componentDefinition), componentDefinition.getDescription(),
             componentDefinition.getIcon(),
             nodeType(SCHEDULE_COMPONENT_NAME, SCHEDULE_COMPONENT_VERSION, SCHEDULE_CRON_TRIGGER_NAME), null,
             componentDefinition.isConnectionRequired(), Map.of(),
-            triggerPropertyDefaults(triggerDefinition), propertyNames(triggerDefinition.getProperties()), Set.of(),
+            schedulePropertyDefaults, propertyNames(triggerDefinition.getProperties()), Set.of(),
             SCHEDULE_BINDING, null, null);
     }
 

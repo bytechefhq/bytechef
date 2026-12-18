@@ -2,6 +2,7 @@ import Badge from '@/components/Badge/Badge';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {ProjectStatus} from '@/shared/middleware/automation/configuration';
 import {useGetProjectQuery} from '@/shared/queries/automation/projects.queries';
+import {WorkflowIcon} from 'lucide-react';
 
 interface WorkflowTabLabelProps {
     name: string;
@@ -15,8 +16,10 @@ const WorkflowTabLabel = ({name, onClick, projectId}: WorkflowTabLabelProps) => 
     return (
         <Tooltip>
             <TooltipTrigger asChild>
-                <button className="max-w-40 truncate" onClick={onClick} type="button">
-                    {name}
+                <button className="flex max-w-40 items-center gap-1" onClick={onClick} type="button">
+                    <WorkflowIcon className="size-3.5 shrink-0" />
+
+                    <span className="truncate">{name}</span>
                 </button>
             </TooltipTrigger>
 

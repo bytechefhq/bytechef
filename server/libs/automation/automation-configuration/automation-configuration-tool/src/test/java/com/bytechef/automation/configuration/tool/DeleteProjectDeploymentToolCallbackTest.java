@@ -26,8 +26,10 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
@@ -45,7 +47,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class DeleteProjectDeploymentToolCallbackTest {
 
-    private static final long WORKSPACE_ID = 99L;
+    static final long WORKSPACE_ID = 99L;
 
     private final JsonMapper jsonMapper = new JsonMapper();
 
@@ -133,6 +135,13 @@ class DeleteProjectDeploymentToolCallbackTest {
 
     static ToolContext toolContext() {
         return new ToolContext(Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, WORKSPACE_ID));
+    }
+
+    static void stubProjectWorkspace(ProjectFacade projectFacade, long projectId, long workspaceId) {
+        ProjectDTO projectDTO = mock(ProjectDTO.class);
+
+        when(projectDTO.workspaceId()).thenReturn(workspaceId);
+        when(projectFacade.getProject(projectId)).thenReturn(projectDTO);
     }
 
     static ProjectDeploymentFacade workspaceFacade(long projectDeploymentId) {

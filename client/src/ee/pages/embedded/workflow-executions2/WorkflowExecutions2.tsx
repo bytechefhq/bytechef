@@ -5,15 +5,14 @@ import {useEmbeddedWorkflowExecutionsPage} from '@/ee/pages/embedded/workflow-ex
 import {WorkflowExecutionsSource} from '@/ee/pages/embedded/workflow-executions/utils/workflowExecutionsSources';
 import AutomationExecutionSheet from '@/pages/automation/workflow-executions/components/workflow-execution-sheet/WorkflowExecutionSheet';
 import ListActiveFilterBadges, {type ListActiveFilterI} from '@/shared/components/list2/ListActiveFilterBadges';
-import ListPageTitle from '@/shared/components/list2/ListPageTitle';
-import ListPagination from '@/shared/components/list2/ListPagination';
 import ListStatusChips from '@/shared/components/list2/ListStatusChips';
 import ListTable from '@/shared/components/list2/ListTable';
 import ExecutionListColumnHeader from '@/shared/components/workflow-executions2/ExecutionListColumnHeader';
 import ExecutionListError from '@/shared/components/workflow-executions2/ExecutionListError';
+import ExecutionListFooter from '@/shared/components/workflow-executions2/ExecutionListFooter';
+import ExecutionListPageHeader from '@/shared/components/workflow-executions2/ExecutionListPageHeader';
 import ExecutionListRows from '@/shared/components/workflow-executions2/ExecutionListRows';
 import ExecutionListSkeleton from '@/shared/components/workflow-executions2/ExecutionListSkeleton';
-import ExecutionsRefreshButton from '@/shared/components/workflow-executions2/ExecutionsRefreshButton';
 import {EXECUTION_STATUS_CHIP_OPTIONS} from '@/shared/components/workflow-executions2/executionStatusChipOptions';
 import useExecutionListTable from '@/shared/components/workflow-executions2/useExecutionListTable';
 import Header from '@/shared/layout/Header';
@@ -101,25 +100,9 @@ const WorkflowExecutions2 = () => {
 
     const executionListTable = useExecutionListTable({...columnLabels, items: executionListItems});
 
-    const page = filterPageNumber || 0;
-    const totalPages = workflowExecutionPage?.totalPages || 0;
-
-    let content = (
+    const listContent = (
         <ListTable
             columnHeader={<ExecutionListColumnHeader table={executionListTable} />}
-            footer={
-                totalPages > 1 && (
-                    <ListPagination
-                        label="Execution pages"
-                        onNextPage={() => handlePaginationClick(page + 1)}
-                        onPreviousPage={() => handlePaginationClick(page - 1)}
-                        page={page}
-                        pageSize={workflowExecutionPage?.size}
-                        totalElements={workflowExecutionPage?.totalElements}
-                        totalPages={totalPages}
-                    />
-                )
-            }
             itemCount={workflowExecutions?.length || 0}
             label="Executions"
             listSearchText=""
@@ -145,6 +128,8 @@ const WorkflowExecutions2 = () => {
         </ListTable>
     );
 
+    let content = listContent;
+
     if (workflowExecutionsError) {
         content = (
             <ExecutionListError message="Executions could not be loaded." onRetry={() => refetchWorkflowExecutions()} />
@@ -155,31 +140,23 @@ const WorkflowExecutions2 = () => {
         content = <EmbeddedWorkflowExecutionsEmptyState />;
     }
 
+    const footer = content === listContent && (
+        <ExecutionListFooter
+            executionPage={workflowExecutionPage}
+            onPageChange={handlePaginationClick}
+            pageNumber={filterPageNumber || 0}
+        />
+    );
+
     return (
         <LayoutContainer
+            footer={footer}
             header={
-                <Header
-                    centerTitle
-                    position="main"
-                    right={
-                        !isFirstRun && (
-                            <div className="flex items-center gap-2">
-                                <ExecutionsRefreshButton
-                                    fetching={workflowExecutionsIsFetching}
-                                    label="Refresh executions"
-                                    onRefresh={() => refetchWorkflowExecutions()}
-                                />
-                            </div>
-                        )
-                    }
-                    title={
-                        <ListPageTitle
-                            count={workflowExecutionPage?.totalElements}
-                            plural="executions"
-                            singular="execution"
-                            title="Executions"
-                        />
-                    }
+                <ExecutionListPageHeader
+                    fetching={workflowExecutionsIsFetching}
+                    onRefresh={() => refetchWorkflowExecutions()}
+                    refreshVisible={!isFirstRun}
+                    totalElements={workflowExecutionPage?.totalElements}
                 />
             }
             leftSidebarBody={

@@ -16,6 +16,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -1092,6 +1093,8 @@ class AutomationProjectConfigurationFacadeIntTest {
         redefineDraftWorkflow(workflowUuid, withLabel(SLACK_AND_JIRA_DEFINITION, "Sync Issues"));
         publish(projectId);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenAnswer(invocation -> switch (invocation.<WorkflowTask>getArgument(0)
                 .getName()) {
@@ -2472,6 +2475,8 @@ class AutomationProjectConfigurationFacadeIntTest {
 
         publish(projectId);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "postMessage1", "slack", true)));
 
@@ -2482,6 +2487,8 @@ class AutomationProjectConfigurationFacadeIntTest {
     }
 
     private void givenSlots(ComponentConnection... componentConnections) {
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenReturn(List.of(componentConnections));
     }

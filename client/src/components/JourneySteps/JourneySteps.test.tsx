@@ -208,6 +208,21 @@ describe('TypeScript tests', () => {
         expect(screen.queryByRole('button', {name: /Create a project/})).not.toBeInTheDocument();
     });
 
+    it.each(['horizontal', 'vertical'] as const)(
+        'should keep the hidden completed label inside its %s step',
+        (orientation) => {
+            render(
+                <JourneySteps
+                    orientation={orientation}
+                    steps={[{id: 'done', label: 'Done step', status: 'complete'}]}
+                />
+            );
+
+            expect(screen.getByText('Completed:')).toHaveClass('sr-only');
+            expect(screen.getByRole('listitem')).toHaveClass('relative');
+        }
+    );
+
     it('should not allow an unknown orientation', () => {
         // @ts-expect-error - orientation must be horizontal or vertical
         render(<JourneySteps orientation="diagonal" steps={steps} />);

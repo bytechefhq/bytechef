@@ -1,9 +1,16 @@
 import {type APIRequestContext, expect} from '@playwright/test';
 
 export interface McpToolI {
+    _meta?: {ui?: {resourceUri?: string}};
     description?: string;
     inputSchema?: {properties?: Record<string, unknown>; required?: string[]};
     name: string;
+}
+
+export interface McpResourceContentI {
+    mimeType?: string;
+    text?: string;
+    uri: string;
 }
 
 export interface McpToolCallResultI {
@@ -84,6 +91,22 @@ export class McpClient {
         return response.result as McpToolCallResultI;
     }
 
+    async listResourceUris(): Promise<string[]> {
+        const response = await this.post<{resources: Array<{uri: string}>}>('resources/list', {});
+
+        expect(response.error).toBeUndefined();
+
+        return (response.result?.resources ?? []).map((resource) => resource.uri);
+    }
+
+    async readResource(uri: string): Promise<McpResourceContentI | undefined> {
+        const response = await this.post<{contents: McpResourceContentI[]}>('resources/read', {uri});
+
+        expect(response.error, `reading ${uri}`).toBeUndefined();
+
+        return response.result?.contents[0];
+    }
+
     private headers(): Record<string, string> {
         const headers: Record<string, string> = {
             Accept: 'application/json, text/event-stream',
@@ -142,7 +165,7 @@ const MAX_BUILD_WORKFLOW_QUESTIONS = 2;
 
 export async function buildWorkflowAnsweringQuestions(
     mcpClient: McpClient,
-    buildArguments: {request: string; workspaceId: number}
+    buildArguments: {environment: string; request: string; workspaceId: number}
 ): Promise<McpToolCallResultI> {
     return callAgentToolAnsweringQuestions(mcpClient, 'buildWorkflow', 'request', buildArguments);
 }

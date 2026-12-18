@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.task.remote.client.facade;
 
 import com.bytechef.automation.task.domain.ApprovalTask;
+import com.bytechef.automation.task.domain.ApprovalTaskDecisionRoute;
 import com.bytechef.automation.task.domain.PendingApproval;
 import com.bytechef.automation.task.facade.ApprovalTaskFacade;
 import com.bytechef.ee.remote.client.LoadBalancedRestClient;
@@ -53,12 +54,22 @@ public class RemoteApprovalTaskFacadeClient implements ApprovalTaskFacade {
     }
 
     @Override
+    public ApprovalTask decideApprovalTask(long id, boolean approved, @Nullable String comment) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void deleteApprovalTask(long id) {
         throw new UnsupportedOperationException();
     }
 
     @Override
     public ApprovalTask getApprovalTask(long id) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public ApprovalTaskDecisionRoute getApprovalTaskDecisionRoute(long id) {
         throw new UnsupportedOperationException();
     }
 

@@ -17,6 +17,7 @@ const hoisted = vi.hoisted(() => {
         mockStopScriptTestMutate: vi.fn(),
         storeState: {
             ai: {copilot: {enabled: true}},
+            copilotPanelOpen: false,
             currentEnvironmentId: 1,
             currentNode: undefined as {clusterElementType?: string; name: string} | undefined,
             dirty: false,
@@ -31,6 +32,7 @@ const hoisted = vi.hoisted(() => {
 vi.mock('../../stores/usePropertyScriptCodeEditorDialogStore', () => ({
     usePropertyScriptCodeEditorDialogStore: (selector: (state: unknown) => unknown) =>
         selector({
+            copilotPanelOpen: hoisted.storeState.copilotPanelOpen,
             dirty: hoisted.storeState.dirty,
             editorValue: hoisted.storeState.editorValue,
             saving: hoisted.storeState.saving,
@@ -111,6 +113,7 @@ describe('usePropertyScriptCodeEditorDialogToolbar', () => {
     };
 
     beforeEach(async () => {
+        hoisted.storeState.copilotPanelOpen = false;
         hoisted.storeState.dirty = false;
         hoisted.storeState.saving = false;
         hoisted.storeState.scriptIsRunning = false;
@@ -396,6 +399,22 @@ describe('usePropertyScriptCodeEditorDialogToolbar', () => {
                 parameters: {language: 'javascript'},
                 source: 'SCRIPT_CODE_EDITOR',
             });
+        });
+
+        it('should keep the saved conversation when the panel is already open', async () => {
+            hoisted.storeState.copilotPanelOpen = true;
+
+            const {usePropertyScriptCodeEditorDialogToolbar} =
+                await import('../usePropertyScriptCodeEditorDialogToolbar');
+            const {result} = renderHook(() => usePropertyScriptCodeEditorDialogToolbar(defaultProps));
+
+            act(() => {
+                result.current.handleCopilotClick();
+            });
+
+            expect(hoisted.mockSaveConversationState).not.toHaveBeenCalled();
+            expect(hoisted.mockResetMessages).not.toHaveBeenCalled();
+            expect(hoisted.mockSetConversationToken).not.toHaveBeenCalled();
         });
 
         it('should call setCopilotPanelOpen with true', async () => {

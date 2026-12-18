@@ -20,6 +20,7 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -44,6 +45,27 @@ public class ApprovalResolutionLookup {
     public ApprovalResolutionLookup(JobService jobService, @Nullable ApprovalTokens approvalTokens) {
         this.jobService = jobService;
         this.approvalTokens = approvalTokens;
+    }
+
+    public boolean isQueued(String resumeId) {
+        JobResumeId jobResumeId = parseJobResumeId(resumeId);
+
+        if (jobResumeId == null) {
+            return false;
+        }
+
+        try {
+            Optional<Job> jobOptional = TenantContext.callWithTenantId(
+                jobResumeId.getTenantId(), () -> jobService.fetchJob(jobResumeId.getJobId()));
+
+            return jobOptional
+                .flatMap(job -> JobSuspends.fetchQueuedSuspend(job, jobResumeId))
+                .isPresent();
+        } catch (RuntimeException exception) {
+            log.warn("Could not read job {} to look up a queued approval", jobResumeId.getJobId(), exception);
+
+            return false;
+        }
     }
 
     /**

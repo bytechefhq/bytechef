@@ -9,7 +9,7 @@ import {
     useAui,
     useExternalStoreRuntime,
 } from '@assistant-ui/react';
-import {ReactNode, memo, useCallback, useEffect, useMemo, useState} from 'react';
+import {ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useShallow} from 'zustand/shallow';
 
 import {useChatStore} from '@/stores/useChatStore';
@@ -29,12 +29,15 @@ import {
     toApprovalResumeError,
     isEventStreamResponse,
 } from '@/utils/approval-utils';
+import {hasLastAssistantMessageText} from '@/utils/message-utils';
 import {AutomationChatContext} from '@/hooks/useAutomationChatConfig';
 import type {AutomationChatConfig} from '@/types';
 
 const convertMessage = (message: ThreadMessageLike): ThreadMessageLike => {
     return message;
 };
+
+const WAITING_MESSAGE = 'The workflow is waiting for a response before it can continue.';
 
 const attachmentAdapter = new CompositeAttachmentAdapter([
     new SimpleImageAttachmentAdapter(),
@@ -69,6 +72,8 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
         url: string;
         init?: RequestInit;
     } | null>(null);
+
+    const approvalCardShownRef = useRef(false);
 
     const {appendToLastAssistantMessage, messages, setLastAssistantMessageContent, setMessage, setResumeUrl} =
         useChatStore(
@@ -166,6 +171,8 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
             const approvalResumeUrl = getApprovalResumeUrl(event, webhookUrl);
 
             if (approvalResumeUrl && canRenderApprovalFormInChat(inputs)) {
+                approvalCardShownRef.current = true;
+
                 useChatStore.getState().setPendingApproval({
                     expiresAt: event.expiresAt,
                     formDescription: event.formDescription,
@@ -183,6 +190,15 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
         [setMessage, webhookUrl]
     );
 
+    const handleSuspended = useCallback(() => {
+        if (!approvalCardShownRef.current && !hasLastAssistantMessageText(useChatStore.getState().messages)) {
+            setLastAssistantMessageContent(WAITING_MESSAGE);
+        }
+
+        setIsRunning(false);
+        setStreamRequest(null);
+    }, [setLastAssistantMessageContent]);
+
     const eventHandlers = useMemo(
         () => ({
             approval_request: handleApprovalRequest,
@@ -190,9 +206,10 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
             error: handleError,
             result: handleResult,
             stream: handleStream,
+            suspended: handleSuspended,
             message: handleResult, // Handle default SSE 'message' events as results
         }),
-        [handleApprovalRequest, handleAskUserQuestion, handleError, handleResult, handleStream]
+        [handleApprovalRequest, handleAskUserQuestion, handleError, handleResult, handleStream, handleSuspended]
     );
 
     const resolveApproval = useCallback(
@@ -216,6 +233,8 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
             });
 
             if (isEventStreamResponse(response)) {
+                approvalCardShownRef.current = false;
+
                 setIsRunning(true);
                 setMessage({content: '', role: 'assistant'});
 
@@ -238,6 +257,8 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
             const input = message.content[0].text;
 
             const currentResumeUrl = useChatStore.getState().resumeUrl;
+
+            approvalCardShownRef.current = false;
 
             if (currentResumeUrl) {
                 useChatStore.getState().setResumeUrl(null);

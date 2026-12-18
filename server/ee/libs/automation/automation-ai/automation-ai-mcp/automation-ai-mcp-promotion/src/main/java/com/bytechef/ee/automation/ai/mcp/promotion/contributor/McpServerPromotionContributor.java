@@ -16,7 +16,6 @@ import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
-import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
@@ -29,6 +28,7 @@ import com.bytechef.ee.automation.configuration.promotion.deployment.AiServerPro
 import com.bytechef.ee.automation.configuration.promotion.deployment.AiServerProjectPromoter.TargetProject;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SourceBinding;
+import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SyncResult;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectWorkflowMappingReconciler.Mapping;
 import com.bytechef.ee.automation.configuration.promotion.deployment.PromotionPreviews;
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
@@ -37,6 +37,7 @@ import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange.Kind;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
+import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -56,6 +57,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -178,34 +180,15 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
             warnings.add("A new server URL and secret key will be generated for the promoted server.");
         }
 
-        List<SourceBinding> sourceBindings = new ArrayList<>();
-        Map<Long, Long> existingTargetBindings = new LinkedHashMap<>();
-
-        for (SourceProject sourceProject : sourceProjects) {
-            ProjectDeployment sourceProjectDeployment = sourceProject.projectDeployment();
-
-            long projectId = AiServerProjectPromoter.getProjectId(sourceProjectDeployment);
-
-            sourceBindings.addAll(projectDeploymentPromoter.collectSourceBindings(sourceProjectDeployment));
-
-            TargetProject targetProject =
-                AiServerProjectPromoter.pollTargetProject(targetProjectsByProjectId, projectId);
-
-            if (targetProject != null) {
-                ProjectDeployment targetProjectDeployment = targetProject.projectDeployment();
-
-                AiServerProjectPromoter.putAllIfAbsent(
-                    existingTargetBindings,
-                    projectDeploymentPromoter.existingTargetBindings(
-                        sourceProjectDeployment, targetProjectDeployment));
-            }
-        }
+        List<SourceBinding> sourceBindings = sourceBindings(sourceProjects);
 
         List<McpComponent> sourceMcpComponents = mcpComponentService.getMcpServerMcpComponents(sourceId);
+        Map<Long, Long> suggestedMappings = workspaceConnectionEnvironmentMapper.suggest(
+            workspaceId, sourceConnectionIds(sourceBindings, sourceMcpComponents), targetEnvironment);
         ComponentMatching componentMatching = matchComponents(
-            sourceMcpComponents, existingMcpServer.orElse(null),
-            workspaceConnectionEnvironmentMapper.suggest(
-                workspaceId, sourceConnectionIds(List.of(), sourceMcpComponents), targetEnvironment));
+            sourceMcpComponents, existingMcpServer.orElse(null), suggestedMappings);
+        ExistingTargetConnectionMap existingTargetConnectionMap = existingTargetConnectionMap(
+            sourceProjects, targetProjectsByProjectId, componentMatching);
         List<PromotionChange> changes =
             predictChanges(sourceProjects, componentMatching, existingMcpServer.orElse(null));
 
@@ -215,17 +198,25 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
             Long sourceConnectionId = componentMatch.sourceMcpComponent()
                 .getConnectionId();
 
-            if (sourceConnectionId == null) {
-                continue;
+            if (sourceConnectionId != null) {
+                componentUsages.putIfAbsent(sourceConnectionId, List.of());
             }
+        }
 
-            componentUsages.putIfAbsent(sourceConnectionId, List.of());
+        warnings.addAll(
+            aiServerProjectPromoter.predictMissingConnectionWarnings(
+                sourceProjectViews(sourceProjects), targetProjectsByProjectId, existingTargetConnectionMap,
+                suggestedMappings));
 
-            McpComponent targetMcpComponent = componentMatch.targetMcpComponent();
+        Map<ComponentMatch, Long> componentConnectionIds = resolveComponentConnectionIds(
+            componentMatching, Map.of(), existingTargetConnectionMap, suggestedMappings);
 
-            if (targetMcpComponent != null && targetMcpComponent.getConnectionId() != null) {
-                existingTargetBindings.putIfAbsent(sourceConnectionId, targetMcpComponent.getConnectionId());
-            }
+        for (ComponentMatch componentMatch : unconnectedComponentMatches(componentMatching, componentConnectionIds)) {
+            McpComponent sourceMcpComponent = componentMatch.sourceMcpComponent();
+
+            warnings.add(
+                "Component %s will be saved without a connection unless one is chosen".formatted(
+                    sourceMcpComponent.getComponentName()));
         }
 
         return new EnvironmentPromotionPreview(
@@ -235,7 +226,7 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
             existingMcpServer.map(McpServer::getName)
                 .orElse(null),
             PromotionPreviews.connectionMappings(
-                sourceBindings, existingTargetBindings, componentUsages, connectionService,
+                sourceBindings, existingTargetConnectionMap, componentUsages, connectionService,
                 workspaceConnectionEnvironmentMapper.candidatesLookup(workspaceId, targetEnvironment)),
             warnings, changes, PromotionChangeHashes.destructiveChangesHash(changes));
     }
@@ -255,11 +246,7 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
 
         validatePromotable(sourceProjects);
 
-        List<SourceBinding> sourceBindings = new ArrayList<>();
-
-        for (SourceProject sourceProject : sourceProjects) {
-            sourceBindings.addAll(projectDeploymentPromoter.collectSourceBindings(sourceProject.projectDeployment()));
-        }
+        List<SourceBinding> sourceBindings = sourceBindings(sourceProjects);
 
         List<McpComponent> sourceMcpComponents = mcpComponentService.getMcpServerMcpComponents(sourceId);
         Set<Long> sourceConnectionIds = sourceConnectionIds(sourceBindings, sourceMcpComponents);
@@ -288,13 +275,18 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
 
         Map<Long, Deque<TargetProject>> targetProjectsByProjectId =
             created ? new LinkedHashMap<>() : targetProjects(target);
+        ExistingTargetConnectionMap existingTargetConnectionMap = existingTargetConnectionMap(
+            sourceProjects, targetProjectsByProjectId, componentMatching);
         Set<Long> unresolvedConnectionIds = new LinkedHashSet<>();
+        List<String> warnings = new ArrayList<>();
 
         for (SourceProject sourceProject : sourceProjects) {
-            unresolvedConnectionIds.addAll(
-                aiServerProjectPromoter.promoteProject(
-                    sourceProjectView(sourceProject), targetId, targetProjectsByProjectId, requestedMappings,
-                    suggestedMappings, aiServerProjectStore()));
+            SyncResult syncResult = aiServerProjectPromoter.promoteProject(
+                sourceProjectView(sourceProject), targetId, targetProjectsByProjectId, requestedMappings,
+                existingTargetConnectionMap, suggestedMappings, aiServerProjectStore());
+
+            unresolvedConnectionIds.addAll(syncResult.unresolvedConnectionIds());
+            warnings.addAll(syncResult.warnings());
         }
 
         for (Deque<TargetProject> staleTargetProjects : targetProjectsByProjectId.values()) {
@@ -303,28 +295,33 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
             }
         }
 
-        unresolvedConnectionIds.addAll(
-            reconcileComponents(componentMatching, targetId, requestedMappings, suggestedMappings));
+        Map<ComponentMatch, Long> componentConnectionIds = resolveComponentConnectionIds(
+            componentMatching, requestedMappings, existingTargetConnectionMap, suggestedMappings);
+
+        reconcileComponents(componentMatching, targetId, componentConnectionIds);
+
+        for (ComponentMatch componentMatch : unconnectedComponentMatches(componentMatching, componentConnectionIds)) {
+            McpComponent sourceMcpComponent = componentMatch.sourceMcpComponent();
+
+            unresolvedConnectionIds.add(Objects.requireNonNull(sourceMcpComponent.getConnectionId(), "connectionId"));
+            warnings.add(
+                "Component %s needs a connection in the target and was saved without one".formatted(
+                    sourceMcpComponent.getComponentName()));
+        }
 
         return new EnvironmentPromotionResult(
-            targetId, created, getTargetUrl(targetId), List.copyOf(unresolvedConnectionIds));
+            targetId, created, getTargetUrl(targetId), List.copyOf(unresolvedConnectionIds), warnings);
     }
 
     private List<PromotionChange> predictChanges(
         List<SourceProject> sourceProjects, ComponentMatching componentMatching, @Nullable McpServer targetMcpServer) {
-
-        List<SourceProjectView> sourceProjectViews = new ArrayList<>();
-
-        for (SourceProject sourceProject : sourceProjects) {
-            sourceProjectViews.add(sourceProjectView(sourceProject));
-        }
 
         Map<Long, Deque<TargetProject>> targetProjectsByProjectId =
             targetMcpServer == null ? new LinkedHashMap<>() : targetProjects(targetMcpServer);
 
         List<PromotionChange> changes = new ArrayList<>(
             aiServerProjectPromoter.predictProjectChanges(
-                sourceProjectViews, targetProjectsByProjectId, PROJECT_ASSET_TYPE, this::getProjectName,
+                sourceProjectViews(sourceProjects), targetProjectsByProjectId, PROJECT_ASSET_TYPE, this::getProjectName,
                 aiServerProjectStore()));
 
         for (ComponentMatch componentMatch : componentMatching.componentMatches()) {
@@ -427,9 +424,94 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
         }
     }
 
-    private Set<Long> reconcileComponents(
-        ComponentMatching componentMatching, long targetId, Map<Long, Long> requestedMappings,
-        Map<Long, Long> suggestedMappings) {
+    private ExistingTargetConnectionMap existingTargetConnectionMap(
+        List<SourceProject> sourceProjects, Map<Long, Deque<TargetProject>> targetProjectsByProjectId,
+        ComponentMatching componentMatching) {
+
+        ExistingTargetConnectionMap existingTargetConnectionMap = aiServerProjectPromoter.existingTargetConnectionMap(
+            sourceProjectViews(sourceProjects), targetProjectsByProjectId);
+
+        for (ComponentMatch componentMatch : componentMatching.componentMatches()) {
+            McpComponent sourceMcpComponent = componentMatch.sourceMcpComponent();
+            McpComponent targetMcpComponent = componentMatch.targetMcpComponent();
+
+            Long sourceConnectionId = sourceMcpComponent.getConnectionId();
+            Long targetConnectionId = targetMcpComponent == null ? null : targetMcpComponent.getConnectionId();
+
+            if (sourceConnectionId != null && targetConnectionId != null) {
+                existingTargetConnectionMap.add(sourceConnectionId, targetConnectionId);
+            }
+        }
+
+        return existingTargetConnectionMap;
+    }
+
+    private static Map<ComponentMatch, Long> resolveComponentConnectionIds(
+        ComponentMatching componentMatching, Map<Long, Long> requestedMappings,
+        ExistingTargetConnectionMap existingTargetConnectionMap, Map<Long, Long> suggestedMappings) {
+
+        Map<ComponentMatch, Long> componentConnectionIds = new HashMap<>();
+        Map<ComponentKey, Set<Long>> usedConnectionIdsByKey = new HashMap<>();
+        List<ComponentMatch> unconnectedComponentMatches = new ArrayList<>();
+
+        for (ComponentMatch componentMatch : componentMatching.componentMatches()) {
+            McpComponent sourceMcpComponent = componentMatch.sourceMcpComponent();
+            McpComponent targetMcpComponent = componentMatch.targetMcpComponent();
+
+            Long sourceConnectionId = sourceMcpComponent.getConnectionId();
+            Long connectionId = sourceConnectionId == null ? null : requestedMappings.get(sourceConnectionId);
+
+            if (connectionId == null && targetMcpComponent != null) {
+                connectionId = targetMcpComponent.getConnectionId();
+            }
+
+            if (connectionId != null) {
+                Set<Long> usedConnectionIds = usedConnectionIdsByKey.computeIfAbsent(
+                    componentKey(sourceMcpComponent), componentKey -> new HashSet<>());
+
+                usedConnectionIds.add(connectionId);
+
+                componentConnectionIds.put(componentMatch, connectionId);
+            } else if (sourceConnectionId != null) {
+                unconnectedComponentMatches.add(componentMatch);
+            }
+        }
+
+        for (ComponentMatch componentMatch : unconnectedComponentMatches) {
+            McpComponent sourceMcpComponent = componentMatch.sourceMcpComponent();
+
+            long sourceConnectionId = Objects.requireNonNull(sourceMcpComponent.getConnectionId(), "connectionId");
+
+            Long connectionId = existingTargetConnectionMap.findTargetConnectionId(
+                sourceConnectionId, suggestedMappings.get(sourceConnectionId));
+            Set<Long> usedConnectionIds = usedConnectionIdsByKey.computeIfAbsent(
+                componentKey(sourceMcpComponent), componentKey -> new HashSet<>());
+
+            if (connectionId != null && usedConnectionIds.add(connectionId)) {
+                componentConnectionIds.put(componentMatch, connectionId);
+            }
+        }
+
+        return componentConnectionIds;
+    }
+
+    private static List<ComponentMatch> unconnectedComponentMatches(
+        ComponentMatching componentMatching, Map<ComponentMatch, Long> componentConnectionIds) {
+
+        List<ComponentMatch> componentMatches = componentMatching.componentMatches();
+
+        return componentMatches.stream()
+            .filter(componentMatch -> !componentConnectionIds.containsKey(componentMatch))
+            .filter(componentMatch -> {
+                McpComponent sourceMcpComponent = componentMatch.sourceMcpComponent();
+
+                return sourceMcpComponent.getConnectionId() != null;
+            })
+            .toList();
+    }
+
+    private void reconcileComponents(
+        ComponentMatching componentMatching, long targetId, Map<ComponentMatch, Long> componentConnectionIds) {
 
         for (StaleComponent staleComponent : componentMatching.staleComponents()) {
             McpComponent staleMcpComponent = staleComponent.mcpComponent();
@@ -437,22 +519,12 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
             mcpServerFacade.deleteMcpComponent(Objects.requireNonNull(staleMcpComponent.getId(), "id"));
         }
 
-        Set<Long> unresolvedConnectionIds = new LinkedHashSet<>();
         Map<ComponentKey, Map<Long, @Nullable Long>> heldConnectionIdsByKey = new HashMap<>();
         List<PlannedComponent> pendingComponents = new ArrayList<>();
 
         for (ComponentMatch componentMatch : componentMatching.componentMatches()) {
-            McpComponent sourceMcpComponent = componentMatch.sourceMcpComponent();
             McpComponent targetMcpComponent = componentMatch.targetMcpComponent();
-
-            Long sourceConnectionId = sourceMcpComponent.getConnectionId();
-            Long targetConnectionId = resolveComponentConnectionId(
-                sourceConnectionId, targetMcpComponent, requestedMappings, suggestedMappings);
-
-            if (sourceConnectionId != null && targetConnectionId == null) {
-                unresolvedConnectionIds.add(sourceConnectionId);
-            }
-
+            Long targetConnectionId = componentConnectionIds.get(componentMatch);
             Map<String, Boolean> previousEnabledByName = Map.of();
 
             if (targetMcpComponent != null) {
@@ -488,8 +560,6 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
 
             applyComponent(plannedComponent, targetId, heldConnectionIdsByKey);
         }
-
-        return unresolvedConnectionIds;
     }
 
     @Nullable
@@ -691,20 +761,39 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
                     EnvironmentPromotionErrorType.SOURCE_NOT_FOUND));
     }
 
+    private List<SourceBinding> sourceBindings(List<SourceProject> sourceProjects) {
+        List<SourceBinding> sourceBindings = new ArrayList<>();
+
+        for (SourceProject sourceProject : sourceProjects) {
+            sourceBindings.addAll(projectDeploymentPromoter.collectSourceBindings(sourceProject.projectDeployment()));
+        }
+
+        return sourceBindings;
+    }
+
+    private List<SourceProjectView> sourceProjectViews(List<SourceProject> sourceProjects) {
+        List<SourceProjectView> sourceProjectViews = new ArrayList<>();
+
+        for (SourceProject sourceProject : sourceProjects) {
+            sourceProjectViews.add(sourceProjectView(sourceProject));
+        }
+
+        return sourceProjectViews;
+    }
+
     private SourceProjectView sourceProjectView(SourceProject sourceProject) {
         return new SourceProjectView(
-            sourceProject.projectDeployment(), sourceParameters(sourceProject), () -> workflowIds(sourceProject));
+            sourceProject.projectDeployment(), sourceParameters(sourceProject));
     }
 
     private AiServerProjectStore aiServerProjectStore() {
         return new AiServerProjectStore() {
 
             @Override
-            public TargetProject createTargetProject(
-                long targetServerId, long projectId, int projectVersion, List<String> workflowIds) {
+            public TargetProject createTargetProject(long targetServerId, long projectId, int projectVersion) {
 
                 McpProject createdMcpProject =
-                    mcpProjectFacade.createMcpProject(targetServerId, projectId, projectVersion, workflowIds);
+                    mcpProjectFacade.createMcpProject(targetServerId, projectId, projectVersion, List.of());
 
                 return new TargetProject(
                     Objects.requireNonNull(createdMcpProject.getId(), "id"),
@@ -776,33 +865,6 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
         mcpProjects.sort(Comparator.comparing(McpProject::getId));
 
         return mcpProjects;
-    }
-
-    private List<String> workflowIds(SourceProject sourceProject) {
-        Map<Long, String> workflowIdsByProjectDeploymentWorkflowId = new LinkedHashMap<>();
-
-        List<ProjectDeploymentWorkflow> projectDeploymentWorkflows =
-            projectDeploymentWorkflowService.getProjectDeploymentWorkflows(
-                Objects.requireNonNull(sourceProject.projectDeployment()
-                    .getId(), "id"));
-
-        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflows) {
-            workflowIdsByProjectDeploymentWorkflowId.put(
-                projectDeploymentWorkflow.getId(), projectDeploymentWorkflow.getWorkflowId());
-        }
-
-        List<String> workflowIds = new ArrayList<>();
-
-        for (McpProjectWorkflow mcpProjectWorkflow : sourceProject.mcpProjectWorkflows()) {
-            String workflowId =
-                workflowIdsByProjectDeploymentWorkflowId.get(mcpProjectWorkflow.getProjectDeploymentWorkflowId());
-
-            if (workflowId != null && !workflowIds.contains(workflowId)) {
-                workflowIds.add(workflowId);
-            }
-        }
-
-        return workflowIds;
     }
 
     private long createMapping(long mcpProjectId, long projectDeploymentWorkflowId) {
@@ -930,28 +992,6 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
         }
 
         return enabledByName;
-    }
-
-    @Nullable
-    private static Long resolveComponentConnectionId(
-        @Nullable Long sourceConnectionId, @Nullable McpComponent targetMcpComponent, Map<Long, Long> requestedMappings,
-        Map<Long, Long> suggestedMappings) {
-
-        if (sourceConnectionId == null) {
-            return targetMcpComponent == null ? null : targetMcpComponent.getConnectionId();
-        }
-
-        Long targetConnectionId = requestedMappings.get(sourceConnectionId);
-
-        if (targetConnectionId == null && targetMcpComponent != null) {
-            targetConnectionId = targetMcpComponent.getConnectionId();
-        }
-
-        if (targetConnectionId == null) {
-            targetConnectionId = suggestedMappings.get(sourceConnectionId);
-        }
-
-        return targetConnectionId;
     }
 
     private static Set<Long> sourceConnectionIds(

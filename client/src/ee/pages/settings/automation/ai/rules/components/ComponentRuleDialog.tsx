@@ -14,11 +14,20 @@ import {Label} from '@/components/ui/label';
 import {RadioGroup, RadioGroupItem} from '@/components/ui/radio-group';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {Textarea} from '@/components/ui/textarea';
+import ComponentRuleApprovalChannelsField from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleApprovalChannelsField';
 import {type ComponentRuleItemType} from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
 import RiskLevelBadge from '@/ee/pages/settings/automation/ai/rules/components/RiskLevelBadge';
+import useComponentRuleCopilot from '@/ee/pages/settings/automation/ai/rules/hooks/useComponentRuleCopilot';
+import {
+    AGENT_RULES_COPILOT_LEVELS,
+    getAgentRulesLevel,
+} from '@/ee/pages/settings/automation/ai/rules/utils/agentRulesLevel';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {
     ComponentRuleActionType,
+    type ComponentRuleApprovalChannelInput,
     ComponentRulePhase,
     type RiskLevel,
     useSaveComponentRuleMutation,
@@ -26,7 +35,9 @@ import {
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componentDefinitions.queries';
 import {useQueryClient} from '@tanstack/react-query';
+import {SparklesIcon} from 'lucide-react';
 import {type ReactNode, useEffect, useMemo, useState} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 const ALL_TOOLS_VALUE = '__all_tools__';
 
@@ -64,10 +75,11 @@ interface ComponentRuleDialogProps {
     componentRule?: ComponentRuleItemType;
     onOpenChange: (open: boolean) => void;
     open: boolean;
+    workspaceId: string | null;
 }
 
-const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleDialogProps) => {
-    const [applyToAllWorkspaces, setApplyToAllWorkspaces] = useState<boolean>(false);
+const ComponentRuleDialog = ({componentRule, onOpenChange, open, workspaceId}: ComponentRuleDialogProps) => {
+    const [approvalChannels, setApprovalChannels] = useState<ComponentRuleApprovalChannelInput[]>([]);
     const [componentName, setComponentName] = useState<string>('');
     const [condition, setCondition] = useState<string>('');
     const [description, setDescription] = useState<string>('');
@@ -79,6 +91,8 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const queryClient = useQueryClient();
+
+    const connectionWorkspaceId = workspaceId === null ? currentWorkspaceId : Number(workspaceId);
 
     const {data: componentDefinitions} = useGetComponentDefinitionsQuery({});
 
@@ -108,6 +122,15 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
 
     const saveComponentRuleMutation = useSaveComponentRuleMutation();
 
+    const {copilotEnabled, copilotPanelOpen, handleCopilotClose, openCopilot} = useComponentRuleCopilot({
+        componentName,
+        currentCondition: condition,
+        onConditionGenerated: setCondition,
+        ruleLevel: AGENT_RULES_COPILOT_LEVELS[getAgentRulesLevel(workspaceId)],
+        toolName: toolName === ALL_TOOLS_VALUE ? undefined : toolName,
+        workspaceId: connectionWorkspaceId,
+    });
+
     const conditionHelpText = useMemo<ReactNode[]>(() => {
         const helpText: ReactNode[] = [
             'A ByteChef formula expression over ',
@@ -131,13 +154,19 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
         return helpText;
     }, [phase]);
 
-    const workspaceUnknown = !applyToAllWorkspaces && currentWorkspaceId == null;
-
-    const saveDisabled = !componentName || !condition.trim() || workspaceUnknown || saveComponentRuleMutation.isPending;
+    const saveDisabled = !componentName || !condition.trim() || saveComponentRuleMutation.isPending;
 
     const handleComponentNameChange = (value: string) => {
         setComponentName(value);
         setToolName(ALL_TOOLS_VALUE);
+    };
+
+    const handleDialogOpenChange = (nextOpen: boolean) => {
+        if (!nextOpen) {
+            handleCopilotClose();
+        }
+
+        onOpenChange(nextOpen);
     };
 
     const handleSave = () => {
@@ -147,14 +176,9 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
 
         const normalizedCondition = normalizeCondition(condition);
 
-        const workspaceId = applyToAllWorkspaces
-            ? null
-            : currentWorkspaceId != null
-              ? String(currentWorkspaceId)
-              : null;
-
         saveComponentRuleMutation.mutate(
             {
+                approvalChannels: ruleAction === ComponentRuleActionType.RequireApproval ? approvalChannels : [],
                 componentName,
                 condition: normalizedCondition,
                 description: description || null,
@@ -170,7 +194,7 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
                 onSuccess: () => {
                     void queryClient.invalidateQueries({queryKey: ['ComponentRules']});
 
-                    onOpenChange(false);
+                    handleDialogOpenChange(false);
                 },
             }
         );
@@ -181,7 +205,7 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
             return;
         }
 
-        setApplyToAllWorkspaces(componentRule ? componentRule.workspaceId == null : false);
+        setApprovalChannels(componentRule?.approvalChannels ?? []);
         setComponentName(componentRule?.componentName ?? '');
         setCondition(componentRule?.condition ?? '');
         setDescription(componentRule?.description ?? '');
@@ -201,8 +225,8 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
     }, [phase, ruleAction]);
 
     return (
-        <Dialog onOpenChange={onOpenChange} open={open}>
-            <DialogContent size="md">
+        <Dialog onOpenChange={handleDialogOpenChange} open={open}>
+            <DialogContent className={twMerge(copilotPanelOpen && 'gap-2 sm:w-[1098px]')} size="md">
                 <DialogMain>
                     <DialogHeader
                         description="Conditionally block, tag, or require human approval for a single agent tool call based on the values it was invoked with."
@@ -339,6 +363,14 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
                                 </p>
                             )}
 
+                            {ruleAction === ComponentRuleActionType.RequireApproval && (
+                                <ComponentRuleApprovalChannelsField
+                                    approvalChannels={approvalChannels}
+                                    onChange={setApprovalChannels}
+                                    workspaceId={connectionWorkspaceId}
+                                />
+                            )}
+
                             <div className="flex items-center gap-2">
                                 <Checkbox
                                     checked={strict}
@@ -354,19 +386,10 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
                                 rule does not block your agents.
                             </p>
 
-                            <div className="flex items-center gap-2">
-                                <Checkbox
-                                    checked={applyToAllWorkspaces}
-                                    id="component-rule-apply-to-all-workspaces"
-                                    onCheckedChange={(checked) => setApplyToAllWorkspaces(checked === true)}
-                                />
-
-                                <Label htmlFor="component-rule-apply-to-all-workspaces">Apply to all workspaces</Label>
-                            </div>
-
                             <p className="text-xs text-muted-foreground">
-                                Governs every workspace in the tenant instead of just this one. Off by default, so a new
-                                rule starts scoped to the workspace it was authored in.
+                                {workspaceId === null
+                                    ? 'This rule applies to every workspace in the organization.'
+                                    : 'This rule applies to agents in this workspace only.'}
                             </p>
 
                             <div className="flex flex-col gap-2">
@@ -381,7 +404,22 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
                             </div>
 
                             <div className="flex flex-col gap-2">
-                                <Label htmlFor="component-rule-condition">Condition</Label>
+                                <div className="flex items-center justify-between">
+                                    <Label htmlFor="component-rule-condition">Condition</Label>
+
+                                    {copilotEnabled && (
+                                        <Button
+                                            disabled={!componentName || copilotPanelOpen}
+                                            onClick={openCopilot}
+                                            size="sm"
+                                            type="button"
+                                            variant="ghost"
+                                        >
+                                            <SparklesIcon className="mr-1 size-4" />
+                                            Generate with AI
+                                        </Button>
+                                    )}
+                                </div>
 
                                 <Textarea
                                     className="font-mono text-xs"
@@ -405,6 +443,13 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
                         </Button>
                     </DialogFooter>
                 </DialogMain>
+
+                <CopilotPanel
+                    className="rounded-lg border border-stroke-neutral-primary"
+                    onClose={handleCopilotClose}
+                    open={copilotPanelOpen}
+                    source={Source.COMPONENT_RULE}
+                />
             </DialogContent>
         </Dialog>
     );

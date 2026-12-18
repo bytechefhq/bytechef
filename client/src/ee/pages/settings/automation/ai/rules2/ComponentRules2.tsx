@@ -1,0 +1,208 @@
+import EmptyState from '@/components/EmptyState/EmptyState';
+import PageLoader from '@/components/PageLoader';
+import ComponentRuleDialog from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleDialog';
+import {type ComponentRuleItemType} from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
+import NewRuleMenu from '@/ee/pages/settings/automation/ai/rules/components/NewRuleMenu';
+import ObserveModeNotice from '@/ee/pages/settings/automation/ai/rules/components/ObserveModeNotice';
+import useScopedComponentRules from '@/ee/pages/settings/automation/ai/rules/hooks/useScopedComponentRules';
+import {getAgentRulesLevel} from '@/ee/pages/settings/automation/ai/rules/utils/agentRulesLevel';
+import ComponentsTabToolbar from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
+import ListTable, {ListTableSkeleton} from '@/shared/components/list2/ListTable';
+import ListToolbar, {LIST_BODY_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
+import {parseListFilter} from '@/shared/components/list2/listSort';
+import {useListControls} from '@/shared/components/list2/useListControls';
+import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
+import {useComponentRuleSettingsQuery} from '@/shared/middleware/graphql';
+import {ShieldCheckIcon} from 'lucide-react';
+import {useMemo, useState} from 'react';
+
+import ComponentRuleListColumnHeader, {ComponentRuleSkeletonRow} from './components/ComponentRuleListColumnHeader';
+import ComponentRuleRow2 from './components/ComponentRuleRow2';
+import ComponentRuleSettingsDialog from './components/ComponentRuleSettingsDialog';
+import {
+    COMPONENT_RULE_ROW_GRID_CLASS_NAME,
+    COMPONENT_RULE_SORT_KEYS,
+    COMPONENT_RULE_SORT_KEY_LABELS,
+    COMPONENT_RULE_STATUS_FILTERS,
+    COMPONENT_RULE_STATUS_FILTER_LABELS,
+    type ComponentRuleStatusFilterType,
+    DEFAULT_COMPONENT_RULE_SORT,
+    DEFAULT_COMPONENT_RULE_SORT_DIRECTIONS,
+    compareComponentRules,
+    getComponentRuleSortDirectionLabel,
+    matchesComponentRuleSearch,
+    matchesComponentRuleStatusFilter,
+} from './components/componentRuleRowGrid';
+
+interface ComponentRules2Props {
+    workspaceId: string | null;
+}
+
+const ComponentRules2 = ({workspaceId}: ComponentRules2Props) => {
+    const [dialogOpen, setDialogOpen] = useState(false);
+    const [editedComponentRule, setEditedComponentRule] = useState<ComponentRuleItemType | undefined>(undefined);
+
+    const {componentRules, error, isLoading} = useScopedComponentRules(workspaceId);
+    const {data: componentRuleSettingsData} = useComponentRuleSettingsQuery({workspaceId});
+
+    const {searchParams, updateListSearchParams} = useListSearchParams(componentRules.length);
+
+    const statusFilter = parseListFilter<ComponentRuleStatusFilterType>(
+        searchParams.get('status'),
+        COMPONENT_RULE_STATUS_FILTERS,
+        'all'
+    );
+
+    const statusFilteredComponentRules = useMemo(
+        () => componentRules.filter((componentRule) => matchesComponentRuleStatusFilter(componentRule, statusFilter)),
+        [componentRules, statusFilter]
+    );
+
+    const {
+        handleColumnSortClick,
+        handleSearchTextChange,
+        handleSortChange,
+        listSearchText,
+        searchInputRef,
+        searchText,
+        sort,
+        visibleItems,
+    } = useListControls({
+        compareItems: compareComponentRules,
+        defaultSort: DEFAULT_COMPONENT_RULE_SORT,
+        defaultSortDirections: DEFAULT_COMPONENT_RULE_SORT_DIRECTIONS,
+        items: statusFilteredComponentRules,
+        matchesSearch: matchesComponentRuleSearch,
+        sortKeys: COMPONENT_RULE_SORT_KEYS,
+    });
+
+    const level = getAgentRulesLevel(workspaceId);
+
+    const enabledCount = componentRules.filter((componentRule) => componentRule.enabled).length;
+
+    const statusCounts: Record<ComponentRuleStatusFilterType, number> = {
+        all: componentRules.length,
+        disabled: componentRules.length - enabledCount,
+        enabled: enabledCount,
+    };
+
+    const isFirstRun = !isLoading && !error && componentRules.length === 0;
+    const showList = !isLoading && !error && componentRules.length > 0;
+
+    const observeModeNotice = componentRuleSettingsData?.componentRuleSettings?.observeMode ? (
+        <ObserveModeNotice />
+    ) : undefined;
+
+    const handleAddClick = () => {
+        setEditedComponentRule(undefined);
+        setDialogOpen(true);
+    };
+
+    const handleEdit = (componentRule: ComponentRuleItemType) => {
+        setEditedComponentRule(componentRule);
+        setDialogOpen(true);
+    };
+
+    const handleStatusFilterChange = (filter: ComponentRuleStatusFilterType) =>
+        updateListSearchParams({status: filter === 'all' ? undefined : filter});
+
+    const handleClearSearch = () => {
+        handleSearchTextChange('');
+
+        updateListSearchParams({status: undefined});
+    };
+
+    let content = null;
+
+    if (isLoading) {
+        content = (
+            <ListTableSkeleton
+                columnHeader={<ComponentRuleListColumnHeader />}
+                label="Loading agent rules"
+                renderSkeletonRow={() => <ComponentRuleSkeletonRow />}
+                rowGridClassName={COMPONENT_RULE_ROW_GRID_CLASS_NAME}
+            />
+        );
+    } else if (isFirstRun) {
+        content = (
+            <div className="flex size-full flex-col">
+                {observeModeNotice && <div className={LIST_BODY_CLASS_NAME}>{observeModeNotice}</div>}
+
+                <EmptyState
+                    actions={<NewRuleMenu level={level} onWriteRuleClick={handleAddClick} />}
+                    description="A rule checks the input of a tool call and blocks it, tags it, or asks for an approval first."
+                    icon={<ShieldCheckIcon />}
+                    title="No Agent Rules"
+                />
+            </div>
+        );
+    } else if (showList) {
+        content = (
+            <ListTable
+                columnHeader={<ComponentRuleListColumnHeader onColumnSortClick={handleColumnSortClick} sort={sort} />}
+                itemCount={visibleItems.length}
+                label="Agent rules"
+                listSearchText={listSearchText}
+                onClearSearch={handleClearSearch}
+                pluralLabel="agent rules"
+                top={observeModeNotice}
+            >
+                {visibleItems.map((componentRule) => (
+                    <ComponentRuleRow2
+                        componentRule={componentRule}
+                        key={componentRule.id}
+                        onEdit={handleEdit}
+                        workspaceId={workspaceId}
+                    />
+                ))}
+            </ListTable>
+        );
+    }
+
+    const visibleCount = statusFilteredComponentRules.length;
+
+    return (
+        <PageLoader errors={[error]} loading={false}>
+            <ComponentsTabToolbar
+                count={showList ? visibleCount : undefined}
+                countLabel={visibleCount === 1 ? 'agent rule' : 'agent rules'}
+            >
+                {showList && (
+                    <ListToolbar
+                        counts={statusCounts}
+                        defaultSortDirections={DEFAULT_COMPONENT_RULE_SORT_DIRECTIONS}
+                        filterLabels={COMPONENT_RULE_STATUS_FILTER_LABELS}
+                        filters={COMPONENT_RULE_STATUS_FILTERS}
+                        onFilterChange={handleStatusFilterChange}
+                        onSearchTextChange={handleSearchTextChange}
+                        onSortChange={handleSortChange}
+                        searchInputRef={searchInputRef}
+                        searchLabel="Search agent rules"
+                        searchPlaceholder="Search agent rules"
+                        searchText={searchText}
+                        sort={sort}
+                        sortDirectionLabel={getComponentRuleSortDirectionLabel}
+                        sortKeyLabels={COMPONENT_RULE_SORT_KEY_LABELS}
+                        sortKeys={COMPONENT_RULE_SORT_KEYS}
+                        statusFilter={statusFilter}
+                    />
+                )}
+
+                <ComponentRuleSettingsDialog workspaceId={workspaceId} />
+
+                {showList && <NewRuleMenu level={level} onWriteRuleClick={handleAddClick} />}
+            </ComponentsTabToolbar>
+
+            {content}
+
+            <ComponentRuleDialog
+                componentRule={editedComponentRule}
+                onOpenChange={setDialogOpen}
+                open={dialogOpen}
+                workspaceId={workspaceId}
+            />
+        </PageLoader>
+    );
+};
+
+export default ComponentRules2;

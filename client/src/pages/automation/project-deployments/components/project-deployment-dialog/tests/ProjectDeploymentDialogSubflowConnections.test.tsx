@@ -16,7 +16,11 @@ const hoisted = vi.hoisted(() => ({
 
 vi.mock('@/shared/queries/automation/projectWorkflows.queries', () => ({
     useGetProjectVersionWorkflowsQuery: () => ({data: hoisted.workflows, isPending: false}),
-    useGetProjectWorkflowsQuery: () => ({data: hoisted.workflows}),
+}));
+
+vi.mock('@/shared/queries/automation/projects.queries', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/queries/automation/projects.queries')>()),
+    useGetProjectQuery: () => ({data: {id: 5, lastProjectVersion: 3, name: 'Payments'}}),
 }));
 
 vi.mock('@/shared/queries/automation/connections.queries', () => ({

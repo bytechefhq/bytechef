@@ -18,6 +18,7 @@ package com.bytechef.platform.webhook.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -603,6 +604,37 @@ class JobResumeControllerIntTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{}"))
             .andExpect(status().isGone())
+            .andExpect(request().asyncNotStarted());
+    }
+
+    @Test
+    void testResumeThatNeedsAnIdentifiedReviewerReturnsForbidden() throws Exception {
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), anyMap()))
+            .thenReturn(JobResumeOutcome.REVIEWER_REQUIRED);
+
+        mockMvc
+            .perform(
+                post("/job/resume/" + RESUME_ID)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"approved\":true}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.title").value("Approver required"))
+            .andExpect(jsonPath("$.detail").value(containsString("It is still open")));
+    }
+
+    @Test
+    void testResumeStreamingThatNeedsAnIdentifiedReviewerReturnsForbidden() throws Exception {
+        when(jobResumeFacade.resumeJobStreaming(eq(RESUME_ID), anyMap(), any(LongConsumer.class)))
+            .thenReturn(JobResumeOutcome.REVIEWER_REQUIRED);
+
+        mockMvc
+            .perform(
+                post("/job/resume/" + RESUME_ID)
+                    .header(HttpHeaders.ACCEPT, MediaType.TEXT_EVENT_STREAM_VALUE)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"approved\":true}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.detail").value(containsString("It is still open")))
             .andExpect(request().asyncNotStarted());
     }
 

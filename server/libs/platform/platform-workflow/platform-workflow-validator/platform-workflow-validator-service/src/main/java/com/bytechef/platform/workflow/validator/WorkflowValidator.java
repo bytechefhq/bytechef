@@ -288,13 +288,9 @@ public class WorkflowValidator {
             taskDefinitionMap, taskOutputMap, taskJsonNodes, taskDefinitionProvider, taskOutputProvider, errors,
             warnings, nestedTaskJsonNode);
 
+        addClusterElementTypes(type, clusterTypesProvider, clusterTypesMap);
+
         if (nestedTaskJsonNode.has("clusterElements")) {
-            List<String> clusterElementTypes = clusterTypesProvider.getClusterElementTypes(type);
-
-            if (clusterElementTypes != null) {
-                clusterTypesMap.putIfAbsent(type, clusterElementTypes);
-            }
-
             processClusterElements(
                 nestedTaskJsonNode, taskDefinitionMap, taskOutputMap, clusterTypesMap, taskDefinitionProvider,
                 taskOutputProvider, clusterTypesProvider, warnings);
@@ -420,6 +416,21 @@ public class WorkflowValidator {
         return type;
     }
 
+    private static void addClusterElementTypes(
+        String taskType, @Nullable ClusterTypesProvider clusterTypesProvider,
+        Map<String, List<String>> clusterTypesMap) {
+
+        if (clusterTypesProvider == null || clusterTypesMap.containsKey(taskType)) {
+            return;
+        }
+
+        List<String> clusterElementTypes = clusterTypesProvider.getClusterElementTypes(taskType);
+
+        if (clusterElementTypes != null) {
+            clusterTypesMap.put(taskType, clusterElementTypes);
+        }
+    }
+
     private static void processClusterElements(
         JsonNode taskJsonNode, Map<String, List<PropertyInfo>> taskDefinitionMap,
         Map<String, @Nullable PropertyInfo> taskOutputMap, Map<String, List<String>> clusterTypesMap,
@@ -526,13 +537,7 @@ public class WorkflowValidator {
                 taskDefinitionMap.putIfAbsent(type, taskDefinitionProvider.getTaskProperties(type, ""));
                 taskOutputMap.putIfAbsent(type, taskOutputProvider.getTaskOutputProperty(type, "", warnings));
 
-                if (taskJsonNode.has("clusterElements")) {
-                    List<String> clusterElementTypes = clusterTypesProvider.getClusterElementTypes(type);
-
-                    if (clusterElementTypes != null) {
-                        clusterTypesMap.putIfAbsent(type, clusterElementTypes);
-                    }
-                }
+                addClusterElementTypes(type, clusterTypesProvider, clusterTypesMap);
 
                 processNestedTasks(
                     taskJsonNode, taskDefinitionMap, taskOutputMap, clusterTypesMap, taskJsonNodes,

@@ -1,21 +1,11 @@
-import EmptyList from '@/components/EmptyList';
 import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
-import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
-import useAgents from '@/pages/automation/agents/hooks/useAgents';
-import useAgentDeployments from '@/pages/automation/project-deployments/hooks/useAgentDeployments';
-import {useProjectDeploymentsEnabledStore} from '@/pages/automation/project-deployments/stores/useProjectDeploymentsEnabledStore';
 import {Project, ProjectDeployment, Tag} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
-import {WorkflowIcon} from 'lucide-react';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
-import ProjectDeploymentAgentList from '../project-deployment-agent-list/ProjectDeploymentAgentList';
-import {ProjectDeploymentAgentType} from '../project-deployment-agent-list/ProjectDeploymentAgentListItem';
-import ProjectDeploymentWorkflowList from '../project-deployment-workflow-list/ProjectDeploymentWorkflowList';
 import ProjectDeploymentListItem from './ProjectDeploymentListItem';
-
-export type ProjectDeploymentListTabType = 'agents' | 'workflows';
+import ProjectDeploymentTabs, {ProjectDeploymentListTabType} from './ProjectDeploymentTabs';
 
 interface ProjectDeploymentListProps {
     arrivedDeploymentId?: number;
@@ -60,28 +50,6 @@ const ProjectDeploymentList = ({
             )
     );
 
-    const projectDeploymentMap = useProjectDeploymentsEnabledStore(({projectDeploymentMap}) => projectDeploymentMap);
-
-    const {agents} = useAgents();
-    const {agentDeployments} = useAgentDeployments();
-
-    const agentWorkflowUuids = useMemo(() => new Set(agents.map((agent) => agent.projectWorkflowUuid)), [agents]);
-
-    const agentDeploymentsByProjectDeploymentId = useMemo(() => {
-        const agentDeploymentsMap = new Map<number, ProjectDeploymentAgentType[]>();
-
-        for (const agentDeployment of agentDeployments) {
-            const projectDeploymentId = +agentDeployment.id;
-
-            agentDeploymentsMap.set(projectDeploymentId, [
-                ...(agentDeploymentsMap.get(projectDeploymentId) || []),
-                agentDeployment,
-            ]);
-        }
-
-        return agentDeploymentsMap;
-    }, [agentDeployments]);
-
     const handleOpenChange = useCallback((open: boolean, projectDeploymentId: number) => {
         setOpenCollapsibles((prev) => {
             const projectDeploymentSet = new Set(prev);
@@ -114,27 +82,6 @@ const ProjectDeploymentList = ({
                     return <></>;
                 }
 
-                const projectDeploymentAgents = agentDeploymentsByProjectDeploymentId.get(projectDeployment.id!) || [];
-
-                const agentWorkflowIds = new Set(
-                    projectDeploymentAgents.flatMap((agentDeployment) =>
-                        agentDeployment.workflows.map((workflow) => workflow.workflowId)
-                    )
-                );
-
-                const projectDeploymentWorkflows = projectDeployment.projectDeploymentWorkflows || [];
-
-                const ordinaryProjectDeploymentWorkflows = projectDeploymentWorkflows.filter(
-                    (projectDeploymentWorkflow) =>
-                        !agentWorkflowIds.has(projectDeploymentWorkflow.workflowId!) &&
-                        !(
-                            projectDeploymentWorkflow.workflowUuid &&
-                            agentWorkflowUuids.has(projectDeploymentWorkflow.workflowUuid)
-                        )
-                );
-
-                const activeTab = activeTabByProjectDeploymentId[projectDeployment.id!] || defaultActiveTab;
-
                 return (
                     <Collapsible
                         className={twMerge(
@@ -156,60 +103,21 @@ const ProjectDeploymentList = ({
                         />
 
                         <CollapsibleContent className="pl-8">
-                            <Tabs
+                            <ProjectDeploymentTabs
+                                activeTab={activeTabByProjectDeploymentId[projectDeployment.id!] || defaultActiveTab}
                                 className="px-3 py-2"
-                                onValueChange={(value) =>
+                                componentDefinitions={componentDefinitions}
+                                hideOpenWorkflowInProject={hideOpenWorkflowInProject}
+                                onActiveTabChange={(activeTab) =>
                                     setActiveTabByProjectDeploymentId((previous) => ({
                                         ...previous,
-                                        [projectDeployment.id!]: value as ProjectDeploymentListTabType,
+                                        [projectDeployment.id!]: activeTab,
                                     }))
                                 }
-                                value={activeTab}
-                            >
-                                <TabsList>
-                                    <TabsTrigger value="workflows">
-                                        Workflows ({ordinaryProjectDeploymentWorkflows.length})
-                                    </TabsTrigger>
-
-                                    <TabsTrigger value="agents">Agents ({projectDeploymentAgents.length})</TabsTrigger>
-                                </TabsList>
-
-                                <TabsContent value="workflows">
-                                    {ordinaryProjectDeploymentWorkflows.length > 0 ? (
-                                        <ProjectDeploymentWorkflowList
-                                            componentDefinitions={componentDefinitions}
-                                            environmentId={projectDeployment.environmentId!}
-                                            hideOpenInProject={hideOpenWorkflowInProject}
-                                            projectDeploymentEnabled={
-                                                projectDeploymentMap.has(projectDeployment.id!)
-                                                    ? projectDeploymentMap.get(projectDeployment.id!)!
-                                                    : projectDeployment.enabled!
-                                            }
-                                            projectDeploymentId={projectDeployment.id!}
-                                            projectDeploymentWorkflows={ordinaryProjectDeploymentWorkflows}
-                                            projectId={project.id}
-                                            projectName={project.name}
-                                            projectVersion={projectDeployment.projectVersion!}
-                                            taskDispatcherDefinitions={taskDispatcherDefinitions}
-                                        />
-                                    ) : (
-                                        <div className="flex justify-center py-8">
-                                            <EmptyList
-                                                icon={<WorkflowIcon className="size-24 text-stroke-neutral-tertiary" />}
-                                                message="This deployment has no workflows."
-                                                title="No Workflows"
-                                            />
-                                        </div>
-                                    )}
-                                </TabsContent>
-
-                                <TabsContent value="agents">
-                                    <ProjectDeploymentAgentList
-                                        agentDeployments={projectDeploymentAgents}
-                                        projectDeploymentWorkflows={projectDeploymentWorkflows}
-                                    />
-                                </TabsContent>
-                            </Tabs>
+                                project={project}
+                                projectDeployment={projectDeployment}
+                                taskDispatcherDefinitions={taskDispatcherDefinitions}
+                            />
                         </CollapsibleContent>
                     </Collapsible>
                 );

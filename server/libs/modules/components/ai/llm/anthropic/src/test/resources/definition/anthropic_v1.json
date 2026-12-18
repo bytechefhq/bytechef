@@ -61,10 +61,6 @@
         "value": "claude-mythos-5-1"
       }, {
         "description": null,
-        "label": "claude-mythos-preview",
-        "value": "claude-mythos-preview"
-      }, {
-        "description": null,
         "label": "claude-opus-4-5",
         "value": "claude-opus-4-5"
       }, {
@@ -91,14 +87,6 @@
         "description": null,
         "label": "claude-opus-5-5",
         "value": "claude-opus-5-5"
-      }, {
-        "description": null,
-        "label": "claude-sonnet-4-5",
-        "value": "claude-sonnet-4-5"
-      }, {
-        "description": null,
-        "label": "claude-sonnet-4-5-20250929",
-        "value": "claude-sonnet-4-5-20250929"
       }, {
         "description": null,
         "label": "claude-sonnet-4-6",
@@ -860,10 +848,6 @@
         "value": "claude-mythos-5-1"
       }, {
         "description": null,
-        "label": "claude-mythos-preview",
-        "value": "claude-mythos-preview"
-      }, {
-        "description": null,
         "label": "claude-opus-4-5",
         "value": "claude-opus-4-5"
       }, {
@@ -890,14 +874,6 @@
         "description": null,
         "label": "claude-opus-5-5",
         "value": "claude-opus-5-5"
-      }, {
-        "description": null,
-        "label": "claude-sonnet-4-5",
-        "value": "claude-sonnet-4-5"
-      }, {
-        "description": null,
-        "label": "claude-sonnet-4-5-20250929",
-        "value": "claude-sonnet-4-5-20250929"
       }, {
         "description": null,
         "label": "claude-sonnet-4-6",
@@ -1646,10 +1622,6 @@
         "value": "claude-mythos-5-1"
       }, {
         "description": null,
-        "label": "claude-mythos-preview",
-        "value": "claude-mythos-preview"
-      }, {
-        "description": null,
         "label": "claude-opus-4-5",
         "value": "claude-opus-4-5"
       }, {
@@ -1676,14 +1648,6 @@
         "description": null,
         "label": "claude-opus-5-5",
         "value": "claude-opus-5-5"
-      }, {
-        "description": null,
-        "label": "claude-sonnet-4-5",
-        "value": "claude-sonnet-4-5"
-      }, {
-        "description": null,
-        "label": "claude-sonnet-4-5-20250929",
-        "value": "claude-sonnet-4-5-20250929"
       }, {
         "description": null,
         "label": "claude-sonnet-4-6",

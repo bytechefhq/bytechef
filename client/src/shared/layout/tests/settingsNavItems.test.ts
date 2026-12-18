@@ -16,36 +16,53 @@ const splitAtOrganization = (navItems: SettingsNavItemI[]) => {
 };
 
 describe('getSettingsNavItems', () => {
-    it('marks the Organization MCP Server page as beta in both modes', () => {
+    it.each([
+        ['/settings/components', 'Components'],
+        ['/settings/mcp-server', 'MCP Server'],
+    ])('marks the Organization page %s as beta in both modes', (href, title) => {
         [PlatformType.AUTOMATION, PlatformType.EMBEDDED].forEach((mode) => {
-            const mcpServerNavItem = getSettingsNavItems(mode).find(
-                (navItem) => navItem.href === '/settings/mcp-server'
-            );
+            const betaNavItem = getSettingsNavItems(mode).find((navItem) => navItem.href === href);
 
-            expect(mcpServerNavItem).toMatchObject({badge: 'Beta', title: 'MCP Server'});
+            expect(betaNavItem).toMatchObject({badge: 'Beta', title});
         });
     });
 
-    it('lists Memories, Agent Rules and Hub under an AI group of the Automation current workspace, not under the Organization AI group', () => {
+    it('lists Agents in the AI groups of the Automation current workspace and of the Organization', () => {
         const {organization, section} = splitAtOrganization(getSettingsNavItems(PlatformType.AUTOMATION));
 
         expect(findAiGroup(section)?.items).toEqual([
-            {href: '/automation/settings/ai/memories', title: 'Memories'},
-            {href: '/automation/settings/ai/rules', title: 'Agent Rules'},
-            {href: '/automation/settings/ai/hub', title: 'Hub'},
+            {badge: 'Beta', href: '/automation/settings/ai/agents', title: 'Agents'},
+            {badge: 'Beta', href: '/automation/settings/ai/hub', title: 'Hub'},
         ]);
         expect(findAiGroup(organization)?.items?.map((item) => item.title)).toEqual([
             'Providers',
-            'Skills',
             'Web Search',
+            'Skills',
+            'Agents',
         ]);
+    });
+
+    it('marks the AI group of the Automation current workspace as beta', () => {
+        const {section} = splitAtOrganization(getSettingsNavItems(PlatformType.AUTOMATION));
+
+        expect(findAiGroup(section)).toMatchObject({badge: 'Beta', title: 'AI'});
+    });
+
+    it('marks the Organization Agents page as beta in both modes', () => {
+        [PlatformType.AUTOMATION, PlatformType.EMBEDDED].forEach((mode) => {
+            const {organization} = splitAtOrganization(getSettingsNavItems(mode));
+
+            const agentsNavItem = findAiGroup(organization)?.items?.find((item) => item.title === 'Agents');
+
+            expect(agentsNavItem).toMatchObject({badge: 'Beta', href: '/settings/ai/rules'});
+        });
     });
 
     it('lists the Embedded Memories page in Embedded, and not the Automation one', () => {
         const hrefs = flattenHrefs(getSettingsNavItems(PlatformType.EMBEDDED));
 
         expect(hrefs).toContain('/embedded/settings/ai/memories');
-        expect(hrefs).not.toContain('/automation/settings/ai/memories');
+        expect(hrefs).not.toContain('/automation/settings/ai/agents');
     });
 
     it('lists the Embedded Memories page under an AI group of the Embedded section', () => {
@@ -54,8 +71,9 @@ describe('getSettingsNavItems', () => {
         expect(findAiGroup(section)?.items).toEqual([{href: '/embedded/settings/ai/memories', title: 'Memories'}]);
         expect(findAiGroup(organization)?.items?.map((item) => item.title)).toEqual([
             'Providers',
-            'Skills',
             'Web Search',
+            'Skills',
+            'Agents',
         ]);
     });
 

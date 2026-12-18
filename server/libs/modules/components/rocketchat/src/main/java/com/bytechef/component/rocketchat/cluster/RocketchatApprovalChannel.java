@@ -33,6 +33,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.rocketchat.util.RocketchatUtils;
+import com.bytechef.messaging.commons.ApprovalMessageUtils;
 import java.util.List;
 import java.util.Map;
 
@@ -54,6 +55,8 @@ public class RocketchatApprovalChannel {
                     .required(true))
             .object(() -> RocketchatApprovalChannel::perform);
 
+    private static final int MAX_DESCRIPTION_LENGTH = 4_000;
+
     @SuppressWarnings("PMD.UnusedFormalParameter")
     private static Object perform(
         Parameters inputParameters, Parameters connectionParameters, String formUrl, ClusterElementContext context) {
@@ -71,14 +74,16 @@ public class RocketchatApprovalChannel {
 
         if (formTitle != null && !formTitle.isBlank()) {
             builder.append("*")
-                .append(escapeMarkdown(formTitle.trim()))
+                .append(escapeMarkdown(ApprovalMessageUtils.shortenTitle(formTitle.trim())))
                 .append("*\n");
         }
 
         String formDescription = inputParameters.getString(FORM_DESCRIPTION);
 
         if (formDescription != null && !formDescription.isBlank()) {
-            builder.append(escapeMarkdown(formDescription.trim()))
+            builder.append(
+                ApprovalMessageUtils.shortenDescription(
+                    escapeMarkdown(formDescription.trim()), MAX_DESCRIPTION_LENGTH, formUrl))
                 .append("\n");
         }
 

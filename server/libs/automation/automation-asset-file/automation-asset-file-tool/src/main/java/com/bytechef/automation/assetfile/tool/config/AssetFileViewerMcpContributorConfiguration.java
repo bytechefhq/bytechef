@@ -20,9 +20,10 @@ import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
-import com.bytechef.automation.assetfile.tool.GetAssetFileContentToolCallback;
+import com.bytechef.automation.assetfile.tool.AssetFileToolCallbacksFactory;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.commons.util.JsonUtils;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,9 +59,16 @@ public class AssetFileViewerMcpContributorConfiguration {
                     return List.of();
                 }
 
-                return List.of(
-                    new WorkspaceScopedFlatToolCallback(
-                        new GetAssetFileContentToolCallback(assetFileFacade), workspaceFacade));
+                AssetFileToolCallbacksFactory assetFileToolCallbacksFactory = new AssetFileToolCallbacksFactory(
+                    assetFileFacade, null);
+
+                List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+                for (ToolCallback toolCallback : assetFileToolCallbacksFactory.writeToolCallbacks()) {
+                    toolCallbacks.add(new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade));
+                }
+
+                return toolCallbacks;
             }
 
             @Override
@@ -74,7 +82,7 @@ public class AssetFileViewerMcpContributorConfiguration {
                     new McpAppUiDescriptor(
                         FILE_VIEWER_URI, "ByteChef File Viewer",
                         "Read-only file content rendered while asset files are read via MCP tools",
-                        "getAssetFileContent shows the content of a text file by its id (it takes a workspaceId and an environment, and no list tool finds the id, so ask the user for it; the ByteChef UI shows it)",
+                        "getAssetFileContent shows the content of a text file by its id (listAssetFiles finds the id; both take a workspaceId and an environment)",
                         AssetFileViewerMcpContributorConfiguration::shapeFile));
             }
         };

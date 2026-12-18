@@ -16,6 +16,10 @@ spring:
     contexts: configuration
 
 bytechef:
+  ai:
+    model-catalog:
+      refresh:
+        enabled: false
   encryption:
     provider: FILESYSTEM
   edition: EE

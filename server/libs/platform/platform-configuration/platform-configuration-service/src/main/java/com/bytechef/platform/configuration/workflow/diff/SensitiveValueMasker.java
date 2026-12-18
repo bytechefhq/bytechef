@@ -17,6 +17,7 @@
 package com.bytechef.platform.configuration.workflow.diff;
 
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.commons.util.ObfuscateUtils;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -35,25 +36,8 @@ public class SensitiveValueMasker {
     public static final String MASK = "••••••";
 
     private static final int DIGEST_HEX_LENGTH = 16;
-    private static final List<String> SENSITIVE_KEY_SUFFIXES = List.of(
-        "password", "passwd", "secret", "token", "apikey", "apitoken", "authorization", "privatekey", "credentials",
-        "credential", "passphrase", "secretkey", "accesskey");
 
     private SensitiveValueMasker() {
-    }
-
-    public static boolean isSensitiveKey(String key) {
-        String lowerCaseKey = key.toLowerCase();
-        String withoutUnderscores = lowerCaseKey.replace("_", "");
-        String normalizedKey = withoutUnderscores.replace("-", "");
-
-        for (String sensitiveKeySuffix : SENSITIVE_KEY_SUFFIXES) {
-            if (normalizedKey.endsWith(sensitiveKeySuffix)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     public static Map<String, Object> mask(Map<String, Object> map) {
@@ -63,7 +47,7 @@ public class SensitiveValueMasker {
             String key = entry.getKey();
             Object value = entry.getValue();
 
-            if (isSensitiveKey(key) && value != null && !isExpression(value)) {
+            if (ObfuscateUtils.isSensitiveKey(key) && value != null && !isExpression(value)) {
                 maskedMap.put(key, maskValue(value));
             } else {
                 maskedMap.put(key, maskNested(value));

@@ -69,6 +69,22 @@ public final class JobSuspends {
             !Objects.equals(jobResumeId, job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
     }
 
+    public static Optional<Map<?, ?>> fetchQueuedSuspend(Job job, JobResumeId jobResumeId) {
+        if (!(job.getMetadata(MetadataConstants.QUEUED_SUSPENDS) instanceof List<?> queuedSuspends)) {
+            return Optional.empty();
+        }
+
+        for (Object queuedSuspend : queuedSuspends) {
+            if (queuedSuspend instanceof Map<?, ?> queuedSuspendMap &&
+                jobResumeId.matches((String) queuedSuspendMap.get(MetadataConstants.JOB_RESUME_ID))) {
+
+                return Optional.of(queuedSuspendMap);
+            }
+        }
+
+        return Optional.empty();
+    }
+
     public static boolean isAwaitingSubflow(Job job) {
         return SuspendedJobs.isSuspended(job) && isSuspendedForSubflow(job);
     }

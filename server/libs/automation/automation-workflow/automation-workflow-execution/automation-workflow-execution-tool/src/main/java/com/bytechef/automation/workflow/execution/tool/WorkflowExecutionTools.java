@@ -140,15 +140,22 @@ public class WorkflowExecutionTools {
         description = "List recent workflow executions for the current workspace. Use this to resolve a run the user " +
             "describes (\"the failed run yesterday\", \"the last execution of my onboarding workflow\") to a concrete "
             +
-            "execution id. Returns a JSON array of {id, workflowLabel, projectName, status, startDate, endDate}, " +
-            "newest first. Optional filters: jobStatus narrows to a single status (any value outside CREATED, " +
-            "STARTED, COMPLETED, FAILED, STOPPED is an error, never a silently unfiltered listing); " +
+            "execution id. Returns a JSON array of {id, workflowLabel, projectName, status, startDate, endDate, " +
+            "triggerError}, newest first. A row with a null id is a trigger that failed before a run started: its " +
+            "triggerError says why, and there is no execution to read or open. Optional filters: jobStatus narrows to a "
+            +
+            "single status (any value outside CREATED, STARTED, COMPLETED, FAILED, STOPPED, CANCELLED, PAYMENT_REQUIRED is an "
+            +
+            "error, never a silently unfiltered listing); "
+            +
             "workflowId filters to one workflow. In an embedded chat confined to one project, only that project's " +
             "executions are listed, and a workflowId of another project is an error.")
     public List<WorkflowExecutionSummary> listWorkflowExecutions(
         @ToolParam(
             required = false,
-            description = "Optional job status filter; exactly one of CREATED, STARTED, COMPLETED, FAILED, STOPPED, PAYMENT_REQUIRED") @Nullable String jobStatus,
+            description = "Optional job status filter; exactly one of CREATED, STARTED, COMPLETED, FAILED, STOPPED, CANCELLED, "
+                +
+                "PAYMENT_REQUIRED") @Nullable String jobStatus,
         @ToolParam(
             required = false,
             description = "Optional workflow id to filter a specific workflow's history") @Nullable String workflowId,
@@ -255,7 +262,7 @@ public class WorkflowExecutionTools {
 
     private static TaskExecutionInfo toTaskExecutionInfo(TaskExecutionDTO taskExecution) {
         return new TaskExecutionInfo(
-            taskExecution.title() != null ? taskExecution.title() : taskExecution.type(),
+            taskExecution.label(),
             taskExecution.type(),
             taskExecution.status() == null ? null : taskExecution.status()
                 .name(),
@@ -312,14 +319,17 @@ public class WorkflowExecutionTools {
         Workflow workflow = execution.workflow();
         Project project = execution.project();
 
+        TriggerExecutionDTO triggerExecution = execution.triggerExecution();
+
         return new WorkflowExecutionSummary(
-            execution.id(),
+            job == null ? null : execution.id(),
             workflow == null ? null : workflow.getLabel(),
             project == null ? null : project.getName(),
             job == null || job.status() == null ? null : job.status()
                 .name(),
             job == null ? null : job.startDate(),
-            job == null ? null : job.endDate());
+            job == null ? null : job.endDate(),
+            job == null && triggerExecution != null ? errorMessage(triggerExecution.error()) : null);
     }
 
     private static @Nullable String errorMessage(@Nullable ExecutionError error) {

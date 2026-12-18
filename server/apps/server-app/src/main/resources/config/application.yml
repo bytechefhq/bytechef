@@ -41,7 +41,7 @@ info:
     copilot:
       enabled: ${bytechef.ai.copilot.enabled}
     hub:
-      enabled: ${bytechef.ai.hub.enabled:false}
+      enabled: ${bytechef.ai.hub.enabled}
     knowledgeBase:
       enabled: ${bytechef.ai.knowledge-base.enabled:false}
   analytics:
@@ -209,6 +209,7 @@ spring:
     name: server-app
   autoconfigure:
     exclude:
+      io.github.markpollack.agents.claude.autoconfigure.ClaudeHookAutoConfiguration,
       org.springframework.ai.model.anthropic.autoconfigure.AnthropicChatAutoConfiguration,
       org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration,
       org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration,

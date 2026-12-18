@@ -13,9 +13,10 @@ const COMPOSER_PLACEHOLDER = 'Describe the workflow you want to build';
 const stopPropagation = (event: SyntheticEvent) => event.stopPropagation();
 
 const CopilotEmptyWorkflowHint = () => {
-    const {available, dismissed, setDismissed} = useCopilotEmptyWorkflowHintStore(
+    const {available, covered, dismissed, setDismissed} = useCopilotEmptyWorkflowHintStore(
         useShallow((state) => ({
             available: state.available,
+            covered: state.covered,
             dismissed: state.dismissed,
             setDismissed: state.setDismissed,
         }))
@@ -24,13 +25,13 @@ const CopilotEmptyWorkflowHint = () => {
 
     const openCopilot = useOpenCopilot();
 
-    if (!available || dismissed || !copilotEnabled) {
+    if (!available || covered || dismissed || !copilotEnabled) {
         return null;
     }
 
     return (
         <div
-            className="nodrag nopan absolute top-full left-1/2 mt-12 flex -translate-x-1/2 cursor-default items-center gap-2 rounded-md border border-stroke-neutral-tertiary bg-surface-main py-1.5 pr-1.5 pl-3 shadow-sm"
+            className="nodrag nopan absolute top-full left-1/2 mt-18 flex -translate-x-1/2 cursor-default items-center gap-2 rounded-md border border-stroke-neutral-tertiary bg-surface-main py-1.5 pr-1.5 pl-3 shadow-sm"
             onClick={stopPropagation}
             onContextMenu={stopPropagation}
             onDoubleClick={stopPropagation}

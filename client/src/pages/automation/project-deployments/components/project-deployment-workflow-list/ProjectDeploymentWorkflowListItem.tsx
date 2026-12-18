@@ -9,6 +9,7 @@ import {getPageUrl} from '@/pages/automation/project-deployments/components/proj
 import {canRunWorkflowManually} from '@/pages/automation/project-deployments/components/project-deployment-workflow-list/util/workflowActionSlot-utils';
 import useOpenInProject from '@/pages/automation/project-deployments/hooks/useOpenInProject';
 import useProjectDeploymentWorkflowSheetStore from '@/pages/automation/project-deployments/stores/useProjectDeploymentWorkflowSheetStore';
+import invalidateDeployedContentQueries from '@/pages/automation/project-deployments/utils/invalidateDeployedContentQueries';
 import useWorkflowExecutionSheetStore from '@/pages/automation/workflow-executions/stores/useWorkflowExecutionSheetStore';
 import OpenInButton from '@/shared/components/OpenInButton';
 import WorkflowDescriptionTooltip from '@/shared/components/workflow/WorkflowDescriptionTooltip';
@@ -102,7 +103,7 @@ const ProjectDeploymentWorkflowListItem = ({
             void queryClient.invalidateQueries({
                 queryKey: ProjectDeploymentKeys.projectDeployments,
             });
-            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+            invalidateDeployedContentQueries(queryClient);
         },
     });
 
@@ -164,9 +165,9 @@ const ProjectDeploymentWorkflowListItem = ({
     };
 
     return (
-        <li className="group/open-in flex items-center justify-between gap-x-4 rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
+        <li className="group/open-in @container flex items-center justify-between gap-x-4 rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
             <div className="relative flex min-w-0 flex-1 items-center">
-                <div className="flex w-full max-w-80 min-w-0 shrink flex-col gap-1 sm:w-80 sm:shrink-0">
+                <div className="flex w-full max-w-80 min-w-0 shrink flex-col gap-1 @lg:w-44 @lg:shrink-0 @3xl:w-80">
                     <div className="flex min-w-0 items-center gap-2">
                         <button
                             className="line-clamp-1 min-w-0 cursor-pointer truncate text-start after:absolute after:inset-0"
@@ -190,7 +191,7 @@ const ProjectDeploymentWorkflowListItem = ({
                         )}
                     </div>
 
-                    <div className="flex gap-x-6 xl:hidden">
+                    <div className="flex gap-x-6 @4xl:hidden">
                         {executionDate ? (
                             <Tooltip>
                                 <TooltipTrigger
@@ -220,7 +221,7 @@ const ProjectDeploymentWorkflowListItem = ({
 
                 <div className="relative z-10 ml-6 flex min-w-0 items-center gap-1 overflow-hidden">
                     <WorkflowTriggerAndComponentsRow
-                        className="hidden sm:flex"
+                        className="hidden @lg:flex"
                         filteredComponentNames={filteredComponentNames}
                         truncateTriggerLabel
                         workflow={workflow}
@@ -231,7 +232,7 @@ const ProjectDeploymentWorkflowListItem = ({
             </div>
 
             <div className="flex shrink-0 items-center gap-x-4">
-                <div className="hidden xl:block">
+                <div className="hidden @4xl:block">
                     {executionDate ? (
                         <Tooltip>
                             <TooltipTrigger

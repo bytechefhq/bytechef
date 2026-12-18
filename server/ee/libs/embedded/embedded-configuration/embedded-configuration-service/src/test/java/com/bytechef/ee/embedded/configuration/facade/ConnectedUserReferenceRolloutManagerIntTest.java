@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -1240,6 +1241,8 @@ class ConnectedUserReferenceRolloutManagerIntTest {
 
         workflowService.update(draftWorkflowId, SLACK_AND_JIRA_WORKFLOW_DEFINITION, draftWorkflow.getVersion());
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenAnswer(invocation -> switch (invocation.<WorkflowTask>getArgument(0)
                 .getName()) {
@@ -3733,6 +3736,8 @@ class ConnectedUserReferenceRolloutManagerIntTest {
 
         ComponentConnection triggerSlot = new ComponentConnection("slack", 1, "newMessage1", "slack", true);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
             .thenReturn(List.of(triggerSlot));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("newMessage1"), eq("slack")))
@@ -4346,6 +4351,8 @@ class ConnectedUserReferenceRolloutManagerIntTest {
         when(connectionDTO.componentName()).thenReturn("slack");
         when(connectedUserConnectionFacade.getConnections(anyLong(), eq("slack"), eq(List.of())))
             .thenReturn(List.of(connectionDTO));
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class))).thenReturn(List.of(slot));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("postMessage1"), eq("slack")))
             .thenReturn(slot);

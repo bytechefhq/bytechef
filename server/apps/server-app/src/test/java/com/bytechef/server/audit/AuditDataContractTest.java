@@ -79,14 +79,20 @@ class AuditDataContractTest {
     private static final String RESULT_VARIABLE = "result";
     private static final List<String> READ_METHOD_PREFIXES = List.of(
         "count", "exists", "fetch", "find", "get", "has", "is", "list", "load", "read", "search");
+    private static final String AGENT_EVALUATION =
+        "agent evaluation tests, scenarios, judges, tool simulations and runs are test data and are not recorded";
     private static final String CHAT_ARTIFACT = "chat artifact references are chat content and are not recorded";
     private static final String CHAT_METADATA = "chat title, pin and archive changes are not recorded";
+    private static final String CHAT_TOOLS =
+        "the component tools a user turns on or off for their own chats are not recorded";
     private static final String CHAT_TURN = "chat messages, turns and runs are not recorded";
     private static final String CHUNK_DATA = "knowledge base chunks are document data and are not recorded";
     private static final String DEFINITION_EDIT = "workflow definition edit";
     private static final String DELEGATES = "delegates to an audited method";
     private static final String SUGGESTION = "generates a suggestion without saving it";
     private static final String OUTPUT_PREVIEW = "computes a task output without saving it";
+    private static final String CONNECTION_LIFECYCLE =
+        "connection create and delete have no audit event, in the UI either";
     private static final String CONNECTIVITY_CHECK = "connectivity check that saves nothing";
     private static final String EXPORT_READ = "reads data for an export";
     private static final String TAGS = "tag assignment";
@@ -99,7 +105,8 @@ class AuditDataContractTest {
     private static final String WORKFLOW_INPUTS = "workflow input or connection values";
     private static final Map<String, String> UNAUDITED_GUARDED_CLASSES = Map.of(
         "com.bytechef.ee.embedded.configuration.facade.WebhookTriggerTestFacadeImpl",
-        "editor-time webhook trigger test");
+        "editor-time webhook trigger test",
+        "com.bytechef.ee.platform.ai.agent.eval.facade.AiAgentEvalFacadeImpl", AGENT_EVALUATION);
     private static final Map<String, String> UNAUDITED_GUARDED_METHODS = Map.ofEntries(
         Map.entry("A2aProjectWorkflowFacadeImpl.updateA2aProjectWorkflowSkill", TOOL_SETTING),
         Map.entry("A2aServerFacadeImpl.updateA2aServerTags", TAGS),
@@ -113,13 +120,18 @@ class AuditDataContractTest {
         Map.entry("AiHubChatFacadeImpl.cancelWorkflowChatTurn", CHAT_TURN),
         Map.entry("AiHubChatFacadeImpl.createChat", DELEGATES),
         Map.entry("AiHubChatFacadeImpl.createWorkflowChat", DELEGATES),
+        Map.entry("AiHubChatFacadeImpl.decideWorkflowChatApproval", CHAT_TURN),
         Map.entry("AiHubChatFacadeImpl.deleteChat", DELEGATES),
         Map.entry("AiHubChatFacadeImpl.generateChatTitle", CHAT_METADATA),
         Map.entry("AiHubChatFacadeImpl.startTurn", CHAT_TURN),
         Map.entry("AiHubChatFacadeImpl.truncateChatMessages", CHAT_TURN),
         Map.entry("AiHubChatFacadeImpl.updateChat", CHAT_METADATA),
+        Map.entry("AiHubDisabledToolFacadeImpl.updateEnabled", CHAT_TOOLS),
         Map.entry("ApiCollectionPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("ApiCollectionPromotionContributor.promote", RECORDED_BY_CALLER),
+        Map.entry("ApiConnectorFacadeImpl.cancelGenerationJob", SUGGESTION),
+        Map.entry("ApiConnectorFacadeImpl.generateSpecification", SUGGESTION),
+        Map.entry("ApiConnectorFacadeImpl.startGenerateFromDocumentationPreview", SUGGESTION),
         Map.entry("AutomationConfigurationPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("AutomationConfigurationPromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry("AiAgentFacadeImpl.copyProjectAgents", RECORDED_BY_CALLER),
@@ -144,6 +156,11 @@ class AuditDataContractTest {
         Map.entry("com.bytechef.ee.embedded.configuration.facade.ConnectionFacadeImpl.updateConnectionTags", TAGS),
         Map.entry("CustomComponentFacadeImpl.updateCustomComponentSource", DEFINITION_EDIT),
         Map.entry("CustomComponentServiceImpl.publishCustomComponent", RECORDED_BY_CALLER),
+        Map.entry("DataSyncFacadeImpl.copyProjectDataSyncs", RECORDED_BY_CALLER),
+        Map.entry("DataSyncFacadeImpl.deleteProjectDataSyncs", RECORDED_BY_CALLER),
+        Map.entry("DataSyncFacadeImpl.exportDataSync", EXPORT_READ),
+        Map.entry("DataSyncFacadeImpl.prepareProjectPublish", RECORDED_BY_CALLER),
+        Map.entry("DataSyncFacadeImpl.runDataSyncDeployment", DELEGATES),
         Map.entry("DataTablePromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("DataTablePromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry("EmbeddedMcpServerFacadeImpl.createEmbeddedMcpComponent", DELEGATES),
@@ -156,6 +173,15 @@ class AuditDataContractTest {
         Map.entry("EmbeddedMcpServerFacadeImpl.updateEmbeddedMcpServerSecretKey", DELEGATES),
         Map.entry("EmbeddedMcpServerFacadeImpl.updateEmbeddedMcpServerTags", TAGS),
         Map.entry("EmbeddedMcpServerFacadeImpl.updateEmbeddedMcpTool", DELEGATES),
+        Map.entry("EnvironmentConnectionFacadeImpl.createConnection", CONNECTION_LIFECYCLE),
+        Map.entry("EnvironmentConnectionFacadeImpl.deleteConnection", CONNECTION_LIFECYCLE),
+        Map.entry("EnvironmentProjectDeploymentFacadeImpl.createProjectDeployment", DELEGATES),
+        Map.entry("EnvironmentProjectDeploymentFacadeImpl.createWorkflowExecution", DELEGATES),
+        Map.entry("EnvironmentProjectDeploymentFacadeImpl.deleteProjectDeployment", DELEGATES),
+        Map.entry("EnvironmentProjectDeploymentFacadeImpl.enableProjectDeployment", DELEGATES),
+        Map.entry("EnvironmentProjectDeploymentFacadeImpl.updateProjectDeploymentVersion", DELEGATES),
+        Map.entry("EnvironmentProjectFacadeImpl.deleteProject", DELEGATES),
+        Map.entry("EnvironmentProjectFacadeImpl.deleteWorkflow", DELEGATES),
         Map.entry("IntegrationCodeWorkflowFacadeImpl.renameCodeWorkflowSource", RECORDED_BY_CALLER),
         Map.entry("IntegrationCodeWorkflowFacadeImpl.restoreCodeWorkflowSource", RECORDED_BY_CALLER),
         Map.entry("IntegrationCodeWorkflowFacadeImpl.save", DEFINITION_EDIT),
@@ -214,6 +240,7 @@ class AuditDataContractTest {
         Map.entry("PropertyCopilotFacadeImpl.explainPropertyValue", SUGGESTION),
         Map.entry("PropertyCopilotFacadeImpl.generatePropertyValue", SUGGESTION),
         Map.entry("TaskDispatcherDefinitionFacadeImpl.executeOutput", OUTPUT_PREVIEW),
+        Map.entry("TranscribeServiceImpl.transcribe", "turns speech into text without saving it"),
         Map.entry("TriggerSubscriptionFacadeImpl.deleteConnectedUserTriggerSubscriptions", RECORDED_BY_CALLER),
         Map.entry("TriggerSubscriptionFacadeImpl.disableConnectedUserTriggerSubscriptions", RECORDED_BY_CALLER),
         Map.entry("WebSearchProviderFacadeImpl.testWebSearchProvider", CONNECTIVITY_CHECK),

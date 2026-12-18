@@ -33,6 +33,7 @@ import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallTarget;
@@ -185,12 +186,18 @@ public final class CheckForViolations {
         Optional<ClusterElementCallTarget> callTarget = ClusterElementCallTarget.of(context);
 
         if (callTarget.isEmpty()) {
-            return ChatClient.create(chatModel);
+            return buildChatClient(chatModel);
         }
 
-        return ChatClient.create(
+        return buildChatClient(
             new ClusterElementFailureAttributingChatModel(
                 chatModel, element.getWorkflowNodeName(), element.getComponentName(), callTarget.get()));
+    }
+
+    private static ChatClient buildChatClient(ChatModel chatModel) {
+        return ChatClient.builder(chatModel)
+            .defaultAdvisors(new TextGenerationFirstAdvisor())
+            .build();
     }
 
     private static boolean hasLlmChild(List<ResolvedCheckChild> resolvedChildren) {

@@ -8,8 +8,11 @@
 package com.bytechef.ee.platform.apiconnector.configuration.facade;
 
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
+import com.bytechef.ee.platform.apiconnector.configuration.exception.ApiConnectorErrorType;
+import com.bytechef.ee.platform.apiconnector.configuration.generator.OpenApiSpecificationValidator;
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorAiService;
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorGenerationJobService;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.jspecify.annotations.Nullable;
@@ -75,6 +78,8 @@ public class ApiConnectorGenerationJobFacadeImpl implements ApiConnectorGenerati
                 return;
             }
 
+            validateSpecification(specification);
+
             apiConnectorGenerationJobService.markAsCompleted(jobId, specification);
 
             log.debug("Job {} completed successfully", jobId);
@@ -82,6 +87,16 @@ public class ApiConnectorGenerationJobFacadeImpl implements ApiConnectorGenerati
             log.error("Job {} failed", jobId, exception);
 
             apiConnectorGenerationJobService.markAsFailed(jobId, exception.getMessage());
+        }
+    }
+
+    private static void validateSpecification(String specification) {
+        try {
+            OpenApiSpecificationValidator.validate(specification);
+        } catch (ConfigurationException configurationException) {
+            throw new ConfigurationException(
+                "The AI model did not return a usable OpenAPI document. " + configurationException.getMessage(),
+                ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
         }
     }
 }

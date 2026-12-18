@@ -10,10 +10,14 @@ package com.bytechef.ee.embedded.configuration.promotion.contributor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
@@ -63,6 +67,9 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -435,6 +442,201 @@ class IntegrationInstanceConfigurationPromotionContributorIntTest {
             new IntegrationInstanceConfigurationWorkflowConnection(requestedConnection.getId(), "slack", "node_1"));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testPromoteUpdateDropsTargetConnectionOfAnotherComponent(boolean sameNameConnectionExists) {
+        Fixture fixture = createFixture();
+
+        when(componentConnectionFacade.getComponentConnection(anyString(), eq("model_1"), eq("model_1")))
+            .thenReturn(new ComponentConnection("openAi", 1, "model_1", "model_1", true));
+
+        long sourceConnectionId = getId(createConnection("openAi", "OpenAI", Environment.DEVELOPMENT));
+
+        Map<String, IntegrationInstanceConfigurationWorkflow> sourceWorkflowsByWorkflowId = workflowsByWorkflowId(
+            fixture.sourceId());
+
+        IntegrationInstanceConfigurationWorkflow sourceWorkflow = sourceWorkflowsByWorkflowId.get(
+            fixture.syncOrdersV2WorkflowId());
+
+        sourceWorkflow.setConnections(
+            List.of(new IntegrationInstanceConfigurationWorkflowConnection(sourceConnectionId, "model_1", "model_1")));
+
+        integrationInstanceConfigurationWorkflowService.update(sourceWorkflow);
+
+        long previousConnectionId = getId(createConnection("anthropic", "Anthropic", Environment.PRODUCTION));
+
+        Long expectedConnectionId = sameNameConnectionExists
+            ? getId(createConnection("openAi", "OpenAI", Environment.PRODUCTION)) : null;
+
+        long targetId = createOlderTarget(fixture);
+
+        createConfigurationWorkflow(
+            targetId, fixture.syncOrdersV1WorkflowId(), true, Map.of(),
+            new IntegrationInstanceConfigurationWorkflowConnection(previousConnectionId, "model_1", "model_1"));
+
+        EnvironmentPromotionPreview environmentPromotionPreview = integrationInstanceConfigurationPromotionContributor
+            .preview(fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION);
+
+        assertThat(environmentPromotionPreview.connections())
+            .singleElement()
+            .extracting(PromotionConnectionMapping::suggestedTargetConnectionId)
+            .isEqualTo(expectedConnectionId);
+
+        EnvironmentPromotionResult environmentPromotionResult = integrationInstanceConfigurationPromotionContributor
+            .promote(fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION, Map.of(), null);
+
+        Map<String, IntegrationInstanceConfigurationWorkflow> targetWorkflowsByWorkflowId = workflowsByWorkflowId(
+            targetId);
+
+        IntegrationInstanceConfigurationWorkflow targetWorkflow = targetWorkflowsByWorkflowId.get(
+            fixture.syncOrdersV2WorkflowId());
+
+        if (expectedConnectionId == null) {
+            assertThat(targetWorkflow.getConnections()).isEmpty();
+            assertThat(environmentPromotionResult.unresolvedConnectionIds()).containsExactly(sourceConnectionId);
+        } else {
+            assertThat(targetWorkflow.getConnections()).containsExactly(
+                new IntegrationInstanceConfigurationWorkflowConnection(expectedConnectionId, "model_1", "model_1"));
+            assertThat(environmentPromotionResult.unresolvedConnectionIds()).isEmpty();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "openAi, true, false", "openAi, false, false", "slack, true, true"
+    })
+    void testPromoteUpdateDisablesAWorkflowLeftWithoutAnAdministratorConnection(
+        String requiredComponentName, boolean configurationEnabled, boolean workflowEnabled) {
+
+        Fixture fixture = createFixture();
+
+        String workflowDefinition = """
+            {
+                "label": "Summarize",
+                "triggers": [],
+                "tasks": [{"name": "summarize_1", "type": "openAi/v1/ask"}]
+            }""";
+
+        String sourceWorkflowId = createWorkflow(workflowDefinition);
+        String targetWorkflowId = createWorkflow(workflowDefinition);
+        UUID workflowUuid = UUID.randomUUID();
+
+        integrationWorkflowService.addWorkflow(fixture.integrationId(), 1, targetWorkflowId, workflowUuid);
+        integrationWorkflowService.addWorkflow(fixture.integrationId(), 2, sourceWorkflowId, workflowUuid);
+
+        createConfigurationWorkflow(fixture.sourceId(), sourceWorkflowId, true, Map.of());
+
+        long targetId = createOlderTarget(fixture);
+
+        createConfigurationWorkflow(targetId, targetWorkflowId, true, Map.of());
+
+        integrationInstanceConfigurationService.updateEnabled(targetId, configurationEnabled);
+
+        doCallRealMethod().when(componentConnectionFacade)
+            .getComponentConnections(any(Workflow.class));
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+            .thenReturn(
+                List.of(new ComponentConnection(requiredComponentName, 1, "summarize_1", requiredComponentName, true)));
+
+        EnvironmentPromotionPreview environmentPromotionPreview = integrationInstanceConfigurationPromotionContributor
+            .preview(fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION);
+
+        assertThat(environmentPromotionPreview.warnings())
+            .filteredOn(warning -> warning.startsWith("Workflow Summarize "))
+            .isEqualTo(
+                workflowEnabled ? List.of() : List.of(
+                    "Workflow Summarize will be disabled unless it gets a connection for openAi"));
+
+        EnvironmentPromotionResult environmentPromotionResult = integrationInstanceConfigurationPromotionContributor
+            .promote(fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION, Map.of(), null);
+
+        Map<String, IntegrationInstanceConfigurationWorkflow> targetWorkflowsByWorkflowId = workflowsByWorkflowId(
+            targetId);
+
+        IntegrationInstanceConfigurationWorkflow targetWorkflow = targetWorkflowsByWorkflowId.get(sourceWorkflowId);
+
+        assertThat(targetWorkflow.isEnabled()).isEqualTo(workflowEnabled);
+        assertThat(environmentPromotionResult.warnings())
+            .isEqualTo(
+                workflowEnabled ? List.of() : List.of(
+                    "Workflow Summarize needs a connection for openAi in the target and was disabled"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testPromoteUpdateKeepsAWorkflowEnabledWithItsAdministratorConnection(boolean boundInTheSource) {
+        Fixture fixture = createFixture();
+
+        String workflowDefinition = """
+            {
+                "label": "Summarize",
+                "triggers": [],
+                "tasks": [{"name": "summarize_1", "type": "openAi/v1/ask"}]
+            }""";
+
+        String sourceWorkflowId = createWorkflow(workflowDefinition);
+        String targetWorkflowId = createWorkflow(workflowDefinition);
+        UUID workflowUuid = UUID.randomUUID();
+
+        integrationWorkflowService.addWorkflow(fixture.integrationId(), 1, targetWorkflowId, workflowUuid);
+        integrationWorkflowService.addWorkflow(fixture.integrationId(), 2, sourceWorkflowId, workflowUuid);
+
+        if (boundInTheSource) {
+            Connection sourceConnection = createConnection("openAi", "OpenAI Dev", Environment.DEVELOPMENT);
+
+            createConfigurationWorkflow(
+                fixture.sourceId(), sourceWorkflowId, true, Map.of(),
+                new IntegrationInstanceConfigurationWorkflowConnection(
+                    getId(sourceConnection), "openAi", "summarize_1"));
+        } else {
+            createConfigurationWorkflow(fixture.sourceId(), sourceWorkflowId, true, Map.of());
+        }
+
+        long targetId = createOlderTarget(fixture);
+
+        Connection targetConnection = createConnection("openAi", "OpenAI Prod", Environment.PRODUCTION);
+
+        createConfigurationWorkflow(
+            targetId, targetWorkflowId, true, Map.of(),
+            new IntegrationInstanceConfigurationWorkflowConnection(getId(targetConnection), "openAi", "summarize_1"));
+
+        ComponentConnection componentConnection = new ComponentConnection("openAi", 1, "summarize_1", "openAi", true);
+
+        doCallRealMethod().when(componentConnectionFacade)
+            .getComponentConnections(any(Workflow.class));
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+            .thenReturn(List.of(componentConnection));
+        when(componentConnectionFacade.getComponentConnection(sourceWorkflowId, "summarize_1", "openAi"))
+            .thenReturn(componentConnection);
+
+        EnvironmentPromotionPreview environmentPromotionPreview = integrationInstanceConfigurationPromotionContributor
+            .preview(fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION);
+
+        assertThat(environmentPromotionPreview.warnings())
+            .noneMatch(warning -> warning.startsWith("Workflow Summarize "));
+
+        EnvironmentPromotionResult environmentPromotionResult = integrationInstanceConfigurationPromotionContributor
+            .promote(fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION, Map.of(), null);
+
+        Map<String, IntegrationInstanceConfigurationWorkflow> targetWorkflowsByWorkflowId = workflowsByWorkflowId(
+            targetId);
+
+        IntegrationInstanceConfigurationWorkflow targetWorkflow = targetWorkflowsByWorkflowId.get(sourceWorkflowId);
+
+        assertThat(targetWorkflow.isEnabled()).isTrue();
+        assertThat(targetWorkflow.getConnections()).containsExactly(
+            new IntegrationInstanceConfigurationWorkflowConnection(getId(targetConnection), "openAi", "summarize_1"));
+        assertThat(environmentPromotionResult.warnings()).isEmpty();
+    }
+
     @Test
     void testPreviewOfNewTargetWarnsAboutEveryInputAndCarriesCandidates() {
         Fixture fixture = createFixture();
@@ -475,8 +677,8 @@ class IntegrationInstanceConfigurationPromotionContributorIntTest {
             .preview(fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION);
 
         assertThat(environmentPromotionPreview.warnings()).contains(
-            "Connection \"Slack Dev\" has no counterpart in Production; the workflows that use it stay without a " +
-                "connection until one is chosen.");
+            "Connection \"Slack Dev\" has no counterpart in Production; the workflows that need it are disabled " +
+                "until one is chosen.");
     }
 
     @Test
@@ -496,6 +698,9 @@ class IntegrationInstanceConfigurationPromotionContributorIntTest {
             .promote(fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION, Map.of(), null);
 
         assertThat(environmentPromotionResult.created()).isTrue();
+        assertThat(environmentPromotionResult.warnings()).containsExactly(
+            "Workflow \"Provision Account\" was added disabled because its internal-only input \"accountId\" has no " +
+                "value in Production.");
 
         Map<String, IntegrationInstanceConfigurationWorkflow> targetWorkflows = workflowsByWorkflowId(
             environmentPromotionResult.targetId());
@@ -1092,8 +1297,12 @@ class IntegrationInstanceConfigurationPromotionContributorIntTest {
     }
 
     private Connection createConnection(String name, Environment environment) {
+        return createConnection("slack", name, environment);
+    }
+
+    private Connection createConnection(String componentName, String name, Environment environment) {
         return connectionService.create(
-            null, "slack", 1, environment.ordinal(), name, Map.of(), PlatformType.EMBEDDED);
+            null, componentName, 1, environment.ordinal(), name, Map.of(), PlatformType.EMBEDDED);
     }
 
     private String createWorkflow(String definition) {
@@ -1129,6 +1338,10 @@ class IntegrationInstanceConfigurationPromotionContributorIntTest {
                 Collectors.toMap(
                     IntegrationInstanceConfigurationWorkflow::getWorkflowId,
                     configurationWorkflow -> configurationWorkflow));
+    }
+
+    private static long getId(Connection connection) {
+        return Objects.requireNonNull(connection.getId(), "id");
     }
 
     private record Fixture(

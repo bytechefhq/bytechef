@@ -35,6 +35,9 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatPatch;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.PropertyService;
@@ -42,10 +45,13 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -157,6 +163,49 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and hasPermission(#id, 'AiHubChat', 'WORKFLOW_VIEW') "
+        + "and isResourceOwner(#id, 'AiHubChat')")
+    public String decideWorkflowChatApproval(
+        long workspaceId, long id, String resumeId, boolean approved, Map<String, ?> formData) {
+
+        AiHubChat aiHubChat = aiHubChatService.getChat(id, workspaceId);
+
+        AiHubChatKind aiHubChatKind = aiHubChat.getKind();
+
+        if (!aiHubChatKind.isWebhookBridged()) {
+            throw new NotFoundException(
+                "This chat holds no such approval", AiHubChatErrorType.WORKFLOW_APPROVAL_NOT_FOUND);
+        }
+
+        String threadId = aiHubChat.getThreadId();
+        String runId = UUID.randomUUID()
+            .toString();
+
+        InFlightRun run = inFlightAiHubRunRegistry.tryStart(threadId, runId)
+            .orElseThrow(() -> new ConflictException(TURN_IN_FLIGHT, AiHubChatErrorType.TURN_IN_FLIGHT));
+
+        try {
+            LocalAgent agent = webhookBridgeAgent.decideApproval(aiHubChat, resumeId, approved, formData);
+
+            AgUiParameters agUiParameters = new AgUiParameters();
+
+            agUiParameters.setRunId(runId);
+            agUiParameters.setMessages(List.of());
+
+            prepareParameters(
+                agUiParameters, aiHubChat.getUserId(), workspaceId, threadId, aiHubChat.getEnvironmentId());
+
+            aiHubChatStreamer.start(agent, agUiParameters, run);
+
+            return runId;
+        } catch (RuntimeException exception) {
+            run.complete();
+
+            throw exception;
+        }
+    }
+
+    @Override
     @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
     public void deleteChat(long workspaceId, long id) {
         aiHubChatService.delete(id, workspaceId);
@@ -183,7 +232,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
 
         List<AiHubChatMessage> messages = aiHubChatService.loadMessages(id, workspaceId);
 
-        String title = generateTitleForEnvironment(existing.getEnvironment(), messages);
+        String title = generateTitle(existing, messages);
 
         if (title.isEmpty()) {
             return existing;
@@ -216,6 +265,25 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         AiHubChatStatus effectiveStatus = aiHubChatStatus == null ? AiHubChatStatus.ACTIVE : aiHubChatStatus;
 
         return aiHubChatService.list(workspaceId, currentUserId(), environment, effectiveStatus);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AI_HUB_VIEW') and isPlatformUser()")
+    public List<Long> getRunningChatIds(long workspaceId, int environment) {
+        List<Long> runningChatIds = new ArrayList<>();
+
+        List<AiHubChat> aiHubChats = aiHubChatService.list(
+            workspaceId, currentUserId(), environment, AiHubChatStatus.ACTIVE);
+
+        for (AiHubChat aiHubChat : aiHubChats) {
+            Optional<String> activeRunId = inFlightAiHubRunRegistry.fetchActiveRunId(aiHubChat.getThreadId());
+
+            if (activeRunId.isPresent()) {
+                runningChatIds.add(aiHubChat.getId());
+            }
+        }
+
+        return runningChatIds;
     }
 
     @Override
@@ -310,13 +378,21 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         return aiHubChat;
     }
 
-    private String generateTitleForEnvironment(Environment environment, List<AiHubChatMessage> messages) {
+    private String generateTitle(AiHubChat aiHubChat, List<AiHubChatMessage> messages) {
         Environment previousEnvironment = EnvironmentContext.fetchCurrentEnvironment();
 
-        EnvironmentContext.set(environment);
+        EnvironmentContext.set(aiHubChat.getEnvironment());
 
         try {
-            return aiHubChatTitleGenerator.generateTitle(messages);
+            AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.AI_HUB);
+
+            AiUsageContext aiUsageContext = builder.conversationId(aiHubChat.getThreadId())
+                .userId(aiHubChat.getUserId())
+                .workspaceId(aiHubChat.getWorkspaceId())
+                .build();
+
+            return AiUsageContextHolder.callWith(
+                aiUsageContext, () -> aiHubChatTitleGenerator.generateTitle(messages));
         } finally {
             if (previousEnvironment == null) {
                 EnvironmentContext.clear();

@@ -17,6 +17,11 @@
 package com.bytechef.platform.configuration.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 
 import com.bytechef.encryption.EncryptionKey;
 import com.bytechef.jackson.config.JacksonConfiguration;
@@ -26,8 +31,15 @@ import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.domain.Property.Scope;
 import com.bytechef.platform.configuration.repository.PropertyRepository;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +49,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @author Ivica Cardic
@@ -46,6 +60,11 @@ class PropertyServiceIntTest {
 
     private static final long ENVIRONMENT = 0;
     private static final String KEY = "ai.provider.ollama";
+    private static final String SECRET_KEY = "mcp.server";
+    private static final int THREAD_COUNT = 8;
+
+    @Autowired
+    private PlatformTransactionManager platformTransactionManager;
 
     @Autowired
     private PropertyRepository propertyRepository;
@@ -103,6 +122,91 @@ class PropertyServiceIntTest {
 
         assertThat(property).hasValueSatisfying(
             curProperty -> assertThat(curProperty.get("url")).isEqualTo("http://ollama:11434"));
+    }
+
+    @Test
+    void testConcurrentFirstCallsShareOneProperty() throws Exception {
+        CyclicBarrier cyclicBarrier = new CyclicBarrier(THREAD_COUNT);
+        List<Future<Object>> futures = new ArrayList<>();
+
+        try (ExecutorService executorService = Executors.newFixedThreadPool(THREAD_COUNT)) {
+            for (int i = 0; i < THREAD_COUNT; i++) {
+                String secretKey = "secret" + i;
+
+                futures.add(executorService.submit(() -> {
+                    cyclicBarrier.await(10, TimeUnit.SECONDS);
+
+                    Property property = propertyService.createPropertyIfAbsent(
+                        SECRET_KEY, Map.of("secretKey", secretKey), Scope.PLATFORM, null);
+
+                    return property.get("secretKey");
+                }));
+            }
+        }
+
+        Property storedProperty = propertyService.getProperty(SECRET_KEY, Scope.PLATFORM, null);
+
+        assertThat(propertyRepository.count()).isEqualTo(1);
+
+        for (Future<Object> future : futures) {
+            assertThat(future.get()).isEqualTo(storedProperty.get("secretKey"));
+        }
+    }
+
+    @Test
+    void testCreatePropertyIfAbsentKeepsTheStoredValue() {
+        propertyService.save(SECRET_KEY, Map.of("secretKey", "stored"), Scope.PLATFORM, null);
+
+        Property property = propertyService.createPropertyIfAbsent(
+            SECRET_KEY, Map.of("secretKey", "new"), Scope.PLATFORM, null);
+
+        assertThat(property.get("secretKey")).isEqualTo("stored");
+        assertThat(propertyRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void testALostCreateRaceKeepsTheSurroundingTransactionUsable() {
+        propertyService.save(SECRET_KEY, Map.of("secretKey", "stored"), Scope.PLATFORM, null);
+
+        PropertyService racingPropertyService = createPropertyServiceThatMissesTheStoredPropertyOnce();
+
+        new TransactionTemplate(platformTransactionManager).executeWithoutResult(status -> {
+            Property property = racingPropertyService.createPropertyIfAbsent(
+                SECRET_KEY, Map.of("secretKey", "new"), Scope.PLATFORM, null);
+
+            assertThat(property.get("secretKey")).isEqualTo("stored");
+
+            propertyService.save(KEY, Map.of(), Scope.PLATFORM, null, ENVIRONMENT);
+        });
+
+        assertThat(propertyService.fetchProperty(KEY, Scope.PLATFORM, null, ENVIRONMENT)).isPresent();
+    }
+
+    @Test
+    void testALostSaveRaceUpdatesTheStoredProperty() {
+        propertyService.save(SECRET_KEY, Map.of("secretKey", "stored"), Scope.PLATFORM, null);
+
+        PropertyService racingPropertyService = createPropertyServiceThatMissesTheStoredPropertyOnce();
+
+        racingPropertyService.save(SECRET_KEY, Map.of("secretKey", "new"), Scope.PLATFORM, null);
+
+        Property property = propertyService.getProperty(SECRET_KEY, Scope.PLATFORM, null);
+
+        assertThat(property.get("secretKey")).isEqualTo("new");
+        assertThat(propertyRepository.count()).isEqualTo(1);
+    }
+
+    private PropertyService createPropertyServiceThatMissesTheStoredPropertyOnce() {
+        PropertyRepository racingPropertyRepository = mock(
+            PropertyRepository.class, delegatesTo(propertyRepository));
+
+        doReturn(Optional.empty())
+            .doAnswer(invocation -> propertyRepository.findByKeyAndScope(
+                invocation.getArgument(0), invocation.getArgument(1)))
+            .when(racingPropertyRepository)
+            .findByKeyAndScope(anyString(), anyInt());
+
+        return new PropertyServiceImpl(platformTransactionManager, racingPropertyRepository);
     }
 
     @ComponentScan(basePackages = "com.bytechef.encryption")

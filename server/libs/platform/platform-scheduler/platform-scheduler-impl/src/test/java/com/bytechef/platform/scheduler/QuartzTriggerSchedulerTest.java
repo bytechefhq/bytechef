@@ -29,12 +29,17 @@ import com.bytechef.platform.scheduler.job.OneTimeSchedulerJob;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.quartz.JobDetail;
 import org.quartz.JobKey;
@@ -101,6 +106,54 @@ class QuartzTriggerSchedulerTest {
         Assertions.assertEquals(
             TenantContext.DEFAULT_TENANT_ID, jobDetail.getJobDataMap()
                 .getString(OneTimeSchedulerJob.TENANT_ID));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "0 0 9 ? * 2-6", "0 0 9 ? * MON-FRI 2099", "0 0 9 ? * MON *", "0 0 9 L * ?", "0 0 9 ? * MON#2"
+    })
+    void testValidateScheduleTriggerAcceptsWhatQuartzRuns(String pattern) {
+        Assertions.assertDoesNotThrow(
+            () -> quartzTriggerScheduler.validateScheduleTrigger(pattern, "Europe/Zagreb"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "0 0 9 * * *", "0 61 9 ? * *", "0 0 9 31 2 ?", "0 0 9 ? * MON 2020", "0 0 9 *"
+    })
+    void testValidateScheduleTriggerRefusesWhatQuartzCannotRun(String pattern) {
+        Assertions.assertThrows(
+            IllegalArgumentException.class, () -> quartzTriggerScheduler.validateScheduleTrigger(pattern, "UTC"));
+    }
+
+    @Test
+    void testValidateScheduleTriggerLooksForTheNextRunInTheGivenTimezone() {
+        String westernZoneId = "Etc/GMT+12";
+        String easternZoneId = "Etc/GMT-14";
+
+        ZonedDateTime nextWesternRun = ZonedDateTime.now(ZoneId.of(westernZoneId))
+            .plusHours(1);
+        ZonedDateTime lastEasternRun = ZonedDateTime.now(ZoneId.of(easternZoneId))
+            .minusHours(1);
+
+        Assertions.assertDoesNotThrow(
+            () -> quartzTriggerScheduler.validateScheduleTrigger(toSingleRunPattern(nextWesternRun), westernZoneId));
+        Assertions.assertThrows(
+            IllegalArgumentException.class,
+            () -> quartzTriggerScheduler.validateScheduleTrigger(toSingleRunPattern(lastEasternRun), easternZoneId));
+    }
+
+    private static String toSingleRunPattern(ZonedDateTime zonedDateTime) {
+        return zonedDateTime.format(DateTimeFormatter.ofPattern("0 m H d M '?' yyyy"));
+    }
+
+    @Test
+    void testValidateScheduleTriggerRefusesAnUnknownTimezone() {
+        IllegalArgumentException exception = Assertions.assertThrows(
+            IllegalArgumentException.class,
+            () -> quartzTriggerScheduler.validateScheduleTrigger("0 0 9 * * ?", "Zagreb"));
+
+        Assertions.assertEquals("Unknown timezone 'Zagreb'", exception.getMessage());
     }
 
     @Test

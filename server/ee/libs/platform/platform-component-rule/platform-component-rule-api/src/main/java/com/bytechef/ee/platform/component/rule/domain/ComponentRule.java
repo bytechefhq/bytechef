@@ -7,7 +7,10 @@
 
 package com.bytechef.ee.platform.component.rule.domain;
 
+import com.bytechef.commons.data.jdbc.wrapper.MapWrapper;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
@@ -25,6 +28,8 @@ import org.springframework.data.relational.core.mapping.Table;
  */
 @Table("component_rule")
 public class ComponentRule {
+
+    private static final String CHANNELS = "channels";
 
     public enum RulePhase {
         BEFORE, AFTER
@@ -63,6 +68,9 @@ public class ComponentRule {
 
     @Column("strict")
     private boolean strict;
+
+    @Column("approval_channels")
+    private @Nullable MapWrapper approvalChannels;
 
     @CreatedBy
     @Column("created_by")
@@ -168,6 +176,37 @@ public class ComponentRule {
 
     public void setStrict(boolean strict) {
         this.strict = strict;
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<ComponentRuleApprovalChannel> getApprovalChannels() {
+        if (approvalChannels == null) {
+            return List.of();
+        }
+
+        Map<String, ?> approvalChannelsMap = approvalChannels.getMap();
+
+        if (!(approvalChannelsMap.get(CHANNELS) instanceof List<?> channels)) {
+            return List.of();
+        }
+
+        return channels.stream()
+            .map(channel -> ComponentRuleApprovalChannel.of((Map<String, ?>) channel))
+            .toList();
+    }
+
+    public void setApprovalChannels(@Nullable List<ComponentRuleApprovalChannel> approvalChannels) {
+        if (approvalChannels == null || approvalChannels.isEmpty()) {
+            this.approvalChannels = null;
+
+            return;
+        }
+
+        List<Map<String, Object>> channels = approvalChannels.stream()
+            .map(ComponentRuleApprovalChannel::toMap)
+            .toList();
+
+        this.approvalChannels = new MapWrapper(Map.of(CHANNELS, channels));
     }
 
     public int getVersion() {

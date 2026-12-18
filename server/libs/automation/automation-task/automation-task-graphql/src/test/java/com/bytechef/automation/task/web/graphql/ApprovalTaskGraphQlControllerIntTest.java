@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.task.domain.ApprovalTask;
 import com.bytechef.automation.task.domain.ApprovalTask.Priority;
 import com.bytechef.automation.task.domain.ApprovalTask.Status;
+import com.bytechef.automation.task.domain.ApprovalTaskDecisionRoute;
 import com.bytechef.automation.task.domain.ApprovalTaskStatusException;
 import com.bytechef.automation.task.domain.PendingApproval;
 import com.bytechef.automation.task.facade.ApprovalTaskFacade;
@@ -94,6 +95,57 @@ class ApprovalTaskGraphQlControllerIntTest {
             .hasSize(0);
 
         verify(approvalTaskFacade).getPendingApprovals(2);
+    }
+
+    @Test
+    void testDecideApprovalTaskPassesTheDecisionAndTheComment() {
+        when(approvalTaskFacade.decideApprovalTask(1L, false, "Too risky")).thenReturn(
+            ApprovalTask.builder()
+                .id(1L)
+                .name("Approve tool call")
+                .build());
+
+        graphQlTester
+            .document("mutation { decideApprovalTask(id: \"1\", approved: false, comment: \"Too risky\") { id } }")
+            .execute()
+            .path("decideApprovalTask.id")
+            .entity(String.class)
+            .isEqualTo("1");
+    }
+
+    @Test
+    void testDecideApprovalTaskReportsAnApprovalThatIsNoLongerPending() {
+        when(approvalTaskFacade.decideApprovalTask(1L, true, null))
+            .thenThrow(new ApprovalTaskStatusException("This approval can no longer be decided"));
+
+        graphQlTester.document("mutation { decideApprovalTask(id: \"1\", approved: true) { id } }")
+            .execute()
+            .errors()
+            .satisfy(errors -> assertThat(errors).singleElement()
+                .satisfies(error -> {
+                    assertThat(error.getErrorType()).isEqualTo(ErrorType.BAD_REQUEST);
+                    assertThat(error.getMessage()).contains("can no longer be decided");
+                }));
+    }
+
+    @Test
+    void testApprovalTaskTellsHowItIsDecided() {
+        ApprovalTask approvalTask = ApprovalTask.builder()
+            .id(1L)
+            .name("Approve tool call")
+            .build();
+
+        when(approvalTaskFacade.getApprovalTask(1L)).thenReturn(approvalTask);
+
+        for (ApprovalTaskDecisionRoute approvalTaskDecisionRoute : ApprovalTaskDecisionRoute.values()) {
+            when(approvalTaskFacade.getApprovalTaskDecisionRoute(1L)).thenReturn(approvalTaskDecisionRoute);
+
+            graphQlTester.document("{ approvalTask(id: \"1\") { decisionRoute } }")
+                .execute()
+                .path("approvalTask.decisionRoute")
+                .entity(ApprovalTaskDecisionRoute.class)
+                .isEqualTo(approvalTaskDecisionRoute);
+        }
     }
 
     @Test

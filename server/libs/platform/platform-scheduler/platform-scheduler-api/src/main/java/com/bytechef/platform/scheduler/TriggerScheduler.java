@@ -17,7 +17,9 @@
 package com.bytechef.platform.scheduler;
 
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -49,4 +51,12 @@ public interface TriggerScheduler {
     void schedulePollingTrigger(WorkflowExecutionId workflowExecutionId);
 
     void scheduleOneTimeTask(Instant executeAt, Map<String, ?> output, long jobId);
+
+    default void validateScheduleTrigger(String pattern, String zoneId) {
+        try {
+            ZoneId.of(zoneId);
+        } catch (DateTimeException exception) {
+            throw new IllegalArgumentException("Unknown timezone '" + zoneId + "'", exception);
+        }
+    }
 }

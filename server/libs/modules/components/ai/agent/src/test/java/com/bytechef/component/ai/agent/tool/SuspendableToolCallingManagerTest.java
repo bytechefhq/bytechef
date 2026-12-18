@@ -40,6 +40,7 @@ import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequest;
@@ -51,8 +52,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -450,6 +455,82 @@ class SuspendableToolCallingManagerTest {
             .responseData());
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {
+        "", " "
+    })
+    void testSuspendingToolCallWithoutAnIdGetsOneAndResumes(@Nullable String toolCallId) {
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        ActionContextAware context = mockSuspendableContext(suspendReference);
+        ToolCallingManager delegate = mockSequentialDelegate(new ArrayList<>(), suspendReference, "requestApproval");
+
+        ToolExecutionResult result = new SuspendableToolCallingManager(delegate, context)
+            .executeToolCalls(prompt, toolCallResponse(toolCall(toolCallId, "requestApproval")));
+
+        assertTrue(result.returnDirect());
+
+        AgentToolSuspension agentToolSuspension = captureAgentToolSuspension(context);
+
+        PendingToolCall pendingToolCall = agentToolSuspension.single();
+
+        assertFalse(StringUtils.isBlank(pendingToolCall.toolCallId()));
+
+        List<Message> conversation = agentToolSuspension.resumeConversation("approved");
+
+        AssistantMessage assistantMessage = (AssistantMessage) conversation.get(conversation.size() - 2);
+        ToolResponseMessage toolResponseMessage = (ToolResponseMessage) conversation.getLast();
+
+        AssistantMessage.ToolCall toolCall = assistantMessage.getToolCalls()
+            .getFirst();
+        ToolResponseMessage.ToolResponse toolResponse = toolResponseMessage.getResponses()
+            .getFirst();
+
+        assertEquals(pendingToolCall.toolCallId(), toolCall.id());
+        assertEquals(pendingToolCall.toolCallId(), toolResponse.id());
+        assertEquals("approved", toolResponse.responseData());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {
+        "", "call_same"
+    })
+    void testToolCallsThatShareAnIdAreToldApartWhenTheRoundIsReplayed(@Nullable String toolCallId) {
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        ActionContextAware context = mockSuspendableContext(suspendReference);
+        ToolCallingManager delegate = mockSequentialDelegate(new ArrayList<>(), suspendReference, "requestApproval");
+
+        new SuspendableToolCallingManager(delegate, context).executeToolCalls(
+            prompt, toolCallResponse(
+                toolCall(toolCallId, "requestApproval"),
+                new AssistantMessage.ToolCall(toolCallId, "function", "deleteRecord", "{\"id\":1}"),
+                new AssistantMessage.ToolCall(toolCallId, "function", "deleteRecord", "{\"id\":2}")));
+
+        AgentToolSuspension agentToolSuspension = captureAgentToolSuspension(context);
+
+        List<ConversationState.ToolCallEntry> pendingToolCallEntries = agentToolSuspension.findPendingToolCallEntries();
+
+        assertEquals(List.of("requestApproval"), pendingToolCallEntries.stream()
+            .map(ConversationState.ToolCallEntry::name)
+            .toList());
+
+        DeferredToolCallReplay deferredToolCallReplay = DeferredToolCallReplay.of(
+            agentToolSuspension.resumeConversation("approved"));
+
+        List<AssistantMessage.ToolCall> replayedToolCalls = deferredToolCallReplay.toolCalls();
+
+        assertEquals(List.of("{\"id\":1}", "{\"id\":2}"), replayedToolCalls.stream()
+            .map(AssistantMessage.ToolCall::arguments)
+            .toList());
+        assertEquals(2, replayedToolCalls.stream()
+            .map(AssistantMessage.ToolCall::id)
+            .distinct()
+            .count());
+    }
+
     @Test
     void testSecondSuspendingToolInTheSameRoundIsNotExecuted() {
         List<String> executedToolNames = new ArrayList<>();
@@ -535,10 +616,16 @@ class SuspendableToolCallingManagerTest {
                 .inputSchema("{}")
                 .build());
 
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinitionService.getClusterElementDefinition("slack", 1, "sendMessage"))
+            .thenReturn(clusterElementDefinition);
+
         ApprovalGateToolCallback approvalGateToolCallback = new ApprovalGateToolCallback(
             slackToolCallback,
             new ClusterElement(null, null, Map.of(), null, "slack/v1/sendMessage", Map.of(), "slack_1"),
-            "Outbound messages", List.of(), Map.of(), mock(ClusterElementDefinitionService.class), context, null);
+            "Outbound messages", List.of(), Map.of(), clusterElementDefinitionService, context, null);
 
         ToolCallingManager delegate = mock(ToolCallingManager.class);
 
@@ -1013,7 +1100,7 @@ class SuspendableToolCallingManagerTest {
         return delegate;
     }
 
-    private static AssistantMessage.ToolCall toolCall(String id, String name) {
+    private static AssistantMessage.ToolCall toolCall(@Nullable String id, String name) {
         return new AssistantMessage.ToolCall(id, "function", name, "{}");
     }
 

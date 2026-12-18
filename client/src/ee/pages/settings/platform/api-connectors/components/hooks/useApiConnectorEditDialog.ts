@@ -26,6 +26,7 @@ export default function useApiConnectorEditDialog({
     onClose,
 }: UseApiConnectorEditDialogProps): UseApiConnectorEditDialogI {
     const [isOpen, setIsOpen] = useState(true);
+    const [loadedVersion] = useState(apiConnector.version);
 
     const form = useForm<ImportOpenApiSpecificationInput>({
         defaultValues: {
@@ -63,9 +64,10 @@ export default function useApiConnectorEditDialog({
                 icon: values.icon,
                 name: values.name,
                 specification: values.specification,
+                version: loadedVersion,
             },
         });
-    }, [getValues, importOpenApiSpecificationMutation]);
+    }, [getValues, importOpenApiSpecificationMutation, loadedVersion]);
 
     return {
         closeDialog,

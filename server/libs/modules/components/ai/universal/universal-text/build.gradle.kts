@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":server:libs:modules:components:ai:llm:anthropic"))
     implementation(project(":server:libs:modules:components:ai:llm:azure-open-ai"))
     implementation(project(":server:libs:modules:components:ai:llm:deepseek"))
+    implementation(project(":server:libs:modules:components:ai:llm:grok"))
     implementation(project(":server:libs:modules:components:ai:llm:groq"))
     implementation(project(":server:libs:modules:components:ai:llm:mistral"))
     implementation(project(":server:libs:modules:components:ai:llm:nvidia"))
@@ -20,4 +21,6 @@ dependencies {
     implementation(project(":server:libs:modules:components:ai:llm:router:open-router"))
     implementation(project(":server:libs:modules:components:ai:llm:router:requesty"))
     implementation(project(":server:libs:modules:components:ai:llm:gemini"))
+
+    testImplementation("com.openai:openai-java-client-okhttp")
 }

@@ -33,6 +33,11 @@ export const GROUP_META: Record<
     navTitle: 'External Invocations',
     description: "List a connected user's recorded external invocations.",
   },
+  'embedded-workflow-execution': {
+    title: 'Embedded Workflow Executions',
+    navTitle: 'Workflow Executions',
+    description: "List a connected user's workflow executions, and fetch one with its inputs, outputs and task executions.",
+  },
   'embedded-configuration-integration': {
     title: 'Embedded Integrations',
     navTitle: 'Integrations',
@@ -102,6 +107,32 @@ export const GROUP_META: Record<
     title: 'Automation Git',
     navTitle: 'Git',
     description: "Pull a project from its configured git repository.",
+  },
+  'automation-project': {
+    title: 'Automation Project Management',
+    navTitle: 'Project Management',
+    description: 'List, fetch and delete the projects of a workspace.',
+  },
+  'automation-project-deployment': {
+    title: 'Automation Project Deployments',
+    navTitle: 'Project Deployments',
+    description:
+      'List, fetch, create and delete project deployments, change their version, enable or disable them, and run a deployed workflow.',
+  },
+  'automation-workflow': {
+    title: 'Automation Workflows',
+    navTitle: 'Workflows',
+    description: 'Delete a draft workflow of a project.',
+  },
+  'automation-workflow-execution': {
+    title: 'Automation Workflow Executions',
+    navTitle: 'Workflow Executions',
+    description: 'List the workflow executions of a workspace, and fetch one with its inputs, outputs and task executions.',
+  },
+  'automation-connection': {
+    title: 'Automation Connections',
+    navTitle: 'Connections',
+    description: 'Create and delete the connections of a workspace.',
   },
   'automation-data-tables-data-table': {
     title: 'Automation Data Tables',

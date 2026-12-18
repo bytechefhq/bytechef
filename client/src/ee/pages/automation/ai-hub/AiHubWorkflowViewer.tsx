@@ -1,3 +1,6 @@
+import AiHubOpenInFullViewLink from '@/ee/pages/automation/ai-hub/AiHubOpenInFullViewLink';
+import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
+import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import EmbeddableWorkflowEditor from '@/pages/platform/workflow-editor/EmbeddableWorkflowEditor';
 import {ResponseError} from '@/shared/middleware/automation/configuration';
 import {useGetProjectWorkflowQuery} from '@/shared/queries/automation/projectWorkflows.queries';
@@ -11,10 +14,6 @@ const WORKFLOW_NOT_FOUND_STATUSES = [400, 404];
 
 const isWorkflowNotFoundError = (error: Error | null): boolean =>
     error instanceof ResponseError && WORKFLOW_NOT_FOUND_STATUSES.includes(error.response.status);
-
-const ViewerMessage = ({message}: {message: string}) => (
-    <div className="flex h-full items-center justify-center text-sm text-muted-foreground">{message}</div>
-);
 
 const AiHubWorkflowViewer = ({projectId, projectWorkflowId}: AiHubWorkflowViewerProps) => {
     const hasWorkflowReference = projectWorkflowId > 0;
@@ -32,18 +31,23 @@ const AiHubWorkflowViewer = ({projectId, projectWorkflowId}: AiHubWorkflowViewer
 
     return (
         <div className="flex size-full flex-col">
-            {!hasWorkflowReference && <ViewerMessage message="Workflow reference unavailable." />}
+            {!hasWorkflowReference && <AiHubViewerMessage message="Workflow reference unavailable." />}
 
             {hasWorkflowReference && isWorkflowMissing && (
-                <ViewerMessage message="This workflow no longer exists. It may have been deleted." />
+                <AiHubViewerMessage message="This workflow no longer exists. It may have been deleted." />
             )}
 
             {hasWorkflowReference && !isWorkflowMissing && workflow === undefined && (
-                <ViewerMessage message="Loading workflow..." />
+                <AiHubViewerLoading label="Loading workflow..." />
             )}
 
             {hasWorkflowReference && !isWorkflowMissing && workflow !== undefined && (
                 <EmbeddableWorkflowEditor
+                    headerTrailingAction={
+                        <AiHubOpenInFullViewLink
+                            to={`/automation/projects/${projectId}/project-workflows/${projectWorkflowId}`}
+                        />
+                    }
                     key={`${projectId}-${projectWorkflowId}`}
                     projectId={+projectId}
                     projectWorkflowId={projectWorkflowId}

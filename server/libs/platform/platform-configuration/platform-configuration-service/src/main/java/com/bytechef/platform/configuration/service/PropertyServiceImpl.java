@@ -21,8 +21,13 @@ import com.bytechef.platform.configuration.repository.PropertyRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @author Ivica Cardic
@@ -30,10 +35,25 @@ import org.springframework.stereotype.Service;
 @Service
 public class PropertyServiceImpl implements PropertyService {
 
+    private final TransactionTemplate nestedTransactionTemplate;
     private final PropertyRepository propertyRepository;
 
-    public PropertyServiceImpl(PropertyRepository propertyRepository) {
+    public PropertyServiceImpl(
+        PlatformTransactionManager platformTransactionManager, PropertyRepository propertyRepository) {
+
+        this.nestedTransactionTemplate = new TransactionTemplate(platformTransactionManager);
         this.propertyRepository = propertyRepository;
+
+        this.nestedTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
+    }
+
+    @Override
+    public Property createPropertyIfAbsent(
+        String key, Map<String, ?> value, Property.Scope scope, @Nullable Long scopeId) {
+
+        return fetchProperty(key, scope, scopeId)
+            .or(() -> insertProperty(createProperty(key, scope, scopeId, null), property -> property.setValue(value)))
+            .orElseGet(() -> getProperty(key, scope, scopeId));
     }
 
     @Override
@@ -113,18 +133,7 @@ public class PropertyServiceImpl implements PropertyService {
     public void save(
         String key, Map<String, ?> value, Property.Scope scope, @Nullable Long scopeId, @Nullable Long environmentId) {
 
-        fetchProperty(key, scope, scopeId, environmentId)
-            .ifPresentOrElse(property -> {
-                property.setValue(value);
-
-                propertyRepository.save(property);
-            }, () -> {
-                Property property = createProperty(key, scope, scopeId, environmentId);
-
-                property.setValue(value);
-
-                propertyRepository.save(property);
-            });
+        saveProperty(key, scope, scopeId, environmentId, property -> property.setValue(value));
     }
 
     @Override
@@ -136,13 +145,7 @@ public class PropertyServiceImpl implements PropertyService {
     public void update(
         String key, boolean enabled, Property.Scope scope, @Nullable Long scopeId, @Nullable Long environmentId) {
 
-        Optional<Property> propertyOptional = fetchProperty(key, scope, scopeId, environmentId);
-
-        Property property = propertyOptional.orElseGet(() -> createProperty(key, scope, scopeId, environmentId));
-
-        property.setEnabled(enabled);
-
-        propertyRepository.save(property);
+        saveProperty(key, scope, scopeId, environmentId, property -> property.setEnabled(enabled));
     }
 
     private static Property createProperty(
@@ -161,5 +164,40 @@ public class PropertyServiceImpl implements PropertyService {
         property.setScopeId(scopeId);
 
         return property;
+    }
+
+    private Optional<Property> insertProperty(Property property, Consumer<Property> propertyConsumer) {
+        propertyConsumer.accept(property);
+
+        try {
+            Property savedProperty = nestedTransactionTemplate.execute(status -> propertyRepository.save(property));
+
+            return Optional.of(savedProperty);
+        } catch (DuplicateKeyException duplicateKeyException) {
+            return Optional.empty();
+        }
+    }
+
+    private void saveProperty(
+        String key, Property.Scope scope, @Nullable Long scopeId, @Nullable Long environmentId,
+        Consumer<Property> propertyConsumer) {
+
+        Optional<Property> propertyOptional = fetchProperty(key, scope, scopeId, environmentId);
+
+        if (propertyOptional.isEmpty()) {
+            Property newProperty = createProperty(key, scope, scopeId, environmentId);
+
+            Optional<Property> insertedPropertyOptional = insertProperty(newProperty, propertyConsumer);
+
+            if (insertedPropertyOptional.isPresent()) {
+                return;
+            }
+        }
+
+        Property property = propertyOptional.orElseGet(() -> getProperty(key, scope, scopeId, environmentId));
+
+        propertyConsumer.accept(property);
+
+        propertyRepository.save(property);
     }
 }

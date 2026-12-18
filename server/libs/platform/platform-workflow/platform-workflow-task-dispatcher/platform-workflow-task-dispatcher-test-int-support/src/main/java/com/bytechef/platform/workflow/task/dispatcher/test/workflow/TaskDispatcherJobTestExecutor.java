@@ -24,6 +24,7 @@ import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFact
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
+import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
 import com.bytechef.atlas.execution.repository.memory.InMemoryContextRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryCounterRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryJobRepository;
@@ -127,7 +128,8 @@ public class TaskDispatcherJobTestExecutor {
         ApplicationEventPublisher coordinatorEventPublisher = createEventPublisher(asyncMessageBroker);
 
         JobSyncExecutor jobSyncExecutor = new JobSyncExecutor(
-            contextService, SpelEvaluator.create(), event -> {}, jobService, -1, asyncMessageBroker, List.of(),
+            contextService, SpelEvaluator.create(), event -> {}, new JobFacadeFactoryImpl(), jobService, -1,
+            asyncMessageBroker, List.of(),
             taskCompletionHandlerFactoriesFunction.apply(
                 coordinatorEventPublisher, contextService, counterService, taskExecutionService),
             List.of(), List.of(),

@@ -81,4 +81,11 @@ public interface ProjectWorkflowExecutionFacade {
     @Nullable
     WorkflowExecutionScopeDTO getEmbeddedWorkflowExecutionScope(
         @Nullable Long environmentId, @Nullable Status jobStatus, @Nullable Long connectedUserId, long workspaceId);
+
+    WorkflowExecutionDTO getWorkspaceWorkflowExecution(long workspaceId, long environmentId, long id);
+
+    Page<WorkflowExecutionDTO> getWorkspaceWorkflowExecutions(
+        long workspaceId, long environmentId, @Nullable Status jobStatus, @Nullable Instant jobStartDate,
+        @Nullable Instant jobEndDate, @Nullable Long projectId, @Nullable Long projectDeploymentId,
+        @Nullable String workflowId, int pageNumber);
 }

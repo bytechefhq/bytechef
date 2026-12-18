@@ -41,8 +41,8 @@ const listStyles: Record<OrientationType, string> = {
 };
 
 const itemStyles: Record<OrientationType, string> = {
-    horizontal: 'flex items-center gap-1.5 text-xs',
-    vertical: 'grid grid-cols-[20px_1fr_auto] items-center gap-3 px-3 py-2.5 text-sm',
+    horizontal: 'relative flex items-center gap-1.5 text-xs',
+    vertical: 'relative grid grid-cols-[20px_1fr_auto] items-center gap-3 px-3 py-2.5 text-sm',
 };
 
 const JourneyStepMarker = ({position, status}: {position: number; status: JourneyStepStatusType}) => (

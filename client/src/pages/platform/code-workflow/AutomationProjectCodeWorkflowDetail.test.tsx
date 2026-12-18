@@ -1,3 +1,5 @@
+import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {CodeWorkflowLanguage} from '@/shared/middleware/graphql';
 import {fireEvent, render, resetAll, screen} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -128,5 +130,38 @@ describe('AutomationProjectCodeWorkflowDetail', () => {
             automationProjectId: '7',
             content: 'console.log("changed");',
         });
+    });
+
+    it('refreshes the source and the workflow after an embedded automation code workflow Copilot turn', () => {
+        const invalidateWorkflowQueries = vi.fn();
+
+        render(
+            <AutomationProjectCodeWorkflowDetail
+                automationProjectId="7"
+                invalidateWorkflowQueries={invalidateWorkflowQueries}
+                language={CodeWorkflowLanguage.Javascript}
+            />
+        );
+
+        useCopilotPostTurnRegistry.getState().runFor(Source.CODE_WORKFLOW_EMBEDDED_AUTOMATION);
+
+        expect(invalidateWorkflowQueries).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores turns of the other code workflow Copilots', () => {
+        const invalidateWorkflowQueries = vi.fn();
+
+        render(
+            <AutomationProjectCodeWorkflowDetail
+                automationProjectId="7"
+                invalidateWorkflowQueries={invalidateWorkflowQueries}
+                language={CodeWorkflowLanguage.Javascript}
+            />
+        );
+
+        useCopilotPostTurnRegistry.getState().runFor(Source.CODE_WORKFLOW);
+        useCopilotPostTurnRegistry.getState().runFor(Source.CODE_WORKFLOW_EMBEDDED);
+
+        expect(invalidateWorkflowQueries).not.toHaveBeenCalled();
     });
 });

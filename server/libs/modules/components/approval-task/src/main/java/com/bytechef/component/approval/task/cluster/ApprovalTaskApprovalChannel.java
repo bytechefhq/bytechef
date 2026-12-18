@@ -16,8 +16,10 @@
 
 package com.bytechef.component.approval.task.cluster;
 
+import static com.bytechef.component.definition.ComponentDsl.bool;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.APPROVAL_CHANNELS;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.EXPIRES_AT;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FALLBACK;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESUME_ID;
 
 import com.bytechef.automation.task.domain.ApprovalTask;
@@ -39,6 +41,11 @@ public class ApprovalTaskApprovalChannel {
             .title("Approval Task")
             .description("Sends an approval request via the Approval Task channel.")
             .type(APPROVAL_CHANNELS)
+            .properties(
+                bool(FALLBACK)
+                    .label("Only as Fallback")
+                    .description("Create an approval task only when no other channel could deliver the request.")
+                    .defaultValue(false))
             .object(
                 () -> (inputParameters, connectionParameters, formUrl, context) -> perform(
                     inputParameters, approvalTaskFacade));

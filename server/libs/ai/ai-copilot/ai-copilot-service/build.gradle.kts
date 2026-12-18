@@ -104,6 +104,9 @@ spotless {
 }
 
 dependencies {
+    annotationProcessor(rootProject.libs.com.google.auto.service.auto.service)
+
+    implementation(rootProject.libs.com.google.auto.service.auto.service.annotations)
     implementation(libs.com.github.mizosoft.methanol)
     implementation(libs.org.springaicommunity.spring.ai.agent.utils)
     implementation("com.openai:openai-java-client-okhttp")
@@ -134,7 +137,6 @@ dependencies {
     implementation(project(":server:libs:core:commons:commons-util"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-api"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-provider:platform-ai-provider-api"))
-    implementation(project(":server:libs:platform:platform-ai:platform-ai-tool"))
     implementation(project(":server:libs:platform:platform-component:platform-component-api"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-task-dispatcher:platform-workflow-task-dispatcher-api"))
@@ -155,7 +157,10 @@ dependencies {
     implementation("org.springframework.ai:spring-ai-client-chat")
     implementation(project(":server:libs:core:evaluator:evaluator-api"))
     implementation(project(":server:libs:platform:platform-security-web:platform-security-web-api"))
+    implementation(project(":server:libs:platform:platform-ai:platform-ai-tool-api"))
 
+    testImplementation("com.zaxxer:HikariCP")
+    testImplementation("org.springframework.ai:spring-ai-model")
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-tool"))
     testImplementation(project(":server:libs:platform:platform-mcp:platform-mcp-api"))
@@ -164,4 +169,8 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.mockito:mockito-core")
     testImplementation("org.mockito:mockito-junit-jupiter")
+    testImplementation("org.testcontainers:junit-jupiter")
+    testImplementation("org.testcontainers:postgresql")
+
+    testRuntimeOnly("org.postgresql:postgresql")
 }

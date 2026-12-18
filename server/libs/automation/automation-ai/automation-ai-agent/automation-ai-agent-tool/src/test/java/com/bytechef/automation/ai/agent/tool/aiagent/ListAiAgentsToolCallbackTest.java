@@ -25,6 +25,7 @@ import com.bytechef.automation.ai.agent.domain.AiAgent;
 import com.bytechef.automation.ai.agent.dto.AiAgentDTO;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -59,6 +60,7 @@ class ListAiAgentsToolCallbackTest {
         agent.setName("support-bot");
         agent.setTitle("Support Bot");
         agent.setDescription("Handles support tickets");
+        agent.setUuid(UUID.fromString("a12bbfe2-e5b7-4524-89cd-bd55fbfacb4b"));
 
         AiAgentDTO agentDTO = new AiAgentDTO(
             agent, 7L, List.of(), List.of(), false, 2, null);
@@ -84,6 +86,8 @@ class ListAiAgentsToolCallbackTest {
 
         assertThat(first.get("id")
             .asLong()).isEqualTo(42L);
+        assertThat(first.get("uuid")
+            .asText()).isEqualTo("a12bbfe2-e5b7-4524-89cd-bd55fbfacb4b");
         assertThat(first.get("name")
             .asText()).isEqualTo("support-bot");
         assertThat(first.get("title")

@@ -236,19 +236,23 @@ export function trackCreatedAiHubChats(page: Page): {chats: Array<Omit<AiHubChat
             return;
         }
 
-        if (readGraphQlOperationName(request) !== 'createAiHubChat') {
+        const operationName = readGraphQlOperationName(request);
+
+        if (operationName !== 'createAiHubChat' && operationName !== 'createWorkflowChatAiHubChat') {
             return;
         }
 
         try {
             const responseBody = (await response.json()) as {
-                data?: {createAiHubChat?: {id: string; workspaceId: string}};
+                data?: Record<string, {id: string}>;
             };
 
-            const createdChat = responseBody.data?.createAiHubChat;
+            const createdChat = responseBody.data?.[operationName];
 
             if (createdChat) {
-                chats.push({id: Number(createdChat.id), workspaceId: Number(createdChat.workspaceId)});
+                const {variables} = request.postDataJSON() as {variables: {workspaceId: string}};
+
+                chats.push({id: Number(createdChat.id), workspaceId: Number(variables.workspaceId)});
             }
         } catch {
             return;
@@ -278,6 +282,37 @@ export async function readHubWorkflow(
     const workflow = (await response.json()) as {id: string; label: string};
 
     return {name: workflow.label, projectId, projectWorkflowId, workflowId: workflow.id};
+}
+
+export async function updateTaskThroughApi(
+    page: Page,
+    {task, workflowId}: {task: {metadata?: object; name: string; parameters: object}; workflowId: string}
+): Promise<string> {
+    const workflowPath = `${WORKFLOWS_API_PATH}/${workflowId}`;
+
+    const workflowResponse = await page.request.get(workflowPath);
+
+    expect(workflowResponse.ok(), `reading workflow ${workflowId} answered ${workflowResponse.status()}`).toBe(true);
+
+    const workflow = (await workflowResponse.json()) as {__version: number; definition: string};
+
+    const workflowDefinition = JSON.parse(workflow.definition) as {tasks: Array<{name: string}>};
+
+    const definition = JSON.stringify({
+        ...workflowDefinition,
+        tasks: workflowDefinition.tasks.map((definitionTask) =>
+            definitionTask.name === task.name ? {...definitionTask, ...task} : definitionTask
+        ),
+    });
+
+    const updateResponse = await page.request.put(workflowPath, {
+        data: {__version: workflow.__version, definition},
+        headers: {'X-XSRF-TOKEN': await readXsrfToken(page)},
+    });
+
+    expect(updateResponse.ok(), `updating workflow ${workflowId} answered ${updateResponse.status()}`).toBe(true);
+
+    return definition;
 }
 
 export async function deleteWorkflowThroughApi(page: Page, workflowId: string): Promise<void> {
@@ -731,14 +766,13 @@ export async function readDefaultGatedToolNames(page: Page): Promise<string[]> {
 export interface ToolApprovalRuleI {
     id: string;
     mode: string;
-    toolKind: string;
     toolName: string;
 }
 
 export async function readToolApprovalRules(page: Page, workspaceId: number): Promise<ToolApprovalRuleI[]> {
     const data = await postGraphQl<{aiHubToolApprovalRules: ToolApprovalRuleI[]}>(
         page,
-        'query aiHubToolApprovalRules($workspaceId: ID!) { aiHubToolApprovalRules(workspaceId: $workspaceId) { id toolKind toolName mode } }',
+        'query aiHubToolApprovalRules($workspaceId: ID!) { aiHubToolApprovalRules(workspaceId: $workspaceId) { id toolName mode } }',
         {workspaceId: String(workspaceId)}
     );
 
@@ -751,10 +785,10 @@ export async function createToolApprovalRuleThroughApi(
 ): Promise<string> {
     const data = await postGraphQl<{createAiHubToolApprovalRule: {id: string}}>(
         page,
-        `mutation createAiHubToolApprovalRule($workspaceId: ID!, $toolKind: AiHubToolKind!, $toolName: String!, $mode: AiHubToolApprovalRuleMode!) {
-            createAiHubToolApprovalRule(workspaceId: $workspaceId, toolKind: $toolKind, toolName: $toolName, mode: $mode) { id }
+        `mutation createAiHubToolApprovalRule($workspaceId: ID!, $toolName: String!, $mode: AiHubToolApprovalRuleMode!) {
+            createAiHubToolApprovalRule(workspaceId: $workspaceId, toolName: $toolName, mode: $mode) { id }
         }`,
-        {mode, toolKind: 'CATALOG', toolName, workspaceId: String(workspaceId)}
+        {mode, toolName, workspaceId: String(workspaceId)}
     );
 
     return data.createAiHubToolApprovalRule.id;
@@ -914,15 +948,22 @@ export async function listConnections(
 }
 
 const CARD_CHROME_BUTTON_NAMES = new Set([
+    'Bad response',
     'Copy',
     'Dismiss',
+    'Download as Markdown',
+    'Good response',
     'More',
     'Next',
+    'Open GitHub issue',
     'Other…',
+    'Previous',
     'Refresh',
     'Retry',
     'Submit all',
 ]);
+
+const ALLOW_BUTTON_NAME = 'Allow';
 
 const SUBMITTING_BUTTON_NAME = 'Submitting…';
 
@@ -959,6 +1000,10 @@ export async function answerInteractiveCards(
         await expect(lastMessage.getByRole('button', {name: SUBMITTING_BUTTON_NAME})).toHaveCount(0, {
             timeout: 60000,
         });
+
+        await expect(
+            lastMessage.getByRole('button', {disabled: true, exact: true, name: ALLOW_BUTTON_NAME})
+        ).toHaveCount(0, {timeout: 60000});
 
         const cardText = await lastMessage.innerText();
         const picker = lastMessage.getByRole('combobox');

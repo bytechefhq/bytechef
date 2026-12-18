@@ -246,7 +246,9 @@ test.describe('@live AI Hub cards', () => {
                 calledToolNames(await readChatToolEvents(page, currentChat(aiHubPage, workspaceId))),
                 'the table options came from the real data tables'
             ).toEqual(
-                expect.arrayContaining([expect.stringMatching(/^(lookupActionPropertyOptions|selectPropertyOption)$/)])
+                expect.arrayContaining([
+                    expect.stringMatching(/^(listDataTables|lookupActionPropertyOptions|selectPropertyOption)$/),
+                ])
             );
         } finally {
             await deleteProjectByName(page, workspaceId, projectName);
@@ -316,8 +318,13 @@ test.describe('@live AI Hub cards', () => {
 
             expect(String(vectorStoreNode?.parameters.knowledgeBaseId)).toBe(pickedKnowledgeBase.id);
 
-            expect(calledToolNames(await readChatToolEvents(page, currentChat(aiHubPage, workspaceId)))).toContain(
-                'selectClusterElementPropertyOption'
+            expect(
+                calledToolNames(await readChatToolEvents(page, currentChat(aiHubPage, workspaceId))),
+                'the knowledge base options came from the real knowledge bases'
+            ).toEqual(
+                expect.arrayContaining([
+                    expect.stringMatching(/^(listKnowledgeBases|selectClusterElementPropertyOption)$/),
+                ])
             );
         } finally {
             await deleteProjectByName(page, workspaceId, projectName);
@@ -411,7 +418,7 @@ test.describe('@live AI Hub cards', () => {
             await liveTurn(
                 aiHubPage,
                 `Create a new project "${projectName}" with a workflow: a chat agent that answers questions with an ` +
-                    'Anthropic Claude model (claude-sonnet-4-5). Let me pick which Anthropic connection the model ' +
+                    'Anthropic Claude model (claude-sonnet-5-5). Let me pick which Anthropic connection the model ' +
                     'uses.'
             );
 

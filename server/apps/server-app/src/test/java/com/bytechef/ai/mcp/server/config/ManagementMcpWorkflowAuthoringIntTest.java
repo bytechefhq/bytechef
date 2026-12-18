@@ -39,17 +39,21 @@ import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.component.definition.ComponentDsl;
+import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
 import com.bytechef.ee.automation.configuration.service.WorkspaceService;
 import com.bytechef.error.ExecutionError;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
@@ -94,7 +98,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 @SpringBootTest(
     classes = ServerApplication.class,
     properties = {
-        "bytechef.ai.mcp.server.enabled=true", "bytechef.ai.copilot.enabled=false",
+        "bytechef.ai.mcp.server.enabled=true", "bytechef.ai.copilot.enabled=false", "bytechef.ai.hub.enabled=true",
         "bytechef.ai.vectorstore.pgvector.dimensions=768"
     })
 @Import(PostgreSQLContainerConfiguration.class)
@@ -102,7 +106,7 @@ class ManagementMcpWorkflowAuthoringIntTest {
 
     private static final List<String> AGENT_TOOL_NAMES = List.of(
         "buildWorkflow", "importWorkflow", "authorSkill", "debugWorkflowExecution", "configureMcpServer",
-        "buildAiAgent");
+        "buildAiAgent", "buildCodeWorkflow", "buildCustomComponent");
 
     private static final String SETUP_LOGIN = "admin";
     private static final String SLACK_CHANNEL_ID = "C0123456789";
@@ -110,6 +114,9 @@ class ManagementMcpWorkflowAuthoringIntTest {
 
     @MockitoSpyBean
     private ActionDefinitionFacade actionDefinitionFacade;
+
+    @Autowired
+    private ApiCollectionFacade apiCollectionFacade;
 
     @Autowired
     private ApplicationContext applicationContext;
@@ -133,7 +140,13 @@ class ManagementMcpWorkflowAuthoringIntTest {
     private PermissionService permissionService;
 
     @Autowired
+    private EditorTempFileStorage editorTempFileStorage;
+
+    @Autowired
     private ProjectFacade projectFacade;
+
+    @Autowired
+    private ProjectWorkflowFacade projectWorkflowFacade;
 
     @Autowired
     private UserService userService;
@@ -214,17 +227,146 @@ class ManagementMcpWorkflowAuthoringIntTest {
         Map<String, McpSchema.Tool> tools = managementMcpServerConfiguration.toolSpecifications()
             .stream()
             .map(McpServerFeatures.AsyncToolSpecification::tool)
-            .filter(tool -> List.of("queryDataTable", "getAssetFileContent", "getAiAgent", "getWorkflowExecution")
+            .filter(tool -> List.of(
+                "queryDataTable", "getAssetFileContent", "getAiAgent", "getWorkflowExecution", "getApiCollection")
                 .contains(tool.name()))
             .collect(Collectors.toMap(McpSchema.Tool::name, Function.identity()));
 
         assertThat(tools).containsOnlyKeys(
-            "queryDataTable", "getAssetFileContent", "getAiAgent", "getWorkflowExecution");
+            "queryDataTable", "getAssetFileContent", "getAiAgent", "getWorkflowExecution", "getApiCollection");
         assertThat(tools.values()).allSatisfy(tool -> {
             assertThat(tool.meta()).containsKey("ui");
             assertThat(tool.annotations()
                 .readOnlyHint()).isTrue();
         });
+    }
+
+    @Test
+    void testDataSyncToolsThatCanLoseOrMoveDataAreMarkedDestructive() {
+        Set<String> destructiveToolNames = managementMcpServerConfiguration.toolSpecifications()
+            .stream()
+            .map(McpServerFeatures.AsyncToolSpecification::tool)
+            .filter(tool -> tool.name()
+                .contains("DataSync"))
+            .filter(tool -> Boolean.TRUE.equals(
+                tool.annotations()
+                    .destructiveHint()))
+            .map(McpSchema.Tool::name)
+            .collect(Collectors.toSet());
+
+        assertThat(destructiveToolNames)
+            .containsExactlyInAnyOrder("deleteDataSync", "runDataSyncDeployment", "setDataSyncElement");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testBuildsDeploysAndRunsADataSync() {
+        FileEntry fileEntry = editorTempFileStorage.storeFileContent("contacts.csv", "id,email\n1,jane@example.com\n");
+
+        Map<String, ?> dataSyncMap = JsonUtils.readMap(
+            callToolSuccessfully(
+                "createDataSync", Map.of("workspaceId", workspaceId, "title", "Contacts " + UUID.randomUUID())));
+
+        Object dataSyncId = dataSyncMap.get("id");
+        long connectionId = createPostgreSqlConnection();
+
+        assertThat(callToolSuccessfully("searchDataSyncOperations", Map.of("kind", "SOURCE", "query", "csv file")))
+            .startsWith("[{\"componentName\":\"csvFile\"")
+            .contains("\"operationName\":\"reader\"", "\"connectionRequired\":false");
+        assertThat(
+            callToolSuccessfully("searchDataSyncOperations", Map.of("kind", "DESTINATION", "query", "postgresql")))
+                .startsWith("[{\"componentName\":\"postgresql\"")
+                .contains("\"operationName\":\"writer\"", "\"connectionRequired\":true");
+
+        callToolSuccessfully(
+            "setDataSyncElement",
+            Map.of(
+                "dataSyncId", dataSyncId, "kind", "SOURCE", "componentName", "csvFile", "componentVersion", 1,
+                "operationName", "reader", "parameters", Map.of("fileEntry", fileEntry)));
+        callToolSuccessfully(
+            "setDataSyncElement",
+            Map.of(
+                "dataSyncId", dataSyncId, "kind", "DESTINATION", "componentName", "postgresql", "componentVersion", 1,
+                "operationName", "writer", "parameters",
+                Map.of(
+                    "schema", "public", "table", "contact", "columns",
+                    List.of(Map.of("name", "contact_email", "type", "STRING"))),
+                "connectionId", connectionId));
+
+        assertThat(callToolSuccessfully("listDataSyncFields", Map.of("dataSyncId", dataSyncId, "kind", "SOURCE")))
+            .contains("\"name\":\"id\"", "\"name\":\"email\"");
+        assertThat(
+            callToolSuccessfully("listDataSyncFields", Map.of("dataSyncId", dataSyncId, "kind", "DESTINATION")))
+                .contains("\"name\":\"contact_email\"");
+
+        callToolSuccessfully(
+            "setDataSyncMapping",
+            Map.of(
+                "dataSyncId", dataSyncId, "mappings",
+                List.of(Map.of("sourceField", "email", "destinationField", "contact_email"))));
+        callToolSuccessfully(
+            "setDataSyncTrigger",
+            Map.of("dataSyncId", dataSyncId, "triggerType", "SCHEDULE", "expression", "0 9 ? * MON-FRI"));
+        callToolSuccessfully("publishProject", Map.of("projectId", dataSyncMap.get("projectId")));
+
+        assertThat(callToolSuccessfully("getDataSync", Map.of("dataSyncId", dataSyncId)))
+            .contains("\"lastPublishedVersion\":1", "0 9 ? * MON-FRI");
+        assertThat(managementMcpServerConfiguration.instructions()).contains("use the Data Sync tools");
+
+        Map<String, ?> projectDeploymentMap = JsonUtils.readMap(
+            callToolSuccessfully(
+                "createProjectDeployment",
+                Map.of(
+                    "projectId", dataSyncMap.get("projectId"), "projectVersion", 1, "environment", "DEVELOPMENT",
+                    "name", "Contacts")));
+
+        Object projectDeploymentId = projectDeploymentMap.get("projectDeploymentId");
+
+        Map<String, ?> settingsMap = JsonUtils.readMap(
+            callToolSuccessfully(
+                "getProjectDeployment",
+                Map.of("workspaceId", workspaceId, "projectDeploymentId", projectDeploymentId)));
+
+        Map<String, ?> workflowMap = ((List<Map<String, ?>>) settingsMap.get("workflows")).getFirst();
+
+        Map<String, ?> connectionMap = ((List<Map<String, ?>>) workflowMap.get("connections")).stream()
+            .filter(curConnectionMap -> "postgresql".equals(curConnectionMap.get("componentName")))
+            .findFirst()
+            .orElseThrow();
+
+        callToolSuccessfully(
+            "updateProjectDeploymentWorkflow",
+            Map.of(
+                "workspaceId", workspaceId, "projectDeploymentId", projectDeploymentId, "workflowId",
+                workflowMap.get("workflowId"), "enabled", true, "connections",
+                List.of(
+                    Map.of(
+                        "workflowNodeName", connectionMap.get("workflowNodeName"), "workflowConnectionKey",
+                        connectionMap.get("workflowConnectionKey"), "connectionId", connectionId))));
+        callToolSuccessfully(
+            "toggleProjectDeployment",
+            Map.of("workspaceId", workspaceId, "projectDeploymentId", projectDeploymentId, "enabled", true));
+
+        ToolResult otherEnvironmentResult = callToolAsIs(
+            "deleteProjectDeployment",
+            Map.of(
+                "workspaceId", workspaceId, "environment", "PRODUCTION", "projectDeploymentId", projectDeploymentId));
+
+        assertThat(otherEnvironmentResult.error()).isTrue();
+        assertThat(otherEnvironmentResult.text()).contains("DEVELOPMENT", "PRODUCTION");
+
+        ToolResult noEnvironmentResult = callToolAsIs(
+            "deleteProjectDeployment",
+            Map.of("workspaceId", workspaceId, "projectDeploymentId", projectDeploymentId));
+
+        assertThat(noEnvironmentResult.error()).isTrue();
+        assertThat(noEnvironmentResult.text()).contains("environment is required");
+
+        assertThat(
+            callToolSuccessfully(
+                "runDataSyncDeployment",
+                Map.of("dataSyncId", dataSyncId, "projectDeploymentId", projectDeploymentId)))
+                    .contains("\"started\":true");
     }
 
     @Test
@@ -477,6 +619,15 @@ class ManagementMcpWorkflowAuthoringIntTest {
             .getIfAvailable()).isNotNull();
     }
 
+    private String callToolSuccessfully(String name, Map<String, ?> input) {
+        ToolResult toolResult = callTool(name, input);
+
+        assertThat(toolResult.error()).as(toolResult.text())
+            .isFalse();
+
+        return toolResult.text();
+    }
+
     private ToolResult callTool(String name, Map<String, ?> input) {
         ToolCallback toolCallback = toolCallbacks.get(name);
 
@@ -526,6 +677,18 @@ class ManagementMcpWorkflowAuthoringIntTest {
         }
 
         return new ToolResult(text, false);
+    }
+
+    private long createPostgreSqlConnection() {
+        return workspaceConnectionFacade.create(
+            workspaceId,
+            ConnectionDTO.builder()
+                .componentName("postgresql")
+                .connectionVersion(1)
+                .environmentId(Environment.DEVELOPMENT.ordinal())
+                .name("PostgreSQL " + UUID.randomUUID())
+                .parameters(Map.of("host", "localhost", "port", 5432, "database", "contacts"))
+                .build());
     }
 
     private long createSlackConnection(long workspaceId, String name) {

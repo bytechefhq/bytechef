@@ -60,7 +60,8 @@ class EnvironmentPromotionGraphQlControllerIntTest {
         EnvironmentPromotionPreview preview = new EnvironmentPromotionPreview(
             "TEST_RESOURCE", 1L, Environment.DEVELOPMENT, Environment.STAGING, 42L, "Existing Resource",
             List.of(
-                new PromotionConnectionMapping(200L, "Slack", "slack", 1, 201L, List.of("Workflow / Node"), List.of())),
+                new PromotionConnectionMapping(200L, "Slack", "slack", 1, 201L, List.of(), List.of("Workflow / Node"),
+                    List.of())),
             List.of("A warning"), List.of(), "");
 
         when(environmentPromotionFacade.preview("TEST_RESOURCE", 1L, 0L, 1L)).thenReturn(preview);
@@ -147,7 +148,7 @@ class EnvironmentPromotionGraphQlControllerIntTest {
         EnvironmentPromotionPreview preview = new EnvironmentPromotionPreview(
             "TEST_RESOURCE", 5L, Environment.DEVELOPMENT, Environment.STAGING, null, null, List.of(
                 new PromotionConnectionMapping(
-                    200L, "Slack", "slack", 1, 201L, List.of("Workflow / Node"),
+                    200L, "Slack", "slack", 1, 201L, List.of(), List.of("Workflow / Node"),
                     List.of(new PromotionConnectionCandidate(201L, "Slack staging")))),
             List.of(),
             List.of(), "");
@@ -181,7 +182,7 @@ class EnvironmentPromotionGraphQlControllerIntTest {
     @Test
     void testPromoteToEnvironmentResolvesEveryDeclaredFieldAndFoldsConnectionMappings() {
         EnvironmentPromotionResult result = new EnvironmentPromotionResult(
-            55L, true, "https://example.com/test-resource/55", List.of(9L));
+            55L, true, "https://example.com/test-resource/55", List.of(9L), List.of("Workflow Orders was disabled"));
 
         when(environmentPromotionFacade.promote(eq("TEST_RESOURCE"), eq(1L), eq(0L), eq(2L), any(), any()))
             .thenReturn(result);
@@ -202,6 +203,7 @@ class EnvironmentPromotionGraphQlControllerIntTest {
                         created
                         targetUrl
                         unresolvedConnectionIds
+                        warnings
                     }
                 }
                 """)
@@ -217,7 +219,10 @@ class EnvironmentPromotionGraphQlControllerIntTest {
             .isEqualTo("https://example.com/test-resource/55")
             .path("promoteToEnvironment.unresolvedConnectionIds")
             .entityList(String.class)
-            .containsExactly("9");
+            .containsExactly("9")
+            .path("promoteToEnvironment.warnings")
+            .entityList(String.class)
+            .containsExactly("Workflow Orders was disabled");
 
         verify(environmentPromotionFacade).promote(
             eq("TEST_RESOURCE"), eq(1L), eq(0L), eq(2L), eq(Map.of(10L, 20L)), isNull());
@@ -226,7 +231,7 @@ class EnvironmentPromotionGraphQlControllerIntTest {
     @Test
     void testPromoteToEnvironmentWithoutConnectionMappingsPassesAnEmptyMappingAndReturnsAnUpdate() {
         EnvironmentPromotionResult result = new EnvironmentPromotionResult(
-            66L, false, "https://example.com/test-resource/66", List.of());
+            66L, false, "https://example.com/test-resource/66", List.of(), List.of());
 
         when(environmentPromotionFacade.promote(eq("TEST_RESOURCE"), eq(3L), eq(0L), eq(1L), any(), any()))
             .thenReturn(result);
@@ -326,7 +331,7 @@ class EnvironmentPromotionGraphQlControllerIntTest {
     @Test
     void testPromotePassesExpectedHash() {
         EnvironmentPromotionResult result = new EnvironmentPromotionResult(
-            88L, false, "https://example.com/test-resource/88", List.of());
+            88L, false, "https://example.com/test-resource/88", List.of(), List.of());
 
         when(environmentPromotionFacade.promote(eq("TEST_RESOURCE"), eq(4L), eq(0L), eq(1L), any(), any()))
             .thenReturn(result);

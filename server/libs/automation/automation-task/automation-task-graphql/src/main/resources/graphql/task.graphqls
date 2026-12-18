@@ -11,6 +11,20 @@ enum ApprovalTaskPriority {
     LOW
 }
 
+enum ApprovalTaskDecisionRoute {
+    "Through the hosted form: no component rule raised the approval, or the run is not running and no longer holds it."
+    FORM
+    "Not now: the run is running, or it waits on another approval first."
+    NOT_PAUSED
+    """
+    With decideApprovalTask. A component rule raised the approval, so it needs an identified reviewer. An approval
+    through the hosted form is refused and leaves the request open.
+    """
+    RULE
+    "Like RULE, but the current user started the run, so they can only reject it."
+    RULE_SELF_STARTED
+}
+
 type ApprovalTask {
     id: ID!
     name: String!
@@ -24,6 +38,8 @@ type ApprovalTask {
     createdDate: String
     lastModifiedBy: String
     lastModifiedDate: String
+    "How the current user decides the pending approval. Resolved per task: do not request it in a list."
+    decisionRoute: ApprovalTaskDecisionRoute!
     version: Int!
 }
 
@@ -57,5 +73,11 @@ extend type Query {
 extend type Mutation {
     createApprovalTask(approvalTask: ApprovalTaskInput!): ApprovalTask
     updateApprovalTask(approvalTask: ApprovalTaskInput!): ApprovalTask
+    """
+    Approves or rejects the pending approval a task tracks, with the current user as the reviewer. Allowed to tenant
+    admins and, for a component rule approval scoped to a workspace, to that workspace's admins. Approving a component
+    rule approval of a run the current user started fails and leaves the approval pending.
+    """
+    decideApprovalTask(id: ID!, approved: Boolean!, comment: String): ApprovalTask
     deleteApprovalTask(id: ID!): Boolean
 }

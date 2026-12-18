@@ -27,6 +27,8 @@ const AgentApprovalSettings = ({agentId, channels, elements}: AgentApprovalSetti
         .filter((definition) => definition?.approvalCapable)
         .map((definition) => definition.title);
 
+    const hasScheduleChannel = channels.some((channel) => channel.channelType === 'schedule');
+
     const gateElement = elements.find((element) => element.kind === 'APPROVAL_GATE');
     const approvalToolElement = elements.find((element) => element.kind === 'APPROVAL_TOOL');
 
@@ -150,7 +152,7 @@ const AgentApprovalSettings = ({agentId, channels, elements}: AgentApprovalSetti
                                 id="agent-approval-gate-expiry"
                                 min={1}
                                 onBlur={(event) => handleGateExpiryBlur(event.target.value)}
-                                placeholder="4"
+                                placeholder="60"
                                 type="number"
                             />
                         }
@@ -164,7 +166,11 @@ const AgentApprovalSettings = ({agentId, channels, elements}: AgentApprovalSetti
                 <p className="text-sm text-muted-foreground">
                     {deliveryChannelLabels.length > 0
                         ? `Approvals are delivered to the agent's channels: ${deliveryChannelLabels.join(', ')}.`
-                        : 'This agent has no channel that can carry an approval, so approvals fall back to the chat channel (invisible on a webhook or schedule-only agent).'}
+                        : 'This agent has no channel that can carry an approval.'}
+
+                    {hasScheduleChannel
+                        ? ' A run started by the schedule has no conversation to ask in, so each approval is also listed under Approval Tasks, where an administrator decides it.'
+                        : ' If no channel can ask, for example because a workflow without a chat calls the agent, the approval is listed under Approval Tasks, where an administrator decides it.'}
                 </p>
             )}
         </>

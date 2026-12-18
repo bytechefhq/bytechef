@@ -40,8 +40,12 @@ import com.bytechef.automation.ai.agent.service.AiAgentChannelService;
 import com.bytechef.automation.ai.agent.service.AiAgentElementService;
 import com.bytechef.automation.ai.agent.service.AiAgentService;
 import com.bytechef.automation.ai.agent.service.AiAgentVersionService;
+import com.bytechef.automation.ai.agent.util.AiAgentScheduleUtils;
 import com.bytechef.automation.ai.agent.util.AiAgentSettingsUtils;
+import com.bytechef.automation.ai.agent.util.AiAgentToolInputUtils;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils;
+import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ChannelResolver;
+import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ResolvedTool;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.SubAgentRef;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
@@ -58,13 +62,21 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseService;
+import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
+import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
+import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.domain.Property;
+import com.bytechef.platform.component.domain.StringProperty;
 import com.bytechef.platform.component.domain.TriggerDefinition;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.HostedChatTriggers;
@@ -74,8 +86,11 @@ import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
+import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -97,9 +112,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -108,6 +123,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -124,6 +140,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private static final String MANUAL_TRIGGER_NAME = "manual";
 
     private static final String DEFAULT_NAME = "agent";
+
+    private static final Set<String> CUSTOM_MODEL_NAME_PROVIDERS = Set.of("liteLlm");
 
     private static final String EXPORT_VERSION = "exportVersion";
     private static final int EXPORT_VERSION_VALUE = 1;
@@ -155,11 +173,21 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private static final Set<String> REFERENCE_ELEMENT_KINDS = Set.of(
         AiAgentElement.KIND_SKILL, AiAgentElement.KIND_SUB_AGENT, AiAgentElement.KIND_KNOWLEDGE_BASE);
 
+    private static final List<String> TOOL_OVERRIDE_INPUT_NAMES = List.of(
+        AiAgentConstants.TOOL_NAME_PARAM, AiAgentConstants.TOOL_DESCRIPTION_PARAM);
+
+    private static final List<String> TOOL_PARAMETER_NAMES = List.of(
+        AiAgentConstants.TOOL_PARAM_COMPONENT_NAME, AiAgentConstants.TOOL_PARAM_COMPONENT_VERSION,
+        AiAgentConstants.TOOL_PARAM_ACTION_NAME, AiAgentConstants.TOOL_PARAM_PARAMETERS,
+        AiAgentConstants.TOOL_PARAM_MODEL_FILLED_INPUTS, AiAgentConstants.TOOL_PARAM_REQUIRES_APPROVAL);
+
     private final AiAgentService agentService;
     private final AgentChannelResolver agentChannelResolver;
     private final AiAgentChannelService agentChannelService;
     private final AiAgentElementService agentElementService;
     private final AiAgentVersionService agentVersionService;
+    private final ComponentDefinitionService componentDefinitionService;
+    private final ConnectionService connectionService;
     private final EnvironmentService environmentService;
     private final ProjectOwnershipService projectOwnershipService;
     private final ProjectService projectService;
@@ -167,6 +195,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final TriggerDefinitionService triggerDefinitionService;
+    private final TriggerScheduler triggerScheduler;
     private final List<WorkflowPreDeleteListener> workflowPreDeleteListeners;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
@@ -182,11 +211,13 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         AiAgentService agentService, AgentChannelResolver agentChannelResolver,
         AiAgentChannelService agentChannelService,
         AiAgentElementService agentElementService, AiAgentVersionService agentVersionService,
+        ComponentDefinitionService componentDefinitionService, ConnectionService connectionService,
         EnvironmentService environmentService, ProjectOwnershipService projectOwnershipService,
         ProjectService projectService, ProjectWorkflowService projectWorkflowService,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
-        TriggerDefinitionService triggerDefinitionService, WorkflowService workflowService,
+        TriggerDefinitionService triggerDefinitionService, TriggerScheduler triggerScheduler,
+        WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService,
         WorkspaceConnectionService workspaceConnectionService,
         ObjectProvider<WorkspaceKnowledgeBaseService> workspaceKnowledgeBaseServiceProvider,
@@ -200,6 +231,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         this.agentChannelService = agentChannelService;
         this.agentElementService = agentElementService;
         this.agentVersionService = agentVersionService;
+        this.componentDefinitionService = componentDefinitionService;
+        this.connectionService = connectionService;
         this.environmentService = environmentService;
         this.projectOwnershipService = projectOwnershipService;
         this.projectService = projectService;
@@ -207,6 +240,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.triggerDefinitionService = triggerDefinitionService;
+        this.triggerScheduler = triggerScheduler;
         this.workflowService = workflowService;
         this.workflowPreDeleteListeners = workflowPreDeleteListeners;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
@@ -457,7 +491,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
     @Override
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AGENT_VIEW')")
-    @Transactional(readOnly = true)
+    @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
     public List<AiAgentDTO> getAgents(long workspaceId) {
         return visibleAgents(workspaceId)
             .stream()
@@ -602,6 +636,12 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             throw new ConfigurationException("Agent import carries no title", AiAgentErrorType.INVALID_AGENT_IMPORT);
         }
 
+        List<Map<String, ?>> exportedChannels = exportedList(exportedAgent.get(EXPORT_CHANNELS));
+        List<Map<String, ?>> exportedElements = exportedList(exportedAgent.get(EXPORT_ELEMENTS));
+
+        validateExportedChannels(title, exportedChannels);
+        validateExportedModels(exportedElements, List.of());
+
         String exportedName = exportedString(exportedAgent, EXPORT_NAME);
 
         AiAgentDTO agentDTO = createAgent(
@@ -617,8 +657,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         long agentId = agent.getId();
 
-        importChannels(agentId, exportedList(exportedAgent.get(EXPORT_CHANNELS)));
-        importElements(agentId, exportedList(exportedAgent.get(EXPORT_ELEMENTS)));
+        importChannels(agentId, exportedChannels);
+        importElements(agentId, exportedElements);
 
         AiAgent importedAgent = agentService.getAgent(agentId);
 
@@ -810,6 +850,12 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             throw new ConfigurationException("Agent import carries no title", AiAgentErrorType.INVALID_AGENT_IMPORT);
         }
 
+        List<Map<String, ?>> exportedChannels = exportedList(exportedAgent.get(EXPORT_CHANNELS));
+        List<Map<String, ?>> exportedElements = exportedList(exportedAgent.get(EXPORT_ELEMENTS));
+
+        validateExportedChannels(title, exportedChannels);
+        validateExportedModels(exportedElements, agentElementService.getByAgentId(id));
+
         AiAgent agent = agentService.getAgent(id);
 
         agent.setTitle(title);
@@ -822,8 +868,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         AiAgent updatedAgent = agentService.update(agent);
 
-        applyExportedChannels(id, exportedList(exportedAgent.get(EXPORT_CHANNELS)));
-        applyExportedElements(id, exportedList(exportedAgent.get(EXPORT_ELEMENTS)));
+        applyExportedChannels(id, exportedChannels);
+        applyExportedElements(id, exportedElements);
 
         regenerateAndSaveWorkflow(updatedAgent);
 
@@ -1127,7 +1173,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
     @Override
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AGENT_VIEW')")
-    @Transactional(readOnly = true)
+    @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
     public List<AiAgentDeploymentDTO> getAgentDeployments(long workspaceId) {
         List<ProjectAgent> projectAgents = visibleAgents(workspaceId);
 
@@ -1156,7 +1202,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
     @Override
     @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'AGENT_VIEW', #environmentId)")
-    @Transactional(readOnly = true)
+    @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
     public List<ChatAgentDTO> getWorkspaceChatAgents(long workspaceId, long environmentId) {
         Environment environment = environmentService.getEnvironment(environmentId);
 
@@ -1299,6 +1345,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         validateChannelType(channelType);
         validateConnectionInAgentWorkspace(agent, connectionId);
+        validateSchedule(agent, channelType, parameters);
 
         List<AiAgentChannel> existingChannels = agentChannelService.getByAgentId(agentId);
 
@@ -1341,6 +1388,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         AiAgent agent = agentService.getAgent(channel.getAgentId());
 
         validateConnectionInAgentWorkspace(agent, connectionId);
+        validateSchedule(agent, channel.getChannelType(), parameters);
 
         if (parameters != null) {
             channel.setParameters(parameters);
@@ -1418,12 +1466,22 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             validateKnowledgeBaseInAgentWorkspace(agent, referenceId);
         }
 
+        if (AiAgentElement.KIND_TOOL.equals(kind)) {
+            validateTool(parameters, connectionId, true);
+        }
+
+        if (AiAgentElement.KIND_MODEL.equals(kind)) {
+            validateModel(parameters);
+        }
+
+        validateConnectionComponent(kind, parameters, connectionId);
+
         AiAgentElement element = new AiAgentElement(agentId, kind);
 
         element.setReferenceId(referenceId);
 
         if (parameters != null) {
-            element.setParameters(parameters);
+            element.setParameters(fillUnsetToolInputs(kind, parameters));
         }
 
         element.setConnectionId(connectionId);
@@ -1455,8 +1513,31 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         validateConnectionInAgentWorkspace(agent, connectionId);
 
+        Map<String, ?> effectiveParameters = parameters == null ? element.getParameters() : parameters;
+
+        if (AiAgentElement.KIND_TOOL.equals(element.getKind()) && (parameters != null || connectionId != null)) {
+            ComponentDefinition componentDefinition = validateTool(
+                effectiveParameters, connectionId, parameters != null);
+
+            if (componentDefinition.getConnection() == null) {
+                element.setConnectionId(null);
+            }
+        }
+
+        if (AiAgentElement.KIND_MODEL.equals(element.getKind()) &&
+            !isSameModel(element.getParameters(), effectiveParameters)) {
+
+            validateModel(effectiveParameters);
+        }
+
+        if (parameters != null || connectionId != null) {
+            validateConnectionComponent(
+                element.getKind(), effectiveParameters,
+                connectionId == null ? element.getConnectionId() : connectionId);
+        }
+
         if (parameters != null) {
-            element.setParameters(parameters);
+            element.setParameters(fillUnsetToolInputs(element.getKind(), parameters));
         }
 
         if (connectionId != null) {
@@ -1823,6 +1904,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             }
 
             validateRequiredChannelParameters(agent, channel, resolvedAgentChannel);
+            validateSchedule(agent, channel.getChannelType(), channel.getParameters());
         }
 
         for (AiAgentElement element : elements) {
@@ -1911,6 +1993,16 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         return MapUtils.getString(modelElement.getParameters(), "provider", "");
     }
 
+    private void validateSchedule(AiAgent agent, String channelType, @Nullable Map<String, ?> parameters) {
+        validateSchedule(getAgentLabel(agent), channelType, parameters);
+    }
+
+    private void validateSchedule(String agentLabel, String channelType, @Nullable Map<String, ?> parameters) {
+        if (parameters != null && AiAgentChannelType.SCHEDULE.equals(channelType)) {
+            AiAgentScheduleUtils.validateSchedule(agentLabel, parameters, triggerScheduler);
+        }
+    }
+
     private static void validateRequiredChannelParameters(
         AiAgent agent, AiAgentChannel channel, ResolvedAgentChannel resolvedAgentChannel) {
 
@@ -1953,11 +2045,44 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         String definition = AiAgentWorkflowUtils.generate(
             agent, channels, elements, this::resolveSubAgentRef, resolveCreatorUserId(agent),
-            resolveChannels(channels));
+            resolveChannels(channels), this::resolveTool);
 
         workflowService.update(workflowId, definition, workflow.getVersion());
 
         syncTestConnections(agent, workflowId, channels, elements);
+    }
+
+    private ResolvedTool resolveTool(String componentName, int componentVersion, String clusterElementName) {
+        Optional<ComponentDefinition> componentDefinitionOptional =
+            componentDefinitionService.fetchComponentDefinition(componentName, componentVersion);
+
+        if (componentDefinitionOptional.isEmpty()) {
+            log.warn(
+                "Component {} v{} is not available, the inputs of its tool {} are left as they are", componentName,
+                componentVersion, clusterElementName);
+
+            return ResolvedTool.UNRESOLVED;
+        }
+
+        ComponentDefinition componentDefinition = componentDefinitionOptional.get();
+
+        boolean connection = componentDefinition.getConnection() != null;
+
+        for (ClusterElementDefinition clusterElementDefinition : componentDefinition.getClusterElements()) {
+            if (clusterElementName.equals(clusterElementDefinition.getName())
+                && BaseToolFunction.TOOLS.equals(clusterElementDefinition.getType())) {
+
+                return new ResolvedTool(
+                    clusterElementDefinition.isToolsProvider() ? List.of() : clusterElementDefinition.getProperties(),
+                    connection);
+            }
+        }
+
+        log.warn(
+            "Component {} v{} has no tool {}, the inputs of the tool are left as they are", componentName,
+            componentVersion, clusterElementName);
+
+        return new ResolvedTool(List.of(), connection);
     }
 
     private void syncTestConnections(
@@ -2045,6 +2170,41 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         }
     }
 
+    private void validateConnectionComponent(
+        String kind, @Nullable Map<String, ?> parameters, @Nullable Long connectionId) {
+
+        if (connectionId == null) {
+            return;
+        }
+
+        String componentName;
+
+        if (AiAgentElement.KIND_TOOL.equals(kind)) {
+            componentName = MapUtils.getString(parameters, AiAgentConstants.TOOL_PARAM_COMPONENT_NAME);
+        } else if (AiAgentElement.KIND_MODEL.equals(kind)) {
+            componentName = MapUtils.getString(parameters, AiAgentConstants.MODEL_PARAM_PROVIDER);
+        } else {
+            return;
+        }
+
+        if (componentName == null) {
+            return;
+        }
+
+        Connection connection = connectionService.getConnection(connectionId);
+
+        String connectionComponentName = connection.getComponentName();
+
+        if (!componentName.equals(connectionComponentName)) {
+            throw new ConfigurationException(
+                ("Connection %d is a '%s' connection, but this %s element needs a '%s' connection. Use a connection " +
+                    "to '%s'; find one with listConnections (listConnectionsForComponent in the Copilot) or create " +
+                    "it first.").formatted(
+                        connectionId, connectionComponentName, kind, componentName, componentName),
+                AiAgentErrorType.CONNECTION_COMPONENT_MISMATCH);
+        }
+    }
+
     private void validateConnectionInAgentWorkspace(AiAgent agent, @Nullable Long connectionId) {
         if (connectionId == null) {
             return;
@@ -2063,7 +2223,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         }
     }
 
-    private Function<String, ResolvedAgentChannel> resolveChannels(List<AiAgentChannel> channels) {
+    private ChannelResolver resolveChannels(List<AiAgentChannel> channels) {
         Map<String, ResolvedAgentChannel> resolvedChannels = new LinkedHashMap<>();
 
         for (AiAgentChannel channel : channels) {
@@ -2274,6 +2434,311 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private static boolean isSingletonKind(String kind) {
         return AiAgentElement.KIND_MODEL.equals(kind) || AiAgentElement.KIND_CHAT_MEMORY.equals(kind)
             || AiAgentElement.KIND_APPROVAL_GATE.equals(kind) || AiAgentElement.KIND_APPROVAL_TOOL.equals(kind);
+    }
+
+    private static boolean isSameModel(Map<String, ?> parameters, Map<String, ?> otherParameters) {
+        return Stream.of(AiAgentConstants.MODEL_PARAM_PROVIDER, AiAgentConstants.MODEL_PARAM_MODEL)
+            .allMatch(name -> Objects.equals(parameters.get(name), otherParameters.get(name)));
+    }
+
+    private void validateExportedChannels(String agentLabel, List<Map<String, ?>> exportedChannels) {
+        for (Map<String, ?> exportedChannel : exportedChannels) {
+            String channelType = exportedString(exportedChannel, EXPORT_CHANNEL_TYPE);
+
+            if (channelType != null) {
+                validateSchedule(agentLabel, channelType, exportedMap(exportedChannel.get(EXPORT_PARAMETERS)));
+            }
+        }
+    }
+
+    private void validateExportedModels(
+        List<Map<String, ?>> exportedElements, List<AiAgentElement> existingElements) {
+
+        for (Map<String, ?> exportedElement : exportedElements) {
+            if (!AiAgentElement.KIND_MODEL.equals(exportedString(exportedElement, EXPORT_KIND))) {
+                continue;
+            }
+
+            Map<String, Object> parameters = exportedMap(exportedElement.get(EXPORT_PARAMETERS));
+
+            boolean unchanged = existingElements.stream()
+                .filter(element -> AiAgentElement.KIND_MODEL.equals(element.getKind()))
+                .anyMatch(element -> isSameModel(element.getParameters(), parameters));
+
+            if (!unchanged) {
+                validateModel(parameters);
+            }
+        }
+    }
+
+    private void validateModel(@Nullable Map<String, ?> parameters) {
+        String provider = MapUtils.getString(parameters, AiAgentConstants.MODEL_PARAM_PROVIDER);
+        String model = MapUtils.getString(parameters, AiAgentConstants.MODEL_PARAM_MODEL);
+
+        if (StringUtils.isBlank(provider) || StringUtils.isBlank(model)) {
+            throw new ConfigurationException(
+                "A MODEL element requires the provider and model parameters", AiAgentErrorType.UNKNOWN_MODEL);
+        }
+
+        List<ClusterElementDefinition> modelDefinitions = componentDefinitionService.fetchComponentDefinition(
+            provider, null)
+            .map(AiAgentFacadeImpl::getModelDefinitions)
+            .orElse(List.of());
+
+        if (modelDefinitions.isEmpty()) {
+            throw new ConfigurationException(
+                "Unknown model provider '%s'".formatted(provider), AiAgentErrorType.UNKNOWN_MODEL);
+        }
+
+        if (CUSTOM_MODEL_NAME_PROVIDERS.contains(provider)) {
+            return;
+        }
+
+        List<String> modelNames = getModelNames(modelDefinitions);
+
+        if (!modelNames.isEmpty() && !modelNames.contains(model)) {
+            throw new ConfigurationException(
+                "The model provider '%s' has no model '%s'. Its models are: %s".formatted(
+                    provider, model, String.join(", ", modelNames)),
+                AiAgentErrorType.UNKNOWN_MODEL);
+        }
+    }
+
+    private static List<ClusterElementDefinition> getModelDefinitions(ComponentDefinition componentDefinition) {
+        List<ClusterElementDefinition> clusterElementDefinitions = componentDefinition.getClusterElements();
+
+        return clusterElementDefinitions.stream()
+            .filter(clusterElementDefinition -> ModelFunction.MODEL.equals(clusterElementDefinition.getType()))
+            .toList();
+    }
+
+    private static List<String> getModelNames(List<ClusterElementDefinition> modelDefinitions) {
+        return modelDefinitions.stream()
+            .flatMap(modelDefinition -> CollectionUtils.stream(modelDefinition.getProperties()))
+            .filter(property -> AiAgentConstants.MODEL_PARAM_MODEL.equals(property.getName()))
+            .filter(StringProperty.class::isInstance)
+            .map(StringProperty.class::cast)
+            .flatMap(property -> CollectionUtils.stream(property.getOptions()))
+            .map(option -> String.valueOf(option.getValue()))
+            .toList();
+    }
+
+    private ComponentDefinition validateTool(
+        @Nullable Map<String, ?> parameters, @Nullable Long connectionId, boolean validateInputs) {
+
+        String componentName = MapUtils.getString(parameters, AiAgentConstants.TOOL_PARAM_COMPONENT_NAME);
+        Integer componentVersion = MapUtils.getInteger(parameters, AiAgentConstants.TOOL_PARAM_COMPONENT_VERSION);
+        String actionName = MapUtils.getString(parameters, AiAgentConstants.TOOL_PARAM_ACTION_NAME);
+
+        if (componentName == null || componentVersion == null || actionName == null) {
+            throw new IllegalArgumentException(
+                "TOOL element requires the componentName, componentVersion and actionName parameters");
+        }
+
+        Optional<ComponentDefinition> componentDefinitionOptional =
+            componentDefinitionService.fetchComponentDefinition(componentName, componentVersion);
+
+        ComponentDefinition componentDefinition = componentDefinitionOptional.orElseThrow(
+            () -> new ConfigurationException(
+                "There is no component '%s' version %d.".formatted(componentName, componentVersion),
+                AiAgentErrorType.UNKNOWN_TOOL));
+
+        List<ClusterElementDefinition> clusterElementDefinitions = componentDefinition.getClusterElements();
+
+        List<ClusterElementDefinition> toolDefinitions = clusterElementDefinitions.stream()
+            .filter(clusterElementDefinition -> BaseToolFunction.TOOLS.equals(clusterElementDefinition.getType()))
+            .toList();
+
+        List<String> toolNames = toolDefinitions.stream()
+            .map(ClusterElementDefinition::getName)
+            .toList();
+
+        if (!toolNames.contains(actionName)) {
+            throw new ConfigurationException(
+                "Component '%s' has no tool '%s'. %s".formatted(
+                    componentName, actionName,
+                    toolNames.isEmpty() ? "It has no tools." : "Its tools are: " + String.join(", ", toolNames)),
+                AiAgentErrorType.UNKNOWN_TOOL);
+        }
+
+        if (connectionId != null && componentDefinition.getConnection() == null) {
+            throw new ConfigurationException(
+                "The '%s' tool of component '%s' needs no connection; leave connectionId out.".formatted(
+                    actionName, componentName),
+                AiAgentErrorType.TOOL_CONNECTION_NOT_NEEDED);
+        }
+
+        if (validateInputs) {
+            ClusterElementDefinition toolDefinition = toolDefinitions.get(toolNames.indexOf(actionName));
+
+            validateToolInputs(componentName, toolDefinition, parameters);
+        }
+
+        return componentDefinition;
+    }
+
+    private static void validateToolInputs(
+        String componentName, ClusterElementDefinition toolDefinition, Map<String, ?> parameters) {
+
+        String actionName = toolDefinition.getName();
+        List<? extends Property> properties = toolDefinition.getProperties();
+
+        validateToolParameterNames(componentName, actionName, parameters);
+
+        Map<String, ?> fixedInputs = MapUtils.getMap(parameters, AiAgentConstants.TOOL_PARAM_PARAMETERS, Map.of());
+
+        List<String> inputNames = properties.stream()
+            .map(Property::getName)
+            .toList();
+
+        Set<String> fixedInputNames = fixedInputs.keySet();
+
+        List<String> unknownFixedInputNames = fixedInputNames.stream()
+            .filter(inputName -> !inputNames.contains(inputName))
+            .filter(inputName -> toolDefinition.isToolsProvider() || !TOOL_OVERRIDE_INPUT_NAMES.contains(inputName))
+            .toList();
+
+        if (!unknownFixedInputNames.isEmpty()) {
+            throw new ConfigurationException(
+                "The '%s' tool of component '%s' has no input named %s. Its inputs are: %s".formatted(
+                    actionName, componentName, String.join(", ", unknownFixedInputNames),
+                    String.join(", ", inputNames)),
+                AiAgentErrorType.UNKNOWN_TOOL_INPUT);
+        }
+
+        List<String> modelFilledInputs = getModelFilledInputs(parameters);
+
+        if (modelFilledInputs != null) {
+            List<String> modelFillableInputNames = getModelFillableInputNames(toolDefinition);
+
+            List<String> unknownInputNames = modelFilledInputs.stream()
+                .filter(inputName -> !modelFillableInputNames.contains(inputName))
+                .toList();
+
+            if (!unknownInputNames.isEmpty()) {
+                throw new ConfigurationException(
+                    "The '%s' tool of component '%s' has no input the model can fill named %s. %s".formatted(
+                        actionName, componentName, String.join(", ", unknownInputNames),
+                        modelFillableInputNames.isEmpty()
+                            ? "The model can fill none of its inputs."
+                            : "The inputs the model can fill are: " + String.join(", ", modelFillableInputNames)),
+                    AiAgentErrorType.UNKNOWN_TOOL_INPUT);
+            }
+
+            List<String> fixedAndModelFilledInputNames = AiAgentToolInputUtils.getFixedAndModelFilledInputNames(
+                fixedInputs, modelFilledInputs);
+
+            if (!fixedAndModelFilledInputNames.isEmpty()) {
+                throw new ConfigurationException(
+                    ("The '%s' tool of component '%s' has both a fixed value and a model decision for %s. Keep " +
+                        "only one: the fixed value in parameters.parameters when it must stay the same on every " +
+                        "call, or the name in parameters.modelFilledInputs when the agent's model should choose it " +
+                        "on every call.").formatted(
+                            actionName, componentName, String.join(", ", fixedAndModelFilledInputNames)),
+                    AiAgentErrorType.TOOL_INPUT_DECIDED_TWICE);
+            }
+        }
+
+        List<String> undecidedInputNames = AiAgentToolInputUtils.getUndecidedInputNames(
+            fixedInputs, modelFilledInputs, properties);
+
+        if (undecidedInputNames.isEmpty()) {
+            return;
+        }
+
+        String undecidedInputs = properties.stream()
+            .filter(property -> undecidedInputNames.contains(property.getName()))
+            .map(AiAgentFacadeImpl::describeInput)
+            .collect(Collectors.joining("; "));
+
+        List<String> modelFillableInputNames = getModelFillableInputNames(toolDefinition);
+
+        String fixedOnlyInputs = undecidedInputNames.stream()
+            .filter(inputName -> !modelFillableInputNames.contains(inputName))
+            .collect(Collectors.joining(", "));
+
+        String fixedOnlyInputsHint = fixedOnlyInputs.isEmpty()
+            ? "" : " The agent's model cannot choose %s; only a fixed value works.".formatted(fixedOnlyInputs);
+
+        throw new ConfigurationException(
+            ("The '%s' tool of component '%s' needs a value or a decision for these required inputs: %s. Put the " +
+                "value the user gave in parameters.parameters; list an input in parameters.modelFilledInputs when " +
+                "the agent's model should choose it on every call, such as the message text; ask the user for any " +
+                "other value, such as where the tool posts or whom it emails, instead of guessing it.%s").formatted(
+                    actionName, componentName, undecidedInputs, fixedOnlyInputsHint),
+            AiAgentErrorType.TOOL_INPUT_NOT_DECIDED);
+    }
+
+    private static void validateToolParameterNames(
+        String componentName, String actionName, Map<String, ?> parameters) {
+
+        Set<String> parameterNames = parameters.keySet();
+
+        String unknownParameterNames = parameterNames.stream()
+            .filter(parameterName -> !TOOL_PARAMETER_NAMES.contains(parameterName))
+            .sorted()
+            .collect(Collectors.joining(", "));
+
+        if (!unknownParameterNames.isEmpty()) {
+            throw new ConfigurationException(
+                ("The '%s' tool of component '%s' got unknown parameters next to componentName: %s. Put the tool's " +
+                    "own inputs inside parameters.parameters. The parameters of a TOOL element are: %s").formatted(
+                        actionName, componentName, unknownParameterNames, String.join(", ", TOOL_PARAMETER_NAMES)),
+                AiAgentErrorType.UNKNOWN_TOOL_INPUT);
+        }
+    }
+
+    private static List<String> getModelFillableInputNames(ClusterElementDefinition toolDefinition) {
+        return toolDefinition.isToolsProvider()
+            ? List.of() : AiAgentToolInputUtils.getModelFillableInputNames(toolDefinition.getProperties());
+    }
+
+    private Map<String, Object> fillUnsetToolInputs(String kind, Map<String, Object> parameters) {
+        if (!AiAgentElement.KIND_TOOL.equals(kind)) {
+            return parameters;
+        }
+
+        ResolvedTool resolvedTool = resolveTool(
+            MapUtils.getRequiredString(parameters, AiAgentConstants.TOOL_PARAM_COMPONENT_NAME),
+            MapUtils.getRequiredInteger(parameters, AiAgentConstants.TOOL_PARAM_COMPONENT_VERSION),
+            MapUtils.getRequiredString(parameters, AiAgentConstants.TOOL_PARAM_ACTION_NAME));
+
+        Map<String, Object> storedParameters = new HashMap<>(parameters);
+
+        storedParameters.remove(AiAgentConstants.TOOL_PARAM_MODEL_FILLED_INPUTS);
+        storedParameters.put(
+            AiAgentConstants.TOOL_PARAM_PARAMETERS,
+            AiAgentToolInputUtils.fillUnsetInputs(
+                MapUtils.getMap(parameters, AiAgentConstants.TOOL_PARAM_PARAMETERS, Map.of()),
+                resolvedTool.properties(), getModelFilledInputs(parameters)));
+
+        return storedParameters;
+    }
+
+    private static String describeInput(Property property) {
+        String description = AiAgentToolInputUtils.getDescription(property);
+
+        return description == null ? property.getName() : property.getName() + " (" + description + ")";
+    }
+
+    private static @Nullable List<String> getModelFilledInputs(Map<String, ?> parameters) {
+        Object modelFilledInputs = parameters.get(AiAgentConstants.TOOL_PARAM_MODEL_FILLED_INPUTS);
+
+        if (modelFilledInputs == null) {
+            return null;
+        }
+
+        if (!(modelFilledInputs instanceof List<?> inputNames) ||
+            !inputNames.stream()
+                .allMatch(String.class::isInstance)) {
+
+            throw new IllegalArgumentException(
+                "parameters.modelFilledInputs must be a list of the tool's input names");
+        }
+
+        return inputNames.stream()
+            .map(String.class::cast)
+            .toList();
     }
 
     private void validateSubAgentReference(AiAgent agent, @Nullable Long referenceId) {

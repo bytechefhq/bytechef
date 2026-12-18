@@ -25,6 +25,7 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.webhook.web.rest.handler.ApprovalResolutionLookup.Resolution;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -42,6 +43,35 @@ class ApprovalResolutionLookupTest {
 
     private final JobService jobService = mock(JobService.class);
     private final ApprovalResolutionLookup approvalResolutionLookup = new ApprovalResolutionLookup(jobService, null);
+
+    @Test
+    void testApprovalBehindAnotherSuspendIsQueued() {
+        givenJob(
+            Job.Status.STOPPED,
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, OTHER_RESUME_ID, MetadataConstants.QUEUED_SUSPENDS,
+                List.of(Map.of(MetadataConstants.JOB_RESUME_ID, RESUME_ID))));
+
+        assertThat(approvalResolutionLookup.isQueued(RESUME_ID)).isTrue();
+        assertThat(approvalResolutionLookup.isQueued(OTHER_RESUME_ID)).isFalse();
+    }
+
+    @Test
+    void testApprovalOfARunThatMovedPastItIsNotQueued() {
+        givenJob(Job.Status.STOPPED, Map.of(MetadataConstants.JOB_RESUME_ID, OTHER_RESUME_ID));
+
+        assertThat(approvalResolutionLookup.isQueued(RESUME_ID)).isFalse();
+    }
+
+    @Test
+    void testApprovalOfAMissingOrUnreadableRunIsNotQueued() {
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.empty())
+            .thenThrow(new IllegalStateException("database unavailable"));
+
+        assertThat(approvalResolutionLookup.isQueued(RESUME_ID)).isFalse();
+        assertThat(approvalResolutionLookup.isQueued(RESUME_ID)).isFalse();
+        assertThat(approvalResolutionLookup.isQueued("not-a-resume-id")).isFalse();
+    }
 
     @Test
     void testDecidedApprovalIsResolvedEvenWhenTheRunFailedLater() {

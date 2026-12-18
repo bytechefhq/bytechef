@@ -72,13 +72,26 @@ class TelegramApprovalChannelTest {
             .containsExactly(FORM_URL + "?approved=true", FORM_URL + "?approved=false");
     }
 
+    @Test
+    void testLongDescriptionIsShortenedToFitAMessage() throws Exception {
+        perform("short-1", "word ".repeat(2000));
+
+        assertThat(text()).hasSizeLessThanOrEqualTo(4096)
+            .contains("This request is shortened. Read all of it before you decide: " + FORM_URL);
+    }
+
     private void perform(String shortResumeId) throws Exception {
+        perform(shortResumeId, "Send the report");
+    }
+
+    private void perform(String shortResumeId, String formDescription) throws Exception {
         ApprovalChannelFunction approvalChannelFunction = TelegramApprovalChannel.CLUSTER_ELEMENT_DEFINITION
             .getElement();
 
         Map<String, Object> inputParameters = new HashMap<>(
             Map.of(
-                "chat_id", "7", "inputs", List.of(), ApprovalChannelFunction.PUBLIC_URL, "https://example.com",
+                ApprovalChannelFunction.FORM_DESCRIPTION, formDescription, "chat_id", "7", "inputs", List.of(),
+                ApprovalChannelFunction.PUBLIC_URL, "https://example.com",
                 ApprovalChannelFunction.RESUME_ID, "resume-token"));
 
         if (shortResumeId != null) {
@@ -88,6 +101,15 @@ class TelegramApprovalChannelTest {
         approvalChannelFunction.apply(
             MockParametersFactory.create(inputParameters),
             MockParametersFactory.create(Map.of("webhookSecretToken", "secret")), FORM_URL, context);
+    }
+
+    @SuppressWarnings("unchecked")
+    private String text() {
+        Body body = bodyArgumentCaptor.getValue();
+
+        Map<String, ?> content = (Map<String, ?>) body.getContent();
+
+        return (String) content.get("text");
     }
 
     @SuppressWarnings("unchecked")

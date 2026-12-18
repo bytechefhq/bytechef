@@ -34,7 +34,7 @@ bytechef:
     brave:
       enabled: false
     copilot:
-      enabled: false
+      enabled: true
       # Default LLM provider of the Copilot when the user has not selected one; empty uses the catalog default
       provider:
     firecrawl:
@@ -42,7 +42,7 @@ bytechef:
       enabled: false
     hub:
       # Whether the AI Hub is enabled
-      enabled: false
+      enabled: true
     knowledge-base:
       enabled: false
       maxSizeBytes: 1073741824
@@ -83,6 +83,9 @@ bytechef:
         deep-seek:
           options:
             model: deepseek-chat
+        grok:
+          options:
+            model: grok-4.7
         groq:
           options:
             model: llama-3.3-70b-versatile
@@ -115,6 +118,12 @@ bytechef:
         openai:
           options:
             model: dall-e-3
+    stt:
+      provider: openai
+      openai:
+        base-url: https://api.openai.com
+        options:
+          model: gpt-4o-mini-transcribe
     vectorstore:
       provider: PGVECTOR
       pgvector:

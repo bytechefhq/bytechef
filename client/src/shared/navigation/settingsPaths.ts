@@ -7,6 +7,7 @@ export const ORGANIZATION_SETTINGS_PAGES: readonly string[] = [
     'ai/skills',
     'ai/web-search',
     'mcp-server',
+    'components',
     'custom-components',
     'api-connectors',
     'notifications',
@@ -16,24 +17,41 @@ export const ORGANIZATION_SETTINGS_PAGES: readonly string[] = [
     'audit-events',
 ];
 
+export const AGENT_RULES_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai/rules`;
+
 export const AI_PROVIDERS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai-providers`;
 
 export const AI_SKILLS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai/skills`;
 
 export const AI_SKILL_COMPOSER_SETTINGS_PATH = `${AI_SKILLS_SETTINGS_PATH}/new`;
 
-export const API_CONNECTORS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/api-connectors`;
+export const API_CONNECTORS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/components/api-connectors`;
 
 export const BILLING_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/billing`;
+
+export const CUSTOM_COMPONENTS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/components/custom`;
+
+export const CUSTOM_COMPONENT_COMPOSER_SETTINGS_PATH = `${CUSTOM_COMPONENTS_SETTINGS_PATH}/new`;
 
 export const EMBEDDED_MEMORIES_SETTINGS_PATH = '/embedded/settings/ai/memories';
 
 export const WEB_SEARCH_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai/web-search`;
 
-export const MEMORIES_SETTINGS_PATH = '/automation/settings/ai/memories';
+export const AGENTS_SETTINGS_PATH = '/automation/settings/ai/agents';
+
+export const WORKSPACE_AGENT_RULES_SETTINGS_PATH = `${AGENTS_SETTINGS_PATH}/rules`;
+
+export const MEMORIES_SETTINGS_PATH = `${AGENTS_SETTINGS_PATH}/memories`;
+
+export const AI_HUB_SETTINGS_PATH = '/automation/settings/ai/hub';
+
+export const AI_HUB_MEMORIES_SETTINGS_PATH = `${AI_HUB_SETTINGS_PATH}/memories`;
+
+export const AI_HUB_TOOLS_SETTINGS_PATH = `${AI_HUB_SETTINGS_PATH}/tools`;
+
+export const AI_HUB_TOOL_APPROVALS_SETTINGS_PATH = `${AI_HUB_SETTINGS_PATH}/tool-approvals`;
 
 const REDESIGNED_SETTINGS_HREFS: Record<string, string> = {
-    '/automation/settings/ai/memories': '/automation/settings/ai/memories2',
     '/automation/settings/workspace-api-keys': '/automation/settings/workspace-api-keys2',
     '/automation/settings/workspaces': '/automation/settings/workspaces2',
     '/embedded/settings/ai/memories': '/embedded/settings/ai/memories2',
@@ -42,9 +60,7 @@ const REDESIGNED_SETTINGS_HREFS: Record<string, string> = {
     [`${ORGANIZATION_SETTINGS_PATH}/admin-api-keys`]: `${ORGANIZATION_SETTINGS_PATH}/admin-api-keys2`,
     [`${ORGANIZATION_SETTINGS_PATH}/ai/skills`]: `${ORGANIZATION_SETTINGS_PATH}/ai/skills2`,
     [`${ORGANIZATION_SETTINGS_PATH}/ai/skills/new`]: `${ORGANIZATION_SETTINGS_PATH}/ai/skills2/new`,
-    [`${ORGANIZATION_SETTINGS_PATH}/api-connectors`]: `${ORGANIZATION_SETTINGS_PATH}/api-connectors2`,
     [`${ORGANIZATION_SETTINGS_PATH}/audit-events`]: `${ORGANIZATION_SETTINGS_PATH}/audit-events2`,
-    [`${ORGANIZATION_SETTINGS_PATH}/custom-components`]: `${ORGANIZATION_SETTINGS_PATH}/custom-components2`,
     [`${ORGANIZATION_SETTINGS_PATH}/identity-providers`]: `${ORGANIZATION_SETTINGS_PATH}/identity-providers2`,
     [`${ORGANIZATION_SETTINGS_PATH}/notifications`]: `${ORGANIZATION_SETTINGS_PATH}/notifications2`,
     [`${ORGANIZATION_SETTINGS_PATH}/registered-clients`]: `${ORGANIZATION_SETTINGS_PATH}/registered-clients2`,

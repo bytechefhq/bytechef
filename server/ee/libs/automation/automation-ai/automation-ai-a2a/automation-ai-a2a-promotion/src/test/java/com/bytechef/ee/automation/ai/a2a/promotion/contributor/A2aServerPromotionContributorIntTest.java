@@ -15,9 +15,11 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.ai.a2a.domain.A2aProject;
 import com.bytechef.automation.ai.a2a.domain.A2aProjectWorkflow;
 import com.bytechef.automation.ai.a2a.domain.A2aServer;
@@ -55,6 +57,7 @@ import com.bytechef.ee.automation.promotion.test.config.RecordingPermissionServi
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
@@ -851,6 +854,19 @@ class A2aServerPromotionContributorIntTest {
 
         bindConnection(sourceProjectDeploymentId(sourceA2aServerId), githubConnectionId, "github", "github_1");
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getComponentConnections(any(Workflow.class));
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+            .thenReturn(List.of(new ComponentConnection("github", CONNECTION_VERSION, "github_1", "github", true)));
+
+        EnvironmentPromotionPreview preview = a2aServerPromotionContributor.preview(
+            sourceA2aServerId, Environment.DEVELOPMENT, Environment.STAGING);
+
+        assertThat(preview.warnings())
+            .contains("Workflow Test Workflow will be added disabled unless it gets a connection for github");
+
         EnvironmentPromotionResult result = a2aServerPromotionContributor.promote(
             sourceA2aServerId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
 
@@ -865,6 +881,57 @@ class A2aServerPromotionContributorIntTest {
                     targetA2aProjectWorkflow.getProjectDeploymentWorkflowId(), "projectDeploymentWorkflowId"));
 
         assertThat(targetProjectDeploymentWorkflow.getConnections()).isEmpty();
+        assertThat(targetProjectDeploymentWorkflow.isEnabled()).isFalse();
+        assertThat(result.warnings())
+            .containsExactly(
+                "Workflow Test Workflow needs a connection for github in the target and was added disabled");
+    }
+
+    @Test
+    void testPromoteUpdateGivesANewProjectTheConnectionTheTargetServerAlreadyUses() {
+        long targetOwnConnectionId = createConnection(Environment.STAGING, "staging-slack");
+        long secondProjectId = createPublishedProject("Second Project", 1);
+        long sourceA2aServerId = createA2aServerWithProject("reused-connection-a2a");
+
+        bindConnection(sourceProjectDeploymentId(sourceA2aServerId), developmentConnectionId);
+
+        EnvironmentPromotionResult firstResult = a2aServerPromotionContributor.promote(
+            sourceA2aServerId, Environment.DEVELOPMENT, Environment.STAGING,
+            Map.of(developmentConnectionId, targetOwnConnectionId), null);
+
+        A2aProject secondSourceA2aProject = a2aProjectFacade.createA2aProject(
+            sourceA2aServerId, secondProjectId, 1, List.of(projectWorkflowId(secondProjectId, 1)));
+
+        ProjectDeployment secondSourceProjectDeployment = a2aProjectDeployment(
+            Objects.requireNonNull(secondSourceA2aProject.getId(), "id"));
+
+        bindConnection(
+            Objects.requireNonNull(secondSourceProjectDeployment.getId(), "id"), developmentConnectionId);
+
+        EnvironmentPromotionPreview preview = a2aServerPromotionContributor.preview(
+            sourceA2aServerId, Environment.DEVELOPMENT, Environment.STAGING);
+
+        assertThat(preview.connections())
+            .singleElement()
+            .satisfies(
+                connectionMapping -> assertThat(connectionMapping.suggestedTargetConnectionId())
+                    .isEqualTo(targetOwnConnectionId));
+
+        EnvironmentPromotionResult result = a2aServerPromotionContributor.promote(
+            sourceA2aServerId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
+
+        assertThat(result.targetId()).isEqualTo(firstResult.targetId());
+        assertThat(result.unresolvedConnectionIds()).isEmpty();
+
+        ProjectDeployment secondTargetProjectDeployment = a2aProjectDeployment(
+            projectA2aProjectId(result.targetId(), secondProjectId));
+
+        assertThat(
+            projectDeploymentWorkflowService.getProjectDeploymentWorkflows(
+                Objects.requireNonNull(secondTargetProjectDeployment.getId(), "id")))
+                    .singleElement()
+                    .extracting(A2aServerPromotionContributorIntTest::connectionIds)
+                    .isEqualTo(List.of(targetOwnConnectionId));
     }
 
     @Test

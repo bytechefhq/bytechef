@@ -139,6 +139,16 @@ describe('AgentKnowledgeBaseCard', () => {
         expect(screen.queryByRole('button', {name: 'Add'})).not.toBeInTheDocument();
     });
 
+    it('says why nothing can be added when the workspace has no knowledge base', () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        mockUseKnowledgeBasesQuery.mockReturnValue({data: {knowledgeBases: []}} as any);
+
+        wrap(<AgentKnowledgeBaseCard agentId="agent-1" elements={[]} />);
+
+        expect(screen.getByText('No knowledge bases available in this workspace yet.')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Add knowledge base'})).toBeDisabled();
+    });
+
     it('disables adding when every knowledge base is already attached', () => {
         mockUseKnowledgeBasesQuery.mockReturnValue({
             data: {knowledgeBases: [{id: 'kb-1', name: 'Policies'}]},

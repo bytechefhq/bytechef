@@ -47,6 +47,7 @@ const useApiConnectorAiPage = (): UseApiConnectorAiPageI => {
         selectedEndpointIds,
         setDiscoveredEndpoints,
         setError,
+        setFailedJobId,
         setIsProcessing,
         setJobId,
         setSpecification,
@@ -202,10 +203,20 @@ const useApiConnectorAiPage = (): UseApiConnectorAiPageI => {
 
         if (jobStatus.status === 'COMPLETED' && jobStatus.specification) {
             jobCompletedRef.current = true;
-            setSpecification(jobStatus.specification);
 
             const endpoints = parseEndpointsFromSpecification(jobStatus.specification);
 
+            if (endpoints.length === 0) {
+                setError(
+                    'No endpoints were found in this documentation. Use the page that describes the endpoints and try again.'
+                );
+                setIsProcessing(false);
+                setJobId(null);
+
+                return;
+            }
+
+            setSpecification(jobStatus.specification);
             setDiscoveredEndpoints(endpoints);
             selectAllEndpoints();
             setIsProcessing(false);
@@ -214,6 +225,7 @@ const useApiConnectorAiPage = (): UseApiConnectorAiPageI => {
         } else if (jobStatus.status === 'FAILED') {
             jobCompletedRef.current = true;
             setError(jobStatus.errorMessage || 'Generation failed');
+            setFailedJobId(useApiConnectorWizardStore.getState().jobId);
             setIsProcessing(false);
             setJobId(null);
         } else if (jobStatus.status === 'CANCELLED') {
@@ -228,6 +240,7 @@ const useApiConnectorAiPage = (): UseApiConnectorAiPageI => {
         selectAllEndpoints,
         setDiscoveredEndpoints,
         setError,
+        setFailedJobId,
         setIsProcessing,
         setJobId,
         setSpecification,
@@ -307,6 +320,7 @@ const useApiConnectorAiPage = (): UseApiConnectorAiPageI => {
 
             setIsProcessing(true);
             setError(undefined);
+            setFailedJobId(null);
 
             startGenerationMutation.mutate({
                 input: {

@@ -17,6 +17,7 @@
 package com.bytechef.automation.ai.agent.contributor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.repository.WorkflowCrudRepository;
@@ -283,7 +284,7 @@ class AiAgentProjectContentContributorIntTest {
             .agent();
 
         agentFacade.addAgentElement(
-            salesAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            salesAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         publishProject(projectId);
 
@@ -347,7 +348,7 @@ class AiAgentProjectContentContributorIntTest {
             .agent();
 
         agentFacade.addAgentElement(
-            salesAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            salesAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         int publishedVersion = projectService.getProject(projectId)
             .getLastProjectVersion();
@@ -384,6 +385,30 @@ class AiAgentProjectContentContributorIntTest {
     }
 
     @Test
+    void testRestoringAWorkflowThatIsNotAnAgentLeavesTheAgentsAlone() {
+        AiAgent supportAgent = createSupportAgent();
+        long projectId = agentService.getProjectId(supportAgent);
+
+        int projectVersion = projectService.getProject(projectId)
+            .getLastProjectVersion();
+
+        Workflow workflow = workflowService.create(
+            "{\"label\":\"Generated\",\"tasks\":[]}", Workflow.Format.JSON, Workflow.SourceType.JDBC);
+
+        ProjectWorkflow generatedProjectWorkflow = projectWorkflowService.addWorkflow(
+            projectId, projectVersion, workflow.getId(), ProjectWorkflowType.DATA_SYNC);
+
+        String generatedWorkflowUuid = generatedProjectWorkflow.getUuidAsString();
+
+        assertThatCode(
+            () -> agentContentContributor.restoreProjectWorkflowContent(
+                projectId, projectVersion, generatedWorkflowUuid))
+                    .doesNotThrowAnyException();
+        assertThat(agentService.getAgent(supportAgent.getId())
+            .getInstructions()).isEqualTo("Be concise.");
+    }
+
+    @Test
     void testRestoreRemovesNewerAgentsThatUseEachOther() {
         AiAgent supportAgent = createSupportAgent();
         long projectId = agentService.getProjectId(supportAgent);
@@ -416,7 +441,7 @@ class AiAgentProjectContentContributorIntTest {
             .agent();
 
         agentFacade.addAgentElement(
-            salesAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            salesAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         publishProject(projectId);
 
@@ -460,7 +485,7 @@ class AiAgentProjectContentContributorIntTest {
         exportedAgent.put("channels", List.of());
         exportedAgent.put(
             "elements",
-            List.of(Map.of("kind", AiAgentElement.KIND_MODEL, "parameters", Map.of("provider", "openai", "model",
+            List.of(Map.of("kind", AiAgentElement.KIND_MODEL, "parameters", Map.of("provider", "openAi", "model",
                 "gpt-5"))));
 
         Map<String, byte[]> files = Map.of(
@@ -509,7 +534,7 @@ class AiAgentProjectContentContributorIntTest {
         agentFacade.updateAgentSettings(agent.getId(), Map.of("temperature", 0.2));
         agentFacade.addAgentChannel(agent.getId(), SLACK_CHANNEL_TYPE, Map.of("channel", "#support"), 77L);
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
         agentFacade.addAgentElement(agent.getId(), AiAgentElement.KIND_SKILL, 12345L, Map.of(), null);
 
         return agentService.getAgent(agent.getId());

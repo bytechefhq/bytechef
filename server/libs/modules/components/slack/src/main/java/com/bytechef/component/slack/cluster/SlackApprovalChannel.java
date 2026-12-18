@@ -36,6 +36,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.slack.util.SlackUtils;
+import com.bytechef.messaging.commons.ApprovalMessageUtils;
 import java.util.List;
 import java.util.Map;
 
@@ -57,6 +58,8 @@ public class SlackApprovalChannel {
                     .required(true))
             .object(() -> SlackApprovalChannel::perform);
 
+    private static final int MAX_DESCRIPTION_LENGTH = 2_500;
+
     private static Object perform(
         Parameters inputParameters, Parameters connectionParameters, String formUrl, ClusterElementContext context) {
 
@@ -68,13 +71,13 @@ public class SlackApprovalChannel {
 
         boolean inPlace = signingSecret != null && !signingSecret.isBlank();
 
-        String text;
+        String text = buildSummaryText(inputParameters, formUrl);
+
         List<Map<String, Object>> elements;
 
         if (inputs.isEmpty() && inPlace) {
             String resumeId = formUrl.substring(formUrl.lastIndexOf('/') + 1);
 
-            text = buildSummaryText(inputParameters);
             elements = List.of(
                 Map.of(
                     TYPE, "button", TEXT, Map.of(TYPE, "plain_text", TEXT, "Approve"),
@@ -83,7 +86,6 @@ public class SlackApprovalChannel {
                     TYPE, "button", TEXT, Map.of(TYPE, "plain_text", TEXT, "Discard"),
                     "style", "danger", "action_id", "approval_discard", "value", resumeId));
         } else if (inputs.isEmpty()) {
-            text = buildSummaryText(inputParameters);
             elements = List.of(
                 Map.of(
                     TYPE, "button", TEXT, Map.of(TYPE, "plain_text", TEXT, "Approve"),
@@ -92,7 +94,6 @@ public class SlackApprovalChannel {
                     TYPE, "button", TEXT, Map.of(TYPE, "plain_text", TEXT, "Discard"),
                     "style", "danger", "url", formUrl + "?approved=false"));
         } else {
-            text = buildSummaryText(inputParameters);
             elements = List.of(
                 Map.of(
                     TYPE, "button", TEXT, Map.of(TYPE, "plain_text", TEXT, "Open Approval Form"),
@@ -109,7 +110,7 @@ public class SlackApprovalChannel {
         return sendMessage(channel, text, null, blocks, context);
     }
 
-    private static String buildSummaryText(Parameters inputParameters) {
+    private static String buildSummaryText(Parameters inputParameters, String formUrl) {
         String formTitle = inputParameters.getString(FORM_TITLE);
         String formDescription = inputParameters.getString(FORM_DESCRIPTION);
 
@@ -117,7 +118,7 @@ public class SlackApprovalChannel {
 
         if (formTitle != null && !formTitle.isBlank()) {
             builder.append("*")
-                .append(escapeMrkdwn(formTitle))
+                .append(ApprovalMessageUtils.shortenTitle(escapeMrkdwn(formTitle)))
                 .append("*");
         }
 
@@ -126,7 +127,9 @@ public class SlackApprovalChannel {
                 builder.append("\n");
             }
 
-            builder.append(escapeMrkdwn(formDescription));
+            builder.append(
+                ApprovalMessageUtils.shortenDescription(
+                    escapeMrkdwn(formDescription), MAX_DESCRIPTION_LENGTH, formUrl));
         }
 
         if (builder.isEmpty()) {

@@ -63,32 +63,27 @@ public class ClusterElementToolCallbacks {
     }
 
     public List<ToolCallback> build(
-        ClusterElement clusterElement, Map<String, ComponentConnection> componentConnections, ActionContext context,
-        List<ClusterElement> approvalChannelClusterElements) {
+        ClusterElement clusterElement, Map<String, ComponentConnection> componentConnections, ActionContext context) {
 
-        return build(clusterElement, componentConnections, null, context, approvalChannelClusterElements);
+        return build(clusterElement, componentConnections, null, context);
     }
 
     public List<ToolCallback> build(
         ClusterElement clusterElement, Map<String, ComponentConnection> componentConnections,
-        @Nullable String subagentConversationId, ActionContext context,
-        List<ClusterElement> approvalChannelClusterElements) {
+        @Nullable String subagentConversationId, ActionContext context) {
 
-        return build(
-            clusterElement, componentConnections, subagentConversationId, context, approvalChannelClusterElements,
-            true);
+        return build(clusterElement, componentConnections, subagentConversationId, context, true);
     }
 
     public List<ToolCallback> buildNonSuspending(
         ClusterElement clusterElement, Map<String, ComponentConnection> componentConnections, ActionContext context) {
 
-        return build(clusterElement, componentConnections, null, context, List.of(), false);
+        return build(clusterElement, componentConnections, null, context, false);
     }
 
     private List<ToolCallback> build(
         ClusterElement clusterElement, Map<String, ComponentConnection> componentConnections,
-        @Nullable String subagentConversationId, ActionContext context,
-        List<ClusterElement> approvalChannelClusterElements, boolean suspendable) {
+        @Nullable String subagentConversationId, ActionContext context, boolean suspendable) {
 
         Object clusterElementFunction = clusterElementDefinitionService.getClusterElement(
             clusterElement.getComponentName(), clusterElement.getComponentVersion(),
@@ -120,8 +115,7 @@ public class ClusterElementToolCallbacks {
             ruleEnforcingToolCallbacks.add(
                 new RuleEnforcingToolCallback(
                     toolCallback, clusterElement, componentRuleEnforcers, connectionId, context,
-                    approvalChannelClusterElements, componentConnections, clusterElementDefinitionService,
-                    suspendable, inputParametersResolver));
+                    clusterElementDefinitionService, suspendable, inputParametersResolver));
         }
 
         return ruleEnforcingToolCallbacks;

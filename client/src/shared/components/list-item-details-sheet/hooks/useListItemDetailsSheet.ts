@@ -5,7 +5,7 @@ import {
     useCopilotStore,
 } from '@/shared/components/copilot/stores/useCopilotStore';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {useCallback, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 
 interface UseListItemDetailsSheetPropsI {
     copilotEnvironmentId?: number;
@@ -36,7 +36,7 @@ const useListItemDetailsSheet = ({
     }, []);
 
     const handleCopilotClick = useCallback(() => {
-        if (copilotSource == null) {
+        if (copilotSource == null || conversationTokenRef.current !== null) {
             return;
         }
 
@@ -66,6 +66,15 @@ const useListItemDetailsSheet = ({
             onOpenChange(open);
         },
         [closeCopilotPanel, copilotPanelOpen, onOpenChange]
+    );
+
+    useEffect(
+        () => () => {
+            useCopilotStore.getState().restoreConversationState(conversationTokenRef.current);
+
+            conversationTokenRef.current = null;
+        },
+        []
     );
 
     return {

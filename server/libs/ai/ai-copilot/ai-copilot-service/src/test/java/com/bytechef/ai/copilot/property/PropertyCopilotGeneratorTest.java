@@ -488,7 +488,7 @@ class PropertyCopilotGeneratorTest {
 
     private static PropertyCopilotRequest textRequest(long environmentId) {
         return new PropertyCopilotRequest(
-            "value", PropertyCopilotMode.TEXT, "wf1", "node2", "message", "STRING", true, environmentId);
+            "value", PropertyCopilotMode.TEXT, "wf1", "node2", "message", "STRING", true, environmentId, null);
     }
 
     private static PropertyCopilotRequest formulaRequest(String prompt, String currentValue) {
@@ -498,7 +498,7 @@ class PropertyCopilotGeneratorTest {
 
     private static PropertyCopilotRequest formulaRequest() {
         return new PropertyCopilotRequest(
-            "uppercase city", PropertyCopilotMode.FORMULA, "wf1", "node2", "city", "STRING", true, 0);
+            "uppercase city", PropertyCopilotMode.FORMULA, "wf1", "node2", "city", "STRING", true, 0, null);
     }
 
     private static void authenticate(Authentication authentication) {

@@ -83,7 +83,7 @@ In a chat (the workflow editor's test chat, the Chats page, AI Hub workflow chat
 
 A channel is a cluster element of type **Channels** (`approvalChannels`) attached to the Approval step. Each channel receives the same request. Delivery is best-effort: a channel that fails is logged and skipped, and the step fails only when every channel fails. The step error lists the cause for each channel.
 
-A step without channels sends no notification. The request can then be resolved only from the Approval Tasks inbox (pending run approvals) or the hosted form.
+A step without channels sends no notification. The request can then be resolved only through a link to the hosted form.
 
 | Channel | Component | Delivery | Resolves in place |
 |---|---|---|---|
@@ -103,9 +103,9 @@ A step without channels sends no notification. The request can then be resolved 
 
 ### Channel notes
 
-- **Chat** works only for runs started by a chat trigger. A run started by a webhook or schedule with only the chat channel pauses without a visible card; resolve it from the pending run approvals list or the hosted form. Workflow validation warns when a step's channels resolve to chat only and the workflow has no chat trigger.
+- **Chat** works only for runs started by a chat trigger. A run started by a webhook or schedule with only the chat channel fails at the approval, because there is no chat to ask in; add another channel, such as **Approval Task**. Workflow validation warns when a step's channels resolve to chat only and the workflow has no chat trigger.
 - **WhatsApp** free-form messages are delivered only inside an open 24-hour customer service window. Add another channel for recipients who have not messaged you recently.
-- **Approval Task** sets the task's **Due Date** to the request's expiry.
+- **Approval Task** sets the task's **Due Date** to the request's expiry. With **Only as Fallback** on, it creates a task only when no other channel of the step could deliver the request.
 
 ### Resolving in place
 
@@ -116,7 +116,7 @@ Channels that resolve in place let the approver respond inside the messenger, wi
 | Slack | `<public-url>/slack/interactivity` (Slack app **Interactivity Request URL**) | **Signing secret** on the Slack connection |
 | WhatsApp (Meta) | `<public-url>/whatsapp/interactivity` | **App secret** on the connection, and `bytechef.webhook.whatsapp.verify-token` for the verification handshake |
 | Telegram | `<public-url>/telegram/interactivity` | **Webhook secret token** on the connection |
-| Discord | `<public-url>/discord/interactivity` | `bytechef.webhook.discord.public-key` |
+| Discord | `<public-url>/discord/interactivity` | **Application Public Key** on the connection, and `bytechef.webhook.discord.public-key` with the same value |
 | Mattermost | `<public-url>/mattermost/interactivity` | None. The callback is unsigned, so `approvedBy` is not set. |
 
 If a WhatsApp number also starts a workflow or an agent, its button replies arrive at that trigger instead of `<public-url>/whatsapp/interactivity`. ByteChef resolves them there too, as long as the approval and the trigger use a connection with the same **App secret**.
@@ -202,7 +202,7 @@ Later steps read the value as `${approval_1.discount}`.
 
 The **Approval Gate Tool** (AI Agent Utils) requires approval before the agent calls specific tools. Attach the gate to the agent under **Tools**, then attach the tools to protect beneath the gate.
 
-- Each call to a gated tool pauses the run and shows the reviewer the tool name and the arguments chosen by the model.
+- Each call to a gated tool pauses the run and shows the reviewer the tool name, the arguments chosen by the model, and the inputs set in the tool's configuration. Passwords, code and nested values are listed by name only.
 - **Approve** runs the call with exactly those arguments.
 - **Discard** returns a "denied by reviewer" result to the agent, which can then choose another approach.
 - The model cannot call a gated tool without approval, and does not see the gate itself.
@@ -226,18 +226,14 @@ In the execution view, each gated call appears in the agent's call list as **Wai
 
 ### MCP and A2A callers
 
-- An MCP tool call that pauses on an approval returns an `approval_required` result with the form URL. Clients that support URL elicitation are prompted to open the form; clients that support only form elicitation get an inline approve and comment form. After approval, the same tool call returns the run's output. At most three elicitation rounds run per call.
-- An A2A `message/send` call returns the paused task with `input-required` status and the form URL. A later `tasks/get` returns the final output.
+- An MCP tool call that pauses on an approval returns an `approval_required` result with the form URL. Clients that support URL elicitation are prompted to open the form; clients that support only form elicitation get an inline approve and comment form. After approval, the same tool call returns the run's output. At most three elicitation rounds run per call. When an agent rule raised the approval, the result has no form URL and points to **Approval Tasks** instead, because the form can only discard it.
+- An A2A `message/send` call returns the paused task with `input-required` status and the form URL, or, when an agent rule raised the approval, a pointer to **Approval Tasks**. A later `tasks/get` returns the final output.
 
 ## Approval Tasks inbox
 
 The **Approval Tasks** page is the in-app inbox for approval requests. Open it from the account menu at the bottom of the sidebar: **Approval Tasks**. It shows the requests of the [environment](/platform/automation/deploy/environments) selected in the page header.
 
 ![The Approval Tasks page, with the task list on the left and the selected task on the right](human-in-the-loop/approval-tasks.png)
-
-### Pending run approvals
-
-Administrators see a **Pending run approvals** list at the top of the page. It lists every run waiting on an approval in the current environment, whatever channel delivered the request, with the workflow name, start time, expiry, and an **Open form** link. The list refreshes every 30 seconds.
 
 ### Task list
 
@@ -248,6 +244,12 @@ Tasks are created by the **Approval Task** channel. Click **New Approval Task** 
 ### Task detail
 
 The right pane shows the selected task: title, **Description**, and the approval form. Submit the form to resolve the request; the run continues as if the approver had used an external link. Completed and expired tasks show a message instead of the form.
+
+When an agent rule raised the request, your decision is recorded under your own login. The person who started the run, or the last person to restart it, cannot approve it here; someone else has to. They can still discard it.
+
+If the rule also announces its requests in Slack, Telegram, Discord or WhatsApp, and that channel [resolves in place](#resolving-in-place), anyone who can press the buttons there can approve, whether or not they are an administrator. ByteChef knows them only by their name in that channel, so it cannot tell whether they started the run. Add only channels that your approvers alone can see. An approval sent through the hosted form, a link, the chat card, an MCP client or Mattermost names no reviewer, so ByteChef refuses it and keeps the request open until an identified person decides or it expires. Discarding works from any of them.
+
+While a run has not paused for a request yet, for example because another approval of the same run comes first, the page says so and shows the form as soon as the run pauses.
 
 | Field | Description |
 |---|---|

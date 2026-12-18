@@ -43,15 +43,15 @@ public final class ToolEnvironmentContext {
     }
 
     public static long resolveEnvironmentId(@Nullable String requestedEnvironment, @Nullable ToolContext toolContext) {
-        ApiKeyBoundPrincipal apiKeyBoundPrincipal = ApiKeyBoundPrincipal.fetchCurrent()
+        Environment apiKeyEnvironment = ApiKeyBoundPrincipal.fetchCurrentEnvironment()
             .orElse(null);
 
         if (requestedEnvironment != null && !requestedEnvironment.isBlank()) {
             Environment environment = toEnvironment(requestedEnvironment);
 
-            if (apiKeyBoundPrincipal != null && environment != apiKeyBoundPrincipal.environment()) {
+            if (apiKeyEnvironment != null && environment != apiKeyEnvironment) {
                 throw new UnknownEnvironmentException(
-                    "Environment " + environment + " is not the environment " + apiKeyBoundPrincipal.environment() +
+                    "Environment " + environment + " is not the environment " + apiKeyEnvironment +
                         " this API key belongs to.");
             }
 
@@ -66,9 +66,7 @@ public final class ToolEnvironmentContext {
         }
 
         if (contextEnvironmentValue == null) {
-            if (apiKeyBoundPrincipal != null) {
-                Environment apiKeyEnvironment = apiKeyBoundPrincipal.environment();
-
+            if (apiKeyEnvironment != null) {
                 return apiKeyEnvironment.ordinal();
             }
 

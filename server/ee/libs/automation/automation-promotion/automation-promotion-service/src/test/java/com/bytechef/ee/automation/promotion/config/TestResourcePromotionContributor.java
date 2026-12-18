@@ -53,6 +53,6 @@ public class TestResourcePromotionContributor implements EnvironmentPromotionCon
         long sourceId, Environment sourceEnvironment, Environment targetEnvironment,
         Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash) {
 
-        return new EnvironmentPromotionResult(TARGET_ID, true, null, List.of());
+        return new EnvironmentPromotionResult(TARGET_ID, true, null, List.of(), List.of());
     }
 }

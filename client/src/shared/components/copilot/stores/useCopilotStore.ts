@@ -20,24 +20,30 @@ export enum Source {
     SKILLS = 'SKILLS',
     WORKFLOW_CODE_EDITOR = 'WORKFLOW_CODE_EDITOR',
     MCP_SERVER = 'MCP_SERVER',
+    MCP_SERVER_EMBEDDED = 'MCP_SERVER_EMBEDDED',
     JSON_SCHEMA_BUILDER = 'JSON_SCHEMA_BUILDER',
     SAMPLE_OUTPUT = 'SAMPLE_OUTPUT',
     CODE_WORKFLOW = 'CODE_WORKFLOW',
     CODE_WORKFLOW_EMBEDDED = 'CODE_WORKFLOW_EMBEDDED',
+    CODE_WORKFLOW_EMBEDDED_AUTOMATION = 'CODE_WORKFLOW_EMBEDDED_AUTOMATION',
     CUSTOM_COMPONENT = 'CUSTOM_COMPONENT',
     WORKFLOW_EDITOR_EMBEDDED = 'WORKFLOW_EDITOR_EMBEDDED',
     WORKFLOW_EDITOR_EMBEDDED_AUTOMATION = 'WORKFLOW_EDITOR_EMBEDDED_AUTOMATION',
     WORKFLOW_BUILDER_EMBEDDED = 'WORKFLOW_BUILDER_EMBEDDED',
     WORKFLOW_EXECUTION_EMBEDDED = 'WORKFLOW_EXECUTION_EMBEDDED',
     KNOWLEDGE_BASE = 'KNOWLEDGE_BASE',
+    DATA_SYNC = 'DATA_SYNC',
     DATA_TABLE = 'DATA_TABLE',
     AI_AGENT = 'AI_AGENT',
+    AI_AGENT_EVAL = 'AI_AGENT_EVAL',
     DEPLOYMENT = 'DEPLOYMENT',
     PROJECT = 'PROJECT',
     PROJECT_DEPLOYMENT = 'PROJECT_DEPLOYMENT',
     API_COLLECTION = 'API_COLLECTION',
+    API_CONNECTOR = 'API_CONNECTOR',
     ASSET_FILE = 'ASSET_FILE',
     COMPONENT_RULE = 'COMPONENT_RULE',
+    A2A_SERVER = 'A2A_SERVER',
 }
 
 export const isWorkflowEditorSource = (source: Source) =>
@@ -46,10 +52,33 @@ export const isWorkflowEditorSource = (source: Source) =>
     source === Source.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION ||
     source === Source.WORKFLOW_BUILDER_EMBEDDED;
 
+export const hasCopilotTools = (source: Source | undefined, mode: MODE | undefined) =>
+    mode === MODE.BUILD || (source !== Source.JSON_SCHEMA_BUILDER && source !== Source.SAMPLE_OUTPUT);
+
 export const isConnectedUserSource = (source: Source | undefined) => source === Source.WORKFLOW_BUILDER_EMBEDDED;
 
 export interface AiAgentCopilotParametersI {
     aiAgentId?: string;
+}
+
+export interface AiAgentEvalCopilotParametersI {
+    workflowId: string;
+    workflowNodeName: string;
+}
+
+export interface ApiCollectionCopilotParametersI {
+    apiCollectionId?: number;
+}
+
+export interface ApiConnectorCopilotParametersI {
+    apiConnectorId?: string;
+    generationJobId?: string;
+    httpMethod?: string;
+    path?: string;
+}
+
+export interface A2aServerCopilotParametersI {
+    a2aServerId: string;
 }
 
 export interface AssetFileCopilotParametersI {
@@ -62,6 +91,29 @@ export interface McpServerCopilotParametersI {
 
 export interface ScriptCodeEditorCopilotParametersI {
     language: string;
+}
+
+export interface CodeWorkflowCopilotParametersI {
+    automationProjectId?: string;
+    integrationId?: string;
+    language?: string;
+    projectId?: string;
+}
+
+export type ComponentRuleLevelType = 'ORGANIZATION' | 'WORKSPACE';
+
+export interface ComponentRuleCopilotParametersI {
+    componentName?: string;
+    ruleLevel?: ComponentRuleLevelType;
+    toolName?: string;
+}
+
+export interface CustomComponentCopilotParametersI {
+    customComponentId?: string;
+}
+
+export interface DataSyncCopilotParametersI {
+    dataSyncId: string;
 }
 
 export interface DataTableCopilotParametersI {
@@ -105,10 +157,18 @@ export interface WorkflowNodeCopilotParametersI {
 
 export type CopilotContextParametersType =
     | Record<string, never>
+    | A2aServerCopilotParametersI
     | AiAgentCopilotParametersI
+    | AiAgentEvalCopilotParametersI
+    | ApiCollectionCopilotParametersI
+    | ApiConnectorCopilotParametersI
     | AssetFileCopilotParametersI
     | McpServerCopilotParametersI
     | ScriptCodeEditorCopilotParametersI
+    | CodeWorkflowCopilotParametersI
+    | ComponentRuleCopilotParametersI
+    | CustomComponentCopilotParametersI
+    | DataSyncCopilotParametersI
     | DataTableCopilotParametersI
     | IntentCopilotParametersI
     | KnowledgeBaseCopilotParametersI

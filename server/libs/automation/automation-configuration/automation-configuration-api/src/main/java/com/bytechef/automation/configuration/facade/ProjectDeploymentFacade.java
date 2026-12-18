@@ -20,6 +20,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.tag.domain.Tag;
@@ -34,6 +35,8 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ProjectDeploymentFacade {
 
+    List<AddedWorkflow> changeProjectDeploymentVersion(long projectDeploymentId, int projectVersion);
+
     long createProjectDeployment(ProjectDeploymentDTO projectDeploymentDTO);
 
     long createProjectDeployment(
@@ -47,6 +50,10 @@ public interface ProjectDeploymentFacade {
 
     void deleteProjectDeployment(long id);
 
+    DeployedProject deployProject(
+        long projectId, int projectVersion, Environment environment, @Nullable String name,
+        @Nullable String description);
+
     void enableProjectDeployment(long id, boolean enable);
 
     void enableProjectDeploymentWorkflow(long projectDeploymentId, String workflowId, boolean enable);
@@ -59,6 +66,8 @@ public interface ProjectDeploymentFacade {
     ProjectDeploymentDTO getProjectDeployment(long id);
 
     List<Tag> getProjectDeploymentTags(long workspaceId);
+
+    List<ProjectDeploymentWorkflowSettingsDTO> getProjectDeploymentWorkflowSettings(long id);
 
     List<ChatWorkflow> getWorkspaceChatWorkflows(long workspaceId, @Nullable Long environmentId);
 
@@ -79,10 +88,41 @@ public interface ProjectDeploymentFacade {
 
     Optional<ChatWorkflow> findWorkspaceChatWorkflow(long workspaceId, String workflowExecutionId);
 
+    void saveProjectDeploymentWorkflow(ProjectDeploymentWorkflow projectDeploymentWorkflow);
+
     void updateProjectDeploymentWorkflow(ProjectDeploymentWorkflow projectDeploymentWorkflow);
+
+    record AddedWorkflow(String workflowId, String workflow, List<String> missing) {
+
+        public AddedWorkflow {
+            missing = List.copyOf(missing);
+        }
+    }
 
     record ChatWorkflow(
         long projectDeploymentId, long projectId, String projectName, long projectWorkflowId,
         String workflowExecutionId, String workflowId, String workflowLabel) {
+    }
+
+    record DeployedProject(long projectDeploymentId, List<DeployedWorkflow> workflows) {
+
+        public DeployedProject {
+            workflows = List.copyOf(workflows);
+        }
+    }
+
+    record DeployedWorkflow(String workflow, boolean enabled, List<String> missing) {
+
+        public DeployedWorkflow {
+            missing = List.copyOf(missing);
+
+            if (enabled != missing.isEmpty()) {
+                throw new IllegalArgumentException("A workflow is enabled only when nothing is missing");
+            }
+        }
+
+        public static DeployedWorkflow of(String workflow, List<String> missing) {
+            return new DeployedWorkflow(workflow, missing.isEmpty(), missing);
+        }
     }
 }

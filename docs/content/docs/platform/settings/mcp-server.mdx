@@ -28,7 +28,7 @@ The page also shows a second URL when your installation trusts an external token
 
 The server speaks the Streamable HTTP transport only.
 
-Every signed-in user can open the settings page and copy the server URL. In Automation mode the client steps ask for your own workspace API key, or an admin API key for administration scripts; in Embedded mode they ask for an admin API key.
+Every signed-in user can open the settings page and copy the server URL. In Automation mode the client steps ask for your own workspace API key, or an admin API key for administration scripts; in Embedded mode they ask for an Embedded API key, or an admin API key for administration scripts.
 
 The URL alone is never enough to connect: every request must also carry a credential - see [Authentication](#authentication).
 
@@ -41,6 +41,7 @@ Every request must carry a credential. Requests without one are rejected with `4
 | Who connects | Credential | Scope |
 |---|---|---|
 | A coding agent or other MCP client, yours or an admin's | [Sign in with ByteChef](#sign-in-with-bytechef-optional) (OAuth2), or your own [workspace API key](#workspace-api-key-coding-agents) in the Development environment | Your permissions. A workspace key is limited to one workspace and one environment. |
+| A coding agent that builds Embedded integrations or automations (Enterprise Edition) | An [Embedded API key](#embedded-api-key-integration-and-automation-builders) created by an admin | The admin's permissions, limited to the Embedded integration and automation tools and the component, task and documentation lookups, in the key's environment. |
 | An administration script that works across workspaces and environments | An [admin API key](#admin-api-key-administration-scripts) | Your permissions in every workspace and every environment. |
 
 A coding agent holds its credential in a configuration file or a process that runs untrusted input, so a leak is more likely there. With OAuth2 or a Development workspace key, a leaked agent credential exposes one workspace in one environment, not the whole account.
@@ -58,14 +59,24 @@ Authorization: Bearer <your-workspace-api-key>
 A workspace API key belongs to one workspace and one environment, and so does every call made with it. Create one key per environment; for an agent that builds and tests workflows, that is one Development key.
 
 - The tools act with your own permissions in that workspace. A tool you have no permission for fails, exactly as the same action fails in the UI. This holds for an admin's own workspace key too: it does not carry tenant administration rights.
+- Tools that only an admin can use, such as the API connector, code workflow and custom component tools, are not listed for the key and cannot be called with it.
 - A tool that names another workspace, or an object that belongs to another workspace, is refused. `listWorkspaces` returns only the key's workspace.
 - Tools that take an `environment` argument default to the key's environment. Naming another environment is refused.
 - To state the environment explicitly, add an `X-ENVIRONMENT` header (`DEVELOPMENT`, `STAGING` or `PRODUCTION`). It must match the key's environment, or the request is rejected with `401`.
 - A key stops working when its owner leaves the workspace.
 
-Tools that act on an object by its id, such as an MCP server or a deployment, check the object's workspace but not its environment.
+The project deployment tools refuse a deployment of another environment. Other tools that act on an object by its id, such as an MCP server, check the object's workspace but not its environment.
 
-Embedded API keys are rejected with `401`.
+### Embedded API key (integration and automation builders)
+
+An admin can create an API key in Embedded mode under **Settings** → **API Keys** and send it as a Bearer header. The key belongs to one environment and fixes it, like a workspace key, but it has no workspace:
+
+- It reaches only the Embedded integration tools (`listIntegrations`, `createIntegrationWorkflow`, `updateIntegrationWorkflow`, `publishIntegration`, `buildEmbeddedIntegrationWorkflow` and the rest), the Embedded automation tools (`listEmbeddedAutomations`, `createEmbeddedAutomationWorkflow`, `updateEmbeddedAutomationWorkflow`, `publishEmbeddedAutomation`, `buildEmbeddedAutomationWorkflow` and the rest), the Embedded code workflow tools (`listIntegrationCodeWorkflows`, `getIntegrationCodeWorkflowSource`, `createIntegrationCodeWorkflow`, `updateIntegrationCodeWorkflowSource`, `listEmbeddedAutomationCodeWorkflows`, `getEmbeddedAutomationCodeWorkflowSource`, `createEmbeddedAutomationCodeWorkflow`, `updateEmbeddedAutomationCodeWorkflowSource`), the integration workflow run tools (`listIntegrationWorkflowExecutions`, `getIntegrationWorkflowExecution`), the [Embedded MCP server tools](#embedded-mcp-servers-enterprise-edition), `reportProblem` and the component, task and documentation lookups. Any other tool is not listed for the key and is refused.
+- In a client that supports MCP Apps, `getIntegrationWorkflow` and `getEmbeddedAutomationWorkflow` open the workflow on a read-only canvas, `getIntegrationCodeWorkflowSource` and `getEmbeddedAutomationCodeWorkflowSource` open the source in a code viewer, and `getIntegrationWorkflowExecution` opens the run in a timeline viewer. Other clients show the results as text.
+- The integration, automation and Embedded MCP server tools require a tenant admin, so the key works only while its owner is one.
+- An `X-ENVIRONMENT` header must match the key's environment, or the request is rejected with `401`.
+
+A workspace API key, in turn, does not see the integration, automation and Embedded MCP server tools and is refused by them.
 
 ### Admin API key (administration scripts)
 
@@ -216,7 +227,7 @@ The MCP server exposes the following tools to connected AI assistants.
 
 Tools that list, search or create things inside a workspace take a `workspaceId`. The assistant finds it with `listWorkspaces`; a call that needs a workspace and names none returns an error pointing there. Tools that take a project or workflow id act on that object directly, and your permissions in its workspace decide whether the call is allowed.
 
-Projects that belong to [Embedded](/platform/embedded/get-started) are out of reach of these tools: the automation catalog and the projects of your connected users are left out of listings and searches, and a call that names one of their projects or workflows fails as if it did not exist. Manage them from the Embedded pages instead.
+Projects that belong to [Embedded](/platform/embedded/get-started) are out of reach of these tools: the automation catalog and the projects of your connected users are left out of listings and searches, and a call that names one of their projects or workflows fails as if it did not exist. Manage them from the Embedded pages instead, or, for the automation catalog, with the Embedded automation tools and an [Embedded API key](#embedded-api-key-integration-and-automation-builders).
 
 ### Workspaces
 
@@ -253,6 +264,27 @@ An [AI Agent](/platform/automation/build/ai-agents) is a chat-first automation t
 | `searchAiAgentTools` | Find the component, version and action of a tool to add to an agent |
 | `searchAiAgentReferences` | Find the id of a skill or knowledge base to add to an agent |
 
+### Data Syncs
+
+A Data Sync copies records from one source to one destination through a field mapping, by hand or on a schedule. ByteChef generates the workflow it runs as, and that workflow cannot be edited directly. `publishProject` publishes a Data Sync together with its project.
+
+To put it live, call `createProjectDeployment`, then `toggleProjectDeployment` to enable the deployment. The Data Sync gets the connections selected for that environment and is switched on when nothing is missing. Otherwise `missing` in the result says what it needs: call `getProjectDeployment` for the ids, `listConnections` to find the connections, and `updateProjectDeploymentWorkflow` to set them and switch it on. To bring a later change to an existing deployment, publish the project and call `rollbackProjectDeployment` with the new version. Workflows, agents and Data Syncs that are new in that version are added to the deployment and switched on when nothing is missing; `addedWorkflows` in the result lists them, with what each one still needs. A second deployment would leave the old one running.
+
+| Tool | Description |
+|---|---|
+| `listDataSyncs` | List the Data Syncs of a workspace, with their ids |
+| `getDataSync` | Get a Data Sync with its source, destination, field mapping and trigger |
+| `searchDataSyncOperations` | Find the component operations that can be the source or the destination |
+| `listDataSyncFields` | List the fields of the source or the destination, for the mapping; a database destination lists the columns set in its parameters |
+| `createDataSync` | Create an empty Data Sync in a workspace; pass a `projectId` to add it to an existing project, or leave it out to create a project named after it |
+| `updateDataSync` | Change a Data Sync's title or description |
+| `deleteDataSync` | Delete a Data Sync; refused while it is switched on in a deployment. Turning off the deployment is not enough: switch off the Data Sync itself on the deployment's **Data Syncs** tab |
+| `setDataSyncElement` | Choose the operation of the source or the destination, with its parameters and connection. Changing the operation deletes the field mapping, so it is refused while there is one unless `deleteMapping` is `true` |
+| `updateDataSyncElement` | Change the parameters or the connection of the source or the destination and keep the mapping |
+| `setDataSyncMapping` | Replace the field mapping; the result lists mapped names that a side does not have |
+| `setDataSyncTrigger` | Set whether the Data Sync runs by hand or on a schedule; takes effect after the project is published and the deployment uses the new version |
+| `runDataSyncDeployment` | Run a deployed Data Sync once; both the deployment and the Data Sync in it must be enabled. `deleteDataSync` and this tool need approval in the AI Hub |
+
 ### Workflows
 
 | Tool | Description |
@@ -265,16 +297,154 @@ An [AI Agent](/platform/automation/build/ai-agents) is a chat-first automation t
 | `listWorkflows` | List the workflows of a project; pass an optional `query` to keep only workflows whose name or description contains it |
 | `searchWorkflows` | Search the workflows of one project, or of every project in a workspace, by keyword |
 | `saveWorkflowTestConnection` | Select or create the connection a workflow uses when it is tested, in the current environment |
+| `listWorkflowExecutions` | List the recent workflow runs of a workspace, newest first, optionally of one workflow or with one status |
+| `getWorkflowExecution` | Get one workflow run with the input, output and error of its trigger and tasks |
+
+### Component rules (Enterprise Edition)
+
+A component rule tags, blocks or holds for approval the component tool calls of AI agents. These tools need a tenant admin.
+
+| Tool | Description |
+|---|---|
+| `listComponentRules` | List the rules that govern a workspace, its own and the ones for every workspace |
+| `searchComponentTools` | Find the component and tool a rule should govern |
+| `describeComponentToolParameters` | Get the parameters and the risk level of one component tool |
+| `proposeComponentRuleCondition` | Check the formula of a rule; nothing is saved |
+| `createComponentRule` | Create a rule for one workspace |
+| `updateComponentRule` | Change a rule of one workspace, or switch it on or off |
+
+Rules for every workspace are created and changed on **Settings → AI → Agents → Agent Rules**. Deleting a rule is possible only on the Agent Rules pages. The results of the list, create and update tools say whether observe mode is on; while it is, rules that block or require approval only record the call.
+
+### API connectors (Enterprise Edition)
+
+An [API connector](/platform/settings/components/api-connectors) is a component built from an OpenAPI specification. These tools need a tenant admin.
+
+| Tool | Description |
+|---|---|
+| `listApiConnectors` | List the API connectors, with their ids, versions and endpoint counts |
+| `getApiConnector` | Get an API connector with its endpoints, and optionally one operation or the whole specification |
+| `generateApiConnectorSpecification` | Start generating an OpenAPI specification from a documentation URL |
+| `getApiConnectorGenerationJob` | Get the status of a generation, its endpoints, or the reason it failed |
+| `createApiConnector` | Create a disabled API connector from a finished generation or an OpenAPI specification |
+| `updateApiConnector` | Replace the specification of an API connector |
+| `updateApiConnectorEndpoints` | Add, change or remove endpoints of an API connector |
+
+### Code workflows (Enterprise Edition)
+
+A code workflow is a project whose workflows are written as one JavaScript or Python source file. These tools need a tenant admin.
+
+| Tool | Description |
+|---|---|
+| `listCodeWorkflows` | List the code workflow projects, with their ids and languages |
+| `getCodeWorkflowSource` | Get the source of a code workflow project |
+| `createCodeWorkflow` | Create an empty code workflow project in a workspace, in `JAVASCRIPT` or `PYTHON` |
+| `updateCodeWorkflowSource` | Replace the source of a code workflow project's draft; the source is compiled first and nothing is saved if it fails |
+
+Publish a code workflow project with `publishProject`, like any other project.
+
+### Custom components (Enterprise Edition)
+
+A [custom component](/platform/settings/components/custom-components) is a component written as source code. Every tool except `listCustomComponents` needs a tenant admin.
+
+| Tool | Description |
+|---|---|
+| `listCustomComponents` | List the custom components |
+| `getCustomComponentSource` | Get the source of a custom component |
+| `createCustomComponent` | Create an empty custom component draft |
+| `updateCustomComponentSource` | Replace the source of a custom component's draft |
+| `publishCustomComponent` | Publish a draft, so workflows can use it |
+| `deleteCustomComponent` | Delete a custom component |
+
+### A2A servers
+
+An [A2A server](/platform/automation/deploy/a2a-servers) exposes workflows to other agents as skills. No tool creates or deletes a server or returns its secret key.
+
+| Tool | Description |
+|---|---|
+| `listA2aServers` | List the A2A servers of a workspace |
+| `getA2aServer` | Get a server with its projects and skills |
+| `listA2aEligibleProjects` | List the projects with a published version that a server can expose |
+| `listA2aEligibleWorkflows` | List the workflows of a project version that can become skills |
+| `updateA2aServer` | Change a server's name, description, enabled state or whether it requires authentication |
+| `createA2aProject` | Add a published project version to a server and expose the chosen workflows as skills |
+| `updateA2aProject` | Replace the workflows a project on the server exposes |
+| `deleteA2aProject` | Remove a project and its skills from a server |
+| `updateA2aSkill` | Switch a skill on or off, or change its name and description |
+
+### Embedded MCP servers (Enterprise Edition)
+
+An [Embedded MCP server](/platform/embedded/configure/mcp-servers) exposes tools to your connected users' agents. These tools need a tenant admin and are not listed for a workspace API key. With an [Embedded API key](#embedded-api-key-integration-and-automation-builders) they work on the servers of the key's environment. No tool creates or deletes a server or returns its secret key.
+
+| Tool | Description |
+|---|---|
+| `getEmbeddedMcpServer` | Get a server with its components and tools |
+| `listEmbeddedMcpServerAutomationProjectConfigurations` | List the automation configurations linked to a server, with their workflow tools |
+| `listEmbeddedMcpServerIntegrationInstanceConfigurations` | List the integration instance configurations linked to a server, with their workflow tools |
+| `listEmbeddedMcpServerCandidateConfigurations` | List the configurations of the server's environment that can be linked |
+| `listEmbeddedMcpServerEligibleWorkflows` | List the workflows of one configuration that can become tools |
+| `updateEmbeddedMcpServer` | Change a server's name, enabled state, or authentication and tool authorization settings |
+| `updateEmbeddedMcpToolEnabled` | Switch a component tool or workflow tool on or off |
+| `setEmbeddedMcpAutomationProjectConfigurationWorkflows` | Link an automation configuration, or replace which of its workflows are tools |
+| `removeEmbeddedMcpAutomationProjectConfiguration` | Unlink an automation configuration |
+| `setEmbeddedMcpIntegrationInstanceConfigurationWorkflows` | Link an integration instance configuration, or replace which of its workflows are tools |
+| `removeEmbeddedMcpIntegrationInstanceConfiguration` | Unlink an integration instance configuration |
+
+### Workflow authoring
+
+A coding agent can author a workflow itself with these tools, without an AI model on the ByteChef server. The server's instructions describe the order: read the build instructions, look up components, create the workflow from its definition with `createProjectWorkflow`, then bind connections and publish.
+
+| Tool | Description |
+|---|---|
+| `getWorkflowBuildInstructions` | The workflow definition format and how to build a workflow |
+| `getClusterElementsInstructions`, `getScriptCodeInstructions`, `getTaskDispatcherBuildInstructions` | How to configure cluster elements, write Script component code, and use task dispatchers such as conditions and loops |
+| `searchComponents`, `getComponent`, `listComponents` | Find components and read what they offer |
+| `searchActions`, `getAction`, `getActionDefinition`, `listActions` | Find actions and read their properties and a definition template |
+| `searchTriggers`, `getTrigger`, `getTriggerDefinition`, `listTriggers` | Find triggers and read their properties and a definition template |
+| `searchClusterElements`, `getClusterElement` | Find cluster elements, such as an AI Agent's model or tools, and read their properties |
+| `getProperties`, `getOutputProperty` | Read the properties or the output of an action, trigger or cluster element |
+| `searchTasks`, `listTasks`, `getTask`, `getTaskProperties`, `getTaskOutputProperty`, `getTaskDefinition` | The same lookups across actions, triggers and task dispatchers |
+| `listConnections` | List a workspace's connections in the current environment, optionally for one component |
+| `lookupPropertyOptions` | Get the real options of a dynamic property, such as a Slack channel, using one of the workspace's connections |
+| `lookupClusterElementPropertyOptions` | The same for a cluster element, such as one side of a Data Sync or a tool of an AI Agent |
+| `searchDocs` | Search the ByteChef documentation; available when the environment has a default embedding model |
 
 ### Workspace resources
 
 | Group | Tools |
 |---|---|
 | Skills (read-only; `authorSkill` creates and changes them) | `getAiSkills`, `getAiSkill`, `getAiSkillFilePaths`, `getAiSkillFileContent` |
-| MCP servers (`configureMcpServer` maps the attached workflows) | `listMcpServers`, `createMcpServer`, `updateMcpServer`, `createMcpProject` |
-| Deployments | `listProjectDeployments`, `createProjectDeployment`, `updateProjectDeployment`, `deleteProjectDeployment`, `rollbackProjectDeployment`, `toggleProjectDeployment`, `promoteWorkflow` |
-| Knowledge bases | `listKnowledgeBases`, `queryKnowledgeBase`, `createKnowledgeBase`, `addKnowledgeBaseDocument`, `deleteKnowledgeBaseDocument`, `cloneKnowledgeBase`, `deleteKnowledgeBase` |
-| Data tables | `listDataTables`, `queryDataTable`, `aggregateDataTable`, `createDataTable`, `createDataTableFromCsv`, `cloneDataTable`, `dropDataTable`, `addDataTableColumn`, `addDataTableRow`, `updateDataTableRow`, `deleteDataTableRow` |
+| MCP servers (`configureMcpServer` maps the attached workflows) | `listMcpServers`, `listMcpProjectWorkflows`, `createMcpServer`, `updateMcpServer`, `createMcpProject` |
+| Deployments | `listProjectDeployments`, `getProjectDeployment`, `createProjectDeployment`, `updateProjectDeployment`, `updateProjectDeploymentWorkflow`, `deleteProjectDeployment`, `rollbackProjectDeployment`, `toggleProjectDeployment`, `promoteWorkflow` |
+| Knowledge bases | `listKnowledgeBases`, `queryKnowledgeBase`, `createKnowledgeBase`, `updateKnowledgeBase`, `addKnowledgeBaseDocument`, `deleteKnowledgeBaseDocument`, `cloneKnowledgeBase`, `deleteKnowledgeBase` |
+| AI Agent evaluations (the AI Agent node by `workflowId` and `workflowNodeName`, tests, scenarios, judges and runs by their id; `deleteAiAgentEvalItem` and `startAiAgentEvalRun` need approval in the AI Hub) | `getAiAgentEvalConfiguration`, `createAiAgentEvalTest`, `updateAiAgentEvalTest`, `createAiAgentEvalScenarios`, `updateAiAgentEvalScenario`, `createAiAgentEvalJudge`, `updateAiAgentEvalJudge`, `saveAiAgentEvalToolSimulation`, `deleteAiAgentEvalItem`, `startAiAgentEvalRun`, `listAiAgentEvalRuns`, `getAiAgentEvalRun`, `getAiAgentEvalTranscript`, `compareAiAgentEvalRuns` |
+| API collections (Enterprise Edition) | `listApiCollections`, `getApiCollection`, `createApiCollection` |
+| Files | `listAssetFiles`, `getAssetFileContent`, `createAssetFile`, `createBinaryAssetFile`, `createAssetFileFromUrl`, `updateAssetFileContent`, `cloneAssetFile` |
+| Data tables | `listDataTables`, `queryDataTable`, `aggregateDataTable`, `createDataTable`, `createDataTableFromCsv`, `cloneDataTable`, `updateDataTable`, `dropDataTable`, `addDataTableColumn`, `renameDataTableColumn`, `deleteDataTableColumn`, `addDataTableRow`, `updateDataTableRow`, `deleteDataTableRow` |
+
+### Viewers (MCP Apps)
+
+In a client that supports MCP Apps, the results of these tools open in a read-only viewer. Other clients show them as text.
+
+| Tool | Viewer |
+|---|---|
+| `getWorkflow` | The workflow on a canvas |
+| `getWorkflowExecution` | The timeline of a run, with the input, output and error of each step |
+| `getAiAgent` | The model, instructions, channels, tools and capabilities of an AI Agent |
+| `getApiCollection` | The endpoints of the collection with their HTTP method, path, linked workflow and enabled state |
+| `queryDataTable` | The rows of a data table |
+| `getAssetFileContent` | The content of a text file |
+| `getCodeWorkflowSource` | The source of a code workflow |
+| `getCustomComponentSource` | The source of a custom component |
+
+`getApiCollection`, `getCodeWorkflowSource` and `getCustomComponentSource` are Enterprise Edition tools, and the last two need a tenant admin. The Embedded tools that open viewers are listed under [Embedded API key](#embedded-api-key-integration-and-automation-builders).
+
+Ask for what you want to see by name, for example `Show me the last run of the workflow "Sync orders".` See [Seeing what you have](/platform/automation/build/ai-examples#seeing-what-you-have) for more prompts.
+
+### Problem reports
+
+| Tool | Description |
+|---|---|
+| `reportProblem` | Draft a bug report about a wrong result, in general terms, and return a link to the GitHub bug form with the report filled in. Check it for private names and data first: opening the link passes the text to GitHub, and the issue is public once you submit the form. A report that is too long for a link is shown for you to paste |
 
 ### Delegate tools
 
@@ -282,9 +452,11 @@ Some capabilities are exposed as a single delegate tool that takes a natural-lan
 
 | Tool | Description |
 |---|---|
-| `buildWorkflow` | Designs, edits, debugs or explains a workflow. Give it a `projectId` to create a new workflow or a `workflowId` to change one. It looks up components, actions, triggers, task dispatchers, cluster elements and script code itself, so the server has no separate tools for them |
+| `buildCodeWorkflow` | Writes and saves the source of a code workflow project from a natural-language request (Enterprise Edition) |
+| `buildCustomComponent` | Writes and saves the source of a custom component from a natural-language request (Enterprise Edition) |
+| `buildWorkflow` | Designs, edits, debugs or explains a workflow. Give it a `projectId` to create a new workflow or a `workflowId` to change one. It needs an AI provider enabled on the server, and looks up components, actions, triggers, task dispatchers, cluster elements and script code itself |
 | `importWorkflow` | Converts a workflow definition from another tool (n8n, Make, Zapier, Workato, …) into a ByteChef workflow. Give it a `projectId` to create a new workflow or a `workflowId` to convert into an existing one, never both |
 | `authorSkill` | Lists, explains, creates or updates skills |
 | `debugWorkflowExecution` | Inspects or diagnoses a past workflow run and fixes the underlying workflow |
 | `configureMcpServer` | Writes the tool name, tool description and per-input `fromAi(...)` mapping of every workflow already attached to an MCP server; it never creates the server, attaches workflows or enables it |
-| `buildAiAgent` | Builds or changes an AI Agent from a natural-language instruction. Give it a `projectId` to create a new agent or an `aiAgentId` to change one, never both. It looks up tools, skills, knowledge bases and connections itself |
+| `buildAiAgent` | Builds or changes an AI Agent from a natural-language instruction. Give it a `projectId` to create a new agent or an `aiAgentId` to change one, never both, plus the `workspaceId` and the `environment`. It looks up tools, skills, knowledge bases and connections itself. See the [sample prompts](/platform/automation/build/ai-agents#sample-prompts) |

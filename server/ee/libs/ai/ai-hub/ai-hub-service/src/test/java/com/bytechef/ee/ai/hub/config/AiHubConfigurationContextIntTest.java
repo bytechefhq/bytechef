@@ -14,6 +14,7 @@ import com.agui.server.LocalAgent;
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
 import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
@@ -43,6 +44,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalRule;
 import com.bytechef.ee.ai.hub.facade.AiHubChatArtifactFacadeImpl;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacadeImpl;
+import com.bytechef.ee.ai.hub.facade.AiHubDisabledToolFacadeImpl;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalFacade;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalFacadeImpl;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalRuleFacade;
@@ -52,18 +54,22 @@ import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRuleRepository;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
+import com.bytechef.ee.ai.hub.service.AiHubDisabledToolServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalRuleServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
+import com.bytechef.ee.ai.hub.tool.AiHubDisabledToolPolicy;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
+import com.bytechef.ee.ai.hub.tool.OpenResourceTabToolCallbacksFactory;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubChatArtifactGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubChatGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalRuleGraphQlController;
+import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
+import com.bytechef.ee.platform.customcomponent.configuration.facade.CustomComponentFacade;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.user.service.UserService;
@@ -349,11 +355,12 @@ public class AiHubConfigurationContextIntTest {
                 AiHubContinuationStarter.class, AiHubChatServiceImpl.class, AiHubAgents.class,
                 AiHubChatArtifactServiceImpl.class, AiHubToolApprovalServiceImpl.class,
                 AiHubToolApprovalRuleServiceImpl.class, AiHubToolApprovalPolicy.class,
+                AiHubDisabledToolServiceImpl.class, AiHubDisabledToolPolicy.class, AiHubDisabledToolFacadeImpl.class,
                 AiHubToolApprovalFacadeImpl.class, AiHubToolApprovalRuleFacadeImpl.class, AiHubApprovalGate.class,
                 AiHubChatFacadeImpl.class, AiHubChatArtifactFacadeImpl.class, AiHubChatTitleGenerator.class,
                 AiHubChatGraphQlController.class, AiHubChatArtifactGraphQlController.class,
                 AiHubToolApprovalGraphQlController.class, AiHubToolApprovalRuleGraphQlController.class,
-                WebhookResumeRegistry.class, WorkflowChatGuard.class)
+                OpenResourceTabToolCallbacksFactory.class, WebhookResumeRegistry.class, WorkflowChatGuard.class)
             .withBean(ChatModel.class, () -> aiHubAgentFixtures.chatModel)
             .withBean(ReadProjectTools.class, () -> aiHubAgentFixtures.readProjectTools)
             .withBean(ReadProjectWorkflowTools.class, () -> aiHubAgentFixtures.readProjectWorkflowTools)
@@ -363,10 +370,11 @@ public class AiHubConfigurationContextIntTest {
             .withBean(
                 DeploymentToolCallbacksFactory.class,
                 () -> new DeploymentToolCallbacksFactory(
-                    aiHubAgentFixtures.projectDeploymentFacade, mock(ProjectFacade.class),
-                    mock(ProjectWorkflowService.class)))
+                    aiHubAgentFixtures.projectDeploymentFacade, mock(ProjectFacade.class)))
             .withBean(InteractivePickerToolCallbacks.class, () -> aiHubAgentFixtures.interactivePickerToolCallbacks)
             .withBean(AgentToolCatalog.class, () -> aiHubAgentFixtures.agentToolCatalog)
+            .withBean(CustomComponentFacade.class, () -> aiHubAgentFixtures.customComponentFacade)
+            .withBean(ProjectCodeWorkflowFacade.class, () -> aiHubAgentFixtures.projectCodeWorkflowFacade)
             .withBean(ProjectWorkflowFacade.class, () -> aiHubAgentFixtures.projectWorkflowFacade)
             .withBean(DataTableService.class, () -> mock(DataTableService.class))
             .withBean(ProjectWorkflowService.class, () -> mock(ProjectWorkflowService.class))
@@ -386,6 +394,6 @@ public class AiHubConfigurationContextIntTest {
             .withBean(CacheManager.class, ConcurrentMapCacheManager::new)
             .withBean(WebhookWorkflowExecutor.class, () -> mock(WebhookWorkflowExecutor.class))
             .withBean(ProjectDeploymentFacade.class, () -> aiHubAgentFixtures.projectDeploymentFacade)
-            .withBean(WebSearchToolCallbackProvider.class, () -> mock(WebSearchToolCallbackProvider.class));
+            .withBean(WebSearchToolCallbacks.class, () -> mock(WebSearchToolCallbacks.class));
     }
 }

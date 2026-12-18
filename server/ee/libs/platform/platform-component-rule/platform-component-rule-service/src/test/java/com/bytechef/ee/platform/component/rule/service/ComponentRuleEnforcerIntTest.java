@@ -17,6 +17,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
+import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.atlas.execution.repository.JobRepository;
+import com.bytechef.atlas.execution.repository.TaskExecutionRepository;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
@@ -36,9 +41,13 @@ import com.bytechef.ee.platform.component.rule.config.ComponentRuleIntTestConfig
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RulePhase;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleApprovalChannel;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRuleSettings;
 import com.bytechef.ee.platform.component.rule.repository.ComponentRuleRepository;
 import com.bytechef.ee.platform.component.rule.workspace.JobPrincipalWorkspaceResolver;
+import com.bytechef.platform.component.ApprovalChannel;
+import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.RuleMatch;
@@ -47,12 +56,18 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.Property.Scope;
 import com.bytechef.platform.configuration.repository.PropertyRepository;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.connection.repository.ConnectionRepository;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -65,6 +80,7 @@ import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
@@ -110,6 +126,18 @@ public class ComponentRuleEnforcerIntTest {
     private ComponentRuleSettingsService componentRuleSettingsService;
 
     @Autowired
+    private ConnectionRepository connectionRepository;
+
+    @Autowired
+    private ConnectionService connectionService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private JobRepository jobRepository;
+
+    @Autowired
     private JobPrincipalWorkspaceResolver jobPrincipalWorkspaceResolver;
 
     @Autowired
@@ -132,6 +160,9 @@ public class ComponentRuleEnforcerIntTest {
 
     @MockitoSpyBean
     private PropertyService propertyService;
+
+    @Autowired
+    private TaskExecutionRepository taskExecutionRepository;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -182,6 +213,10 @@ public class ComponentRuleEnforcerIntTest {
         projectRepository.deleteAll(List.of(project, otherProject));
         workspaceRepository.deleteAllById(List.of(workspaceId, otherWorkspaceId));
         propertyRepository.deleteAll();
+        connectionRepository.deleteAll();
+        jdbcTemplate.update("UPDATE job SET parent_task_execution_id = NULL");
+        jdbcTemplate.update("DELETE FROM task_execution");
+        jdbcTemplate.update("DELETE FROM job");
     }
 
     @Test
@@ -316,7 +351,7 @@ public class ComponentRuleEnforcerIntTest {
         ComponentRule secondComponentRule = saveComponentRule(
             null, RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
 
-        Decision decision = componentRuleEnforcer.enforceBeforeCall(SEND_MESSAGE_TO_C05);
+        Decision decision = componentRuleEnforcer.enforceBeforeCall(createWorkspaceToolCall(workspaceId));
 
         assertThat(decision).isInstanceOfSatisfying(Decision.RequireApproval.class, requireApproval -> {
             assertThat(requireApproval.ruleIds())
@@ -639,7 +674,7 @@ public class ComponentRuleEnforcerIntTest {
         ComponentRule secondComponentRule = saveComponentRule(
             "sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
 
-        assertThat(componentRuleEnforcer.enforceBeforeCall(AUTOMATION_SEND_MESSAGE_TO_C05))
+        assertThat(componentRuleEnforcer.enforceBeforeCall(createWorkspaceToolCall(workspaceId)))
             .isInstanceOf(Decision.RequireApproval.class);
 
         Map<String, String> data = findSingleEvent().getData();
@@ -732,6 +767,187 @@ public class ComponentRuleEnforcerIntTest {
             .containsEntry("decision", "REJECTED")
             .containsEntry("rejectionReason", "ANONYMOUS_REVIEWER")
             .doesNotContainKey("approvedBy");
+    }
+
+    @Test
+    public void testAnApprovalNamesTheUserWhoStartedTheRootRun() {
+        saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        long rootJobId = saveJob("jane@example.com", null);
+        long childJobId = saveJob("system", saveTaskExecution(rootJobId));
+        long grandchildJobId = saveJob("system", saveTaskExecution(childJobId));
+
+        assertThat(enforceApproval(createRunToolCall(rootJobId)).triggeredBy()).isEqualTo("jane@example.com");
+        assertThat(enforceApproval(createRunToolCall(grandchildJobId)).triggeredBy()).isEqualTo("jane@example.com");
+    }
+
+    @Test
+    public void testAnApprovalInAWorkflowAnAgentCallsNamesTheUserWhoStartedTheAgentRun() {
+        saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        long agentJobId = saveJob("jane@example.com", null);
+        long toolJobId = saveJob("system", null);
+
+        AgentSubflowLink agentSubflowLink = new AgentSubflowLink(agentJobId, "resume-id", null);
+
+        saveJobMetadata(toolJobId, agentSubflowLink.toMetadata());
+
+        long toolChildJobId = saveJob("system", saveTaskExecution(toolJobId));
+
+        assertThat(enforceApproval(createRunToolCall(toolJobId)).triggeredBy()).isEqualTo("jane@example.com");
+        assertThat(enforceApproval(createRunToolCall(toolChildJobId)).triggeredBy()).isEqualTo("jane@example.com");
+    }
+
+    @Test
+    public void testAnApprovalOfARestartedRunNamesTheUserWhoRestartedIt() {
+        saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        long rootJobId = saveJob("system", null);
+        long childJobId = saveJob("system", saveTaskExecution(rootJobId));
+
+        saveJobMetadata(rootJobId, Map.of(MetadataConstants.RESTARTED_BY, "bob@example.com"));
+
+        assertThat(enforceApproval(createRunToolCall(rootJobId)).triggeredBy()).isEqualTo("bob@example.com");
+        assertThat(enforceApproval(createRunToolCall(childJobId)).triggeredBy()).isEqualTo("bob@example.com");
+    }
+
+    @Test
+    public void testAnApprovalOfARunNoUserStartedNamesNobody() {
+        saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        assertThat(enforceApproval(createRunToolCall(saveJob("system", null))).triggeredBy()).isNull();
+        assertThat(enforceApproval(createRunToolCall(saveJob("anonymousUser", null))).triggeredBy()).isNull();
+        assertThat(enforceApproval(createWorkspaceToolCall(workspaceId)).triggeredBy()).isNull();
+    }
+
+    @Test
+    public void testAnApprovalIsDeniedWhenTheRunCannotBeLookedUp() {
+        ComponentRule componentRule = saveComponentRule(
+            "sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        Decision decision = componentRuleEnforcer.enforceBeforeCall(createRunToolCall(999_999L));
+
+        assertThat(decision).isInstanceOfSatisfying(
+            Decision.Block.class,
+            block -> assertThat(block.reason()).contains("the person who started the run could not be checked"));
+        assertThat(decision.ruleMatches())
+            .containsExactly(new RuleMatch(componentRule.getId(), "REQUIRE_APPROVAL", false));
+    }
+
+    @Test
+    public void testAnApprovalCarriesTheChannelsOfEveryMatchingRuleOnce() {
+        Connection connection = connectionService.create(
+            Connection.builder()
+                .componentName("slack")
+                .name("Admin Slack")
+                .parameters(Map.of("token", "secret"))
+                .type(PlatformType.AUTOMATION)
+                .build());
+
+        ComponentRuleApprovalChannel slackApprovalChannel = new ComponentRuleApprovalChannel(
+            "slack", 1, "approvalRequest", Map.of("channel", "C-ADMINS"), connection.getId());
+        ComponentRuleApprovalChannel discordApprovalChannel = new ComponentRuleApprovalChannel(
+            "discord", 1, "approvalRequest", Map.of(), null);
+        ComponentRuleApprovalChannel brokenApprovalChannel = new ComponentRuleApprovalChannel(
+            "telegram", 1, "approvalRequest", Map.of(), 999_999L);
+
+        saveApprovalRule(List.of(slackApprovalChannel, brokenApprovalChannel));
+        saveApprovalRule(List.of(slackApprovalChannel, discordApprovalChannel));
+
+        Decision.RequireApproval requireApproval = enforceApproval(createWorkspaceToolCall(workspaceId));
+
+        assertThat(requireApproval.approvalChannels())
+            .extracting(ApprovalChannel::componentName)
+            .containsExactlyInAnyOrder("slack", "discord");
+        assertThat(requireApproval.approvalChannels())
+            .filteredOn(approvalChannel -> "slack".equals(approvalChannel.componentName()))
+            .singleElement()
+            .satisfies(approvalChannel -> {
+                ComponentConnection componentConnection = Objects.requireNonNull(
+                    approvalChannel.componentConnection());
+
+                assertThat(approvalChannel.parameters()
+                    .get("channel")).isEqualTo("C-ADMINS");
+                assertThat(componentConnection.connectionId()).isEqualTo(connection.getId());
+                assertThat(componentConnection.getParameters()
+                    .get("token")).isEqualTo("secret");
+            });
+    }
+
+    @Test
+    public void testOnlyWorkspaceRulesLetTheWorkspaceAdminsApprove() {
+        saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true", workspaceId, false);
+
+        assertThat(enforceApproval(createWorkspaceToolCall(workspaceId)).approverWorkspaceId())
+            .isEqualTo(workspaceId);
+
+        componentRuleService.saveComponentRule(
+            createComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true", null, false));
+
+        assertThat(enforceApproval(createWorkspaceToolCall(workspaceId)).approverWorkspaceId()).isNull();
+    }
+
+    private Decision.RequireApproval enforceApproval(ToolCall toolCall) {
+        Decision decision = componentRuleEnforcer.enforceBeforeCall(toolCall);
+
+        assertThat(decision).isInstanceOf(Decision.RequireApproval.class);
+
+        return (Decision.RequireApproval) decision;
+    }
+
+    private void saveApprovalRule(List<ComponentRuleApprovalChannel> approvalChannels) {
+        ComponentRule componentRule = createComponentRule(
+            "sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true", null, false);
+
+        componentRule.setApprovalChannels(approvalChannels);
+
+        componentRuleService.saveComponentRule(componentRule);
+    }
+
+    private long saveJob(String createdBy, @Nullable Long parentTaskExecutionId) {
+        Job job = new Job();
+
+        job.setStatus(Job.Status.STARTED);
+        job.setWorkflowId(WORKFLOW_ID);
+
+        if (parentTaskExecutionId != null) {
+            job.setParentTaskExecutionId(parentTaskExecutionId);
+        }
+
+        Job savedJob = jobRepository.save(job);
+
+        long jobId = Objects.requireNonNull(savedJob.getId());
+
+        jdbcTemplate.update("UPDATE job SET created_by = ? WHERE id = ?", createdBy, jobId);
+
+        return jobId;
+    }
+
+    private void saveJobMetadata(long jobId, Map<String, ?> metadata) {
+        Optional<Job> jobOptional = jobRepository.findById(jobId);
+
+        Job job = jobOptional.orElseThrow();
+
+        job.setMetadata(metadata);
+
+        jobRepository.save(job);
+    }
+
+    private long saveTaskExecution(long jobId) {
+        TaskExecution taskExecution = taskExecutionRepository.save(
+            TaskExecution.builder()
+                .jobId(jobId)
+                .taskNumber(1)
+                .workflowTask(new WorkflowTask(Map.of("name", "subflow1", "type", "subflow/v1")))
+                .build());
+
+        return Objects.requireNonNull(taskExecution.getId());
+    }
+
+    private static ToolCall createRunToolCall(long jobId) {
+        return new ToolCall(
+            COMPONENT_NAME, "sendMessage", "SLACK_SEND_MESSAGE", Map.of("channel", "C05QG7RF30A"), 3L, jobId, 7L, null,
+            null, null);
     }
 
     private List<PersistentAuditEvent> findEvents() {

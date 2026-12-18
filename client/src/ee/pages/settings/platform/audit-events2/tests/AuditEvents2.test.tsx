@@ -36,11 +36,13 @@ vi.mock('@/shared/middleware/graphql', () => ({
 }));
 
 vi.mock('@/shared/layout/LayoutContainer', () => ({
-    default: ({children, header}: {children: ReactNode; header: ReactNode}) => (
+    default: ({children, footer, header}: {children: ReactNode; footer?: ReactNode; header: ReactNode}) => (
         <div>
             {header}
 
             <main>{children}</main>
+
+            {footer}
         </div>
     ),
 }));

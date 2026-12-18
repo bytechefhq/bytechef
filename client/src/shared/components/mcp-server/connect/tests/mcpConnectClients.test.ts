@@ -174,19 +174,38 @@ describe('MCP_CONNECT_CLIENTS', () => {
         }
     });
 
-    it('adds the ByteChef plugin step to every Claude Code tab after the server step', () => {
+    it('adds the ByteChef plugin steps to every Claude Code tab after the server step', () => {
         const claudeCode = MCP_CONNECT_CLIENTS.find((client) => client.id === 'claude-code')!;
 
         for (const mode of AUTH_MODES) {
             for (const tab of claudeCode.getTabs({...createContext(mode), bytechefSkills: true})) {
                 const titles = tab.steps.map((step) => step.title);
 
+                const marketplaceStep = tab.steps.find((step) => step.title === 'Add the ByteChef plugin marketplace');
                 const pluginStep = tab.steps.find((step) => step.title === 'Install the ByteChef plugin');
 
-                expect(pluginStep?.codeSnippet, `${mode} ${tab.id}`).toBe(
-                    '/plugin marketplace add bytechefhq/bytechef\n/plugin install bytechef@bytechef'
+                expect(marketplaceStep?.codeSnippet, `${mode} ${tab.id}`).toBe(
+                    '/plugin marketplace add bytechefhq/bytechef'
                 );
-                expect(titles.indexOf('Install the ByteChef plugin'), `${mode} ${tab.id}`).toBeGreaterThan(0);
+                expect(pluginStep?.codeSnippet, `${mode} ${tab.id}`).toBe('/plugin install bytechef@bytechef');
+                expect(titles.indexOf('Add the ByteChef plugin marketplace'), `${mode} ${tab.id}`).toBeGreaterThan(0);
+                expect(titles.indexOf('Install the ByteChef plugin'), `${mode} ${tab.id}`).toBe(
+                    titles.indexOf('Add the ByteChef plugin marketplace') + 1
+                );
+            }
+        }
+    });
+
+    it('gives each Claude Code slash command its own step', () => {
+        const claudeCode = MCP_CONNECT_CLIENTS.find((client) => client.id === 'claude-code')!;
+
+        for (const mode of AUTH_MODES) {
+            for (const tab of claudeCode.getTabs({...createContext(mode), bytechefSkills: true})) {
+                for (const step of tab.steps) {
+                    if (step.codeSnippet?.startsWith('/')) {
+                        expect(step.codeSnippet, `${mode} ${tab.id} ${step.title}`).not.toContain('\n');
+                    }
+                }
             }
         }
     });

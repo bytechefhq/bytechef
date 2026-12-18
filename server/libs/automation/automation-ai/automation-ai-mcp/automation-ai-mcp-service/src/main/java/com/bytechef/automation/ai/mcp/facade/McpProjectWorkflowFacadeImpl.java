@@ -27,7 +27,7 @@ import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.util.McpWorkflowUtils;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
-import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.commons.util.MapUtils;
@@ -63,6 +63,7 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
 
     private final McpProjectService mcpProjectService;
     private final McpProjectWorkflowService mcpProjectWorkflowService;
+    private final ProjectDeploymentFacade projectDeploymentFacade;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final ProjectWorkflowService projectWorkflowService;
     private final WorkflowService workflowService;
@@ -70,11 +71,13 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
     @SuppressFBWarnings("EI")
     public McpProjectWorkflowFacadeImpl(
         McpProjectService mcpProjectService, McpProjectWorkflowService mcpProjectWorkflowService,
+        ProjectDeploymentFacade projectDeploymentFacade,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         ProjectWorkflowService projectWorkflowService, WorkflowService workflowService) {
 
         this.mcpProjectService = mcpProjectService;
         this.mcpProjectWorkflowService = mcpProjectWorkflowService;
+        this.projectDeploymentFacade = projectDeploymentFacade;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.projectWorkflowService = projectWorkflowService;
         this.workflowService = workflowService;
@@ -121,7 +124,8 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
     public List<ProjectWorkflow> getToolEligibleProjectVersionWorkflows(long projectId, int projectVersion) {
         return projectWorkflowService.getProjectWorkflows(projectId, projectVersion)
             .stream()
-            .filter(projectWorkflow -> projectWorkflow.getType() == ProjectWorkflowType.WORKFLOW)
+            .filter(projectWorkflow -> !projectWorkflow.getType()
+                .isGenerated())
             .filter(projectWorkflow -> {
                 Workflow workflow = workflowService.getWorkflow(projectWorkflow.getWorkflowId());
 
@@ -154,7 +158,23 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
     })
     @PreAuthorize("hasPermission(#mcpProjectWorkflowId, 'McpProjectWorkflow', 'MCP_EDIT')")
     public McpProjectWorkflow updateMcpProjectWorkflowEnabled(long mcpProjectWorkflowId, boolean enabled) {
-        return mcpProjectWorkflowService.updateEnabled(mcpProjectWorkflowId, enabled);
+        McpProjectWorkflow mcpProjectWorkflow = mcpProjectWorkflowService.updateEnabled(mcpProjectWorkflowId, enabled);
+
+        if (enabled) {
+            enableProjectDeploymentWorkflow(mcpProjectWorkflow.getProjectDeploymentWorkflowId());
+        }
+
+        return mcpProjectWorkflow;
+    }
+
+    private void enableProjectDeploymentWorkflow(long projectDeploymentWorkflowId) {
+        ProjectDeploymentWorkflow projectDeploymentWorkflow =
+            projectDeploymentWorkflowService.getProjectDeploymentWorkflow(projectDeploymentWorkflowId);
+
+        if (!projectDeploymentWorkflow.isEnabled()) {
+            projectDeploymentFacade.enableProjectDeploymentWorkflow(
+                projectDeploymentWorkflow.getProjectDeploymentId(), projectDeploymentWorkflow.getWorkflowId(), true);
+        }
     }
 
     @Override

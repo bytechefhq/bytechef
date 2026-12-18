@@ -18,6 +18,7 @@ spring:
           model: ${bytechef.ai.copilot.openai.chat.options.model}
           temperature: ${bytechef.ai.copilot.openai.chat.options.temperature}
     vectorstore:
+      type: none
       pgvector:
         dimensions: ${bytechef.ai.vectorstore.pgvector.dimensions}
         initialize-schema: true
@@ -42,12 +43,10 @@ bytechef:
       anthropic:
         chat:
           options:
-            model: claude-sonnet-4-5
+            model: claude-sonnet-4-6
             temperature: 0.5
       chat:
         provider: openai
-      embedding:
-        provider: OPENAI
       # Default LLM provider of the Copilot when the user has not selected one; empty uses the catalog default
       provider:
       enabled: true
@@ -57,10 +56,8 @@ bytechef:
           options:
             model: gpt-4.1
             temperature: 0.5
-      vectorstore:
-        pgvector:
-          dimensions: 1536
-          url: jdbc:postgresql://localhost:5432/bytechef
-          username: postgres
-          password: postgres
+    vectorstore:
+      provider: PGVECTOR
+      pgvector:
+        dimensions: 1536
   edition: EE

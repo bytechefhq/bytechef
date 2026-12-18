@@ -188,7 +188,7 @@ bytechef:
     brave:
       enabled: false
     copilot:
-      enabled: false
+      enabled: true
       # Default LLM provider of the Copilot when the user has not selected one; empty uses the catalog default
       provider:
     firecrawl:
@@ -210,6 +210,11 @@ bytechef:
         port: 6379
         session-key-prefix: "bytechef-session:"
       session-max-archived-events: 1000
+    model-catalog:
+      refresh:
+        enabled: true
+        interval: P1D
+        url: https://models.dev/api.json
     provider:
       chat:
         anthropic:
@@ -219,6 +224,9 @@ bytechef:
         deep-seek:
           options:
             model: deepseek-chat
+        grok:
+          options:
+            model: grok-4.7
         groq:
           options:
             model: llama-3.3-70b-versatile

@@ -7,20 +7,23 @@ import {CalendarIcon, EllipsisVerticalIcon} from 'lucide-react';
 import {twMerge} from 'tailwind-merge';
 
 import useApiConnectorEndpointListItem from '../hooks/useApiConnectorEndpointListItem';
+import {getHttpMethodBadgeColor} from '../utils/httpMethod-utils';
 
 interface ApiConnectorEndpointListItemProps {
     apiConnectorEndpoint: ApiConnectorEndpoint;
+    apiConnectorId: string;
     apiConnectorName: string;
     specification?: string;
 }
 
 const ApiConnectorEndpointListItem = ({
     apiConnectorEndpoint,
+    apiConnectorId,
     apiConnectorName,
     specification,
 }: ApiConnectorEndpointListItemProps) => {
-    const {handleClick, icon, lastExecutionDate, method, setShowEditWorkflowDialog, showEditWorkflowDialog, textColor} =
-        useApiConnectorEndpointListItem({apiConnectorEndpoint, apiConnectorName, specification});
+    const {handleClick, icon, lastExecutionDate, method, setShowEditWorkflowDialog, showEditWorkflowDialog} =
+        useApiConnectorEndpointListItem({apiConnectorEndpoint, apiConnectorId, apiConnectorName, specification});
 
     return (
         <>
@@ -28,10 +31,10 @@ const ApiConnectorEndpointListItem = ({
                 <div className="flex flex-1 items-center">
                     {method && (
                         <Badge
-                            className={twMerge('mr-4 w-20', textColor)}
+                            className={twMerge('mr-4 w-20', getHttpMethodBadgeColor(method))}
                             icon={icon}
                             label={method}
-                            styleType="outline-outline"
+                            styleType="secondary-filled"
                             weight="semibold"
                         />
                     )}

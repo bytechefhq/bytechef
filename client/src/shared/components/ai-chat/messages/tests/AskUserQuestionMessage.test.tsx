@@ -1,4 +1,3 @@
-import {aiChatAskedQuestionsStore} from '@/shared/components/ai-chat/stores/useAiChatAskedQuestionsStore';
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -17,10 +16,10 @@ vi.mock('@assistant-ui/react', async () => {
                     appendCalls.push(message);
                     threadMessages.push(message);
                 },
-                getState: () => ({messages: threadMessages}),
-                subscribe: () => () => {},
             },
         })),
+        useAuiState: (selector: (state: unknown) => unknown) =>
+            selector({message: {index: 0}, thread: {messages: [{role: 'assistant'}, ...threadMessages]}}),
     };
 });
 
@@ -161,7 +160,6 @@ describe('AskUserQuestionMessage', () => {
     beforeEach(() => {
         threadMessages.length = 0;
         appendCalls.length = 0;
-        aiChatAskedQuestionsStore.getState().reset();
     });
 
     it('renders a single-step card with option buttons + Other… affordance', async () => {
@@ -175,14 +173,14 @@ describe('AskUserQuestionMessage', () => {
         expect(screen.getByRole('button', {name: /other/i})).toBeInTheDocument();
     });
 
-    it('appends "User picked: <label>" when single-question single-select option is clicked', async () => {
+    it('appends the question with its answer when a single-select option is clicked', async () => {
         await renderMessage(SINGLE_SELECT_DATA);
 
         await userEvent.click(screen.getByRole('button', {name: 'slack'}));
 
         expect(appendCalls).toHaveLength(1);
         expect(appendCalls[0]).toMatchObject({
-            content: [{text: 'User picked: slack', type: 'text'}],
+            content: [{text: 'User picked:\n- Which messaging component? → slack', type: 'text'}],
             role: 'user',
         });
     });
@@ -302,54 +300,44 @@ describe('AskUserQuestionMessage', () => {
         await userEvent.click(screen.getByRole('button', {name: /submit all/i}));
 
         expect(appendCalls[0]).toMatchObject({
-            content: [{text: 'User picked: read, write', type: 'text'}],
+            content: [{text: 'User picked:\n- Which capabilities? → read, write', type: 'text'}],
             role: 'user',
         });
     });
 
-    it('after answering the wizard, re-mounting shows the persisted "Picked" summary instead of prompting again', async () => {
-        await renderMessage(WIZARD_DATA);
+    it('disappears once the question is answered', async () => {
+        const {container} = await renderMessage(WIZARD_DATA);
 
         await userEvent.click(screen.getByRole('button', {name: '#general'}));
         await userEvent.click(screen.getByRole('button', {name: 'Good morning!'}));
         await userEvent.click(screen.getByRole('button', {name: 'UTC'}));
 
-        // Re-mount: the wizard should NOT walk the user through the questions again.
-        const {default: AskUserQuestionMessage} = await import('../AskUserQuestionMessage');
-
-        render(
-            <AskUserQuestionMessage
-                data={WIZARD_DATA}
-                name="ask-user-question"
-                status={{type: 'complete'}}
-                type="data"
-            />
-        );
-
-        expect(screen.queryByText(/question 1 of 3/i)).not.toBeInTheDocument();
-        // The persisted summary echoes the answers back.
-        expect(screen.getAllByText(/picked/i).length).toBeGreaterThan(0);
-        expect(screen.getAllByText(/#general/i).length).toBeGreaterThan(0);
+        expect(container).toBeEmptyDOMElement();
     });
 
-    it('shows only the answer, not the question, in the persisted summary of a single-question card', async () => {
+    it('stays away when the chat is opened again after the answer', async () => {
+        threadMessages.push({content: [{text: 'User picked: slack', type: 'text'}], role: 'user'});
+
+        const {container} = await renderMessage(SINGLE_SELECT_DATA);
+
+        expect(container).toBeEmptyDOMElement();
+    });
+
+    it('stays open while only assistant messages follow it', async () => {
+        threadMessages.push({content: [{text: 'One moment', type: 'text'}], role: 'assistant'});
+
         await renderMessage(SINGLE_SELECT_DATA);
+
+        expect(screen.getByRole('button', {name: 'slack'})).toBeInTheDocument();
+    });
+
+    it('keeps the question as text in plain answer mode, where the answer does not repeat it', async () => {
+        await renderMessage({...SINGLE_SELECT_DATA, answerFormat: 'plain'});
 
         await userEvent.click(screen.getByRole('button', {name: 'slack'}));
 
-        const {default: AskUserQuestionMessage} = await import('../AskUserQuestionMessage');
-
-        render(
-            <AskUserQuestionMessage
-                data={SINGLE_SELECT_DATA}
-                name="ask-user-question"
-                status={{type: 'complete'}}
-                type="data"
-            />
-        );
-
-        expect(screen.getAllByText('slack', {selector: 'span.font-medium'}).length).toBeGreaterThan(0);
-        expect(screen.queryByText(/→/)).not.toBeInTheDocument();
+        expect(screen.getByText('Which messaging component?')).toBeInTheDocument();
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
 
     it('renders a searchable combobox (not stacked buttons) when single-select options exceed the threshold', async () => {
@@ -362,7 +350,7 @@ describe('AskUserQuestionMessage', () => {
         await userEvent.click(screen.getByRole('option', {name: 'tech-team'}));
 
         expect(appendCalls).toHaveLength(1);
-        expect(JSON.stringify(appendCalls[0])).toContain('User picked: tech-team');
+        expect(JSON.stringify(appendCalls[0])).toContain('→ tech-team');
     });
 
     it('renders a MultiSelect (not stacked checkboxes) when multi-select options exceed the threshold', async () => {

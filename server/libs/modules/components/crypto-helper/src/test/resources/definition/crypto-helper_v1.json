@@ -376,7 +376,7 @@
       "type": "STRING"
     }, {
       "advancedOption": false,
-      "controlType": "TEXT",
+      "controlType": "PASSWORD",
       "defaultValue": null,
       "description": "Key that will be used for the encryption.",
       "displayCondition": null,
@@ -2907,7 +2907,7 @@
       "type": "STRING"
     }, {
       "advancedOption": false,
-      "controlType": "TEXT",
+      "controlType": "PASSWORD",
       "defaultValue": null,
       "description": "Key that will be used for the encryption.",
       "displayCondition": null,

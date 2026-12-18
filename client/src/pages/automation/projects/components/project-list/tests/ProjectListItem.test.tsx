@@ -59,9 +59,17 @@ const renderProjectListItem = (
     projectOverrides: Partial<Project> = {},
     {
         agentCount = 0,
+        dataSyncCount = 0,
         defaultTab,
         firstAgentPath,
-    }: {agentCount?: number; defaultTab?: ProjectListItemTabType; firstAgentPath?: string} = {}
+        firstDataSyncPath,
+    }: {
+        agentCount?: number;
+        dataSyncCount?: number;
+        defaultTab?: ProjectListItemTabType;
+        firstAgentPath?: string;
+        firstDataSyncPath?: string;
+    } = {}
 ) =>
     render(
         <MemoryRouter>
@@ -71,9 +79,12 @@ const renderProjectListItem = (
                         activeTab={activeTab}
                         agentCount={agentCount}
                         agentsContent={<div>Agents content</div>}
+                        dataSyncCount={dataSyncCount}
+                        dataSyncsContent={<div>Data Syncs content</div>}
                         defaultTab={defaultTab}
                         deploymentsContent={<div>Deployments content</div>}
                         firstAgentPath={firstAgentPath}
+                        firstDataSyncPath={firstDataSyncPath}
                         onTabChange={onTabChange}
                         project={{...project, ...projectOverrides}}
                         remainingTags={[]}
@@ -130,14 +141,26 @@ it('opens the workflows tab when a collapsed row is clicked', () => {
     expect(hoisted.navigate).not.toHaveBeenCalled();
 });
 
-it('does not offer to expand a project without workflows or deployments', () => {
+it('opens the workflows tab of an empty project', () => {
     renderProjectListItem(undefined, {developmentDeploymentCount: 0, projectWorkflowIds: []});
 
-    expect(screen.queryByRole('button', {name: 'Toggle project'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Toggle project'})).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText('Orders_container'));
 
-    expect(onTabChange).not.toHaveBeenCalled();
+    expect(onTabChange).toHaveBeenCalledWith('workflows');
+});
+
+it('offers the agents and data syncs tabs of an empty project so the first one can be created', async () => {
+    renderProjectListItem('workflows', {developmentDeploymentCount: 0, projectWorkflowIds: []});
+
+    await userEvent.click(screen.getByRole('tab', {name: /^Agents \(0\)/}));
+
+    expect(onTabChange).toHaveBeenCalledWith('agents');
+
+    await userEvent.click(screen.getByRole('tab', {name: /^Data Syncs \(0\)/}));
+
+    expect(onTabChange).toHaveBeenCalledWith('dataSyncs');
 });
 
 it('offers to expand a project without workflows that still has deployments', () => {
@@ -160,6 +183,24 @@ it('offers to expand an empty project in the agents view so an agent can be crea
     fireEvent.click(screen.getByLabelText('Orders_container'));
 
     expect(onTabChange).toHaveBeenCalledWith('agents');
+});
+
+it('offers to expand a project that only has data syncs', () => {
+    renderProjectListItem(undefined, {developmentDeploymentCount: 0, projectWorkflowIds: []}, {dataSyncCount: 1});
+
+    expect(screen.getByRole('button', {name: 'Toggle project'})).toBeInTheDocument();
+});
+
+it('offers to expand an empty project in the data syncs view so a data sync can be created', () => {
+    renderProjectListItem(
+        undefined,
+        {developmentDeploymentCount: 0, projectWorkflowIds: []},
+        {defaultTab: 'dataSyncs'}
+    );
+
+    fireEvent.click(screen.getByLabelText('Orders_container'));
+
+    expect(onTabChange).toHaveBeenCalledWith('dataSyncs');
 });
 
 it('collapses an open row when it is clicked', () => {
@@ -193,6 +234,31 @@ it('links the title of a project that only has agents to its first agent', () =>
         undefined,
         {projectWorkflowIds: []},
         {agentCount: 2, firstAgentPath: '/automation/projects/7/agents/22'}
+    );
+
+    expect(screen.getByLabelText('Project title link')).toHaveAttribute('href', '/automation/projects/7/agents/22');
+});
+
+it('links the title of a project that only has data syncs to its first data sync', () => {
+    renderProjectListItem(
+        undefined,
+        {projectWorkflowIds: []},
+        {dataSyncCount: 1, firstDataSyncPath: '/automation/projects/7/data-syncs/31'}
+    );
+
+    expect(screen.getByLabelText('Project title link')).toHaveAttribute('href', '/automation/projects/7/data-syncs/31');
+});
+
+it('prefers the first agent over the first data sync for a project without workflows', () => {
+    renderProjectListItem(
+        undefined,
+        {projectWorkflowIds: []},
+        {
+            agentCount: 1,
+            dataSyncCount: 1,
+            firstAgentPath: '/automation/projects/7/agents/22',
+            firstDataSyncPath: '/automation/projects/7/data-syncs/31',
+        }
     );
 
     expect(screen.getByLabelText('Project title link')).toHaveAttribute('href', '/automation/projects/7/agents/22');

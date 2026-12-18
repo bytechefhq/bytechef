@@ -96,6 +96,19 @@ class ToolErrorsTest {
     }
 
     @Test
+    void testRuntimeFailureSaysASubAgentStoppedAtItsToolCallLimit() throws Exception {
+        String result = ToolErrors.runtimeFailure(
+            ToolErrorsTest.class, "buildWorkflow", new SubAgentToolCallLimitException());
+
+        JsonNode node = jsonMapper.readTree(result);
+        String message = node.get("error")
+            .asText();
+
+        assertThat(message).contains(
+            "buildWorkflow stopped before it finished", "tool call limit", "before you tell the user");
+    }
+
+    @Test
     void testRuntimeFailureFollowsExpectedShape() throws Exception {
         RuntimeException exception = new RuntimeException("oops");
 

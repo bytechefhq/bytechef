@@ -141,19 +141,27 @@ public class AiHubToolApprovalRuleFacadeIntTest {
     @Test
     public void testGetDefaultToolNamesListsOnlyTheRegisteredGatedTools() {
         assertThat(aiHubToolApprovalRuleFacade.getDefaultToolNames()).containsExactly(
-            "createProjectDeployment", "deleteAiAgentChannel", "deleteAiAgentElement", "deleteDataTableRow",
-            "deleteKnowledgeBase", "deleteKnowledgeBaseDocument", "deleteProject", "deleteProjectDeployment",
+            "createComponentRule", "createProjectDeployment", "deleteAiAgentChannel", "deleteAiAgentElement",
+            "deleteAiAgentEvalItem",
+            "deleteDataSync", "deleteDataTableColumn", "deleteDataTableRow", "deleteKnowledgeBase",
+            "deleteKnowledgeBaseDocument", "deleteProject",
+            "deleteProjectDeployment",
             "deleteWorkflow", "dropDataTable", "promoteWorkflow", "publishProject", "rollbackProjectDeployment",
-            "toggleProjectDeployment", "updateProjectDeployment");
+            "runDataSyncDeployment", "startAiAgentEvalRun", "toggleProjectDeployment", "updateApiConnector",
+            "updateApiConnectorEndpoints", "updateComponentRule",
+            "updateProjectDeployment", "updateProjectDeploymentWorkflow");
     }
 
     @Test
     public void testGetDefaultToolNamesListsTheGatedToolsOfTheCatalogs() {
+        List<String> defaultToolNames = aiHubToolApprovalRuleFacade.getDefaultToolNames();
+
         assertThat(toolNames(askAgent.getUnwrappedToolCallbacks()))
-            .doesNotContainAnyElementsOf(aiHubToolApprovalRuleFacade.getDefaultToolNames());
+            .doesNotContainAnyElementsOf(defaultToolNames);
         assertThat(toolNames(buildAgent.getUnwrappedToolCallbacks()))
-            .doesNotContainAnyElementsOf(aiHubToolApprovalRuleFacade.getDefaultToolNames());
-        assertThat(aiHubToolApprovalRuleFacade.getDefaultToolNames()).contains("deleteProject", "promoteWorkflow");
+            .filteredOn(defaultToolNames::contains)
+            .containsExactlyInAnyOrder("createComponentRule", "updateComponentRule");
+        assertThat(defaultToolNames).contains("deleteProject", "promoteWorkflow");
     }
 
     @Test

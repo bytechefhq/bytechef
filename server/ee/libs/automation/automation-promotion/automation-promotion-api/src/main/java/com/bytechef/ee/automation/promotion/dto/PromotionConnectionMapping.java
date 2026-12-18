@@ -17,10 +17,11 @@ import org.jspecify.annotations.Nullable;
  */
 public record PromotionConnectionMapping(
     long sourceConnectionId, String sourceConnectionName, String componentName, int connectionVersion,
-    @Nullable Long suggestedTargetConnectionId, List<String> usedBy,
+    @Nullable Long suggestedTargetConnectionId, List<Long> existingTargetConnectionIds, List<String> usedBy,
     List<PromotionConnectionCandidate> targetCandidates) {
 
     public PromotionConnectionMapping {
+        existingTargetConnectionIds = List.copyOf(existingTargetConnectionIds);
         usedBy = List.copyOf(usedBy);
         targetCandidates = List.copyOf(targetCandidates);
     }

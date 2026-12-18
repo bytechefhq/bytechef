@@ -118,7 +118,7 @@ const A2aProjectWorkflowListItem = ({
 
                 <Switch
                     aria-label={`Enable ${workflowLabel}`}
-                    checked={a2aProjectWorkflow.enabled}
+                    checked={a2aProjectWorkflow.enabled && a2aProjectWorkflow.projectDeploymentWorkflowEnabled}
                     className="mr-1"
                     disabled={enablePending}
                     onCheckedChange={onEnabledChange}

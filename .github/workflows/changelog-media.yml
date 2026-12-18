@@ -120,11 +120,22 @@ jobs:
           restore-keys: ${{ runner.os }}-gradle
 
       - name: Start infrastructure
+        id: infrastructure
         working-directory: app/server
-        run: docker compose -f docker-compose.dev.infra.yml up -d
+        run: |
+          DATABASE_PASSWORD="$(openssl rand -hex 24)"
+
+          echo "::add-mask::$DATABASE_PASSWORD"
+          echo "PASSWORD_FROM_LOCAL_DOT_ENV_FILE=$DATABASE_PASSWORD" > .env
+          echo "database-password=$DATABASE_PASSWORD" >> "$GITHUB_OUTPUT"
+
+          docker compose -f docker-compose.dev.infra.yml up -d --wait
 
       - name: Start server
         working-directory: app
+        env:
+          BYTECHEF_AI_VECTORSTORE_PGVECTOR_PASSWORD: ${{ steps.infrastructure.outputs.database-password }}
+          BYTECHEF_DATASOURCE_PASSWORD: ${{ steps.infrastructure.outputs.database-password }}
         run: nohup ./gradlew -p server/apps/server-app bootRun --no-daemon > "$CAPTURE_DIR/server.log" 2>&1 &
 
       - name: Install client and browsers

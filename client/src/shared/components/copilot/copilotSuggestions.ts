@@ -5,6 +5,29 @@ export type CopilotSuggestionType = Exclude<SuggestionConfig, string>;
 
 const NO_SUGGESTIONS: CopilotSuggestionType[] = [];
 
+const CODE_WORKFLOW_SUGGESTIONS: CopilotSuggestionType[] = [
+    {
+        label: 'this code workflow does',
+        prompt: 'Explain what this code workflow does.',
+        title: 'Explain what',
+    },
+    {
+        label: 'in this code workflow',
+        prompt: 'Find bugs in this code workflow.',
+        title: 'Find bugs',
+    },
+    {
+        label: 'a component action from code?',
+        prompt: 'How do I call a component action from code?',
+        title: 'How do I call',
+    },
+    {
+        label: 'that posts the result to Slack',
+        prompt: 'Add a task that posts the result to Slack.',
+        title: 'Add a task',
+    },
+];
+
 const WORKFLOW_EDITOR_SUGGESTIONS: CopilotSuggestionType[] = [
     {
         label: 'does end-to-end.',
@@ -52,6 +75,23 @@ const WORKFLOW_EXECUTION_SUGGESTIONS: CopilotSuggestionType[] = [
 ];
 
 export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]>> = {
+    [Source.A2A_SERVER]: [
+        {
+            label: 'this A2A server exposes',
+            prompt: 'List the skills this A2A server exposes.',
+            title: 'List the skills',
+        },
+        {
+            label: 'so other agents know when to call them',
+            prompt: 'Rewrite the skill descriptions so other agents know when to call them.',
+            title: 'Rewrite the skill descriptions',
+        },
+        {
+            label: 'from a published project',
+            prompt: 'Add workflows from a published project as skills.',
+            title: 'Add workflows',
+        },
+    ],
     [Source.AI_AGENT]: [
         {
             label: 'does and which tools it uses.',
@@ -74,6 +114,72 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             title: 'How do I run this agent',
         },
     ],
+    [Source.AI_AGENT_EVAL]: [
+        {
+            label: 'for this agent',
+            prompt: 'Suggest test scenarios for this agent, including edge cases.',
+            title: 'Suggest test scenarios',
+        },
+        {
+            label: 'should this agent have?',
+            prompt: 'Which judges should this agent have?',
+            title: 'Which judges',
+        },
+        {
+            label: 'in the latest run fail?',
+            prompt: 'Why did scenarios in the latest run fail, and how can I fix them?',
+            title: 'Why did scenarios',
+        },
+        {
+            label: 'with the one before it',
+            prompt: 'Compare the latest run with the one before it and list any regressions.',
+            title: 'Compare the latest run',
+        },
+    ],
+    [Source.API_COLLECTION]: [
+        {
+            label: 'of this collection',
+            prompt: 'List the endpoints of this collection.',
+            title: 'List the endpoints',
+        },
+        {
+            label: 'are disabled?',
+            prompt: 'Which endpoints of this collection are disabled?',
+            title: 'Which endpoints',
+        },
+        {
+            label: 'does each endpoint run?',
+            prompt: 'Which workflow does each endpoint of this collection run?',
+            title: 'Which workflow',
+        },
+        {
+            label: 'for a project',
+            prompt: 'Create an API collection for a project.',
+            title: 'Create an API collection',
+        },
+    ],
+    [Source.API_CONNECTOR]: [
+        {
+            label: 'of this connector',
+            prompt: 'List the endpoints of this connector.',
+            title: 'List the endpoints',
+        },
+        {
+            label: 'from a documentation URL',
+            prompt: 'Create an API connector from a documentation URL.',
+            title: 'Create an API connector',
+        },
+        {
+            label: 'to this connector',
+            prompt: 'Add an endpoint to this connector.',
+            title: 'Add an endpoint',
+        },
+        {
+            label: 'from documentation fail?',
+            prompt: 'Why can generating a connector from documentation fail?',
+            title: 'Why can generating a connector',
+        },
+    ],
     [Source.ASSET_FILE]: [
         {
             label: 'with their sizes and types',
@@ -94,6 +200,75 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             label: 'from a URL',
             prompt: 'Create a file from a URL.',
             title: 'Create a file',
+        },
+    ],
+    [Source.CODE_WORKFLOW]: CODE_WORKFLOW_SUGGESTIONS,
+    [Source.CODE_WORKFLOW_EMBEDDED]: CODE_WORKFLOW_SUGGESTIONS,
+    [Source.CODE_WORKFLOW_EMBEDDED_AUTOMATION]: CODE_WORKFLOW_SUGGESTIONS,
+    [Source.COMPONENT_RULE]: [
+        {
+            label: 'between BLOCK, REQUIRE_APPROVAL and TAG',
+            prompt: 'Explain the difference between BLOCK, REQUIRE_APPROVAL and TAG.',
+            title: 'Explain the difference',
+        },
+        {
+            label: 'to external domains',
+            prompt: 'Write a rule that blocks Gmail sends to external domains.',
+            title: 'Block Gmail sends',
+        },
+        {
+            label: 'before a Slack message is sent',
+            prompt: 'Write a rule that requires approval before a Slack message is sent.',
+            title: 'Require approval',
+        },
+        {
+            label: 'run in the AFTER phase?',
+            prompt: 'When should a rule run in the AFTER phase?',
+            title: 'When should a rule',
+        },
+    ],
+    [Source.CUSTOM_COMPONENT]: [
+        {
+            label: 'this component does',
+            prompt: 'Explain what this component does.',
+            title: 'Explain what',
+        },
+        {
+            label: 'that fetches a record by id',
+            prompt: 'Add an action that fetches a record by id.',
+            title: 'Add an action',
+        },
+        {
+            label: 'that uses an API key',
+            prompt: 'Add a connection that uses an API key.',
+            title: 'Add a connection',
+        },
+        {
+            label: 'to publish this component?',
+            prompt: 'What do I need to publish this component?',
+            title: 'What do I need',
+        },
+    ],
+    [Source.DATA_SYNC]: [
+        {
+            label: 'does and when it runs',
+            prompt: 'Explain what this Data Sync copies and when it runs.',
+            title: 'Explain what this Data Sync',
+        },
+        {
+            label: 'ready to run?',
+            prompt: 'Is this Data Sync ready to run, and what is still missing?',
+            title: 'Is this Data Sync',
+        },
+        {
+            label: 'with matching names',
+            prompt: 'Map the source fields to the destination fields with matching names.',
+            title: 'Map the fields',
+        },
+        {
+            label: 'every morning',
+            prompt: 'Run this Data Sync every morning at 8.',
+            title: 'Run this Data Sync',
         },
     ],
     [Source.DATA_TABLE]: [
@@ -177,6 +352,23 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             label: 'that start with a verb',
             prompt: 'Use snake_case tool names that start with a verb.',
             title: 'Use snake_case tool names',
+        },
+    ],
+    [Source.MCP_SERVER_EMBEDDED]: [
+        {
+            label: 'this MCP server exposes',
+            prompt: 'List the tools this MCP server exposes.',
+            title: 'List the tools',
+        },
+        {
+            label: 'to this MCP server',
+            prompt: 'Add the workflows of an integration instance configuration to this MCP server.',
+            title: 'Add workflows',
+        },
+        {
+            label: 'before it calls a tool',
+            prompt: 'Require users to authorize each tool before it is called.',
+            title: 'Require tool authorization',
         },
     ],
     [Source.PROJECT]: [

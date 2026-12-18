@@ -84,4 +84,30 @@ public class EachTaskDispatcherIntTest {
         Assertions.assertEquals(expected.size(), actual.size());
         Assertions.assertEquals(new HashSet<>(expected), new HashSet<>(actual));
     }
+
+    @Test
+    public void testIterateeFormulaIsEvaluatedForEachItem() {
+        TestVarTaskHandler<List<Object>, Object> codeExistsTaskHandler = new TestVarTaskHandler<>(
+            (valueMap, name, value) -> valueMap
+                .computeIfAbsent(name, key -> Collections.synchronizedList(new ArrayList<>()))
+                .add(value));
+
+        taskDispatcherJobTestExecutor.execute(
+            EncodingUtils.base64EncodeToString("each_v1_iteration_formulas"),
+            (contextService, counterService, taskExecutionService) -> List.of(
+                (taskCompletionHandler, taskDispatcher) -> new EachTaskCompletionHandler(
+                    counterService, taskCompletionHandler, taskExecutionService)),
+            (
+                eventPublisher, contextService, counterService, taskExecutionService) -> List.of(
+                    (taskDispatcher) -> new EachTaskDispatcher(
+                        contextService, counterService, EVALUATOR, eventPublisher, taskDispatcher,
+                        taskExecutionService, taskFileStorage)),
+            () -> Map.of("var/v1/set", codeExistsTaskHandler));
+
+        List<Object> codeExists = codeExistsTaskHandler.get("codeExists");
+
+        Assertions.assertEquals(2, codeExists.size());
+        Assertions.assertEquals(1, Collections.frequency(codeExists, true));
+        Assertions.assertEquals(1, Collections.frequency(codeExists, false));
+    }
 }

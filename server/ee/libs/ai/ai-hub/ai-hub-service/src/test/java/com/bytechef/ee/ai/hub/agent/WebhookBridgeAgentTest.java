@@ -444,6 +444,49 @@ class WebhookBridgeAgentTest {
     }
 
     @Test
+    void testStreamingPathPersistsTheApprovalRequestWithTheTurn() throws AGUIException {
+        givenStreamingChat();
+
+        ArgumentCaptor<SseStreamBridge> bridgeCaptor = ArgumentCaptor.forClass(SseStreamBridge.class);
+
+        createAgent().runAgent(parametersOf(buildInput("send the report")), subscriber);
+
+        verify(executor, timeout(2000)).stream(any(), any(), bridgeCaptor.capture());
+
+        SseStreamBridge bridge = bridgeCaptor.getValue();
+
+        bridge.onEvent(Map.of("event", "start", "payload", Map.of("jobId", 77)));
+        bridge.onEvent(
+            Map.of(
+                "__eventType", "approval_request", "expiresAt", "2026-12-20T10:00:00Z", "formDescription",
+                "To the whole team", "formTitle", "Send the report?", "formUrl", "http://localhost/resume/token",
+                "inputs", List.of(Map.of("name", "reason")), "resumeId", "token", "resumeUrl",
+                "http://localhost/job/resume/token"));
+        bridge.onSuspend();
+
+        verify(subscriber, timeout(2000)).onRunFinalized(any());
+
+        List<Message> messages = sessionMessages();
+
+        assertThat(messages).hasSize(3);
+
+        ToolResponseMessage toolResponseMessage = (ToolResponseMessage) messages.get(2);
+
+        ToolResponseMessage.ToolResponse toolResponse = toolResponseMessage.getResponses()
+            .getFirst();
+
+        assertThat(toolResponse.name()).isEqualTo("requestWorkflowApproval");
+        assertThat(JsonMapper.builder()
+            .build()
+            .readValue(toolResponse.responseData(), Map.class)).isEqualTo(
+                Map.of(
+                    "expiresAt", "2026-12-20T10:00:00Z", "formDescription", "To the whole team", "formTitle",
+                    "Send the report?", "formUrl", "http://localhost/resume/token", "hasInputs", true, "jobId", 77,
+                    "kind", "approval-request", "resumeId", "token", "resumeUrl",
+                    "http://localhost/job/resume/token"));
+    }
+
+    @Test
     void testStreamStartFailureEndsWithARunError() throws AGUIException {
         givenStreamingChat();
 

@@ -11,7 +11,6 @@ import {Project, Tag} from '@/shared/middleware/automation/configuration';
 import getCodeWorkflowLanguageLabel, {isJavaCodeWorkflow} from '@/shared/util/codeWorkflowLanguage-utils';
 import {MouseEvent, ReactNode, useCallback} from 'react';
 import {Link, useSearchParams} from 'react-router-dom';
-import {twMerge} from 'tailwind-merge';
 
 import TagList from '../../../../../shared/components/TagList';
 
@@ -20,9 +19,13 @@ interface ProjectItemProps {
     agentCount: number;
     agentsActions?: ReactNode;
     agentsContent: ReactNode;
+    dataSyncCount: number;
+    dataSyncsActions?: ReactNode;
+    dataSyncsContent: ReactNode;
     defaultTab?: ProjectListItemTabType;
     deploymentsContent: ReactNode;
     firstAgentPath?: string;
+    firstDataSyncPath?: string;
     onTabChange: (tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => void;
     project: Project;
     projectGitConfiguration?: ProjectGitConfigurationI;
@@ -35,9 +38,13 @@ const ProjectListItem = ({
     agentCount,
     agentsActions,
     agentsContent,
+    dataSyncCount,
+    dataSyncsActions,
+    dataSyncsContent,
     defaultTab = 'workflows',
     deploymentsContent,
     firstAgentPath,
+    firstDataSyncPath,
     onTabChange,
     project,
     projectGitConfiguration,
@@ -58,7 +65,6 @@ const ProjectListItem = ({
     const deploymentCount = project.developmentDeploymentCount;
     const workflowCount = project.projectWorkflowIds?.length ?? 0;
     const hasWorkflows = workflowCount > 0;
-    const expandable = hasWorkflows || agentCount > 0 || deploymentCount !== 0 || defaultTab === 'agents';
     const isPublished = !!(project.lastPublishedDate && project.lastProjectVersion);
     const showPublishedBadge = isPublished && !project.unpublishedChanges;
 
@@ -66,11 +72,11 @@ const ProjectListItem = ({
         ? javaCodeWorkflow
             ? undefined
             : `/automation/projects/${project.id}/project-workflows/${project.projectWorkflowIds?.[0]}?${searchParams}`
-        : firstAgentPath;
+        : firstAgentPath || firstDataSyncPath;
 
     const handleProjectListItemClick = useCallback(
         (event: MouseEvent) => {
-            if (!expandable || deploymentDialogOpen) {
+            if (deploymentDialogOpen) {
                 return;
             }
 
@@ -90,21 +96,18 @@ const ProjectListItem = ({
 
             onTabChange(activeTab ? undefined : defaultTab);
         },
-        [activeTab, defaultTab, deploymentDialogOpen, expandable, onTabChange]
+        [activeTab, defaultTab, deploymentDialogOpen, onTabChange]
     );
 
     return (
         <>
             <div
                 aria-label={`${project.name}_container`}
-                className={twMerge(
-                    'flex w-full items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover',
-                    expandable && 'cursor-pointer'
-                )}
+                className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover"
                 onClick={(event) => handleProjectListItemClick(event)}
                 role="presentation"
             >
-                <ListItemExpandButton hidden={!expandable} label="Toggle project" />
+                <ListItemExpandButton label="Toggle project" />
 
                 <div className="flex flex-1 items-center py-1 group-data-[state='open']/project:border-none">
                     <div
@@ -159,10 +162,7 @@ const ProjectListItem = ({
 
                         <div className="relative mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
                             <div className="flex min-h-6 items-center gap-2">
-                                <CollapsibleTrigger
-                                    className="group mr-2 flex shrink-0 items-center text-xs font-semibold whitespace-nowrap text-muted-foreground"
-                                    disabled={!expandable}
-                                >
+                                <CollapsibleTrigger className="group mr-2 flex shrink-0 items-center text-xs font-semibold whitespace-nowrap text-muted-foreground">
                                     <span className="mr-1">
                                         {workflowCount === 1 ? '1 workflow' : `${workflowCount} workflows`}
                                     </span>
@@ -249,6 +249,10 @@ const ProjectListItem = ({
                             <div onClick={(event) => event.stopPropagation()} role="presentation">
                                 {agentsActions}
                             </div>
+                        ) : activeTab === 'dataSyncs' ? (
+                            <div onClick={(event) => event.stopPropagation()} role="presentation">
+                                {dataSyncsActions}
+                            </div>
                         ) : (
                             tabActions
                         )
@@ -256,6 +260,8 @@ const ProjectListItem = ({
                     activeTab={activeTab ?? defaultTab}
                     agentCount={agentCount}
                     agentsContent={agentsContent}
+                    dataSyncCount={dataSyncCount}
+                    dataSyncsContent={dataSyncsContent}
                     deploymentsContent={deploymentsContent}
                     onTabChange={(tab) => onTabChange(tab)}
                     workflowCount={workflowCount}

@@ -1,0 +1,2000 @@
+---
+openapi: "3.0.1"
+info:
+  title: "The Embedded Public V1 API"
+  version: "1"
+servers:
+  - url: "/api/embedded/v1"
+tags:
+  - name: "app-event-trigger"
+    description: "The Embedded App Event Trigger Public API"
+  - name: "request-trigger"
+    description: "The Embedded Request Trigger Public API"
+  - name: "workflow-execution"
+    description: "The Embedded Workflow Execution Public API"
+  - name: "external-invocation"
+    description: "The Embedded External Invocation Public API"
+  - name: "trigger-subscription"
+    description: "The Embedded Trigger Subscription Public API"
+paths:
+#  /components:
+#    get:
+#      description: "Returns a list with all the available components from the component library."
+#      summary: "Returns a list with all the available components from the component library"
+#      tags:
+#      - "component"
+#      operationId: "getComponents"
+#      responses:
+#        "200":
+#          description: "The list of component objects."
+#          content:
+#            application/json:
+#              schema:
+#                type: "array"
+#                items:
+#                  $ref: '#/components/schemas/Component'
+#        "400":
+#          description: "Invalid Input"
+#        "401":
+#          description: "Unauthorized"
+#        "403":
+#          description: "Forbidden"
+#        "404":
+#          description: "Not Found"
+#        "429":
+#          description: "Limit Exceeded"
+#        "500":
+#          description: "Internal Error"
+#  /components/{componentName}/versions/{componentVersion}/actions:
+#    get:
+#      description: "Returns a list with all the available actions for a given component."
+#      summary: "Returns a list with all the available actions for a given component"
+#      tags:
+#        - "action"
+#      operationId: "getComponentActions"
+#      parameters:
+#        - name: "componentName"
+#          description: "The component name"
+#          in: "path"
+#          required: true
+#          schema:
+#            type: "string"
+#        - name: "componentVersion"
+#          description: "The component version"
+#          in: "path"
+#          required: true
+#          schema:
+#            type: "integer"
+#      responses:
+#        "200":
+#          description: "The list of component action objects."
+#          content:
+#            application/json:
+#              schema:
+#                type: "array"
+#                items:
+#                  $ref: '#/components/schemas/Action'
+#        "400":
+#          description: "Invalid Input"
+#        "401":
+#          description: "Unauthorized"
+#        "403":
+#          description: "Forbidden"
+#        "404":
+#          description: "Not Found"
+#        "429":
+#          description: "Limit Exceeded"
+#        "500":
+#          description: "Internal Error"
+  /{externalUserId}/components/{componentName}/versions/{componentVersion}/actions/{actionName}:
+    post:
+      description: "Executes an action of a component and returns the result as the response."
+      summary: "Executes an action of a component and returns the result as the response"
+      tags:
+        - "action"
+      operationId: "executeAction"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "X-Instance-Id"
+          in: header
+          schema:
+            type: integer
+            format: int64
+          example: 1234
+          description: The integration instance Id that uniquely identifies the connected user's specific integration instance
+          required: false
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "componentName"
+          description: "The component name."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "componentVersion"
+          description: "The component version."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+        - name: "actionName"
+          description: "The name of the action to call."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: "object"
+              required:
+                - input
+              properties:
+                input:
+                  description: The input parameters for the action.
+                  type: object
+                  additionalProperties: true
+        required: true
+      responses:
+        "200":
+          description: "The list of component action objects."
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "422":
+          $ref: "#/components/responses/unprocessableEntity"
+        "499":
+          $ref: "#/components/responses/remoteProviderError"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+        "501":
+          $ref: "#/components/responses/notImplemented"
+      security:
+        - bearerAuth: [ ]
+        - jwtBearerAuth: [ ]
+  /{externalUserId}/components/{componentName}/versions/{componentVersion}/triggers:
+    get:
+      description: "Returns a list with all the available triggers for a given component. The call must be made for the\
+        \ connected user in the path; a connected user's token for another user is rejected with 401."
+      summary: "Returns a list with all the available triggers for a given component"
+      tags:
+        - "trigger-subscription"
+      operationId: "getComponentTriggers"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "componentName"
+          description: "The component name."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "componentVersion"
+          description: "The component version."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+      responses:
+        "200":
+          description: "The list of component trigger objects."
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: '#/components/schemas/Trigger'
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+      security:
+        - bearerAuth: [ ]
+        - jwtBearerAuth: [ ]
+  /{externalUserId}/components/{componentName}/versions/{componentVersion}/triggers/{triggerName}/subscriptions:
+    post:
+      description: "Subscribes the connected user to a component trigger and returns the subscription. Trigger events\
+        \ are delivered to the subscription webhook URL, or to the environment webhook URL when none is set. When\
+        \ the trigger cannot be registered, the subscription is removed and the error response carries the error code\
+        \ and no subscription id. When that removal fails too, it carries the id of the subscription that was kept\
+        \ FAILED. While the call runs, the new subscription is listed as FAILED with no error. A connected user can\
+        \ have at most bytechef.embedded.trigger-subscription.max-per-connected-user subscriptions per environment\
+        \ (100 by default, 0 for no limit); beyond it the call answers 400. Only a call authenticated with an API key\
+        \ may set webhookUrl."
+      summary: "Subscribes the connected user to a component trigger"
+      tags:
+        - "trigger-subscription"
+      operationId: "createTriggerSubscription"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "X-Instance-Id"
+          in: header
+          schema:
+            type: integer
+            format: int64
+          example: 1234
+          description: The integration instance Id that uniquely identifies the connected user's specific integration instance. It must belong to the connected user, otherwise the call is rejected with 403, and to an integration of the requested component in the requested environment, otherwise the call is rejected with 400 USER_INPUT_ERROR. When omitted, the first instance of the integration is used.
+          required: false
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "componentName"
+          description: "The component name."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "componentVersion"
+          description: "The component version."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+        - name: "triggerName"
+          description: "The name of the trigger to subscribe to."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriggerSubscriptionRequest"
+        required: true
+      responses:
+        "200":
+          description: "The trigger subscription object."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TriggerSubscription'
+        "400":
+          $ref: "#/components/responses/triggerSubscriptionBadRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "499":
+          $ref: "#/components/responses/triggerSubscriptionFailed"
+        "500":
+          $ref: "#/components/responses/triggerSubscriptionInternalError"
+      security:
+        - bearerAuth: [ ]
+        - jwtBearerAuth: [ ]
+  /{externalUserId}/tools:
+    get:
+      description: "Returns a list with all the available tools."
+      summary: "Returns a list with all the available tools"
+      tags:
+        - "tool"
+      operationId: "getTools"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "categories"
+          description: "Filter by specific integration categories, depending on the integrations the user has connected."
+          in: "query"
+          required: false
+          schema:
+            type: "array"
+            items:
+              type: "string"
+        - name: "components"
+          description: "Filter by specific components, depending on the integrations the user has connected."
+          in: "query"
+          required: false
+          schema:
+            type: "array"
+            items:
+              type: "string"
+        - name: "tools"
+          description: "Filter by specific tools, depending on the integrations the user has connected."
+          in: "query"
+          required: false
+          schema:
+            type: "array"
+            items:
+              type: "string"
+      responses:
+        "200":
+          description: "The list of tool objects."
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/Tool"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "422":
+          $ref: "#/components/responses/unprocessableEntity"
+        "499":
+          $ref: "#/components/responses/remoteProviderError"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+        "501":
+          $ref: "#/components/responses/notImplemented"
+      security:
+        - bearerAuth: [ ]
+        - jwtBearerAuth: [ ]
+    post:
+      description: "Executes a tool and returns the result as the response."
+      summary: "Executes a tool and returns the result as the response"
+      tags:
+        - "tool"
+      operationId: "executeTool"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "X-Instance-Id"
+          in: header
+          schema:
+            type: integer
+            format: int64
+          example: 1234
+          description: The integration instance Id that uniquely identifies the connected user's specific integration instance
+          required: false
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: "object"
+              required:
+                - name
+                - parameters
+              properties:
+                name:
+                  description: The name of the tool to call.
+                  type: "string"
+                parameters:
+                  description: The input parameters for the tool.
+                  type: object
+                  additionalProperties: true
+        required: true
+      responses:
+        "200":
+          description: "The provider's response'."
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "422":
+          $ref: "#/components/responses/unprocessableEntity"
+        "499":
+          $ref: "#/components/responses/remoteProviderError"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+        "501":
+          $ref: "#/components/responses/notImplemented"
+      security:
+        - bearerAuth: [ ]
+        - jwtBearerAuth: [ ]
+  /{externalUserId}/trigger-subscriptions:
+    get:
+      description: "Returns the connected user's trigger subscriptions."
+      summary: "Returns the connected user's trigger subscriptions"
+      tags:
+        - "trigger-subscription"
+      operationId: "getTriggerSubscriptions"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "The list of trigger subscription objects."
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: '#/components/schemas/TriggerSubscription'
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+      security:
+        - bearerAuth: [ ]
+        - jwtBearerAuth: [ ]
+  /{externalUserId}/trigger-subscriptions/{id}:
+    delete:
+      description: "Unregisters the trigger and deletes the subscription."
+      summary: "Deletes a trigger subscription"
+      tags:
+        - "trigger-subscription"
+      operationId: "deleteTriggerSubscription"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "id"
+          description: "The id of the trigger subscription."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "204":
+          description: "The subscription was deleted successfully."
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/triggerSubscriptionNotFound"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+      security:
+        - bearerAuth: [ ]
+        - jwtBearerAuth: [ ]
+    get:
+      description: "Returns a single trigger subscription object."
+      summary: "Returns a trigger subscription"
+      tags:
+        - "trigger-subscription"
+      operationId: "getTriggerSubscription"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "id"
+          description: "The id of the trigger subscription."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "200":
+          description: "The trigger subscription object."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TriggerSubscription'
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/triggerSubscriptionNotFound"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+      security:
+        - bearerAuth: [ ]
+        - jwtBearerAuth: [ ]
+    put:
+      description: "Replaces the input, name, external id and webhook URL of a trigger subscription; a field left out\
+        \ is cleared. When the subscription is ENABLED, the trigger is unregistered, which stops running executions\
+        \ of the subscription, and registered again with the new input. When the new configuration cannot be saved,\
+        \ the previous trigger is registered again and the subscription stays ENABLED with its previous\
+        \ configuration. When the old trigger cannot be unregistered, the previous trigger cannot be restored or the\
+        \ new trigger cannot be registered, the subscription is left FAILED. In these cases the error response\
+        \ carries the error code and the subscription id. A subscription in any other status keeps its status and is\
+        \ not registered; enable it to register the trigger. A subscription whose integration instance is disabled or\
+        \ was deleted cannot be updated. Only a call authenticated with an API key may change webhookUrl."
+      summary: "Updates a trigger subscription"
+      tags:
+        - "trigger-subscription"
+      operationId: "updateTriggerSubscription"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "id"
+          description: "The id of the trigger subscription."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriggerSubscriptionRequest"
+        required: true
+      responses:
+        "200":
+          description: "The trigger subscription object."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TriggerSubscription'
+        "400":
+          $ref: "#/components/responses/triggerSubscriptionBadRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/triggerSubscriptionNotFound"
+        "499":
+          $ref: "#/components/responses/triggerSubscriptionFailed"
+        "500":
+          $ref: "#/components/responses/triggerSubscriptionInternalError"
+      security:
+        - bearerAuth: [ ]
+        - jwtBearerAuth: [ ]
+  /{externalUserId}/trigger-subscriptions/{id}/disable:
+    post:
+      description: "Unregisters the trigger and disables the subscription. Running executions of the subscription are\
+        \ stopped."
+      summary: "Disables a trigger subscription"
+      tags:
+        - "trigger-subscription"
+      operationId: "disableTriggerSubscription"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "id"
+          description: "The id of the trigger subscription."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "204":
+          description: "The subscription was disabled successfully."
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/triggerSubscriptionNotFound"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+      security:
+        - bearerAuth: [ ]
+        - jwtBearerAuth: [ ]
+  /{externalUserId}/trigger-subscriptions/{id}/enable:
+    post:
+      description: "Registers the trigger and enables the subscription. When the trigger cannot be registered, the\
+        \ subscription is left FAILED and the error response carries the error code and the subscription id. A\
+        \ subscription whose integration instance was disabled or deleted, or whose connected user is disabled,\
+        \ cannot be enabled."
+      summary: "Enables a trigger subscription"
+      tags:
+        - "trigger-subscription"
+      operationId: "enableTriggerSubscription"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "id"
+          description: "The id of the trigger subscription."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "204":
+          description: "The subscription was enabled successfully."
+        "400":
+          $ref: "#/components/responses/triggerSubscriptionBadRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/triggerSubscriptionNotFound"
+        "499":
+          $ref: "#/components/responses/triggerSubscriptionFailed"
+        "500":
+          $ref: "#/components/responses/triggerSubscriptionInternalError"
+      security:
+        - bearerAuth: [ ]
+        - jwtBearerAuth: [ ]
+  /{externalUserId}/workflow-executions:
+    get:
+      description: "Get the page of workflow executions of the connected user. Execution input, output and task data\
+        \ are never included in list responses - fetch a single execution by id for the full detail."
+      summary: "Get workflow executions"
+      tags:
+        - "workflow-execution"
+      operationId: "getWorkflowExecutionsPage"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "status"
+          description: "The status of an execution."
+          in: "query"
+          required: false
+          schema:
+            $ref: "#/components/schemas/WorkflowExecutionStatus"
+        - name: "startDate"
+          description: "Return only executions that started on the calendar date of this instant, in the server's time zone."
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "date-time"
+        - name: "endDate"
+          description: "Return only executions that ended on the calendar date of this instant, in the server's time zone. A running execution has not ended."
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "date-time"
+        - name: "integrationInstanceConfigurationId"
+          description: "The id of an integration instance configuration."
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int64"
+        - name: "pageNumber"
+          description: "The number of the page to return."
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int32"
+            default: 0
+      responses:
+        "200":
+          description: "The page of workflow executions."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /{externalUserId}/workflow-executions/{id}:
+    get:
+      description: "Get a workflow execution by id, including its inputs, outputs, error and task executions.\
+        \ Only executions of the connected user's own integration instances are returned."
+      summary: "Get a workflow execution by id"
+      tags:
+        - "workflow-execution"
+      operationId: "getWorkflowExecution"
+      parameters:
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "id"
+          description: "The id of a workflow execution."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "200":
+          description: "The workflow execution object."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowExecution"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /{externalUserId}/external-invocations:
+    get:
+      description: "Returns a page of the connected user's external invocations: embedded MCP component and workflow\
+        \ tool calls, executeAction calls, executeTool calls and trigger event deliveries (API_TRIGGER). Tool inputs and\
+        \ outputs are not included."
+      summary: "Returns a page of the connected user's external invocations"
+      tags:
+        - "external-invocation"
+      operationId: "getExternalInvocationsPage"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "source"
+          description: "Return only invocations made through this source."
+          in: "query"
+          required: false
+          schema:
+            $ref: "#/components/schemas/ExternalInvocationSource"
+        - name: "status"
+          description: "Return only invocations with this status."
+          in: "query"
+          required: false
+          schema:
+            $ref: "#/components/schemas/ExternalInvocationStatus"
+        - name: "startDate"
+          description: "Return only invocations recorded at or after this instant."
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "date-time"
+        - name: "endDate"
+          description: "Return only invocations recorded at or before this instant."
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "date-time"
+        - name: "pageNumber"
+          description: "The number of the page to return."
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int32"
+            default: 0
+      responses:
+        "200":
+          description: "The page of external invocations."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalInvocationPage"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+      security:
+        - bearerAuth: [ ]
+        - jwtBearerAuth: [ ]
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+    jwtBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    badRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errors:
+                $ref: "#/components/schemas/Errors"
+    conflict:
+      description: Conflict
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errors:
+                $ref: "#/components/schemas/Errors"
+    forbidden:
+      description: Forbidden
+      content:
+       application/json:
+         schema:
+           type: object
+           properties:
+             errors:
+               $ref: "#/components/schemas/Errors"
+    internalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errors:
+                $ref: "#/components/schemas/Errors"
+    notFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errors:
+                $ref: "#/components/schemas/Errors"
+    notImplemented:
+      description: Not implemented
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errors:
+                $ref: "#/components/schemas/Errors"
+    remoteProviderError:
+      description: Remote provider error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errors:
+                $ref: "#/components/schemas/Errors"
+    unauthorized:
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errors:
+                $ref: "#/components/schemas/Errors"
+    triggerSubscriptionBadRequest:
+      description: "The request is invalid. errors[].code is USER_INPUT_ERROR, or NO_TRIGGER on create when the\
+        \ component, its version or the trigger does not exist. triggerSubscriptionId is set only when enabling or\
+        \ updating an existing subscription found a required connection missing; validation errors carry no id and\
+        \ change nothing."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/TriggerSubscriptionFailure"
+    triggerSubscriptionFailed:
+      description: "The app failed while ByteChef registered or unregistered the trigger. errors[].code is API_ERROR,\
+        \ TIMEOUT_ERROR or OAUTH_REFRESH and errors[].meta.origin is remote-provider. triggerSubscriptionId is set on\
+        \ enable and update, and on create only when the failed subscription could not be removed."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/TriggerSubscriptionFailure"
+    triggerSubscriptionInternalError:
+      description: "ByteChef failed locally. errors[].code is INTERNAL_ERROR, errors[].meta.origin is bytechef and the\
+        \ detail is a generic message; the cause is in the server log. triggerSubscriptionId is set when registering,\
+        \ unregistering or redeploying the trigger of an existing subscription failed, and on create only when the\
+        \ failed subscription could not be removed."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/TriggerSubscriptionFailure"
+    triggerSubscriptionNotFound:
+      description: "The trigger subscription does not exist, or does not belong to this connected user and environment.\
+        \ errors[].code is NOT_FOUND."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/TriggerSubscriptionFailure"
+    unprocessableEntity:
+      description: Unprocessable entity
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errors:
+                $ref: "#/components/schemas/Errors"
+  schemas:
+    Page:
+      description: "A page of a list of objects. It carries information about the position of the sublist\
+        \ inside the entire list."
+      type: "object"
+      properties:
+        number:
+          description: "The current page."
+          type: "integer"
+        size:
+          description: "The size of the page."
+          type: "integer"
+        numberOfElements:
+          description: "The number of elements."
+          type: "integer"
+        totalPages:
+          description: "The total number of pages."
+          type: "integer"
+        totalElements:
+          description: "The total number of elements."
+          type: "integer"
+        content:
+          description: "The list of elements."
+          type: "array"
+          items:
+            type: "object"
+    WorkflowExecutionStatus:
+      description: "The status of a workflow execution."
+      type: "string"
+      enum:
+        - "CREATED"
+        - "STARTED"
+        - "STOPPED"
+        - "CANCELLED"
+        - "FAILED"
+        - "COMPLETED"
+        - "PAYMENT_REQUIRED"
+    ExecutionError:
+      description: "The error that terminated an execution."
+      type: "object"
+      properties:
+        message:
+          description: "The error message."
+          type: "string"
+        stackTrace:
+          description: "The error stack trace."
+          type: "array"
+          items:
+            type: "string"
+    IntegrationReference:
+      description: "The integration a workflow execution belongs to."
+      type: "object"
+      properties:
+        id:
+          description: "The id of an integration."
+          type: "integer"
+          format: "int64"
+        componentName:
+          description: "The name of the integration's component."
+          type: "string"
+    WorkflowReference:
+      description: "The workflow a workflow execution ran."
+      type: "object"
+      properties:
+        label:
+          description: "The label of a workflow."
+          type: "string"
+    TaskExecution:
+      description: "The execution of a single workflow task, including its input and output."
+      type: "object"
+      properties:
+        id:
+          description: "The id of a task execution."
+          type: "string"
+        name:
+          description: "The name of the executed workflow task."
+          type: "string"
+        title:
+          description: "The title of the executed workflow task."
+          type: "string"
+        type:
+          description: "The type of the executed workflow task."
+          type: "string"
+        status:
+          description: "The status of a task execution."
+          type: "string"
+          enum:
+            - "CREATED"
+            - "STARTED"
+            - "COMPLETED"
+            - "FAILED"
+            - "CANCELLED"
+        startDate:
+          description: "The instant a task execution started."
+          type: "string"
+          format: "date-time"
+        endDate:
+          description: "The instant a task execution ended."
+          type: "string"
+          format: "date-time"
+        error:
+          $ref: "#/components/schemas/ExecutionError"
+        input:
+          description: "The resolved input parameters of a task execution."
+          type: "object"
+          additionalProperties: true
+        output:
+          description: "The output of a task execution."
+    WorkflowExecutionBasic:
+      description: "A workflow execution list row. Never carries execution data - fetch the execution by id\
+        \ for inputs, outputs and task executions."
+      type: "object"
+      required:
+        - "id"
+      properties:
+        id:
+          description: "The id of a workflow execution."
+          type: "integer"
+          format: "int64"
+          readOnly: true
+        status:
+          $ref: "#/components/schemas/WorkflowExecutionStatus"
+        startDate:
+          description: "The instant an execution started."
+          type: "string"
+          format: "date-time"
+        endDate:
+          description: "The instant an execution ended. Null while the execution is running."
+          type: "string"
+          format: "date-time"
+        error:
+          $ref: "#/components/schemas/ExecutionError"
+        integration:
+          $ref: "#/components/schemas/IntegrationReference"
+        workflow:
+          $ref: "#/components/schemas/WorkflowReference"
+    WorkflowExecution:
+      description: "The full detail of a workflow execution, including inputs, outputs, error and task\
+        \ executions."
+      type: "object"
+      required:
+        - "id"
+      properties:
+        id:
+          description: "The id of a workflow execution."
+          type: "integer"
+          format: "int64"
+          readOnly: true
+        status:
+          $ref: "#/components/schemas/WorkflowExecutionStatus"
+        startDate:
+          description: "The instant an execution started."
+          type: "string"
+          format: "date-time"
+        endDate:
+          description: "The instant an execution ended. Null while the execution is running."
+          type: "string"
+          format: "date-time"
+        error:
+          $ref: "#/components/schemas/ExecutionError"
+        inputs:
+          description: "The inputs the execution ran with."
+          type: "object"
+          additionalProperties: true
+        outputs:
+          description: "The outputs the execution produced."
+          type: "object"
+          additionalProperties: true
+        integration:
+          $ref: "#/components/schemas/IntegrationReference"
+        workflow:
+          $ref: "#/components/schemas/WorkflowReference"
+        taskExecutions:
+          description: "The executions of the workflow's tasks."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/TaskExecution"
+#    Action:
+#      type: "object"
+#      required:
+#        - description
+#        - hasDynamicOutput
+#        - name
+#        - inputSchema
+#        - outputSchema
+#        - title
+#      properties:
+#        description:
+#          description: The description what the action does.
+#          type: "string"
+#        hasDynamicOutput:
+#          description: A boolean which indicates that the structure of the output depends on the input.
+#          type: "boolean"
+#        inputSchema:
+#          description: "The list of action properties."
+#          type: "array"
+#          items:
+#            $ref: "#/components/schemas/Property"
+#        outputSchema:
+#          $ref: "#/components/schemas/Property"
+#        name:
+#          description: The programmatic name of the action to be used as input for Call component.
+#          type: "string"
+#        title:
+#          description: The full title of the action.
+#          type: "string"
+#    Component:
+#      type: "object"
+#      required:
+#        - description
+#        - name
+#        - title
+#        - version
+#      properties:
+#        description:
+#          description: The component description
+#          type: "string"
+#        name:
+#          description: The programmatic name of the component
+#          type: "string"
+#        title:
+#          description: The title of the component
+#          type: "string"
+#        version:
+#          description: The version of the component
+#          type: "integer"
+#    AnyValue:
+#      description: "Can be anything: string, number, array, object, etc. (except `null`)"
+#    ArrayProperty:
+#      description: "An array property type."
+#      type: "object"
+#      allOf:
+#        - $ref: "#/components/schemas/ValueProperty"
+#        - type: "object"
+#          properties:
+#            defaultValue:
+#              description: "The property default value."
+#              type: "array"
+#              items:
+#                type: "object"
+#            items:
+#              description: "Types of the array items."
+#              type: "array"
+#              items:
+#                $ref: "#/components/schemas/Property"
+#            maxItems:
+#              type: "integer"
+#              format: "int64"
+#            minItems:
+#              type: "integer"
+#              format: "int64"
+#            multipleValues:
+#              description: "If the array can contain multiple items."
+#              type: "boolean"
+#              default: true
+#            options:
+#              description: "The list of valid property options."
+#              type: "array"
+#              items:
+#                $ref: "#/components/schemas/Option"
+#    BooleanProperty:
+#      description: "A boolean property type."
+#      type: "object"
+#      allOf:
+#        - $ref: "#/components/schemas/ValueProperty"
+#        - type: "object"
+#          properties:
+#            defaultValue:
+#              description: "The property default value."
+#              type: "boolean"
+#            options:
+#              description: "The list of valid property options."
+#              type: "array"
+#              items:
+#                $ref: "#/components/schemas/Option"
+#    ControlType:
+#      description: "A type of the control to show in UI."
+#      type: "string"
+#      enum:
+#        - "ARRAY_BUILDER"
+#        - "DATE"
+#        - "DATE_TIME"
+#        - "EMAIL"
+#        - "INTEGER"
+#        - "FILE_ENTRY"
+#        - "OBJECT_BUILDER"
+#        - "MULTI_SELECT"
+#        - "NUMBER"
+#        - "PASSWORD"
+#        - "PHONE"
+#        - "SELECT"
+#        - "TEXT"
+#        - "TEXT_AREA"
+#        - "TIME"
+#        - "URL"
+#    DateProperty:
+#      description: "A date property type."
+#      type: "object"
+#      allOf:
+#        - $ref: "#/components/schemas/ValueProperty"
+#        - type: "object"
+#          properties:
+#            defaultValue:
+#              description: "The property default value."
+#              type: "string"
+#              format: "date"
+#            options:
+#              description: "The list of valid property options."
+#              type: "array"
+#              items:
+#                $ref: "#/components/schemas/Option"
+#    DateTimeProperty:
+#      description: "A date-time property type."
+#      type: "object"
+#      allOf:
+#        - $ref: "#/components/schemas/ValueProperty"
+#        - type: "object"
+#          properties:
+#            defaultValue:
+#              description: "The property default value."
+#              type: "string"
+#              format: "date-time"
+#            options:
+#              description: "The list of valid property options."
+#              type: "array"
+#              items:
+#                $ref: "#/components/schemas/Option"
+    Environment:
+      description: "The environment of a project."
+      type: "string"
+      enum:
+        - "DEVELOPMENT"
+        - "STAGING"
+        - "PRODUCTION"
+      readOnly: true
+    Errors:
+      type: array
+      items:
+        type: object
+        properties:
+          id:
+            type: string
+            description: A unique identifier for the instance of the error. Provide this to support when contacting ByteChef.
+            example: 9366efb4-8fb1-4a28-bfb0-8d6f9cc6b5c5
+          detail:
+            type: string
+            description: A detailed description of the error.
+          #      example: 'Property values were not valid: [{"isValid":false,"message":"Property "__about_us" does not exist","error":"PROPERTY_DOESNT_EXIST","name":"__about_us","localizedErrorMessage":"Property "__about_us" does not exist"}]'
+          problem_type:
+            type: string
+            description: The ByteChef error code associated with the error.
+            example: MISSING_REQUIRED_FIELD
+            deprecated: true
+          title:
+            type: string
+            description: A brief description of the error. The schema and type of message will vary by Provider.
+            example: |
+              Property values were not valid
+          code:
+            type: string
+            description: The ByteChef error code associated with the error.
+            example: MISSING_REQUIRED_FIELD
+          status:
+            type: string
+            description: The HTTP status code associated with the error.
+            example: '400'
+          meta:
+            type: object
+            description: Additional metadata about the error.
+            properties:
+              cause:
+                type: object
+                description: The cause of the error. Usually the underlying error from the remote Provider.
+              origin:
+                type: string
+                enum: [ remote-provider, bytechef ]
+                description: The origin of the error.
+                example: remote-provider
+              application_name:
+                type: string
+                description: The name of the application that generated the error.
+                example: MyCompany Production
+            required:
+              - origin
+            additionalProperties: true
+        required:
+          - id
+          - detail
+          - problem_type
+          - title
+          - code
+          - status
+          - meta
+
+    #    FileEntryProperty:
+#      description: "An file entry property type."
+#      type: "object"
+#      allOf:
+#        - $ref: "#/components/schemas/ValueProperty"
+#        - type: "object"
+#          properties:
+#            properties:
+#              description: "The list of valid file entry property types."
+#              type: "array"
+#              items:
+#                $ref: "#/components/schemas/Property"
+#    DynamicPropertiesProperty:
+#      description: "A dynamic properties property type."
+#      type: "object"
+#      allOf:
+#        - $ref: "#/components/schemas/Property"
+#        - type: "object"
+#          properties:
+#            header:
+#              description: "The dynamic property header."
+#              type: "string"
+    Function:
+      description: "A function property type."
+      type: "object"
+      required:
+        - name
+        - description
+        - parameters
+      properties:
+        name:
+          description: "The function name."
+          type: "string"
+        description:
+          description: "The function description."
+          type: "string"
+#        parameters:
+#          $ref: "#/components/schemas/Parameters"
+        parameters:
+          description: "JSON Schema for the function parameters."
+          type: string
+    #    IntegerProperty:
+#      description: "An integer property type."
+#      type: "object"
+#      allOf:
+#        - $ref: "#/components/schemas/ValueProperty"
+#        - type: "object"
+#          properties:
+#            defaultValue:
+#              description: "The property default value."
+#              type: "integer"
+#              format: "int64"
+#            maxValue:
+#              description: "The maximum property value."
+#              type: "integer"
+#              format: "int64"
+#            minValue:
+#              description: "The minimum property value."
+#              type: "integer"
+#              format: "int64"
+#            options:
+#              description: "The list of valid property options."
+#              type: "array"
+#              items:
+#                $ref: "#/components/schemas/Option"
+#    #            optionsDataSource:
+#    #              $ref: "#/components/schemas/OptionsDataSource"
+#    NullProperty:
+#      description: "A null property type."
+#      type: "object"
+#      allOf:
+#        - $ref: "#/components/schemas/ValueProperty"
+#    NumberProperty:
+#      description: "A number property type."
+#      type: "object"
+#      allOf:
+#        - $ref: "#/components/schemas/ValueProperty"
+#        - type: "object"
+#          properties:
+#            defaultValue:
+#              description: "The property default value."
+#              type: "number"
+#              format: "double"
+#            maxNumberPrecision:
+#              description: "The number value precision."
+#              type: "integer"
+#              format: "int32"
+#            maxValue:
+#              description: "The maximum property value."
+#              type: "number"
+#              format: "double"
+#            minNumberPrecision:
+#              description: "The number value precision."
+#              type: "integer"
+#              format: "int32"
+#            minValue:
+#              description: "The minimum property value."
+#              type: "number"
+#              format: "double"
+#            numberPrecision:
+#              description: "The number value precision."
+#              type: "integer"
+#              format: "int32"
+#            options:
+#              description: "The list of valid property options."
+#              type: "array"
+#              items:
+#                $ref: "#/components/schemas/Option"
+#    Option:
+#      description: "Defines valid property value."
+#      type: "object"
+#      properties:
+#        description:
+#          description: "Description of the option."
+#          type: "string"
+#        label:
+#          description: "The label of an option."
+#          type: "string"
+#        value:
+#          $ref: "#/components/schemas/AnyValue"
+#    Property:
+#      description: "A base property."
+#      type: "object"
+#      required:
+#        - "propertyType"
+#      properties:
+#        advancedOption:
+#          description: "If the property should be grouped under advanced options."
+#          type: "boolean"
+#        description:
+#          description: "The property description."
+#          type: "string"
+#        displayCondition:
+#          description: "Defines rules when a property should be shown or hidden."
+#          type: "string"
+#        optionsLookup:
+#          type: "object"
+#          properties:
+#            input:
+#              description: The input parameters for the action.
+#              type: object
+#              additionalProperties: true
+#        name:
+#          description: "The property name."
+#          type: "string"
+#        required:
+#          description: "If the property is required or not."
+#          type: "boolean"
+#        type:
+#          $ref: "#/components/schemas/PropertyType"
+#      discriminator:
+#        propertyName: "type"
+#        mapping:
+#          ARRAY: "#/components/schemas/ArrayProperty"
+#          BOOLEAN: "#/components/schemas/BooleanProperty"
+#          DATE: "#/components/schemas/DateProperty"
+#          DATE_TIME: "#/components/schemas/DateTimeProperty"
+#          DYNAMIC_PROPERTIES: "#/components/schemas/DynamicPropertiesProperty"
+#          FILE_ENTRY: "#/components/schemas/FileEntryProperty"
+#          INTEGER: "#/components/schemas/IntegerProperty"
+#          "NULL": "#/components/schemas/NullProperty"
+#          NUMBER: "#/components/schemas/NumberProperty"
+#          OBJECT: "#/components/schemas/ObjectProperty"
+#          STRING: "#/components/schemas/StringProperty"
+#          TASK: "#/components/schemas/TaskProperty"
+#          TIME: "#/components/schemas/TimeProperty"
+#    PropertyType:
+#      description: "A type of property."
+#      type: "string"
+#      enum:
+#        - "ARRAY"
+#        - "BOOLEAN"
+#        - "DATE"
+#        - "DATE_TIME"
+#        - "DYNAMIC_PROPERTIES"
+#        - "FILE_ENTRY"
+#        - "INTEGER"
+#        - "NULL"
+#        - "NUMBER"
+#        - "STRING"
+#        - "OBJECT"
+#        - "TASK"
+#        - "TIME"
+#    StringProperty:
+#      description: "A string property."
+#      type: "object"
+#      allOf:
+#        - $ref: "#/components/schemas/ValueProperty"
+#        - type: "object"
+#          properties:
+#            defaultValue:
+#              description: "The property default value."
+#              type: "string"
+#            maxLength:
+#              description: "The maximum string length."
+#              type: "integer"
+#              format: "int32"
+#            minLength:
+#              description: "The minimum string length."
+#              type: "integer"
+#              format: "int32"
+#            options:
+#              description: "The list of valid property options."
+#              type: "array"
+#              items:
+#                $ref: "#/components/schemas/Option"
+#    TimeProperty:
+#      description: "A time property."
+#      type: "object"
+#      allOf:
+#        - $ref: "#/components/schemas/ValueProperty"
+#        - type: "object"
+#          properties:
+#            defaultValue:
+#              description: "The property default value."
+#              type: "string"
+#              format: "time"
+#            options:
+#              description: "The list of valid property options."
+#              type: "array"
+#              items:
+#                $ref: "#/components/schemas/Option"
+#    Parameters:
+#      type: object
+#      required:
+#        - $schema
+#        - additionalProperties
+#        - required
+#        - properties
+#        - type
+#      properties:
+#        $schema:
+#          type: string
+#          default: "<http://json-schema.org/draft-07/schema#>"
+#        additionalProperties:
+#          type: boolean
+#          default: false
+#        properties:
+#          description: The parameter properties.
+#          type: object
+#          additionalProperties:
+#            $ref: "#/components/schemas/Property"
+#        required:
+#          type: array
+#          items:
+#            type: string
+#        type:
+#          description: The type of the parameters
+#          type: "string"
+#          default: "object"
+#    Property:
+#      type: object
+#      description: A property type.
+#      properties:
+#        description:
+#          description: The property description
+#          type: "string"
+#        type:
+#          description: The type of the property
+#          type: "string"
+#          default: "object"
+    Tool:
+      type: "object"
+      required:
+        - function
+        - type
+      properties:
+        function:
+          $ref: "#/components/schemas/Function"
+        type:
+          description: The type of the tool
+          type: "string"
+          default: "function"
+    ExternalInvocation:
+      description: "A record of a single external invocation."
+      type: "object"
+      properties:
+        componentName:
+          description: "The name of the component the tool belongs to."
+          type: "string"
+        componentVersion:
+          description: "The version of the component the tool belongs to."
+          type: "integer"
+          format: "int32"
+        createdDate:
+          description: "When the invocation was recorded."
+          type: "string"
+          format: "date-time"
+        durationMs:
+          description: "How long the invocation took, in milliseconds."
+          type: "integer"
+          format: "int32"
+        errorMessage:
+          description: "The error message of a failed invocation."
+          type: "string"
+        errorType:
+          description: "The error type of a failed invocation."
+          type: "string"
+        id:
+          description: "The id of the invocation record."
+          type: "integer"
+          format: "int64"
+        integrationInstanceId:
+          description: "The id of the integration instance the invocation ran on."
+          type: "integer"
+          format: "int64"
+        invocationName:
+          description: "The name the caller invoked: a tool name for MCP and tool calls, an action name for action calls."
+          type: "string"
+        jobId:
+          description: "The id of the workflow run a workflow tool started."
+          type: "integer"
+          format: "int64"
+        kind:
+          $ref: "#/components/schemas/ExternalInvocationKind"
+        operationName:
+          description: "The name of the action or cluster element the tool ran."
+          type: "string"
+        source:
+          $ref: "#/components/schemas/ExternalInvocationSource"
+        status:
+          $ref: "#/components/schemas/ExternalInvocationStatus"
+    ExternalInvocationKind:
+      description: "What a external invocation ran."
+      type: "string"
+      enum:
+        - "COMPONENT"
+        - "WORKFLOW"
+    ExternalInvocationPage:
+      description: "A page of a connected user's external invocations."
+      type: "object"
+      properties:
+        content:
+          description: "The external invocations on this page."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ExternalInvocation"
+        number:
+          description: "The current page."
+          type: "integer"
+        numberOfElements:
+          description: "The number of elements."
+          type: "integer"
+        size:
+          description: "The size of the page."
+          type: "integer"
+        totalElements:
+          description: "The total number of elements."
+          type: "integer"
+        totalPages:
+          description: "The total number of pages."
+          type: "integer"
+    ExternalInvocationSource:
+      description: "The source a external invocation was made through."
+      type: "string"
+      enum:
+        - "MCP_SERVER"
+        - "API_ACTION"
+        - "API_TOOL"
+        - "A2A_SERVER"
+        - "API_TRIGGER"
+    ExternalInvocationStatus:
+      description: "The status of an external invocation."
+      type: "string"
+      enum:
+        - "SUCCESS"
+        - "ERROR"
+        - "CONNECTION_REQUIRED"
+        - "TIMEOUT"
+        - "APPROVAL_REQUIRED"
+        - "APPROVAL_DENIED"
+        - "RULE_BLOCKED"
+        - "SUSPENDED"
+    Trigger:
+      description: "A component trigger a connected user can subscribe to."
+      type: "object"
+      required:
+        - hasDynamicOutput
+        - inputSchema
+        - name
+        - title
+        - type
+      properties:
+        description:
+          description: "The description of what the trigger does."
+          type: "string"
+        hasDynamicOutput:
+          description: "Indicates that the structure of the output depends on the input."
+          type: "boolean"
+        inputSchema:
+          description: "JSON Schema for the trigger input parameters."
+          type: "string"
+        name:
+          description: "The programmatic name of the trigger, used when creating a trigger subscription."
+          type: "string"
+        outputSchema:
+          description: "JSON Schema for the trigger output, when the output structure is static and an object."
+          type: "string"
+        title:
+          description: "The full title of the trigger."
+          type: "string"
+        type:
+          description: "The type of the trigger: STATIC_WEBHOOK, DYNAMIC_WEBHOOK, POLLING, HYBRID, LISTENER or CALLABLE."
+          type: "string"
+    TriggerSubscription:
+      description: "A subscription of a connected user to a component trigger."
+      type: "object"
+      required:
+        - componentName
+        - componentVersion
+        - createdDate
+        - id
+        - input
+        - lastModifiedDate
+        - status
+        - triggerName
+      properties:
+        componentName:
+          description: "The name of the component which contains the trigger."
+          type: "string"
+        componentVersion:
+          description: "The version of the component."
+          type: "integer"
+        createdDate:
+          description: "When the subscription was created."
+          type: "string"
+          format: "date-time"
+        error:
+          $ref: "#/components/schemas/TriggerSubscriptionError"
+        externalId:
+          description: "Your own id for the subscription. It is echoed in every event."
+          type: "string"
+        id:
+          description: "The unique id of the subscription."
+          type: "integer"
+          format: "int64"
+        input:
+          description: "The input parameters for the trigger."
+          type: object
+          additionalProperties: true
+        lastDeliveryError:
+          description: "The error of the last event delivery, or null when it succeeded. Cut to 1024 characters."
+          type: "string"
+        lastDeliveryStatus:
+          description: "The status of the last event delivery: SENT, FAILED or DROPPED."
+          type: "string"
+        lastEventDate:
+          description: "When the last trigger event was produced, whether or not it was delivered."
+          type: "string"
+          format: "date-time"
+        lastModifiedDate:
+          description: "When the subscription was last modified."
+          type: "string"
+          format: "date-time"
+        name:
+          description: "The name of the subscription, e.g. Mailchimp subscription."
+          type: "string"
+        staticWebhookUrl:
+          description: "The ByteChef URL to register in the app; only for static webhook triggers."
+          type: "string"
+        status:
+          $ref: "#/components/schemas/TriggerSubscriptionStatus"
+        triggerName:
+          description: "The name of the trigger."
+          type: "string"
+        webhookUrl:
+          description: "The URL where trigger events of this subscription are delivered, when it overrides the\
+            \ environment webhook URL."
+          type: "string"
+    TriggerSubscriptionError:
+      description: "Details about the error that made the subscription fail."
+      type: "object"
+      required:
+        - code
+      properties:
+        code:
+          $ref: "#/components/schemas/TriggerSubscriptionErrorCode"
+        message:
+          description: "The error message."
+          type: "string"
+    TriggerSubscriptionErrorCode:
+      description: "The code of a trigger subscription error."
+      type: "string"
+      enum:
+        - "USER_INPUT_ERROR"
+        - "API_ERROR"
+        - "TIMEOUT_ERROR"
+        - "OAUTH_REFRESH"
+        - "NO_TRIGGER"
+        - "INTERNAL_ERROR"
+    TriggerSubscriptionFailure:
+      description: "An error of a trigger subscription operation. errors[].code is a trigger subscription error code\
+        \ (USER_INPUT_ERROR, API_ERROR, TIMEOUT_ERROR, OAUTH_REFRESH, NO_TRIGGER, INTERNAL_ERROR) or NOT_FOUND."
+      type: "object"
+      required:
+        - errors
+      properties:
+        errors:
+          $ref: "#/components/schemas/Errors"
+        triggerSubscriptionId:
+          description: "The id of the subscription whose trigger could not be registered, unregistered or redeployed\
+            \ on enable or update. Absent for validation errors, NO_TRIGGER and NOT_FOUND, when a subscribe call\
+            \ failed and the subscription was removed, and when an update of a subscription that was not ENABLED\
+            \ failed."
+          type: "integer"
+          format: "int64"
+    TriggerSubscriptionRequest:
+      description: "The parameters of a trigger subscription."
+      type: "object"
+      required:
+        - input
+      properties:
+        externalId:
+          description: "Your own id for the subscription. It is echoed in every event."
+          type: "string"
+        input:
+          description: "The input parameters for the trigger. Values are literals; expressions are not allowed."
+          type: object
+          additionalProperties: true
+        name:
+          description: "The name of the subscription, e.g. Mailchimp subscription."
+          type: "string"
+        webhookUrl:
+          description: "The URL where trigger events of this subscription are delivered. Overrides the\
+            \ environment webhook URL; events are still signed with the environment signing secret. Only a call\
+            \ authenticated with an API key may set or change it; a call with a connected user's JWT answers 400."
+          type: "string"
+    TriggerSubscriptionStatus:
+      description: "The status of a trigger subscription."
+      type: "string"
+      enum:
+        - "ENABLED"
+        - "DISABLED"
+        - "CONNECTION_ERROR"
+        - "FAILED"
+#    ValueProperty:
+#      description: "A base property for all value based properties."
+#      type: "object"
+#      allOf:
+#        - $ref: "#/components/schemas/Property"
+#        - type: "object"
+#          required:
+#            - "controlType"
+#          properties:
+#            controlType:
+#              $ref: "#/components/schemas/ControlType"
+#            label:
+#              description: "The property label."
+#              type: "string"
+#            placeholder:
+#              description: "The property placeholder."
+#              type: "string"

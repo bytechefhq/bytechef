@@ -8,9 +8,15 @@
 package com.bytechef.ee.platform.apiconnector.configuration.service;
 
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
+import com.bytechef.commons.util.PrivateAddressGuardedHttpClient;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.apiconnector.configuration.exception.ApiConnectorErrorType;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.security.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.net.URI;
@@ -18,6 +24,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
+import java.util.Set;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jspecify.annotations.Nullable;
@@ -64,19 +72,12 @@ public class ApiConnectorAiServiceImpl implements ApiConnectorAiService {
     private final HttpClient httpClient;
 
     @SuppressFBWarnings("EI")
-    public ApiConnectorAiServiceImpl(ChatModel chatModel) {
+    public ApiConnectorAiServiceImpl(ApplicationProperties applicationProperties, ChatModel chatModel) {
+        HttpClient.Builder builder = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(30));
+
         this.chatModel = chatModel;
-        this.httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(30))
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build();
-    }
-
-    @Override
-    public String generateOpenApiSpecification(String documentationUrl) {
-        String documentationContent = fetchDocumentation(documentationUrl);
-
-        return generateOpenApiSpecificationFromContent(documentationContent, null);
+        this.httpClient = new PrivateAddressGuardedHttpClient(builder, getAllowedPrivateHosts(applicationProperties));
     }
 
     @Override
@@ -93,9 +94,27 @@ public class ApiConnectorAiServiceImpl implements ApiConnectorAiService {
 
         Prompt prompt = new Prompt(SYSTEM_PROMPT + "\n\nUser: " + promptMessage);
 
-        String response = extractResponseText(chatModel.call(prompt));
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.COPILOT);
+
+        AiUsageContext aiUsageContext = builder.agentId("api_connector")
+            .userLogin(SecurityUtils.fetchCurrentUserLogin()
+                .orElse(null))
+            .build();
+
+        String response = extractResponseText(
+            AiUsageContextHolder.callWith(aiUsageContext, () -> chatModel.call(prompt)));
 
         return cleanOpenApiResponse(response);
+    }
+
+    private static Set<String> getAllowedPrivateHosts(ApplicationProperties applicationProperties) {
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.AgentUtils agentUtils = ai.getAgentUtils();
+
+        List<String> allowedPrivateHosts = agentUtils.getAllowedPrivateHosts();
+
+        return allowedPrivateHosts == null ? Set.of() : Set.copyOf(allowedPrivateHosts);
     }
 
     private static String extractResponseText(ChatResponse chatResponse) {

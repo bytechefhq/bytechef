@@ -53,6 +53,7 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
+import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
 import com.bytechef.atlas.execution.repository.JobRepository;
 import com.bytechef.atlas.execution.repository.TaskExecutionRepository;
 import com.bytechef.atlas.execution.repository.jdbc.JdbcContextRepository;
@@ -514,6 +515,36 @@ public class TaskCoordinatorIntTest {
     }
 
     @Test
+    public void testRestartOfAJobThatFailedOnASuspendRunsItsCurrentTaskAgain() {
+        long jobId = saveJob(Job.Status.FAILED, EncodingUtils.base64EncodeToString("restart-failed-suspend"), 0);
+
+        TaskExecution suspendedTaskExecution = saveTaskExecution(jobId, null, TaskExecution.Status.FAILED);
+
+        Job job = getJob(jobId);
+
+        job.setMetadata(
+            Map.of(
+                SuspendedJobs.JOB_RESUME_ID, "resume-id",
+                SuspendedJobs.TASK_EXECUTION_RESUME_ID, Objects.requireNonNull(suspendedTaskExecution.getId())));
+
+        jobRepository.save(job);
+
+        TaskDispatcher<? super Task> taskDispatcher = newTaskDispatcher();
+        JobExecutor jobExecutor = mock(JobExecutor.class);
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            List.of(), List.of(), mock(ApplicationEventPublisher.class), jobExecutor,
+            mock(TaskCompletionHandler.class), taskDispatcher);
+
+        taskCoordinator.onResumeJobEvent(new ResumeJobEvent(jobId));
+
+        verify(jobExecutor).execute(any());
+        verify(taskDispatcher, never()).dispatch(any());
+
+        assertThat(getJob(jobId).getStatus()).isEqualTo(Job.Status.STARTED);
+    }
+
+    @Test
     public void testStopJobCancelsEveryUnfinishedTaskExecution() {
         long jobId = saveJob(Job.Status.STARTED, "aGVsbG8x", 0);
 
@@ -627,7 +658,8 @@ public class TaskCoordinatorIntTest {
         taskHandlerMap.put("randomHelper/v1/randomInt", taskExecution -> null);
 
         JobSyncExecutor jobSyncExecutor = new JobSyncExecutor(
-            contextService, evaluator, jobService, -1, new AsyncMessageBroker(environment), List.of(),
+            contextService, evaluator, new JobFacadeFactoryImpl(), jobService, -1, new AsyncMessageBroker(environment),
+            List.of(),
             taskExecutionService,
             new TaskExecutor() {
                 private final Executor executor = Executors.newVirtualThreadPerTaskExecutor();

@@ -897,27 +897,25 @@ The script contract has type definitions for TypeScript and Python, so an editor
 `perform`. Both packages carry types only: ByteChef evaluates the file as a plain script, so nothing they add
 survives to runtime. Both describe projects (`ProjectDefinition`) and code integrations (`IntegrationDefinition`).
 
-<Callout type="warn" title="Install the type packages from source">
-    `@bytechef/workflow-api` and `bytechef-workflow-api` are not published to npm or PyPI yet, so installing them by
-    name fails, and so do the samples' `npm install`, `npm run check:ts` and `pip install -r requirements-dev.txt`
-    steps. Their sources live in the ByteChef repository, under
-    [`sdks/backend/typescript/workflow-api`](https://github.com/bytechefhq/bytechef/tree/master/sdks/backend/typescript/workflow-api)
-    and [`sdks/backend/python/workflow-api`](https://github.com/bytechefhq/bytechef/tree/master/sdks/backend/python/workflow-api).
-    Until they are published, install them from a ByteChef checkout, as below. The samples' plain `npm run check`
-    and `python3 scripts/check.py` checks need neither package.
+```bash
+# TypeScript
+npm install --save-dev @bytechef/workflow-api
+```
+
+<Callout type="warn" title="Install the Python package from source">
+    `bytechef-workflow-api` is not published to PyPI yet, so installing it by name fails, and so does the samples'
+    `pip install -r requirements-dev.txt` step. Its source lives in the ByteChef repository, under
+    [`sdks/backend/python/workflow-api`](https://github.com/bytechefhq/bytechef/tree/master/sdks/backend/python/workflow-api).
+    Until it is published, install it from a ByteChef checkout, as below. The samples' plain `python3 scripts/check.py`
+    check doesn't need it.
 </Callout>
 
 ```bash
-# TypeScript: build the package, then add it to your project as a dev dependency
-npm --prefix <bytechef>/sdks/backend/typescript/workflow-api install
-npm --prefix <bytechef>/sdks/backend/typescript/workflow-api run build
-npm install --save-dev <bytechef>/sdks/backend/typescript/workflow-api
-
 # Python
 pip install <bytechef>/sdks/backend/python/workflow-api mypy
 ```
 
-**TypeScript** - add [`@bytechef/workflow-api`](https://github.com/bytechefhq/bytechef/tree/master/sdks/backend/typescript/workflow-api)
+**TypeScript** - add [`@bytechef/workflow-api`](https://www.npmjs.com/package/@bytechef/workflow-api)
 as a dev dependency, reference it with a triple-slash directive and check the project with `satisfies`. A code
 workflow file can't `import` anything, so the types live in the global `ByteChef` namespace:
 
@@ -1071,6 +1069,21 @@ connection use the one selected in **Test Configuration**. The Script step's edi
 plus the step's input keys and connection names. See
 [Code Editor Autocomplete](/platform/automation/build/workflows/code-editor-autocomplete) for examples in each
 language, and try them on a [sample project](/platform/sample-repositories#code-workflows).
+
+### Copilot
+
+When [AI Copilot](/platform/automation/build/ai-copilot) is turned on, the source editor's header has a Copilot button.
+Copilot works on the project, integration or [Embedded automation](/platform/embedded/build/automations/automation-code-workflows#copilot) you have open, and using it needs a tenant admin:
+
+- **Ask** mode reads the source, explains it and finds bugs in it. It changes nothing.
+- **Build** mode writes the source and saves it to the **draft**. The save goes through the same check as your own, so
+  source that fails to load is rejected and Copilot tries again. Publish the project or integration when you want the
+  change to go live.
+
+Save your own edits before you ask Copilot for a change: when it saves new source, the editor loads that source and
+unsaved edits are lost.
+
+The [AI Hub](/platform/automation/build/hub) can also list, explain, create and update code projects from a chat.
 
 ## Deploying through the API
 
@@ -1241,13 +1254,3 @@ for reuse and schema. When a step needs more CPU, memory or packages than the sa
 One cost worth knowing about: every script execution builds a fresh guest context and re-evaluates the source, so a
 script step pays a small start-up cost on each run that a Java custom component, loaded once, does not. A JavaScript or
 Python custom component re-evaluates its source on every call too. For most workflows the difference is invisible.
-
----
-
-## Not yet available
-
-### Copilot
-
-The [AI Copilot](/platform/automation/build/ai-copilot) and the [AI Hub](/platform/automation/build/hub) don't know
-about code workflows yet: there is no code-workflow-aware assistant in the code editor and no AI Hub specialist that
-creates or edits a code workflow. Write the source yourself, starting from a [sample](#sample-projects).

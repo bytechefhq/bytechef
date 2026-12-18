@@ -114,6 +114,7 @@ describe('toToolResultDataPart', () => {
         const r = toToolResultDataPart(
             'createConnection',
             JSON.stringify({
+                cardId: 'card-1',
                 componentLabel: 'Slack',
                 componentName: 'slack',
                 kind: 'create-connection',
@@ -126,6 +127,7 @@ describe('toToolResultDataPart', () => {
         if (r?.ok) {
             expect(r.type).toBe('data-create-connection');
             expect(r.data).toEqual({
+                cardId: 'card-1',
                 componentLabel: 'Slack',
                 componentName: 'slack',
                 kind: 'create-connection',
@@ -277,5 +279,28 @@ describe('toToolResultDataPart', () => {
                 JSON.stringify({approvalId: 'abc', kind: 'tool-approval-request', toolName: 'sendEmail'})
             )
         ).toBeUndefined();
+    });
+
+    it('maps a reportProblem result and leaves out the link and the next step', () => {
+        const report = {
+            additionalContext: 'Edition: CE',
+            description: 'Request: add a step',
+            expectedResult: 'Column B',
+            kind: 'problem-report',
+            operatingSystem: 'Linux amd64',
+            stepsToReproduce: '1. Create a workflow',
+            title: 'Wrong column',
+            version: '1.2.3',
+        };
+
+        expect(
+            toToolResultDataPart('reportProblem', JSON.stringify({...report, issueUrl: null, nextStep: 'Review it'}))
+        ).toEqual({data: report, ok: true, type: 'data-problem-report'});
+    });
+
+    it('rejects a malformed reportProblem result', () => {
+        expect(
+            toToolResultDataPart('reportProblem', JSON.stringify({kind: 'problem-report', title: 'Wrong column'}))?.ok
+        ).toBe(false);
     });
 });

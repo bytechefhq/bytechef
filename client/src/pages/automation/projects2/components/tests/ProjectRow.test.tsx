@@ -19,9 +19,14 @@ vi.mock('@/pages/automation/projects/components/project-list/useProjectListItemA
 const project = {id: 1, name: 'Billing sync', projectWorkflowIds: [11, 12], workspaceId: 1} as Project;
 
 const renderRow = (
-    activeTab?: 'agents' | 'workflows',
+    activeTab?: 'agents' | 'dataSyncs' | 'workflows',
     agentCount = 2,
-    {firstAgentPath, rowProject = project}: {firstAgentPath?: string; rowProject?: Project} = {}
+    {
+        dataSyncCount = 0,
+        firstAgentPath,
+        firstDataSyncPath,
+        rowProject = project,
+    }: {dataSyncCount?: number; firstAgentPath?: string; firstDataSyncPath?: string; rowProject?: Project} = {}
 ) =>
     render(
         <TooltipProvider>
@@ -32,9 +37,13 @@ const renderRow = (
                         agentCount={agentCount}
                         agentsActions={<button type="button">Agent actions</button>}
                         agentsContent={<div>Agent list</div>}
+                        dataSyncCount={dataSyncCount}
+                        dataSyncsActions={<button type="button">Data sync actions</button>}
+                        dataSyncsContent={<div>Data sync list</div>}
                         dateKind="modified"
                         deploymentsContent={<div>Deployment list</div>}
                         firstAgentPath={firstAgentPath}
+                        firstDataSyncPath={firstDataSyncPath}
                         onTabChange={vi.fn()}
                         project={rowProject}
                         workflowsContent={<div>Workflow list</div>}
@@ -83,7 +92,7 @@ describe('ProjectRow', () => {
         renderRow('workflows');
 
         expect(screen.getByRole('tab', {name: 'Workflows (2)'})).toBeInTheDocument();
-        expect(screen.getByRole('tab', {name: 'Agents (2)'})).toBeInTheDocument();
+        expect(screen.getByRole('tab', {name: 'Agents (2) Beta'})).toBeInTheDocument();
         expect(screen.getByRole('tab', {name: 'Deployments'})).toBeInTheDocument();
     });
 
@@ -92,6 +101,66 @@ describe('ProjectRow', () => {
 
         expect(screen.getByText('Agent list')).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Agent actions'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Workflow actions'})).not.toBeInTheDocument();
+    });
+
+    it('links the name of a project that only has data syncs to its first data sync', () => {
+        renderRow(undefined, 0, {
+            firstDataSyncPath: '/automation/projects/1/data-syncs/33',
+            rowProject: {...project, projectWorkflowIds: []},
+        });
+
+        expect(screen.getByRole('link', {name: 'Billing sync'})).toHaveAttribute(
+            'href',
+            '/automation/projects/1/data-syncs/33'
+        );
+    });
+
+    it('lists the data syncs in the contents column only when the project has some', () => {
+        const {unmount} = renderRow(undefined, 1, {dataSyncCount: 2});
+
+        expect(screen.getByText(/^2 workflows · 1 agent · 2 data syncs/)).toBeInTheDocument();
+
+        unmount();
+
+        renderRow(undefined, 1);
+
+        expect(screen.queryByText(/data sync/)).not.toBeInTheDocument();
+    });
+
+    it('leaves out the workflow count when the project only has agents or data syncs', () => {
+        const rowProject = {...project, developmentDeploymentCount: 0, projectWorkflowIds: []};
+
+        const {unmount} = renderRow(undefined, 1, {rowProject});
+
+        expect(screen.getByText('1 agent · 0 deployments')).toBeInTheDocument();
+
+        unmount();
+
+        renderRow(undefined, 0, {dataSyncCount: 1, rowProject});
+
+        expect(screen.getByText('1 data sync · 0 deployments')).toBeInTheDocument();
+    });
+
+    it('keeps the workflow count of an empty project', () => {
+        renderRow(undefined, 0, {
+            rowProject: {...project, developmentDeploymentCount: 0, projectWorkflowIds: []},
+        });
+
+        expect(screen.getByText('0 workflows · 0 deployments')).toBeInTheDocument();
+    });
+
+    it('offers the data syncs tab even without data syncs', () => {
+        renderRow('workflows');
+
+        expect(screen.getByRole('tab', {name: 'Data Syncs (0) Beta'})).toBeInTheDocument();
+    });
+
+    it('shows the data sync list and its actions on the data syncs tab', () => {
+        renderRow('dataSyncs', 2, {dataSyncCount: 1});
+
+        expect(screen.getByText('Data sync list')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Data sync actions'})).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Workflow actions'})).not.toBeInTheDocument();
     });
 

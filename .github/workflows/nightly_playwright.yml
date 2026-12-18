@@ -1,0 +1,197 @@
+name: Nightly Playwright
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-playwright-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up GraalVM for JDK 25
+        uses: graalvm/setup-graalvm@v1
+        with:
+          distribution: 'graalvm-community'
+          java-version: '25'
+          version: '25.2.4'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: client/.nvmrc
+          cache: 'npm'
+          cache-dependency-path: client/package-lock.json
+
+      - name: Restore Gradle packages
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: ${{ runner.os }}-gradle-server-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'buildSrc/**/*.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-server-
+            ${{ runner.os }}-gradle-cli-
+
+      - name: Build the MCP App viewers
+        working-directory: client
+        env:
+          NODE_OPTIONS: '--max_old_space_size=4096'
+        run: |
+          npm ci
+
+          for viewer in workflow-viewer workflow-execution-viewer api-collection-viewer ai-agent-viewer \
+              data-table-viewer file-viewer code-workflow-viewer custom-component-viewer; do
+            npm run "build:mcp-$viewer"
+          done
+
+      - name: Build the server
+        run: ./gradlew :server:apps:server-app:bootJar --stacktrace
+
+      - name: Upload the server
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-app
+          path: server/apps/server-app/build/libs/server-app-*.jar
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      mailpit:
+        image: axllent/mailpit
+        ports:
+          - 1025:1025
+          - 8025:8025
+      pgvector:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: bytechef_vectorstore
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5433:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: bytechef
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      BYTECHEF_DISCORD_PRIVATE_KEY_PEM: ${{ github.workspace }}/playwright-server/discord.pem
+      BYTECHEF_WHATSAPP_VERIFY_TOKEN: nightly-playwright
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up GraalVM for JDK 25
+        uses: graalvm/setup-graalvm@v1
+        with:
+          distribution: 'graalvm-community'
+          java-version: '25'
+          version: '25.2.4'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: client/.nvmrc
+          cache: 'npm'
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install the client and the browser
+        working-directory: client
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Download the server
+        uses: actions/download-artifact@v4
+        with:
+          name: server-app
+          path: server-app
+
+      - name: Start the server
+        run: .github/nightly-playwright/start-server.sh server-app/server-app-*.jar "$GITHUB_WORKSPACE/playwright-server"
+
+      - name: Run the Playwright specs
+        working-directory: client
+        env:
+          NODE_OPTIONS: '--max_old_space_size=4096'
+        run: npx playwright test --shard=${{ matrix.shard }}/4 --reporter=list,github,blob
+
+      - name: Upload the shard report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: client/blob-report
+          if-no-files-found: ignore
+          retention-days: 1
+
+      - name: Upload the server log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-log-${{ matrix.shard }}
+          path: playwright-server/*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  report:
+    needs: test
+    if: ${{ !cancelled() && needs.test.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: client/.nvmrc
+          cache: 'npm'
+          cache-dependency-path: client/package-lock.json
+
+      - name: Download the shard reports
+        uses: actions/download-artifact@v4
+        with:
+          path: client/all-blob-reports
+          pattern: blob-report-*
+          merge-multiple: true
+
+      - name: Merge the reports
+        working-directory: client
+        run: |
+          npm ci
+          npx playwright merge-reports --reporter=html ./all-blob-reports
+
+      - name: Upload the report
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: client/playwright-report
+          retention-days: 14

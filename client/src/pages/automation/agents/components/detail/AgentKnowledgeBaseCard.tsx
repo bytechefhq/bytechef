@@ -148,7 +148,11 @@ const AgentKnowledgeBaseCard = ({agentId, elements}: AgentKnowledgeBaseCardProps
             title="Knowledge base"
         >
             {knowledgeBaseElements.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No knowledge bases added yet.</p>
+                <p className="text-sm text-muted-foreground">
+                    {knowledgeBases.length === 0
+                        ? 'No knowledge bases available in this workspace yet.'
+                        : 'No knowledge bases added yet.'}
+                </p>
             ) : (
                 <ul className="space-y-2">
                     {knowledgeBaseElements.map((element) => (

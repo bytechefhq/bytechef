@@ -43,9 +43,12 @@ public class DeleteJdbcOperation implements JdbcOperation<Map<String, Integer>> 
         String table = MapUtils.getRequiredString(inputParameters, TABLE);
         String condition = MapUtils.getRequiredString(inputParameters, CONDITION);
 
+        String quoteString = SqlUtils.getIdentifierQuoteString(dataSource);
+
         int rowsAffected = JdbcExecutor.update(
             "DELETE FROM %s.%s WHERE %s".formatted(
-                SqlUtils.quoteIdentifier(schema), SqlUtils.quoteIdentifier(table), condition),
+                SqlUtils.quoteIdentifier(schema, quoteString), SqlUtils.quoteIdentifier(table, quoteString),
+                condition),
             Map.of(), dataSource);
 
         return Map.of(ROWS, rowsAffected);

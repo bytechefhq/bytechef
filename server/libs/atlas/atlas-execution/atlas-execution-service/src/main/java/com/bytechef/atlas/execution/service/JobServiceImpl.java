@@ -18,6 +18,7 @@ package com.bytechef.atlas.execution.service;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.repository.JobRepository;
 import com.bytechef.commons.util.OptionalUtils;
@@ -173,6 +174,8 @@ public class JobServiceImpl implements JobService {
         if (status == Job.Status.FAILED || status == Job.Status.PAYMENT_REQUIRED) {
             job.setError(null);
             job.setStartDate(Instant.now());
+
+            SuspendedJobs.clearSuspends(job);
 
             setStatusToStartedOrPaymentRequired(job);
         } else {

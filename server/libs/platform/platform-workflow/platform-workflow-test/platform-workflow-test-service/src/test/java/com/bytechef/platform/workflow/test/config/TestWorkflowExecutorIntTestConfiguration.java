@@ -29,6 +29,8 @@ import com.bytechef.atlas.configuration.repository.WorkflowRepository;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.configuration.service.WorkflowServiceImpl;
 import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.atlas.execution.factory.ExecutionServiceFactoryImpl;
+import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
 import com.bytechef.atlas.worker.task.handler.TaskHandler;
 import com.bytechef.atlas.worker.task.handler.TaskHandlerRegistry;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
@@ -115,8 +117,9 @@ import tools.jackson.databind.ObjectMapper;
 @EnableCaching
 @EnableConfigurationProperties(ApplicationProperties.class)
 @Import({
-    ConditionTaskDispatcherDefinitionFactory.class, LoopTaskDispatcherDefinitionFactory.class,
-    JacksonConfiguration.class, LiquibaseConfiguration.class, PostgreSQLContainerConfiguration.class,
+    ConditionTaskDispatcherDefinitionFactory.class, ExecutionServiceFactoryImpl.class, JobFacadeFactoryImpl.class,
+    LoopTaskDispatcherDefinitionFactory.class, JacksonConfiguration.class, LiquibaseConfiguration.class,
+    PostgreSQLContainerConfiguration.class,
     TestWorkflowExecutorIntTestConfiguration.TestWorkflowExecutorIntTestJdbcConfiguration.class,
     WorkflowTestConfiguration.class
 })
@@ -159,7 +162,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
     ActionDefinitionService actionDefinitionService(
         ComponentDefinitionRegistry componentDefinitionRegistry, ContextFactory contextFactory) {
 
-        return new ActionDefinitionServiceImpl(componentDefinitionRegistry, contextFactory);
+        return new ActionDefinitionServiceImpl(componentDefinitionRegistry, contextFactory, List.of());
     }
 
     @Bean
@@ -172,7 +175,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
         ComponentDefinitionRegistry componentDefinitionRegistry, ContextFactory contextFactory) {
 
         return new ClusterElementDefinitionServiceImpl(
-            componentDefinitionRegistry, contextFactory, mock());
+            componentDefinitionRegistry, contextFactory, List.of(), mock());
     }
 
     @Bean
@@ -186,7 +189,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
     ComponentDefinitionService componentDefinitionService(
         ComponentDefinitionRegistry componentDefinitionRegistry, ContextFactory contextFactory) {
 
-        return new ComponentDefinitionServiceImpl(List.of(), componentDefinitionRegistry, contextFactory);
+        return new ComponentDefinitionServiceImpl(List.of(), componentDefinitionRegistry, contextFactory, List.of());
     }
 
     @Bean
@@ -325,7 +328,8 @@ public class TestWorkflowExecutorIntTestConfiguration {
         ComponentDefinitionRegistry componentDefinitionRegistry, ContextFactory contextFactory,
         ApplicationEventPublisher applicationEventPublisher) {
 
-        return new TriggerDefinitionServiceImpl(componentDefinitionRegistry, contextFactory, applicationEventPublisher);
+        return new TriggerDefinitionServiceImpl(
+            componentDefinitionRegistry, contextFactory, applicationEventPublisher, List.of());
     }
 
     @Bean

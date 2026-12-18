@@ -81,6 +81,14 @@ public final class SubAgentAskRelayToolCallback implements ToolCallback {
             return ToolErrors.toolError(toolName + " subagent returned null");
         }
 
+        if (result.isBlank()) {
+            log.warn("{} finished without an answer", toolName);
+
+            return ToolErrors.toolError(
+                toolName + " finished without an answer. Anything it changed is already saved, so look at the current "
+                    + "state before you call it again.");
+        }
+
         return result;
     }
 

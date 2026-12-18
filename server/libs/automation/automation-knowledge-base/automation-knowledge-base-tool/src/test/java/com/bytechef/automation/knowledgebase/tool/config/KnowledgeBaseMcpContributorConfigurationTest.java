@@ -54,8 +54,8 @@ class KnowledgeBaseMcpContributorConfigurationTest {
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .containsExactlyInAnyOrder(
-                "listKnowledgeBases", "queryKnowledgeBase", "createKnowledgeBase", "addKnowledgeBaseDocument",
-                "deleteKnowledgeBaseDocument", "cloneKnowledgeBase", "deleteKnowledgeBase");
+                "listKnowledgeBases", "queryKnowledgeBase", "createKnowledgeBase", "updateKnowledgeBase",
+                "addKnowledgeBaseDocument", "deleteKnowledgeBaseDocument", "cloneKnowledgeBase", "deleteKnowledgeBase");
     }
 
     @Test

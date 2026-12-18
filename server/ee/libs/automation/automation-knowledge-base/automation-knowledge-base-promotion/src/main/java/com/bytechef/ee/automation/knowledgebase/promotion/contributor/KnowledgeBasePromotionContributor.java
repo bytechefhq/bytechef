@@ -152,7 +152,7 @@ public class KnowledgeBasePromotionContributor implements EnvironmentPromotionCo
             knowledgeBaseService.updateKnowledgeBaseTagIds(
                 createdKnowledgeBase.getId(), sourceKnowledgeBase.getTagIds());
 
-            return new EnvironmentPromotionResult(createdKnowledgeBase.getId(), true, null, List.of());
+            return new EnvironmentPromotionResult(createdKnowledgeBase.getId(), true, null, List.of(), List.of());
         }
 
         KnowledgeBase targetKnowledgeBase = targetKnowledgeBaseOptional.get();
@@ -165,7 +165,7 @@ public class KnowledgeBasePromotionContributor implements EnvironmentPromotionCo
                 targetKnowledgeBase.getId(), sourceKnowledgeBase.getTagIds());
         }
 
-        return new EnvironmentPromotionResult(targetKnowledgeBase.getId(), false, null, List.of());
+        return new EnvironmentPromotionResult(targetKnowledgeBase.getId(), false, null, List.of(), List.of());
     }
 
     private static List<String> changedSettings(KnowledgeBase sourceKnowledgeBase, KnowledgeBase targetKnowledgeBase) {

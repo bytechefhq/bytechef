@@ -57,6 +57,12 @@ public class ApiConnectorServiceImpl implements ApiConnectorService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<ApiConnector> fetchApiConnector(long id) {
+        return apiConnectorRepository.findById(id);
+    }
+
+    @Override
     public Optional<ApiConnector> fetchApiConnector(String name, int connectorVersion) {
         return apiConnectorRepository.findByNameAndConnectorVersion(name, connectorVersion);
     }
@@ -75,10 +81,13 @@ public class ApiConnectorServiceImpl implements ApiConnectorService {
 
         ApiConnector curApiConnector = getApiConnector(apiConnector.getId());
 
+        curApiConnector.setDefinition(apiConnector.getDefinition());
         curApiConnector.setDescription(apiConnector.getDescription());
-        curApiConnector.setSpecification(apiConnector.getSpecification());
-        curApiConnector.setIcon(curApiConnector.getIcon());
+        curApiConnector.setIcon(apiConnector.getIcon());
         curApiConnector.setName(apiConnector.getName());
+        curApiConnector.setSpecification(apiConnector.getSpecification());
+        curApiConnector.setTitle(apiConnector.getTitle());
+        curApiConnector.setVersion(apiConnector.getVersion());
 
         return apiConnectorRepository.save(curApiConnector);
     }

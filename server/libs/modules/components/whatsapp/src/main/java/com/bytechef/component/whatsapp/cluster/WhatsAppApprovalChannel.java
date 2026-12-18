@@ -42,6 +42,7 @@ import com.bytechef.component.definition.Context.Http.ResponseType;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.messaging.commons.ApprovalMessageUtils;
 import java.util.List;
 import java.util.Map;
 
@@ -61,6 +62,9 @@ public class WhatsAppApprovalChannel {
                     .description("Phone number to send the approval request to. It must start with \"+\" sign.")
                     .required(true))
             .object(() -> WhatsAppApprovalChannel::perform);
+
+    private static final int MAX_BUTTONS_DESCRIPTION_LENGTH = 800;
+    private static final int MAX_DESCRIPTION_LENGTH = 3_000;
 
     private static Object perform(
         Parameters inputParameters, Parameters connectionParameters, String formUrl, ClusterElementContext context) {
@@ -83,7 +87,7 @@ public class WhatsAppApprovalChannel {
                 TYPE, "interactive",
                 "interactive", Map.of(
                     TYPE, "button",
-                    BODY, Map.of(TEXT, buildSummaryText(inputParameters)),
+                    BODY, Map.of(TEXT, buildSummaryText(inputParameters, formUrl, MAX_BUTTONS_DESCRIPTION_LENGTH)),
                     "action", Map.of(
                         "buttons", List.of(
                             replyButton("a:" + resumeId, "Approve"),
@@ -109,20 +113,21 @@ public class WhatsAppApprovalChannel {
         return Map.of(TYPE, "reply", "reply", Map.of("id", id, "title", title));
     }
 
-    private static String buildSummaryText(Parameters inputParameters) {
+    private static String buildSummaryText(Parameters inputParameters, String formUrl, int maxDescriptionLength) {
         StringBuilder builder = new StringBuilder();
 
         String formTitle = inputParameters.getString(FORM_TITLE);
 
         if (formTitle != null && !formTitle.isBlank()) {
-            builder.append(formTitle.trim())
+            builder.append(ApprovalMessageUtils.shortenTitle(formTitle.trim()))
                 .append("\n");
         }
 
         String formDescription = inputParameters.getString(FORM_DESCRIPTION);
 
         if (formDescription != null && !formDescription.isBlank()) {
-            builder.append(formDescription.trim())
+            builder.append(
+                ApprovalMessageUtils.shortenDescription(formDescription.trim(), maxDescriptionLength, formUrl))
                 .append("\n");
         }
 
@@ -144,7 +149,8 @@ public class WhatsAppApprovalChannel {
     private static String buildMessageText(Parameters inputParameters, String formUrl) {
         List<Map<String, ?>> inputs = inputParameters.getList(INPUTS, new TypeReference<>() {}, List.of());
 
-        StringBuilder builder = new StringBuilder(buildSummaryText(inputParameters));
+        StringBuilder builder = new StringBuilder(
+            buildSummaryText(inputParameters, formUrl, MAX_DESCRIPTION_LENGTH));
 
         if (formUrl == null || formUrl.isBlank()) {
             builder.append("\nThe approval form link is unavailable because no public URL is configured.");

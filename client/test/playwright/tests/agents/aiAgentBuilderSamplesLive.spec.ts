@@ -283,7 +283,7 @@ const SAMPLES: AgentSampleI[] = [
                 aiAgentId,
                 connectionId: anthropicConnectionId,
                 kind: 'MODEL',
-                parameters: {model: 'claude-sonnet-4-5', provider: 'anthropic'},
+                parameters: {model: 'claude-sonnet-5-5', provider: 'anthropic'},
             });
 
             return {
@@ -525,8 +525,13 @@ test.describe('@live AI Agent builder samples', () => {
                     'buildAiAgent',
                     'instruction',
                     existingAgent
-                        ? {aiAgentId: Number(existingAgent.aiAgentId), instruction: sample.instruction, workspaceId}
-                        : {instruction: sample.instruction, projectId, workspaceId}
+                        ? {
+                              aiAgentId: Number(existingAgent.aiAgentId),
+                              environment: 'DEVELOPMENT',
+                              instruction: sample.instruction,
+                              workspaceId,
+                          }
+                        : {environment: 'DEVELOPMENT', instruction: sample.instruction, projectId, workspaceId}
                 );
 
                 await test.info().attach('buildAiAgent reply', {body: toolResultText(buildResult)});

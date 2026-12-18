@@ -18,7 +18,7 @@ const CREATE_WORKSPACE_MCP_SERVER = `mutation createMcpServer($input: CreateWork
 }`;
 
 const DELETE_WORKSPACE_MCP_SERVER = `mutation deleteWorkspaceMcpServer($id: ID!) {
-    deleteWorkspaceMcpServer(id: $id)
+    deleteWorkspaceMcpServer(mcpServerId: $id)
 }`;
 
 const CATALOG_ENTRIES = [
@@ -160,15 +160,13 @@ async function mockMcpClientConnections(page: Page): Promise<void> {
 async function openMcpServer(page: Page, serverName: string): Promise<Locator> {
     await page.goto(MCP_SERVERS_ROUTE);
 
-    const serverItem = page.locator('div.group').filter({hasText: serverName}).first();
+    await page.getByRole('button', {exact: true, name: serverName}).click({timeout: 30000});
 
-    await expect(serverItem).toBeVisible({timeout: 30000});
+    const serverPanel = page.getByRole('dialog').filter({hasText: serverName});
 
-    await serverItem.getByRole('button', {name: 'Toggle MCP server'}).click();
+    await expect(serverPanel.getByRole('tab', {name: 'Component Tools'})).toBeVisible();
 
-    await expect(serverItem.getByRole('tab', {name: 'Component Tools'})).toBeVisible();
-
-    return serverItem;
+    return serverPanel;
 }
 
 test.describe('Automation MCP Server Tools tab (#7805)', () => {
@@ -207,42 +205,42 @@ test.describe('Automation MCP Server Tools tab (#7805)', () => {
         await setCatalogFlag(page, true);
         await mockCatalog(page, CATALOG_ENTRIES);
 
-        const serverItem = await openMcpServer(page, mcpServerName);
+        const serverPanel = await openMcpServer(page, mcpServerName);
 
-        await expect(serverItem.getByRole('tab', {name: 'MCP Server Tools'})).toBeVisible();
+        await expect(serverPanel.getByRole('tab', {name: 'MCP Server Tools'})).toBeVisible();
     });
 
     test('should hide the MCP Server Tools tab when the catalog flag is off', async ({page}) => {
         await setCatalogFlag(page, false);
         await mockCatalog(page, CATALOG_ENTRIES);
 
-        const serverItem = await openMcpServer(page, mcpServerName);
+        const serverPanel = await openMcpServer(page, mcpServerName);
 
-        await expect(serverItem.getByRole('tab', {name: 'Workflow Tools'})).toBeVisible();
-        await expect(serverItem.getByRole('tab', {name: 'MCP Server Tools'})).toHaveCount(0);
+        await expect(serverPanel.getByRole('tab', {name: 'Workflow Tools'})).toBeVisible();
+        await expect(serverPanel.getByRole('tab', {name: 'MCP Server Tools'})).toHaveCount(0);
     });
 
     test('should hide the MCP Server Tools tab when the catalog is empty', async ({page}) => {
         await setCatalogFlag(page, true);
         await mockCatalog(page, []);
 
-        const serverItem = await openMcpServer(page, mcpServerName);
+        const serverPanel = await openMcpServer(page, mcpServerName);
 
-        await expect(serverItem.getByRole('tab', {name: 'Workflow Tools'})).toBeVisible();
-        await expect(serverItem.getByRole('tab', {name: 'MCP Server Tools'})).toHaveCount(0);
+        await expect(serverPanel.getByRole('tab', {name: 'Workflow Tools'})).toBeVisible();
+        await expect(serverPanel.getByRole('tab', {name: 'MCP Server Tools'})).toHaveCount(0);
     });
 
     test('should offer the catalog servers and a custom MCP server when adding from the tab', async ({page}) => {
         await setCatalogFlag(page, true);
         await mockCatalog(page, CATALOG_ENTRIES);
 
-        const serverItem = await openMcpServer(page, mcpServerName);
+        const serverPanel = await openMcpServer(page, mcpServerName);
 
-        await serverItem.getByRole('tab', {name: 'MCP Server Tools'}).click();
+        await serverPanel.getByRole('tab', {name: 'MCP Server Tools'}).click();
 
-        await expect(serverItem.getByText('No MCP servers added to this server.')).toBeVisible();
+        await expect(serverPanel.getByText('No MCP servers added to this server.')).toBeVisible();
 
-        await serverItem.getByRole('button', {name: 'Add MCP Server'}).first().click();
+        await serverPanel.getByRole('button', {name: 'Add MCP Server'}).first().click();
 
         const dialog = page.getByRole('dialog');
 
@@ -257,18 +255,18 @@ test.describe('Automation MCP Server Tools tab (#7805)', () => {
         await mockCatalog(page, CATALOG_ENTRIES);
         await mockMcpClientConnections(page);
 
-        const serverItem = await openMcpServer(page, mcpServerName);
+        const serverPanel = await openMcpServer(page, mcpServerName);
 
-        await serverItem.getByRole('tab', {name: 'MCP Server Tools'}).click();
+        await serverPanel.getByRole('tab', {name: 'MCP Server Tools'}).click();
 
-        await serverItem.getByRole('button', {name: 'Add MCP Server'}).first().click();
+        await serverPanel.getByRole('button', {name: 'Add MCP Server'}).first().click();
 
         const dialog = page.getByRole('dialog');
 
         await dialog.getByText('Notion', {exact: true}).click();
 
         await expect(dialog.getByRole('heading', {name: 'Select Tools from Notion'})).toBeVisible();
-        await expect(dialog.getByText('Connection', {exact: true})).toBeVisible();
+        await expect(dialog.getByRole('combobox', {name: 'Connection'})).toBeVisible();
         await expect(dialog.getByRole('button', {name: 'Save'})).toBeDisabled();
     });
 
@@ -280,19 +278,19 @@ test.describe('Automation MCP Server Tools tab (#7805)', () => {
         await mockMcpClientConnections(page);
         await mockMcpClientEntries(page, mcpServerId);
 
-        const serverItem = await openMcpServer(page, mcpServerName);
+        const serverPanel = await openMcpServer(page, mcpServerName);
 
-        await serverItem.getByRole('tab', {name: 'MCP Server Tools'}).click();
+        await serverPanel.getByRole('tab', {name: 'MCP Server Tools'}).click();
 
-        await expect(serverItem.getByText('Notion', {exact: true})).toBeVisible();
-        await expect(serverItem.getByText('2 tools', {exact: true})).toBeVisible();
-        await expect(serverItem.getByText('Linear', {exact: true})).toBeVisible();
-        await expect(serverItem.getByText('All but 1 tool', {exact: true})).toBeVisible();
-        await expect(serverItem.getByText(MCP_CLIENT_CONNECTION_NAME, {exact: true})).toHaveCount(3);
-        await expect(serverItem.getByText('All tools', {exact: true})).toBeVisible();
+        await expect(serverPanel.getByText('Notion', {exact: true})).toBeVisible();
+        await expect(serverPanel.getByText('2 tools', {exact: true})).toBeVisible();
+        await expect(serverPanel.getByText('Linear', {exact: true})).toBeVisible();
+        await expect(serverPanel.getByText('All but 1 tool', {exact: true})).toBeVisible();
+        await expect(serverPanel.getByText(MCP_CLIENT_CONNECTION_NAME, {exact: true})).toHaveCount(3);
+        await expect(serverPanel.getByText('All tools', {exact: true})).toBeVisible();
 
-        await serverItem.getByRole('tab', {name: 'Component Tools'}).click();
+        await serverPanel.getByRole('tab', {name: 'Component Tools'}).click();
 
-        await expect(serverItem.getByText('No components added to this server.')).toBeVisible();
+        await expect(serverPanel.getByText('No components added to this server.')).toBeVisible();
     });
 });

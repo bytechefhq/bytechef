@@ -17,13 +17,20 @@ import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ToolApprovalDefaults;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.automation.ai.a2a.facade.A2aServerFacade;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory;
 import com.bytechef.automation.ai.agent.tool.config.AiAgentAgentToolCallbackContributorConfiguration;
+import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
+import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
+import com.bytechef.automation.ai.mcp.tool.McpServerToolCallbacksFactory;
+import com.bytechef.automation.ai.mcp.tool.config.McpServerAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.ai.tool.AutomationWorkspaceScopedToolCallbackFactory;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.assetfile.tool.AssetFileToolCallbacksFactory;
@@ -35,7 +42,6 @@ import com.bytechef.automation.configuration.facade.ProjectTagFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.DeploymentToolCallbacksFactory;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
@@ -49,6 +55,9 @@ import com.bytechef.automation.connection.tool.config.InteractivePickerAgentTool
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.automation.data.table.tool.config.DataTableAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.data.table.tool.datatable.DataTableToolCallbacksFactory;
+import com.bytechef.automation.datasync.facade.DataSyncFacade;
+import com.bytechef.automation.datasync.tool.DataSyncToolCallbacksFactory;
+import com.bytechef.automation.datasync.tool.config.DataSyncAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
 import com.bytechef.automation.knowledgebase.tool.config.KnowledgeBaseAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.knowledgebase.tool.knowledgebase.KnowledgeBaseToolCallbacksFactory;
@@ -63,12 +72,30 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
+import com.bytechef.ee.ai.hub.tool.OpenResourceTabToolCallbacksFactory;
+import com.bytechef.ee.ai.hub.tool.memory.AiHubMemoryToolCallbackProvider;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
+import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
+import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionToolCallbacksFactory;
+import com.bytechef.ee.automation.apiplatform.configuration.tool.config.ApiCollectionAgentToolCallbackContributorConfiguration;
+import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
+import com.bytechef.ee.platform.ai.agent.eval.facade.AiAgentEvalFacade;
+import com.bytechef.ee.platform.ai.agent.eval.tool.AiAgentEvalToolCallbacksFactory;
+import com.bytechef.ee.platform.ai.agent.eval.tool.config.AiAgentEvalAgentToolCallbackContributorConfiguration;
+import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorFacade;
+import com.bytechef.ee.platform.apiconnector.tool.ApiConnectorToolCallbacksFactory;
+import com.bytechef.ee.platform.apiconnector.tool.config.ApiConnectorAgentToolCallbackContributorConfiguration;
+import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
+import com.bytechef.ee.platform.component.rule.tool.componentrule.ComponentRuleToolCallbacksFactory;
+import com.bytechef.ee.platform.component.rule.tool.config.ComponentRuleAgentToolCallbackContributorConfiguration;
+import com.bytechef.ee.platform.customcomponent.configuration.facade.CustomComponentFacade;
+import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
+import com.bytechef.platform.ai.tool.config.ReportProblemAgentToolCallbackContributorConfiguration;
 import com.bytechef.platform.ai.tool.config.SearchDocsAgentToolCallbackContributorConfiguration;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -83,8 +110,10 @@ import com.bytechef.platform.component.tool.config.ComponentAgentToolCallbackCon
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentFacade;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseFacade;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.tool.TaskDispatcherTools;
 import com.bytechef.platform.workflow.tool.config.TaskDispatcherAgentToolCallbackContributorConfiguration;
+import com.bytechef.platform.workflow.validator.WorkflowTaskValidator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -110,14 +139,38 @@ import org.springframework.core.io.ClassPathResource;
 public final class AiHubAgentFixtures {
 
     static final Map<AgentToolScope, Set<String>> SCOPED_TOOL_NAMES = Map.of(
-        AgentToolScope.AI_HUB, Set.of("buildWorkflow", "importWorkflow"));
+        AgentToolScope.AI_HUB,
+        Set.of("buildWorkflow", "importWorkflow", "buildCustomComponent", "buildCodeWorkflow"),
+        AgentToolScope.AI_HUB_ASK, Set.of("explainCodeWorkflow", "explainCustomComponent"));
+
+    private static final Set<String> BUILD_WORKFLOW_TOOL_NAMES = Set.of(
+        "buildWorkflow", "importWorkflow", "buildCustomComponent", "buildCodeWorkflow", "explainCustomComponent",
+        "explainCodeWorkflow");
 
     public final ToolArtifactRecorder artifactRecorder = mock(ToolArtifactRecorder.class);
-    public final AiHubToolApprovalService aiHubToolApprovalService = mock(AiHubToolApprovalService.class);
-    public final AiHubChatService aiHubChatService = mock(AiHubChatService.class);
+    public final AiHubToolApprovalService aiHubToolApprovalService;
+    public final AiHubChatService aiHubChatService;
     public final AiAgentFacade aiAgentFacade = mock(AiAgentFacade.class);
+    public final CustomComponentFacade customComponentFacade = mock(CustomComponentFacade.class);
+    public final ProjectCodeWorkflowFacade projectCodeWorkflowFacade = mock(ProjectCodeWorkflowFacade.class);
+    public final ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory =
+        new ApiCollectionToolCallbacksFactory(
+            mock(ApiCollectionFacade.class), mock(ProjectFacade.class), mock(ProjectWorkflowFacade.class));
+    public final AiAgentEvalToolCallbacksFactory aiAgentEvalToolCallbacksFactory =
+        new AiAgentEvalToolCallbacksFactory(mock(AiAgentEvalFacade.class));
+    public final ApiConnectorToolCallbacksFactory apiConnectorToolCallbacksFactory =
+        new ApiConnectorToolCallbacksFactory(mock(ApiConnectorFacade.class), true);
+    public final ComponentRuleToolCallbacksFactory componentRuleToolCallbacksFactory =
+        new ComponentRuleToolCallbacksFactory(
+            mock(ComponentRuleFacade.class), mock(ComponentDefinitionService.class),
+            mock(ClusterElementDefinitionService.class), mock(Evaluator.class));
     public final AssetFileToolCallbacksFactory assetFileToolCallbacksFactory = new AssetFileToolCallbacksFactory(
         mock(AssetFileFacade.class), null);
+    public final DataSyncToolCallbacksFactory dataSyncToolCallbacksFactory = new DataSyncToolCallbacksFactory(
+        mock(ClusterElementDefinitionService.class), mock(ComponentDefinitionService.class),
+        mock(DataSyncFacade.class), mock(TriggerScheduler.class));
+    public final McpServerToolCallbacksFactory mcpServerToolCallbacksFactory = new McpServerToolCallbacksFactory(
+        mock(McpProjectFacade.class), mock(McpProjectWorkflowFacade.class), mock(WorkspaceMcpServerFacade.class));
     public final DataTableToolCallbacksFactory dataTableToolCallbacksFactory = new DataTableToolCallbacksFactory(
         mock(WorkspaceDataTableFacade.class));
     public final KnowledgeBaseToolCallbacksFactory knowledgeBaseToolCallbacksFactory =
@@ -125,9 +178,12 @@ public final class AiHubAgentFixtures {
             mock(WorkspaceKnowledgeBaseFacade.class), mock(KnowledgeBaseFacade.class),
             mock(KnowledgeBaseDocumentFacade.class));
     public final ChatModel chatModel = mock(ChatModel.class);
-    public final ComponentTools componentTools = mock(ComponentTools.class);
+    public final ComponentTools componentTools = new ComponentTools(
+        mock(ActionDefinitionFacade.class), mock(ComponentDefinitionFacade.class),
+        mock(TriggerDefinitionFacade.class), null);
     public final TaskDispatcherTools taskDispatcherTools = new TaskDispatcherTools(null);
-    public final TaskTools taskTools = new TaskTools(componentTools, taskDispatcherTools);
+    public final TaskTools taskTools = new TaskTools(
+        componentTools, taskDispatcherTools, mock(WorkflowTaskValidator.class));
     public final AiHubToolApprovalPolicy aiHubToolApprovalPolicy = mock(AiHubToolApprovalPolicy.class);
     public final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
     public final ProjectFacade projectFacade = mock(ProjectFacade.class);
@@ -139,8 +195,7 @@ public final class AiHubAgentFixtures {
             new StaticListableBeanFactory(Map.of("workspaceFacade", workspaceFacade))
                 .getBeanProvider(WorkspaceFacade.class));
 
-    public final AiHubApprovalGate aiHubApprovalGate =
-        new AiHubApprovalGate(aiHubToolApprovalPolicy, aiHubToolApprovalService, aiHubChatService);
+    public final AiHubApprovalGate aiHubApprovalGate;
     public final AgentToolCatalog agentToolCatalog = mock(AgentToolCatalog.class);
     public final InteractivePickerToolCallbacks interactivePickerToolCallbacks;
     public final ProjectTools projectTools = new ProjectTools(
@@ -155,8 +210,10 @@ public final class AiHubAgentFixtures {
     public final EmbeddingProviderStatusProvider embeddingProviderStatusProvider =
         mock(EmbeddingProviderStatusProvider.class);
     public final VectorStore copilotPgVectorStore = mock(VectorStore.class);
-    public final WebSearchToolCallbackProvider webSearchToolCallbackProvider =
-        mock(WebSearchToolCallbackProvider.class);
+    public final WebSearchToolCallbacks webSearchToolCallbackProvider =
+        mock(WebSearchToolCallbacks.class);
+    public final AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider =
+        new AiHubMemoryToolCallbackProvider(null, "");
     public final WorkflowExecutionTools workflowExecutionTools = new WorkflowExecutionTools(
         mock(ProjectWorkflowExecutionFacade.class), mock(ScopedProjectGuard.class));
     public final AiHubSessionMemory aiHubSessionMemory = new AiHubSessionMemory(
@@ -164,12 +221,34 @@ public final class AiHubAgentFixtures {
             .build(),
         null);
 
+    public final OpenResourceTabToolCallbacksFactory openResourceTabToolCallbacksFactory =
+        new OpenResourceTabToolCallbacksFactory(
+            availableProvider(mock(A2aServerFacade.class)), availableProvider(mock(ApiCollectionFacade.class)),
+            availableProvider(mock(ApiConnectorFacade.class)), availableProvider(mock(AssetFileFacade.class)),
+            availableProvider(mock(ComponentRuleFacade.class)), availableProvider(mock(DataSyncFacade.class)),
+            availableProvider(projectDeploymentFacade), availableProvider(projectFacade),
+            availableProvider(mock(ProjectWorkflowExecutionFacade.class)),
+            availableProvider(mock(WorkspaceKnowledgeBaseFacade.class)),
+            availableProvider(mock(WorkspaceMcpServerFacade.class)));
+
     private final AiHubConfiguration aiHubConfiguration = new AiHubConfiguration(
         new ClassPathResource("prompt_ai_hub_ask.txt"), new ClassPathResource("prompt_ai_hub_build.txt"));
     private boolean toolSearchAvailable;
 
-    @SuppressWarnings("unchecked")
     public AiHubAgentFixtures(Set<String> catalogToolNames) {
+        this(catalogToolNames, mock(AiHubChatService.class), mock(AiHubToolApprovalService.class));
+    }
+
+    @SuppressWarnings("unchecked")
+    public AiHubAgentFixtures(
+        Set<String> catalogToolNames, AiHubChatService aiHubChatService,
+        AiHubToolApprovalService aiHubToolApprovalService) {
+
+        this.aiHubApprovalGate =
+            new AiHubApprovalGate(aiHubToolApprovalPolicy, aiHubToolApprovalService, aiHubChatService);
+        this.aiHubToolApprovalService = aiHubToolApprovalService;
+        this.aiHubChatService = aiHubChatService;
+
         when(aiHubToolApprovalPolicy.isGatedByDefault(anyString())).thenAnswer(
             invocation -> ToolApprovalDefaults.isGatedByPrefix(invocation.getArgument(0, String.class)));
         when(securityContextRehydrator.withUserSecurityContext(any(), any()))
@@ -187,8 +266,7 @@ public final class AiHubAgentFixtures {
         when(agentToolCatalog.getByScope(
             any(AgentToolScope.class), any(AgentToolVariant.class), any(), any()))
                 .thenAnswer(invocation -> {
-                    Set<String> names = SCOPED_TOOL_NAMES.getOrDefault(
-                        invocation.<AgentToolScope>getArgument(0), Set.of());
+                    Set<String> names = SCOPED_TOOL_NAMES.get(invocation.<AgentToolScope>getArgument(0));
                     BiFunction<ToolCallback, Object, ToolCallback> callbackDecorator = invocation.getArgument(3);
 
                     List<ToolCallback> toolCallbacks = new ArrayList<>();
@@ -204,7 +282,13 @@ public final class AiHubAgentFixtures {
     }
 
     public static AiHubAgentFixtures withBuildWorkflow() {
-        return new AiHubAgentFixtures(Set.of("buildWorkflow", "importWorkflow"));
+        return new AiHubAgentFixtures(BUILD_WORKFLOW_TOOL_NAMES);
+    }
+
+    public static AiHubAgentFixtures withBuildWorkflow(
+        AiHubChatService aiHubChatService, AiHubToolApprovalService aiHubToolApprovalService) {
+
+        return new AiHubAgentFixtures(BUILD_WORKFLOW_TOOL_NAMES, aiHubChatService, aiHubToolApprovalService);
     }
 
     public AiHubAgentFixtures withToolSearch() {
@@ -223,7 +307,7 @@ public final class AiHubAgentFixtures {
         return aiHubConfiguration.aiHubAskSpringAIAgent(
             aiHubSessionMemory, defaultChatModel, askToolCallbacks(), securityContextRehydrator, aiHubApprovalGate,
             inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider,
-            toolSearchAdvisorProvider());
+            aiHubMemoryToolCallbackProvider, toolSearchAdvisorProvider());
     }
 
     public AiHubSpringAIAgent buildAgent() throws AGUIException {
@@ -236,13 +320,14 @@ public final class AiHubAgentFixtures {
         return aiHubConfiguration.aiHubBuildSpringAIAgent(
             aiHubSessionMemory, defaultChatModel, buildToolCallbacks(), securityContextRehydrator, aiHubApprovalGate,
             inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider,
-            toolSearchAdvisorProvider());
+            aiHubMemoryToolCallbackProvider, toolSearchAdvisorProvider());
     }
 
     public AiHubModeToolCallbacks askToolCallbacks() {
         return aiHubConfiguration.aiHubAskToolCallbacks(
             agentToolCallbackContributorProvider(), availableProvider(aiAgentFacade), projectWorkflowFacade,
-            aiHubChatService);
+            customComponentFacade, projectCodeWorkflowFacade, openResourceTabToolCallbacksFactory, agentToolCatalog,
+            workspaceScopedToolCallbackFactory, aiHubChatService, aiHubToolApprovalPolicy);
     }
 
     public AiHubGlobalToolCatalog askGlobalToolCatalog() {
@@ -256,7 +341,8 @@ public final class AiHubAgentFixtures {
     public AiHubModeToolCallbacks buildToolCallbacks() {
         return aiHubConfiguration.aiHubBuildToolCallbacks(
             agentToolCallbackContributorProvider(), availableProvider(aiAgentFacade), agentToolCatalog,
-            projectWorkflowFacade, projectDeploymentFacade,
+            customComponentFacade, projectCodeWorkflowFacade, projectWorkflowFacade,
+            projectDeploymentFacade, openResourceTabToolCallbacksFactory,
             workspaceScopedToolCallbackFactory, aiHubChatService, artifactRecorder, aiHubToolApprovalPolicy);
     }
 
@@ -282,14 +368,28 @@ public final class AiHubAgentFixtures {
                 availableProvider(taskDispatcherTools)),
             new SearchDocsAgentToolCallbackContributorConfiguration().searchDocsAgentToolCallbackContributor(
                 availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore)),
+            new ReportProblemAgentToolCallbackContributorConfiguration().reportProblemAgentToolCallbackContributor(
+                availableProvider(() -> List.of(stubToolCallback("reportProblem")))),
             new AiAgentAgentToolCallbackContributorConfiguration().aiAgentAgentToolCallbackContributor(
                 aiAgentToolCallbacksFactoryProvider()),
             new AssetFileAgentToolCallbackContributorConfiguration().assetFileAgentToolCallbackContributor(
                 availableProvider(assetFileToolCallbacksFactory)),
+            new DataSyncAgentToolCallbackContributorConfiguration().dataSyncAgentToolCallbackContributor(
+                availableProvider(dataSyncToolCallbacksFactory)),
+            new McpServerAgentToolCallbackContributorConfiguration().mcpServerAgentToolCallbackContributor(
+                availableProvider(mcpServerToolCallbacksFactory)),
             new DataTableAgentToolCallbackContributorConfiguration().dataTableAgentToolCallbackContributor(
                 availableProvider(dataTableToolCallbacksFactory), availableProvider(null)),
             new KnowledgeBaseAgentToolCallbackContributorConfiguration().knowledgeBaseAgentToolCallbackContributor(
                 availableProvider(knowledgeBaseToolCallbacksFactory)),
+            new ApiCollectionAgentToolCallbackContributorConfiguration().apiCollectionAgentToolCallbackContributor(
+                availableProvider(apiCollectionToolCallbacksFactory)),
+            new AiAgentEvalAgentToolCallbackContributorConfiguration().aiAgentEvalAgentToolCallbackContributor(
+                availableProvider(aiAgentEvalToolCallbacksFactory)),
+            new ApiConnectorAgentToolCallbackContributorConfiguration().apiConnectorAgentToolCallbackContributor(
+                apiConnectorToolCallbacksFactory),
+            new ComponentRuleAgentToolCallbackContributorConfiguration().componentRuleAgentToolCallbackContributor(
+                availableProvider(componentRuleToolCallbacksFactory)),
             new InteractivePickerAgentToolCallbackContributorConfiguration()
                 .interactivePickerAgentToolCallbackContributor(availableProvider(interactivePickerToolCallbacks)));
     }
@@ -320,7 +420,7 @@ public final class AiHubAgentFixtures {
 
         when(provider.getIfAvailable()).thenReturn(
             new DeploymentToolCallbacksFactory(
-                projectDeploymentFacade, mock(ProjectFacade.class), mock(ProjectWorkflowService.class)));
+                projectDeploymentFacade, mock(ProjectFacade.class)));
 
         return provider;
     }

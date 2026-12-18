@@ -172,6 +172,28 @@ public class AiHubChatArtifactServiceIntTest {
     }
 
     @Test
+    public void testOpeningBinaryFileKeepsItsArtifact() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        aiHubChatArtifactService.record(
+            THREAD_ID, USER_ID, AiHubChatArtifactType.BINARY_FILE, AiHubChatArtifactAction.CREATED, "9", "logo.png",
+            null);
+        aiHubChatArtifactService.record(
+            THREAD_ID, USER_ID, AiHubChatArtifactType.FILE, AiHubChatArtifactAction.REFERENCED, "9", "logo.png", null);
+        aiHubChatArtifactService.recordReference(
+            aiHubChat.getId(), WORKSPACE_ID, AiHubChatArtifactType.FILE, "9", "logo.png", null);
+
+        List<AiHubChatArtifact> artifacts = findArtifacts(aiHubChat.getId());
+
+        assertThat(artifacts).hasSize(1);
+
+        AiHubChatArtifact saved = artifacts.getFirst();
+
+        assertThat(saved.getType()).isEqualTo(AiHubChatArtifactType.BINARY_FILE);
+        assertThat(saved.getAction()).isEqualTo(AiHubChatArtifactAction.CREATED);
+    }
+
+    @Test
     public void testRecordWarnsAndSkipsSaveWhenChatNotFound() {
         aiHubChatArtifactService.record(
             THREAD_ID, USER_ID, AiHubChatArtifactType.WORKFLOW, AiHubChatArtifactAction.CREATED, "wf-1", "My Flow",
@@ -443,6 +465,56 @@ public class AiHubChatArtifactServiceIntTest {
         aiHubChatArtifactService.delete(referenced.getId(), WORKSPACE_ID);
 
         assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isEmpty();
+    }
+
+    @Test
+    public void testDeleteRemovesCustomComponentReferencedRow() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact referenced = saveArtifact(
+            aiHubChat.getId(), AiHubChatArtifactType.CUSTOM_COMPONENT, AiHubChatArtifactAction.REFERENCED, "7", 1);
+
+        aiHubChatArtifactService.delete(referenced.getId(), WORKSPACE_ID);
+
+        assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isEmpty();
+    }
+
+    @Test
+    public void testDeleteRemovesCodeWorkflowReferencedRow() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact referenced = saveArtifact(
+            aiHubChat.getId(), AiHubChatArtifactType.CODE_WORKFLOW, AiHubChatArtifactAction.REFERENCED, "11", 1);
+
+        aiHubChatArtifactService.delete(referenced.getId(), WORKSPACE_ID);
+
+        assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isEmpty();
+    }
+
+    @Test
+    public void testDeleteThrowsForACustomComponentReferenceWhenChatNotViewable() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact referenced = saveArtifact(
+            aiHubChat.getId(), AiHubChatArtifactType.CUSTOM_COMPONENT, AiHubChatArtifactAction.REFERENCED, "7", 1);
+
+        assertThatThrownBy(() -> aiHubChatArtifactService.delete(referenced.getId(), OTHER_WORKSPACE_ID))
+            .isInstanceOf(NotFoundException.class);
+
+        assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isPresent();
+    }
+
+    @Test
+    public void testDeleteThrowsForACodeWorkflowReferenceWhenChatNotViewable() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact referenced = saveArtifact(
+            aiHubChat.getId(), AiHubChatArtifactType.CODE_WORKFLOW, AiHubChatArtifactAction.REFERENCED, "11", 1);
+
+        assertThatThrownBy(() -> aiHubChatArtifactService.delete(referenced.getId(), OTHER_WORKSPACE_ID))
+            .isInstanceOf(NotFoundException.class);
+
+        assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isPresent();
     }
 
     @Test

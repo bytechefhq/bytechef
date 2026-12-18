@@ -11,6 +11,10 @@ A chat-enabled workflow in [Embedded Chat mode](/platform/automation/build/hub/w
 npm install @bytechef/chat
 ```
 
+The package needs React and React DOM 19.2 or later. Its JavaScript imports its own stylesheet, so a bundler that handles CSS imports (Vite, webpack, Next.js) loads the styles with the components. If yours doesn't, import `@bytechef/chat/style.css` once in your app.
+
+The package is `0.x`, so a minor version can contain breaking changes.
+
 ## Add the widget
 
 Set `webhookUrl` to your workflow's chat webhook URL. Append `/sse` to receive streamed replies:

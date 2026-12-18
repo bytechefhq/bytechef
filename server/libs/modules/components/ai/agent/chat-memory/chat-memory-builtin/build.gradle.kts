@@ -14,7 +14,6 @@ dependencies {
     implementation(project(":server:libs:modules:components:ai:agent:chat-memory:chat-memory-jdbc"))
     implementation(project(":server:libs:modules:components:ai:agent:chat-memory:chat-memory-session"))
     implementation(project(":server:libs:platform:platform-component:platform-component-api"))
-    implementation(project(":server:libs:platform:platform-component:platform-component-service"))
     implementation(project(":spring-ai:spring-ai-session-aws"))
     implementation(project(":spring-ai:spring-ai-session-redis"))
 

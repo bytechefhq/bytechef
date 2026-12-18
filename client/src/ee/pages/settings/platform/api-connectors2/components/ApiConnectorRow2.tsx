@@ -41,10 +41,11 @@ const INTERACTIVE_SELECTORS = [...ROW_INTERACTIVE_SELECTORS, '[role="dialog"]', 
 
 interface ApiConnectorRow2Props {
     apiConnector: ApiConnector;
+    defaultExpanded?: boolean;
 }
 
-const ApiConnectorRow2 = ({apiConnector}: ApiConnectorRow2Props) => {
-    const [expanded, setExpanded] = useState(false);
+const ApiConnectorRow2 = ({apiConnector, defaultExpanded = false}: ApiConnectorRow2Props) => {
+    const [expanded, setExpanded] = useState(defaultExpanded);
 
     const {
         handleAlertDeleteDialogClick,
@@ -157,15 +158,19 @@ const ApiConnectorRow2 = ({apiConnector}: ApiConnectorRow2Props) => {
                     </div>
                 </div>
 
-                <CollapsibleContent className="pr-3 pb-3 pl-12">
+                <CollapsibleContent className="pr-1.5 pb-1.5 pl-12">
                     <ul
                         aria-label={`Endpoints of ${title}`}
                         className="divide-y divide-stroke-neutral-secondary overflow-hidden rounded-md border border-stroke-neutral-secondary bg-background"
                     >
                         {apiConnector.endpoints?.map((endpoint) => (
-                            <li className="flex items-center justify-between px-2 py-1" key={endpoint.id}>
+                            <li
+                                className="flex items-center justify-between py-1 pr-[0.3125rem] pl-2"
+                                key={endpoint.id}
+                            >
                                 <ApiConnectorEndpointListItem
                                     apiConnectorEndpoint={endpoint}
+                                    apiConnectorId={apiConnector.id}
                                     apiConnectorName={apiConnector.name}
                                     specification={apiConnector.specification ?? undefined}
                                 />

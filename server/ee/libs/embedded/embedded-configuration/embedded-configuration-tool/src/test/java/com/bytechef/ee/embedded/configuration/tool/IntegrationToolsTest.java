@@ -15,8 +15,8 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.embedded.configuration.domain.IntegrationVersion.Status;
 import com.bytechef.ee.embedded.configuration.dto.IntegrationDTO;
-import com.bytechef.ee.embedded.configuration.exception.IntegrationErrorType;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationFacade;
+import com.bytechef.ee.embedded.configuration.tool.exception.IntegrationToolErrorType;
 import com.bytechef.ee.embedded.configuration.tool.model.IntegrationDetailInfo;
 import com.bytechef.ee.embedded.configuration.tool.model.IntegrationInfo;
 import com.bytechef.exception.ConfigurationException;
@@ -120,7 +120,7 @@ class IntegrationToolsTest {
     @Test
     void testFailureKeepsTheMessageOfAByteChefException() {
         when(integrationFacade.getIntegration(1L)).thenThrow(
-            new ConfigurationException("Integration 1 is not published", IntegrationErrorType.GET_INTEGRATION));
+            new ConfigurationException("Integration 1 is not published", IntegrationToolErrorType.GET_INTEGRATION));
 
         assertThatThrownBy(() -> createTools().getIntegration(1L))
             .isInstanceOf(ExecutionException.class)
@@ -153,7 +153,8 @@ class IntegrationToolsTest {
 
     private static IntegrationDTO dto(Long id, String name, String description, String componentName) {
         return new IntegrationDTO(
-            null, componentName, 1, null, Instant.now(), description, null, null, id, List.of(), List.of(), null,
-            Instant.now(), null, Status.DRAFT, null, false, name, null, List.of(), null, 1);
+            null, false, null, componentName, 1, null, Instant.now(), description, null, null, id, List.of(),
+            List.of(), null, Instant.now(), null, Status.DRAFT, null, false, name, null, List.of(), null, 1,
+            false);
     }
 }

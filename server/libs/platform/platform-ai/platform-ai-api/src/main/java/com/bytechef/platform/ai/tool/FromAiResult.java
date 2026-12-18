@@ -18,6 +18,7 @@ package com.bytechef.platform.ai.tool;
 
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Marker object produced by the {@code fromAi} SpEL method. When the evaluator encounters {@code =fromAi('name',
@@ -28,15 +29,23 @@ import java.util.Objects;
  * @param description  human-readable description shown to the AI model (nullable)
  * @param type         data type string: STRING, NUMBER, INTEGER, BOOLEAN, ARRAY, OBJECT (defaults to STRING)
  * @param defaultValue fallback value when the AI model does not provide one (nullable)
+ * @param itemType     data type string of the items when the type is ARRAY (nullable)
  * @author Ivica Cardic
  */
 public record FromAiResult(
-    String name, String type, String description, Object defaultValue, List<Object> options, boolean required) {
+    String name, String type, String description, Object defaultValue, List<Object> options, boolean required,
+    @Nullable String itemType) {
 
     public FromAiResult {
         Objects.requireNonNull(name, "name must not be null");
         Objects.requireNonNull(type, "type must not be null");
 
         options = options == null ? null : List.copyOf(options);
+    }
+
+    public FromAiResult(
+        String name, String type, String description, Object defaultValue, List<Object> options, boolean required) {
+
+        this(name, type, description, defaultValue, options, required, null);
     }
 }

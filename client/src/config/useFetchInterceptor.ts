@@ -37,10 +37,12 @@ const AI_HUB_CHAT_URL_PATTERN = /\/internal\/ai\/chat\/ai_hub(?:[?#]|$)/;
 function handlesErrorInline(url: string): boolean {
     return (
         url.includes('/approval-form/') ||
+        url.includes('/job/resume/') ||
         url.includes('/component-operations/') ||
         isInlineTestOutputUrl(url) ||
         AI_HUB_CHAT_URL_PATTERN.test(url) ||
         url.includes('/ai/chat/ai_hub/status') ||
+        url.includes('/internal/ai/transcribe') ||
         /\/ai\/chat\/ai_hub\/[^/]+\/presence/.test(url)
     );
 }
@@ -77,7 +79,7 @@ function isAuthenticationError(error: GraphQlErrorI): boolean {
     return error.extensions?.errorCode === AUTHENTICATION_REQUIRED_ERROR_CODE;
 }
 
-const SILENT_GRAPHQL_ERROR_PATHS = new Set(['generateAiHubChatTitle']);
+const SILENT_GRAPHQL_ERROR_PATHS = new Set(['decideAiHubWorkflowChatApproval', 'generateAiHubChatTitle']);
 
 function isHandledInlineGraphQlError(error: GraphQlErrorI): boolean {
     return isInlineTestOutputGraphQlError(error) || SILENT_GRAPHQL_ERROR_PATHS.has(String(error.path?.[0] ?? ''));
@@ -199,6 +201,10 @@ export default function useFetchInterceptor() {
                 // csrf-aware fetch wrapper below (refresh + replay, then escalate). Don't toast or
                 // log out here, otherwise the recovered request would still flash an error.
                 if (response.status === 403 && isCsrfProtectedUrl(response.url)) {
+                    if (handlesErrorInline(response.url)) {
+                        return response;
+                    }
+
                     readProblemDetail(response)
                         .then((problemDetail) => {
                             if (isAccessDeniedProblemDetail(problemDetail)) {

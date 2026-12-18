@@ -8,6 +8,7 @@ import {
 } from '@/pages/automation/getting-started/guideWorkflowStorage';
 import useProjectDeploymentWorkflowSheetStore from '@/pages/automation/project-deployments/stores/useProjectDeploymentWorkflowSheetStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {useCopilotEmptyWorkflowHintStore} from '@/pages/platform/workflow-editor/stores/useCopilotEmptyWorkflowHintStore';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {ProjectDeployment} from '@/shared/middleware/automation/configuration';
@@ -29,6 +30,7 @@ import {EditorGuideItemI, collectTasks, getEditorGuideItems, isDeploymentLive} f
 const EDITOR_GUIDE_POLLING_INTERVAL = 3000;
 
 interface UseEditorGettingStartedProps {
+    narrowCanvas: boolean;
     projectId: number;
     projectWorkflowId: number;
 }
@@ -47,11 +49,13 @@ interface UseEditorGettingStartedI {
 }
 
 export default function useEditorGettingStarted({
+    narrowCanvas,
     projectId,
     projectWorkflowId,
 }: UseEditorGettingStartedProps): UseEditorGettingStartedI {
-    const [collapsed, setCollapsed] = useState(false);
+    const [collapsedPreference, setCollapsedPreference] = useState(false);
     const [executionsViewed, setExecutionsViewed] = useState(false);
+    const [expandedOnNarrowCanvas, setExpandedOnNarrowCanvas] = useState(false);
     const [incompleteAtLoad, setIncompleteAtLoad] = useState<boolean | undefined>();
 
     const completionInvalidatedRef = useRef(false);
@@ -108,7 +112,7 @@ export default function useEditorGettingStarted({
         ])
     );
 
-    const pollingEnabled = queriesEnabled && !collapsed && incompleteAtLoad === true;
+    const pollingEnabled = queriesEnabled && !collapsedPreference && incompleteAtLoad === true;
 
     const {data: statusData, isFetchedAfterMount} = useAutomationGettingStartedQuery(
         {workspaceId: `${currentWorkspaceId}`},
@@ -130,6 +134,8 @@ export default function useEditorGettingStarted({
     const completed = !!status?.workflowCompleted;
 
     const visible = queriesEnabled && statusLoaded && incompleteAtLoad === true;
+    const collapsed = narrowCanvas ? !expandedOnNarrowCanvas : collapsedPreference;
+    const coversCanvas = visible && narrowCanvas && !collapsed;
 
     const firstRunState: FirstRunStateType = firstRunExists ? 'done' : status?.lastFailedRun ? 'failed' : 'waiting';
 
@@ -149,10 +155,16 @@ export default function useEditorGettingStarted({
     const doneCount = items.filter((item) => item.done).length;
 
     const toggleCollapsed = useCallback(() => {
+        if (narrowCanvas) {
+            setExpandedOnNarrowCanvas(collapsed);
+
+            return;
+        }
+
         setEditorGuideCollapsed(!collapsed);
 
-        setCollapsed(!collapsed);
-    }, [collapsed]);
+        setCollapsedPreference(!collapsed);
+    }, [collapsed, narrowCanvas]);
 
     useEffect(() => {
         if (statusLoaded && isFetchedAfterMount && incompleteAtLoad === undefined && queriesEnabled) {
@@ -172,8 +184,22 @@ export default function useEditorGettingStarted({
     }, [completeGettingStarted, firstRunExists, incompleteAtLoad, queriesEnabled, queryClient]);
 
     useEffect(() => {
-        setCollapsed(isEditorGuideCollapsed());
+        setCollapsedPreference(isEditorGuideCollapsed());
     }, []);
+
+    useEffect(() => {
+        if (!narrowCanvas) {
+            setExpandedOnNarrowCanvas(false);
+        }
+    }, [narrowCanvas]);
+
+    useEffect(() => {
+        const {setCovered} = useCopilotEmptyWorkflowHintStore.getState();
+
+        setCovered(coversCanvas);
+
+        return () => setCovered(false);
+    }, [coversCanvas]);
 
     useEffect(() => {
         if (queriesEnabled && firstRunExists && executionsSheetOpen) {

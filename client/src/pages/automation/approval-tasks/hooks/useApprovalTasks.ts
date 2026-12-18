@@ -77,7 +77,7 @@ export function useApprovalTasks(): UseApprovalTasksReturnI {
     const availableAssigneeOptions = useMemo(() => getAvailableAssigneeOptions(usersData?.users?.content), [usersData]);
 
     const mapApiApprovalTaskToUiApprovalTask = useCallback(
-        (apiApprovalTask: ApprovalTask): ApprovalTaskI => ({
+        (apiApprovalTask: Omit<ApprovalTask, 'decisionRoute'>): ApprovalTaskI => ({
             assignee: getAssigneeNameById(apiApprovalTask.assigneeId, usersData?.users?.content),
             assigneeId: apiApprovalTask.assigneeId,
             attachments: [],

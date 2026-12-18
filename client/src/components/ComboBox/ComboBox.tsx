@@ -6,7 +6,7 @@ import {cn} from '@/shared/util/cn-utils';
 import {defaultFilter} from 'cmdk';
 import {CheckIcon, ChevronsUpDownIcon} from 'lucide-react';
 import {Popover as PopoverPrimitive} from 'radix-ui';
-import {FC, FocusEventHandler, ReactNode, useLayoutEffect, useRef, useState} from 'react';
+import {FC, FocusEventHandler, ReactNode, useCallback, useLayoutEffect, useRef, useState} from 'react';
 
 export type ComboBoxItemType = {
     group?: string;
@@ -41,23 +41,38 @@ interface ComboBoxCommandItemProps {
 }
 
 const filterByKeywords = (value: string, search: string, keywords?: string[]) =>
-    defaultFilter(keywords?.join(' ') ?? '', search);
+    keywords?.length ? defaultFilter(keywords.join(' '), search) : 1;
 
 const ComboBoxCommandItem = ({children, onSelect, searchValue, value}: ComboBoxCommandItemProps) => {
     const [renderedText, setRenderedText] = useState('');
 
-    const itemRef = useRef<HTMLDivElement>(null);
+    const itemRef = useRef<HTMLDivElement | null>(null);
 
-    useLayoutEffect(() => {
-        setRenderedText(itemRef.current?.textContent?.trim() ?? '');
-    }, [children]);
+    const searchKeywords = searchValue ? [renderedText, searchValue] : [renderedText];
+
+    const readRenderedText = useCallback(() => {
+        if (itemRef.current) {
+            setRenderedText(itemRef.current.textContent?.trim() ?? '');
+        }
+    }, []);
+
+    const handleItemRef = useCallback(
+        (element: HTMLDivElement | null) => {
+            itemRef.current = element;
+
+            readRenderedText();
+        },
+        [readRenderedText]
+    );
+
+    useLayoutEffect(() => readRenderedText(), [children, readRenderedText]);
 
     return (
         <CommandItem
             key={renderedText}
-            keywords={searchValue ? [renderedText, searchValue] : [renderedText]}
+            keywords={renderedText ? searchKeywords : undefined}
             onSelect={onSelect}
-            ref={itemRef}
+            ref={handleItemRef}
             value={value}
         >
             {children}

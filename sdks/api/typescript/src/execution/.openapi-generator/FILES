@@ -2,6 +2,7 @@ apis/ActionApi.ts
 apis/ExternalInvocationApi.ts
 apis/ToolApi.ts
 apis/TriggerSubscriptionApi.ts
+apis/WorkflowExecutionApi.ts
 apis/index.ts
 docs/ActionApi.md
 docs/Environment.md
@@ -10,6 +11,7 @@ docs/ErrorsInnerMeta.md
 docs/ExecuteAction400Response.md
 docs/ExecuteActionRequest.md
 docs/ExecuteToolRequest.md
+docs/ExecutionError.md
 docs/ExternalInvocation.md
 docs/ExternalInvocationApi.md
 docs/ExternalInvocationKind.md
@@ -17,6 +19,9 @@ docs/ExternalInvocationPage.md
 docs/ExternalInvocationSource.md
 docs/ExternalInvocationStatus.md
 docs/Function.md
+docs/IntegrationReference.md
+docs/Page.md
+docs/TaskExecution.md
 docs/Tool.md
 docs/ToolApi.md
 docs/Trigger.md
@@ -27,6 +32,11 @@ docs/TriggerSubscriptionErrorCode.md
 docs/TriggerSubscriptionFailure.md
 docs/TriggerSubscriptionRequest.md
 docs/TriggerSubscriptionStatus.md
+docs/WorkflowExecution.md
+docs/WorkflowExecutionApi.md
+docs/WorkflowExecutionBasic.md
+docs/WorkflowExecutionStatus.md
+docs/WorkflowReference.md
 index.ts
 models/Environment.ts
 models/ErrorsInner.ts
@@ -34,12 +44,16 @@ models/ErrorsInnerMeta.ts
 models/ExecuteAction400Response.ts
 models/ExecuteActionRequest.ts
 models/ExecuteToolRequest.ts
+models/ExecutionError.ts
 models/ExternalInvocation.ts
 models/ExternalInvocationKind.ts
 models/ExternalInvocationPage.ts
 models/ExternalInvocationSource.ts
 models/ExternalInvocationStatus.ts
 models/Function.ts
+models/IntegrationReference.ts
+models/Page.ts
+models/TaskExecution.ts
 models/Tool.ts
 models/Trigger.ts
 models/TriggerSubscription.ts
@@ -48,5 +62,9 @@ models/TriggerSubscriptionErrorCode.ts
 models/TriggerSubscriptionFailure.ts
 models/TriggerSubscriptionRequest.ts
 models/TriggerSubscriptionStatus.ts
+models/WorkflowExecution.ts
+models/WorkflowExecutionBasic.ts
+models/WorkflowExecutionStatus.ts
+models/WorkflowReference.ts
 models/index.ts
 runtime.ts

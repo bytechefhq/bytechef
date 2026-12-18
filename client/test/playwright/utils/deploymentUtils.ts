@@ -7,7 +7,7 @@ import getRandomString from './getRandomString';
 export type WorkflowDefinitionType = Record<string, unknown> & {label: string};
 
 export type ConnectionComponentNameType =
-    'discord' | 'email' | 'mattermost' | 'openAi' | 'slack' | 'telegram' | 'whatsApp';
+    'discord' | 'email' | 'mattermost' | 'ollama' | 'openAi' | 'slack' | 'telegram' | 'whatsApp';
 
 interface ConnectionTemplateI {
     authorizationType?: string;
@@ -25,6 +25,10 @@ const CONNECTION_TEMPLATES: Record<ConnectionComponentNameType, ConnectionTempla
     mattermost: {
         authorizationType: 'BEARER_TOKEN',
         parameters: () => ({domain: '127.0.0.1:1', token: 'playwright-fake-mattermost-token'}),
+    },
+    ollama: {
+        authorizationType: 'BEARER_TOKEN',
+        parameters: () => ({url: 'http://localhost:11434'}),
     },
     openAi: {
         authorizationType: 'BEARER_TOKEN',
@@ -149,6 +153,18 @@ export async function getProjectWorkflows(page: Page, projectId: string): Promis
     });
 }
 
+export async function getProjectWorkflow(page: Page, projectId: string, label: string): Promise<ProjectWorkflowI> {
+    const projectWorkflows = await getProjectWorkflows(page, projectId);
+
+    const projectWorkflow = projectWorkflows.find((workflow) => workflow.label === label);
+
+    if (!projectWorkflow) {
+        throw new Error(`Project ${projectId} has no workflow ${label}`);
+    }
+
+    return projectWorkflow;
+}
+
 export async function publishProject(page: Page, projectId: string): Promise<number> {
     await apiJson({
         body: {description: 'Published by Playwright'},
@@ -183,6 +199,7 @@ export interface DeployedProjectI {
 
 interface DeployProjectProps {
     connectionIdResolver: (componentName: ConnectionComponentNameType) => Promise<number>;
+    connectionIds?: Record<string, number>;
     enabledWorkflowLabels?: string[];
     page: Page;
     projectId: string;
@@ -190,6 +207,7 @@ interface DeployProjectProps {
 
 export async function deployProject({
     connectionIdResolver,
+    connectionIds = {},
     enabledWorkflowLabels,
     page,
     projectId,
@@ -208,7 +226,15 @@ export async function deployProject({
         const connections = [];
 
         for (const workflowConnection of workflowConnections) {
-            if (isConnectionComponentName(workflowConnection.componentName)) {
+            const givenConnectionId = connectionIds[workflowConnection.componentName];
+
+            if (givenConnectionId !== undefined) {
+                connections.push({
+                    connectionId: givenConnectionId,
+                    workflowConnectionKey: workflowConnection.key,
+                    workflowNodeName: workflowConnection.workflowNodeName,
+                });
+            } else if (isConnectionComponentName(workflowConnection.componentName)) {
                 connections.push({
                     connectionId: await connectionIdResolver(workflowConnection.componentName),
                     workflowConnectionKey: workflowConnection.key,

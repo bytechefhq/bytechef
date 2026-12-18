@@ -1,5 +1,5 @@
+import {ResponseError} from '@/shared/middleware/platform/workflow/execution';
 import {fireEvent, render, screen} from '@testing-library/react';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 const {handleSubmitMock, searchParamsState, useApprovalFormMock} = vi.hoisted(() => ({
     handleSubmitMock: vi.fn(),
@@ -23,6 +23,8 @@ vi.mock('@/components/ui/form', () => ({
 vi.mock('@/shared/components/form/renderFormField', () => ({
     renderFormField: (_form: unknown, _input: unknown, name: string) => <div data-testid={`field-${name}`} />,
 }));
+
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ApprovalForm from '../ApprovalForm';
 
@@ -65,6 +67,30 @@ describe('ApprovalForm', () => {
 
         expect(handleSubmitMock).toHaveBeenCalledTimes(1);
         expect(handleSubmitMock.mock.calls[0][1]).toBe(true);
+    });
+
+    it('explains why the viewer cannot approve and still lets them discard', () => {
+        searchParamsState.query = '';
+
+        useApprovalFormMock.mockReturnValue(returnFromHook({}));
+
+        render(<ApprovalForm approveDisabledReason="You started this run." id="abc123" />);
+
+        expect(screen.getByText('You started this run.')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Approve'})).toBeDisabled();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Discard'}));
+
+        expect(handleSubmitMock).toHaveBeenCalledWith(expect.anything(), false);
+    });
+
+    it('disables the one-click confirmation when the viewer cannot approve', () => {
+        useApprovalFormMock.mockReturnValue(returnFromHook({}));
+
+        render(<ApprovalForm approveDisabledReason="You started this run." id="abc123" />);
+
+        expect(screen.getByRole('button', {name: 'Confirm approval'})).toBeDisabled();
+        expect(screen.getByText('You started this run.')).toBeInTheDocument();
     });
 
     it('ignores the ?approved= shortcut when the approval has form fields', () => {
@@ -136,6 +162,35 @@ describe('ApprovalForm', () => {
         expect(firstComment.tagName).toBe('TEXTAREA');
         expect(secondComment.tagName).toBe('TEXTAREA');
         expect(firstComment).not.toBe(secondComment);
+    });
+
+    it('says the approval is still open when the run waits for another step first', () => {
+        useApprovalFormMock.mockReturnValue(
+            returnFromHook({
+                definition: undefined,
+                error: new ResponseError(new Response(null, {status: 409})),
+                uiDefinition: null,
+            })
+        );
+
+        render(<ApprovalForm id="abc123" />);
+
+        expect(screen.getByRole('heading', {name: 'Waiting for another step'})).toBeInTheDocument();
+        expect(screen.queryByText('Form no longer available')).not.toBeInTheDocument();
+    });
+
+    it('says the form is no longer available when the approval is over', () => {
+        useApprovalFormMock.mockReturnValue(
+            returnFromHook({
+                definition: undefined,
+                error: new ResponseError(new Response(null, {status: 404})),
+                uiDefinition: null,
+            })
+        );
+
+        render(<ApprovalForm id="abc123" />);
+
+        expect(screen.getByRole('heading', {name: 'Form no longer available'})).toBeInTheDocument();
     });
 
     it('renders a submit error inline without unmounting the form', () => {

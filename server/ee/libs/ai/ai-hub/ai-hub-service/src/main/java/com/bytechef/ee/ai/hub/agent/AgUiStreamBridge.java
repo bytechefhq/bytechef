@@ -22,8 +22,10 @@ import com.bytechef.platform.job.sync.SseStreamBridge;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +45,8 @@ public class AgUiStreamBridge implements SseStreamBridge {
 
     public static final String WORKFLOW_EVENT_NAME = "workflow-event";
 
+    private static final String WAITING_MESSAGE = "The workflow is waiting for a response before it can continue.";
+
     private final AgentSubscriber subscriber;
     private final String messageId;
     private final String threadId;
@@ -57,6 +61,7 @@ public class AgUiStreamBridge implements SseStreamBridge {
     private final AtomicBoolean jobIdReported = new AtomicBoolean(false);
     private final Object dispatchLock = new Object();
     private Long pendingJobId;
+    private final List<Map<String, Object>> approvalRequests = new CopyOnWriteArrayList<>();
     private final StringBuilder assistantTextBuilder = new StringBuilder();
     private volatile @Nullable Map<?, ?> askedQuestion;
     private volatile @Nullable Long jobId;
@@ -96,6 +101,14 @@ public class AgUiStreamBridge implements SseStreamBridge {
         return assistantTextBuilder.toString();
     }
 
+    public List<Map<String, Object>> getApprovalRequests() {
+        return List.copyOf(approvalRequests);
+    }
+
+    public @Nullable Long getJobId() {
+        return jobId;
+    }
+
     public @Nullable Map<?, ?> getAskedQuestion() {
         Map<?, ?> currentAskedQuestion = askedQuestion;
 
@@ -115,6 +128,18 @@ public class AgUiStreamBridge implements SseStreamBridge {
 
         if (jobIdToReport != null) {
             onJobId.accept(jobIdToReport);
+        }
+    }
+
+    public void sendWaitingMessage() {
+        synchronized (dispatchLock) {
+            String assistantText = assistantTextBuilder.toString();
+
+            if (askedQuestion != null || !approvalRequests.isEmpty() || !assistantText.isBlank()) {
+                return;
+            }
+
+            dispatchEvent(WAITING_MESSAGE);
         }
     }
 
@@ -177,6 +202,13 @@ public class AgUiStreamBridge implements SseStreamBridge {
         dispatch(finished);
 
         runFinalize();
+    }
+
+    @Override
+    public void onSuspend() {
+        sendWaitingMessage();
+
+        onComplete();
     }
 
     @Override
@@ -317,6 +349,10 @@ public class AgUiStreamBridge implements SseStreamBridge {
             if (!AiAgentSseEventType.EVENT_TYPE.equals(entry.getKey())) {
                 eventData.put(String.valueOf(entry.getKey()), entry.getValue());
             }
+        }
+
+        if (AiAgentSseEventType.APPROVAL_REQUEST.equals(eventType)) {
+            approvalRequests.add(Collections.unmodifiableMap(eventData));
         }
 
         emitCustomEvent(eventType, eventData);

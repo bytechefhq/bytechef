@@ -42,8 +42,50 @@ test.describe('Property formula modes', () => {
         );
     });
 
+    test('should open the Data Pill Panel for a field focused before the step outputs load', async ({
+        authenticatedPage: page,
+        project,
+        workflow,
+    }) => {
+        let heldOutputsRequestCount = 0;
+        let releaseOutputs = () => {};
+
+        const outputsReleasedPromise = new Promise<void>((resolve) => {
+            releaseOutputs = resolve;
+        });
+
+        await page.route('**/workflows/*/outputs**', async (route) => {
+            heldOutputsRequestCount++;
+
+            await outputsReleasedPromise;
+
+            await route.continue();
+        });
+
+        configurationPanel = await openPropertyTestingPanelAndPropertiesTab(
+            page,
+            project.id,
+            workflow.workflowId,
+            ANCHOR_PROPERTY_LABEL
+        );
+
+        const stringEditor = getPropertyEditor(getProperty(configurationPanel, 'stringMaxLength'));
+
+        await stringEditor.click();
+
+        await expect(stringEditor).toBeFocused();
+        await expect(getDataPillPanel(page)).toBeHidden();
+
+        expect(heldOutputsRequestCount).toBeGreaterThan(0);
+
+        releaseOutputs();
+
+        await expect(getDataPillPanel(page)).toBeVisible();
+        await expect(stringEditor).toBeFocused();
+    });
+
     test.describe('Formula switch visibility', () => {
-        test('should show the Formula switch on string, number, integer, boolean, select and date properties', async () => {
+        test('should show the Formula switch on string, number, integer, boolean, select, date and file entry properties', async () => {
             for (const propertyName of [
                 'stringMinLength',
                 'numberPrecision',
@@ -51,16 +93,10 @@ test.describe('Property formula modes', () => {
                 'bool',
                 'optionsNoMultiselect',
                 'date',
+                'fileEntry',
             ]) {
                 await expect(getFormulaSwitch(getProperty(configurationPanel, propertyName))).toBeVisible();
             }
-        });
-
-        test('should hide the Formula switch on a file entry property', async () => {
-            const fileEntryProperty = getProperty(configurationPanel, 'fileEntry');
-
-            await expect(getPropertyEditor(fileEntryProperty)).toBeVisible();
-            await expect(getFormulaSwitch(fileEntryProperty)).toHaveCount(0);
         });
     });
 
@@ -758,14 +794,23 @@ test.describe('Property formula modes', () => {
                 await saveResponsePromise;
             });
 
-            await test.step('Type $ on the select', async () => {
+            await test.step('Type $ on the select without saving it', async () => {
                 await boolProperty.getByRole('combobox').focus();
+
+                const isDollarSavedPromise = page
+                    .waitForRequest((request) => !!request.postData()?.includes('"$"'), {timeout: 3000})
+                    .then(
+                        () => true,
+                        () => false
+                    );
 
                 await page.keyboard.press('$');
 
                 await expect(getPropertyEditor(boolProperty)).toBeFocused();
                 await expect(getPropertyEditor(boolProperty)).toHaveText('$');
                 await expect(getDynamicSwitch(boolProperty)).toBeChecked();
+
+                expect(await isDollarSavedPromise).toBe(false);
             });
 
             await test.step('Erase the $ and turn Dynamic off', async () => {

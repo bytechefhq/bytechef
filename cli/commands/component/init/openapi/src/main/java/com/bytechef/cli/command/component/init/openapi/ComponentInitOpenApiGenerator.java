@@ -482,8 +482,13 @@ public class ComponentInitOpenApiGenerator {
 
         javacOpts.add(sourcePath.getParent() + "/Abstract" + simpleClassName + ".java");
         javacOpts.add(sourcePath.getParent() + "/" + simpleClassName + ".java");
-        javacOpts.add(
-            sourcePath.getParent() + "/connection/" + getComponentClassName(componentName) + "Connection.java");
+
+        Path connectionSourcePath = sourcePath.resolveSibling(
+            "connection" + File.separator + getComponentClassName(componentName) + "Connection.java");
+
+        if (Files.exists(connectionSourcePath)) {
+            javacOpts.add(connectionSourcePath.toString());
+        }
 
         if (!dynamicOptionsMap.isEmpty()) {
             javacOpts.add(
@@ -1037,7 +1042,7 @@ public class ComponentInitOpenApiGenerator {
 
     private CodeBlock getAuthorizationOAuth2AuthorizationCodeCodeBlock(OAuthFlow oAuthFlow) {
         CodeBlock.Builder builder = CodeBlock.builder();
-        CodeBlock oAuth2Scopes = getOAuth2Scopes(oAuthFlow.getScopes());
+        CodeBlock oAuth2Scopes = getOAuth2ScopesCodeBlock(oAuthFlow.getScopes());
 
         builder.add(
             """
@@ -1060,10 +1065,7 @@ public class ComponentInitOpenApiGenerator {
             "Client Secret",
             true,
             oAuthFlow.getAuthorizationUrl(),
-            oAuth2Scopes.isEmpty()
-                ? CodeBlock.builder()
-                    .build()
-                : CodeBlock.of(".scopes((connectionParameters, context) -> $L)", oAuth2Scopes),
+            oAuth2Scopes,
             oAuthFlow.getTokenUrl());
 
         if (oAuthFlow.getRefreshUrl() != null) {
@@ -1075,7 +1077,18 @@ public class ComponentInitOpenApiGenerator {
 
     private CodeBlock getAuthorizationOAuth2ClientCredentialsCodeBlock(OAuthFlow oAuthFlow) {
         CodeBlock.Builder builder = CodeBlock.builder();
-        CodeBlock oAuth2Scopes = getOAuth2Scopes(oAuthFlow.getScopes());
+        CodeBlock oAuth2Scopes = getOAuth2ScopesCodeBlock(oAuthFlow.getScopes());
+        Collection<String> scopeNames = getOAuth2ScopeNames(oAuthFlow.getScopes());
+
+        CodeBlock scopesPropertyCodeBlock = scopeNames.isEmpty() ? CodeBlock.of("")
+            : CodeBlock.of(
+                """
+                    ,string(SCOPES)
+                        .label($S)
+                        .description($S)
+                        .defaultValue($S)
+                    """,
+                "Scopes", "Optional comma-delimited list of scopes", String.join(",", scopeNames));
 
         builder.add(
             """
@@ -1087,16 +1100,24 @@ public class ComponentInitOpenApiGenerator {
                             .required($L),
                         string(CLIENT_SECRET)
                             .label($S)
+                            .required($L),
+                        string(TOKEN_URL)
+                            .label($S)
                             .required($L)
+                            .defaultValue($S)
+                        $L
                     )
-                     .scopes((connectionParameters, context) -> $L)
-                    .tokenUrl((connectionParameters, context) -> $S)
+                    $L.tokenUrl((connectionParameters, context) -> $S)
                 """,
             "Client Credentials",
             "Client Id",
             true,
             "OAuth2 Client Secret",
             true,
+            "Token URL",
+            true,
+            oAuthFlow.getTokenUrl(),
+            scopesPropertyCodeBlock,
             oAuth2Scopes,
             oAuthFlow.getTokenUrl());
 
@@ -1109,7 +1130,7 @@ public class ComponentInitOpenApiGenerator {
 
     private CodeBlock getAuthorizationOAuth2ImplicitCodeBlock(OAuthFlow oAuthFlow) {
         CodeBlock.Builder builder = CodeBlock.builder();
-        CodeBlock oAuth2Scopes = getOAuth2Scopes(oAuthFlow.getScopes());
+        CodeBlock oAuth2Scopes = getOAuth2ScopesCodeBlock(oAuthFlow.getScopes());
 
         builder.add(
             """
@@ -1124,7 +1145,7 @@ public class ComponentInitOpenApiGenerator {
                             .required($L)
                     )
                     .authorizationUrl((connectionParameters, context) -> $S)
-                    .scopes((connectionParameters, context) -> $L)
+                    $L
                 """,
             "OAuth2 Implicit",
             "Client Id",
@@ -1143,7 +1164,7 @@ public class ComponentInitOpenApiGenerator {
 
     private CodeBlock getAuthorizationOAuth2PasswordCodeBlock(OAuthFlow oAuthFlow) {
         CodeBlock.Builder builder = CodeBlock.builder();
-        CodeBlock oAuth2Scopes = getOAuth2Scopes(oAuthFlow.getScopes());
+        CodeBlock oAuth2Scopes = getOAuth2ScopesCodeBlock(oAuthFlow.getScopes());
 
         builder.add(
             """
@@ -1157,8 +1178,7 @@ public class ComponentInitOpenApiGenerator {
                             .label($S)
                             .required($L)
                     )
-                    .scopes((connectionParameters, context) -> $L)
-                    .tokenUrl((connectionParameters, context) -> $S)
+                    $L.tokenUrl((connectionParameters, context) -> $S)
                 """,
             "OAuth2 Resource Owner Password",
             "Client Id",
@@ -1246,10 +1266,11 @@ public class ComponentInitOpenApiGenerator {
                     builder.add(".baseUri((connectionParameters, context) -> $S)", server.getUrl());
                 }
             } else {
+                Server defaultServer = servers.getFirst();
                 List<CodeBlock> codeBlocks = new ArrayList<>();
 
                 for (Server server : servers) {
-                    codeBlocks.add(CodeBlock.of("option($L)", server.getUrl()));
+                    codeBlocks.add(CodeBlock.of("option($S, $S)", server.getUrl(), server.getUrl()));
                 }
 
                 builder.add(
@@ -1257,16 +1278,16 @@ public class ComponentInitOpenApiGenerator {
                         .properties(
                             string(BASE_URI)
                                 .label($S)
-                                .options($L)"
+                                .options($L)
+                                .required($L)
+                                .defaultValue($S)
+                        )
                         """,
                     "Base URI",
                     codeBlocks.stream()
-                        .collect(CodeBlock.joining(",")));
-
-                Server server = servers.getFirst();
-
-                builder.add(".defaultValue($S)", server.getUrl());
-                builder.add(")");
+                        .collect(CodeBlock.joining(",")),
+                    true,
+                    defaultServer.getUrl());
             }
         }
 
@@ -1341,28 +1362,26 @@ public class ComponentInitOpenApiGenerator {
 
         Components components = openAPI.getComponents();
 
-        if (components != null) {
-            Map<String, SecurityScheme> securitySchemeMap = components.getSecuritySchemes();
-            List<Server> servers = openAPI.getServers();
+        Map<String, SecurityScheme> securitySchemeMap = components == null ? null : components.getSecuritySchemes();
+        List<Server> servers = openAPI.getServers();
 
-            if (!((securitySchemeMap == null || securitySchemeMap.isEmpty()) &&
-                (servers == null || servers.isEmpty()))) {
+        if (!((securitySchemeMap == null || securitySchemeMap.isEmpty()) &&
+            (servers == null || servers.isEmpty()))) {
 
-                CodeBlock connectionCodeBlock = CodeBlock.of(
-                    """
-                        connection()
-                            $L.authorizations($L)
-                        """,
-                    getBaseUriCodeBlock(servers),
-                    getAuthorizationsCodeBlock(securitySchemeMap));
+            CodeBlock connectionCodeBlock = CodeBlock.of(
+                """
+                    connection()
+                        $L.authorizations($L)
+                    """,
+                getBaseUriCodeBlock(servers),
+                getAuthorizationsCodeBlock(securitySchemeMap));
 
-                ClassName className = ClassName.get(
-                    getPackageName() + ".connection", getComponentClassName(componentName) + "Connection");
+            ClassName className = ClassName.get(
+                getPackageName() + ".connection", getComponentClassName(componentName) + "Connection");
 
-                writeComponentConnectionSource(className, connectionCodeBlock, componentHandlerDirPath);
+            writeComponentConnectionSource(className, connectionCodeBlock, componentHandlerDirPath);
 
-                builder.add(CodeBlock.of("$T.CONNECTION_DEFINITION", className));
-            }
+            builder.add(CodeBlock.of("$T.CONNECTION_DEFINITION", className));
         }
 
         return builder.build();
@@ -1444,14 +1463,26 @@ public class ComponentInitOpenApiGenerator {
         return mimeType;
     }
 
-    private CodeBlock getOAuth2Scopes(Scopes scopes) {
-        Collection<String> scopeNames;
-
-        if (generatorConfig.openApi.oAuth2Scopes.isEmpty()) {
-            scopeNames = scopes.keySet();
-        } else {
-            scopeNames = generatorConfig.openApi.oAuth2Scopes;
+    private Collection<String> getOAuth2ScopeNames(Scopes scopes) {
+        if (!generatorConfig.openApi.oAuth2Scopes.isEmpty()) {
+            return generatorConfig.openApi.oAuth2Scopes;
         }
+
+        return scopes == null ? List.of() : scopes.keySet();
+    }
+
+    private CodeBlock getOAuth2ScopesCodeBlock(Scopes scopes) {
+        CodeBlock oAuth2Scopes = getOAuth2Scopes(scopes);
+
+        if (oAuth2Scopes.isEmpty()) {
+            return oAuth2Scopes;
+        }
+
+        return CodeBlock.of(".scopes((connectionParameters, context) -> $L)", oAuth2Scopes);
+    }
+
+    private CodeBlock getOAuth2Scopes(Scopes scopes) {
+        Collection<String> scopeNames = getOAuth2ScopeNames(scopes);
 
         if (scopeNames.isEmpty()) {
             return CodeBlock.builder()

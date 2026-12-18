@@ -1,28 +1,15 @@
-import Button from '@/components/Button/Button';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from '@/components/DropdownMenu/DropdownMenu';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
-import ApiConnectorEndpointDetailPanel from '@/ee/pages/settings/platform/api-connectors/components/ApiConnectorEndpointDetailPanel';
-import useApiConnectorCreateMenu from '@/ee/pages/settings/platform/api-connectors/components/hooks/useApiConnectorCreateMenu';
+import ComponentsTabToolbar from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import {API_CONNECTORS_DOCUMENTATION_URL} from '@/pages/settings/settingsDocumentationUrls';
-import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
-import ListPageTitle from '@/shared/components/list2/ListPageTitle';
 import ListTable, {ListTableSkeleton} from '@/shared/components/list2/ListTable';
 import ListToolbar from '@/shared/components/list2/ListToolbar';
 import {parseListFilter} from '@/shared/components/list2/listSort';
 import {useListControls} from '@/shared/components/list2/useListControls';
 import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
-import Header from '@/shared/layout/Header';
-import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {ApiConnector, useApiConnectorsQuery} from '@/shared/middleware/graphql';
-import {API_CONNECTORS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
-import {ChevronDownIcon, FileUpIcon, Link2Icon, LinkIcon, PlusIcon} from 'lucide-react';
-import {useMemo} from 'react';
+import {Link2Icon} from 'lucide-react';
+import {ReactNode, useMemo} from 'react';
 
 import ApiConnectorListColumnHeader, {ApiConnectorSkeletonRow} from './components/ApiConnectorListColumnHeader';
 import ApiConnectorRow2 from './components/ApiConnectorRow2';
@@ -43,46 +30,11 @@ import {
 
 const EMPTY_API_CONNECTORS: ApiConnector[] = [];
 
-interface NewApiConnectorMenuProps {
-    align?: 'end' | 'start';
+interface ApiConnectors2Props {
+    emptyStateActions?: ReactNode;
 }
 
-const NewApiConnectorMenu = ({align = 'end'}: NewApiConnectorMenuProps) => {
-    const {handleMenuItemClick} = useApiConnectorCreateMenu();
-
-    return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button>
-                    New API Connector
-                    <ChevronDownIcon />
-                </Button>
-            </DropdownMenuTrigger>
-
-            <DropdownMenuContent align={align}>
-                <DropdownMenuItem
-                    icon={<PlusIcon />}
-                    label="New API Connector"
-                    onClick={() => handleMenuItemClick(`${API_CONNECTORS_SETTINGS_PATH}/new/manual`)}
-                />
-
-                <DropdownMenuItem
-                    icon={<FileUpIcon />}
-                    label="Import OpenAPI File"
-                    onClick={() => handleMenuItemClick(`${API_CONNECTORS_SETTINGS_PATH}/new/import`)}
-                />
-
-                <DropdownMenuItem
-                    icon={<LinkIcon />}
-                    label="Create from Documentation URL"
-                    onClick={() => handleMenuItemClick(`${API_CONNECTORS_SETTINGS_PATH}/new/ai`)}
-                />
-            </DropdownMenuContent>
-        </DropdownMenu>
-    );
-};
-
-const ApiConnectors2 = () => {
+const ApiConnectors2 = ({emptyStateActions}: ApiConnectors2Props) => {
     const {data, error, isLoading} = useApiConnectorsQuery();
 
     const apiConnectors: ApiConnector[] = data?.apiConnectors ?? EMPTY_API_CONNECTORS;
@@ -142,52 +94,6 @@ const ApiConnectors2 = () => {
         updateListSearchParams({status: undefined});
     };
 
-    let header = (
-        <Header
-            centerTitle
-            description="Turn a REST API into a component."
-            position="main"
-            right={
-                showList && (
-                    <div className="flex items-center gap-2">
-                        <ListToolbar
-                            counts={enabledCounts}
-                            defaultSortDirections={DEFAULT_API_CONNECTOR_SORT_DIRECTIONS}
-                            filterLabels={API_CONNECTOR_ENABLED_FILTER_LABELS}
-                            filters={API_CONNECTOR_ENABLED_FILTERS}
-                            onFilterChange={handleEnabledFilterChange}
-                            onSearchTextChange={handleSearchTextChange}
-                            onSortChange={handleSortChange}
-                            searchInputRef={searchInputRef}
-                            searchLabel="Search API connectors"
-                            searchPlaceholder="Search API connectors"
-                            searchText={searchText}
-                            sort={sort}
-                            sortDirectionLabel={getApiConnectorSortDirectionLabel}
-                            sortKeyLabels={API_CONNECTOR_SORT_KEY_LABELS}
-                            sortKeys={API_CONNECTOR_SORT_KEYS}
-                            statusFilter={enabledFilter}
-                        />
-
-                        <NewApiConnectorMenu />
-                    </div>
-                )
-            }
-            title={
-                <ListPageTitle
-                    count={showList ? enabledFilteredApiConnectors.length : undefined}
-                    plural="API connectors"
-                    singular="API connector"
-                    title="API Connectors"
-                />
-            }
-        />
-    );
-
-    if (isLoading) {
-        header = <ListHeaderSkeleton />;
-    }
-
     let content = null;
 
     if (isLoading) {
@@ -202,7 +108,7 @@ const ApiConnectors2 = () => {
     } else if (isFirstRun) {
         content = (
             <EmptyState
-                actions={<NewApiConnectorMenu align="start" />}
+                actions={emptyStateActions}
                 description="Turn any REST API into a component from its OpenAPI specification, built by hand, imported from a file or generated by AI."
                 docsLink={{href: API_CONNECTORS_DOCUMENTATION_URL, label: 'How API connectors work'}}
                 icon={<Link2Icon />}
@@ -227,13 +133,35 @@ const ApiConnectors2 = () => {
     }
 
     return (
-        <LayoutContainer header={header} leftSidebarOpen={false}>
-            <PageLoader errors={[error]} loading={false}>
-                {content}
-            </PageLoader>
+        <PageLoader errors={[error]} loading={false}>
+            {showList && (
+                <ComponentsTabToolbar
+                    count={enabledFilteredApiConnectors.length}
+                    countLabel={enabledFilteredApiConnectors.length === 1 ? 'API connector' : 'API connectors'}
+                >
+                    <ListToolbar
+                        counts={enabledCounts}
+                        defaultSortDirections={DEFAULT_API_CONNECTOR_SORT_DIRECTIONS}
+                        filterLabels={API_CONNECTOR_ENABLED_FILTER_LABELS}
+                        filters={API_CONNECTOR_ENABLED_FILTERS}
+                        onFilterChange={handleEnabledFilterChange}
+                        onSearchTextChange={handleSearchTextChange}
+                        onSortChange={handleSortChange}
+                        searchInputRef={searchInputRef}
+                        searchLabel="Search API connectors"
+                        searchPlaceholder="Search API connectors"
+                        searchText={searchText}
+                        sort={sort}
+                        sortDirectionLabel={getApiConnectorSortDirectionLabel}
+                        sortKeyLabels={API_CONNECTOR_SORT_KEY_LABELS}
+                        sortKeys={API_CONNECTOR_SORT_KEYS}
+                        statusFilter={enabledFilter}
+                    />
+                </ComponentsTabToolbar>
+            )}
 
-            <ApiConnectorEndpointDetailPanel />
-        </LayoutContainer>
+            {content}
+        </PageLoader>
     );
 };
 

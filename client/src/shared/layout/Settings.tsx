@@ -1,3 +1,4 @@
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {LeftSidebarNav, LeftSidebarNavItem} from '@/shared/layout/LeftSidebarNav';
@@ -48,18 +49,12 @@ const Settings = ({sidebarNavItems, title = 'Settings'}: SettingsProps) => {
     const aiHubEnabled = useApplicationInfoStore((state) => state.ai.hub.enabled);
     const isFeatureFlagEnabled = useFeatureFlagsStore();
 
+    const tenantAdmin = useIsTenantAdmin();
+
     const location = useLocation();
 
     const isNavItemVisible = (navItem: SettingsNavItemI) => {
         const pageKey = getSettingsPageKey(navItem.href);
-
-        if (pageKey === 'api-connectors') {
-            return isFeatureFlagEnabled('ff-207');
-        }
-
-        if (pageKey === 'git-configuration') {
-            return isFeatureFlagEnabled('ff-1039');
-        }
 
         if (pageKey === 'identity-providers') {
             return isFeatureFlagEnabled('ff-1040');
@@ -70,7 +65,7 @@ const Settings = ({sidebarNavItems, title = 'Settings'}: SettingsProps) => {
         }
 
         if (pageKey === 'ai/rules') {
-            return edition === EditionType.EE;
+            return edition === EditionType.EE && tenantAdmin;
         }
 
         if (pageKey === 'billing') {
@@ -117,7 +112,8 @@ const Settings = ({sidebarNavItems, title = 'Settings'}: SettingsProps) => {
                         if (navItem.items) {
                             return (
                                 <SettingsNavGroup
-                                    isCurrent={(href) => location.pathname.includes(href)}
+                                    badge={navItem.badge}
+                                    isCurrent={(href) => isCurrentHref(location.pathname, href)}
                                     items={navItem.items as SettingsNavGroupItemI[]}
                                     key={navItem.items.map((groupItem) => groupItem.href).join()}
                                     title={navItem.title}

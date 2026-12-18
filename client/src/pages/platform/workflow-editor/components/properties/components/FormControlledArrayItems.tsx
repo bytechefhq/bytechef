@@ -90,7 +90,7 @@ const FormControlledArrayItems = ({
                 onClick={() => {
                     itemKeysRef.current.push(`item-${nextKeyIdRef.current++}`);
 
-                    setValue(controlPath, [...items, '']);
+                    setValue(controlPath, [...items, itemDefinition.type === 'OBJECT' ? {} : '']);
                 }}
                 size="sm"
                 variant="secondary"

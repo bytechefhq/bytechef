@@ -23,14 +23,12 @@ import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.message.route.TaskCoordinatorMessageRoute;
 import com.bytechef.atlas.execution.domain.Context;
 import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.atlas.execution.factory.ExecutionServiceFactory;
 import com.bytechef.atlas.execution.repository.memory.InMemoryContextRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryCounterRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryTaskExecutionRepository;
 import com.bytechef.atlas.execution.service.ContextService;
-import com.bytechef.atlas.execution.service.ContextServiceImpl;
-import com.bytechef.atlas.execution.service.CounterServiceImpl;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
-import com.bytechef.atlas.execution.service.TaskExecutionServiceImpl;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.atlas.file.storage.TaskFileStorageImpl;
 import com.bytechef.atlas.worker.TaskWorker;
@@ -59,10 +57,14 @@ public class MapTaskDispatcherAdapterTaskHandler implements TaskHandler<List<?>>
 
     private final CurrentThreadExecutorService currentThreadExecutorService = new CurrentThreadExecutorService();
     private final Evaluator evaluator;
+    private final ExecutionServiceFactory executionServiceFactory;
     private final TaskHandlerResolver taskHandlerResolver;
 
-    public MapTaskDispatcherAdapterTaskHandler(Evaluator evaluator, TaskHandlerResolver taskHandlerResolver) {
+    public MapTaskDispatcherAdapterTaskHandler(
+        Evaluator evaluator, ExecutionServiceFactory executionServiceFactory, TaskHandlerResolver taskHandlerResolver) {
+
         this.evaluator = evaluator;
+        this.executionServiceFactory = executionServiceFactory;
         this.taskHandlerResolver = taskHandlerResolver;
     }
 
@@ -92,12 +94,13 @@ public class MapTaskDispatcherAdapterTaskHandler implements TaskHandler<List<?>>
 
         syncMessageBroker.receive(TaskCoordinatorMessageRoute.APPLICATION_EVENTS, e -> {});
 
-        TaskExecutionService taskExecutionService =
-            new TaskExecutionServiceImpl(new InMemoryTaskExecutionRepository());
+        TaskExecutionService taskExecutionService = executionServiceFactory.createTaskExecutionService(
+            new InMemoryTaskExecutionRepository());
 
         taskExecution = taskExecutionService.create(taskExecution);
 
-        ContextService contextService = new ContextServiceImpl(new InMemoryContextRepository());
+        ContextService contextService = executionServiceFactory.createContextService(
+            new InMemoryContextRepository());
 
         contextService.push(
             Objects.requireNonNull(taskExecution.getId()), Context.Classname.TASK_EXECUTION,
@@ -111,7 +114,7 @@ public class MapTaskDispatcherAdapterTaskHandler implements TaskHandler<List<?>>
             taskFileStorage, List.of());
 
         MapTaskDispatcher mapTaskDispatcher = new MapTaskDispatcher(
-            contextService, new CounterServiceImpl(new InMemoryCounterRepository()), evaluator,
+            contextService, executionServiceFactory.createCounterService(new InMemoryCounterRepository()), evaluator,
             event -> syncMessageBroker.send(((MessageEvent<?>) event).getRoute(), event),
             curTaskExecution -> taskWorker.onTaskExecutionEvent(new TaskExecutionEvent(curTaskExecution)),
             taskExecutionService, taskFileStorage);

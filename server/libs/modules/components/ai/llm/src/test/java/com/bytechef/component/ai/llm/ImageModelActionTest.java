@@ -36,13 +36,13 @@ import org.springframework.ai.image.ImageResponse;
 /**
  * @author Marko Kriskovic
  */
-public class ImageModelActionTest extends AbstractActionTest {
+class ImageModelActionTest extends AbstractActionTest {
 
     private static final org.springframework.ai.image.Image ANSWER =
         new org.springframework.ai.image.Image("url", "b64JSON");
 
     @Test
-    public void testGetResponse() {
+    void testGetResponse() {
         when(mockedParameters.getList(eq(MESSAGES), any(TypeReference.class)))
             .thenReturn(List.of(new ImageMessage("PROMPT", 1f)));
 

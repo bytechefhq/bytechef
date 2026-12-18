@@ -60,6 +60,22 @@ public class AiAgentErrorType extends AbstractErrorType {
 
     public static final AiAgentErrorType REFERENCE_NOT_IN_WORKSPACE = new AiAgentErrorType(120);
 
+    public static final AiAgentErrorType UNKNOWN_TOOL = new AiAgentErrorType(121);
+
+    public static final AiAgentErrorType TOOL_CONNECTION_NOT_NEEDED = new AiAgentErrorType(122);
+
+    public static final AiAgentErrorType CONNECTION_COMPONENT_MISMATCH = new AiAgentErrorType(123);
+
+    public static final AiAgentErrorType TOOL_INPUT_NOT_DECIDED = new AiAgentErrorType(124);
+
+    public static final AiAgentErrorType UNKNOWN_TOOL_INPUT = new AiAgentErrorType(125);
+
+    public static final AiAgentErrorType TOOL_INPUT_DECIDED_TWICE = new AiAgentErrorType(126);
+
+    public static final AiAgentErrorType SCHEDULE_EXPRESSION_INVALID = new AiAgentErrorType(127);
+
+    public static final AiAgentErrorType UNKNOWN_MODEL = new AiAgentErrorType(128);
+
     public AiAgentErrorType(int errorKey) {
         super(AiAgentFacade.class, errorKey);
     }

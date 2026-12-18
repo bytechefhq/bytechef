@@ -19,6 +19,7 @@ package com.bytechef.platform.ai.provider.facade;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.llm.Provider;
 import com.bytechef.platform.ai.model.catalog.CatalogModel;
+import com.bytechef.platform.ai.model.catalog.CatalogProviderIds;
 import com.bytechef.platform.ai.model.catalog.ModelCatalog;
 import com.bytechef.platform.ai.provider.audit.AiProviderAuditEvents;
 import com.bytechef.platform.ai.provider.audit.AiProviderAuditMapper;
@@ -45,6 +46,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -312,8 +314,10 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
     public void updateAiProvider(int id, String apiKey, String url, int environment) {
         Provider provider = getProvider(id);
 
-        Map<String, Object> values = propertyService
-            .fetchProperty(provider.getKey(), Scope.PLATFORM, null, (long) environment)
+        Optional<Property> propertyOptional = propertyService.fetchProperty(
+            provider.getKey(), Scope.PLATFORM, null, (long) environment);
+
+        Map<String, Object> values = propertyOptional
             .map(property -> new HashMap<String, Object>(property.getValue()))
             .orElseGet(HashMap::new);
 
@@ -331,7 +335,25 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
             values.put("url", url);
         }
 
+        if (values.isEmpty()) {
+            clearAiProvider(provider, propertyOptional.orElse(null), environment);
+
+            return;
+        }
+
         propertyService.save(provider.getKey(), values, Scope.PLATFORM, null, (long) environment);
+    }
+
+    private void clearAiProvider(Provider provider, @Nullable Property property, int environment) {
+        if (property == null) {
+            return;
+        }
+
+        propertyService.delete(provider.getKey(), Scope.PLATFORM, null, (long) environment);
+
+        if (!property.isEnabled()) {
+            propertyService.update(provider.getKey(), false, Scope.PLATFORM, null, (long) environment);
+        }
     }
 
     private static List<AiProviderCatalogItemDTO.Model> extractModelOptions(ActionDefinition actionDefinition) {
@@ -401,7 +423,7 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
     private static List<AiProviderCatalogItemDTO.Model> labelModels(
         @Nullable ModelCatalog modelCatalog, Provider provider, List<AiProviderCatalogItemDTO.Model> models) {
 
-        String modelsDevProviderId = resolveModelsDevProviderId(provider);
+        String modelsDevProviderId = CatalogProviderIds.fetchProviderId(provider.getName());
 
         return models.stream()
             .map(model -> new AiProviderCatalogItemDTO.Model(
@@ -426,23 +448,6 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
         String label = model.label();
 
         return label != null && !label.isBlank() ? label : model.name();
-    }
-
-    private static @Nullable String resolveModelsDevProviderId(Provider provider) {
-        return switch (provider) {
-            case ANTHROPIC -> "anthropic";
-            case AZURE_OPEN_AI -> "azure";
-            case DEEPSEEK -> "deepseek";
-            case GROQ -> "groq";
-            case HUGGING_FACE -> null;
-            case MISTRAL -> "mistral";
-            case NVIDIA -> "nvidia";
-            case OLLAMA -> null;
-            case OPEN_AI -> "openai";
-            case PERPLEXITY -> "perplexity";
-            case STABILITY -> null;
-            case VERTEX_GEMINI -> "google-vertex";
-        };
     }
 
     private List<AiProviderCatalogItemDTO.Model> readOllamaChatModels(

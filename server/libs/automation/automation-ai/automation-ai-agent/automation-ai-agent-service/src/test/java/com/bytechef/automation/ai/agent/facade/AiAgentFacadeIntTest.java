@@ -54,6 +54,7 @@ import com.bytechef.automation.configuration.repository.ProjectDeploymentWorkflo
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
@@ -71,16 +72,26 @@ import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * @author Ivica Cardic
@@ -95,6 +106,10 @@ class AiAgentFacadeIntTest {
 
     private static final String SLACK_CHANNEL_TYPE = "slack";
 
+    private static final Map<String, Object> MULTIPLICATION_TOOL = Map.of(
+        "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication", "modelFilledInputs",
+        List.of("firstNumber", "secondNumber"));
+
     @Autowired
     private AiAgentFacade agentFacade;
 
@@ -107,7 +122,10 @@ class AiAgentFacadeIntTest {
     @Autowired
     private ProjectService projectService;
 
-    @Autowired
+    @MockitoSpyBean
+    private ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
+
+    @MockitoSpyBean
     private ProjectWorkflowService projectWorkflowService;
 
     @Autowired
@@ -325,11 +343,631 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         String definition = draftDefinition(agent);
 
-        assertThat(definition).contains("\"openai/v1/model\"");
+        assertThat(definition).contains("\"openAi/v1/model\"");
+    }
+
+    @Test
+    void testToolInputsLeftEmptyAreSuppliedByTheModel() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication", "parameters",
+                Map.of("firstNumber", 2), "modelFilledInputs", List.of("secondNumber")),
+            null);
+
+        assertThat(draftDefinition(agent))
+            .contains("\"firstNumber\":2,\"secondNumber\":\"=fromAi('secondNumber', 'NUMBER', {");
+    }
+
+    @Test
+    void testInputsFilledByTheModelAreStoredAsExpressions() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication", "parameters",
+                Map.of("firstNumber", 2), "modelFilledInputs", List.of("secondNumber")),
+            null);
+
+        AiAgentElement storedTool = agentFacade.getAgentElement(tool.getId());
+
+        Map<String, ?> storedParameters = storedTool.getParameters();
+
+        assertThat(storedParameters).containsOnlyKeys("componentName", "componentVersion", "actionName", "parameters");
+        assertThat(storedParameters.get("parameters")).isEqualTo(
+            Map.of(
+                "firstNumber", 2, "secondNumber",
+                "=fromAi('secondNumber', 'NUMBER', {'description': 'SecondNumber', 'required': true})"));
+    }
+
+    @Test
+    void testAToolWithModelFilledInputsCanBeSavedFromTheEditor() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null, MULTIPLICATION_TOOL, null);
+
+        long toolId = tool.getId();
+
+        AiAgentElement storedTool = agentFacade.getAgentElement(toolId);
+
+        Map<String, Object> editedParameters = new HashMap<>(storedTool.getParameters());
+
+        editedParameters.put(
+            "parameters", Map.of("firstNumber", 2, "secondNumber", "=fromAi('secondNumber', 'NUMBER')"));
+
+        agentFacade.updateAgentElement(toolId, editedParameters, null);
+
+        assertThat(draftDefinition(agent))
+            .contains("\"firstNumber\":2", "\"secondNumber\":\"=fromAi('secondNumber', 'NUMBER')\"");
+    }
+
+    @Test
+    void testAnExpressionForAnInputFilledByTheModelIsKept() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication", "parameters",
+                Map.of("firstNumber", 2, "secondNumber", "=fromAi('factor', 'NUMBER')"), "modelFilledInputs",
+                List.of("secondNumber")),
+            null);
+
+        AiAgentElement storedTool = agentFacade.getAgentElement(tool.getId());
+
+        Map<String, ?> storedParameters = storedTool.getParameters();
+
+        assertThat(storedParameters.get("parameters")).isEqualTo(
+            Map.of("firstNumber", 2, "secondNumber", "=fromAi('factor', 'NUMBER')"));
+    }
+
+    @Test
+    void testAddToolWithAnUndecidedRequiredInputThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication",
+                    "parameters", Map.of("firstNumber", 2)),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The 'multiplication' tool of component 'mathHelper' needs a value or a decision for these " +
+                            "required inputs: secondNumber (SecondNumber). Put the value the user gave in " +
+                            "parameters.parameters; list an input in parameters.modelFilledInputs when the agent's " +
+                            "model should choose it on every call, such as the message text; ask the user for any " +
+                            "other value, such as where the tool posts or whom it emails, instead of guessing it.")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.TOOL_INPUT_NOT_DECIDED.getErrorKey()));
+        assertThat(agentElementRepository.findAllByAgentIdOrderByPositionAsc(agent.getId()))
+            .extracting(AiAgentElement::getKind)
+            .doesNotContain(AiAgentElement.KIND_TOOL);
+    }
+
+    @Test
+    void testAddToolWithInputsNextToTheComponentNameNamesThem() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication",
+                    "firstNumber", 2, "modelFilledInputs", List.of("secondNumber")),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The 'multiplication' tool of component 'mathHelper' got unknown parameters next to " +
+                            "componentName: firstNumber. Put the tool's own inputs inside parameters.parameters. " +
+                            "The parameters of a TOOL element are: componentName, componentVersion, actionName, " +
+                            "parameters, modelFilledInputs, requiresApproval")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.UNKNOWN_TOOL_INPUT.getErrorKey()));
+    }
+
+    @Test
+    void testToolInputsOutsideTheRequiredOnesAreStoredAsTheyRun() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "componentName", "weather", "componentVersion", 1, "actionName", "getForecast", "parameters",
+                Map.of("city", "Zagreb")),
+            null);
+
+        AiAgentElement storedTool = agentFacade.getAgentElement(tool.getId());
+
+        Map<String, ?> storedParameters = storedTool.getParameters();
+
+        assertThat(storedParameters.get("parameters")).isEqualTo(
+            Map.of(
+                "city", "Zagreb", "unit", "C", "hour",
+                "=fromAi('hour', 'STRING', {'description': 'Hour', 'required': false})"));
+        assertThat(draftDefinition(agent)).contains("\"unit\":\"C\"", "=fromAi('hour', 'STRING'");
+    }
+
+    @Test
+    void testAToolProviderTakesNoInputsFromTheModel() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "a2a", "componentVersion", 1, "actionName", "agentTool", "modelFilledInputs",
+                    List.of("agentUrl")),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The 'agentTool' tool of component 'a2a' has no input the model can fill named agentUrl. The " +
+                            "model can fill none of its inputs.");
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of("componentName", "a2a", "componentVersion", 1, "actionName", "agentTool"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageEndingWith("The agent's model cannot choose agentUrl; only a fixed value works.");
+
+        agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "componentName", "a2a", "componentVersion", 1, "actionName", "agentTool", "parameters",
+                Map.of("agentUrl", "https://example.com/agent")),
+            null);
+
+        assertThat(draftDefinition(agent)).contains("\"agentUrl\":\"https://example.com/agent\"");
+    }
+
+    @Test
+    void testAddToolOfAnUnknownComponentVersionThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of("componentName", "mathHelper", "componentVersion", 2, "actionName", "multiplication"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("There is no component 'mathHelper' version 2.");
+    }
+
+    @Test
+    void testUpdateToolToAComponentWithoutAConnectionRemovesItsConnection() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = addSlackTool(agent, 77L);
+
+        long toolId = tool.getId();
+
+        agentFacade.updateAgentElement(toolId, MULTIPLICATION_TOOL, null);
+
+        assertThat(agentElementRepository.findById(toolId))
+            .hasValueSatisfying(element -> assertThat(element.getConnectionId()).isNull());
+        assertThat(draftDefinition(agent)).contains("mathHelper/v1/multiplication");
+    }
+
+    @Test
+    void testAddToolListingAnInputTheToolDoesNotHaveThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication",
+                    "modelFilledInputs", List.of("firstNumber", "secondNumber", "thirdNumber")),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The 'multiplication' tool of component 'mathHelper' has no input the model can fill named " +
+                            "thirdNumber. The inputs the model can fill are: firstNumber, secondNumber")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.UNKNOWN_TOOL_INPUT.getErrorKey()));
+    }
+
+    @Test
+    void testAddToolWithAFixedValueForAnInputTheToolDoesNotHaveThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication",
+                    "parameters", Map.of("firstNumber", 2, "secondNumber", 3, "precision", 2)),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The 'multiplication' tool of component 'mathHelper' has no input named precision. Its " +
+                            "inputs are: firstNumber, secondNumber")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.UNKNOWN_TOOL_INPUT.getErrorKey()));
+    }
+
+    @Test
+    void testToolKeepsTheNameAndDescriptionGivenInTheEditor() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        Map<String, Object> inputs = Map.of(
+            "firstNumber", 2, "secondNumber", 3, "toolName", "double_it", "toolDescription", "Doubles a number.");
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication",
+                "parameters", inputs),
+            null);
+
+        Map<String, ?> toolParameters = tool.getParameters();
+
+        assertThat(toolParameters.get("parameters")).isEqualTo(inputs);
+    }
+
+    @Test
+    void testAToolProviderTakesNoToolName() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "a2a", "componentVersion", 1, "actionName", "agentTool",
+                    "parameters", Map.of("agentUrl", "https://agent.example.com", "toolName", "helper")),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.UNKNOWN_TOOL_INPUT.getErrorKey()));
+    }
+
+    @Test
+    void testAddToolWithAnInputBothFixedAndFilledByTheModelThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication",
+                    "parameters", Map.of("firstNumber", 2), "modelFilledInputs",
+                    List.of("firstNumber", "secondNumber")),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The 'multiplication' tool of component 'mathHelper' has both a fixed value and a model " +
+                            "decision for firstNumber. Keep only one: the fixed value in parameters.parameters " +
+                            "when it must stay the same on every call, or the name in " +
+                            "parameters.modelFilledInputs when the agent's model should choose it on every call.")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.TOOL_INPUT_DECIDED_TWICE.getErrorKey()));
+    }
+
+    @Test
+    void testUpdateToolWithoutDecidingItsInputsThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null, MULTIPLICATION_TOOL, null);
+
+        long toolId = tool.getId();
+
+        assertThatThrownBy(
+            () -> agentFacade.updateAgentElement(
+                toolId,
+                Map.of(
+                    "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication",
+                    "requiresApproval", true),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageStartingWith(
+                        "The 'multiplication' tool of component 'mathHelper' needs a value or a decision for these " +
+                            "required inputs: firstNumber (FirstNumber); secondNumber (SecondNumber).");
+    }
+
+    @Test
+    void testToolOfAComponentWithoutAConnectionAsksForNoConnection() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            MULTIPLICATION_TOOL, null);
+        agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of("componentName", "slack", "componentVersion", 1, "actionName", "sendMessage"), null);
+
+        String definition = draftDefinition(agent);
+
+        assertThat(definition).doesNotContain("\"mathHelper_1\":{\"componentName\"");
+        assertThat(definition).contains("\"slack_1\":{\"componentName\":\"slack\"");
+    }
+
+    @Test
+    void testAddModelThatTheProviderDoesNotListThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_MODEL, null,
+                Map.of("provider", "anthropic", "model", "claude-sonnet-5.5"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The model provider 'anthropic' has no model 'claude-sonnet-5.5'. Its models are: " +
+                            "claude-sonnet-4-5, claude-sonnet-5-5")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.UNKNOWN_MODEL.getErrorKey()));
+    }
+
+    @Test
+    void testAddModelAcceptsAnyModelOfAProviderThatTakesCustomModelNames() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement element = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_MODEL, null,
+            Map.of("provider", "liteLlm", "model", "my-proxy-alias"), null);
+
+        assertThat(element.getId()).isNotNull();
+    }
+
+    @Test
+    void testAddModelAcceptsAnyModelOfAProviderWithoutAModelList() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement element = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_MODEL, null,
+            Map.of("provider", "groq", "model", "llama-4-maverick"), null);
+
+        assertThat(element.getId()).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "antropic", "slack"
+    })
+    void testAddModelOfAnUnknownProviderThrows(String provider) {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_MODEL, null,
+                Map.of("provider", provider, "model", "claude-sonnet-5-5"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("Unknown model provider '%s'".formatted(provider));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "anthropic, ''", "'', claude-sonnet-5-5", "anthropic,", ", claude-sonnet-5-5"
+    })
+    void testAddModelWithoutAProviderOrModelThrows(String provider, String model) {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        Map<String, Object> parameters = new HashMap<>();
+
+        parameters.put("provider", provider);
+        parameters.put("model", model);
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(agent.getId(), AiAgentElement.KIND_MODEL, null, parameters, null))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage("A MODEL element requires the provider and model parameters");
+    }
+
+    @Test
+    void testUpdateModelChecksOnlyAChangedModel() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement retiredModelElement = new AiAgentElement(agent.getId(), AiAgentElement.KIND_MODEL);
+
+        retiredModelElement.setParameters(Map.of("provider", "anthropic", "model", "claude-retired"));
+
+        retiredModelElement.setNodeName("anthropic_1");
+
+        AiAgentElement element = agentElementRepository.save(retiredModelElement);
+
+        agentFacade.updateAgentElement(
+            element.getId(),
+            Map.of("provider", "anthropic", "model", "claude-retired", "parameters", Map.of("maxTokens", 100)), null);
+
+        assertThatThrownBy(
+            () -> agentFacade.updateAgentElement(
+                element.getId(), Map.of("provider", "anthropic", "model", "claude-sonnet-5.5"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("has no model 'claude-sonnet-5.5'");
+    }
+
+    @Test
+    void testAddToolThatTheComponentDoesNotHaveThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of("componentName", "mathHelper", "componentVersion", 1, "actionName", "division"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("Component 'mathHelper' has no tool 'division'. Its tools are: multiplication")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.UNKNOWN_TOOL.getErrorKey()));
+    }
+
+    @Test
+    void testAddToolOfAComponentWithoutToolsThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of("componentName", "schedule", "componentVersion", 1, "actionName", "cron"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("Component 'schedule' has no tool 'cron'. It has no tools.");
+    }
+
+    @Test
+    void testAddToolOfAnUnknownComponentThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of("componentName", "nope", "componentVersion", 1, "actionName", "chat"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("There is no component 'nope' version 1.");
+    }
+
+    @Test
+    void testAddToolWithAConnectionItsComponentDoesNotNeedThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                MULTIPLICATION_TOOL, 42L))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The 'multiplication' tool of component 'mathHelper' needs no connection; leave connectionId " +
+                            "out.")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.TOOL_CONNECTION_NOT_NEEDED.getErrorKey()));
+    }
+
+    @Test
+    void testUpdateConnectionOfAToolWhoseComponentDoesNotNeedOneThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            MULTIPLICATION_TOOL, null);
+
+        long toolId = tool.getId();
+
+        assertThatThrownBy(() -> agentFacade.updateAgentElement(toolId, null, 42L))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageStartingWith("The 'multiplication' tool of component 'mathHelper' needs no connection");
+    }
+
+    @Test
+    void testAddToolWithAConnectionOfAnotherComponentThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(() -> addSlackTool(agent, 42L))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage(
+                "Connection 42 is a 'openAi' connection, but this TOOL element needs a 'slack' connection. Use a " +
+                    "connection to 'slack'; find one with listConnections (listConnectionsForComponent in the " +
+                    "Copilot) or create it first.")
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AiAgentErrorType.CONNECTION_COMPONENT_MISMATCH.getErrorKey()));
+        assertThat(agentElementRepository.findAllByAgentIdOrderByPositionAsc(agent.getId()))
+            .extracting(AiAgentElement::getKind)
+            .doesNotContain(AiAgentElement.KIND_TOOL);
+    }
+
+    @Test
+    void testAddModelWithAConnectionOfAnotherComponentThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 77L))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageStartingWith(
+                        "Connection 77 is a 'slack' connection, but this MODEL element needs a 'openAi' connection.");
+    }
+
+    @Test
+    void testUpdateToolToAConnectionOfAnotherComponentThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = addSlackTool(agent, 77L);
+
+        long toolId = tool.getId();
+
+        assertThatThrownBy(() -> agentFacade.updateAgentElement(toolId, null, 88L))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageStartingWith(
+                "Connection 88 is a 'gmail' connection, but this TOOL element needs a 'slack' connection.");
+        assertThat(agentElementRepository.findById(toolId))
+            .hasValueSatisfying(element -> assertThat(element.getConnectionId()).isEqualTo(77L));
+    }
+
+    @Test
+    void testUpdateToolToAnotherComponentThatItsConnectionDoesNotFitThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = addSlackTool(agent, 77L);
+
+        long toolId = tool.getId();
+
+        Map<String, Object> gmailTool = Map.of(
+            "componentName", "gmail", "componentVersion", 1, "actionName", "sendEmail");
+
+        assertThatThrownBy(() -> agentFacade.updateAgentElement(toolId, gmailTool, null))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageStartingWith(
+                "Connection 77 is a 'slack' connection, but this TOOL element needs a 'gmail' connection.");
+
+        agentFacade.updateAgentElement(toolId, gmailTool, 88L);
+
+        assertThat(agentElementRepository.findById(toolId))
+            .hasValueSatisfying(element -> assertThat(element.getConnectionId()).isEqualTo(88L));
+    }
+
+    @Test
+    void testUpdateToolToOneTheComponentDoesNotHaveThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            MULTIPLICATION_TOOL, null);
+
+        long toolId = tool.getId();
+
+        assertThatThrownBy(
+            () -> agentFacade.updateAgentElement(
+                toolId, Map.of("componentName", "mathHelper", "componentVersion", 1, "actionName", "division"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageStartingWith("Component 'mathHelper' has no tool 'division'.");
     }
 
     @Test
@@ -338,7 +976,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         String workflowId = draftWorkflowId(agent);
 
@@ -351,7 +989,7 @@ class AiAgentFacadeIntTest {
                 WorkflowTestConfigurationConnection::getWorkflowNodeName,
                 WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
                 WorkflowTestConfigurationConnection::getConnectionId)
-            .contains(org.assertj.core.groups.Tuple.tuple("aiAgent_1", "openai_1", 42L));
+            .contains(org.assertj.core.groups.Tuple.tuple("aiAgent_1", "openAi_1", 42L));
     }
 
     @Test
@@ -384,7 +1022,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
         agentFacade.addAgentChannel(agent.getId(), SLACK_CHANNEL_TYPE, Map.of(), 77L);
         agentFacade.addAgentElement(agent.getId(), AiAgentElement.KIND_APPROVAL_TOOL, null, Map.of(), null);
 
@@ -394,7 +1032,7 @@ class AiAgentFacadeIntTest {
                 WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
                 WorkflowTestConfigurationConnection::getConnectionId)
             .contains(
-                org.assertj.core.groups.Tuple.tuple("aiAgent_1", "openai_1", 42L),
+                org.assertj.core.groups.Tuple.tuple("aiAgent_1", "openAi_1", 42L),
                 org.assertj.core.groups.Tuple.tuple("aiAgent_1", "slack_1_approvalTool", 77L));
     }
 
@@ -404,14 +1042,14 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         AiAgentElement modelElement = agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         assertThat(draftTestConnections(agent)).extracting(WorkflowTestConfigurationConnection::getConnectionId)
             .contains(42L);
 
         agentFacade.deleteAgentElement(modelElement.getId());
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         assertThat(draftTestConnections(agent)).extracting(WorkflowTestConfigurationConnection::getConnectionId)
             .doesNotContain(42L);
@@ -463,7 +1101,7 @@ class AiAgentFacadeIntTest {
     void testDeletingAToolKeepsTheNodeNamesOfTheOthers() {
         AiAgent agent = createAgent();
 
-        AiAgentElement firstTool = addSlackTool(agent, 42L);
+        AiAgentElement firstTool = addSlackTool(agent, 55L);
 
         addSlackTool(agent, 77L);
 
@@ -543,7 +1181,7 @@ class AiAgentFacadeIntTest {
         agentFacade.addAgentChannel(agent.getId(), "telegram", Map.of(), 77L);
         agentFacade.deleteAgentChannel(firstChannel.getId());
 
-        AiAgentElement firstTool = addSlackTool(agent, 42L);
+        AiAgentElement firstTool = addSlackTool(agent, 55L);
         AiAgentElement secondTool = addSlackTool(agent, 77L);
 
         agentFacade.deleteAgentElement(firstTool.getId());
@@ -554,7 +1192,7 @@ class AiAgentFacadeIntTest {
 
         agentFacade.deleteAgentElement(secondTool.getId());
 
-        addSlackTool(agent, 99L);
+        addSlackTool(agent, 56L);
 
         agentFacade.restoreProjectAgents(agentDTO.projectId(), 1);
 
@@ -564,7 +1202,7 @@ class AiAgentFacadeIntTest {
                 WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
                 WorkflowTestConfigurationConnection::getConnectionId)
             .contains(org.assertj.core.groups.Tuple.tuple("slack_2", 77L))
-            .doesNotContain(org.assertj.core.groups.Tuple.tuple("slack_1", 99L));
+            .doesNotContain(org.assertj.core.groups.Tuple.tuple("slack_1", 56L));
     }
 
     @Test
@@ -587,7 +1225,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         assertThatThrownBy(() -> agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 1234L))
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 1234L))
                 .isInstanceOf(ConfigurationException.class)
                 .hasMessageContaining("Connection 1234");
 
@@ -640,11 +1278,11 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         assertThatThrownBy(
             () -> agentFacade.addAgentElement(
-                agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null))
+                agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null))
                     .isInstanceOf(ConfigurationException.class)
                     .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
                         .isEqualTo(AiAgentErrorType.ELEMENT_KIND_ALREADY_PRESENT.getErrorKey()));
@@ -698,7 +1336,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = createAgent();
 
         AiAgentElement modelElement = agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         AiAgentElement element = agentFacade.getAgentElement(modelElement.getId());
 
@@ -725,7 +1363,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         long projectId = agentService.getProjectId(agent);
 
@@ -1047,7 +1685,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentElement(
             agent.getId(), AiAgentElement.KIND_TOOL, null,
             Map.of(
@@ -1066,7 +1704,7 @@ class AiAgentFacadeIntTest {
         agentFacade.updateAgent(agent.getId(), "Support Bot", "Answers questions", "Be concise.");
         agentFacade.addAgentChannel(agent.getId(), SLACK_CHANNEL_TYPE, Map.of(), 77L);
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         String exported = agentFacade.exportAgent(agent.getId());
 
@@ -1086,7 +1724,7 @@ class AiAgentFacadeIntTest {
         agentFacade.updateAgent(source.getId(), "Support Bot", "Answers questions", "Be concise.");
         agentFacade.addAgentChannel(source.getId(), SLACK_CHANNEL_TYPE, Map.of(), 77L);
         agentFacade.addAgentElement(
-            source.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            source.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         AiAgentDTO importedDTO = agentFacade.importAgent(workspaceId, agentFacade.exportAgent(source.getId()), null);
 
@@ -1177,9 +1815,9 @@ class AiAgentFacadeIntTest {
             "componentName", "gmail", "componentVersion", 1, "actionName", "sendEmail");
 
         AiAgentElement slackElement = agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_TOOL, null, slackTool, 42L);
+            agent.getId(), AiAgentElement.KIND_TOOL, null, slackTool, 55L);
         AiAgentElement gmailElement = agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_TOOL, null, gmailTool, 77L);
+            agent.getId(), AiAgentElement.KIND_TOOL, null, gmailTool, 88L);
 
         String json = JsonUtils.write(
             Map.of(
@@ -1191,9 +1829,9 @@ class AiAgentFacadeIntTest {
         agentFacade.updateAgentFromExport(agent.getId(), json);
 
         assertThat(agentElementRepository.findById(slackElement.getId()))
-            .hasValueSatisfying(element -> assertThat(element.getConnectionId()).isEqualTo(42L));
+            .hasValueSatisfying(element -> assertThat(element.getConnectionId()).isEqualTo(55L));
         assertThat(agentElementRepository.findById(gmailElement.getId()))
-            .hasValueSatisfying(element -> assertThat(element.getConnectionId()).isEqualTo(77L));
+            .hasValueSatisfying(element -> assertThat(element.getConnectionId()).isEqualTo(88L));
     }
 
     @Test
@@ -1203,7 +1841,7 @@ class AiAgentFacadeIntTest {
 
         AiAgentElement slackElement = agentFacade.addAgentElement(
             agent.getId(), AiAgentElement.KIND_TOOL, null,
-            Map.of("componentName", "slack", "componentVersion", 1, "actionName", "sendMessage"), 42L);
+            Map.of("componentName", "slack", "componentVersion", 1, "actionName", "sendMessage"), 55L);
 
         String json = JsonUtils.write(
             Map.of(
@@ -1262,6 +1900,101 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testImportAgentWithAScheduleThatCannotRunThrowsAndLeavesNoAgent() {
+        assertImportFails(
+            exportedSchedule("0 0 9 ? * MON-FRI"), AiAgentErrorType.SCHEDULE_EXPRESSION_INVALID,
+            "Agent 'Imported Bot' cannot be scheduled");
+    }
+
+    @Test
+    void testImportAgentWithAnUnknownModelThrowsAndLeavesNoAgent() {
+        assertImportFails(
+            exportedModel("claude-sonnet-5.5"), AiAgentErrorType.UNKNOWN_MODEL,
+            "The model provider 'anthropic' has no model 'claude-sonnet-5.5'");
+    }
+
+    @Test
+    void testImportAgentWithAModelElementWithoutAModelThrowsAndLeavesNoAgent() {
+        String json = JsonUtils.write(
+            Map.of("title", "Imported Bot", "elements", List.of(Map.of("kind", AiAgentElement.KIND_MODEL))));
+
+        assertImportFails(
+            json, AiAgentErrorType.UNKNOWN_MODEL, "A MODEL element requires the provider and model parameters");
+    }
+
+    @Test
+    void testUpdateAgentFromExportWithAScheduleThatCannotRunThrowsAndChangesNothing() {
+        assertUpdateFromExportFails(exportedSchedule("0 0 9 ? * MON-FRI"),
+            AiAgentErrorType.SCHEDULE_EXPRESSION_INVALID);
+    }
+
+    @Test
+    void testUpdateAgentFromExportWithAnUnknownModelThrowsAndChangesNothing() {
+        assertUpdateFromExportFails(exportedModel("claude-sonnet-5.5"), AiAgentErrorType.UNKNOWN_MODEL);
+    }
+
+    @Test
+    void testUpdateAgentFromExportKeepsAModelTheProviderNoLongerLists() {
+        AiAgent agent = createAgent();
+
+        AiAgentElement retiredModelElement = new AiAgentElement(agent.getId(), AiAgentElement.KIND_MODEL);
+
+        retiredModelElement.setParameters(Map.of("provider", "anthropic", "model", "claude-retired"));
+        retiredModelElement.setPosition(0);
+
+        agentElementRepository.save(retiredModelElement);
+
+        AiAgentDTO updatedDTO = agentFacade.updateAgentFromExport(agent.getId(), exportedModel("claude-retired"));
+
+        AiAgent updatedAgent = updatedDTO.agent();
+
+        assertThat(updatedAgent.getTitle()).isEqualTo("Imported Bot");
+    }
+
+    private void assertImportFails(String json, AiAgentErrorType errorType, String message) {
+        assertThatThrownBy(() -> agentFacade.importAgent(workspaceId, json, null))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining(message)
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(errorType.getErrorKey()));
+
+        assertThat(agentRepository.count()).isZero();
+    }
+
+    private void assertUpdateFromExportFails(String json, AiAgentErrorType errorType) {
+        AiAgent agent = createAgent();
+
+        assertThatThrownBy(() -> agentFacade.updateAgentFromExport(agent.getId(), json))
+            .isInstanceOf(ConfigurationException.class)
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(errorType.getErrorKey()));
+
+        assertThat(agentRepository.findById(agent.getId())).get()
+            .extracting(AiAgent::getTitle)
+            .isEqualTo("Support Bot");
+    }
+
+    private static String exportedModel(String model) {
+        return JsonUtils.write(
+            Map.of(
+                "title", "Imported Bot",
+                "elements", List.of(
+                    Map.of(
+                        "kind", AiAgentElement.KIND_MODEL,
+                        "parameters", Map.of("provider", "anthropic", "model", model)))));
+    }
+
+    private static String exportedSchedule(String expression) {
+        return JsonUtils.write(
+            Map.of(
+                "title", "Imported Bot",
+                "channels", List.of(
+                    Map.of(
+                        "channelType", AiAgentChannelType.SCHEDULE,
+                        "parameters", Map.of("expression", expression, "timezone", "UTC")))));
+    }
+
+    @Test
     void testImportAgentWithInvalidJsonThrows() {
         assertThatThrownBy(() -> agentFacade.importAgent(workspaceId, "not json", null))
             .isInstanceOf(ConfigurationException.class)
@@ -1275,7 +2008,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         publishProject(agent, "First release");
 
@@ -1293,7 +2026,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         agentFacade.addAgentElement(agent.getId(), AiAgentElement.KIND_APPROVAL_GATE, null, null, null);
 
@@ -1316,7 +2049,7 @@ class AiAgentFacadeIntTest {
 
         Workflow publishedWorkflow = workflowService.getWorkflow(publishedWorkflowIds.get(0));
 
-        assertThat(publishedWorkflow.getDefinition()).contains("\"aiAgentUtils/v1/approvalGateTool\"");
+        assertThat(publishedWorkflow.getDefinition()).contains("\"aiAgentUtils/v1/approvalGate\"");
         assertThat(publishedWorkflow.getDefinition()).contains("\"chat/v1/chat\"");
     }
 
@@ -1350,7 +2083,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentElement(agent.getId(), AiAgentElement.KIND_APPROVAL_TOOL, null, null, null);
 
         int newVersion = publishProject(agent, "First release");
@@ -1409,7 +2142,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.updateAgentSettings(agent.getId(), Map.of("builtInTools", Map.of("webSearch", true)));
 
         assertThatThrownBy(() -> publishProject(agent, "First release"))
@@ -1425,7 +2158,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.updateAgentSettings(
             agent.getId(), Map.of("builtInTools", Map.of("webSearch", true, "webSearchConnectionId", 42)));
 
@@ -1469,7 +2202,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.updateAgentSettings(
             agent.getId(), Map.of("builtInTools", Map.of("webSearch", true, "webSearchProvider", "NATIVE")));
 
@@ -1530,12 +2263,53 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testScheduleChannelRefusesAnExpressionTheSchedulerCannotRun() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertScheduleRefused(
+            () -> agentFacade.addAgentChannel(
+                agent.getId(), "schedule", Map.of("expression", "* * * * *", "prompt", "Summarize"), null),
+            "Agent 'Support Bot' cannot be scheduled (cron expression '* * * * *')");
+
+        assertThat(draftDefinition(agent)).doesNotContain("\"name\":\"schedule_1\"");
+
+        AiAgentChannel scheduleChannel = agentFacade.addAgentChannel(
+            agent.getId(), "schedule", Map.of("expression", "* * * * ?", "prompt", "Summarize"), null);
+
+        assertScheduleRefused(
+            () -> agentFacade.updateAgentChannel(
+                scheduleChannel.getId(), Map.of("expression", "0 9 * * 1-5", "prompt", "Summarize"), null),
+            "cron expression '0 9 * * 1-5'");
+        assertScheduleRefused(
+            () -> agentFacade.updateAgentChannel(
+                scheduleChannel.getId(),
+                Map.of("expression", "0 9 * * ?", "prompt", "Summarize", "timezone", "Zagreb"), null),
+            "Unknown timezone 'Zagreb'");
+
+        AiAgentChannel reloaded = agentChannelRepository.findById(scheduleChannel.getId())
+            .orElseThrow();
+
+        assertThat(reloaded.getParameters()
+            .get("expression")).isEqualTo("* * * * ?");
+    }
+
+    private static void assertScheduleRefused(ThrowingCallable throwingCallable, String message) {
+        assertThatThrownBy(throwingCallable)
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining(message)
+            .hasNoCause()
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AiAgentErrorType.SCHEDULE_EXPRESSION_INVALID.getErrorKey()));
+    }
+
+    @Test
     void testDeleteScheduleChannelRegeneratesDefinitionWithoutIt() {
         AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
         AiAgent agent = agentDTO.agent();
 
         AiAgentChannel scheduleChannel = agentFacade.addAgentChannel(
-            agent.getId(), "schedule", Map.of("expression", "0 0 * * * *", "prompt", "Summarize"), null);
+            agent.getId(), "schedule", Map.of("expression", "0 * * * ?", "prompt", "Summarize"), null);
 
         assertThat(draftDefinition(agent)).contains("\"name\":\"schedule_1\"");
 
@@ -1614,12 +2388,12 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         AiAgentElement modelElement = agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         agentFacade.deleteAgentElement(modelElement.getId());
 
         assertThat(agentElementRepository.findById(modelElement.getId())).isEmpty();
-        assertThat(draftDefinition(agent)).doesNotContain("openai/v1/model");
+        assertThat(draftDefinition(agent)).doesNotContain("openAi/v1/model");
     }
 
     @Test
@@ -1644,17 +2418,17 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         AiAgentChannel scheduleChannel = agentFacade.addAgentChannel(
-            agent.getId(), "schedule", Map.of("expression", "0 0 * * * *", "prompt", "Summarize"), 42L);
+            agent.getId(), "schedule", Map.of("expression", "0 * * * ?", "prompt", "Summarize"), 42L);
 
         agentFacade.updateAgentChannel(
-            scheduleChannel.getId(), Map.of("expression", "0 30 * * * *", "prompt", "Summarize"), null);
+            scheduleChannel.getId(), Map.of("expression", "30 * * * ?", "prompt", "Summarize"), null);
 
         AiAgentChannel reloaded = agentChannelRepository.findById(scheduleChannel.getId())
             .orElseThrow();
 
         assertThat(reloaded.getConnectionId()).isEqualTo(42L);
         assertThat(reloaded.getParameters()
-            .get("expression")).isEqualTo("0 30 * * * *");
+            .get("expression")).isEqualTo("30 * * * ?");
     }
 
     @Test
@@ -1663,7 +2437,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         AiAgentChannel scheduleChannel = agentFacade.addAgentChannel(
-            agent.getId(), "schedule", Map.of("expression", "0 0 * * * *", "prompt", "Summarize"), 42L);
+            agent.getId(), "schedule", Map.of("expression", "0 * * * ?", "prompt", "Summarize"), 42L);
 
         agentFacade.updateAgentChannel(scheduleChannel.getId(), null, 99L);
 
@@ -1672,7 +2446,7 @@ class AiAgentFacadeIntTest {
 
         assertThat(reloaded.getConnectionId()).isEqualTo(99L);
         assertThat(reloaded.getParameters()
-            .get("expression")).isEqualTo("0 0 * * * *");
+            .get("expression")).isEqualTo("0 * * * ?");
     }
 
     @Test
@@ -1681,10 +2455,10 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         AiAgentElement modelElement = agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         agentFacade.updateAgentElement(
-            modelElement.getId(), Map.of("provider", "openai", "model", "gpt-4o"), null);
+            modelElement.getId(), Map.of("provider", "openAi", "model", "gpt-4o"), null);
 
         AiAgentElement reloaded = agentElementRepository.findById(modelElement.getId())
             .orElseThrow();
@@ -1700,7 +2474,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         AiAgentElement modelElement = agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         agentFacade.updateAgentElement(modelElement.getId(), null, 99L);
 
@@ -1730,7 +2504,7 @@ class AiAgentFacadeIntTest {
         long projectId = agentService.getProjectId(agent);
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         assertThat(agentFacade.isProjectPublishable(projectId)).isTrue();
 
@@ -1749,7 +2523,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentChannel(agent.getId(), "telegram", null, null);
 
         assertThatThrownBy(() -> publishProject(agent, "First release"))
@@ -1765,7 +2539,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentChannel(agent.getId(), "twilio", null, null);
 
         assertThatThrownBy(() -> publishProject(agent, "First release"))
@@ -1776,12 +2550,36 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testPublishAgentWithStoredInvalidScheduleIsRefused() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
+
+        AiAgentChannel scheduleChannel = agentFacade.addAgentChannel(
+            agent.getId(), "schedule", Map.of("expression", "0 9 * * ?", "prompt", "Summarize"), null);
+
+        AiAgentChannel storedChannel = agentChannelRepository.findById(scheduleChannel.getId())
+            .orElseThrow();
+
+        storedChannel.setParameters(Map.of("expression", "0 9 * * *", "prompt", "Summarize"));
+
+        agentChannelRepository.save(storedChannel);
+
+        assertScheduleRefused(
+            () -> publishProject(agent, "First release"),
+            "Agent 'Support Bot' cannot be scheduled (cron expression '0 9 * * *')");
+        assertThat(agentFacade.isProjectPublishable(agentService.getProjectId(agent))).isFalse();
+    }
+
+    @Test
     void testPublishAgentWithSuppliedRequiredChannelParameterPublishes() {
         AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentChannel(agent.getId(), "twilio", Map.of("number", "+15550000000"), null);
 
         assertThat(publishProject(agent, "First release")).isPositive();
@@ -1796,7 +2594,7 @@ class AiAgentFacadeIntTest {
         AiAgent subAgent = subAgentDTO.agent();
 
         agentFacade.addAgentElement(
-            parentAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            parentAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentElement(parentAgent.getId(), AiAgentElement.KIND_SUB_AGENT, subAgent.getId(), null, null);
 
         assertThatThrownBy(() -> publishProject(parentAgent, "First release"))
@@ -1816,9 +2614,9 @@ class AiAgentFacadeIntTest {
             .agent();
 
         agentFacade.addAgentElement(
-            parentAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            parentAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentElement(
-            subAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            subAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentElement(parentAgent.getId(), AiAgentElement.KIND_SUB_AGENT, subAgent.getId(), null, null);
 
         assertThat(publishProject(parentAgent, "First release")).isPositive();
@@ -1830,7 +2628,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         int newVersion = publishProject(agent, "First release");
 
@@ -1859,7 +2657,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         assertThat(agentFacade.getAgent(agent.getId())
             .unpublishedChanges()).isTrue();
@@ -1882,7 +2680,7 @@ class AiAgentFacadeIntTest {
         long projectId = agentService.getProjectId(agent);
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         publishProject(agent, "First release");
 
@@ -1918,7 +2716,7 @@ class AiAgentFacadeIntTest {
         AiAgent secondAgent = secondAgentDTO.agent();
 
         agentFacade.addAgentElement(
-            secondAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"),
+            secondAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"),
             null);
 
         int draftProjectVersion = publishProject(secondAgent, "v2");
@@ -2136,6 +2934,110 @@ class AiAgentFacadeIntTest {
         assertThat(agentRepository.findById(agent.getId())).isPresent();
     }
 
+    @Test
+    void testGetAgentsWhileAnAgentIsBeingDeleted() {
+        AiAgentDTO deletedAgentDTO = createPublishableAgent("Deleted Bot");
+
+        long deletedId = agentId(deletedAgentDTO);
+
+        publishProject(deletedAgentDTO.agent(), "v1");
+
+        long id = agentId(createPublishableAgent("Kept Bot"));
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            Mockito.doAnswer(invocation -> {
+                Object projectWorkflow = invocation.callRealMethod();
+
+                runAndWait(executorService, () -> agentFacade.deleteAgent(deletedId));
+
+                return projectWorkflow;
+            })
+                .doCallRealMethod()
+                .when(projectWorkflowService)
+                .fetchProjectWorkflow(Mockito.anyLong(), Mockito.anyInt(), Mockito.anyString());
+
+            assertThat(agentFacade.getAgents(workspaceId)).extracting(this::agentId)
+                .containsExactlyInAnyOrder(id, deletedId);
+        }
+
+        assertThat(agentFacade.getAgents(workspaceId)).extracting(this::agentId)
+            .containsExactly(id);
+    }
+
+    @Test
+    void testGetAgentDeploymentsWhileAnAgentIsBeingDeleted() {
+        AiAgent agent = createAgent();
+
+        long projectDeploymentId = deploy(agentService.getProjectId(agent), draftWorkflowId(agent), true, false);
+
+        stubNonWebhookTriggerDefinitions();
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            runAfterDeploymentWorkflowsAreRead(executorService, () -> agentFacade.deleteAgent(agent.getId()));
+
+            assertThat(agentFacade.getAgentDeployments(workspaceId)).extracting(AiAgentDeploymentDTO::id)
+                .containsExactly(projectDeploymentId);
+        }
+
+        assertThat(agentFacade.getAgentDeployments(workspaceId)).isEmpty();
+    }
+
+    @Test
+    void testGetWorkspaceChatAgentsWhileAnAgentIsBeingDisabledAndDeleted() {
+        AiAgent agent = createAgent();
+
+        String workflowId = draftWorkflowId(agent);
+
+        long projectDeploymentId = deploy(agentService.getProjectId(agent), workflowId, true, true);
+
+        stubStaticWebhookChatTriggerDefinition();
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            runAfterDeploymentWorkflowsAreRead(executorService, () -> {
+                for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflowRepository
+                    .findAllByWorkflowId(workflowId)) {
+
+                    projectDeploymentWorkflow.setEnabled(false);
+
+                    projectDeploymentWorkflowRepository.save(projectDeploymentWorkflow);
+                }
+
+                agentFacade.deleteAgent(agent.getId());
+            });
+
+            assertThat(agentFacade.getWorkspaceChatAgents(workspaceId, Environment.DEVELOPMENT.ordinal()))
+                .extracting(ChatAgentDTO::projectDeploymentId)
+                .containsExactly(projectDeploymentId);
+        }
+
+        assertThat(agentFacade.getWorkspaceChatAgents(workspaceId, Environment.DEVELOPMENT.ordinal())).isEmpty();
+    }
+
+    private void runAfterDeploymentWorkflowsAreRead(ExecutorService executorService, Runnable runnable) {
+        Mockito.doAnswer(invocation -> {
+            Object projectDeploymentWorkflows = invocation.callRealMethod();
+
+            runAndWait(executorService, runnable);
+
+            return projectDeploymentWorkflows;
+        })
+            .doCallRealMethod()
+            .when(projectDeploymentWorkflowService)
+            .getProjectDeploymentWorkflows(Mockito.anyLong());
+    }
+
+    private void runAndWait(ExecutorService executorService, Runnable runnable) throws Exception {
+        Future<?> future = executorService.submit(runnable);
+
+        future.get(30, TimeUnit.SECONDS);
+    }
+
+    private long agentId(AiAgentDTO agentDTO) {
+        AiAgent agent = agentDTO.agent();
+
+        return agent.getId();
+    }
+
     private void stubNonWebhookTriggerDefinitions() {
         TriggerDefinition triggerDefinition = Mockito.mock(TriggerDefinition.class);
 
@@ -2226,7 +3128,7 @@ class AiAgentFacadeIntTest {
         agentFacade.addAgentElement(
             agentDTO.agent()
                 .getId(),
-            AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         return agentDTO;
     }

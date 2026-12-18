@@ -176,7 +176,7 @@ describe('ProjectDeploymentWorkflowListItem', () => {
 
         expect(rowPropsMock).toHaveBeenLastCalledWith(
             expect.objectContaining({
-                className: 'hidden sm:flex',
+                className: 'hidden @lg:flex',
                 truncateTriggerLabel: true,
                 workflow,
                 workflowComponentDefinitions: {},
@@ -191,7 +191,7 @@ describe('ProjectDeploymentWorkflowListItem', () => {
 
         const nameColumn = screen.getByText('workflow1').closest('.max-w-80');
 
-        expect(nameColumn).toHaveClass('sm:w-80', 'sm:shrink-0');
+        expect(nameColumn).toHaveClass('@lg:w-44', '@lg:shrink-0', '@3xl:w-80');
         expect(nameColumn?.nextElementSibling).toHaveClass('min-w-0');
     });
 

@@ -46,6 +46,11 @@ public class MattermostInteractivityController {
     private static final Logger log = LoggerFactory.getLogger(MattermostInteractivityController.class);
 
     private static final String NOT_YET_SUSPENDED_TEXT = "Still preparing — try again in a moment.";
+    private static final String REVIEWER_REQUIRED_TEXT =
+        "This request needs an identified approver. It is still open under Approval Tasks in ByteChef.";
+    private static final String WAITING_FOR_ANOTHER_STEP_TEXT =
+        "This approval is still open, but the run is waiting for another step first. "
+            + "Try again once that step is done.";
 
     private final ApprovalResolutionLookup approvalResolutionLookup;
     private final JobResumeFacade jobResumeFacade;
@@ -92,8 +97,16 @@ public class MattermostInteractivityController {
         JobResumeOutcome outcome = TenantContext.callWithTenantId(
             tenantId, () -> jobResumeFacade.resumeJob(resumeId, Map.of("approved", approved)));
 
+        if (outcome == JobResumeOutcome.INVALID_ID && approvalResolutionLookup.isQueued(resumeId)) {
+            return ResponseEntity.ok(Map.of("ephemeral_text", WAITING_FOR_ANOTHER_STEP_TEXT));
+        }
+
         if (outcome == JobResumeOutcome.NOT_YET_SUSPENDED) {
             return ResponseEntity.ok(Map.of("ephemeral_text", NOT_YET_SUSPENDED_TEXT));
+        }
+
+        if (outcome == JobResumeOutcome.REVIEWER_REQUIRED) {
+            return ResponseEntity.ok(Map.of("ephemeral_text", REVIEWER_REQUIRED_TEXT));
         }
 
         return ResponseEntity.ok(update(switch (outcome) {
@@ -103,7 +116,7 @@ public class MattermostInteractivityController {
                 case EXPIRED -> ":hourglass: This approval expired before it was resolved.";
                 case UNAVAILABLE -> ":warning: This approval is no longer available.";
             };
-            case INVALID_ID, JOB_FAILED, NOT_YET_SUSPENDED, STREAMING_NOT_ALLOWED ->
+            case INVALID_ID, JOB_FAILED, NOT_YET_SUSPENDED, REVIEWER_REQUIRED, STREAMING_NOT_ALLOWED ->
                 ":warning: This approval is no longer available.";
         }));
     }

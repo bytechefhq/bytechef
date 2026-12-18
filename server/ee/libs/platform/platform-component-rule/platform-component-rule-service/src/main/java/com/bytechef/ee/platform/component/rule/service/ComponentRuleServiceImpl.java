@@ -11,6 +11,7 @@ import com.bytechef.ee.platform.component.rule.ComponentRuleErrorType;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RulePhase;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleApprovalChannel;
 import com.bytechef.ee.platform.component.rule.repository.ComponentRuleRepository;
 import com.bytechef.ee.platform.component.rule.util.ComponentRuleConditionUtils;
 import com.bytechef.evaluator.Evaluator;
@@ -33,6 +34,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 @ConditionalOnEEVersion
 public class ComponentRuleServiceImpl implements ComponentRuleService {
+
+    private static final String APPROVAL_TASK_COMPONENT = "approvalTask";
+    private static final String CHAT_COMPONENT = "chat";
 
     private final ComponentRuleRepository componentRuleRepository;
     private final Evaluator evaluator;
@@ -93,6 +97,7 @@ public class ComponentRuleServiceImpl implements ComponentRuleService {
         }
 
         validateCondition(componentRule.getCondition());
+        validateApprovalChannels(componentRule.getApprovalChannels());
 
         Long id = componentRule.getId();
 
@@ -115,6 +120,7 @@ public class ComponentRuleServiceImpl implements ComponentRuleService {
         persistedComponentRule.setDescription(componentRule.getDescription());
         persistedComponentRule.setEnabled(componentRule.isEnabled());
         persistedComponentRule.setStrict(componentRule.isStrict());
+        persistedComponentRule.setApprovalChannels(componentRule.getApprovalChannels());
 
         return componentRuleRepository.save(persistedComponentRule);
     }
@@ -122,6 +128,30 @@ public class ComponentRuleServiceImpl implements ComponentRuleService {
     @Override
     public void deleteComponentRule(long id) {
         componentRuleRepository.deleteById(id);
+    }
+
+    private static void validateApprovalChannels(List<ComponentRuleApprovalChannel> approvalChannels) {
+        for (ComponentRuleApprovalChannel approvalChannel : approvalChannels) {
+            String componentName = approvalChannel.componentName();
+
+            if (StringUtils.isAnyBlank(componentName, approvalChannel.clusterElementName())) {
+                throw new ConfigurationException(
+                    "An approval channel must name its component and its channel.",
+                    ComponentRuleErrorType.INVALID_APPROVAL_CHANNEL);
+            }
+
+            if (CHAT_COMPONENT.equals(componentName)) {
+                throw new ConfigurationException(
+                    "The chat channel cannot carry a rule approval: it reaches the person the rule restrains.",
+                    ComponentRuleErrorType.INVALID_APPROVAL_CHANNEL);
+            }
+
+            if (APPROVAL_TASK_COMPONENT.equals(componentName)) {
+                throw new ConfigurationException(
+                    "Every rule approval is already listed under Approval Tasks, so that channel cannot be added.",
+                    ComponentRuleErrorType.INVALID_APPROVAL_CHANNEL);
+            }
+        }
     }
 
     private void validateCondition(String condition) {

@@ -105,6 +105,22 @@ describe('ExternalInvocations2', () => {
         expect(hoisted.state.handlePaginationClick).toHaveBeenCalledWith(1);
     });
 
+    it('renders the pager in the page footer and hides it while loading', () => {
+        const {unmount} = renderPage();
+
+        expect(screen.getByTestId('list-footer')).toContainElement(
+            screen.getByRole('navigation', {name: 'External invocation pages'})
+        );
+
+        unmount();
+
+        hoisted.state = buildState({externalInvocationLogsIsLoading: true});
+
+        renderPage();
+
+        expect(screen.queryByTestId('list-footer')).not.toBeInTheDocument();
+    });
+
     it('shows the first run state when nothing has been recorded', () => {
         hoisted.state = buildState({externalInvocationLogPage: undefined, externalInvocationLogs: []});
 

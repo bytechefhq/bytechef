@@ -12,6 +12,13 @@ query ComponentRules($componentName: String, $workspaceId: ID) {
         description
         enabled
         strict
+        approvalChannels {
+            clusterElementName
+            componentName
+            componentVersion
+            connectionId
+            parameters
+        }
         workspaceId
     }
 }

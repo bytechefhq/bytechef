@@ -728,9 +728,11 @@ class DataPillValidator {
         }
 
         if (variableOutputInfo != null && PropertyUtils.checkPropertyExists(variableOutputInfo, propertyName)) {
-            validateTypeCompatibility(
-                dataPillExpression, referencedTaskType, propertyName, fieldPath, variableOutputInfo, errors, text,
-                taskDefinition, rootParametersJsonNode);
+            if (!isOpenObject(PropertyUtils.getProperty(variableOutputInfo, propertyName))) {
+                validateTypeCompatibility(
+                    dataPillExpression, referencedTaskType, propertyName, fieldPath, variableOutputInfo, errors, text,
+                    taskDefinition, rootParametersJsonNode);
+            }
 
             return;
         }

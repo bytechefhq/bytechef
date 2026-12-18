@@ -17,11 +17,14 @@
 package com.bytechef.ai.tool.advisor;
 
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
@@ -46,9 +49,15 @@ import tools.jackson.core.JacksonException;
  */
 public final class ToolCallBudget implements ToolCallingManager {
 
+    public static final List<String> AI_AGENT_ELEMENT_TOOL_NAMES = List.of(
+        "addAiAgentElement", "updateAiAgentElement", "deleteAiAgentElement");
+    public static final List<String> DEFINITION_LOOKUP_TOOL_NAMES = List.of(
+        "getClusterElement", "getTaskDefinition", "searchClusterElements");
     public static final int MAX_CALLS_PER_TOOL = 6;
+    public static final int MAX_CALLS_PER_AI_AGENT_ELEMENT_TOOL = 16;
+    public static final int MAX_CALLS_PER_DEFINITION_LOOKUP_TOOL = 16;
     public static final int MAX_IDENTICAL_CALLS = 2;
-    public static final int MAX_TOTAL_TOOL_CALLS = 25;
+    public static final int MAX_TOTAL_TOOL_CALLS = 40;
 
     private final ToolCallingManager delegate;
 
@@ -60,7 +69,8 @@ public final class ToolCallBudget implements ToolCallingManager {
         return ChatClient.builder(
             chatModel, ObservationRegistry.NOOP, null, null,
             ToolCallingAdvisor.builder()
-                .toolCallingManager(toolCallingManager()));
+                .toolCallingManager(toolCallingManager()))
+            .defaultAdvisors(new TextGenerationFirstAdvisor(), new SubAgentToolCallLimitAdvisor());
     }
 
     public static ToolCallingManager guard(ToolCallingManager delegate) {
@@ -68,14 +78,24 @@ public final class ToolCallBudget implements ToolCallingManager {
     }
 
     public static DefaultToolCallingManager.Builder limit(DefaultToolCallingManager.Builder builder) {
-        return builder.maxCallsPerTool(MAX_CALLS_PER_TOOL)
+        builder.maxCallsPerTool(MAX_CALLS_PER_TOOL)
             .maxTotalToolCalls(MAX_TOTAL_TOOL_CALLS);
+
+        for (String toolName : AI_AGENT_ELEMENT_TOOL_NAMES) {
+            builder.maxCallsPerTool(toolName, MAX_CALLS_PER_AI_AGENT_ELEMENT_TOOL);
+        }
+
+        for (String toolName : DEFINITION_LOOKUP_TOOL_NAMES) {
+            builder.maxCallsPerTool(toolName, MAX_CALLS_PER_DEFINITION_LOOKUP_TOOL);
+        }
+
+        return builder;
     }
 
     public static ToolCallingManager toolCallingManager() {
         DefaultToolCallingManager.Builder builder = limit(ToolCallingManager.builder());
 
-        return guard(builder.build());
+        return guard(new UnknownToolRecoveringToolCallingManager(builder.build()));
     }
 
     @Override
@@ -96,7 +116,7 @@ public final class ToolCallBudget implements ToolCallingManager {
         Map<CallKey, Integer> priorCallCounts = countPriorToolCalls(instructions);
 
         for (AssistantMessage.ToolCall toolCall : assistantMessage.getToolCalls()) {
-            int priorCallCount = priorCallCounts.merge(callKey(toolCall), 1, Integer::sum) - 1;
+            int priorCallCount = priorCallCounts.getOrDefault(callKey(toolCall), 0);
 
             if (priorCallCount >= MAX_IDENTICAL_CALLS) {
                 throw repeatedCallException(instructions, assistantMessage, toolCall);
@@ -127,8 +147,14 @@ public final class ToolCallBudget implements ToolCallingManager {
 
         for (Message message : currentTurnMessages(instructions)) {
             if (message instanceof AssistantMessage assistantMessage) {
+                Set<CallKey> callKeys = new HashSet<>();
+
                 for (AssistantMessage.ToolCall toolCall : assistantMessage.getToolCalls()) {
-                    callCounts.merge(callKey(toolCall), 1, Integer::sum);
+                    callKeys.add(callKey(toolCall));
+                }
+
+                for (CallKey callKey : callKeys) {
+                    callCounts.merge(callKey, 1, Integer::sum);
                 }
             }
         }
@@ -163,8 +189,8 @@ public final class ToolCallBudget implements ToolCallingManager {
     private static ToolCallLimitExceededException repeatedCallException(
         List<Message> instructions, AssistantMessage assistantMessage, AssistantMessage.ToolCall toolCall) {
 
-        String message = ("The model called the tool '%s' with the same arguments %d times without making progress, " +
-            "so this turn was stopped. A model with stronger tool support may complete the request.")
+        String message = ("The model called the tool '%s' with the same arguments in %d replies without making " +
+            "progress, so this turn was stopped. A model with stronger tool support may complete the request.")
                 .formatted(toolCall.name(), MAX_IDENTICAL_CALLS + 1);
 
         List<Message> conversationHistory = new ArrayList<>(instructions);

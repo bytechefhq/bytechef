@@ -44,13 +44,15 @@ git switch -c <issue>-<description> upstream/master
 
 - Follow the rules in `CLAUDE.md` for the side you touch (Java formatting and naming, client ESLint rules, hook
   ordering, and so on). They are what review checks first. Java files under `server/ee/` take the Enterprise
-  licence header and an `@version ee` Javadoc tag instead of the Apache header.
+  licence header and an `@version ee` Javadoc tag instead of the Apache header, and sit in a `com.bytechef.ee` package.
+  The module dependency rules in `CLAUDE.md` (which modules may depend on which) are checked by the build.
 - Add tests with the change: JUnit (and an `*IntTest` with Testcontainers where it needs a database or broker)
   on the server; Vitest on the client, in a `tests/` folder next to the code as most of the client does.
 - Multi-step changes have their own guides; use them instead of improvising:
   - new or changed component: the `component-builder` skill
   - `openapi.yaml`: `.claude/rules/openapi.md` (regenerate right after every edit)
-  - GraphQL schema or operations, Liquibase migrations, task dispatchers: the matching sections of `CLAUDE.md`
+  - Liquibase migrations: `.claude/rules/migrations.md`
+  - GraphQL schema or operations, task dispatchers: the matching sections of `CLAUDE.md`
 
 ## 4. Keep APIs and docs in step
 

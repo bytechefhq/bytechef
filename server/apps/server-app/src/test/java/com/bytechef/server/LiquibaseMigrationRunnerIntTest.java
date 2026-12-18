@@ -24,38 +24,36 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * @author Ivica Cardic
  */
-@Testcontainers
 class LiquibaseMigrationRunnerIntTest {
 
-    @Container
-    private static final PostgreSQLContainer<?> postgreSQLContainer = new PostgreSQLContainer<>("postgres:16-alpine");
-
     @ParameterizedTest
-    @ValueSource(strings = {
-        "ce", "ee"
+    @CsvSource({
+        "postgres:14-alpine, ce", "postgres:14-alpine, ee", "postgres:16-alpine, ce", "postgres:16-alpine, ee"
     })
-    void testMigrationRunCompletesAndShutsDown(String edition) throws SQLException {
-        ConfigurableApplicationContext applicationContext = SpringApplication.run(
-            ServerApplication.class, "--spring.profiles.active=liquibase,testint", "--bytechef.edition=" + edition,
-            "--bytechef.datasource.url=" + postgreSQLContainer.getJdbcUrl(),
-            "--bytechef.datasource.username=" + postgreSQLContainer.getUsername(),
-            "--bytechef.datasource.password=" + postgreSQLContainer.getPassword());
+    void testMigrationRunCompletesAndShutsDown(String image, String edition) throws SQLException {
+        try (PostgreSQLContainer<?> postgreSQLContainer = new PostgreSQLContainer<>(image)) {
+            postgreSQLContainer.start();
 
-        assertThat(applicationContext.isActive()).isFalse();
-        assertThat(countAppliedChangeSets()).isPositive();
+            ConfigurableApplicationContext applicationContext = SpringApplication.run(
+                ServerApplication.class, "--spring.profiles.active=liquibase,testint", "--bytechef.edition=" + edition,
+                "--bytechef.datasource.url=" + postgreSQLContainer.getJdbcUrl(),
+                "--bytechef.datasource.username=" + postgreSQLContainer.getUsername(),
+                "--bytechef.datasource.password=" + postgreSQLContainer.getPassword());
+
+            assertThat(applicationContext.isActive()).isFalse();
+            assertThat(countAppliedChangeSets(postgreSQLContainer)).isPositive();
+        }
     }
 
-    private static int countAppliedChangeSets() throws SQLException {
+    private static int countAppliedChangeSets(PostgreSQLContainer<?> postgreSQLContainer) throws SQLException {
         try (Connection connection = DriverManager.getConnection(
             postgreSQLContainer.getJdbcUrl(), postgreSQLContainer.getUsername(), postgreSQLContainer.getPassword());
             Statement statement = connection.createStatement();

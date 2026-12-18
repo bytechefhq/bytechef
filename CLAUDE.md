@@ -130,9 +130,6 @@ Components are located in `server/libs/modules/components/` and follow this patt
 ### Enterprise Edition (EE) Microservices
 The `server/ee/` directory contains microservices for distributed deployment:
 
-**EE Code Conventions:**
-- Use ByteChef Enterprise license header (not Apache 2.0) for all files under `server/ee/`
-- Add `@version ee` Javadoc tag to all classes under `server/ee/`
 - `api-gateway-app/` - API Gateway with routing
 - `ai-gateway-app/` - AI gateway service for routing model traffic
 - `ai-copilot-app/` - AI Copilot service for workflow assistance
@@ -145,6 +142,56 @@ The `server/ee/` directory contains microservices for distributed deployment:
 - `webhook-app/` - Webhook handling service
 - `worker-app/` - Task execution workers
 - `runtime-job-app/` - Runtime job execution
+
+**EE Code Conventions:**
+- Use ByteChef Enterprise license header (not Apache 2.0) for all files under `server/ee/`, `package-info.java` included
+- Add `@version ee` Javadoc tag to all classes under `server/ee/`
+- Put all classes under `server/ee/` in a `com.bytechef.ee` package
+
+### Module Dependency Rules
+Rules tests in `server/libs/test/test-architecture` fail the build when a module breaks one of these rules. The
+dependency rules read what each `build.gradle.kts` declares directly and ignore test dependencies.
+
+- Only apps and `test-support` modules include `-service` modules. Other modules use the matching `-api` module.
+- Only apps include `-tool` modules. Move what another module needs to an `-api` module. The few exceptions are listed,
+  each with its reason, in `ToolModuleDependencyTest`, which also fails when one is no longer needed.
+- `platform` modules do not depend on `automation` or `embedded` modules, and `automation` modules do not depend on
+  `embedded` modules.
+- Every source under `server/ee/`, tests included, follows the EE code conventions above.
+
+When a lower layer needs something from a higher one, declare an interface in the lower layer's `-api` module and
+implement it in the higher layer, as `ComponentRuleWorkspaceResolver` (`platform-component-rule-api`) and
+`ProjectComponentRuleWorkspaceResolver` (`automation-component-rule-workspace`) do.
+
+### Class Rules
+The same module holds ArchUnit tests (`ClassPlacementTest`, `ClassNamingTest`, `ClassDependencyTest`, `AnnotationPlacementTest`) that read
+the compiled classes of every server library except the components.
+
+- Placement: `*DTO` in `dto`, `*ErrorType` and `*Exception` in `exception`, `@Table` classes in `domain`, `*Facade` in
+  `facade`, `*Service` in `service`, Spring Data repository interfaces in `repository`, controllers in `web.rest` or
+  `web.graphql`.
+- Naming: a class that implements a `*Service` or `*Facade` interface is named `*ServiceImpl` or `*FacadeImpl`. Two
+  other forms are allowed: `Remote*Client` for the EE remote-client stubs, and `<Variant><Interface>` when one interface
+  has several implementations (`FilesystemFileStorageService`, `NoOpOcrService`).
+- Tests (`TestClassNamingTest`, which reads file names): a test class is named after the interface it tests,
+  `XServiceTest`, not `XServiceImplTest`. A repository, service or facade has one unit test class and one integration
+  test class, `XServiceTest` and `XServiceIntTest`: add cases to that class instead of creating `XServiceAuditIntTest`.
+  The second test classes that exist today are listed in `src/test/resources/extra_test_classes.txt`; remove a name
+  from it when its class is merged or deleted.
+- Calls: controllers call facades, not services or repositories (remote controllers may call services). Facades call
+  services, not repositories. Services do not call facades. Only services, repositories and `config` classes use a
+  repository; a record or enum declared in a repository package is data and may be used anywhere. Domain classes do not depend on the other layers. Classes outside `com.bytechef.ee` do not depend on
+  `com.bytechef.ee`. Packages do not form cycles.
+- Annotations: `@PreAuthorize` and `@PostAuthorize` only on facades. `@Transactional` only on services and facades,
+  never on controllers. No field injection and no `@Autowired` methods: inject through the constructor.
+- Coding: no `java.util.logging`, and no `System.out`, `System.err` or `printStackTrace()`. Use SLF4J.
+
+A rule checked with `ServerClasses.checkFrozen` has existing violations, recorded in
+`src/test/resources/archunit_store`, one file per rule, named after the rule. Only a violation that is not in the
+store fails the build, and a fixed one is removed from the store on the next local run, so commit the store when it
+changes. A recorded line includes the member's signature: changing the constructor of a recorded class counts as a new
+violation. Fix the class, or record it again with `./gradlew :server:libs:test:test-architecture:test
+-PfreezeArchitectureViolations`.
 
 ### Available Components
 ByteChef includes 250+ built-in components in `server/libs/modules/components/` covering CRM, project management, communication, e-commerce, cloud storage, AI/ML, databases, and custom code execution.
@@ -411,11 +458,18 @@ executions. A rule is keyed on `(componentName, toolName, workspaceId)` of a TOO
 can call. That wrapper must never become a `DelegatingToolCallback`, or the gate's resume unwrap strips the rule
 check. AI Hub chats (`ClusterElementToolCallback`) and the workspace MCP server (`AutomationMcpToolFacade`) run
 tools directly and enforce through `ComponentRuleEnforcerUtils` instead; neither can pause, so `REQUIRE_APPROVAL`
-denies there. A rule-raised approval resolved with no identified reviewer (chat card, form, inbox, link,
-Mattermost) counts as rejected; approvals still go to the agent node's channels, not to admins. The condition is a ByteChef formula body, not free SpEL. A non-strict rule fails open on an unevaluable
-condition; `strict` inverts that per rule. A failed rule or workspace lookup denies the call. Rules and
+denies there. A rule-raised approval always becomes an approval task (the call fails if it cannot) and is also
+announced on the rule's own `approvalChannels`, never on the agent node's channels. An approval that names no reviewer
+(chat card, form, link, MCP client, Mattermost) is refused with `REVIEWER_REQUIRED` and the request stays open;
+discarding works anywhere. The user who started the run, or who last restarted it, cannot approve it
+(`SELF_APPROVAL`). Anyone who can press the in-place buttons of a rule's Slack, Telegram, Discord or WhatsApp channel
+can approve, admin or not; that is intended. Admins decide through the
+`decideApprovalTask` mutation, the only path that records a ByteChef login as `approvedBy`, and self-approval is
+recognized only there. The condition is a ByteChef formula body, not free SpEL. A non-strict rule fails open on an
+unevaluable condition; `strict` inverts that per rule. A failed rule or workspace lookup denies the call. Rules and
 settings are never cached, so a change applies to the next tool call on every node. A null `workspace_id` means
-every workspace in the tenant. The page is Settings → Current Workspace → Agent Rules. See
+every workspace in the tenant. Rules for every workspace are on Settings → AI → Agents → Agent Rules, a workspace's own rules
+on Current Workspace → AI → Agents → Agent Rules. See
 `.agents/component-rules.md`, including how worker-app reads the rules from configuration-app on a distributed
 deployment.
 
@@ -499,7 +553,8 @@ See the `component-builder` skill for the details of each step.
 
 ### Database Changes
 - Use Liquibase for schema migrations
-- Migration files are in `server/libs/config/liquibase-config/`
+- `master.xml` is in `server/libs/config/liquibase-config/`; each module keeps its migrations in its own `src/main/resources/config/liquibase/changelog/`
+- Migrations must run on PostgreSQL 14+ and on H2, also when tables already have rows — full rules in `.claude/rules/migrations.md`
 - Database changes are applied automatically on startup
 - After renaming migration files, delete stale copies from `build/resources/` — Liquibase sees both old and new on classpath
 

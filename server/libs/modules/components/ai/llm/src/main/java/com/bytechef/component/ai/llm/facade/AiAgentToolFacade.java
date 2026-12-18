@@ -19,6 +19,7 @@ package com.bytechef.component.ai.llm.facade;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.SUBAGENT_CONVERSATION_ID;
 
 import com.bytechef.commons.util.MapUtils;
+import com.bytechef.component.ai.llm.util.ToolInputDescriptionUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.FromAiResult;
@@ -34,6 +35,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.function.FunctionToolCallback;
@@ -44,6 +46,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class AiAgentToolFacade extends AbstractToolFacade {
+
+    private static final String FIXED_INPUTS_NOTE = "\n\nThese inputs are already set and cannot be changed: ";
 
     private final ClusterElementDefinitionService clusterElementDefinitionService;
 
@@ -77,11 +81,7 @@ public class AiAgentToolFacade extends AbstractToolFacade {
             .inputType(Map.class)
             .inputSchema(FromAiInputSchemaUtils.generateInputSchema(fromAiResults));
 
-        String toolDescription = getToolDescription(toolParameters, clusterElement.getExtensions());
-
-        if (toolDescription == null) {
-            toolDescription = clusterElementDefinition.getDescription();
-        }
+        String toolDescription = getToolDescription(clusterElement, clusterElementDefinition);
 
         if (toolDescription != null) {
             builder.description(toolDescription);
@@ -113,11 +113,7 @@ public class AiAgentToolFacade extends AbstractToolFacade {
             .inputType(Map.class)
             .inputSchema(FromAiInputSchemaUtils.generateInputSchema(fromAiResults));
 
-        String toolDescription = getToolDescription(toolParameters, clusterElement.getExtensions());
-
-        if (toolDescription == null) {
-            toolDescription = clusterElementDefinition.getDescription();
-        }
+        String toolDescription = getToolDescription(clusterElement, clusterElementDefinition);
 
         if (toolDescription != null) {
             builder.description(toolDescription);
@@ -136,6 +132,25 @@ public class AiAgentToolFacade extends AbstractToolFacade {
         }
 
         return MapUtils.concat(modelRequest, resolvedParameters);
+    }
+
+    private static @Nullable String getToolDescription(
+        ClusterElement clusterElement, ClusterElementDefinition clusterElementDefinition) {
+
+        String toolDescription = getToolDescription(clusterElement.getParameters(), clusterElement.getExtensions());
+
+        if (toolDescription == null) {
+            toolDescription = clusterElementDefinition.getDescription();
+        }
+
+        List<String> fixedInputNames = ToolInputDescriptionUtils.getFixedInputNames(
+            clusterElement, clusterElementDefinition);
+
+        if (fixedInputNames.isEmpty()) {
+            return toolDescription;
+        }
+
+        return StringUtils.defaultString(toolDescription) + FIXED_INPUTS_NOTE + String.join(", ", fixedInputNames);
     }
 
     private Function<Map<String, Object>, Object> getFromAiToolCallbackFunction(

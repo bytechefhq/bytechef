@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.workflow.execution.web.rest;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -28,11 +29,15 @@ import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -66,7 +71,26 @@ class JobApiControllerIntTest {
         mockMvc.perform(put("/internal/jobs/{id}/restart", JOB_ID))
             .andExpect(status().isNoContent());
 
-        verify(jobFacade).resumeJob(JOB_ID);
+        verify(jobResumeFacade).restartJob(JOB_ID, null);
+    }
+
+    @Test
+    void testRestartJobNamesTheUserWhoRestartsIt() throws Exception {
+        when(jobService.getJob(JOB_ID)).thenReturn(stoppedJob(Map.of()));
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            new UsernamePasswordAuthenticationToken("jane@example.com", "n/a", List.of()));
+
+        try {
+            mockMvc.perform(put("/internal/jobs/{id}/restart", JOB_ID))
+                .andExpect(status().isNoContent());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        verify(jobResumeFacade).restartJob(JOB_ID, "jane@example.com");
     }
 
     @Test
@@ -77,7 +101,7 @@ class JobApiControllerIntTest {
         mockMvc.perform(put("/internal/jobs/{id}/restart", JOB_ID))
             .andExpect(status().isConflict());
 
-        verify(jobFacade, never()).resumeJob(anyLong());
+        verify(jobResumeFacade, never()).restartJob(anyLong(), any());
     }
 
     @Test

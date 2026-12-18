@@ -17,6 +17,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.commons.util.OptionalUtils;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
+import com.bytechef.ee.platform.scheduler.aws.util.AwsScheduleNameUtils;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.definition.WorkflowNodeType;
@@ -28,6 +29,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.awspring.cloud.sqs.annotation.SqsListener;
 import java.time.Instant;
 import software.amazon.awssdk.services.scheduler.SchedulerClient;
+import software.amazon.awssdk.services.scheduler.model.ResourceNotFoundException;
 import software.amazon.awssdk.services.scheduler.model.UpdateScheduleRequest;
 
 /**
@@ -69,13 +71,15 @@ public class DynamicWebhookTriggerRefreshListener {
             WorkflowExecutionId.parse(workflowExecutionId), connectionId);
 
         if (webhookExpirationDate != null) {
-            schedulerClient.updateSchedule(
-                UpdateScheduleRequest.builder()
-                    .clientToken(DYNAMIC_WEBHOOK_TRIGGER_REFRESH + workflowExecutionId.substring(16))
-                    .groupName(DYNAMIC_WEBHOOK_TRIGGER_REFRESH)
-                    .name(DYNAMIC_WEBHOOK_TRIGGER_REFRESH + workflowExecutionId.substring(0, 16))
-                    .startDate(webhookExpirationDate)
-                    .build());
+            try {
+                updateScheduleStartDate(
+                    AwsScheduleNameUtils.getScheduleName(DYNAMIC_WEBHOOK_TRIGGER_REFRESH, workflowExecutionId),
+                    webhookExpirationDate);
+            } catch (ResourceNotFoundException exception) {
+                updateScheduleStartDate(
+                    AwsScheduleNameUtils.getLegacyScheduleName(DYNAMIC_WEBHOOK_TRIGGER_REFRESH, workflowExecutionId),
+                    webhookExpirationDate);
+            }
         }
     }
 
@@ -98,6 +102,15 @@ public class DynamicWebhookTriggerRefreshListener {
             jobPrincipalAccessorRegistry.getJobPrincipalAccessor(workflowExecutionId.getType());
 
         return jobPrincipalAccessor.getEnvironmentId(workflowExecutionId.getJobPrincipalId());
+    }
+
+    private void updateScheduleStartDate(String scheduleName, Instant webhookExpirationDate) {
+        schedulerClient.updateSchedule(
+            UpdateScheduleRequest.builder()
+                .groupName(DYNAMIC_WEBHOOK_TRIGGER_REFRESH)
+                .name(scheduleName)
+                .startDate(webhookExpirationDate)
+                .build());
     }
 
     private Instant refreshDynamicWebhookTrigger(WorkflowExecutionId workflowExecutionId, Long connectionId) {

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="20261215000002" author="Ivica Cardic">
+        <addColumn tableName="ai_hub_disabled_tool">
+            <column name="thread_id" type="VARCHAR(255)"/>
+        </addColumn>
+
+        <dropIndex indexName="uk_ai_hub_disabled_tool" tableName="ai_hub_disabled_tool"/>
+
+        <sql dbms="postgresql">
+            CREATE UNIQUE INDEX uk_ai_hub_disabled_tool ON ai_hub_disabled_tool
+            (user_id, workspace_id, COALESCE(thread_id, ''), component_name, COALESCE(tool_name, ''))
+        </sql>
+
+        <createIndex indexName="idx_ai_hub_disabled_tool_thread_id" tableName="ai_hub_disabled_tool">
+            <column name="thread_id"/>
+        </createIndex>
+
+        <rollback>
+            <sql>DELETE FROM ai_hub_disabled_tool WHERE thread_id IS NOT NULL</sql>
+            <dropIndex indexName="idx_ai_hub_disabled_tool_thread_id" tableName="ai_hub_disabled_tool"/>
+            <dropIndex indexName="uk_ai_hub_disabled_tool" tableName="ai_hub_disabled_tool"/>
+            <dropColumn tableName="ai_hub_disabled_tool" columnName="thread_id"/>
+            <sql>
+                CREATE UNIQUE INDEX uk_ai_hub_disabled_tool ON ai_hub_disabled_tool
+                (user_id, workspace_id, component_name, COALESCE(tool_name, ''))
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261215000002-2" author="Ivica Cardic" dbms="h2">
+        <sql>
+            CREATE UNIQUE NULLS NOT DISTINCT INDEX uk_ai_hub_disabled_tool ON ai_hub_disabled_tool
+            (user_id, workspace_id, thread_id, component_name, tool_name)
+        </sql>
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>

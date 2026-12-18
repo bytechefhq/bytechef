@@ -1,12 +1,13 @@
 import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
+import {Collapsible} from '@/components/ui/collapsible';
 import {useIntegrationInstanceConfigurationListItemActions} from '@/ee/pages/embedded/integration-instance-configurations/components/integration-instance-configuration-list/useIntegrationInstanceConfigurationListItemActions';
 import IntegrationInstanceConfigurationWorkflowList from '@/ee/pages/embedded/integration-instance-configurations/components/integration-instance-configuration-workflow-list/IntegrationInstanceConfigurationWorkflowList';
 import {IntegrationInstanceConfiguration, Tag} from '@/ee/shared/middleware/embedded/configuration';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import TagList from '@/shared/components/TagList';
+import ListRowWorkflowsPanel from '@/shared/components/list2/ListRowWorkflowsPanel';
 import {LIST_ROW_DATA_ATTRIBUTE} from '@/shared/components/list2/listViewTransition';
 import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
@@ -113,7 +114,7 @@ const ConfigurationRow = ({
                         className={twMerge(
                             CONFIGURATION_ROW_GRID_CLASS_NAME,
                             'min-h-12 py-2 @4xl/list2:py-1.5',
-                            embedded && 'pr-[1.1875rem]',
+                            embedded && 'pr-0',
                             isExpandable && 'cursor-pointer'
                         )}
                         onClick={
@@ -191,7 +192,7 @@ const ConfigurationRow = ({
                             {updateAvailable && (
                                 <Button
                                     aria-label={`Update ${configuration.name} to V${latestPublishedVersion}`}
-                                    className="h-6 px-2 text-xs"
+                                    className="h-auto rounded-full bg-surface-warning-secondary px-2 py-0.5 text-xs font-semibold text-content-warning-primary hover:bg-surface-warning-secondary-hover active:bg-surface-warning-secondary-active"
                                     label={`V${latestPublishedVersion} available`}
                                     onClick={openUpdateIntegrationVersion}
                                     size="sm"
@@ -228,23 +229,21 @@ const ConfigurationRow = ({
                     </div>
 
                     {isExpandable && (
-                        <CollapsibleContent className="pr-1.5 pb-1.5 pl-12">
-                            <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-2 pr-1.5 pl-3">
-                                <IntegrationInstanceConfigurationWorkflowList
-                                    componentDefinitions={componentDefinitions}
-                                    componentName={integration.componentName}
-                                    hideTitle
-                                    integrationId={configuration.integrationId!}
-                                    integrationInstanceConfigurationId={configuration.id!}
-                                    integrationInstanceConfigurationName={configuration.name}
-                                    integrationInstanceConfigurationWorkflows={configurationWorkflows}
-                                    integrationVersion={configuration.integrationVersion!}
-                                    mcpWorkflowIds={mcpWorkflowIds}
-                                    showOpenInIntegration
-                                    taskDispatcherDefinitions={taskDispatcherDefinitions}
-                                />
-                            </div>
-                        </CollapsibleContent>
+                        <ListRowWorkflowsPanel embedded={embedded}>
+                            <IntegrationInstanceConfigurationWorkflowList
+                                componentDefinitions={componentDefinitions}
+                                componentName={integration.componentName}
+                                hideTitle
+                                integrationId={configuration.integrationId!}
+                                integrationInstanceConfigurationId={configuration.id!}
+                                integrationInstanceConfigurationName={configuration.name}
+                                integrationInstanceConfigurationWorkflows={configurationWorkflows}
+                                integrationVersion={configuration.integrationVersion!}
+                                mcpWorkflowIds={mcpWorkflowIds}
+                                showOpenInIntegration
+                                taskDispatcherDefinitions={taskDispatcherDefinitions}
+                            />
+                        </ListRowWorkflowsPanel>
                     )}
                 </div>
             </Collapsible>

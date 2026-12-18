@@ -1,0 +1,15 @@
+---
+label: "Each iteration formulas"
+tasks:
+- name: "each_1"
+  type: "each/v1"
+  parameters:
+    items:
+    - id: "filled"
+      code: "12345678901"
+    - id: "missing"
+    iteratee:
+      name: "codeExists"
+      type: "var/v1/set"
+      parameters:
+        value: "=exists(${each_1.item.code})"

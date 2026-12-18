@@ -251,8 +251,31 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
     }
 
     @Override
+    public void restartJob(long jobId, @Nullable String restartedBy) {
+        transactionOperations.executeWithoutResult(transactionStatus -> {
+            Job job = jobService.getJob(jobId);
+
+            Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+
+            if (restartedBy == null) {
+                jobMetadata.remove(MetadataConstants.RESTARTED_BY);
+            } else {
+                jobMetadata.put(MetadataConstants.RESTARTED_BY, restartedBy);
+            }
+
+            job.setMetadata(jobMetadata);
+
+            jobService.update(job);
+
+            jobFacade.resumeJob(jobId);
+        });
+    }
+
+    @Override
     public JobResumeOutcome resumeExpiredJob(String id) {
-        JobResumeId jobResumeId = parseJobResumeId(id);
+        String innerToken = unwrapSignedToken(id);
+
+        JobResumeId jobResumeId = parseJobResumeId(innerToken);
 
         if (jobResumeId == null) {
             return JobResumeOutcome.INVALID_ID;
@@ -295,7 +318,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
                 jobResumeId.getJobId(), MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID),
                 null);
 
-            applicationEventPublisher.publishEvent(new JobResumedEvent(id));
+            applicationEventPublisher.publishEvent(new JobResumedEvent(innerToken));
 
             return JobResumeOutcome.OK;
         });
@@ -411,6 +434,10 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
                 failIfApprovalExpired(job, jobResumeId);
 
                 return JobResumeOutcome.GONE;
+            }
+
+            if (isReviewerMissing(job, resumeData)) {
+                return JobResumeOutcome.REVIEWER_REQUIRED;
             }
 
             Map<String, Object> resolvedResumeData = resumeData;
@@ -590,6 +617,10 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
         Map<String, Object> approvalData = Map.of(APPROVED, approvalId.isApproved());
 
+        if (isReviewerMissing(job, approvalData)) {
+            return Optional.of(JobResumeOutcome.REVIEWER_REQUIRED);
+        }
+
         Map<String, Object> resumeData = approvalData;
 
         if (JobSuspends.isSuspendedForApproval(job)) {
@@ -624,6 +655,42 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         incrementApprovalResolutionCounter(resumeData);
 
         return Optional.of(JobResumeOutcome.OK);
+    }
+
+    private boolean isReviewerMissing(Job job, Map<String, Object> resumeData) {
+        if (!Boolean.TRUE.equals(resumeData.get(APPROVED)) || resumeData.containsKey(APPROVED_BY) ||
+            !JobSuspends.isSuspendedForApproval(job)) {
+
+            return false;
+        }
+
+        Long taskExecutionResumeId = MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+        if (taskExecutionResumeId == null) {
+            log.warn("Could not check the approval of job {} for a required reviewer: no suspended task", job.getId());
+
+            return false;
+        }
+
+        Optional<TaskExecution> taskExecutionOptional = taskExecutionService.fetchTaskExecution(taskExecutionResumeId);
+
+        if (taskExecutionOptional.isEmpty()) {
+            log.warn(
+                "Could not check the approval of job {} for a required reviewer: task execution {} not found",
+                job.getId(), taskExecutionResumeId);
+
+            return false;
+        }
+
+        TaskExecution taskExecution = taskExecutionOptional.get();
+
+        boolean reviewerMissing = SuspendUtils.isApprovalReviewerRequired(taskExecution.getMetadata());
+
+        if (reviewerMissing) {
+            log.info("Kept the approval of job {} open: it needs an identified reviewer", job.getId());
+        }
+
+        return reviewerMissing;
     }
 
     private ApprovalFormInputs.Resolution resolveApprovalInputs(
@@ -751,6 +818,18 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         Optional<String> innerTokenOptional = approvalTokens.parseSignedToken(id);
 
         return innerTokenOptional.isPresent();
+    }
+
+    private String unwrapSignedToken(String id) {
+        ApprovalTokens approvalTokens = approvalTokensProvider.getIfAvailable();
+
+        if (approvalTokens == null) {
+            return id;
+        }
+
+        Optional<String> innerTokenOptional = approvalTokens.parseSignedToken(id);
+
+        return innerTokenOptional.orElse(id);
     }
 
     private Optional<String> resolveInnerToken(String id) {

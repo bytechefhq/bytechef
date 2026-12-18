@@ -16,6 +16,7 @@
 
 package com.bytechef.component.ai.agent.utils.cluster;
 
+import static com.bytechef.component.definition.ComponentDsl.string;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -25,22 +26,26 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -48,6 +53,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
@@ -55,6 +61,7 @@ import org.springframework.ai.tool.definition.DefaultToolDefinition;
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class ApprovalGateToolCallbackTest {
 
     private static final ClusterElement GATED_TOOL_CLUSTER_ELEMENT = new ClusterElement(
@@ -88,6 +95,11 @@ class ApprovalGateToolCallbackTest {
                 .description("Send a Slack message")
                 .inputSchema("{}")
                 .build());
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinitionService.getClusterElementDefinition("slack", 1, "sendMessage"))
+            .thenReturn(clusterElementDefinition);
     }
 
     @Test
@@ -122,10 +134,45 @@ class ApprovalGateToolCallbackTest {
             .isEqualTo("{\"channel\": \"#general\"}");
         assertThat(continueParameters.get(MetadataConstants.APPROVAL_RESUME)).isEqualTo(true);
         assertThat(continueParameters.get(MetadataConstants.APPROVAL_FORM_PARAMETERS)).isInstanceOf(Map.class);
+        assertThat(continueParameters.containsKey(MetadataConstants.APPROVAL_REVIEWER_REQUIRED)).isFalse();
         assertThat(continueParameters.get(MetadataConstants.APPROVAL_RAISED_AT)).isNotNull();
 
         verify(delegate, never()).call(any());
         verify(delegate, never()).call(any(), any());
+    }
+
+    @Test
+    void testTheRequestShowsTheInputsThatAreAlreadySet() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        doReturn(List.of(Property.toProperty(string("channel")), Property.toProperty(string("text"))))
+            .when(clusterElementDefinition)
+            .getProperties();
+        when(clusterElementDefinitionService.getClusterElementDefinition("slack", 1, "sendMessage"))
+            .thenReturn(clusterElementDefinition);
+
+        ClusterElement clusterElement = new ClusterElement(
+            null, null, Map.of(), null, "slack/v1/sendMessage", Map.of("channel", "C012345"), "slack_1");
+
+        ApprovalGateToolCallback gate = new ApprovalGateToolCallback(
+            delegate, clusterElement, null, List.of(), Map.of(), clusterElementDefinitionService, actionContext, null);
+
+        gate.call("{\"text\": \"Hello\"}", null);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> channelInputParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("chat"), eq(1), eq("chat"), channelInputParametersArgumentCaptor.capture(), anyString(), isNull(),
+            eq(actionContext));
+
+        assertThat(channelInputParametersArgumentCaptor.getValue())
+            .containsEntry(
+                ApprovalChannelFunction.FORM_DESCRIPTION,
+                "The AI agent wants to call the tool 'SLACK_SEND_MESSAGE' with these arguments:\n\n" +
+                    "{\"text\": \"Hello\"}\n\nThese inputs are already set:\n\nchannel: C012345");
     }
 
     @Test
@@ -142,7 +189,8 @@ class ApprovalGateToolCallbackTest {
         assertThat(result)
             .isEqualTo(ApprovalGateToolCallback.EDITOR_ENVIRONMENT_RESULT.formatted("SLACK_SEND_MESSAGE"));
 
-        verifyNoInteractions(clusterElementDefinitionService);
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            any(), anyInt(), any(), any(), any(), any(), any());
         verify(actionContext, never()).suspend(any());
         verify(delegate, never()).call(any(), any());
     }
@@ -167,7 +215,8 @@ class ApprovalGateToolCallbackTest {
 
         assertThat(ToolSuspension.isDeferredToolResult(result)).isTrue();
 
-        verifyNoInteractions(clusterElementDefinitionService);
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            any(), anyInt(), any(), any(), any(), any(), any());
         verify(actionContext, never()).suspend(any());
         verify(delegate, never()).call(any(), any());
     }
@@ -238,6 +287,46 @@ class ApprovalGateToolCallbackTest {
         verify(clusterElementDefinitionService).executeApprovalChannel(
             eq("discord"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
         verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testFallbackChannelIsLeftOutWhenAnotherChannelDelivers() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(actionContext.isEditorEnvironment()).thenReturn(false);
+
+        createGateWithFallback().call("{}", null);
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("chat"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            eq("approvalTask"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+    }
+
+    @Test
+    void testFallbackChannelDeliversWhenNoOtherChannelCan() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(actionContext.isEditorEnvironment()).thenReturn(false);
+        when(clusterElementDefinitionService.executeApprovalChannel(
+            eq("chat"), anyInt(), anyString(), anyMap(), anyString(), any(), any()))
+                .thenThrow(new IllegalStateException("not started from a chat conversation"));
+
+        createGateWithFallback().call("{}", null);
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("approvalTask"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+        assertThat(suspendReference.get()).isNotNull();
+    }
+
+    private ApprovalGateToolCallback createGateWithFallback() {
+        List<ClusterElement> approvalChannels = List.of(
+            new ClusterElement(
+                null, null, Map.of(), null, "approvalTask/v1/approvalTask", Map.of("fallback", true),
+                "approvalTask_1"),
+            new ClusterElement(null, null, Map.of(), null, "chat/v1/chat", Map.of(), "chat_1"));
+
+        return new ApprovalGateToolCallback(
+            delegate, GATED_TOOL_CLUSTER_ELEMENT, null, approvalChannels, Map.of(), clusterElementDefinitionService,
+            actionContext, null);
     }
 
     @Test

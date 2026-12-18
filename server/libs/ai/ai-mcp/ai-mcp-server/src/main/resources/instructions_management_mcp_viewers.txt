@@ -1,0 +1,3 @@
+In clients that support MCP Apps these read-only tools render as a viewer: %s. When the user asks to see,
+show, open or review one of these, call its tool rather than describing it from memory; the client
+already displays the result, so reply with a short summary instead of repeating the content.

@@ -17,6 +17,7 @@
 package com.bytechef.automation.task.facade;
 
 import com.bytechef.automation.task.domain.ApprovalTask;
+import com.bytechef.automation.task.domain.ApprovalTaskDecisionRoute;
 import com.bytechef.automation.task.domain.PendingApproval;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -39,9 +40,13 @@ public interface ApprovalTaskFacade {
 
     ApprovalTask createManualApprovalTask(ApprovalTask approvalTask);
 
+    ApprovalTask decideApprovalTask(long id, boolean approved, @Nullable String comment);
+
     void deleteApprovalTask(long id);
 
     ApprovalTask getApprovalTask(long id);
+
+    ApprovalTaskDecisionRoute getApprovalTaskDecisionRoute(long id);
 
     List<ApprovalTask> getApprovalTasks(@Nullable Integer environmentId);
 

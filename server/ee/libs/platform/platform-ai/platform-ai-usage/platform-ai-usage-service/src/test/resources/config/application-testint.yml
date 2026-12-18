@@ -1,0 +1,5 @@
+bytechef:
+  edition: ee
+spring:
+  liquibase:
+    contexts: configuration

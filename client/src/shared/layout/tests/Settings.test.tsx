@@ -9,7 +9,10 @@ const hoisted = vi.hoisted(() => ({
     aiHubEnabled: false,
     edition: 'EE' as 'CE' | 'EE',
     enabledFeatureFlags: [] as string[],
+    tenantAdmin: true,
 }));
+
+vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({useIsTenantAdmin: () => hoisted.tenantAdmin}));
 
 vi.mock('@/shared/layout/Header', () => ({
     default: () => null,
@@ -53,13 +56,14 @@ describe('Settings', () => {
         hoisted.aiHubEnabled = false;
         hoisted.edition = 'EE';
         hoisted.enabledFeatureFlags = [];
+        hoisted.tenantAdmin = true;
     });
 
     it('hides a section heading when every item below it is hidden by a feature flag', () => {
         renderSettings([
             {href: '/automation/settings/workspaces', title: 'Workspaces'},
             {title: 'Current Workspace'},
-            {href: 'git-configuration', title: 'Git Configuration'},
+            {href: 'identity-providers', title: 'Identity Providers'},
             {title: 'Organization'},
             {href: 'users', title: 'Users'},
         ]);
@@ -80,7 +84,7 @@ describe('Settings', () => {
         expect(screen.getByRole('link', {name: 'Users'})).toBeInTheDocument();
     });
 
-    it('shows the workspace API Keys page without any feature flag', () => {
+    it('shows the workspace API Keys and Git Configuration pages without any feature flag', () => {
         renderSettings([
             {title: 'Current Workspace'},
             {href: 'git-configuration', title: 'Git Configuration'},
@@ -89,21 +93,21 @@ describe('Settings', () => {
 
         expect(screen.getByText('Current Workspace')).toBeInTheDocument();
         expect(screen.getByText('API Keys')).toBeInTheDocument();
-        expect(screen.queryByText('Git Configuration')).not.toBeInTheDocument();
+        expect(screen.getByText('Git Configuration')).toBeInTheDocument();
     });
 
     it('keeps a section heading when an item below it is visible', () => {
-        hoisted.enabledFeatureFlags = ['ff-1039'];
+        hoisted.enabledFeatureFlags = ['ff-1040'];
 
         renderSettings([
             {title: 'Current Workspace'},
-            {href: 'git-configuration', title: 'Git Configuration'},
+            {href: 'identity-providers', title: 'Identity Providers'},
             {title: 'Organization'},
             {href: 'users', title: 'Users'},
         ]);
 
         expect(screen.getByText('Current Workspace')).toBeInTheDocument();
-        expect(screen.getByText('Git Configuration')).toBeInTheDocument();
+        expect(screen.getByText('Identity Providers')).toBeInTheDocument();
     });
 
     it('hides a trailing section heading that has no items at all', () => {
@@ -151,52 +155,50 @@ describe('Settings', () => {
         renderSettings([
             {title: 'Organization'},
             {href: 'users', title: 'Users'},
-            {items: [{href: 'git-configuration', title: 'Git Configuration'}], title: 'AI'},
+            {items: [{href: 'identity-providers', title: 'Identity Providers'}], title: 'AI'},
         ]);
 
         expect(screen.queryByText('AI')).not.toBeInTheDocument();
-        expect(screen.queryByText('Git Configuration')).not.toBeInTheDocument();
+        expect(screen.queryByText('Identity Providers')).not.toBeInTheDocument();
         expect(screen.getByText('Users')).toBeInTheDocument();
     });
 
     it('hides a feature-flagged page behind an absolute Organization link while its flag is off', () => {
         renderSettings([
             {href: '/settings/users', title: 'Users'},
-            {href: '/settings/api-connectors', title: 'API Connectors'},
+            {href: '/settings/identity-providers', title: 'Identity Providers'},
         ]);
 
-        expect(screen.queryByText('API Connectors')).not.toBeInTheDocument();
+        expect(screen.queryByText('Identity Providers')).not.toBeInTheDocument();
     });
 
     it('shows a feature-flagged page behind an absolute Organization link once its flag is on', () => {
-        hoisted.enabledFeatureFlags = ['ff-207'];
+        hoisted.enabledFeatureFlags = ['ff-1040'];
 
         renderSettings([
             {href: '/settings/users', title: 'Users'},
-            {href: '/settings/api-connectors', title: 'API Connectors'},
+            {href: '/settings/identity-providers', title: 'Identity Providers'},
         ]);
 
-        expect(screen.getByText('API Connectors')).toBeInTheDocument();
+        expect(screen.getByText('Identity Providers')).toBeInTheDocument();
     });
 
     it('keeps the feature flag of a page when its link points at the redesigned page', () => {
         renderSettings([
             {href: '/settings/users2', title: 'Users'},
-            {href: '/settings/api-connectors2', title: 'API Connectors'},
             {href: '/settings/identity-providers2', title: 'Identity Providers'},
         ]);
 
-        expect(screen.queryByText('API Connectors')).not.toBeInTheDocument();
         expect(screen.queryByText('Identity Providers')).not.toBeInTheDocument();
     });
 
-    it('shows Custom Components and Admin API Keys with no feature flag on', () => {
+    it('shows Components and Admin API Keys with no feature flag on', () => {
         renderSettings([
-            {href: '/settings/custom-components', title: 'Custom Components'},
+            {href: '/settings/components', title: 'Components'},
             {href: '/settings/admin-api-keys', title: 'Admin API Keys'},
         ]);
 
-        expect(screen.getByText('Custom Components')).toBeInTheDocument();
+        expect(screen.getByText('Components')).toBeInTheDocument();
         expect(screen.getByText('Admin API Keys')).toBeInTheDocument();
     });
 
@@ -247,6 +249,54 @@ describe('Settings', () => {
             expect(screen.getByRole('link', {name: 'Memories'})).toBeInTheDocument();
             expect(screen.queryByText('Hub')).not.toBeInTheDocument();
         });
+    });
+
+    it.each([
+        ['EE' as const, true, true],
+        ['EE' as const, false, false],
+        ['CE' as const, true, false],
+    ])('on edition %s with an administrator %s shows Agent Rules: %s', (edition, tenantAdmin, visible) => {
+        hoisted.edition = edition;
+        hoisted.tenantAdmin = tenantAdmin;
+
+        renderSettings([
+            {href: '/automation/settings/ai/rules', title: 'Agent Rules'},
+            {href: '/settings/ai/rules', title: 'Agent Rules'},
+        ]);
+
+        expect(screen.queryAllByRole('link', {name: 'Agent Rules'})).toHaveLength(visible ? 2 : 0);
+    });
+
+    it('shows the badge of an entry inside a group', () => {
+        renderSettings(
+            [{items: [{badge: 'Beta', href: '/settings/ai/rules', title: 'Agent Rules'}], title: 'AI'}],
+            '/settings/ai/rules'
+        );
+
+        expect(screen.getByRole('link', {name: 'Agent Rules Beta'})).toBeInTheDocument();
+    });
+
+    it('shows the badge of a group next to its title', () => {
+        renderSettings(
+            [{badge: 'Beta', items: [{href: '/settings/ai/skills', title: 'Skills'}], title: 'AI'}],
+            '/settings/ai/skills'
+        );
+
+        expect(screen.getByRole('button', {name: 'AI Beta'})).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'Skills'})).toBeInTheDocument();
+    });
+
+    it('marks only the Agent Rules entry of the open level as current', () => {
+        renderSettings(
+            [
+                {items: [{href: '/automation/settings/ai/rules', title: 'Workspace Rules'}], title: 'Current AI'},
+                {items: [{href: '/settings/ai/rules', title: 'Organization Rules'}], title: 'AI'},
+            ],
+            '/automation/settings/ai/rules'
+        );
+
+        expect(screen.getByRole('link', {name: 'Workspace Rules'})).toHaveAttribute('aria-current', 'page');
+        expect(screen.queryByRole('link', {name: 'Organization Rules'})).not.toBeInTheDocument();
     });
 
     it('names the browser tab after the current settings page', () => {

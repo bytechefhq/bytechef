@@ -37,6 +37,8 @@ public interface WorkspaceConnectionFacade {
 
     ConnectionDTO getConnection(long connectionId);
 
+    List<Long> getConnectionIds(long workspaceId, long environmentId);
+
     List<ConnectionDTO> getConnections(
         long workspaceId, String componentName, Integer connectionVersion, Long environmentId, Long tagId);
 

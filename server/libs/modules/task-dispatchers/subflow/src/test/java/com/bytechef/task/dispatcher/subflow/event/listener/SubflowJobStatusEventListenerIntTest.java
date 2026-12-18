@@ -63,6 +63,7 @@ import com.bytechef.atlas.worker.task.handler.TaskHandlerResolverChain;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.message.broker.memory.AsyncMessageBroker;
@@ -108,6 +109,7 @@ class SubflowJobStatusEventListenerIntTest {
     private static final String APPROVAL_DECISION = "the human approved";
     private static final String CHILD_WORKFLOW = "subflow-resumable-child";
     private static final String DECISION = "decision";
+    private static final String FAILURE = "failure";
     private static final Duration CHILD_LAUNCH_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration JOB_STATUS_TIMEOUT = Duration.ofSeconds(20);
     private static final String PARENT_WORKFLOW = "subflow-parent-of-suspending-child";
@@ -201,6 +203,29 @@ class SubflowJobStatusEventListenerIntTest {
         rig.awaitJobStatus(parentJobId, Job.Status.STOPPED);
     }
 
+    @Test
+    void testFailedChildFailsTheParentWithTheErrorOfTheChild() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long parentJobId = rig.startParent();
+        long childJobId = rig.awaitChildLaunched();
+
+        rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+
+        rig.resumeThroughCoordinator(childJobId, Map.of(FAILURE, "the attachments are not a list"));
+
+        rig.awaitJobStatus(childJobId, Job.Status.FAILED);
+        rig.awaitJobStatus(parentJobId, Job.Status.FAILED);
+
+        List<String> parentErrorMessages = rig.getFailedTaskErrorMessages(parentJobId);
+
+        assertEquals(
+            List.of(
+                "Child job %d (workflow '%s') failed: the attachments are not a list".formatted(
+                    childJobId, encodeWorkflowId(CHILD_WORKFLOW))),
+            parentErrorMessages);
+    }
+
     private final class Rig {
 
         private final AtomicReference<Long> childJobIdReference = new AtomicReference<>();
@@ -209,6 +234,7 @@ class SubflowJobStatusEventListenerIntTest {
         private final JobService jobService;
         private final AsyncMessageBroker messageBroker;
         private final TaskCoordinator taskCoordinator;
+        private final TaskExecutionService taskExecutionService;
 
         private Rig() {
             InMemoryTaskExecutionRepository taskExecutionRepository =
@@ -216,7 +242,7 @@ class SubflowJobStatusEventListenerIntTest {
 
             jobService = new JobServiceImpl(new InMemoryJobRepository(taskExecutionRepository, new JsonMapper()));
 
-            TaskExecutionService taskExecutionService = new TaskExecutionServiceImpl(taskExecutionRepository);
+            taskExecutionService = new TaskExecutionServiceImpl(taskExecutionRepository);
 
             ContextService contextService = new ContextServiceImpl(new InMemoryContextRepository());
 
@@ -408,6 +434,16 @@ class SubflowJobStatusEventListenerIntTest {
             jobFacade.resumeJob(childJobId, getTaskExecutionResumeId(childJobId), data);
         }
 
+        List<String> getFailedTaskErrorMessages(long jobId) {
+            return taskExecutionService.getJobTaskExecutions(jobId)
+                .stream()
+                .filter(taskExecution -> taskExecution.getStatus() == TaskExecution.Status.FAILED)
+                .map(TaskExecution::getError)
+                .filter(Objects::nonNull)
+                .map(ExecutionError::getMessage)
+                .toList();
+        }
+
         private long getTaskExecutionResumeId(long childJobId) {
             Job childJob = jobService.getJob(childJobId);
 
@@ -471,6 +507,10 @@ class SubflowJobStatusEventListenerIntTest {
         Map<String, ?> metadata = taskExecution.getMetadata();
 
         Object resumeData = metadata.get(MetadataConstants.RESUME_DATA);
+
+        if (resumeData instanceof Map<?, ?> resumeDataMap && resumeDataMap.containsKey(FAILURE)) {
+            throw new IllegalStateException(String.valueOf(resumeDataMap.get(FAILURE)));
+        }
 
         if (resumeData != null) {
             return resumeData;

@@ -6,11 +6,422 @@ info:
 servers:
   - url: "/api/automation/v1"
 tags:
+  - name: "connection"
+    description: "The Automation Connection Public API"
+  - name: "project"
+    description: "The Automation Project Public API"
   - name: "project-code-workflow"
     description: "The Automation Project Code Workflow Public API"
+  - name: "project-deployment"
+    description: "The Automation Project Deployment Public API"
   - name: "project-git"
     description: "The Automation Project Git Public API"
+  - name: "workflow"
+    description: "The Automation Workflow Public API"
+  - name: "workflow-execution"
+    description: "The Automation Workflow Execution Public API"
 paths:
+  /connections:
+    post:
+      description: "Create a connection in the API key's environment. Authorization types that need a sign-in in the browser are refused."
+      summary: "Create a connection"
+      tags:
+        - "connection"
+      operationId: "createConnection"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateConnectionRequest"
+        required: true
+      responses:
+        "200":
+          description: "The created connection."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedConnection"
+  /connections/{id}:
+    delete:
+      description: "Delete a connection of the API key's workspace and environment that nothing uses."
+      summary: "Delete a connection"
+      tags:
+        - "connection"
+      operationId: "deleteConnection"
+      parameters:
+        - name: "id"
+          description: "The id of a connection."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "204":
+          description: "Successful operation."
+  /project-deployments:
+    get:
+      description: "Get the project deployments of a workspace in the API key's environment."
+      summary: "Get project deployments"
+      tags:
+        - "project-deployment"
+      operationId: "getProjectDeployments"
+      parameters:
+        - name: "workspaceId"
+          description: "The id of a workspace. Must be the workspace the API key belongs to."
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+        - name: "projectId"
+          description: "Return only deployments of this project."
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "200":
+          description: "The list of project deployments."
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/ProjectDeployment"
+    post:
+      description: "Deploy a published project version to the API key's environment. Workflows that need no further configuration are enabled; the others stay disabled in the deployment."
+      summary: "Create a project deployment"
+      tags:
+        - "project-deployment"
+      operationId: "createProjectDeployment"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProjectDeploymentRequest"
+        required: true
+      responses:
+        "200":
+          description: "The created project deployment."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDeployment"
+  /project-deployments/{id}:
+    get:
+      description: "Get a project deployment of the API key's workspace and environment."
+      summary: "Get a project deployment by id"
+      tags:
+        - "project-deployment"
+      operationId: "getProjectDeployment"
+      parameters:
+        - name: "id"
+          description: "The id of a project deployment."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "200":
+          description: "The project deployment."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDeployment"
+    delete:
+      description: "Delete a project deployment of the API key's workspace and environment, together with its workflow executions."
+      summary: "Delete a project deployment"
+      tags:
+        - "project-deployment"
+      operationId: "deleteProjectDeployment"
+      parameters:
+        - name: "id"
+          description: "The id of a project deployment."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "204":
+          description: "Successful operation."
+  /project-deployments/{id}/enable:
+    post:
+      description: "Enable a project deployment, which starts the triggers of its enabled workflows."
+      summary: "Enable a project deployment"
+      tags:
+        - "project-deployment"
+      operationId: "enableProjectDeployment"
+      parameters:
+        - name: "id"
+          description: "The id of a project deployment."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "204":
+          description: "Successful operation."
+  /project-deployments/{id}/disable:
+    post:
+      description: "Disable a project deployment, which stops the triggers of its workflows."
+      summary: "Disable a project deployment"
+      tags:
+        - "project-deployment"
+      operationId: "disableProjectDeployment"
+      parameters:
+        - name: "id"
+          description: "The id of a project deployment."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "204":
+          description: "Successful operation."
+  /project-deployments/{id}/version:
+    put:
+      description: "Move a project deployment to a published project version. Workflows keep their inputs, connections and enabled state unless the request configures them."
+      summary: "Change the version of a project deployment"
+      tags:
+        - "project-deployment"
+      operationId: "updateProjectDeploymentVersion"
+      parameters:
+        - name: "id"
+          description: "The id of a project deployment."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProjectDeploymentVersionRequest"
+        required: true
+      responses:
+        "200":
+          description: "The updated project deployment."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDeployment"
+  /project-deployments/{id}/workflows/{workflowId}/executions:
+    post:
+      description: "Run an enabled workflow of an enabled project deployment."
+      summary: "Run a workflow"
+      tags:
+        - "project-deployment"
+      operationId: "createWorkflowExecution"
+      parameters:
+        - name: "id"
+          description: "The id of a project deployment."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+        - name: "workflowId"
+          description: "The id of a workflow."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "The started workflow execution."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedWorkflowExecution"
+  /projects:
+    get:
+      description: "Get the projects of a workspace."
+      summary: "Get projects"
+      tags:
+        - "project"
+      operationId: "getProjects"
+      parameters:
+        - name: "workspaceId"
+          description: "The id of a workspace. Must be the workspace the API key belongs to."
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "200":
+          description: "The list of projects."
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/ProjectBasic"
+  /projects/{id}:
+    get:
+      description: "Get a project of the API key's workspace, with its versions and the workflows of its draft version."
+      summary: "Get a project by id"
+      tags:
+        - "project"
+      operationId: "getProject"
+      parameters:
+        - name: "id"
+          description: "The id of a project."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "200":
+          description: "The project."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+    delete:
+      description: "Delete a project of the API key's workspace, together with its deployments in the API key's environment. A project deployed to another environment is refused."
+      summary: "Delete a project"
+      tags:
+        - "project"
+      operationId: "deleteProject"
+      parameters:
+        - name: "id"
+          description: "The id of a project."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "204":
+          description: "Successful operation."
+  /workflows/{id}:
+    delete:
+      description: "Delete a workflow from the draft version of its project."
+      summary: "Delete a workflow"
+      tags:
+        - "workflow"
+      operationId: "deleteWorkflow"
+      parameters:
+        - name: "id"
+          description: "The id of a workflow."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "204":
+          description: "Successful operation."
+  /workflow-executions:
+    get:
+      description: "Get the page of workflow executions of a workspace. Execution input, output and task data\
+        \ are never included in list responses - fetch a single execution by id for the full detail. A project,\
+        \ project deployment or workflow filter outside the API key's workspace and environment answers 404."
+      summary: "Get workflow executions"
+      tags:
+        - "workflow-execution"
+      operationId: "getWorkflowExecutionsPage"
+      parameters:
+        - name: "workspaceId"
+          description: "The id of a workspace. Must be the workspace the API key belongs to."
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+        - name: "X-Environment"
+          description: "The environment. Executions are filtered to the same environment the API key authenticated\
+            \ for; when omitted, PRODUCTION is used."
+          in: "header"
+          required: false
+          schema:
+            $ref: "#/components/schemas/Environment"
+        - name: "status"
+          description: "The status of an execution."
+          in: "query"
+          required: false
+          schema:
+            $ref: "#/components/schemas/WorkflowExecutionStatus"
+        - name: "startDate"
+          description: "Return only executions that started on the calendar date of this instant, in the server's time zone."
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "date-time"
+        - name: "endDate"
+          description: "Return only executions that ended on the calendar date of this instant, in the server's time zone. A running execution has not ended."
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "date-time"
+        - name: "projectId"
+          description: "The id of a project."
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int64"
+        - name: "projectDeploymentId"
+          description: "The id of a project deployment."
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int64"
+        - name: "workflowId"
+          description: "The id of a workflow."
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "pageNumber"
+          description: "The number of the page to return."
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int32"
+            default: 0
+      responses:
+        "200":
+          description: "The page of workflow executions."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+  /workflow-executions/{id}:
+    get:
+      description: "Get a workflow execution by id, including its inputs, outputs, error and task executions.\
+        \ Only executions of the API key's workspace and environment are returned; any other id answers 404."
+      summary: "Get a workflow execution by id"
+      tags:
+        - "workflow-execution"
+      operationId: "getWorkflowExecution"
+      parameters:
+        - name: "id"
+          description: "The id of a workflow execution."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "200":
+          description: "The workflow execution object."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowExecution"
   /projects/deploy:
     post:
       description: "Deploy a new code based project."
@@ -75,5 +486,530 @@ paths:
           description: "Successful operation."
 components:
   schemas:
+    ConnectionAuthorizationType:
+      description: "The authorization type of a connection. Optional when the component has only one."
+      type: "string"
+      enum:
+        - "API_KEY"
+        - "BASIC_AUTH"
+        - "BEARER_TOKEN"
+        - "CUSTOM"
+        - "DIGEST_AUTH"
+        - "OAUTH2_AUTHORIZATION_CODE"
+        - "OAUTH2_AUTHORIZATION_CODE_PKCE"
+        - "OAUTH2_CLIENT_CREDENTIALS"
+        - "OAUTH2_IMPLICIT_CODE"
+        - "OAUTH2_RESOURCE_OWNER_PASSWORD"
+    CreateConnectionRequest:
+      description: "A request to create a connection."
+      type: "object"
+      required:
+        - "workspaceId"
+        - "name"
+        - "componentName"
+      properties:
+        workspaceId:
+          description: "The id of a workspace. Must be the workspace the API key belongs to."
+          type: "integer"
+          format: "int64"
+        name:
+          description: "The name of a connection."
+          type: "string"
+        componentName:
+          description: "The name of the component the connection is for."
+          type: "string"
+        connectionVersion:
+          description: "The version of the connection definition. Defaults to the one of the latest component version."
+          type: "integer"
+        authorizationType:
+          $ref: "#/components/schemas/ConnectionAuthorizationType"
+        parameters:
+          description: "The connection parameters, credentials included."
+          type: "object"
+          additionalProperties: true
+    CreatedConnection:
+      description: "A created connection."
+      type: "object"
+      required:
+        - "id"
+      properties:
+        id:
+          description: "The id of a connection."
+          type: "integer"
+          format: "int64"
+    CreatedWorkflowExecution:
+      description: "A started workflow execution."
+      type: "object"
+      required:
+        - "id"
+      properties:
+        id:
+          description: "The id of a workflow execution."
+          type: "integer"
+          format: "int64"
+    CreateProjectDeploymentRequest:
+      description: "A request to deploy a published project version."
+      type: "object"
+      required:
+        - "workspaceId"
+        - "projectId"
+      properties:
+        workspaceId:
+          description: "The id of a workspace. Must be the workspace the API key belongs to."
+          type: "integer"
+          format: "int64"
+        projectId:
+          description: "The id of a project."
+          type: "integer"
+          format: "int64"
+        projectVersion:
+          description: "The published project version to deploy. Defaults to the last published one."
+          type: "integer"
+        name:
+          description: "The name of the deployment. Defaults to the name of the project."
+          type: "string"
+        description:
+          description: "The description of the deployment."
+          type: "string"
+        enabled:
+          description: "Whether to enable the deployment."
+          type: "boolean"
+          default: false
+        workflows:
+          description: "The inputs and connections of workflows that need them."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/WorkflowConfiguration"
+    UpdateProjectDeploymentVersionRequest:
+      description: "A request to move a deployment to a project version."
+      type: "object"
+      required:
+        - "projectVersion"
+      properties:
+        projectVersion:
+          description: "The published project version to move to."
+          type: "integer"
+        workflows:
+          description: "The inputs and connections of workflows. A workflow left out keeps its current configuration."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/WorkflowConfiguration"
+    WorkflowConfiguration:
+      description: "The inputs and connections of a deployed workflow."
+      type: "object"
+      required:
+        - "workflowUuid"
+      properties:
+        workflowUuid:
+          description: "The uuid of a workflow, which stays the same in every project version."
+          type: "string"
+        inputs:
+          description: "The workflow inputs."
+          type: "object"
+          additionalProperties: true
+        connections:
+          description: "The connections of the workflow nodes."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/WorkflowConnection"
+    WorkflowConnection:
+      description: "The connection of a workflow node."
+      type: "object"
+      required:
+        - "connectionId"
+        - "workflowNodeName"
+        - "workflowConnectionKey"
+      properties:
+        connectionId:
+          description: "The id of a connection."
+          type: "integer"
+          format: "int64"
+        workflowNodeName:
+          description: "The name of the workflow node."
+          type: "string"
+        workflowConnectionKey:
+          description: "The key of the connection in the workflow node."
+          type: "string"
+    ProjectBasic:
+      description: "A project list row."
+      type: "object"
+      required:
+        - "id"
+      properties:
+        id:
+          description: "The id of a project."
+          type: "integer"
+          format: "int64"
+        name:
+          description: "The name of a project."
+          type: "string"
+        description:
+          description: "The description of a project."
+          type: "string"
+        lastVersion:
+          description: "The last project version, which is the draft."
+          type: "integer"
+        lastPublishedVersion:
+          description: "The last published project version."
+          type: "integer"
+        lastPublishedDate:
+          description: "The instant the project was last published."
+          type: "string"
+          format: "date-time"
+        lastModifiedDate:
+          description: "The instant the project was last modified."
+          type: "string"
+          format: "date-time"
+    Project:
+      description: "A project with its versions and draft workflows."
+      type: "object"
+      required:
+        - "id"
+      properties:
+        id:
+          description: "The id of a project."
+          type: "integer"
+          format: "int64"
+        name:
+          description: "The name of a project."
+          type: "string"
+        description:
+          description: "The description of a project."
+          type: "string"
+        lastVersion:
+          description: "The last project version, which is the draft."
+          type: "integer"
+        lastPublishedVersion:
+          description: "The last published project version."
+          type: "integer"
+        lastPublishedDate:
+          description: "The instant the project was last published."
+          type: "string"
+          format: "date-time"
+        lastModifiedDate:
+          description: "The instant the project was last modified."
+          type: "string"
+          format: "date-time"
+        versions:
+          description: "The project versions."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ProjectVersion"
+        workflows:
+          description: "The workflows of the draft version."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ProjectWorkflowBasic"
+    ProjectVersion:
+      description: "A version of a project."
+      type: "object"
+      properties:
+        version:
+          description: "The project version."
+          type: "integer"
+        status:
+          description: "The status of the project version."
+          type: "string"
+          enum:
+            - "DRAFT"
+            - "PUBLISHED"
+        description:
+          description: "The description of the project version."
+          type: "string"
+        publishedDate:
+          description: "The instant the project version was published."
+          type: "string"
+          format: "date-time"
+    ProjectWorkflowBasic:
+      description: "A workflow of a project."
+      type: "object"
+      required:
+        - "id"
+      properties:
+        id:
+          description: "The id of a workflow in this project version."
+          type: "string"
+        uuid:
+          description: "The uuid of a workflow, which stays the same in every project version."
+          type: "string"
+        label:
+          description: "The label of a workflow."
+          type: "string"
+    ProjectDeployment:
+      description: "A deployment of a project version."
+      type: "object"
+      required:
+        - "id"
+      properties:
+        id:
+          description: "The id of a project deployment."
+          type: "integer"
+          format: "int64"
+        name:
+          description: "The name of a project deployment."
+          type: "string"
+        description:
+          description: "The description of a project deployment."
+          type: "string"
+        projectId:
+          description: "The id of the deployed project."
+          type: "integer"
+          format: "int64"
+        projectName:
+          description: "The name of the deployed project."
+          type: "string"
+        projectVersion:
+          description: "The deployed project version."
+          type: "integer"
+        environment:
+          $ref: "#/components/schemas/Environment"
+        enabled:
+          description: "Whether the deployment is enabled."
+          type: "boolean"
+        lastExecutionDate:
+          description: "The instant the last workflow execution ended."
+          type: "string"
+          format: "date-time"
+        workflows:
+          description: "The deployed workflows."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ProjectDeploymentWorkflow"
+    ProjectDeploymentWorkflow:
+      description: "A workflow of a project deployment."
+      type: "object"
+      required:
+        - "workflowId"
+      properties:
+        workflowId:
+          description: "The id of the deployed workflow."
+          type: "string"
+        workflowUuid:
+          description: "The uuid of a workflow, which stays the same in every project version."
+          type: "string"
+        enabled:
+          description: "Whether the workflow is enabled in the deployment."
+          type: "boolean"
+        inputs:
+          description: "The workflow inputs."
+          type: "object"
+          additionalProperties: true
+        connections:
+          description: "The connections of the workflow nodes."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/WorkflowConnection"
+        webhookUrl:
+          description: "The URL that starts the workflow, when it has a static webhook trigger."
+          type: "string"
+    Page:
+      description: "A page of a list of objects. It carries information about the position of the sublist\
+        \ inside the entire list."
+      type: "object"
+      properties:
+        number:
+          description: "The current page."
+          type: "integer"
+        size:
+          description: "The size of the page."
+          type: "integer"
+        numberOfElements:
+          description: "The number of elements."
+          type: "integer"
+        totalPages:
+          description: "The total number of pages."
+          type: "integer"
+        totalElements:
+          description: "The total number of elements."
+          type: "integer"
+        content:
+          description: "The list of elements."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/WorkflowExecutionBasic"
     Environment:
-      $ref: "../../../../../libs/platform/platform-rest/openapi/components/schemas/objects/environment.yaml"
+      description: "The environment."
+      type: "string"
+      enum:
+        - "DEVELOPMENT"
+        - "STAGING"
+        - "PRODUCTION"
+    WorkflowExecutionStatus:
+      description: "The status of a workflow execution."
+      type: "string"
+      enum:
+        - "CREATED"
+        - "STARTED"
+        - "STOPPED"
+        - "CANCELLED"
+        - "FAILED"
+        - "COMPLETED"
+        - "PAYMENT_REQUIRED"
+    ExecutionError:
+      description: "The error that terminated an execution."
+      type: "object"
+      properties:
+        message:
+          description: "The error message."
+          type: "string"
+        stackTrace:
+          description: "The error stack trace."
+          type: "array"
+          items:
+            type: "string"
+    ProjectReference:
+      description: "The project a workflow execution belongs to."
+      type: "object"
+      properties:
+        id:
+          description: "The id of a project."
+          type: "integer"
+          format: "int64"
+        name:
+          description: "The name of a project."
+          type: "string"
+    ProjectDeploymentReference:
+      description: "The project deployment a workflow execution ran under."
+      type: "object"
+      properties:
+        id:
+          description: "The id of a project deployment."
+          type: "integer"
+          format: "int64"
+        name:
+          description: "The name of a project deployment."
+          type: "string"
+        projectVersion:
+          description: "The deployed project version."
+          type: "integer"
+        environmentId:
+          description: "The id of the environment the deployment targets."
+          type: "integer"
+          format: "int64"
+        enabled:
+          description: "Whether the deployment is enabled."
+          type: "boolean"
+    WorkflowReference:
+      description: "The workflow a workflow execution ran."
+      type: "object"
+      properties:
+        id:
+          description: "The id of a workflow."
+          type: "string"
+        label:
+          description: "The label of a workflow."
+          type: "string"
+    TaskExecution:
+      description: "The execution of a single workflow task, including its input and output."
+      type: "object"
+      properties:
+        id:
+          description: "The id of a task execution."
+          type: "string"
+        name:
+          description: "The name of the executed workflow task."
+          type: "string"
+        title:
+          description: "The title of the executed workflow task."
+          type: "string"
+        type:
+          description: "The type of the executed workflow task."
+          type: "string"
+        status:
+          description: "The status of a task execution."
+          type: "string"
+          enum:
+            - "CREATED"
+            - "STARTED"
+            - "COMPLETED"
+            - "FAILED"
+            - "CANCELLED"
+        startDate:
+          description: "The instant a task execution started."
+          type: "string"
+          format: "date-time"
+        endDate:
+          description: "The instant a task execution ended."
+          type: "string"
+          format: "date-time"
+        error:
+          $ref: "#/components/schemas/ExecutionError"
+        input:
+          description: "The resolved input parameters of a task execution."
+          type: "object"
+          additionalProperties: true
+        output:
+          description: "The output of a task execution."
+    WorkflowExecutionBasic:
+      description: "A workflow execution list row. Never carries execution data - fetch the execution by id\
+        \ for inputs, outputs and task executions."
+      type: "object"
+      required:
+        - "id"
+      properties:
+        id:
+          description: "The id of a workflow execution."
+          type: "integer"
+          format: "int64"
+          readOnly: true
+        status:
+          $ref: "#/components/schemas/WorkflowExecutionStatus"
+        startDate:
+          description: "The instant an execution started."
+          type: "string"
+          format: "date-time"
+        endDate:
+          description: "The instant an execution ended. Null while the execution is running."
+          type: "string"
+          format: "date-time"
+        error:
+          $ref: "#/components/schemas/ExecutionError"
+        project:
+          $ref: "#/components/schemas/ProjectReference"
+        projectDeployment:
+          $ref: "#/components/schemas/ProjectDeploymentReference"
+        workflow:
+          $ref: "#/components/schemas/WorkflowReference"
+    WorkflowExecution:
+      description: "The full detail of a workflow execution, including inputs, outputs, error and task\
+        \ executions."
+      type: "object"
+      required:
+        - "id"
+      properties:
+        id:
+          description: "The id of a workflow execution."
+          type: "integer"
+          format: "int64"
+          readOnly: true
+        status:
+          $ref: "#/components/schemas/WorkflowExecutionStatus"
+        startDate:
+          description: "The instant an execution started."
+          type: "string"
+          format: "date-time"
+        endDate:
+          description: "The instant an execution ended. Null while the execution is running."
+          type: "string"
+          format: "date-time"
+        error:
+          $ref: "#/components/schemas/ExecutionError"
+        inputs:
+          description: "The inputs the execution ran with."
+          type: "object"
+          additionalProperties: true
+        outputs:
+          description: "The outputs the execution produced."
+          type: "object"
+          additionalProperties: true
+        project:
+          $ref: "#/components/schemas/ProjectReference"
+        projectDeployment:
+          $ref: "#/components/schemas/ProjectDeploymentReference"
+        workflow:
+          $ref: "#/components/schemas/WorkflowReference"
+        taskExecutions:
+          description: "The executions of the workflow's tasks."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/TaskExecution"

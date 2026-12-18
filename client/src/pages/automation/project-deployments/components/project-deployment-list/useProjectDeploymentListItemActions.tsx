@@ -4,6 +4,7 @@ import Switch from '@/components/Switch/Switch';
 import EnvironmentPromotionDialogLoader from '@/ee/shared/components/environment-promotion/EnvironmentPromotionDialogLoader';
 import ProjectDeploymentListItemDropdownMenu from '@/pages/automation/project-deployments/components/project-deployment-list/ProjectDeploymentListItemDropdownMenu';
 import {useProjectDeploymentsEnabledStore} from '@/pages/automation/project-deployments/stores/useProjectDeploymentsEnabledStore';
+import invalidateDeployedContentQueries from '@/pages/automation/project-deployments/utils/invalidateDeployedContentQueries';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {ProjectDeployment} from '@/shared/middleware/automation/configuration';
 import {PromotionResourceType} from '@/shared/middleware/graphql';
@@ -24,7 +25,7 @@ interface ProjectDeploymentListItemActionsI {
     dialogs: ReactNode;
     enabledSwitch: ReactNode;
     menu: ReactNode;
-    openChangeProjectVersion: () => void;
+    openChangeProjectVersion: (initialProjectVersion?: number) => void;
     openEdit: () => void;
     updateProjectDeploymentTagsMutation: ReturnType<typeof useUpdateProjectDeploymentTagsMutation>;
 }
@@ -33,6 +34,7 @@ export const useProjectDeploymentListItemActions = (
     projectDeployment: ProjectDeployment,
     onChanged?: () => void
 ): ProjectDeploymentListItemActionsI => {
+    const [initialProjectVersion, setInitialProjectVersion] = useState<number | undefined>();
     const [showChangeProjectVersionDialog, setShowChangeProjectVersionDialog] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditDialog, setShowEditDialog] = useState(false);
@@ -49,7 +51,7 @@ export const useProjectDeploymentListItemActions = (
     const deleteProjectDeploymentMutation = useDeleteProjectDeploymentMutation({
         onSuccess: () => {
             void queryClient.invalidateQueries({queryKey: ProjectDeploymentKeys.projectDeployments});
-            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+            invalidateDeployedContentQueries(queryClient);
             void queryClient.invalidateQueries({queryKey: ProjectDeploymentTagKeys.projectDeploymentTags});
             void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
 
@@ -71,7 +73,7 @@ export const useProjectDeploymentListItemActions = (
             }
 
             void queryClient.invalidateQueries({queryKey: ProjectDeploymentKeys.projectDeployments});
-            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+            invalidateDeployedContentQueries(queryClient);
         },
     });
 
@@ -87,6 +89,11 @@ export const useProjectDeploymentListItemActions = (
                 },
             }
         );
+    };
+
+    const openChangeProjectVersion = (projectVersion?: number) => {
+        setInitialProjectVersion(projectVersion);
+        setShowChangeProjectVersionDialog(true);
     };
 
     const enabledWorkflowCount =
@@ -111,7 +118,7 @@ export const useProjectDeploymentListItemActions = (
 
     const menu = (
         <ProjectDeploymentListItemDropdownMenu
-            onChangeProjectVersionClick={() => setShowChangeProjectVersionDialog(true)}
+            onChangeProjectVersionClick={() => openChangeProjectVersion()}
             onDeleteClick={() => setShowDeleteDialog(true)}
             onEditClick={() => setShowEditDialog(true)}
             onPromoteClick={() => setShowPromotionDialog(true)}
@@ -146,6 +153,7 @@ export const useProjectDeploymentListItemActions = (
             {showChangeProjectVersionDialog && (
                 <ProjectDeploymentDialog
                     changeProjectVersion={true}
+                    initialProjectVersion={initialProjectVersion}
                     onClose={() => setShowChangeProjectVersionDialog(false)}
                     onSuccess={onChanged ? () => onChanged() : undefined}
                     projectDeployment={projectDeployment}
@@ -160,7 +168,7 @@ export const useProjectDeploymentListItemActions = (
                         void queryClient.invalidateQueries({
                             queryKey: ProjectDeploymentKeys.projectDeployments,
                         });
-                        void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+                        invalidateDeployedContentQueries(queryClient);
 
                         onChanged?.();
                     }}
@@ -178,7 +186,7 @@ export const useProjectDeploymentListItemActions = (
         dialogs,
         enabledSwitch,
         menu,
-        openChangeProjectVersion: () => setShowChangeProjectVersionDialog(true),
+        openChangeProjectVersion,
         openEdit: () => setShowEditDialog(true),
         updateProjectDeploymentTagsMutation,
     };

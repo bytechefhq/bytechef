@@ -3,6 +3,7 @@ import {
     unregisterCompletionContext,
 } from '@/shared/components/monaco/completion/completionContextRegistry';
 import {CustomComponentLanguage, CustomComponentStatus} from '@/shared/middleware/graphql';
+import {useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {act, fireEvent, render, resetAll, screen} from '@/shared/util/test-utils';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -90,6 +91,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    useSourceDraftStore.getState().reset();
     unregisterCompletionContext('inmemory://test');
     resetAll();
     vi.clearAllMocks();
@@ -359,5 +361,198 @@ describe('CustomComponentDetail', () => {
         onSuccess?.({updateCustomComponentSource: {id: '99'}}, {content: 'console.log("hi");', id: '1'});
 
         expect(hoisted.mockNavigate).toHaveBeenCalledWith('/custom-components/99');
+    });
+
+    it('reports the new draft id instead of navigating when the detail is mounted with a component id', async () => {
+        hoisted.mockUseCustomComponentQuery.mockReturnValue({
+            data: {
+                customComponent: {
+                    componentVersion: 1,
+                    description: null,
+                    enabled: true,
+                    id: '1',
+                    language: CustomComponentLanguage.Javascript,
+                    name: 'my-component',
+                    status: CustomComponentStatus.Published,
+                    title: 'My Component',
+                },
+            },
+            error: null,
+            isLoading: false,
+        });
+        hoisted.mockUseCustomComponentSourceQuery.mockReturnValue({
+            data: {customComponentSource: 'console.log("hi");'},
+            error: null,
+            isLoading: false,
+        });
+
+        let onSuccess: ((result: unknown, variables: unknown) => void) | undefined;
+
+        hoisted.mockUseUpdateCustomComponentSourceMutation.mockImplementation(
+            (options: {onSuccess?: (result: unknown, variables: unknown) => void}) => {
+                onSuccess = options?.onSuccess;
+
+                return {isPending: false, mutate: vi.fn()};
+            }
+        );
+
+        const onCustomComponentIdChange = vi.fn();
+
+        render(
+            <MemoryRouter>
+                <CustomComponentDetail customComponentId="1" onCustomComponentIdChange={onCustomComponentIdChange} />
+            </MemoryRouter>
+        );
+
+        await screen.findByTestId('monaco-editor-mock');
+
+        onSuccess?.({updateCustomComponentSource: {id: '99'}}, {content: 'console.log("hi");', id: '1'});
+
+        expect(onCustomComponentIdChange).toHaveBeenCalledWith('99');
+        expect(hoisted.mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('restores unsaved code when the detail mounts again with drafts kept', async () => {
+        hoisted.mockUseCustomComponentQuery.mockReturnValue({
+            data: {
+                customComponent: {
+                    componentVersion: 1,
+                    description: null,
+                    enabled: true,
+                    id: '1',
+                    language: CustomComponentLanguage.Javascript,
+                    name: 'my-component',
+                    status: CustomComponentStatus.Draft,
+                    title: 'My Component',
+                },
+            },
+            error: null,
+            isLoading: false,
+        });
+        hoisted.mockUseCustomComponentSourceQuery.mockReturnValue({
+            data: {customComponentSource: 'saved content'},
+            error: null,
+            isLoading: false,
+        });
+
+        const firstRender = render(
+            <MemoryRouter>
+                <CustomComponentDetail customComponentId="1" keepUnsavedDraft />
+            </MemoryRouter>
+        );
+
+        fireEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+
+        expect(useSourceDraftStore.getState().drafts['customComponent:1']).toEqual({content: 'edited content'});
+
+        firstRender.unmount();
+
+        render(
+            <MemoryRouter>
+                <CustomComponentDetail customComponentId="1" keepUnsavedDraft />
+            </MemoryRouter>
+        );
+
+        expect(await screen.findByTestId('monaco-editor-mock')).toHaveTextContent('edited content');
+        expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+    });
+
+    it('moves the draft to the new draft id when a save is followed by more edits', async () => {
+        hoisted.mockUseCustomComponentQuery.mockReturnValue({
+            data: {
+                customComponent: {
+                    componentVersion: 1,
+                    description: null,
+                    enabled: true,
+                    id: '1',
+                    language: CustomComponentLanguage.Javascript,
+                    name: 'my-component',
+                    status: CustomComponentStatus.Published,
+                    title: 'My Component',
+                },
+            },
+            error: null,
+            isLoading: false,
+        });
+        hoisted.mockUseCustomComponentSourceQuery.mockReturnValue({
+            data: {customComponentSource: 'saved content'},
+            error: null,
+            isLoading: false,
+        });
+
+        let onSuccess: ((result: unknown, variables: unknown) => void) | undefined;
+
+        hoisted.mockUseUpdateCustomComponentSourceMutation.mockImplementation(
+            (options: {onSuccess?: (result: unknown, variables: unknown) => void}) => {
+                onSuccess = options?.onSuccess;
+
+                return {isPending: false, mutate: vi.fn()};
+            }
+        );
+
+        render(
+            <MemoryRouter>
+                <CustomComponentDetail customComponentId="1" keepUnsavedDraft onCustomComponentIdChange={vi.fn()} />
+            </MemoryRouter>
+        );
+
+        fireEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Save'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Edit again'}));
+
+        act(() => {
+            onSuccess?.({updateCustomComponentSource: {id: '2'}}, {content: 'edited content', id: '1'});
+        });
+
+        expect(useSourceDraftStore.getState().drafts).toEqual({'customComponent:2': {content: 'newer content'}});
+    });
+
+    it('clears the draft when the latest code is saved', async () => {
+        hoisted.mockUseCustomComponentQuery.mockReturnValue({
+            data: {
+                customComponent: {
+                    componentVersion: 1,
+                    description: null,
+                    enabled: true,
+                    id: '1',
+                    language: CustomComponentLanguage.Javascript,
+                    name: 'my-component',
+                    status: CustomComponentStatus.Draft,
+                    title: 'My Component',
+                },
+            },
+            error: null,
+            isLoading: false,
+        });
+        hoisted.mockUseCustomComponentSourceQuery.mockReturnValue({
+            data: {customComponentSource: 'saved content'},
+            error: null,
+            isLoading: false,
+        });
+
+        let onSuccess: ((result: unknown, variables: unknown) => void) | undefined;
+
+        hoisted.mockUseUpdateCustomComponentSourceMutation.mockImplementation(
+            (options: {onSuccess?: (result: unknown, variables: unknown) => void}) => {
+                onSuccess = options?.onSuccess;
+
+                return {isPending: false, mutate: vi.fn()};
+            }
+        );
+
+        render(
+            <MemoryRouter>
+                <CustomComponentDetail customComponentId="1" keepUnsavedDraft />
+            </MemoryRouter>
+        );
+
+        fireEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        act(() => {
+            onSuccess?.({updateCustomComponentSource: {id: '1'}}, {content: 'edited content', id: '1'});
+        });
+
+        expect(useSourceDraftStore.getState().drafts).toEqual({});
     });
 });

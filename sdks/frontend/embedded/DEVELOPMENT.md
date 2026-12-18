@@ -24,7 +24,7 @@ This approach creates a symlink between the library and test app, allowing immed
 ### Initial Setup
 
 ```bash
-# From the frontend/embedded directory
+# From the sdks/frontend/embedded directory
 npm install
 
 # Build the library and create a global symlink
@@ -83,7 +83,7 @@ This approach sets up a local npm registry, useful for testing the full publish/
 Install dependencies:
 
 ```bash
-# From the frontend/embedded directory
+# From the sdks/frontend/embedded directory
 npm install
 ```
 
@@ -213,10 +213,28 @@ npm run install:test-app
 cd test-apps && npm run build
 ```
 
+### Publishing to npm
+
+`@bytechef/embedded` is published by someone with publish rights on the `@bytechef` npm scope, with
+[`sdks/publish-npm.sh`](https://github.com/bytechefhq/bytechef/blob/master/sdks/publish-npm.sh). Add the new version's
+notes to `library/README.md` ("What's new" and "Upgrading to") and to the Installing the SDK docs page. Set the new
+version in `package.json` and merge it to master. Then, from the root of a clean checkout at the tip of master:
+
+```bash
+sdks/publish-npm.sh --dry-run embedded
+sdks/publish-npm.sh embedded
+```
+
+The script refuses to run from any other commit, because npm takes the README from the checkout. It installs the
+dependencies, runs the lint, the type check and the tests, builds the package and publishes it, and it skips a version
+that is already on npm. Run it without a package name to publish every SDK package whose version is new.
+
+npm checks a new version before listing it, so `npm view @bytechef/embedded versions` can take a few minutes to show it.
+
 ## Project Structure
 
 ```
-frontend/embedded/
+sdks/frontend/embedded/
 ├── library/                   # React SDK library
 │   ├── src/                   # Source code
 │   ├── dist/                  # Built output (generated)
@@ -233,7 +251,7 @@ frontend/embedded/
 
 ## Available Scripts
 
-### Workspace Root (`frontend/embedded/`)
+### Workspace Root (`sdks/frontend/embedded/`)
 
 | Script                     | Description                                           |
 | -------------------------- | ----------------------------------------------------- |
@@ -259,6 +277,15 @@ frontend/embedded/
 | `npm run test:watch`      | Run tests in watch mode                  |
 | `npm run storybook`       | Run Storybook dev server                 |
 | `npm run build-storybook` | Build Storybook                          |
+| `npm run test:ui`         | Run tests with the Vitest UI             |
+| `npm run coverage`        | Run tests once with a coverage report    |
+| `npm run typecheck`       | Type-check the sources with TypeScript   |
+| `npm run lint`            | Lint the sources with ESLint             |
+| `npm run lint:fix`        | Lint and fix the sources                 |
+| `npm run stylelint`       | Lint the styles with Stylelint           |
+| `npm run stylelint:fix`   | Lint and fix the styles                  |
+| `npm run format`          | Check formatting with Prettier           |
+| `npm run format:fix`      | Format with Prettier                     |
 
 ### Test App (`test-apps/`)
 
@@ -269,6 +296,7 @@ frontend/embedded/
 | `npm run unlink:library` | Unlink from global package              |
 | `npm run install:local`  | Install from local registry             |
 | `npm run build`          | Build production test app               |
+| `npm run start`          | Serve the production build              |
 
 ## Troubleshooting
 
@@ -373,4 +401,4 @@ npm run dev
 3. Start development servers
 4. Make changes and see them live!
 
-For more information about the library itself, see the main [README.md](library/README.md).
+For more information about the library itself, see [library/README.md](library/README.md).

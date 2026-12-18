@@ -1,0 +1,6 @@
+query approvalTaskDecisionRoute($id: ID!) {
+    approvalTask(id: $id) {
+        id
+        decisionRoute
+    }
+}

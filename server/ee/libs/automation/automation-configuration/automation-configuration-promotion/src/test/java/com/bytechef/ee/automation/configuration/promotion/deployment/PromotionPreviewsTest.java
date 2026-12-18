@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SourceBinding;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionCandidate;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionMapping;
+import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import java.util.List;
@@ -39,8 +40,9 @@ class PromotionPreviewsTest {
     @Test
     void testNoBindingsProduceNoMappingsAndNoConnectionLookup() {
         assertThat(
-            PromotionPreviews.connectionMappings(List.of(), Map.of(), connectionService, NO_CANDIDATES))
-                .isEmpty();
+            PromotionPreviews.connectionMappings(List.of(), new ExistingTargetConnectionMap(), connectionService,
+                NO_CANDIDATES))
+                    .isEmpty();
 
         verifyNoInteractions(connectionService);
     }
@@ -55,15 +57,15 @@ class PromotionPreviewsTest {
                 new SourceBinding("uuid-1", "Orders", "googleSheets_1", "connectionId", 11L),
                 new SourceBinding("uuid-2", "Invoices", "googleSheets_1", "connectionId", 11L),
                 new SourceBinding("uuid-2", "Invoices", "slack_1", "connectionId", 12L)),
-            Map.of(), connectionService, NO_CANDIDATES);
+            new ExistingTargetConnectionMap(), connectionService, NO_CANDIDATES);
 
         assertThat(connectionMappings)
             .containsExactly(
                 new PromotionConnectionMapping(
-                    11L, "Sheets", "googleSheets", 1, null,
+                    11L, "Sheets", "googleSheets", 1, null, List.of(),
                     List.of("Orders › googleSheets_1", "Invoices › googleSheets_1"), List.of()),
                 new PromotionConnectionMapping(
-                    12L, "Slack", "slack", 2, null, List.of("Invoices › slack_1"), List.of()));
+                    12L, "Slack", "slack", 2, null, List.of(), List.of("Invoices › slack_1"), List.of()));
 
         verify(connectionService).getConnections(List.of(11L, 12L));
     }
@@ -77,7 +79,7 @@ class PromotionPreviewsTest {
             List.of(
                 new SourceBinding("uuid-1", "Orders", "googleSheets_1", "connectionId", 11L),
                 new SourceBinding("uuid-1", "Orders", "googleSheets_1", "otherConnectionId", 11L)),
-            Map.of(), connectionService, NO_CANDIDATES);
+            new ExistingTargetConnectionMap(), connectionService, NO_CANDIDATES);
 
         assertThat(connectionMappings)
             .singleElement()
@@ -86,13 +88,41 @@ class PromotionPreviewsTest {
     }
 
     @Test
-    void testExistingTargetBindingOutranksSuggestion() {
+    void testSeveralExistingTargetConnectionsAreReportedWithoutASuggestion() {
+        ExistingTargetConnectionMap existingTargetConnectionMap = new ExistingTargetConnectionMap();
+
+        existingTargetConnectionMap.add(11L, 91L);
+        existingTargetConnectionMap.add(11L, 93L);
+        existingTargetConnectionMap.add(11L, 91L);
+
         when(connectionService.getConnections(List.of(11L)))
             .thenReturn(List.of(connection(11L, "Sheets", "googleSheets", 1)));
 
         List<PromotionConnectionMapping> connectionMappings = PromotionPreviews.connectionMappings(
             List.of(new SourceBinding("uuid-1", "Orders", "googleSheets_1", "connectionId", 11L)),
-            Map.of(11L, 91L), connectionService,
+            existingTargetConnectionMap, connectionService,
+            connection -> List.of(new PromotionConnectionCandidate(92L, "Sheets")));
+
+        assertThat(connectionMappings)
+            .singleElement()
+            .satisfies(connectionMapping -> {
+                assertThat(connectionMapping.suggestedTargetConnectionId()).isNull();
+                assertThat(connectionMapping.existingTargetConnectionIds()).containsExactly(91L, 93L);
+            });
+    }
+
+    @Test
+    void testASingleExistingTargetConnectionOutranksTheSuggestion() {
+        ExistingTargetConnectionMap existingTargetConnectionMap = new ExistingTargetConnectionMap();
+
+        existingTargetConnectionMap.add(11L, 91L);
+
+        when(connectionService.getConnections(List.of(11L)))
+            .thenReturn(List.of(connection(11L, "Sheets", "googleSheets", 1)));
+
+        List<PromotionConnectionMapping> connectionMappings = PromotionPreviews.connectionMappings(
+            List.of(new SourceBinding("uuid-1", "Orders", "googleSheets_1", "connectionId", 11L)),
+            existingTargetConnectionMap, connectionService,
             connection -> List.of(new PromotionConnectionCandidate(92L, "Sheets")));
 
         assertThat(connectionMappings)
@@ -108,7 +138,8 @@ class PromotionPreviewsTest {
 
         List<PromotionConnectionMapping> connectionMappings = PromotionPreviews.connectionMappings(
             List.of(new SourceBinding("uuid-1", "Orders", "googleSheets_1", "connectionId", 11L)),
-            Map.of(), connectionService, connection -> List.of(new PromotionConnectionCandidate(92L, "Sheets")));
+            new ExistingTargetConnectionMap(), connectionService,
+            connection -> List.of(new PromotionConnectionCandidate(92L, "Sheets")));
 
         assertThat(connectionMappings)
             .singleElement()
@@ -123,7 +154,8 @@ class PromotionPreviewsTest {
 
         List<PromotionConnectionMapping> connectionMappings = PromotionPreviews.connectionMappings(
             List.of(new SourceBinding("uuid-1", "Orders", "googleSheets_1", "connectionId", 11L)),
-            Map.of(), Map.of(13L, List.of("component: jira")), connectionService, NO_CANDIDATES);
+            new ExistingTargetConnectionMap(), Map.of(13L, List.of("component: jira")), connectionService,
+            NO_CANDIDATES);
 
         assertThat(connectionMappings)
             .extracting(PromotionConnectionMapping::sourceConnectionId)
@@ -138,7 +170,8 @@ class PromotionPreviewsTest {
             .thenReturn(List.of(connection(11L, "Sheets", "googleSheets", 1)));
 
         List<PromotionConnectionMapping> connectionMappings = PromotionPreviews.connectionMappings(
-            List.of(new SourceBinding(null, "Orders", "googleSheets_1", "connectionId", 11L)), Map.of(),
+            List.of(new SourceBinding(null, "Orders", "googleSheets_1", "connectionId", 11L)),
+            new ExistingTargetConnectionMap(),
             connectionService, NO_CANDIDATES);
 
         assertThat(connectionMappings)
@@ -158,7 +191,8 @@ class PromotionPreviewsTest {
 
         List<PromotionConnectionMapping> connectionMappings = PromotionPreviews.connectionMappings(
             List.of(new SourceBinding("uuid-1", "Orders", "googleSheets_1", "connectionId", 11L)),
-            Map.of(), connectionService, connection -> connection.getId() == 11L ? targetCandidates : List.of());
+            new ExistingTargetConnectionMap(), connectionService,
+            connection -> connection.getId() == 11L ? targetCandidates : List.of());
 
         assertThat(connectionMappings)
             .singleElement()
@@ -175,7 +209,7 @@ class PromotionPreviewsTest {
 
         List<PromotionConnectionMapping> connectionMappings = PromotionPreviews.connectionMappings(
             List.of(new SourceBinding("uuid-1", "Orders", "googleSheets_1", "connectionId", 11L)),
-            Map.of(), connectionService, connection -> {
+            new ExistingTargetConnectionMap(), connectionService, connection -> {
                 candidateLookups.incrementAndGet();
 
                 return List.of(new PromotionConnectionCandidate(92L, "Sheets"));

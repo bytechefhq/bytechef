@@ -23,12 +23,13 @@ import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE_SCHEM
 import com.bytechef.component.ai.llm.advisor.CodeFenceStrippingAdvisor;
 import com.bytechef.component.ai.llm.advisor.ContextLoggerAdvisor;
 import com.bytechef.component.ai.llm.advisor.JsonSchemaValidationAdvisor;
-import com.bytechef.component.ai.llm.advisor.TextGenerationFirstAdvisor;
 import com.bytechef.component.ai.llm.converter.JsonSchemaStructuredOutputConverter;
 import com.bytechef.component.ai.llm.util.ModelUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
+import com.bytechef.platform.ai.usage.AiUsageRecordingChatModel;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.concurrent.Flow.Publisher;
@@ -72,8 +73,8 @@ public interface ChatModel {
         Parameters inputParameters, Parameters connectionParameters, ActionContext context,
         boolean messageFormatRequired, boolean responseFormatRequired) {
 
-        org.springframework.ai.chat.model.ChatModel chatModel = createChatModel(
-            inputParameters, connectionParameters, responseFormatRequired);
+        org.springframework.ai.chat.model.ChatModel chatModel = AiUsageRecordingChatModel.ofCurrentContext(
+            createChatModel(inputParameters, connectionParameters, responseFormatRequired), null);
 
         List<org.springframework.ai.chat.messages.Message> messages = ModelUtils.getMessages(
             inputParameters, context, messageFormatRequired);
@@ -92,8 +93,8 @@ public interface ChatModel {
     default Publisher<?> stream(
         Parameters inputParameters, Parameters connectionParameters, ActionContext context) {
 
-        org.springframework.ai.chat.model.ChatModel chatModel = createChatModel(
-            inputParameters, connectionParameters, true);
+        org.springframework.ai.chat.model.ChatModel chatModel = AiUsageRecordingChatModel.ofCurrentContext(
+            createChatModel(inputParameters, connectionParameters, true), null);
 
         List<org.springframework.ai.chat.messages.Message> messages = ModelUtils.getMessages(
             inputParameters, context, true);

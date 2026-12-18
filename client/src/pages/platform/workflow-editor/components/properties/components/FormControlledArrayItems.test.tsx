@@ -9,14 +9,20 @@ import FormControlledArrayItems from './FormControlledArrayItems';
 vi.mock('../Property', () => ({
     default: ({
         deletePropertyButton,
+        parameterValue,
         property,
         toolsMode,
     }: {
         deletePropertyButton?: React.ReactNode;
+        parameterValue?: unknown;
         property: PropertyAllType;
         toolsMode?: boolean;
     }) => (
-        <div data-testid={`property-${property.name}`} data-tools-mode={String(!!toolsMode)}>
+        <div
+            data-parameter-value={JSON.stringify(parameterValue)}
+            data-testid={`property-${property.name}`}
+            data-tools-mode={String(!!toolsMode)}
+        >
             {property.label}
 
             {deletePropertyButton}
@@ -97,6 +103,19 @@ describe('FormControlledArrayItems', () => {
         await userEvent.click(screen.getByText('Add item'));
 
         expect(screen.getAllByTestId(/^property-/)).toHaveLength(3);
+    });
+
+    it.each([
+        ['STRING', '""'],
+        ['OBJECT', '{}'],
+    ])('starts a new %s item as %s', async (type, expectedValue) => {
+        const property = {...arrayProperty, items: [{name: 'item', type}]} as PropertyAllType;
+
+        render(<Wrapper defaultValues={{tags: []}} property={property} />);
+
+        await userEvent.click(screen.getByText('Add item'));
+
+        expect(screen.getByTestId('property-0')).toHaveAttribute('data-parameter-value', expectedValue);
     });
 
     it('removes an item when delete button is clicked', async () => {

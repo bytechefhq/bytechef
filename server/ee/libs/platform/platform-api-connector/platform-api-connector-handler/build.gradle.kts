@@ -1,4 +1,6 @@
 dependencies {
+    implementation("org.apache.commons:commons-lang3")
+    implementation("org.yaml:snakeyaml")
     implementation("org.springframework:spring-context")
     implementation(project(":sdks:backend:java:component-api"))
     implementation(project(":server:libs:core:commons:commons-util"))

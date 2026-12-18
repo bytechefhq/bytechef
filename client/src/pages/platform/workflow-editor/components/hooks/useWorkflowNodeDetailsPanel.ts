@@ -97,12 +97,14 @@ import resolveFallbackTab from './resolveFallbackTab';
 import resolveMissingDefinitionMessage from './resolveMissingDefinitionMessage';
 import {resolveMissingRequiredPropertiesRefetch} from './resolveMissingRequiredPropertiesRefetch';
 import resolveNodeConnectionFields from './resolveNodeConnectionFields';
+import {resolveNodeOperationType} from './resolveNodeOperationType';
 import resolveShowOutputTab from './resolveShowOutputTab';
 import resolveSyncedOperationName from './resolveSyncedOperationName';
 import useDisplayConditionsRefreshAfterOperationChange from './useDisplayConditionsRefreshAfterOperationChange';
 import useNodeOpenTab from './useNodeOpenTab';
 import useNodeOperationProperties from './useNodeOperationProperties';
 import useRefreshAfterLookupFailure from './useRefreshAfterLookupFailure';
+import useSyncCurrentNodeParameters from './useSyncCurrentNodeParameters';
 
 const TABS: Array<{label: string; name: TabNameType}> = [
     {
@@ -1310,6 +1312,8 @@ export default function useWorkflowNodeDetailsPanel({
         currentWorkflowNodeConnections.length,
     ]);
 
+    useSyncCurrentNodeParameters(mainClusterRootName);
+
     useNodeOpenTab({
         componentDefinition: currentComponentDefinition,
         connectionsFetched: workflowTestConfigurationConnectionsFetched,
@@ -1336,7 +1340,12 @@ export default function useWorkflowNodeDetailsPanel({
                 ...updatedNode,
                 operationName: currentOperationName,
                 triggerType: currentTriggerDefinition?.type,
-                type: `${currentNode?.componentName}/v${currentComponentDefinition?.version}/${currentOperationName}`,
+                type: resolveNodeOperationType({
+                    componentName: currentNode.componentName,
+                    componentVersion: currentComponentDefinition?.version,
+                    currentType: currentNode.type,
+                    operationName: currentOperationName,
+                }),
             };
         }
 
