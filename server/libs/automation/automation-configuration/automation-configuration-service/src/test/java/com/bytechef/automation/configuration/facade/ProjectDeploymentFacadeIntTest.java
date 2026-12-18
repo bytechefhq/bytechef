@@ -97,6 +97,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.repository.TagRepository;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
@@ -120,6 +121,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -227,6 +229,9 @@ public class ProjectDeploymentFacadeIntTest {
 
     @Autowired
     private TriggerLifecycleFacade triggerLifecycleFacade;
+
+    @MockitoBean
+    private WorkflowVariablesResolver workflowVariablesResolver;
 
     @Autowired
     private ComponentConnectionFacade componentConnectionFacade;
@@ -2418,6 +2423,45 @@ public class ProjectDeploymentFacadeIntTest {
         projectDeploymentWorkflow.setConnections(scheduleConnections(connectionId));
 
         projectDeploymentFacade.updateProjectDeploymentWorkflow(projectDeploymentWorkflow);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testEnableProjectDeploymentEvaluatesTriggerParametersWithTheWorkspaceVariables() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflow projectWorkflow = projectWorkflowFacade.addWorkflow(
+            projectDTO.id(),
+            """
+                {
+                    "label": "Variable timezone",
+                    "triggers": [
+                        {
+                            "name": "trigger_1",
+                            "type": "schedule/v1/cron",
+                            "parameters": {"expression": "0 9 * * *", "timezone": "${vars.TIMEZONE}"}
+                        }
+                    ],
+                    "tasks": []
+                }""");
+
+        when(workflowVariablesResolver.resolveForJobPrincipal(anyLong(), eq(PlatformType.AUTOMATION)))
+            .thenReturn(Map.of("TIMEZONE", "Europe/Zagreb"));
+
+        long projectDeploymentId = createEnabledProjectDeployment(projectDTO);
+
+        reset(triggerLifecycleFacade);
+
+        projectDeploymentFacade.saveProjectDeploymentWorkflow(
+            toProjectDeploymentWorkflow(
+                projectDeploymentId, getPublishedWorkflowId(projectDTO, projectWorkflow), List.of(), true));
+
+        ArgumentCaptor<Map<String, Object>> triggerParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(triggerLifecycleFacade).executeTriggerEnable(
+            any(), any(), any(), triggerParametersArgumentCaptor.capture(), any(), any(), anyLong());
+
+        assertThat(triggerParametersArgumentCaptor.getValue()).containsEntry("timezone", "Europe/Zagreb");
     }
 
     @Test

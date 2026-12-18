@@ -78,6 +78,7 @@ import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
@@ -150,6 +151,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     private final TriggerLifecycleFacade triggerLifecycleFacade;
     private final String webhookUrl;
     private final ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers;
+    private final ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider;
     private final ComponentConnectionFacade componentConnectionFacade;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
@@ -169,7 +171,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         WorkflowTestConfigurationService workflowTestConfigurationService,
         List<ProjectDeploymentDeleteEventListener> projectDeploymentDeleteEventListeners,
         ObjectProvider<SubflowAiAgentDataSource> subflowAiAgentDataSources,
-        ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers) {
+        ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers,
+        ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider) {
 
         this.componentDefinitionService = componentDefinitionService;
         this.connectionService = connectionService;
@@ -195,6 +198,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         this.workflowService = workflowService;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
         this.workflowConnectionAccessResolvers = workflowConnectionAccessResolvers;
+        this.workflowVariablesResolverObjectProvider = workflowVariablesResolverObjectProvider;
     }
 
     @Override
@@ -1389,7 +1393,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 
             triggerLifecycleFacade.executeTriggerDisable(
                 workflow.getId(), workflowExecutionId, WorkflowNodeType.ofType(workflowTrigger.getType()),
-                workflowTrigger.evaluateParameters(projectDeploymentWorkflow.getInputs(), evaluator),
+                workflowTrigger.evaluateParameters(getTriggerInputs(projectDeploymentWorkflow), evaluator),
                 getConnectionId(projectDeploymentWorkflow, workflowTrigger));
         }
     }
@@ -1750,6 +1754,12 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             .orElse(null);
     }
 
+    private Map<String, ?> getTriggerInputs(ProjectDeploymentWorkflow projectDeploymentWorkflow) {
+        return WorkflowVariablesResolver.withVariables(
+            workflowVariablesResolverObjectProvider.getIfAvailable(), projectDeploymentWorkflow.getInputs(),
+            projectDeploymentWorkflow.getProjectDeploymentId(), PlatformType.AUTOMATION);
+    }
+
     private Set<WorkflowNodeConnection> getWorkflowNodeConnections(String workflowId) {
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
@@ -1817,7 +1827,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 
                 triggerLifecycleFacade.executeTriggerEnable(
                     workflow.getId(), workflowExecutionId, workflowNodeType,
-                    workflowTrigger.evaluateParameters(projectDeploymentWorkflow.getInputs(), evaluator),
+                    workflowTrigger.evaluateParameters(getTriggerInputs(projectDeploymentWorkflow), evaluator),
                     getConnectionId(projectDeploymentWorkflow, workflowTrigger),
                     getWebhookUrl(workflowExecutionId), projectDeployment.getEnvironmentId());
 

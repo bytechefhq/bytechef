@@ -26,6 +26,7 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalSummary;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -33,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -45,17 +47,20 @@ public class ProjectDeploymentJobPrincipalAccessor implements JobPrincipalAccess
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
+    private final ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider;
 
     @SuppressFBWarnings("EI")
     public ProjectDeploymentJobPrincipalAccessor(
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
-        ProjectWorkflowService projectWorkflowService) {
+        ProjectWorkflowService projectWorkflowService,
+        ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider) {
 
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.projectService = projectService;
         this.projectWorkflowService = projectWorkflowService;
+        this.workflowVariablesResolverObjectProvider = workflowVariablesResolverObjectProvider;
     }
 
     @Override
@@ -109,7 +114,9 @@ public class ProjectDeploymentJobPrincipalAccessor implements JobPrincipalAccess
             projectDeploymentWorkflowService.getProjectDeploymentWorkflow(
                 jobPrincipalId, getWorkflowId(jobPrincipalId, workflowUuid));
 
-        return projectDeploymentWorkflow.getInputs();
+        return WorkflowVariablesResolver.withVariables(
+            workflowVariablesResolverObjectProvider.getIfAvailable(), projectDeploymentWorkflow.getInputs(),
+            jobPrincipalId, PlatformType.AUTOMATION);
     }
 
     @Override

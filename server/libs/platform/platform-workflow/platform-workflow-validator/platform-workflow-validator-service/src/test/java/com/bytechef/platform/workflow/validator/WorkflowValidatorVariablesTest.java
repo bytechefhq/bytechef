@@ -18,7 +18,6 @@ package com.bytechef.platform.workflow.validator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.workflow.validator.model.PropertyInfo;
@@ -120,34 +119,6 @@ class WorkflowValidatorVariablesTest {
         validate(workflow, errors, new StringBuilder());
 
         assertNotEquals("", errors.toString());
-    }
-
-    @Test
-    void testVariablePillsInTriggerParametersAreReported() {
-        String workflow = """
-            {
-                "label": "Test Workflow",
-                "description": "Uses variables",
-                "triggers": [
-                    {
-                        "label": "Manual Trigger",
-                        "name": "trigger_1",
-                        "type": "manual/v1/manual",
-                        "parameters": {
-                            "channel": "${vars.CHANNEL}"
-                        }
-                    }
-                ]
-            }
-            """;
-
-        StringBuilder errors = new StringBuilder();
-
-        validate(workflow, errors, new StringBuilder());
-
-        assertTrue(
-            errors.toString()
-                .contains("[trigger_1] Workflow variables cannot be used in trigger parameters."));
     }
 
     private static void validate(String workflow, StringBuilder errors, StringBuilder warnings) {

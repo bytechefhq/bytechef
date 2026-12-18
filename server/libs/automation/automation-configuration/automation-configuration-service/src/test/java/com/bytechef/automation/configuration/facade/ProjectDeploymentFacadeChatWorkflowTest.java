@@ -37,6 +37,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -349,7 +350,8 @@ class ProjectDeploymentFacadeChatWorkflowTest {
             triggerDefinitionService,
             null, null, applicationProperties, null, workflowService, null, List.of(),
             new StaticListableBeanFactory().getBeanProvider(SubflowAiAgentDataSource.class),
-            new StaticListableBeanFactory().getBeanProvider(WorkflowConnectionAccessResolver.class));
+            new StaticListableBeanFactory().getBeanProvider(WorkflowConnectionAccessResolver.class),
+            new StaticListableBeanFactory().getBeanProvider(WorkflowVariablesResolver.class));
     }
 
     private record StubbedChatWorkflow(
