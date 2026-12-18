@@ -29,6 +29,8 @@ services:
       - POSTGRES_DB=bytechef_vectorstore
   ollama:
     image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    deploy:
+      replicas: ${OLLAMA_REPLICAS:-1}
     volumes:
       - ollama_models:/root/.ollama
     environment:
@@ -40,6 +42,8 @@ services:
       retries: 5
   ollama-pull-embedding-model:
     image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    deploy:
+      replicas: ${OLLAMA_REPLICAS:-1}
     depends_on:
       ollama:
         condition: service_healthy
@@ -50,6 +54,8 @@ services:
       - OLLAMA_MODEL=${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
   ollama-pull-chat-model:
     image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    deploy:
+      replicas: ${OLLAMA_REPLICAS:-1}
     depends_on:
       ollama:
         condition: service_healthy
@@ -69,6 +75,7 @@ services:
         condition: service_started
       ollama-pull-embedding-model:
         condition: service_completed_successfully
+        required: false
     environment:
       - BYTECHEF_DATASOURCE_URL=jdbc:postgresql://postgres:5432/bytechef
       - BYTECHEF_DATASOURCE_USERNAME=postgres
