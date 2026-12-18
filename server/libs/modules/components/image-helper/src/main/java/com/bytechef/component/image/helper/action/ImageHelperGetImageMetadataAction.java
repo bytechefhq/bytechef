@@ -59,19 +59,21 @@ public class ImageHelperGetImageMetadataAction {
         FileEntry imageFileEntry = inputParameters.getRequiredFileEntry(IMAGE);
 
         File imageFile = context.file(file -> file.toTempFile(imageFileEntry));
-        ImageInputStream iis = ImageIO.createImageInputStream(imageFile);
-        Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
 
         Map<String, Object> metadataMap = new HashMap<>();
 
-        if (readers.hasNext()) {
-            ImageReader reader = readers.next();
-            reader.setInput(iis, true);
-            IIOMetadata metadata = reader.getImageMetadata(0);
+        try (ImageInputStream iis = ImageIO.createImageInputStream(imageFile)) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
 
-            String[] metadataFormatNames = metadata.getMetadataFormatNames();
-            for (String formatName : metadataFormatNames) {
-                metadataMap.put(formatName, metadata.getAsTree(formatName));
+            if (readers.hasNext()) {
+                ImageReader reader = readers.next();
+                reader.setInput(iis, true);
+                IIOMetadata metadata = reader.getImageMetadata(0);
+
+                String[] metadataFormatNames = metadata.getMetadataFormatNames();
+                for (String formatName : metadataFormatNames) {
+                    metadataMap.put(formatName, metadata.getAsTree(formatName));
+                }
             }
         }
 
