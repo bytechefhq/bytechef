@@ -43,6 +43,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -104,12 +105,14 @@ public class ToolSearchAdvisorConfiguration {
     @Bean
     ToolSearchCatalogWarmup toolSearchCatalogWarmup(
         ObjectProvider<ToolSearchCatalogFeeder> toolSearchCatalogFeederProvider,
-        ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider) {
+        ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
+        @Qualifier("workerExecutor") Executor workerExecutor) {
 
         return new ToolSearchCatalogWarmup(
             toolSearchCatalogFeederProvider.getIfAvailable(),
             globalToolCatalogProvider.orderedStream()
-                .toList());
+                .toList(),
+            workerExecutor);
     }
 
     @Bean
@@ -266,7 +269,7 @@ public class ToolSearchAdvisorConfiguration {
         ToolSearchCatalogWarmup toolSearchCatalogWarmup,
         @Nullable EmbeddingProviderStatusProvider copilotEmbeddingProviderStatusProvider) {
 
-        return environment -> toolSearchCatalogWarmup.warmUp() &&
+        return environment -> toolSearchCatalogWarmup.isReady() &&
             (environment == null || copilotEmbeddingProviderStatusProvider == null ||
                 copilotEmbeddingProviderStatusProvider.isEmbeddingActive(environment.ordinal()));
     }

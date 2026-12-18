@@ -54,6 +54,9 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -74,6 +77,7 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreProperties;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -338,17 +342,52 @@ class ToolSearchAdvisorConfigurationTest {
     @Test
     void testToolSearchIsUnavailableWhenTheCatalogIsNotIndexed() {
         Predicate<Environment> toolSearchAvailability = ToolSearchAdvisorConfiguration.toolSearchAvailability(
-            new ToolSearchCatalogWarmup(null, List.of()), environment -> true);
+            new ToolSearchCatalogWarmup(null, List.of(), Runnable::run), environment -> true);
 
         assertThat(toolSearchAvailability).rejects(Environment.PRODUCTION);
     }
 
     @Test
-    void testToolSearchIsAvailableOnlyInAnEnvironmentThatCanEmbedTheQuery() {
-        Predicate<Environment> toolSearchAvailability = ToolSearchAdvisorConfiguration.toolSearchAvailability(
-            new ToolSearchCatalogWarmup(mock(ToolSearchCatalogFeeder.class), List.of()),
-            environment -> environment == Environment.PRODUCTION.ordinal());
+    void testToolSearchIsUnavailableWithoutWaitingWhileTheCatalogIsBeingIndexed() throws InterruptedException {
+        ToolSearchCatalogFeeder toolSearchCatalogFeeder = mock(ToolSearchCatalogFeeder.class);
+        List<Runnable> queuedTasks = new CopyOnWriteArrayList<>();
+        CountDownLatch queuedLatch = new CountDownLatch(1);
 
+        Predicate<Environment> toolSearchAvailability = ToolSearchAdvisorConfiguration.toolSearchAvailability(
+            new ToolSearchCatalogWarmup(toolSearchCatalogFeeder, List.of(), task -> {
+                queuedTasks.add(task);
+
+                queuedLatch.countDown();
+            }), environment -> true);
+
+        assertThat(toolSearchAvailability).rejects(Environment.PRODUCTION);
+        assertThat(queuedLatch.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(queuedTasks).hasSize(1);
+
+        verifyNoInteractions(toolSearchCatalogFeeder);
+
+        queuedTasks.forEach(Runnable::run);
+
+        assertThat(toolSearchAvailability).accepts(Environment.PRODUCTION);
+    }
+
+    @Test
+    void testToolSearchIsAvailableOnlyInAnEnvironmentThatCanEmbedTheQuery() throws InterruptedException {
+        CountDownLatch indexedLatch = new CountDownLatch(1);
+
+        ToolSearchCatalogWarmup toolSearchCatalogWarmup = new ToolSearchCatalogWarmup(
+            mock(ToolSearchCatalogFeeder.class), List.of(), task -> {
+                task.run();
+
+                indexedLatch.countDown();
+            });
+
+        Predicate<Environment> toolSearchAvailability = ToolSearchAdvisorConfiguration.toolSearchAvailability(
+            toolSearchCatalogWarmup, environment -> environment == Environment.PRODUCTION.ordinal());
+
+        toolSearchCatalogWarmup.onApplicationEvent(mock(ApplicationReadyEvent.class));
+
+        assertThat(indexedLatch.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(toolSearchAvailability)
             .accepts(Environment.PRODUCTION)
             .rejects(Environment.DEVELOPMENT);
