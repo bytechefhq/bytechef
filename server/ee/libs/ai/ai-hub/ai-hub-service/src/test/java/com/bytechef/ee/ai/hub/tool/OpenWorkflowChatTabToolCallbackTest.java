@@ -170,8 +170,11 @@ class OpenWorkflowChatTabToolCallbackTest {
     }
 
     private static ToolContext contextFor(long workspaceId, long userId) {
-        AgentToolInvocationContext invocationContext = new AgentToolInvocationContext(
-            workspaceId, userId, null, "hub-thread", null);
+        AgentToolInvocationContext invocationContext = AgentToolInvocationContext.builder()
+            .workspaceId(workspaceId)
+            .userId(userId)
+            .conversationId("hub-thread")
+            .build();
 
         return new ToolContext(invocationContext.toToolContext());
     }

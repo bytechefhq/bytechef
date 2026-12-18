@@ -269,4 +269,18 @@ class CopilotToolContextUtilsTest {
             .doesNotContainKey(AgentToolInvocationContext.TOOL_CONTEXT_LLM_PROVIDER_KEY)
             .doesNotContainKey(AgentToolInvocationContext.TOOL_CONTEXT_LLM_MODEL_KEY);
     }
+
+    @Test
+    void testPropagatesTheSelectedEffort() {
+        State state = new State();
+
+        state.set(AgentStateConstants.STATE_ENVIRONMENT_ID, 1L);
+        state.set(AgentStateConstants.STATE_USER_SELECTED_REASONING_EFFORT, "HIGH");
+
+        Map<String, Object> toolContext = CopilotToolContextUtils.toToolContext(state);
+
+        assertThat(toolContext)
+            .containsEntry(AgentToolInvocationContext.TOOL_CONTEXT_LLM_REASONING_EFFORT_KEY, "HIGH")
+            .doesNotContainKey(AgentToolInvocationContext.TOOL_CONTEXT_LLM_MODEL_KEY);
+    }
 }

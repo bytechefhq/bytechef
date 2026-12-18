@@ -164,8 +164,12 @@ class CreateWorkflowChatToolCallbackTest {
     }
 
     private static ToolContext contextFor(long workspaceId, long userId, Long environmentId) {
-        AgentToolInvocationContext invocationContext = new AgentToolInvocationContext(
-            workspaceId, userId, environmentId, "thread-1", null);
+        AgentToolInvocationContext invocationContext = AgentToolInvocationContext.builder()
+            .workspaceId(workspaceId)
+            .userId(userId)
+            .environmentId(environmentId)
+            .conversationId("thread-1")
+            .build();
 
         return new ToolContext(invocationContext.toToolContext());
     }

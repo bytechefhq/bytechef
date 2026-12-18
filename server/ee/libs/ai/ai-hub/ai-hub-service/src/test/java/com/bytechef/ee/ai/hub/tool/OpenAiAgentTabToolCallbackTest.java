@@ -33,7 +33,13 @@ import tools.jackson.databind.json.JsonMapper;
 class OpenAiAgentTabToolCallbackTest {
 
     private static final ToolContext TOOL_CONTEXT = new ToolContext(
-        new AgentToolInvocationContext(7L, 42L, 0L, "thread-9", null).toToolContext());
+        AgentToolInvocationContext.builder()
+            .workspaceId(7L)
+            .userId(42L)
+            .environmentId(0L)
+            .conversationId("thread-9")
+            .build()
+            .toToolContext());
 
     private final AiAgentFacade aiAgentFacade = mock(AiAgentFacade.class);
     private final ToolArtifactRecorder artifactRecorder = mock(ToolArtifactRecorder.class);

@@ -123,8 +123,12 @@ class ListChatWorkflowsToolCallbackTest {
     }
 
     private static ToolContext contextWithEnvironment(long environmentId) {
-        AgentToolInvocationContext invocationContext = new AgentToolInvocationContext(
-            WORKSPACE_ID, 3L, environmentId, "thread-1", null);
+        AgentToolInvocationContext invocationContext = AgentToolInvocationContext.builder()
+            .workspaceId(WORKSPACE_ID)
+            .userId(3L)
+            .environmentId(environmentId)
+            .conversationId("thread-1")
+            .build();
 
         return new ToolContext(invocationContext.toToolContext());
     }

@@ -25,6 +25,7 @@ import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.tool.context.ScopedToolContextKeys;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
 import java.util.HashMap;
 import java.util.Map;
@@ -67,6 +68,8 @@ public final class CopilotToolContextUtils {
 
         String llmProvider = StringUtils.asString(state.get(AgentStateConstants.STATE_USER_SELECTED_LLM_PROVIDER));
         String llmModel = StringUtils.asString(state.get(AgentStateConstants.STATE_USER_SELECTED_LLM_MODEL));
+        ReasoningEffort reasoningEffort = ReasoningEffort.parse(
+            state.get(AgentStateConstants.STATE_USER_SELECTED_REASONING_EFFORT));
 
         if (llmProvider == null || llmModel == null) {
             if ((llmProvider == null) != (llmModel == null)) {
@@ -89,6 +92,7 @@ public final class CopilotToolContextUtils {
                 .authentication(authentication)
                 .llmProvider(llmProvider)
                 .llmModel(llmModel)
+                .llmReasoningEffort(reasoningEffort)
                 .build()
                 .toToolContext());
 

@@ -30,6 +30,7 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.exception.ConflictException;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.HashMap;
 import java.util.Map;
@@ -100,6 +101,8 @@ class AiHubApprovalGateToolCallbackTest {
         assertThat(saved.getArguments()).isEqualTo("{\"projectId\":1}");
         assertThat(saved.getMode()).isEqualTo("BUILD");
         assertThat(saved.getLlmProvider()).isEqualTo("anthropic");
+        assertThat(saved.getLlmModel()).isEqualTo("claude-fable-5-1");
+        assertThat(saved.getLlmReasoningEffort()).isEqualTo(ReasoningEffort.EXTRA);
     }
 
     @Test
@@ -343,6 +346,7 @@ class AiHubApprovalGateToolCallbackTest {
                 .conversationId(THREAD_ID)
                 .llmProvider("anthropic")
                 .llmModel("claude-fable-5-1")
+                .llmReasoningEffort(ReasoningEffort.EXTRA)
                 .build()
                 .toToolContext());
 

@@ -9,6 +9,7 @@ package com.bytechef.ee.ai.hub.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -22,6 +23,7 @@ import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
 import com.bytechef.ai.copilot.agent.CopilotChatClientResolver;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,31 +63,33 @@ class AiHubChatClientResolverTest {
 
     @Test
     void testUserSelectedResolvesViaCatalog() {
-        when(catalogChatClientResolver.resolve(OPENAI_KEY, OPENAI_MODEL, ENVIRONMENT_ID)).thenReturn(openAiChatClient);
+        when(catalogChatClientResolver.resolve(OPENAI_KEY, OPENAI_MODEL, null, ENVIRONMENT_ID))
+            .thenReturn(openAiChatClient);
 
         assertThat(aiHubChatClientResolver.resolve(selectedState())).isSameAs(openAiChatClient);
-        verify(catalogChatClientResolver, never()).resolveDefault(anyInt());
+        verify(catalogChatClientResolver, never()).resolveDefault(any(), anyInt());
     }
 
     @Test
     void testNoSelectionResolvesTheEnvironmentDefault() {
-        when(catalogChatClientResolver.resolveDefault(ENVIRONMENT_ID)).thenReturn(defaultChatClient);
+        when(catalogChatClientResolver.resolveDefault(null, ENVIRONMENT_ID)).thenReturn(defaultChatClient);
 
         assertThat(aiHubChatClientResolver.resolve(createState())).isSameAs(defaultChatClient);
-        verify(catalogChatClientResolver, never()).resolve(anyString(), anyString(), anyInt());
+        verify(catalogChatClientResolver, never()).resolve(anyString(), anyString(), any(), anyInt());
     }
 
     @Test
     void testNoSelectionPrefersTheConfiguredCopilotProvider() {
-        when(catalogChatClientResolver.resolvePreferred(ANTHROPIC_KEY, ENVIRONMENT_ID)).thenReturn(preferredChatClient);
-        when(catalogChatClientResolver.resolveDefault(ENVIRONMENT_ID)).thenReturn(defaultChatClient);
+        when(catalogChatClientResolver.resolvePreferred(ANTHROPIC_KEY, null, ENVIRONMENT_ID))
+            .thenReturn(preferredChatClient);
+        when(catalogChatClientResolver.resolveDefault(null, ENVIRONMENT_ID)).thenReturn(defaultChatClient);
 
         assertThat(createResolver(ANTHROPIC_KEY).resolve(createState())).isSameAs(preferredChatClient);
     }
 
     @Test
     void testUnusablePreferredProviderResolvesTheEnvironmentDefault() {
-        when(catalogChatClientResolver.resolveDefault(ENVIRONMENT_ID)).thenReturn(defaultChatClient);
+        when(catalogChatClientResolver.resolveDefault(null, ENVIRONMENT_ID)).thenReturn(defaultChatClient);
 
         assertThat(createResolver(ANTHROPIC_KEY).resolve(createState())).isSameAs(defaultChatClient);
     }
@@ -99,26 +103,26 @@ class AiHubChatClientResolverTest {
         assertThatThrownBy(() -> aiHubChatClientResolver.resolve(state))
             .isInstanceOf(ChatModelUnavailableException.class)
             .hasMessageContaining("The model selection is incomplete");
-        verify(catalogChatClientResolver, never()).resolveDefault(anyInt());
+        verify(catalogChatClientResolver, never()).resolveDefault(any(), anyInt());
     }
 
     @Test
     void testUnresolvableSelectionFails() {
-        when(catalogChatClientResolver.resolveDefault(ENVIRONMENT_ID)).thenReturn(defaultChatClient);
+        when(catalogChatClientResolver.resolveDefault(null, ENVIRONMENT_ID)).thenReturn(defaultChatClient);
 
         assertThatThrownBy(() -> aiHubChatClientResolver.resolve(selectedState()))
             .isInstanceOf(SelectedChatModelUnavailableException.class)
             .hasMessageContaining(
                 "The selected model " + OPENAI_MODEL + " (" + OPENAI_KEY + ") is not available in environment " +
                     ENVIRONMENT_ID);
-        verify(catalogChatClientResolver, never()).resolveDefault(anyInt());
+        verify(catalogChatClientResolver, never()).resolveDefault(any(), anyInt());
     }
 
     @Test
     void testSelectionResolutionFailureIsWrapped() {
         IllegalStateException cause = new IllegalStateException("factory failed");
 
-        when(catalogChatClientResolver.resolve(OPENAI_KEY, OPENAI_MODEL, ENVIRONMENT_ID)).thenThrow(cause);
+        when(catalogChatClientResolver.resolve(OPENAI_KEY, OPENAI_MODEL, null, ENVIRONMENT_ID)).thenThrow(cause);
 
         assertThatThrownBy(() -> aiHubChatClientResolver.resolve(selectedState()))
             .isExactlyInstanceOf(ChatModelUnavailableException.class)
@@ -138,7 +142,7 @@ class AiHubChatClientResolverTest {
     void testDefaultResolutionFailureFails() {
         IllegalStateException cause = new IllegalStateException("catalog down");
 
-        when(catalogChatClientResolver.resolveDefault(ENVIRONMENT_ID)).thenThrow(cause);
+        when(catalogChatClientResolver.resolveDefault(null, ENVIRONMENT_ID)).thenThrow(cause);
 
         assertThatThrownBy(() -> aiHubChatClientResolver.resolve(createState()))
             .isInstanceOf(ChatModelUnavailableException.class)
@@ -147,7 +151,7 @@ class AiHubChatClientResolverTest {
 
     @Test
     void testClientEnvironmentIsIgnoredInFavourOfTheVerifiedOne() {
-        when(catalogChatClientResolver.resolveDefault(ENVIRONMENT_ID)).thenReturn(defaultChatClient);
+        when(catalogChatClientResolver.resolveDefault(null, ENVIRONMENT_ID)).thenReturn(defaultChatClient);
 
         State state = createState();
 
@@ -168,7 +172,7 @@ class AiHubChatClientResolverTest {
         assertThatThrownBy(() -> aiHubChatClientResolver.resolve(state))
             .isInstanceOf(ChatModelUnavailableException.class)
             .hasMessageContaining("The AI Hub run carries no environment");
-        verify(catalogChatClientResolver, never()).resolve(anyString(), anyString(), anyInt());
+        verify(catalogChatClientResolver, never()).resolve(anyString(), anyString(), any(), anyInt());
     }
 
     @Test
@@ -210,5 +214,17 @@ class AiHubChatClientResolverTest {
         copilot.setProvider(provider);
 
         return applicationProperties;
+    }
+
+    @Test
+    void testCopiesSelectedEffort() {
+        when(catalogChatClientResolver.resolve(OPENAI_KEY, OPENAI_MODEL, ReasoningEffort.LOW, ENVIRONMENT_ID))
+            .thenReturn(openAiChatClient);
+
+        State state = selectedState();
+
+        state.set(AiHubStateKeys.USER_SELECTED_REASONING_EFFORT_KEY, "LOW");
+
+        assertThat(aiHubChatClientResolver.resolve(state)).isSameAs(openAiChatClient);
     }
 }

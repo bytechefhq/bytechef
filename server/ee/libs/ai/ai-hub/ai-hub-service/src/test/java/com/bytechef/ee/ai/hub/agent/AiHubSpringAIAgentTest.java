@@ -96,6 +96,21 @@ class AiHubSpringAIAgentTest {
     }
 
     @Test
+    void testToolContextCarriesTheSelectedEffortWithoutAModel() throws AGUIException {
+        AiHubSpringAIAgent aiHubSpringAIAgent = createAgent();
+
+        State state = verifiedState();
+
+        state.set(AiHubStateKeys.USER_SELECTED_REASONING_EFFORT_KEY, "EXTRA");
+
+        Map<String, Object> toolContext = aiHubSpringAIAgent.toolContext(createInput(state));
+
+        assertThat(toolContext)
+            .containsEntry(AgentToolInvocationContext.TOOL_CONTEXT_LLM_REASONING_EFFORT_KEY, "EXTRA")
+            .doesNotContainKey(AgentToolInvocationContext.TOOL_CONTEXT_LLM_MODEL_KEY);
+    }
+
+    @Test
     void testOffersTheWebSearchToolsOfTheVerifiedEnvironmentUnderTheirOwnNames() throws AGUIException {
         WebSearchToolCallbacks webSearchToolCallbackProvider = mock(WebSearchToolCallbacks.class);
         ToolCallback braveWebSearchToolCallback = mock(ToolCallback.class);

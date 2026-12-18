@@ -24,6 +24,7 @@ public final class AgentStateConstants {
     public static final String STATE_ENVIRONMENT_ID = "environmentId";
     public static final String STATE_USER_SELECTED_LLM_MODEL = "userSelectedLlmModel";
     public static final String STATE_USER_SELECTED_LLM_PROVIDER = "userSelectedLlmProvider";
+    public static final String STATE_USER_SELECTED_REASONING_EFFORT = "userSelectedReasoningEffort";
 
     private AgentStateConstants() {
     }

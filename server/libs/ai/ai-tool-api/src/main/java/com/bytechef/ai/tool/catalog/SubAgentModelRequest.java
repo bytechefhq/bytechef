@@ -19,6 +19,7 @@ package com.bytechef.ai.tool.catalog;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -26,12 +27,15 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public record SubAgentModelRequest(
-    @Nullable Long environmentId, @Nullable String llmProvider, @Nullable String llmModel) {
+    @Nullable Long environmentId, @Nullable String llmProvider, @Nullable String llmModel,
+    @Nullable ReasoningEffort llmReasoningEffort) {
 
     public static SubAgentModelRequest fromToolContext(Map<String, Object> toolContext) {
         return new SubAgentModelRequest(
             NumberUtils.asLong(toolContext.get(AgentToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY)),
             StringUtils.asString(toolContext.get(AgentToolInvocationContext.TOOL_CONTEXT_LLM_PROVIDER_KEY)),
-            StringUtils.asString(toolContext.get(AgentToolInvocationContext.TOOL_CONTEXT_LLM_MODEL_KEY)));
+            StringUtils.asString(toolContext.get(AgentToolInvocationContext.TOOL_CONTEXT_LLM_MODEL_KEY)),
+            ReasoningEffort.parse(
+                toolContext.get(AgentToolInvocationContext.TOOL_CONTEXT_LLM_REASONING_EFFORT_KEY)));
     }
 }

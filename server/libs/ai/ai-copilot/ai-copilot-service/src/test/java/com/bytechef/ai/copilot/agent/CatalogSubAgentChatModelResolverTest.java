@@ -18,6 +18,7 @@ package com.bytechef.ai.copilot.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -29,6 +30,7 @@ import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
 import com.bytechef.ai.tool.catalog.SubAgentModelRequest;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolver;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,7 +57,7 @@ class CatalogSubAgentChatModelResolverTest {
     void testResolvesThePickedModel() {
         ChatModel chatModel = mock(ChatModel.class);
 
-        when(catalogChatClientResolver.resolveChatModel("anthropic", "claude-opus-4", 1))
+        when(catalogChatClientResolver.resolveChatModel("anthropic", "claude-opus-4", null, 1))
             .thenReturn(chatModel);
 
         Map<String, Object> toolContext = Map.of(
@@ -70,7 +72,7 @@ class CatalogSubAgentChatModelResolverTest {
     void testResolvesTheEnvironmentDefaultWhenNoPickIsPresent() {
         ChatModel chatModel = mock(ChatModel.class);
 
-        when(catalogChatClientResolver.resolveDefaultChatModel("anthropic", 1)).thenReturn(chatModel);
+        when(catalogChatClientResolver.resolveDefaultChatModel("anthropic", null, 1)).thenReturn(chatModel);
 
         Map<String, Object> toolContext = Map.of(AgentToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 1L);
 
@@ -113,7 +115,7 @@ class CatalogSubAgentChatModelResolverTest {
 
     @Test
     void testThrowsWhenTheCatalogCannotResolveThePair() {
-        when(catalogChatClientResolver.resolveChatModel(anyString(), anyString(), anyInt()))
+        when(catalogChatClientResolver.resolveChatModel(anyString(), anyString(), any(), anyInt()))
             .thenReturn(null);
 
         assertThatThrownBy(() -> resolver.resolve(SubAgentModelRequest.fromToolContext(fullToolContext())))
@@ -125,7 +127,7 @@ class CatalogSubAgentChatModelResolverTest {
     void testThrowsWhenTheCatalogThrows() {
         IllegalStateException cause = new IllegalStateException("provider exploded");
 
-        when(catalogChatClientResolver.resolveChatModel(anyString(), anyString(), anyInt()))
+        when(catalogChatClientResolver.resolveChatModel(anyString(), anyString(), any(), anyInt()))
             .thenThrow(cause);
 
         assertThatThrownBy(() -> resolver.resolve(SubAgentModelRequest.fromToolContext(fullToolContext())))
@@ -139,7 +141,7 @@ class CatalogSubAgentChatModelResolverTest {
     void testUnrelatedFailureOfTheDefaultLookupIsNotReportedAsNoProvider() {
         IllegalStateException cause = new IllegalStateException("connection refused");
 
-        when(catalogChatClientResolver.resolveDefaultChatModel("anthropic", 1)).thenThrow(cause);
+        when(catalogChatClientResolver.resolveDefaultChatModel("anthropic", null, 1)).thenThrow(cause);
 
         Map<String, Object> toolContext = Map.of(AgentToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 1L);
 
@@ -154,7 +156,7 @@ class CatalogSubAgentChatModelResolverTest {
     void testKeepsTheMessageOfAnIllegalArgumentException() {
         IllegalArgumentException cause = new IllegalArgumentException("The Anthropic API key is not set");
 
-        when(catalogChatClientResolver.resolveChatModel(anyString(), anyString(), anyInt()))
+        when(catalogChatClientResolver.resolveChatModel(anyString(), anyString(), any(), anyInt()))
             .thenThrow(cause);
 
         assertThatThrownBy(() -> resolver.resolve(SubAgentModelRequest.fromToolContext(fullToolContext())))
@@ -179,5 +181,35 @@ class CatalogSubAgentChatModelResolverTest {
         copilot.setProvider(provider);
 
         return applicationProperties;
+    }
+
+    @Test
+    void testSubAgentInheritsEffort() {
+        ChatModel chatModel = mock(ChatModel.class);
+
+        when(catalogChatClientResolver.resolveChatModel("anthropic", "claude-opus-4", ReasoningEffort.MAX, 1))
+            .thenReturn(chatModel);
+
+        Map<String, Object> toolContext = Map.of(
+            AgentToolInvocationContext.TOOL_CONTEXT_LLM_PROVIDER_KEY, "anthropic",
+            AgentToolInvocationContext.TOOL_CONTEXT_LLM_MODEL_KEY, "claude-opus-4",
+            AgentToolInvocationContext.TOOL_CONTEXT_LLM_REASONING_EFFORT_KEY, "MAX",
+            AgentToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 1L);
+
+        assertThat(resolver.resolve(SubAgentModelRequest.fromToolContext(toolContext))).isSameAs(chatModel);
+    }
+
+    @Test
+    void testSubAgentOnTheDefaultModelInheritsEffort() {
+        ChatModel chatModel = mock(ChatModel.class);
+
+        when(catalogChatClientResolver.resolveDefaultChatModel("anthropic", ReasoningEffort.HIGH, 1))
+            .thenReturn(chatModel);
+
+        Map<String, Object> toolContext = Map.of(
+            AgentToolInvocationContext.TOOL_CONTEXT_LLM_REASONING_EFFORT_KEY, "HIGH",
+            AgentToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 1L);
+
+        assertThat(resolver.resolve(SubAgentModelRequest.fromToolContext(toolContext))).isSameAs(chatModel);
     }
 }

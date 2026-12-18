@@ -374,6 +374,7 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
             .tenantId(TenantContext.getCurrentTenantId())
             .llmProvider(aiHubToolApproval.getLlmProvider())
             .llmModel(aiHubToolApproval.getLlmModel())
+            .llmReasoningEffort(aiHubToolApproval.getLlmReasoningEffort())
             .build();
 
         toolContext.putAll(agentToolInvocationContext.toToolContext());
