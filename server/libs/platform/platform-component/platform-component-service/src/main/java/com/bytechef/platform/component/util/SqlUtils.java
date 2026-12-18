@@ -102,12 +102,9 @@ public class SqlUtils {
     public static void checkColumnTypes(
         String schema, String table, List<Map<String, Object>> rows, DataSource dataSource) {
 
-        try {
-            Connection connection = dataSource.getConnection();
-
-            DatabaseMetaData databaseMetaData = connection.getMetaData();
-
-            ResultSet resultSet = databaseMetaData.getColumns(null, schema, table, null);
+        try (Connection connection = dataSource.getConnection();
+            ResultSet resultSet = connection.getMetaData()
+                .getColumns(null, schema, table, null)) {
 
             while (resultSet.next()) {
                 if (!isColumnOfTable(resultSet, schema, table)) {
