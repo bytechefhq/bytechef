@@ -9,6 +9,9 @@ query aiProviderCatalog($environment: ID!) {
         models {
             name
             label
+            supportsReasoningEffort
+            supportsReasoningEffortOff
         }
+        reasoningEffortLevels
     }
 }
