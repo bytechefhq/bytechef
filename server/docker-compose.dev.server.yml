@@ -7,6 +7,8 @@ services:
       - "8025:8025"
   ollama:
     image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    deploy:
+      replicas: ${OLLAMA_REPLICAS:-1}
     volumes:
       - ollama_models:/root/.ollama
     environment:
@@ -18,6 +20,8 @@ services:
       retries: 5
   ollama-pull-embedding-model:
     image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    deploy:
+      replicas: ${OLLAMA_REPLICAS:-1}
     depends_on:
       ollama:
         condition: service_healthy
@@ -28,6 +32,8 @@ services:
       - OLLAMA_MODEL=${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
   ollama-pull-chat-model:
     image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    deploy:
+      replicas: ${OLLAMA_REPLICAS:-1}
     depends_on:
       ollama:
         condition: service_healthy
@@ -87,6 +93,7 @@ services:
     depends_on:
       ollama-pull-embedding-model:
         condition: service_completed_successfully
+        required: false
       pgvector:
         condition: service_started
       postgres:
