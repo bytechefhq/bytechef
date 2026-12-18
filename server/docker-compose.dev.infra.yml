@@ -35,6 +35,7 @@ services:
       - OLLAMA_MODEL=${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
   ollama-pull-chat-model:
     image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    profiles: [ "qwen3" ]
     deploy:
       replicas: ${OLLAMA_REPLICAS:-1}
     depends_on:
