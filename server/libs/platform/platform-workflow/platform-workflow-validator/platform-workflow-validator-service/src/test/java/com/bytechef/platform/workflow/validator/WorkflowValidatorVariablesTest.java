@@ -45,7 +45,7 @@ class WorkflowValidatorVariablesTest {
         "manual/v1/manual", new PropertyInfo("triggerResult", "STRING", null, false, false, null, null));
 
     @BeforeAll
-    public static void beforeAll() {
+    static void beforeAll() {
         JsonUtils.setObjectMapper(
             JsonMapper.builder()
                 .build());
