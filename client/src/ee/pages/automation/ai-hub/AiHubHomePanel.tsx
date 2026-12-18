@@ -2,6 +2,7 @@ import AiHubChatsSidebarToggle from '@/ee/pages/automation/ai-hub/AiHubChatsSide
 import AiHubHomeSkeleton from '@/ee/pages/automation/ai-hub/AiHubHomeSkeleton';
 import {useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import AiHubChatComposer from '@/ee/pages/automation/ai-hub/composer/AiHubChatComposer';
+import getAiHubProviderNotice from '@/ee/pages/automation/ai-hub/getAiHubProviderNotice';
 import useAiHubChatLaunchers from '@/ee/pages/automation/ai-hub/hooks/useAiHubChatLaunchers';
 import useAiHubPromptFromLocation from '@/ee/pages/automation/ai-hub/hooks/useAiHubPromptFromLocation';
 import AiHubSuggestionChips from '@/ee/pages/automation/ai-hub/messages/AiHubSuggestionChips';
@@ -28,7 +29,7 @@ const AiHubHomePanel = () => {
 
     useAiHubPromptFromLocation();
 
-    const {data: defaultModelData} = useAiDefaultModelQuery({
+    const {data: defaultModelData, isPending: isDefaultModelPending} = useAiDefaultModelQuery({
         environment: String(currentEnvironmentId),
     });
     const {data: providerCatalogData, isPending: isProviderCatalogPending} = useAiProviderCatalogQuery(
@@ -38,7 +39,11 @@ const AiHubHomePanel = () => {
 
     const aiProviderCatalog = providerCatalogData?.aiProviderCatalog;
 
-    const showNoProvidersEnabled = aiProviderCatalog != null && !aiProviderCatalog.some((provider) => provider.enabled);
+    const isProviderStatePending = isProviderCatalogPending || isDefaultModelPending;
+
+    const providerNotice = getAiHubProviderNotice({aiProviderCatalog, defaultModelData});
+
+    const showNoProvidersEnabled = providerNotice != null;
 
     const shownLlmSelection =
         draftLlmSelection?.provider != null && draftLlmSelection.model != null
@@ -54,10 +59,10 @@ const AiHubHomePanel = () => {
             </div>
 
             <div className="flex flex-1 items-center justify-center px-4">
-                {isProviderCatalogPending && <AiHubHomeSkeleton />}
+                {isProviderStatePending && <AiHubHomeSkeleton />}
 
-                {!isProviderCatalogPending && showNoProvidersEnabled && (
-                    <NoAiProvidersEmptyState description="Basil needs a model from an AI provider, such as OpenAI or Anthropic, to answer questions and build workflows. Set one up for this environment before you start chatting.">
+                {!isProviderStatePending && providerNotice && (
+                    <NoAiProvidersEmptyState description={providerNotice.description} title={providerNotice.title}>
                         {workflowChats.length > 0 && (
                             <section
                                 aria-labelledby="ai-hub-workflow-chats-heading"
@@ -118,7 +123,7 @@ const AiHubHomePanel = () => {
                     </NoAiProvidersEmptyState>
                 )}
 
-                {!isProviderCatalogPending && !showNoProvidersEnabled && (
+                {!isProviderStatePending && !showNoProvidersEnabled && (
                     <div className="flex w-full max-w-2xl flex-col gap-6">
                         <div className="text-center">
                             <h2 className="text-2xl font-semibold text-foreground">What should we get done?</h2>

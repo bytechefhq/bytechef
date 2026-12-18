@@ -12,9 +12,15 @@ interface NoAiProvidersEmptyStateProps {
     children?: ReactNode;
     className?: string;
     description: ReactNode;
+    title?: string;
 }
 
-const NoAiProvidersEmptyState = ({children, className, description}: NoAiProvidersEmptyStateProps) => {
+const NoAiProvidersEmptyState = ({
+    children,
+    className,
+    description,
+    title = 'No AI provider set up',
+}: NoAiProvidersEmptyStateProps) => {
     const isTenantAdmin = useIsTenantAdmin();
 
     const navigate = useNavigate();
@@ -31,7 +37,7 @@ const NoAiProvidersEmptyState = ({children, className, description}: NoAiProvide
             docsLink={{href: AI_PROVIDERS_DOCUMENTATION_URL, label: 'How to set up AI providers'}}
             icon={<BrainCircuitIcon />}
             note={isTenantAdmin ? undefined : 'Ask an administrator to set up an AI provider.'}
-            title="No AI provider set up"
+            title={title}
         >
             {children}
         </EmptyState>

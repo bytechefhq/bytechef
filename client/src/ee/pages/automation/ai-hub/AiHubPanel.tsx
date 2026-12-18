@@ -8,6 +8,7 @@ import {getChatDisplayTitle, isWebhookBridgedChat} from '@/ee/pages/automation/a
 import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat';
 import {useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import AiHubChatComposer from '@/ee/pages/automation/ai-hub/composer/AiHubChatComposer';
+import getAiHubProviderNotice from '@/ee/pages/automation/ai-hub/getAiHubProviderNotice';
 import useAiHubChatLaunchers from '@/ee/pages/automation/ai-hub/hooks/useAiHubChatLaunchers';
 import AiHubThread from '@/ee/pages/automation/ai-hub/messages/AiHubThread';
 import useAiHubSettingsStore from '@/ee/pages/automation/ai-hub/stores/useAiHubSettingsStore';
@@ -44,7 +45,9 @@ const AiHubPanel = () => {
         }))
     );
 
-    const {data: defaultModelData} = useAiDefaultModelQuery({environment: String(currentEnvironmentId)});
+    const {data: defaultModelData, isPending: isDefaultModelPending} = useAiDefaultModelQuery({
+        environment: String(currentEnvironmentId),
+    });
     const {data: providerCatalogData, isPending: isProviderCatalogPending} = useAiProviderCatalogQuery(
         {environment: String(currentEnvironmentId)},
         {enabled: currentEnvironmentId >= 0}
@@ -62,10 +65,13 @@ const AiHubPanel = () => {
 
     const aiProviderCatalog = providerCatalogData?.aiProviderCatalog;
 
-    const showProviderCatalogLoader = !isWorkflowChat && isProviderCatalogPending;
+    const showProviderCatalogLoader = !isWorkflowChat && (isProviderCatalogPending || isDefaultModelPending);
 
-    const showNoProvidersEnabled =
-        !isWorkflowChat && aiProviderCatalog != null && !aiProviderCatalog.some((provider) => provider.enabled);
+    const providerNotice = isWorkflowChat
+        ? undefined
+        : getAiHubProviderNotice({aiProviderCatalog, continuingChat: true, defaultModelData});
+
+    const showNoProvidersEnabled = providerNotice != null;
 
     const shownLlmSelection =
         chatLlmSelection?.provider != null && chatLlmSelection.model != null
@@ -151,9 +157,12 @@ const AiHubPanel = () => {
                 >
                     {showProviderCatalogLoader && <AiHubComposerSkeleton />}
 
-                    {showNoProvidersEnabled && (
+                    {providerNotice && (
                         <div className="flex justify-center px-4 py-6">
-                            <NoAiProvidersEmptyState description="Basil needs a model from an AI provider, such as OpenAI or Anthropic, to answer questions and build workflows. Set one up for this environment before you continue this chat." />
+                            <NoAiProvidersEmptyState
+                                description={providerNotice.description}
+                                title={providerNotice.title}
+                            />
                         </div>
                     )}
 
