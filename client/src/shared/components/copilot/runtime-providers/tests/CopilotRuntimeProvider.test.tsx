@@ -1,4 +1,7 @@
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
 import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {type ReasoningEffort, useAiProviderCatalogQuery} from '@/shared/middleware/graphql';
 import {AppendMessage, ThreadMessageLike, useExternalStoreRuntime} from '@assistant-ui/react';
 import {act, render, waitFor} from '@testing-library/react';
 import {ReactNode, StrictMode} from 'react';
@@ -313,6 +316,100 @@ describe('CopilotRuntimeProvider', () => {
 
             expect(getAgent().runAgent).not.toHaveBeenCalled();
             expect(useCopilotStore.getState().pendingPrompt).toBe('Summarize support tickets');
+        });
+    });
+
+    describe('reasoning effort', () => {
+        const WORKSPACE_ID = 1049;
+
+        const sendMessage = async () => {
+            render(<CopilotRuntimeProvider>child</CopilotRuntimeProvider>);
+
+            await act(async () => {
+                await getRuntimeOptions().onNew({content: [{text: 'hello', type: 'text'}]} as unknown as AppendMessage);
+            });
+
+            return getAgent().setState.mock.lastCall![0];
+        };
+
+        beforeEach(() => {
+            agents.length = 0;
+
+            localStorage.clear();
+
+            vi.mocked(useAiProviderCatalogQuery).mockReturnValue({
+                data: {
+                    aiProviderCatalog: [
+                        {enabled: true, key: 'ai.provider.openAi', models: [{name: 'gpt-5'}], supportsModelById: false},
+                    ],
+                },
+            } as unknown as ReturnType<typeof useAiProviderCatalogQuery>);
+
+            useWorkspaceStore.setState({currentWorkspaceId: WORKSPACE_ID});
+
+            useCopilotStore.setState({
+                conversationId: 'conversation-4',
+                messages: [],
+                selectedLlmModel: null,
+                selectedLlmProvider: null,
+                selectedReasoningEffort: undefined,
+            });
+        });
+
+        afterEach(() => {
+            vi.mocked(useAiProviderCatalogQuery).mockReturnValue({data: undefined} as unknown as ReturnType<
+                typeof useAiProviderCatalogQuery
+            >);
+
+            useCopilotStore.setState({
+                selectedLlmModel: null,
+                selectedLlmProvider: null,
+                selectedReasoningEffort: undefined,
+            });
+        });
+
+        it('sends the selected effort', async () => {
+            useCopilotStore.setState({
+                selectedLlmModel: 'gpt-5',
+                selectedLlmProvider: 'ai.provider.openAi',
+                selectedReasoningEffort: 'HIGH' as ReasoningEffort,
+            });
+
+            expect(await sendMessage()).toMatchObject({
+                userSelectedLlmModel: 'gpt-5',
+                userSelectedLlmProvider: 'ai.provider.openAi',
+                userSelectedReasoningEffort: 'HIGH',
+            });
+        });
+
+        it('falls back to the remembered effort', async () => {
+            writeLastUsedModel(WORKSPACE_ID, 'ai.provider.openAi', 'gpt-5', 'MEDIUM' as ReasoningEffort);
+
+            expect(await sendMessage()).toMatchObject({
+                userSelectedLlmModel: 'gpt-5',
+                userSelectedLlmProvider: 'ai.provider.openAi',
+                userSelectedReasoningEffort: 'MEDIUM',
+            });
+        });
+
+        it('omits the effort when the user picked Default over a remembered one', async () => {
+            writeLastUsedModel(WORKSPACE_ID, 'ai.provider.openAi', 'gpt-5', 'MEDIUM' as ReasoningEffort);
+
+            useCopilotStore.setState({selectedReasoningEffort: null});
+
+            const state = await sendMessage();
+
+            expect(state).toMatchObject({userSelectedLlmModel: 'gpt-5'});
+            expect(state).not.toHaveProperty('userSelectedReasoningEffort');
+        });
+
+        it('omits the effort when Default', async () => {
+            writeLastUsedModel(WORKSPACE_ID, 'ai.provider.openAi', 'gpt-5', null);
+
+            const state = await sendMessage();
+
+            expect(state).toMatchObject({userSelectedLlmModel: 'gpt-5'});
+            expect(state).not.toHaveProperty('userSelectedReasoningEffort');
         });
     });
 });

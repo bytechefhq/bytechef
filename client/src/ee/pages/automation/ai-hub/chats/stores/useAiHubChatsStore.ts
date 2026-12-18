@@ -1,4 +1,4 @@
-import {AiHubChatStatus} from '@/shared/middleware/graphql';
+import {AiHubChatStatus, ReasoningEffort} from '@/shared/middleware/graphql';
 import {create} from 'zustand';
 import {devtools} from 'zustand/middleware';
 
@@ -7,6 +7,7 @@ export type ChatActivityStateType = 'paused';
 interface LlmSelectionI {
     model: string | null;
     provider: string | null;
+    reasoningEffort?: ReasoningEffort | null;
 }
 
 interface AiHubChatsStateI {
@@ -23,9 +24,20 @@ interface AiHubChatsStateI {
     searchTerm: string;
     setActiveFilter: (filter: AiHubChatStatus) => void;
     setActivityState: (threadId: string, state: ChatActivityStateType) => void;
-    setChatLlmSelection: (chatId: number, provider: string | null, model: string | null) => void;
+    setChatLlmSelection: (
+        chatId: number,
+        provider: string | null,
+        model: string | null,
+        reasoningEffort?: ReasoningEffort | null
+    ) => void;
+    setChatReasoningEffort: (chatId: number, reasoningEffort: ReasoningEffort | null) => void;
     setCurrentChatId: (id: number | undefined) => void;
-    setDraftLlmSelection: (provider: string | null, model: string | null) => void;
+    setDraftLlmSelection: (
+        provider: string | null,
+        model: string | null,
+        reasoningEffort?: ReasoningEffort | null
+    ) => void;
+    setDraftReasoningEffort: (reasoningEffort: ReasoningEffort | null) => void;
     setSearchTerm: (term: string) => void;
     titleGenerationFailures: Record<number, string>;
 }
@@ -90,13 +102,51 @@ export const aiHubChatsStore = create<AiHubChatsStateI>()(
         setActiveFilter: (filter) => set({activeFilter: filter}),
         setActivityState: (threadId, activityState) =>
             set((state) => ({chatActivity: {...state.chatActivity, [threadId]: activityState}})),
-        setChatLlmSelection: (chatId, provider, model) =>
-            set((state) => ({
-                chatLlmSelections: {...state.chatLlmSelections, [chatId]: {model, provider}},
-            })),
+        setChatLlmSelection: (chatId, provider, model, reasoningEffort) =>
+            set((state) => {
+                const chatLlmSelection = {...state.chatLlmSelections[chatId], model, provider};
+
+                if (reasoningEffort !== undefined) {
+                    chatLlmSelection.reasoningEffort = reasoningEffort;
+                }
+
+                return {chatLlmSelections: {...state.chatLlmSelections, [chatId]: chatLlmSelection}};
+            }),
+        setChatReasoningEffort: (chatId, reasoningEffort) =>
+            set((state) => {
+                const chatLlmSelection = state.chatLlmSelections[chatId];
+
+                return {
+                    chatLlmSelections: {
+                        ...state.chatLlmSelections,
+                        [chatId]: {
+                            model: chatLlmSelection?.model ?? null,
+                            provider: chatLlmSelection?.provider ?? null,
+                            reasoningEffort,
+                        },
+                    },
+                };
+            }),
         setCurrentChatId: (id) => set({currentChatId: id}),
-        setDraftLlmSelection: (provider, model) =>
-            set({draftLlmSelection: provider == null && model == null ? null : {model, provider}}),
+        setDraftLlmSelection: (provider, model, reasoningEffort) =>
+            set((state) => {
+                const draftReasoningEffort =
+                    reasoningEffort !== undefined ? reasoningEffort : state.draftLlmSelection?.reasoningEffort;
+
+                if (provider == null && model == null && draftReasoningEffort === undefined) {
+                    return {draftLlmSelection: null};
+                }
+
+                return {draftLlmSelection: {model, provider, reasoningEffort: draftReasoningEffort}};
+            }),
+        setDraftReasoningEffort: (reasoningEffort) =>
+            set((state) => ({
+                draftLlmSelection: {
+                    model: state.draftLlmSelection?.model ?? null,
+                    provider: state.draftLlmSelection?.provider ?? null,
+                    reasoningEffort,
+                },
+            })),
         setSearchTerm: (term) => set({searchTerm: term}),
         titleGenerationFailures: {},
     }))

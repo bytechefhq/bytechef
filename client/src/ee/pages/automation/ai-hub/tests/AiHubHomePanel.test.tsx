@@ -2,10 +2,11 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import AiHubHomePanel from '@/ee/pages/automation/ai-hub/AiHubHomePanel';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {type AiHubWorkflowChatI} from '@/ee/pages/automation/ai-hub/hooks/useAiHubChatLaunchers';
-import {writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
+import {readLastUsedModel, writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
 import {AUTHORITIES} from '@/shared/constants';
+import {ReasoningEffort} from '@/shared/middleware/graphql';
 import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
-import {render, screen} from '@testing-library/react';
+import {act, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
@@ -31,7 +32,14 @@ const {catalogQueryRef, defaultModelQueryRef, launchersRef, modelPickerPropsRef,
         },
     },
     modelPickerPropsRef: {
-        current: undefined as {selectedModel: string | null; selectedProvider: string | null} | undefined,
+        current: undefined as
+            | {
+                  onReasoningEffortChange: (reasoningEffort: string | null) => void;
+                  selectedModel: string | null;
+                  selectedProvider: string | null;
+                  selectedReasoningEffort?: string | null;
+              }
+            | undefined,
     },
     navigateMock: vi.fn(),
 }));
@@ -55,7 +63,12 @@ vi.mock('@/ee/pages/automation/ai-hub/messages/AiHubSuggestionChips', () => ({
 }));
 
 vi.mock('@/shared/components/ai/model-picker/ModelPicker', () => ({
-    default: (props: {selectedModel: string | null; selectedProvider: string | null}) => {
+    default: (props: {
+        onReasoningEffortChange: (reasoningEffort: string | null) => void;
+        selectedModel: string | null;
+        selectedProvider: string | null;
+        selectedReasoningEffort?: string | null;
+    }) => {
         modelPickerPropsRef.current = props;
 
         return <div data-testid="model-picker" />;
@@ -264,6 +277,28 @@ describe('AiHubHomePanel', () => {
             renderHome();
 
             expect(modelPickerPropsRef.current).toMatchObject({selectedModel: null, selectedProvider: null});
+        });
+
+        it('remembers the effort picked on the default model without pinning that model', () => {
+            renderHome();
+
+            act(() => {
+                modelPickerPropsRef.current?.onReasoningEffortChange('EXTRA');
+            });
+
+            expect(readLastUsedModel(1)).toEqual({model: null, provider: null, reasoningEffort: 'EXTRA'});
+        });
+
+        it('shows a remembered effort on the default model', () => {
+            writeLastUsedModel(1, null, null, ReasoningEffort.High);
+
+            renderHome();
+
+            expect(modelPickerPropsRef.current).toMatchObject({
+                selectedModel: null,
+                selectedProvider: null,
+                selectedReasoningEffort: 'HIGH',
+            });
         });
 
         it('shows an explicit draft pick as is', () => {
