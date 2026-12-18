@@ -580,6 +580,7 @@ export type AiProviderCatalogItem = {
   key: Scalars['String']['output'];
   models: Array<AiProviderModel>;
   name: Scalars['String']['output'];
+  reasoningEffortLevels: Array<ReasoningEffort>;
   supportsModelById: Scalars['Boolean']['output'];
 };
 
@@ -587,6 +588,8 @@ export type AiProviderModel = {
   __typename?: 'AiProviderModel';
   label: Scalars['String']['output'];
   name: Scalars['String']['output'];
+  supportsReasoningEffort: Scalars['Boolean']['output'];
+  supportsReasoningEffortOff: Scalars['Boolean']['output'];
 };
 
 export type AiSkill = {
@@ -6739,6 +6742,15 @@ export type QueryWorkspaceProjectDeploymentsArgs = {
   tagId?: InputMaybe<Scalars['ID']['input']>;
   workspaceId: Scalars['ID']['input'];
 };
+
+export enum ReasoningEffort {
+  Extra = 'EXTRA',
+  High = 'HIGH',
+  Low = 'LOW',
+  Max = 'MAX',
+  Medium = 'MEDIUM',
+  Off = 'OFF'
+}
 
 export type RecordReferencedAiHubChatArtifactInput = {
   artifactId: Scalars['String']['input'];
