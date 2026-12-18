@@ -13,7 +13,7 @@ import {useNavigate} from 'react-router-dom';
 import getAutomationAiTrackStepStatuses from '../getAutomationAiTrackStepStatuses';
 
 export const AI_HUB_STARTER_PROMPT =
-    'Create a project called My first automation with a workflow that gets https://api.github.com/repos/bytechefhq/bytechef with an HTTP request and logs the number of stars.';
+    "Create a project called My first automation with a workflow that receives a webhook and saves each request's body as a row in a new data table.";
 
 const AUTOMATION_API_KEY_SOURCE =
     'your own workspace API key created under Settings → API Keys (a Development key is best for building workflows)';
