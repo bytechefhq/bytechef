@@ -3,6 +3,7 @@ type WorkflowTask {
     label: String
     type: String!
     description: String
+    disabled: Boolean!
     node: String
     parameters: Map
     metadata: Map

@@ -1,0 +1,5 @@
+# Test-only query: in this module nothing returns a workflow, modules that depend on it do.
+
+extend type Query {
+    testWorkflow: Workflow
+}
