@@ -18,6 +18,9 @@ package com.bytechef.platform.ai.provider.catalog;
 
 import static com.bytechef.component.ai.llm.constant.LLMConstants.ENDPOINT;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.MODEL;
+import static com.bytechef.component.ai.llm.constant.LLMConstants.REASONING_EFFORT;
+import static com.bytechef.component.ai.llm.constant.LLMConstants.TEMPERATURE;
+import static com.bytechef.component.ai.llm.constant.LLMConstants.THINKING;
 import static com.bytechef.component.ai.llm.ollama.constant.OllamaConstants.URL;
 import static com.bytechef.component.definition.Authorization.TOKEN;
 
@@ -34,6 +37,7 @@ import com.bytechef.component.ai.llm.openai.action.OpenAiChatAction;
 import com.bytechef.component.ai.llm.perplexity.action.PerplexityChatAction;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.ai.llm.Provider;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.usage.AiUsageRecordingChatModel;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import java.util.HashMap;
@@ -51,6 +55,13 @@ public class CatalogChatModelFactory {
     public @Nullable ChatModel createChatModel(
         Provider provider, String model, @Nullable String apiKey, @Nullable String url) {
 
+        return createChatModel(provider, model, apiKey, url, null, null);
+    }
+
+    public @Nullable ChatModel createChatModel(
+        Provider provider, String model, @Nullable String apiKey, @Nullable String url,
+        @Nullable ReasoningEffort reasoningEffort, @Nullable Double temperature) {
+
         com.bytechef.component.ai.llm.ChatModel chatModelFactory = resolveFactory(provider);
 
         if (chatModelFactory == null) {
@@ -61,12 +72,42 @@ public class CatalogChatModelFactory {
             return null;
         }
 
-        Parameters inputParameters = ParametersFactory.create(Map.of(MODEL, model));
+        Parameters inputParameters = ParametersFactory.create(
+            createInputParameters(provider, model, reasoningEffort, temperature));
         Parameters connectionParameters = ParametersFactory.create(createConnectionParameters(apiKey, url));
 
         ChatModel chatModel = chatModelFactory.createChatModel(inputParameters, connectionParameters, false);
 
         return AiUsageRecordingChatModel.of(chatModel, provider.getName());
+    }
+
+    static Map<String, Object> createInputParameters(
+        Provider provider, String model, @Nullable ReasoningEffort reasoningEffort, @Nullable Double temperature) {
+
+        Map<String, Object> inputParameters = new HashMap<>();
+
+        inputParameters.put(MODEL, model);
+
+        boolean thinking = false;
+
+        if (reasoningEffort == ReasoningEffort.OFF) {
+            inputParameters.put(THINKING, false);
+        } else if (reasoningEffort != null) {
+            String wireValue = reasoningEffort.toWireValue(provider);
+
+            if (wireValue != null) {
+                inputParameters.put(THINKING, true);
+                inputParameters.put(REASONING_EFFORT, wireValue);
+
+                thinking = true;
+            }
+        }
+
+        if (temperature != null && !thinking) {
+            inputParameters.put(TEMPERATURE, temperature);
+        }
+
+        return inputParameters;
     }
 
     private static Map<String, Object> createConnectionParameters(@Nullable String apiKey, @Nullable String url) {

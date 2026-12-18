@@ -17,6 +17,7 @@
 package com.bytechef.platform.ai.provider.catalog;
 
 import com.bytechef.platform.ai.llm.Provider;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.provider.dto.AiDefaultModelDTO;
 import com.bytechef.platform.ai.provider.facade.AiProviderFacade;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -46,12 +47,14 @@ public class CatalogChatClientResolverImpl implements CatalogChatClientResolver 
     }
 
     @Override
-    public @Nullable ChatClient resolve(String providerKey, String model, int environment) {
+    public @Nullable ChatClient resolve(
+        String providerKey, String model, @Nullable ReasoningEffort chatReasoningEffort, int environment) {
+
         if (environment < 0 || environment >= Environment.values().length) {
             return null;
         }
 
-        ChatModel chatModel = resolveChatModel(providerKey, model, environment);
+        ChatModel chatModel = resolveChatModel(providerKey, model, chatReasoningEffort, environment);
 
         if (chatModel == null) {
             return null;
@@ -62,7 +65,9 @@ public class CatalogChatClientResolverImpl implements CatalogChatClientResolver 
     }
 
     @Override
-    public @Nullable ChatModel resolveDefaultChatModel(@Nullable String preferredProviderKey, int environment) {
+    public @Nullable ChatModel resolveDefaultChatModel(
+        @Nullable String preferredProviderKey, @Nullable ReasoningEffort chatReasoningEffort, int environment) {
+
         if (environment < 0 || environment >= Environment.values().length) {
             return null;
         }
@@ -81,11 +86,13 @@ public class CatalogChatClientResolverImpl implements CatalogChatClientResolver 
             return null;
         }
 
-        return resolveChatModel(defaultModel.provider(), defaultModel.model(), environment);
+        return resolveChatModel(defaultModel.provider(), defaultModel.model(), chatReasoningEffort, environment);
     }
 
     @Override
-    public @Nullable ChatModel resolveChatModel(String providerKey, String model, int environment) {
+    public @Nullable ChatModel resolveChatModel(
+        String providerKey, String model, @Nullable ReasoningEffort chatReasoningEffort, int environment) {
+
         Provider provider = Arrays.stream(Provider.values())
             .filter(curProvider -> Objects.equals(curProvider.getKey(), providerKey))
             .findFirst()
@@ -103,11 +110,13 @@ public class CatalogChatClientResolverImpl implements CatalogChatClientResolver 
 
         String url = aiProviderFacade.getUrl(provider.getKey(), environment);
 
-        return catalogChatModelFactory.createChatModel(provider, model, apiKey, url);
+        return catalogChatModelFactory.createChatModel(
+            provider, model, apiKey, url, resolveReasoningEffort(provider, model, chatReasoningEffort, environment),
+            aiProviderFacade.getChatTemperature(provider.getKey()));
     }
 
     @Override
-    public @Nullable ChatClient resolveDefault(int environment) {
+    public @Nullable ChatClient resolveDefault(@Nullable ReasoningEffort chatReasoningEffort, int environment) {
         if (environment < 0 || environment >= Environment.values().length) {
             return null;
         }
@@ -118,11 +127,13 @@ public class CatalogChatClientResolverImpl implements CatalogChatClientResolver 
             return null;
         }
 
-        return resolve(defaultModel.provider(), defaultModel.model(), environment);
+        return resolve(defaultModel.provider(), defaultModel.model(), chatReasoningEffort, environment);
     }
 
     @Override
-    public @Nullable ChatClient resolvePreferred(String providerKey, int environment) {
+    public @Nullable ChatClient resolvePreferred(
+        String providerKey, @Nullable ReasoningEffort chatReasoningEffort, int environment) {
+
         if (providerKey == null || providerKey.isBlank()) {
             return null;
         }
@@ -137,6 +148,35 @@ public class CatalogChatClientResolverImpl implements CatalogChatClientResolver 
             return null;
         }
 
-        return resolve(defaultModel.provider(), defaultModel.model(), environment);
+        return resolve(defaultModel.provider(), defaultModel.model(), chatReasoningEffort, environment);
+    }
+
+    private @Nullable ReasoningEffort resolveReasoningEffort(
+        Provider provider, String model, @Nullable ReasoningEffort chatReasoningEffort, int environment) {
+
+        ReasoningEffort configuredReasoningEffort = aiProviderFacade.getChatReasoningEffort(provider.getKey());
+
+        if (chatReasoningEffort == null && configuredReasoningEffort == null) {
+            return null;
+        }
+
+        if (!aiProviderFacade.supportsReasoningEffort(provider.getKey(), model, environment)) {
+            return null;
+        }
+
+        boolean canTurnReasoningOff = aiProviderFacade.supportsReasoningEffortOff(
+            provider.getKey(), model, environment);
+
+        ReasoningEffort reasoningEffort = chatReasoningEffort;
+
+        if (reasoningEffort == null || (reasoningEffort == ReasoningEffort.OFF && !canTurnReasoningOff)) {
+            reasoningEffort = configuredReasoningEffort;
+        }
+
+        if (reasoningEffort == null || (reasoningEffort == ReasoningEffort.OFF && !canTurnReasoningOff)) {
+            return null;
+        }
+
+        return reasoningEffort.clamp(provider);
     }
 }

@@ -16,8 +16,10 @@
 
 package com.bytechef.platform.ai.provider.facade;
 
+import com.bytechef.component.ai.llm.util.AnthropicThinkingUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.llm.Provider;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.model.catalog.CatalogModel;
 import com.bytechef.platform.ai.model.catalog.CatalogProviderIds;
 import com.bytechef.platform.ai.model.catalog.ModelCatalog;
@@ -149,7 +151,8 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
                 return new AiProviderCatalogItemDTO(
                     provider.getKey(), componentDefinition.getName(), provider.getLabel(),
                     componentDefinition.getIcon(),
-                    enabled && fullComponentDefinition != null, models.isEmpty(), models);
+                    enabled && fullComponentDefinition != null, models.isEmpty(), models,
+                    ReasoningEffort.levels(provider));
             })
             .filter(Objects::nonNull)
             .toList();
@@ -344,6 +347,67 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
         propertyService.save(provider.getKey(), values, Scope.PLATFORM, null, (long) environment);
     }
 
+    @Override
+    public @Nullable ReasoningEffort getChatReasoningEffort(String providerKey) {
+        Provider provider = Provider.fetchByNameOrKey(providerKey);
+
+        if (provider == null) {
+            return null;
+        }
+
+        return resolveConfiguredReasoningEffort(provider);
+    }
+
+    @Override
+    public @Nullable Double getChatTemperature(String providerKey) {
+        Provider provider = Provider.fetchByNameOrKey(providerKey);
+
+        if (provider == null) {
+            return null;
+        }
+
+        ApplicationProperties.Ai.Provider.Chat chat = getChatProperties();
+
+        return chat.getTemperature(provider.getName());
+    }
+
+    @Override
+    public boolean supportsReasoningEffort(String providerKey, String model, int environment) {
+        Provider provider = Provider.fetchByNameOrKey(providerKey);
+
+        if (provider == null) {
+            return false;
+        }
+
+        if (provider == Provider.OLLAMA) {
+            List<String> thinkingModels = ollamaModelClient.getThinkingModels(
+                resolveUrl(provider, environment), resolveApiKey(provider, environment));
+
+            return thinkingModels.contains(model);
+        }
+
+        return isReasoningModel(modelCatalogProvider.getIfAvailable(), provider, model);
+    }
+
+    @Override
+    public boolean supportsReasoningEffortOff(String providerKey, String model, int environment) {
+        Provider provider = Provider.fetchByNameOrKey(providerKey);
+
+        if (provider == null) {
+            return false;
+        }
+
+        if (provider == Provider.OLLAMA) {
+            List<String> thinkingModels = ollamaModelClient.getThinkingModels(
+                resolveUrl(provider, environment), resolveApiKey(provider, environment));
+
+            return thinkingModels.contains(model);
+        }
+
+        return canTurnReasoningOff(provider, isReasoningModel(modelCatalogProvider.getIfAvailable(), provider, model),
+            model);
+    }
+
     private void clearAiProvider(Provider provider, @Nullable Property property, int environment) {
         if (property == null) {
             return;
@@ -426,8 +490,13 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
         String modelsDevProviderId = CatalogProviderIds.fetchProviderId(provider.getName());
 
         return models.stream()
-            .map(model -> new AiProviderCatalogItemDTO.Model(
-                model.name(), resolveLabel(modelCatalog, modelsDevProviderId, model)))
+            .map(model -> {
+                boolean reasoningModel = isReasoningModel(modelCatalog, provider, model.name());
+
+                return new AiProviderCatalogItemDTO.Model(
+                    model.name(), resolveLabel(modelCatalog, modelsDevProviderId, model), reasoningModel,
+                    canTurnReasoningOff(provider, reasoningModel, model.name()));
+            })
             .toList();
     }
 
@@ -453,16 +522,24 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
     private List<AiProviderCatalogItemDTO.Model> readOllamaChatModels(
         ComponentDefinition componentDefinition, int environment) {
 
-        List<String> installedModels = ollamaModelClient.getChatModels(
-            resolveUrl(Provider.OLLAMA, environment), resolveApiKey(Provider.OLLAMA, environment));
+        String url = resolveUrl(Provider.OLLAMA, environment);
+        String apiKey = resolveApiKey(Provider.OLLAMA, environment);
+
+        List<String> installedModels = ollamaModelClient.getChatModels(url, apiKey);
 
         if (installedModels.isEmpty()) {
             return labelModels(
                 modelCatalogProvider.getIfAvailable(), Provider.OLLAMA, readChatModels(componentDefinition));
         }
 
+        List<String> thinkingModels = ollamaModelClient.getThinkingModels(url, apiKey);
+
         return installedModels.stream()
-            .map(installedModel -> new AiProviderCatalogItemDTO.Model(installedModel, installedModel))
+            .map(installedModel -> {
+                boolean thinkingModel = thinkingModels.contains(installedModel);
+
+                return new AiProviderCatalogItemDTO.Model(installedModel, installedModel, thinkingModel, thinkingModel);
+            })
             .toList();
     }
 
@@ -500,6 +577,52 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
             .getChat();
 
         return chat.getModel(provider.getName());
+    }
+
+    private @Nullable ReasoningEffort resolveConfiguredReasoningEffort(Provider provider) {
+        List<ReasoningEffort> levels = ReasoningEffort.levels(provider);
+
+        if (levels.isEmpty()) {
+            return null;
+        }
+
+        ApplicationProperties.Ai.Provider.Chat chat = getChatProperties();
+
+        ReasoningEffort reasoningEffort = ReasoningEffort.parse(chat.getReasoningEffort(provider.getName()));
+
+        return reasoningEffort == null ? null : reasoningEffort.clamp(provider);
+    }
+
+    private ApplicationProperties.Ai.Provider.Chat getChatProperties() {
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.Provider aiProvider = ai.getProvider();
+
+        return aiProvider.getChat();
+    }
+
+    private static boolean canTurnReasoningOff(Provider provider, boolean reasoningModel, String model) {
+        return reasoningModel && provider == Provider.ANTHROPIC && AnthropicThinkingUtils.canDisableThinking(model);
+    }
+
+    private static boolean isReasoningModel(
+        @Nullable ModelCatalog modelCatalog, Provider provider, String model) {
+
+        List<ReasoningEffort> levels = ReasoningEffort.levels(provider);
+
+        if (levels.isEmpty() || provider == Provider.OLLAMA) {
+            return false;
+        }
+
+        String modelsDevProviderId = CatalogProviderIds.fetchProviderId(provider.getName());
+
+        if (modelCatalog == null || modelsDevProviderId == null) {
+            return true;
+        }
+
+        return modelCatalog.fetchModel(modelsDevProviderId, model)
+            .map(CatalogModel::reasoning)
+            .orElse(true);
     }
 
     private String resolveConfiguredEmbeddingModel(Provider provider) {

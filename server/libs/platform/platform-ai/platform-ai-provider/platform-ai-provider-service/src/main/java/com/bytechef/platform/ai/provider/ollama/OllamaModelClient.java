@@ -47,6 +47,7 @@ public class OllamaModelClient {
     private static final Duration CACHE_TTL = Duration.ofSeconds(30);
     private static final String CAPABILITY_COMPLETION = "completion";
     private static final String CAPABILITY_EMBEDDING = "embedding";
+    private static final String CAPABILITY_THINKING = "thinking";
     private static final Duration TIMEOUT = Duration.ofSeconds(2);
 
     private static final Logger log = LoggerFactory.getLogger(OllamaModelClient.class);
@@ -65,6 +66,10 @@ public class OllamaModelClient {
 
     public List<String> getEmbeddingModels(@Nullable String url, @Nullable String apiKey) {
         return filterModelNames(getModels(url, apiKey), OllamaModelClient::isEmbeddingModel);
+    }
+
+    public List<String> getThinkingModels(@Nullable String url, @Nullable String apiKey) {
+        return filterModelNames(getModels(url, apiKey), OllamaModelClient::isThinkingModel);
     }
 
     private List<OllamaModel> getModels(@Nullable String url, @Nullable String apiKey) {
@@ -133,6 +138,12 @@ public class OllamaModelClient {
         }
 
         return capabilities.contains(CAPABILITY_EMBEDDING);
+    }
+
+    private static boolean isThinkingModel(OllamaModel model) {
+        List<String> capabilities = model.capabilities();
+
+        return capabilities.contains(CAPABILITY_THINKING);
     }
 
     private static boolean isEmbeddingModelName(String name) {
