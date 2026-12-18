@@ -38,21 +38,24 @@ import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Option;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.config.ApplicationProperties.Ai;
-import com.bytechef.config.ApplicationProperties.Ai.Provider.Anthropic;
-import com.bytechef.config.ApplicationProperties.Ai.Provider.VertexGemini;
 import com.bytechef.platform.ai.llm.Provider;
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.domain.Property.Scope;
 import com.bytechef.platform.configuration.service.PropertyService;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
  * @author Marko Kriskovic
  */
 public class AiTextUtils {
+
+    private static final Set<Provider> SUPPORTED_PROVIDERS = EnumSet.of(
+        ANTHROPIC, AZURE_OPEN_AI, DEEPSEEK, GROK, GROQ, MISTRAL, NVIDIA, OLLAMA, OPEN_AI, PERPLEXITY, VERTEX_GEMINI);
 
     private AiTextUtils() {
     }
@@ -107,107 +110,8 @@ public class AiTextUtils {
     }
 
     private static Predicate<Provider> filter(Ai.Provider aiProvider, List<String> activeProviderKeys) {
-        return provider -> switch (provider) {
-            case ANTHROPIC -> {
-                if (checkAiProvider(ANTHROPIC.getKey(), activeProviderKeys)) {
-                    yield true;
-                }
-
-                Anthropic anthropic = aiProvider.getAnthropic();
-
-                yield anthropic.getApiKey() != null;
-            }
-            case AZURE_OPEN_AI -> {
-                if (checkAiProvider(AZURE_OPEN_AI.getKey(), activeProviderKeys)) {
-                    yield true;
-                }
-
-                Ai.Provider.AzureOpenAi azureOpenAi = aiProvider.getAzureOpenAi();
-
-                yield azureOpenAi.getApiKey() != null;
-            }
-            case DEEPSEEK -> {
-                if (checkAiProvider(DEEPSEEK.getKey(), activeProviderKeys)) {
-                    yield true;
-                }
-
-                Ai.Provider.DeepSeek deepSeek = aiProvider.getDeepSeek();
-
-                yield deepSeek.getApiKey() != null;
-            }
-            case GROK -> {
-                if (checkAiProvider(GROK.getKey(), activeProviderKeys)) {
-                    yield true;
-                }
-
-                Ai.Provider.Grok grok = aiProvider.getGrok();
-
-                yield grok.getApiKey() != null;
-            }
-            case GROQ -> {
-                if (checkAiProvider(GROQ.getKey(), activeProviderKeys)) {
-                    yield true;
-                }
-
-                Ai.Provider.Groq groq = aiProvider.getGroq();
-
-                yield groq.getApiKey() != null;
-            }
-            case MISTRAL -> {
-                if (checkAiProvider(MISTRAL.getKey(), activeProviderKeys)) {
-                    yield true;
-                }
-
-                Ai.Provider.Mistral mistral = aiProvider.getMistral();
-
-                yield mistral.getApiKey() != null;
-            }
-            case NVIDIA -> {
-                if (checkAiProvider(NVIDIA.getKey(), activeProviderKeys)) {
-                    yield true;
-                }
-
-                Ai.Provider.Nvidia nvidia = aiProvider.getNvidia();
-
-                yield nvidia.getApiKey() != null;
-            }
-            case OLLAMA -> {
-                if (checkAiProvider(OLLAMA.getKey(), activeProviderKeys)) {
-                    yield true;
-                }
-
-                Ai.Provider.Ollama ollama = aiProvider.getOllama();
-
-                yield ollama.getApiKey() != null;
-            }
-            case OPEN_AI -> {
-                if (checkAiProvider(OPEN_AI.getKey(), activeProviderKeys)) {
-                    yield true;
-                }
-
-                Ai.Provider.OpenAi openAi = aiProvider.getOpenAi();
-
-                yield openAi.getApiKey() != null;
-            }
-            case PERPLEXITY -> {
-                if (checkAiProvider(PERPLEXITY.getKey(), activeProviderKeys)) {
-                    yield true;
-                }
-
-                Ai.Provider.Perplexity perplexity = aiProvider.getPerplexity();
-
-                yield perplexity.getApiKey() != null;
-            }
-            case VERTEX_GEMINI -> {
-                if (checkAiProvider(VERTEX_GEMINI.getKey(), activeProviderKeys)) {
-                    yield true;
-                }
-
-                VertexGemini vertexGemini = aiProvider.getVertexGemini();
-
-                yield vertexGemini.getApiKey() != null;
-            }
-            default -> false;
-        };
+        return provider -> SUPPORTED_PROVIDERS.contains(provider) &&
+            (checkAiProvider(provider.getKey(), activeProviderKeys) ||
+                aiProvider.getApiKey(provider.getName()) != null);
     }
 }
