@@ -29,6 +29,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -140,12 +141,7 @@ class OllamaModelClientTest {
         ollamaServer.createContext("/slow/api/tags", exchange -> writeJson(exchange, SLOW_TAGS));
 
         ollamaServer.createContext("/slow/api/show", exchange -> {
-            try {
-                Thread.sleep(SLOW_SHOW_DELAY.toMillis());
-            } catch (InterruptedException interruptedException) {
-                Thread.currentThread()
-                    .interrupt();
-            }
+            LockSupport.parkNanos(SLOW_SHOW_DELAY.toNanos());
 
             writeJson(exchange, "{\"capabilities\":[\"completion\",\"thinking\"]}");
         });
