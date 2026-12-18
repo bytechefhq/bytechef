@@ -54,6 +54,7 @@ services:
       - OLLAMA_MODEL=${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
   ollama-pull-chat-model:
     image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    profiles: [ "qwen3" ]
     deploy:
       replicas: ${OLLAMA_REPLICAS:-1}
     depends_on:
@@ -90,7 +91,6 @@ services:
       - BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER=${BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER:-OLLAMA}
       - BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY
       - BYTECHEF_AI_PROVIDER_OLLAMA_URL=${OLLAMA_URL:-http://ollama:11434}
-      - BYTECHEF_AI_PROVIDER_CHAT_OLLAMA_OPTIONS_MODEL=${OLLAMA_CHAT_MODEL:-qwen3:8b}
       - BYTECHEF_AI_PROVIDER_EMBEDDING_OLLAMA_OPTIONS_MODEL=${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
     volumes:
       - ~/.bytechef:/root/.bytechef
