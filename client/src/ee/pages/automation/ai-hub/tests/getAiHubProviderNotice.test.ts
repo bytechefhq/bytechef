@@ -9,6 +9,7 @@ const provider = (componentName: string, enabled: boolean) => ({
     key: `ai.provider.${componentName}`,
     models: [],
     name: componentName,
+    reasoningEffortLevels: [],
     supportsModelById: false,
 });
 
