@@ -9,7 +9,7 @@ import {
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {ReasoningEffort, useAiProviderCatalogQuery} from '@/shared/middleware/graphql';
+import {type AiProviderCatalogQuery, ReasoningEffort, useAiProviderCatalogQuery} from '@/shared/middleware/graphql';
 import {AI_PROVIDERS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {
     BotIcon,
@@ -87,6 +87,37 @@ const getReasoningEffortAriaLabel = (reasoningEffort: ReasoningEffort | null) =>
 };
 
 const isPresent = <T,>(value: T | null): value is T => value != null;
+
+type AiProviderCatalogItemType = NonNullable<AiProviderCatalogQuery['aiProviderCatalog'][number]>;
+
+const getReasoningEffortChoices = (
+    provider: AiProviderCatalogItemType | undefined,
+    modelName: string
+): ReasoningEffort[] => {
+    const model = provider?.models.find((candidate) => candidate.name === modelName);
+
+    if (provider == null || model?.supportsReasoningEffort === false) {
+        return [];
+    }
+
+    return model?.supportsReasoningEffortOff
+        ? [ReasoningEffort.Off, ...provider.reasoningEffortLevels]
+        : provider.reasoningEffortLevels;
+};
+
+const supportsReasoningEffort = (
+    provider: AiProviderCatalogItemType,
+    modelName: string | null | undefined,
+    reasoningEffort: ReasoningEffort
+): boolean => {
+    if (reasoningEffort === ReasoningEffort.Off) {
+        const model = provider.models.find((candidate) => candidate.name === modelName);
+
+        return model?.supportsReasoningEffortOff === true;
+    }
+
+    return provider.reasoningEffortLevels.includes(reasoningEffort);
+};
 
 const ModelPicker = ({
     agentDefaultModel,
@@ -232,16 +263,10 @@ const ModelPicker = ({
             return [];
         }
 
-        const provider = providers.find((candidate) => candidate.key === effectiveSelection.provider);
-        const model = provider?.models.find((candidate) => candidate.name === effectiveSelection.model);
-
-        if (provider == null || model?.supportsReasoningEffort === false) {
-            return [];
-        }
-
-        return model?.supportsReasoningEffortOff
-            ? [ReasoningEffort.Off, ...provider.reasoningEffortLevels]
-            : provider.reasoningEffortLevels;
+        return getReasoningEffortChoices(
+            providers.find((candidate) => candidate.key === effectiveSelection.provider),
+            effectiveSelection.model
+        );
     }, [effectiveSelection, onReasoningEffortChange, providers]);
 
     const shownReasoningEffort =
@@ -266,21 +291,7 @@ const ModelPicker = ({
 
         const provider = providers.find((candidate) => candidate.key === providerKey);
 
-        if (provider == null) {
-            return;
-        }
-
-        if (selectedReasoningEffort === ReasoningEffort.Off) {
-            const model = provider.models.find((candidate) => candidate.name === modelName);
-
-            if (!model?.supportsReasoningEffortOff) {
-                onReasoningEffortChange?.(null);
-            }
-
-            return;
-        }
-
-        if (!provider.reasoningEffortLevels.includes(selectedReasoningEffort)) {
+        if (provider != null && !supportsReasoningEffort(provider, modelName, selectedReasoningEffort)) {
             onReasoningEffortChange?.(null);
         }
     };

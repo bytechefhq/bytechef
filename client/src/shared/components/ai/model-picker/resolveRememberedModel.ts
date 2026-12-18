@@ -42,7 +42,7 @@ export const findAvailableRememberedModel = (
 
     const lastUsedModel = readLastUsedModel(workspaceId);
 
-    if (lastUsedModel == null || lastUsedModel.provider == null || lastUsedModel.model == null) {
+    if (lastUsedModel?.provider == null || lastUsedModel.model == null) {
         return lastUsedModel;
     }
 
