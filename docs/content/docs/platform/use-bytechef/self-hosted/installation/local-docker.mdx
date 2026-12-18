@@ -220,23 +220,29 @@ docker run --name bytechef -it -p 8080:8080 \
 The Compose file runs an [Ollama](https://ollama.com) server next to ByteChef, so AI steps can run
 on a model that never leaves your machine.
 
-On first start two one-off services download the models into Ollama:
+On first start the one-off `ollama-pull-embedding-model` service downloads the embedding model
+(`nomic-embed-text`, about 300 MB). ByteChef waits for it, because it builds the tool search index
+at startup. Later starts skip it when Ollama already has the model, so they work offline.
 
-- `ollama-pull-embedding-model` downloads the embedding model (`nomic-embed-text`, about 300 MB).
-  ByteChef waits for it, because it builds the tool search index at startup.
-- `ollama-pull-chat-model` downloads the chat model (`qwen3:8b`, about 5 GB). ByteChef starts
-  without waiting for it, and the model appears in the **Model** dropdowns once the download
-  finishes. Follow it with:
+A chat model is not downloaded by default. The `qwen3` profile adds the `ollama-pull-chat-model`
+service, which downloads `qwen3:8b` (about 5 GB):
+
+```bash
+docker compose -f docker-compose.yml --profile qwen3 up
+```
+
+ByteChef starts without waiting for it, and the model appears in the **Model** dropdowns once the
+download finishes. Follow it with:
 
 ```bash
 docker compose -f docker-compose.yml logs -f ollama-pull-chat-model
 ```
 
-Later starts skip a model Ollama already has, so they work offline. To use other models, set
-`OLLAMA_CHAT_MODEL` and `OLLAMA_EMBEDDING_MODEL` before `up`. You can also pull more at any time:
+`OLLAMA_CHAT_MODEL` picks another chat model for the profile and `OLLAMA_EMBEDDING_MODEL` another
+embedding model. You can also pull more at any time:
 
 ```bash
-OLLAMA_CHAT_MODEL=qwen3:4b docker compose -f docker-compose.yml up
+OLLAMA_CHAT_MODEL=qwen3:4b docker compose -f docker-compose.yml --profile qwen3 up
 docker compose -f docker-compose.yml exec ollama ollama pull llama3.2
 ```
 
@@ -247,15 +253,15 @@ Inside the stack Ollama is reachable at `http://ollama:11434`, not `localhost`:
 
 - **Workflows:** create an **Ollama** connection with **URL** set to `http://ollama:11434` and
   leave **Token** empty.
-- **AI Providers:** Ollama is already configured, with the pulled models as the default chat and
-  embedding models.
+- **AI Providers:** Ollama is already configured. Its default chat model is the first chat model
+  Ollama has, so it is empty until you use the `qwen3` profile or pull one yourself.
 
 Ollama's port is not published on the host, so the stack does not clash with an Ollama you already
 run there. The models live in the `ollama_models` volume, so `docker compose down -v` deletes them
 along with the database.
 
 To run without Ollama, for example with OpenAI embeddings, set `OLLAMA_REPLICAS=0`. The `ollama`
-container and both pull services then do not start, and nothing is downloaded:
+container and the pull services then do not start, and nothing is downloaded:
 
 ```bash
 OLLAMA_REPLICAS=0 \
