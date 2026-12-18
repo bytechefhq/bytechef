@@ -10,6 +10,7 @@ query workflowTemplate($id: String!, $sharedWorkflow: Boolean!) {
                 clusterElements
                 clusterRoot
                 description
+                disabled
                 label
                 metadata
                 name

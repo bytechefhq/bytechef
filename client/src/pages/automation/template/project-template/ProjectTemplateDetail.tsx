@@ -13,6 +13,7 @@ import ProjectTemplateWorkflowList, {
 } from '@/pages/automation/template/project-template/components/ProjectTemplateWorkflowList';
 import {useProjectTemplateImport} from '@/pages/automation/template/project-template/hooks/useProjectTemplateImport';
 import {toPreviewWorkflow} from '@/pages/automation/template/utils/toPreviewWorkflow';
+import {getStepCount, getWorkflowSteps} from '@/shared/components/workflow-steps/utils/workflowSteps';
 import {useProjectTemplateQuery} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
@@ -25,6 +26,9 @@ import {Link, useLocation, useParams} from 'react-router-dom';
 const TEMPLATES_PATH = '/automation/projects/templates';
 
 const MANUAL_TRIGGER_NAME = 'manual';
+
+/** Counting steps does not name them. */
+const NO_COMPONENT_TITLES = new Map<string, string>();
 
 const ProjectTemplateDetail = () => {
     const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | undefined>();
@@ -100,7 +104,7 @@ const ProjectTemplateDetail = () => {
                     description: templateWorkflow.description,
                     id: templateWorkflow.id,
                     label: templateWorkflow.label,
-                    stepCount: templateWorkflow.workflow.tasks.length,
+                    stepCount: getStepCount(getWorkflowSteps(templateWorkflow.workflow, NO_COMPONENT_TITLES)),
                     triggerIcon: triggerDefinition?.icon,
                     triggerTitle:
                         triggerDefinition?.title || (triggerName === MANUAL_TRIGGER_NAME ? 'Manual' : triggerName),

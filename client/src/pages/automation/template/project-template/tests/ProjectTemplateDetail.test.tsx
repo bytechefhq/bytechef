@@ -192,6 +192,44 @@ describe('ProjectTemplateDetail', () => {
         expect(screen.getByText(/Schedule trigger · 2 steps/)).toBeInTheDocument();
     });
 
+    it('counts nested steps once, also when the server lists them at the top level', () => {
+        const projectTemplate = makeProjectTemplate();
+
+        const logStep = {description: null, label: 'Log it', name: 'logger_1', node: null, type: 'logger/v1/info'};
+
+        hoisted.projectTemplate = {
+            ...projectTemplate,
+            workflows: [
+                {
+                    ...projectTemplate.workflows[0],
+                    workflow: {
+                        description: null,
+                        label: 'First Workflow',
+                        tasks: [
+                            {
+                                description: null,
+                                label: null,
+                                name: 'condition_1',
+                                node: null,
+                                parameters: {
+                                    caseFalse: [{name: 'logger_2', type: 'logger/v1/info'}],
+                                    caseTrue: [logStep],
+                                },
+                                type: 'condition/v1',
+                            },
+                            logStep,
+                        ],
+                        triggers: [],
+                    },
+                },
+            ],
+        };
+
+        renderProjectTemplateDetail();
+
+        expect(screen.getByText(/Manual trigger · 3 steps/)).toBeInTheDocument();
+    });
+
     it('moves focus with the arrow keys and opens a workflow with Enter', async () => {
         renderProjectTemplateDetail();
 

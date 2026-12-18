@@ -1,20 +1,12 @@
 import PageLoader from '@/components/PageLoader';
-import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
+import WorkflowStepsCanvas from '@/shared/components/workflow-steps/components/WorkflowStepsCanvas';
+import {getWorkflowSteps} from '@/shared/components/workflow-steps/utils/workflowSteps';
 import {Workflow} from '@/shared/middleware/platform/configuration';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetTaskDispatcherDefinitionsQuery} from '@/shared/queries/platform/taskDispatcherDefinitions.queries';
-import {ReactFlowProvider} from '@xyflow/react';
-import {Suspense, lazy, useCallback, useEffect, useRef, useState} from 'react';
-import {twMerge} from 'tailwind-merge';
-
-const WorkflowEditor = lazy(() => import('@/pages/platform/workflow-editor/components/WorkflowEditor'));
+import {useMemo} from 'react';
 
 const WorkflowTemplatePreview = ({workflow}: {workflow: Workflow}) => {
-    const [canvasWidth, setCanvasWidth] = useState(0);
-    const [fittedToCanvas, setFittedToCanvas] = useState(false);
-
-    const canvasRef = useRef<HTMLDivElement>(null);
-
     const {
         data: componentDefinitions,
         error: componentDefinitionsError,
@@ -31,46 +23,43 @@ const WorkflowTemplatePreview = ({workflow}: {workflow: Workflow}) => {
         isLoading: taskDispatcherDefinitionsLoading,
     } = useGetTaskDispatcherDefinitionsQuery();
 
-    const handleFitView = useCallback(() => setFittedToCanvas(true), []);
+    const componentDefinitionsByName = useMemo(
+        () => Object.fromEntries((componentDefinitions ?? []).map((definition) => [definition.name, definition])),
+        [componentDefinitions]
+    );
 
-    useEffect(() => {
-        const canvas = canvasRef.current;
+    const taskDispatcherDefinitionsByName = useMemo(
+        () => Object.fromEntries((taskDispatcherDefinitions ?? []).map((definition) => [definition.name, definition])),
+        [taskDispatcherDefinitions]
+    );
 
-        if (!canvas) {
-            return;
-        }
-
-        const resizeObserver = new ResizeObserver(([entry]) => setCanvasWidth(entry.contentRect.width));
-
-        resizeObserver.observe(canvas);
-
-        return () => resizeObserver.disconnect();
-    }, []);
+    const workflowSteps = useMemo(
+        () =>
+            getWorkflowSteps(
+                workflow,
+                new Map(
+                    [...(taskDispatcherDefinitions ?? []), ...(componentDefinitions ?? [])].map(({name, title}) => [
+                        name,
+                        title || name,
+                    ])
+                )
+            ),
+        [componentDefinitions, taskDispatcherDefinitions, workflow]
+    );
 
     return (
-        <div className="size-full" ref={canvasRef}>
+        <div className="flex size-full flex-col">
             <PageLoader
                 errors={[componentDefinitionsError, taskDispatcherDefinitionsError]}
                 loading={componentDefinitionsLoading || taskDispatcherDefinitionsLoading}
             >
-                {componentDefinitions && taskDispatcherDefinitions && canvasWidth > 0 && (
-                    <div className={twMerge('size-full', fittedToCanvas ? 'opacity-100' : 'opacity-0')}>
-                        <WorkflowReadOnlyProvider value={{useGetComponentDefinitionsQuery}}>
-                            <ReactFlowProvider>
-                                <Suspense>
-                                    <WorkflowEditor
-                                        className="bg-surface-main"
-                                        componentDefinitions={componentDefinitions}
-                                        customCanvasWidth={canvasWidth}
-                                        onFitView={handleFitView}
-                                        preview
-                                        readOnlyWorkflow={workflow}
-                                        taskDispatcherDefinitions={taskDispatcherDefinitions}
-                                    />
-                                </Suspense>
-                            </ReactFlowProvider>
-                        </WorkflowReadOnlyProvider>
-                    </div>
+                {componentDefinitions && taskDispatcherDefinitions && (
+                    <WorkflowStepsCanvas
+                        componentDefinitionsByName={componentDefinitionsByName}
+                        label={`Steps of ${workflow.label || 'the workflow'}`}
+                        taskDispatcherDefinitionsByName={taskDispatcherDefinitionsByName}
+                        workflowSteps={workflowSteps}
+                    />
                 )}
             </PageLoader>
         </div>

@@ -32,6 +32,7 @@ query projectTemplate($id: String!, $sharedProject: Boolean!) {
                     clusterElements
                     clusterRoot
                     description
+                    disabled
                     label
                     metadata
                     name
