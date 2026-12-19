@@ -8,6 +8,8 @@
 package com.bytechef.ee.ai.hub.toolsearch;
 
 import java.util.List;
+import java.util.Objects;
+
 import org.springframework.ai.tool.ToolCallback;
 
 /**
@@ -18,7 +20,7 @@ import org.springframework.ai.tool.ToolCallback;
 public record AiHubGlobalToolCatalog(String sessionId, List<ToolCallback> toolCallbacks) {
 
     public AiHubGlobalToolCatalog {
-        java.util.Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(sessionId, "sessionId");
         toolCallbacks = List.copyOf(toolCallbacks);
     }
 }
