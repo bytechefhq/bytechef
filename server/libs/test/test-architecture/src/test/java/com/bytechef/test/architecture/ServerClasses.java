@@ -16,8 +16,6 @@
 
 package com.bytechef.test.architecture;
 
-import com.tngtech.archunit.base.DescribedPredicate;
-import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -51,21 +49,6 @@ final class ServerClasses {
             .persistIn(Holder.VIOLATION_STORE);
 
         freezingArchRule.check(Holder.JAVA_CLASSES);
-    }
-
-    static DescribedPredicate<JavaClass> repositoryClasses() {
-        return new DescribedPredicate<>("are repositories") {
-
-            @Override
-            public boolean test(JavaClass javaClass) {
-                String packageName = javaClass.getPackageName();
-
-                boolean repositoryPackage = packageName.startsWith("com.bytechef.") &&
-                    (packageName.contains(".repository.") || packageName.endsWith(".repository"));
-
-                return repositoryPackage && !javaClass.isRecord() && !javaClass.isEnum();
-            }
-        };
     }
 
     private static String createRuleFileName(String ruleDescription) {

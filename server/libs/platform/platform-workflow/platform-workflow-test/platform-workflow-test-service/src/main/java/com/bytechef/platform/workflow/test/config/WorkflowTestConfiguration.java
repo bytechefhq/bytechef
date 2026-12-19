@@ -23,7 +23,6 @@ import com.bytechef.atlas.coordinator.event.listener.ApplicationEventListener;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
 import com.bytechef.atlas.coordinator.task.dispatcher.ControlTaskDispatcher;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
-import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.factory.ExecutionServiceFactory;
 import com.bytechef.atlas.execution.factory.JobFacadeFactory;
@@ -50,11 +49,13 @@ import com.bytechef.message.broker.memory.AsyncMessageBroker;
 import com.bytechef.message.event.MessageEvent;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.configuration.facade.WorkflowEvaluationInputsFacade;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
@@ -90,6 +91,7 @@ import com.bytechef.task.dispatcher.subflow.event.listener.SubflowJobStatusEvent
 import com.bytechef.task.dispatcher.terminate.TerminateTaskDispatcher;
 import com.bytechef.tenant.TenantContext;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -107,12 +109,13 @@ public class WorkflowTestConfiguration {
     @Bean
     AiAgentTestFacade aiAgentTestFacade(
         ActionDefinitionFacade actionDefinitionFacade, Evaluator evaluator, TempFileStorage tempFileStorage,
+        WorkflowEvaluationInputsFacade workflowEvaluationInputsFacade,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         return new AiAgentTestFacadeImpl(
-            actionDefinitionFacade, evaluator, tempFileStorage, workflowNodeOutputFacade, workflowService,
-            workflowTestConfigurationService);
+            actionDefinitionFacade, evaluator, tempFileStorage, workflowEvaluationInputsFacade,
+            workflowNodeOutputFacade, workflowService, workflowTestConfigurationService);
     }
 
     @Bean
@@ -125,7 +128,8 @@ public class WorkflowTestConfiguration {
         TaskDispatcherDefinitionService taskDispatcherDefinitionService,
         @Qualifier("syncWorkerExecutor") TaskExecutor syncWorkerExecutor,
         TaskHandlerRegistry taskHandlerRegistry, WorkflowNodeOutputFacade workflowNodeOutputFacade,
-        WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService) {
+        WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService,
+        ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider) {
 
         ContextService contextService = executionServiceFactory.createContextService(new InMemoryContextRepository());
         CounterService counterService = executionServiceFactory.createCounterService(new InMemoryCounterRepository());
@@ -162,7 +166,7 @@ public class WorkflowTestConfiguration {
                     taskFileStorage, workflowService),
                 taskExecutionService, syncWorkerExecutor, taskHandlerRegistry, taskFileStorage, 300, workflowService),
             taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
-            workflowNodeOutputFacade, workflowTestConfigurationService);
+            workflowNodeOutputFacade, workflowTestConfigurationService, workflowVariablesResolverObjectProvider);
     }
 
     private static ApplicationEventPublisher createEventPublisher(MessageBroker messageBroker) {
@@ -246,17 +250,7 @@ public class WorkflowTestConfiguration {
         JobFacade jobFacade = jobFacadeFactory.createJobFacade(
             eventPublisher, contextService, jobService, taskExecutionService, taskFileStorage, workflowService);
 
-        ChildJobPrincipalFactory childJobPrincipalFactory = new ChildJobPrincipalFactory() {
-            @Override
-            public long createChildJob(long parentJobId, JobParametersDTO jobParametersDTO) {
-                return jobFacade.createJob(jobParametersDTO);
-            }
-
-            @Override
-            public long createPrincipalLinkedJob(long referenceJobId, JobParametersDTO jobParametersDTO) {
-                return jobFacade.createJob(jobParametersDTO);
-            }
-        };
+        ChildJobPrincipalFactory childJobPrincipalFactory = new TestChildJobPrincipalFactory(jobFacade, jobService);
 
         return List.of(
             (taskDispatcher) -> new BranchTaskDispatcher(

@@ -235,6 +235,7 @@ const SigningKeys2 = lazy(() => import('@/ee/pages/settings/embedded/signing-key
 const TriggerEvents = lazy(() => import('@/ee/pages/settings/embedded/trigger-events/TriggerEvents'));
 const WorkspaceApiKeys = lazy(() => import('@/pages/settings/automation/workspace-api-keys/WorkspaceApiKeys'));
 const WorkspaceApiKeys2 = lazy(() => import('@/pages/settings/automation/workspace-api-keys2/WorkspaceApiKeys2'));
+const WorkspaceVariables = lazy(() => import('@/ee/pages/settings/automation/variables/Variables'));
 const Workspaces = lazy(() => import('@/ee/pages/settings/automation/workspaces/Workspaces'));
 const Workspaces2 = lazy(() => import('@/ee/pages/settings/automation/workspaces2/Workspaces2'));
 const UsersPage = lazy(() => import('@/pages/settings/platform/users/UsersPage'));
@@ -319,6 +320,18 @@ const currentWorkspaceSettingsRoutes = {
                 </PrivateRoute>
             ),
             path: 'workspace-api-keys',
+        },
+        {
+            element: (
+                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                    <EEVersion>
+                        <LazyLoadWrapper>
+                            <WorkspaceVariables />
+                        </LazyLoadWrapper>
+                    </EEVersion>
+                </PrivateRoute>
+            ),
+            path: 'variables',
         },
         {
             element: (

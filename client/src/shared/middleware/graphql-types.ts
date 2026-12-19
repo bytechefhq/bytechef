@@ -2914,6 +2914,7 @@ export type Mutation = {
   createWorkflowChatAiHubChat: AiHubChat;
   createWorkspaceApiKey: Scalars['String']['output'];
   createWorkspaceMcpServer?: Maybe<McpServer>;
+  createWorkspaceVariable: Variable;
   /**
    * Submits the decision on an approval a deployed workflow or agent asked for in a workflow chat. {@code data} holds
    * the comment or the form values sent along. Returns the AG-UI run id that streams the rest of the run into the chat.
@@ -2999,6 +3000,7 @@ export type Mutation = {
   deleteWebSearchProvider?: Maybe<Scalars['Boolean']['output']>;
   deleteWorkspaceApiKey: Scalars['Boolean']['output'];
   deleteWorkspaceMcpServer?: Maybe<Scalars['Boolean']['output']>;
+  deleteWorkspaceVariable: Scalars['Boolean']['output'];
   disableAssetFilePublicLink: AssetFile;
   disconnectConnection: Scalars['Boolean']['output'];
   /** Remove a connection from one workflow that uses it. The id is the one returned by connectionWorkflows. */
@@ -3203,6 +3205,7 @@ export type Mutation = {
   updateWebSearchProvider?: Maybe<Scalars['Boolean']['output']>;
   updateWorkspaceApiKey: Scalars['Boolean']['output'];
   updateWorkspaceMcpToolEnabled?: Maybe<McpTool>;
+  updateWorkspaceVariable: Variable;
   upgradeAutomationProjectConfigurationConnectedUsers: ConfigurationMoveResult;
 };
 
@@ -3524,6 +3527,13 @@ export type MutationCreateWorkspaceMcpServerArgs = {
 };
 
 
+export type MutationCreateWorkspaceVariableArgs = {
+  environmentId: Scalars['ID']['input'];
+  input: VariableInput;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationDecideAiHubWorkflowChatApprovalArgs = {
   approved: Scalars['Boolean']['input'];
   data?: InputMaybe<Scalars['Map']['input']>;
@@ -3817,6 +3827,13 @@ export type MutationDeleteWorkspaceApiKeyArgs = {
 
 export type MutationDeleteWorkspaceMcpServerArgs = {
   mcpServerId: Scalars['ID']['input'];
+};
+
+
+export type MutationDeleteWorkspaceVariableArgs = {
+  environmentId: Scalars['ID']['input'];
+  id: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -4718,6 +4735,14 @@ export type MutationUpdateWorkspaceMcpToolEnabledArgs = {
 };
 
 
+export type MutationUpdateWorkspaceVariableArgs = {
+  environmentId: Scalars['ID']['input'];
+  id: Scalars['ID']['input'];
+  input: VariableInput;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationUpgradeAutomationProjectConfigurationConnectedUsersArgs = {
   connectedUserIds: Array<Scalars['ID']['input']>;
   targetId: Scalars['ID']['input'];
@@ -5464,6 +5489,7 @@ export type Query = {
   workspaceMcpServerTags?: Maybe<Array<Maybe<Tag>>>;
   workspaceMcpServers?: Maybe<Array<Maybe<McpServer>>>;
   workspaceProjectDeployments: Array<ProjectDeployment>;
+  workspaceVariables: Array<Variable>;
 };
 
 
@@ -6743,6 +6769,12 @@ export type QueryWorkspaceProjectDeploymentsArgs = {
   workspaceId: Scalars['ID']['input'];
 };
 
+
+export type QueryWorkspaceVariablesArgs = {
+  environmentId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
 export enum ReasoningEffort {
   Extra = 'EXTRA',
   High = 'HIGH',
@@ -7195,6 +7227,23 @@ export type UpdateRowInput = {
   id: Scalars['ID']['input'];
   tableId: Scalars['ID']['input'];
   values: Scalars['Map']['input'];
+};
+
+export type Variable = {
+  __typename?: 'Variable';
+  createdBy?: Maybe<Scalars['String']['output']>;
+  createdDate?: Maybe<Scalars['String']['output']>;
+  environmentId: Scalars['ID']['output'];
+  id: Scalars['ID']['output'];
+  lastModifiedBy?: Maybe<Scalars['String']['output']>;
+  lastModifiedDate?: Maybe<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+  value: Scalars['String']['output'];
+};
+
+export type VariableInput = {
+  name: Scalars['String']['input'];
+  value: Scalars['String']['input'];
 };
 
 export type VersionWorkflowChange = {

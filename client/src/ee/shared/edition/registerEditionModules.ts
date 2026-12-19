@@ -8,6 +8,8 @@ import {
     useGetWorkspaceProjectGitConfigurationsQuery,
 } from '@/ee/shared/mutations/automation/projectGit.queries';
 import {registerProjectGitApi} from '@/shared/edition/project-git/projectGitApi';
+import {registerVariablesApi} from '@/shared/edition/variables/variablesApi';
+import {useWorkspaceVariablesQuery} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 
 registerProjectGitApi({
@@ -35,4 +37,18 @@ registerProjectGitApi({
     },
     useWorkspaceProjectGitConfigurationsQuery: (workspaceId, enabled) =>
         useGetWorkspaceProjectGitConfigurationsQuery(workspaceId, enabled),
+});
+
+registerVariablesApi({
+    useWorkflowVariablesQuery: (scope, environmentId) => {
+        const workspaceQuery = useWorkspaceVariablesQuery(
+            {
+                environmentId: `${environmentId}`,
+                workspaceId: scope?.type === 'WORKSPACE' ? `${scope.workspaceId}` : '',
+            },
+            {enabled: scope?.type === 'WORKSPACE'}
+        );
+
+        return {data: scope?.type === 'WORKSPACE' ? workspaceQuery.data?.workspaceVariables : undefined};
+    },
 });

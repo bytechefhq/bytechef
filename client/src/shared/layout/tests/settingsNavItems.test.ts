@@ -100,6 +100,14 @@ describe('getSettingsNavItems', () => {
         ]);
     });
 
+    it('lists the Variables page after the workspace API Keys page', () => {
+        const automationHrefs = flattenHrefs(getSettingsNavItems(PlatformType.AUTOMATION));
+
+        expect(automationHrefs.indexOf('/automation/settings/variables')).toBe(
+            automationHrefs.indexOf('/automation/settings/workspace-api-keys') + 1
+        );
+    });
+
     it('links every Organization page under /settings in both modes', () => {
         for (const mode of [PlatformType.AUTOMATION, PlatformType.EMBEDDED]) {
             const navItems = getSettingsNavItems(mode);

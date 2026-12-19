@@ -12,6 +12,7 @@ Classes\ named\ *Service\ or\ *ServiceImpl\ are\ in\ a\ service\ package.=classe
 Classes\ that\ implement\ a\ *Service\ interface\ are\ named\ *ServiceImpl,\ Remote*Client,\ or\ <Variant><Interface>\ when\ the\ interface\ has\ several\ implementations.=classes-that-implement-a-service-interface-are-named-serviceimpl-remote-client-o.txt
 Controllers\ are\ in\ a\ web.rest\ or\ web.graphql\ package.=controllers-are-in-a-web-rest-or-web-graphql-package.txt
 Controllers\ call\ facades,\ not\ services.\ Remote\ controllers,\ which\ expose\ a\ service\ to\ the\ other\ apps,\ are\ the\ exception.=controllers-call-facades-not-services-remote-controllers-which-expose-a-service.txt
+Facades\ do\ not\ use\ repositories.\ Call\ a\ service.=facades-do-not-use-repositories-call-a-service.txt
 Methods\ are\ not\ @Autowired.\ Inject\ through\ the\ constructor.=methods-are-not-autowired-inject-through-the-constructor.txt
 Packages\ do\ not\ depend\ on\ each\ other\ in\ a\ cycle.=packages-do-not-depend-on-each-other-in-a-cycle.txt
 Repositories\ are\ used\ only\ by\ services,\ other\ repositories\ and\ configuration\ classes.=repositories-are-used-only-by-services-other-repositories-and-configuration-clas.txt

@@ -52,7 +52,8 @@ class ClassDependencyTest {
                 .that()
                 .areMetaAnnotatedWith(CONTROLLER)
                 .should()
-                .dependOnClassesThat(ServerClasses.repositoryClasses())
+                .dependOnClassesThat()
+                .resideInAPackage(REPOSITORY_PACKAGE)
                 .as("Controllers do not use repositories. Call a facade."));
     }
 
@@ -86,12 +87,13 @@ class ClassDependencyTest {
 
     @Test
     void testFacadesDoNotDependOnRepositories() {
-        ServerClasses.check(
+        ServerClasses.checkFrozen(
             noClasses()
                 .that()
                 .resideInAPackage(FACADE_PACKAGE)
                 .should()
-                .dependOnClassesThat(ServerClasses.repositoryClasses())
+                .dependOnClassesThat()
+                .resideInAPackage(REPOSITORY_PACKAGE)
                 .as("Facades do not use repositories. Call a service."));
     }
 
@@ -109,7 +111,8 @@ class ClassDependencyTest {
     void testRepositoriesAreUsedOnlyByServices() {
         ServerClasses.checkFrozen(
             classes()
-                .that(ServerClasses.repositoryClasses())
+                .that()
+                .resideInAPackage(REPOSITORY_PACKAGE)
                 .should()
                 .onlyHaveDependentClassesThat()
                 .resideInAnyPackage(SERVICE_PACKAGE, REPOSITORY_PACKAGE, "com.bytechef..config..")

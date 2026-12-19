@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.validator;
 
 import com.bytechef.commons.util.StringUtils;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.workflow.validator.model.PropertyInfo;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -574,6 +575,12 @@ class DataPillValidator {
 
         String referencedTaskName = getReferencedTaskName(dataPillExpression);
         String propertyName = getPropertyPath(dataPillExpression);
+
+        if (JobInputConstants.VARIABLES_INPUT.equals(referencedTaskName) &&
+            !allTasksMap.containsKey(referencedTaskName)) {
+
+            return;
+        }
 
         if (!allTasksMap.containsKey(referencedTaskName) && isAccessorPath(dataPillExpression)) {
             appendUnknownNodeError(
