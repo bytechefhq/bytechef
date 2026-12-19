@@ -54,6 +54,7 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.model.tool.DefaultToolCallingManager;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.DefaultToolExecutionExceptionProcessor;
 import org.springframework.ai.tool.toolsearch.index.vectorstore.VectorToolIndex;
 import org.springframework.ai.vectorstore.VectorStore;
@@ -218,13 +219,13 @@ public class ToolSearchAdvisorConfiguration {
             return null;
         }
 
+        List<ToolCallback> toolCallbacks = aiHubGlobalToolCatalog.toolCallbacks();
+
         if (toolSearchPgVectorStore == null) {
             log.warn(
                 "AI Hub tool search is unavailable, so the agent gets the {} catalog tools of session {} directly " +
                     "and no component tools",
-                aiHubGlobalToolCatalog.toolCallbacks()
-                    .size(),
-                aiHubGlobalToolCatalog.sessionId());
+                toolCallbacks.size(), aiHubGlobalToolCatalog.sessionId());
 
             return null;
         }
@@ -238,8 +239,7 @@ public class ToolSearchAdvisorConfiguration {
                 aiHubApprovalGate, aiHubDisabledToolPolicy));
 
         Supplier<List<String>> directToolNamesSupplier = MemoizationUtils.memoize(
-            () -> aiHubGlobalToolCatalog.toolCallbacks()
-                .stream()
+            () -> toolCallbacks.stream()
                 .map(toolCallback -> toolCallback.getToolDefinition()
                     .name())
                 .toList());
@@ -354,13 +354,12 @@ public class ToolSearchAdvisorConfiguration {
         Map<String, ToolCallback> callbackMap = new LinkedHashMap<>();
 
         for (ToolCallback toolCallback : toolCallbacks) {
-            ToolCallback wrapped =
-                AiHubToolCallbackWrappers.wrap(toolCallback, securityContextRehydrator, aiHubApprovalGate);
+            ToolCallback wrapped = AiHubToolCallbackWrappers.wrap(
+                toolCallback, securityContextRehydrator, aiHubApprovalGate);
 
-            callbackMap.put(
-                wrapped.getToolDefinition()
-                    .name(),
-                wrapped);
+            ToolDefinition toolDefinition = wrapped.getToolDefinition();
+
+            callbackMap.put(toolDefinition.name(), wrapped);
         }
 
         return callbackMap;
