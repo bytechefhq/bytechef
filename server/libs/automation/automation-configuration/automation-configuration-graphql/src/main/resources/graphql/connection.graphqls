@@ -10,6 +10,9 @@ extend type Mutation {
     """Replace an existing connection's authorization parameters. A parameter that is not submitted is cleared.
     Succeeding means the values were stored, not that they work."""
     updateConnectionCredentials(input: UpdateConnectionCredentialsInput!): Boolean!
+    """Register a connection backed by a secret that already exists in an external store (Enterprise Edition). Fails
+    when no secret exists at credentialRef. Deleting the connection does not delete the secret. Requires ADMIN."""
+    registerExistingConnection(input: RegisterExistingConnectionInput!): Long!
 }
 
 input UpdateConnectionCredentialsInput {
@@ -32,4 +35,16 @@ type ConnectionWorkflow {
 enum ConnectionWorkflowUsage {
     DEPLOYMENT
     EDITOR
+}
+
+input RegisterExistingConnectionInput {
+    authorizationType: AuthorizationType
+    componentName: String!
+    connectionVersion: Int!
+    credentialRef: String!
+    credentialStoreType: ConnectionCredentialStoreType!
+    environmentId: ID!
+    name: String!
+    tags: [TagInput!]
+    workspaceId: ID!
 }

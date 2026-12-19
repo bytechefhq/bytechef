@@ -19,9 +19,14 @@ package com.bytechef.automation.configuration.web.graphql;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.automation.configuration.dto.ConnectionWorkflowDTO;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
+import com.bytechef.component.definition.Authorization.AuthorizationType;
+import com.bytechef.platform.connection.dto.ConnectionDTO;
+import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.tag.domain.Tag;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
@@ -72,5 +77,53 @@ public class ConnectionGraphQlController {
 
     @SuppressFBWarnings("EI")
     public record UpdateConnectionCredentialsInput(long connectionId, Map<String, Object> parameters, int version) {
+    }
+
+    @MutationMapping(name = "registerExistingConnection")
+    public Long registerExistingConnection(@Argument RegisterExistingConnectionInput input) {
+        ConnectionDTO connectionDTO = ConnectionDTO.builder()
+            .authorizationType(input.authorizationType())
+            .componentName(input.componentName())
+            .connectionVersion(input.connectionVersion())
+            .environmentId((int) input.environmentId())
+            .name(input.name())
+            .tags(toTags(input.tags()))
+            .build();
+
+        return workspaceConnectionFacade.registerExisting(
+            input.workspaceId(), connectionDTO, input.credentialStoreType(), input.credentialRef());
+    }
+
+    public record RegisterExistingConnectionInput(
+        @Nullable AuthorizationType authorizationType,
+        String componentName,
+        int connectionVersion,
+        String credentialRef,
+        CredentialStoreType credentialStoreType,
+        long environmentId,
+        String name,
+        @Nullable List<TagInput> tags,
+        long workspaceId) {
+
+        public RegisterExistingConnectionInput {
+            tags = tags == null ? null : List.copyOf(tags);
+        }
+    }
+
+    public record TagInput(@Nullable Long id, String name) {
+    }
+
+    private static List<Tag> toTags(@Nullable List<TagInput> tagInputs) {
+        if (tagInputs == null) {
+            return List.of();
+        }
+
+        return tagInputs.stream()
+            .map(tagInput -> {
+                Long id = tagInput.id();
+
+                return id == null ? new Tag(tagInput.name()) : new Tag(id, tagInput.name());
+            })
+            .toList();
     }
 }
