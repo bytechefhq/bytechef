@@ -46,6 +46,8 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
+
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -109,11 +111,10 @@ public class ToolSearchAdvisorConfiguration {
         ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
         @Qualifier("workerExecutor") Executor workerExecutor) {
 
+        Stream<AiHubGlobalToolCatalog> aiHubGlobalToolCatalogStream = globalToolCatalogProvider.orderedStream();
+
         return new ToolSearchCatalogWarmup(
-            toolSearchCatalogFeederProvider.getIfAvailable(),
-            globalToolCatalogProvider.orderedStream()
-                .toList(),
-            workerExecutor);
+            toolSearchCatalogFeederProvider.getIfAvailable(), aiHubGlobalToolCatalogStream.toList(), workerExecutor);
     }
 
     @Bean
