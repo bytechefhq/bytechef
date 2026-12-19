@@ -1,3 +1,4 @@
+import {ReasoningEffort} from '@/shared/middleware/graphql';
 import {generateRandomId} from '@/shared/util/random-utils';
 import {ThreadMessageLike} from '@assistant-ui/react';
 
@@ -198,6 +199,7 @@ interface ConversationSnapshotI {
     messages: ThreadMessageLike[];
     selectedLlmModel: string | null;
     selectedLlmProvider: string | null;
+    selectedReasoningEffort: ReasoningEffort | null | undefined;
     token: string;
 }
 
@@ -237,6 +239,8 @@ interface CopilotStateI {
     selectedLlmProvider: string | null;
     selectedLlmModel: string | null;
     setSelectedLlm: (provider: string | null, model: string | null) => void;
+    selectedReasoningEffort: ReasoningEffort | null | undefined;
+    setSelectedReasoningEffort: (reasoningEffort: ReasoningEffort | null) => void;
 
     conversationStack: ConversationSnapshotI[];
     saveConversationState: () => string;
@@ -261,6 +265,7 @@ export const useCopilotStore = create<CopilotStateI>()(
                 conversationId: generateRandomId(),
                 selectedLlmModel: null,
                 selectedLlmProvider: null,
+                selectedReasoningEffort: undefined,
             }));
         },
 
@@ -366,6 +371,8 @@ export const useCopilotStore = create<CopilotStateI>()(
         selectedLlmProvider: null,
         selectedLlmModel: null,
         setSelectedLlm: (provider, model) => set({selectedLlmModel: model, selectedLlmProvider: provider}),
+        selectedReasoningEffort: undefined,
+        setSelectedReasoningEffort: (reasoningEffort) => set({selectedReasoningEffort: reasoningEffort}),
 
         conversationStack: [],
         saveConversationState: () => {
@@ -379,6 +386,7 @@ export const useCopilotStore = create<CopilotStateI>()(
                     messages: state.messages,
                     selectedLlmModel: state.selectedLlmModel,
                     selectedLlmProvider: state.selectedLlmProvider,
+                    selectedReasoningEffort: state.selectedReasoningEffort,
                     token,
                 };
 
@@ -421,6 +429,7 @@ export const useCopilotStore = create<CopilotStateI>()(
                     messages: snapshot.messages,
                     selectedLlmModel: snapshot.selectedLlmModel,
                     selectedLlmProvider: snapshot.selectedLlmProvider,
+                    selectedReasoningEffort: snapshot.selectedReasoningEffort,
                 };
             }),
 
@@ -445,6 +454,7 @@ export const useCopilotStore = create<CopilotStateI>()(
                     messages: [],
                     selectedLlmModel: null,
                     selectedLlmProvider: null,
+                    selectedReasoningEffort: undefined,
                     workflowEditorWorkflowKey: workflowKey,
                 };
             }),

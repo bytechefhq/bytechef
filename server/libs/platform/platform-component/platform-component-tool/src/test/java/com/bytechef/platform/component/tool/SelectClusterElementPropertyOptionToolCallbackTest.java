@@ -63,7 +63,12 @@ class SelectClusterElementPropertyOptionToolCallbackTest {
 
     private ToolContext toolContext() {
         return new ToolContext(
-            new AgentToolInvocationContext(1L, null, 0L, "thread-1", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(1L)
+                .environmentId(0L)
+                .conversationId("thread-1")
+                .build()
+                .toToolContext());
     }
 
     @Test
@@ -284,7 +289,13 @@ class SelectClusterElementPropertyOptionToolCallbackTest {
         SelectClusterElementPropertyOptionToolCallback callback = new SelectClusterElementPropertyOptionToolCallback(
             service, facade, resolver, mock(ToolStateVisibilityMetrics.class), mock(ScopedConnectionGuard.class));
 
-        Map<String, Object> context = new AgentToolInvocationContext(1L, 10L, 0L, "thread-1", null).toToolContext();
+        Map<String, Object> context = AgentToolInvocationContext.builder()
+            .workspaceId(1L)
+            .userId(10L)
+            .environmentId(0L)
+            .conversationId("thread-1")
+            .build()
+            .toToolContext();
 
         context.put(AllowedComponentNamesUtils.TOOL_CONTEXT_ALLOWED_COMPONENT_NAMES_KEY, Set.of("slack"));
 

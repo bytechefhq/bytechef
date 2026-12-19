@@ -16,11 +16,13 @@
 
 package com.bytechef.platform.ai.provider.facade;
 
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.provider.dto.AiDefaultModelDTO;
 import com.bytechef.platform.ai.provider.dto.AiDefaultModelWithApiKeyDTO;
 import com.bytechef.platform.ai.provider.dto.AiProviderCatalogItemDTO;
 import com.bytechef.platform.ai.provider.dto.AiProviderDTO;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -55,4 +57,14 @@ public interface AiProviderFacade {
     void updateAiProvider(int id, boolean enabled, int environment);
 
     void updateAiProvider(int id, String apiKey, String url, int environment);
+
+    @Nullable
+    ReasoningEffort getChatReasoningEffort(String providerKey);
+
+    @Nullable
+    Double getChatTemperature(String providerKey);
+
+    boolean supportsReasoningEffort(String providerKey, String model, int environment);
+
+    boolean supportsReasoningEffortOff(String providerKey, String model, int environment);
 }

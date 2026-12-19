@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.ai.hub.domain;
 
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
@@ -57,6 +58,9 @@ public final class AiHubToolApproval {
 
     @Column("llm_model")
     private @Nullable String llmModel;
+
+    @Column("llm_reasoning_effort")
+    private @Nullable ReasoningEffort llmReasoningEffort;
 
     @Column("decided_by_user_id")
     private @Nullable Long decidedByUserId;
@@ -165,6 +169,14 @@ public final class AiHubToolApproval {
 
     public void setLlmModel(@Nullable String llmModel) {
         this.llmModel = llmModel;
+    }
+
+    public @Nullable ReasoningEffort getLlmReasoningEffort() {
+        return llmReasoningEffort;
+    }
+
+    public void setLlmReasoningEffort(@Nullable ReasoningEffort llmReasoningEffort) {
+        this.llmReasoningEffort = llmReasoningEffort;
     }
 
     public @Nullable Long getDecidedByUserId() {

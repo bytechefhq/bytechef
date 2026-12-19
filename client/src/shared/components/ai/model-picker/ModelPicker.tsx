@@ -9,9 +9,19 @@ import {
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {useAiProviderCatalogQuery} from '@/shared/middleware/graphql';
+import {type AiProviderCatalogQuery, ReasoningEffort, useAiProviderCatalogQuery} from '@/shared/middleware/graphql';
 import {AI_PROVIDERS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
-import {BotIcon, BrainCircuitIcon, ChevronDownIcon, PlusIcon, SettingsIcon, WorkflowIcon} from 'lucide-react';
+import {
+    BotIcon,
+    BrainCircuitIcon,
+    CheckIcon,
+    ChevronDownIcon,
+    GaugeIcon,
+    PlusIcon,
+    SettingsIcon,
+    TriangleAlertIcon,
+    WorkflowIcon,
+} from 'lucide-react';
 import {useMemo, useState} from 'react';
 import InlineSVG from 'react-inlinesvg';
 import {useNavigate} from 'react-router-dom';
@@ -37,16 +47,101 @@ export interface ModelPickerPropsI {
     iconOnly?: boolean;
     layout?: 'compact' | 'full';
     onChange: (provider: string | null, model: string | null) => void;
+    onReasoningEffortChange?: (reasoningEffort: ReasoningEffort | null) => void;
     onSelectPersonalAgent?: (agentId: number) => void;
     onSelectWorkflowChat?: (workflowExecutionId: string, label: string) => void;
     personalAgents?: ModelPickerPersonalAgentI[];
     workflowChats?: ModelPickerWorkflowChatI[];
     selectedModel: string | null;
     selectedProvider: string | null;
+    selectedReasoningEffort?: ReasoningEffort | null;
     workspaceDefaultLabel?: string;
 }
 
+const REASONING_EFFORT_LABELS: Record<ReasoningEffort, string> = {
+    [ReasoningEffort.Extra]: 'Extra',
+    [ReasoningEffort.High]: 'High',
+    [ReasoningEffort.Low]: 'Low',
+    [ReasoningEffort.Max]: 'Max',
+    [ReasoningEffort.Medium]: 'Medium',
+    [ReasoningEffort.Off]: 'Off',
+};
+
+const MAX_REASONING_EFFORT_WARNING = 'Highest usage';
+
+const getReasoningEffortLabel = (reasoningEffort: ReasoningEffort | null) =>
+    reasoningEffort != null ? REASONING_EFFORT_LABELS[reasoningEffort] : 'Default';
+
+const getReasoningEffortAriaLabel = (reasoningEffort: ReasoningEffort | null) => {
+    const label = getReasoningEffortLabel(reasoningEffort);
+
+    if (reasoningEffort === ReasoningEffort.Medium) {
+        return `${label}, Recommended`;
+    }
+
+    if (reasoningEffort === ReasoningEffort.Max) {
+        return `${label}, ${MAX_REASONING_EFFORT_WARNING}`;
+    }
+
+    return label;
+};
+
 const isPresent = <T,>(value: T | null): value is T => value != null;
+
+type AiProviderCatalogItemType = NonNullable<AiProviderCatalogQuery['aiProviderCatalog'][number]>;
+
+interface ModelSelectionI {
+    model: string;
+    provider: string;
+}
+
+interface CandidateModelSelectionI {
+    model?: string | null;
+    provider?: string | null;
+}
+
+const findFirstSelection = (candidates: CandidateModelSelectionI[]): ModelSelectionI | null => {
+    const candidate = candidates.find((selection) => selection.provider && selection.model);
+
+    return candidate ? {model: candidate.model!, provider: candidate.provider!} : null;
+};
+
+const getShownReasoningEffort = (
+    selectedReasoningEffort: ReasoningEffort | null,
+    reasoningEffortChoices: ReasoningEffort[]
+): ReasoningEffort | null =>
+    selectedReasoningEffort != null && reasoningEffortChoices.includes(selectedReasoningEffort)
+        ? selectedReasoningEffort
+        : null;
+
+const getReasoningEffortChoices = (
+    provider: AiProviderCatalogItemType | undefined,
+    modelName: string
+): ReasoningEffort[] => {
+    const model = provider?.models.find((candidate) => candidate.name === modelName);
+
+    if (provider == null || model?.supportsReasoningEffort === false) {
+        return [];
+    }
+
+    return model?.supportsReasoningEffortOff
+        ? [ReasoningEffort.Off, ...provider.reasoningEffortLevels]
+        : provider.reasoningEffortLevels;
+};
+
+const supportsReasoningEffort = (
+    provider: AiProviderCatalogItemType,
+    modelName: string | null | undefined,
+    reasoningEffort: ReasoningEffort
+): boolean => {
+    if (reasoningEffort === ReasoningEffort.Off) {
+        const model = provider.models.find((candidate) => candidate.name === modelName);
+
+        return model?.supportsReasoningEffortOff === true;
+    }
+
+    return provider.reasoningEffortLevels.includes(reasoningEffort);
+};
 
 const ModelPicker = ({
     agentDefaultModel,
@@ -57,11 +152,13 @@ const ModelPicker = ({
     iconOnly = false,
     layout = 'compact',
     onChange,
+    onReasoningEffortChange,
     onSelectPersonalAgent,
     onSelectWorkflowChat,
     personalAgents,
     selectedModel,
     selectedProvider,
+    selectedReasoningEffort = null,
     workflowChats,
     workspaceDefaultLabel,
 }: ModelPickerPropsI) => {
@@ -135,39 +232,39 @@ const ModelPicker = ({
         return [...filtered].sort((first, second) => first.label.localeCompare(second.label));
     }, [searchQuery, showWorkflowChatsSection, workflowChats]);
 
+    const effectiveSelection = useMemo(
+        () =>
+            findFirstSelection([
+                {model: selectedModel, provider: selectedProvider},
+                {model: agentDefaultModel, provider: agentDefaultProvider},
+                {model: defaultModel, provider: defaultProvider},
+            ]),
+        [agentDefaultModel, agentDefaultProvider, defaultModel, defaultProvider, selectedModel, selectedProvider]
+    );
+
     const triggerContent = useMemo(() => {
-        if (selectedProvider && selectedModel) {
-            const provider = providers.find((candidate) => candidate.key === selectedProvider);
-            const model = provider?.models.find((candidate) => candidate.name === selectedModel);
-
-            return {icon: provider?.icon ?? null, label: model?.label || selectedModel};
+        if (effectiveSelection == null) {
+            return {icon: null, label: workspaceDefaultLabel ?? 'Select model'};
         }
 
-        if (agentDefaultProvider && agentDefaultModel) {
-            const provider = providers.find((candidate) => candidate.key === agentDefaultProvider);
-            const model = provider?.models.find((candidate) => candidate.name === agentDefaultModel);
+        const provider = providers.find((candidate) => candidate.key === effectiveSelection.provider);
+        const model = provider?.models.find((candidate) => candidate.name === effectiveSelection.model);
 
-            return {icon: provider?.icon ?? null, label: model?.label || agentDefaultModel};
+        return {icon: provider?.icon ?? null, label: model?.label || effectiveSelection.model};
+    }, [effectiveSelection, providers, workspaceDefaultLabel]);
+
+    const reasoningEffortChoices = useMemo(() => {
+        if (onReasoningEffortChange == null || effectiveSelection == null) {
+            return [];
         }
 
-        if (defaultProvider && defaultModel) {
-            const provider = providers.find((candidate) => candidate.key === defaultProvider);
-            const model = provider?.models.find((candidate) => candidate.name === defaultModel);
+        return getReasoningEffortChoices(
+            providers.find((candidate) => candidate.key === effectiveSelection.provider),
+            effectiveSelection.model
+        );
+    }, [effectiveSelection, onReasoningEffortChange, providers]);
 
-            return {icon: provider?.icon ?? null, label: model?.label || defaultModel};
-        }
-
-        return {icon: null, label: workspaceDefaultLabel ?? 'Select model'};
-    }, [
-        agentDefaultModel,
-        agentDefaultProvider,
-        defaultModel,
-        defaultProvider,
-        providers,
-        selectedModel,
-        selectedProvider,
-        workspaceDefaultLabel,
-    ]);
+    const shownReasoningEffort = getShownReasoningEffort(selectedReasoningEffort, reasoningEffortChoices);
 
     const closeMenu = () => {
         setOpen(false);
@@ -176,13 +273,40 @@ const ModelPicker = ({
         setModelByIdValue('');
     };
 
+    const resetUnsupportedReasoningEffort = (
+        providerKey: string | null | undefined,
+        modelName: string | null | undefined
+    ) => {
+        if (selectedReasoningEffort == null || !providerKey) {
+            return;
+        }
+
+        const provider = providers.find((candidate) => candidate.key === providerKey);
+
+        if (provider != null && !supportsReasoningEffort(provider, modelName, selectedReasoningEffort)) {
+            onReasoningEffortChange?.(null);
+        }
+    };
+
     const handleSelectModel = (providerKey: string, modelName: string) => {
         onChange(providerKey, modelName);
+        resetUnsupportedReasoningEffort(providerKey, modelName);
         closeMenu();
     };
 
     const handleSelectDefault = () => {
         onChange(null, null);
+        const defaultSelection = findFirstSelection([
+            {model: agentDefaultModel, provider: agentDefaultProvider},
+            {model: defaultModel, provider: defaultProvider},
+        ]);
+
+        resetUnsupportedReasoningEffort(defaultSelection?.provider, defaultSelection?.model);
+        closeMenu();
+    };
+
+    const handleSelectReasoningEffort = (reasoningEffort: ReasoningEffort | null) => {
+        onReasoningEffortChange?.(reasoningEffort);
         closeMenu();
     };
 
@@ -356,6 +480,12 @@ const ModelPicker = ({
                                         </DropdownMenuItem>
                                     ) : (
                                         <>
+                                            {provider.models.length === 0 && (
+                                                <div className="px-2 py-1.5 text-sm text-muted-foreground">
+                                                    No chat models installed
+                                                </div>
+                                            )}
+
                                             {provider.models.map((model) => (
                                                 <DropdownMenuItem
                                                     key={model.name}
@@ -367,7 +497,7 @@ const ModelPicker = ({
 
                                             {provider.supportsModelById && (
                                                 <>
-                                                    {provider.models.length > 0 && <DropdownMenuSeparator />}
+                                                    <DropdownMenuSeparator />
 
                                                     {modelByIdProvider === provider.key ? (
                                                         <div className="px-2 py-1.5">
@@ -411,6 +541,68 @@ const ModelPicker = ({
                             </DropdownMenuPortal>
                         </DropdownMenuSub>
                     ))
+                )}
+
+                {reasoningEffortChoices.length > 0 && (
+                    <>
+                        <DropdownMenuSeparator />
+
+                        <DropdownMenuSub>
+                            <DropdownMenuSubTrigger
+                                aria-label={`Effort, ${getReasoningEffortLabel(shownReasoningEffort)}`}
+                            >
+                                <GaugeIcon className="text-muted-foreground" />
+
+                                <span>Effort</span>
+
+                                <span className="ml-auto pl-2 text-xs text-muted-foreground">
+                                    {getReasoningEffortLabel(shownReasoningEffort)}
+                                </span>
+                            </DropdownMenuSubTrigger>
+
+                            <DropdownMenuPortal>
+                                <DropdownMenuSubContent className="w-64">
+                                    <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                                        Higher effort means more thorough responses, but takes longer and costs more.
+                                    </p>
+
+                                    <DropdownMenuSeparator />
+
+                                    {[null, ...reasoningEffortChoices].map((reasoningEffort) => (
+                                        <DropdownMenuItem
+                                            aria-label={getReasoningEffortAriaLabel(reasoningEffort)}
+                                            key={reasoningEffort ?? 'DEFAULT'}
+                                            onSelect={() => handleSelectReasoningEffort(reasoningEffort)}
+                                        >
+                                            <CheckIcon
+                                                className={twMerge(
+                                                    reasoningEffort !== shownReasoningEffort && 'invisible'
+                                                )}
+                                            />
+
+                                            <span className="flex items-center">
+                                                {getReasoningEffortLabel(reasoningEffort)}
+
+                                                {reasoningEffort === ReasoningEffort.Medium && (
+                                                    <span className="ml-2 rounded-sm bg-muted px-1 text-xs text-muted-foreground">
+                                                        Recommended
+                                                    </span>
+                                                )}
+
+                                                {reasoningEffort === ReasoningEffort.Max && (
+                                                    <span className="ml-2 flex items-center gap-1 rounded-sm bg-amber-500/15 px-1 text-xs text-amber-500">
+                                                        <TriangleAlertIcon className="size-3" />
+
+                                                        {MAX_REASONING_EFFORT_WARNING}
+                                                    </span>
+                                                )}
+                                            </span>
+                                        </DropdownMenuItem>
+                                    ))}
+                                </DropdownMenuSubContent>
+                            </DropdownMenuPortal>
+                        </DropdownMenuSub>
+                    </>
                 )}
             </DropdownMenuContent>
         </DropdownMenu>

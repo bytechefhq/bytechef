@@ -10,11 +10,23 @@ type AiProviderCatalogItem {
     enabled: Boolean!
     supportsModelById: Boolean!
     models: [AiProviderModel!]!
+    reasoningEffortLevels: [ReasoningEffort!]!
 }
 
 type AiProviderModel {
     name: String!
     label: String!
+    supportsReasoningEffort: Boolean!
+    supportsReasoningEffortOff: Boolean!
+}
+
+enum ReasoningEffort {
+    OFF
+    LOW
+    MEDIUM
+    HIGH
+    EXTRA
+    MAX
 }
 
 extend type Query {

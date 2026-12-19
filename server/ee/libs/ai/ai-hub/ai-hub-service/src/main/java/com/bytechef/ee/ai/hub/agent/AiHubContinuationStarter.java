@@ -17,6 +17,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -106,6 +107,12 @@ public class AiHubContinuationStarter {
 
         if (aiHubToolApproval.getLlmModel() != null) {
             state.set(AiHubStateKeys.USER_SELECTED_LLM_MODEL_KEY, aiHubToolApproval.getLlmModel());
+        }
+
+        ReasoningEffort llmReasoningEffort = aiHubToolApproval.getLlmReasoningEffort();
+
+        if (llmReasoningEffort != null) {
+            state.set(AiHubStateKeys.USER_SELECTED_REASONING_EFFORT_KEY, llmReasoningEffort.name());
         }
 
         AiHubRunState.inject(

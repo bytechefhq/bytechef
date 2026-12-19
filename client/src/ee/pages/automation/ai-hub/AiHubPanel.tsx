@@ -15,8 +15,11 @@ import {useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTab
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import NoAiProvidersEmptyState from '@/shared/components/ai/NoAiProvidersEmptyState';
 import ModelPicker from '@/shared/components/ai/model-picker/ModelPicker';
-import {writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
-import {findAvailableRememberedModel} from '@/shared/components/ai/model-picker/resolveRememberedModel';
+import {writeLastUsedModel, writeLastUsedReasoningEffort} from '@/shared/components/ai/model-picker/lastUsedModel';
+import {
+    findAvailableRememberedModel,
+    resolveSelectedReasoningEffort,
+} from '@/shared/components/ai/model-picker/resolveRememberedModel';
 import {useAiDefaultModelQuery, useAiProviderCatalogQuery} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {ListIcon, PanelRightIcon} from 'lucide-react';
@@ -31,6 +34,7 @@ const AiHubPanel = () => {
         currentChatId != null ? state.chatLlmSelections[currentChatId] : undefined
     );
     const setChatLlmSelection = useAiHubChatsStore((state) => state.setChatLlmSelection);
+    const setChatReasoningEffort = useAiHubChatsStore((state) => state.setChatReasoningEffort);
     const setArtifactsCardHidden = useAiHubSettingsStore((state) => state.setArtifactsCardHidden);
 
     const {rightPanelOpen, setRightPanelOpen} = useAiHubTabsStore(
@@ -67,6 +71,8 @@ const AiHubPanel = () => {
         chatLlmSelection?.provider != null && chatLlmSelection.model != null
             ? chatLlmSelection
             : findAvailableRememberedModel(currentWorkspaceId, aiProviderCatalog);
+
+    const shownReasoningEffort = resolveSelectedReasoningEffort(chatLlmSelection, shownLlmSelection);
 
     return (
         <div className="relative flex size-full min-h-[50vh] flex-col overflow-x-hidden">
@@ -160,12 +166,22 @@ const AiHubPanel = () => {
                                         defaultProvider={defaultModelData?.aiDefaultModel?.provider ?? null}
                                         environment={currentEnvironmentId}
                                         onChange={(provider, model) => {
-                                            writeLastUsedModel(currentWorkspaceId, provider, model);
-                                            setChatLlmSelection(currentChatId, provider, model);
+                                            writeLastUsedModel(
+                                                currentWorkspaceId,
+                                                provider,
+                                                model,
+                                                shownReasoningEffort
+                                            );
+                                            setChatLlmSelection(currentChatId, provider, model, shownReasoningEffort);
+                                        }}
+                                        onReasoningEffortChange={(reasoningEffort) => {
+                                            writeLastUsedReasoningEffort(currentWorkspaceId, reasoningEffort);
+                                            setChatReasoningEffort(currentChatId, reasoningEffort);
                                         }}
                                         onSelectWorkflowChat={onSelectWorkflowChat}
                                         selectedModel={shownLlmSelection?.model ?? null}
                                         selectedProvider={shownLlmSelection?.provider ?? null}
+                                        selectedReasoningEffort={shownReasoningEffort}
                                         workflowChats={workflowChats}
                                     />
                                 ) : null

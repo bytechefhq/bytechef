@@ -62,6 +62,17 @@ class AiProviderFacadeAuthorizationTest {
     }
 
     @Test
+    void testChatSettingsReadsAreNotAdminGatedSoRuntimeResolutionWorks() {
+        for (String methodName : List.of(
+            "getChatReasoningEffort", "getChatTemperature", "supportsReasoningEffort", "supportsReasoningEffortOff")) {
+            assertThat(findMethod(methodName).getAnnotation(PreAuthorize.class))
+                .as(methodName + " must NOT have @PreAuthorize: CatalogChatClientResolverImpl calls it for every "
+                    + "AI Hub and Copilot user")
+                .isNull();
+        }
+    }
+
+    @Test
     void testUpdateAiProviderRequiresAdmin() {
         List<Method> matches = findMethods("updateAiProvider");
 

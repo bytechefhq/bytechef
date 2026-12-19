@@ -92,7 +92,13 @@ class OpenWorkflowTabToolCallbackTest {
             new OpenWorkflowTabToolCallback(visibleResources(), artifactRecorder);
 
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(7L, 42L, 0L, "thread-9", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(7L)
+                .userId(42L)
+                .environmentId(0L)
+                .conversationId("thread-9")
+                .build()
+                .toToolContext());
 
         String input = "{\"workflowId\":\"wf-1\",\"projectId\":\"9\",\"projectWorkflowId\":55,\"name\":\"My Flow\"}";
 
@@ -113,7 +119,13 @@ class OpenWorkflowTabToolCallbackTest {
             new OpenWorkflowTabToolCallback(projectWorkflowFacade, artifactRecorder);
 
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(7L, 42L, environmentId, "thread-9", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(7L)
+                .userId(42L)
+                .environmentId(environmentId)
+                .conversationId("thread-9")
+                .build()
+                .toToolContext());
 
         String result = openWorkflowTabToolCallback.call(
             "{\"workflowId\":\"wf-1\",\"projectId\":\"9\",\"projectWorkflowId\":55,\"name\":\"My Flow\"}", toolContext);
@@ -191,7 +203,13 @@ class OpenWorkflowTabToolCallbackTest {
             projectWorkflowFacade, artifactRecorder);
 
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(7L, 42L, 0L, "thread-9", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(7L)
+                .userId(42L)
+                .environmentId(0L)
+                .conversationId("thread-9")
+                .build()
+                .toToolContext());
 
         String result = openWorkflowTabToolCallback.call(
             "{\"workflowId\":\"nope\",\"projectId\":\"9\",\"projectWorkflowId\":55,\"name\":\"X\"}", toolContext);
@@ -216,7 +234,13 @@ class OpenWorkflowTabToolCallbackTest {
             projectWorkflowFacade, artifactRecorder);
 
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(7L, 42L, 0L, "thread-9", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(7L)
+                .userId(42L)
+                .environmentId(0L)
+                .conversationId("thread-9")
+                .build()
+                .toToolContext());
 
         String result = openWorkflowTabToolCallback.call(
             "{\"workflowId\":\"wf-2\",\"projectId\":\"9\",\"projectWorkflowId\":55,\"name\":\"X\"}", toolContext);
@@ -236,7 +260,13 @@ class OpenWorkflowTabToolCallbackTest {
             new OpenWorkflowTabToolCallback(visibleResources(), artifactRecorder);
 
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(7L, 42L, 0L, "thread-9", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(7L)
+                .userId(42L)
+                .environmentId(0L)
+                .conversationId("thread-9")
+                .build()
+                .toToolContext());
 
         String result = openWorkflowTabToolCallback.call(
             "{\"workflowId\":\"wf-1\",\"projectId\":\"10\",\"projectWorkflowId\":55,\"name\":\"X\"}", toolContext);

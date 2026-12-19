@@ -65,6 +65,7 @@ export function CopilotRuntimeProvider({
         pendingPrompt,
         selectedLlmModel,
         selectedLlmProvider,
+        selectedReasoningEffort,
     } = useCopilotStore(
         useShallow((state) => ({
             addMessage: state.addMessage,
@@ -76,6 +77,7 @@ export function CopilotRuntimeProvider({
             pendingPrompt: state.pendingPrompt,
             selectedLlmModel: state.selectedLlmModel,
             selectedLlmProvider: state.selectedLlmProvider,
+            selectedReasoningEffort: state.selectedReasoningEffort,
         }))
     );
 
@@ -244,6 +246,10 @@ export function CopilotRuntimeProvider({
 
             const userSelectedLlmProvider = selectedLlmProvider ?? persistedModel?.provider ?? null;
             const userSelectedLlmModel = selectedLlmModel ?? persistedModel?.model ?? null;
+            const userSelectedReasoningEffort =
+                selectedReasoningEffort !== undefined
+                    ? selectedReasoningEffort
+                    : (persistedModel?.reasoningEffort ?? null);
 
             agent.setMessages(toAgentMessages(useCopilotStore.getState().messages));
 
@@ -255,6 +261,7 @@ export function CopilotRuntimeProvider({
                 ...(userSelectedLlmProvider != null && userSelectedLlmModel != null
                     ? {userSelectedLlmModel, userSelectedLlmProvider}
                     : {}),
+                ...(userSelectedReasoningEffort != null ? {userSelectedReasoningEffort} : {}),
             });
 
             await agent.runAgent({runId: getRandomId()}, subscriber);

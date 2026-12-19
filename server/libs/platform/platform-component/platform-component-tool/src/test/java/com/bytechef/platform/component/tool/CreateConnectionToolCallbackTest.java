@@ -188,7 +188,13 @@ class CreateConnectionToolCallbackTest {
         when(componentDefinitionService.fetchComponentDefinition(eq("hubspot"), any()))
             .thenReturn(Optional.of(mock(ComponentDefinition.class)));
 
-        Map<String, Object> context = new AgentToolInvocationContext(1L, 10L, 0L, "thread-1", null).toToolContext();
+        Map<String, Object> context = AgentToolInvocationContext.builder()
+            .workspaceId(1L)
+            .userId(10L)
+            .environmentId(0L)
+            .conversationId("thread-1")
+            .build()
+            .toToolContext();
 
         context.put(AllowedComponentNamesUtils.TOOL_CONTEXT_ALLOWED_COMPONENT_NAMES_KEY, Set.of("slack"));
 

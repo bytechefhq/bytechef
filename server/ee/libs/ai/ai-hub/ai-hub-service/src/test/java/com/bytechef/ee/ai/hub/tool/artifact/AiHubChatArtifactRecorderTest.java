@@ -152,7 +152,13 @@ class AiHubChatArtifactRecorderTest {
     @Test
     void testRecordWorkflowArtifactDelegatesWhenConversationIdPresent() {
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(7L, 42L, 0L, "thread-1", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(7L)
+                .userId(42L)
+                .environmentId(0L)
+                .conversationId("thread-1")
+                .build()
+                .toToolContext());
 
         aiHubChatArtifactRecorder.recordWorkflowArtifact(toolContext, true, "wf-1", 9L, 55L, "My Flow");
 
@@ -164,7 +170,13 @@ class AiHubChatArtifactRecorderTest {
     @Test
     void testRecordWorkflowArtifactMapsUpdateToTheUpdatedAction() {
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(7L, 42L, 0L, "thread-1", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(7L)
+                .userId(42L)
+                .environmentId(0L)
+                .conversationId("thread-1")
+                .build()
+                .toToolContext());
 
         aiHubChatArtifactRecorder.recordWorkflowArtifact(toolContext, false, "wf-1", 9L, 55L, "My Flow");
 
@@ -176,7 +188,12 @@ class AiHubChatArtifactRecorderTest {
     @Test
     void testRecordWorkflowArtifactSkipsWhenNoConversationId() {
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(7L, 42L, 0L, null, null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(7L)
+                .userId(42L)
+                .environmentId(0L)
+                .build()
+                .toToolContext());
 
         aiHubChatArtifactRecorder.recordWorkflowArtifact(toolContext, true, "wf-1", 9L, 55L, "My Flow");
 
@@ -207,7 +224,13 @@ class AiHubChatArtifactRecorderTest {
     @Test
     void testRecordWorkflowArtifactSwallowsServiceException() {
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(7L, 42L, 0L, "thread-1", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(7L)
+                .userId(42L)
+                .environmentId(0L)
+                .conversationId("thread-1")
+                .build()
+                .toToolContext());
 
         doThrow(new RuntimeException("boom"))
             .when(aiHubChatArtifactService)
@@ -278,7 +301,12 @@ class AiHubChatArtifactRecorderTest {
     @Test
     void testEveryRecordingWarnsTheSameWayWhenTheUserIsMissing() {
         ToolContext toolContext = new ToolContext(
-            new AgentToolInvocationContext(7L, null, 0L, THREAD_ID, null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(7L)
+                .environmentId(0L)
+                .conversationId(THREAD_ID)
+                .build()
+                .toToolContext());
 
         aiHubChatArtifactRecorder.recordReference(
             THREAD_ID, null, AiHubChatArtifactType.WORKFLOW.name(), "5", "Workflow D");

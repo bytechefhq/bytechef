@@ -17,6 +17,7 @@
 package com.bytechef.ai.tool.context;
 
 import com.bytechef.ai.tool.connection.AgentConnectionLister.AgentConnectionRequest;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
 import java.util.Map;
@@ -26,10 +27,10 @@ import org.springframework.security.core.Authentication;
 
 /**
  * Surface-neutral invocation context for shared component-interaction tool callbacks (connection / property options).
- * Carries the tenant, workspace, user and environment a tool needs, the user-selected LLM provider and model, plus an
- * optional conversation id and an optional captured {@link Authentication} the tool wrapper restores on the worker
- * thread. The Copilot panel and the management MCP surface populate it into their agent {@code ToolContext}; the shared
- * tools read only this type, so they don't depend on any one surface.
+ * Carries the tenant, workspace, user and environment a tool needs, the user-selected LLM provider, model and reasoning
+ * effort, plus an optional conversation id and an optional captured {@link Authentication} the tool wrapper restores on
+ * the worker thread. The Copilot panel, the AI Hub and the management MCP surface populate it into their agent
+ * {@code ToolContext}; the shared tools read only this type, so they don't depend on any one surface.
  *
  * <p>
  * New callers should prefer {@link #builder()} over the positional constructors: with three adjacent {@code Long} ids
@@ -53,7 +54,7 @@ import org.springframework.security.core.Authentication;
 public record AgentToolInvocationContext(
     @Nullable Long workspaceId, @Nullable Long userId, @Nullable Long environmentId,
     @Nullable String conversationId, @Nullable String tenantId, @Nullable Authentication authentication,
-    @Nullable String llmProvider, @Nullable String llmModel) {
+    @Nullable String llmProvider, @Nullable String llmModel, @Nullable ReasoningEffort llmReasoningEffort) {
 
     public static final String TOOL_CONTEXT_WORKSPACE_ID_KEY = "bytechef.agentTool.workspaceId";
     public static final String TOOL_CONTEXT_USER_ID_KEY = "bytechef.agentTool.userId";
@@ -63,20 +64,7 @@ public record AgentToolInvocationContext(
     public static final String TOOL_CONTEXT_AUTHENTICATION_KEY = "bytechef.agentTool.authentication";
     public static final String TOOL_CONTEXT_LLM_PROVIDER_KEY = "bytechef.agentTool.llmProvider";
     public static final String TOOL_CONTEXT_LLM_MODEL_KEY = "bytechef.agentTool.llmModel";
-
-    public AgentToolInvocationContext(
-        @Nullable Long workspaceId, @Nullable Long userId, @Nullable Long environmentId,
-        @Nullable String conversationId, @Nullable String tenantId, @Nullable Authentication authentication) {
-
-        this(workspaceId, userId, environmentId, conversationId, tenantId, authentication, null, null);
-    }
-
-    public AgentToolInvocationContext(
-        @Nullable Long workspaceId, @Nullable Long userId, @Nullable Long environmentId,
-        @Nullable String conversationId, @Nullable String tenantId) {
-
-        this(workspaceId, userId, environmentId, conversationId, tenantId, null, null, null);
-    }
+    public static final String TOOL_CONTEXT_LLM_REASONING_EFFORT_KEY = "bytechef.agentTool.llmReasoningEffort";
 
     public static Builder builder() {
         return new Builder();
@@ -102,15 +90,18 @@ public record AgentToolInvocationContext(
             ? value : null;
         String llmProvider = asString(map.get(TOOL_CONTEXT_LLM_PROVIDER_KEY));
         String llmModel = asString(map.get(TOOL_CONTEXT_LLM_MODEL_KEY));
+        ReasoningEffort llmReasoningEffort = ReasoningEffort.parse(map.get(TOOL_CONTEXT_LLM_REASONING_EFFORT_KEY));
 
         if (workspaceId == null && userId == null && environmentId == null && conversationId == null
-            && tenantId == null && authentication == null && llmProvider == null && llmModel == null) {
+            && tenantId == null && authentication == null && llmProvider == null && llmModel == null
+            && llmReasoningEffort == null) {
 
             return null;
         }
 
         return new AgentToolInvocationContext(
-            workspaceId, userId, environmentId, conversationId, tenantId, authentication, llmProvider, llmModel);
+            workspaceId, userId, environmentId, conversationId, tenantId, authentication, llmProvider, llmModel,
+            llmReasoningEffort);
     }
 
     public int resolveEnvironmentOrDefault() {
@@ -160,6 +151,10 @@ public record AgentToolInvocationContext(
             map.put(TOOL_CONTEXT_LLM_MODEL_KEY, llmModel);
         }
 
+        if (llmReasoningEffort != null) {
+            map.put(TOOL_CONTEXT_LLM_REASONING_EFFORT_KEY, llmReasoningEffort.name());
+        }
+
         return map;
     }
 
@@ -198,6 +193,7 @@ public record AgentToolInvocationContext(
         private @Nullable Authentication authentication;
         private @Nullable String llmProvider;
         private @Nullable String llmModel;
+        private @Nullable ReasoningEffort llmReasoningEffort;
 
         private Builder() {
         }
@@ -250,9 +246,16 @@ public record AgentToolInvocationContext(
             return this;
         }
 
+        public Builder llmReasoningEffort(@Nullable ReasoningEffort llmReasoningEffort) {
+            this.llmReasoningEffort = llmReasoningEffort;
+
+            return this;
+        }
+
         public AgentToolInvocationContext build() {
             return new AgentToolInvocationContext(
-                workspaceId, userId, environmentId, conversationId, tenantId, authentication, llmProvider, llmModel);
+                workspaceId, userId, environmentId, conversationId, tenantId, authentication, llmProvider, llmModel,
+                llmReasoningEffort);
         }
     }
 }

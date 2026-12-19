@@ -137,7 +137,11 @@ class RehydrateContextToolCallbackTest {
 
         ToolCallback wrapped = RehydrateContextToolCallback.wrap(probe, rehydrator);
 
-        Map<String, Object> map = new AgentToolInvocationContext(null, 42L, null, null, "acme").toToolContext();
+        Map<String, Object> map = AgentToolInvocationContext.builder()
+            .userId(42L)
+            .tenantId("acme")
+            .build()
+            .toToolContext();
 
         String result = wrapped.call("{}", new ToolContext(map));
 
@@ -160,7 +164,12 @@ class RehydrateContextToolCallbackTest {
         Authentication authentication = new UsernamePasswordAuthenticationToken("captured-user", "");
 
         Map<String, Object> map =
-            new AgentToolInvocationContext(null, 42L, null, null, "acme", authentication).toToolContext();
+            AgentToolInvocationContext.builder()
+                .userId(42L)
+                .tenantId("acme")
+                .authentication(authentication)
+                .build()
+                .toToolContext();
 
         String result = wrapped.call("{}", new ToolContext(map));
 
@@ -186,7 +195,11 @@ class RehydrateContextToolCallbackTest {
         Authentication authentication = new UsernamePasswordAuthenticationToken("connected-user", "");
 
         Map<String, Object> map =
-            new AgentToolInvocationContext(null, null, null, null, "acme", authentication).toToolContext();
+            AgentToolInvocationContext.builder()
+                .tenantId("acme")
+                .authentication(authentication)
+                .build()
+                .toToolContext();
 
         String result = wrapped.call("{}", new ToolContext(map));
 
@@ -210,7 +223,11 @@ class RehydrateContextToolCallbackTest {
         Authentication authentication = new UsernamePasswordAuthenticationToken("connected-user", "");
 
         Map<String, Object> map = AutomationAuthorizationContext.callSkippingChecks(
-            () -> new AgentToolInvocationContext(null, null, null, null, "acme", authentication).toToolContext());
+            () -> AgentToolInvocationContext.builder()
+                .tenantId("acme")
+                .authentication(authentication)
+                .build()
+                .toToolContext());
 
         AtomicReference<Throwable> workerFailure = new AtomicReference<>();
 
@@ -234,7 +251,11 @@ class RehydrateContextToolCallbackTest {
 
         ToolCallback wrapped = RehydrateContextToolCallback.wrap(probe, new RecordingRehydrator());
 
-        Map<String, Object> map = new AgentToolInvocationContext(null, 42L, null, null, "acme").toToolContext();
+        Map<String, Object> map = AgentToolInvocationContext.builder()
+            .userId(42L)
+            .tenantId("acme")
+            .build()
+            .toToolContext();
 
         wrapped.call("{}", new ToolContext(map));
 
@@ -249,8 +270,12 @@ class RehydrateContextToolCallbackTest {
 
         ToolCallback wrapped = RehydrateContextToolCallback.wrap(probe, new RecordingRehydrator());
 
-        Map<String, Object> map = new AgentToolInvocationContext(
-            null, 42L, (long) Environment.STAGING.ordinal(), null, "acme").toToolContext();
+        Map<String, Object> map = AgentToolInvocationContext.builder()
+            .userId(42L)
+            .environmentId((long) Environment.STAGING.ordinal())
+            .tenantId("acme")
+            .build()
+            .toToolContext();
 
         String result = wrapped.call("{}", new ToolContext(map));
 
@@ -269,7 +294,11 @@ class RehydrateContextToolCallbackTest {
 
         ToolCallback wrapped = RehydrateContextToolCallback.wrap(probe, new RecordingRehydrator());
 
-        Map<String, Object> map = new AgentToolInvocationContext(null, 42L, null, null, "acme").toToolContext();
+        Map<String, Object> map = AgentToolInvocationContext.builder()
+            .userId(42L)
+            .tenantId("acme")
+            .build()
+            .toToolContext();
 
         wrapped.call("{}", new ToolContext(map));
 
@@ -320,7 +349,11 @@ class RehydrateContextToolCallbackTest {
 
         ToolCallback wrapped = RehydrateContextToolCallback.wrap(throwingDelegate, new RecordingRehydrator());
 
-        Map<String, Object> map = new AgentToolInvocationContext(null, 1L, null, null, "acme").toToolContext();
+        Map<String, Object> map = AgentToolInvocationContext.builder()
+            .userId(1L)
+            .tenantId("acme")
+            .build()
+            .toToolContext();
 
         assertThatThrownBy(() -> wrapped.call("{}", new ToolContext(map)))
             .isInstanceOf(RuntimeException.class)

@@ -195,7 +195,11 @@ describe('CopilotPanelImpl', () => {
 
         await user.click(screen.getByRole('button', {name: 'model ai.provider.openAi/gpt-previous'}));
 
-        expect(readLastUsedModel(1049)).toEqual({model: 'gpt-test', provider: 'ai.provider.openAi'});
+        expect(readLastUsedModel(1049)).toEqual({
+            model: 'gpt-test',
+            provider: 'ai.provider.openAi',
+            reasoningEffort: null,
+        });
         expect(useCopilotStore.getState().selectedLlmModel).toBe('gpt-test');
         expect(useCopilotStore.getState().selectedLlmProvider).toBe('ai.provider.openAi');
     });

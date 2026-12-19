@@ -23,6 +23,7 @@ import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import com.bytechef.ai.tool.catalog.SubAgentModelRequest;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolver;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.jspecify.annotations.Nullable;
@@ -55,6 +56,7 @@ public class CatalogSubAgentChatModelResolver implements SubAgentChatModelResolv
         String providerKey = request.llmProvider();
         String model = request.llmModel();
         Long environmentId = request.environmentId();
+        ReasoningEffort chatReasoningEffort = request.llmReasoningEffort();
 
         if (environmentId == null) {
             throw new ChatModelUnavailableException(
@@ -62,7 +64,7 @@ public class CatalogSubAgentChatModelResolver implements SubAgentChatModelResolv
         }
 
         if (providerKey == null && model == null) {
-            return resolveEnvironmentDefault(environmentId);
+            return resolveEnvironmentDefault(chatReasoningEffort, environmentId);
         }
 
         if (providerKey == null || model == null) {
@@ -72,7 +74,8 @@ public class CatalogSubAgentChatModelResolver implements SubAgentChatModelResolv
         ChatModel chatModel;
 
         try {
-            chatModel = catalogChatClientResolver.resolveChatModel(providerKey, model, Math.toIntExact(environmentId));
+            chatModel = catalogChatClientResolver.resolveChatModel(
+                providerKey, model, chatReasoningEffort, Math.toIntExact(environmentId));
         } catch (RuntimeException exception) {
             throw unresolvable(environmentId, exception);
         }
@@ -84,12 +87,12 @@ public class CatalogSubAgentChatModelResolver implements SubAgentChatModelResolv
         return chatModel;
     }
 
-    private ChatModel resolveEnvironmentDefault(long environmentId) {
+    private ChatModel resolveEnvironmentDefault(@Nullable ReasoningEffort chatReasoningEffort, long environmentId) {
         ChatModel chatModel;
 
         try {
             chatModel = catalogChatClientResolver.resolveDefaultChatModel(
-                defaultProvider, Math.toIntExact(environmentId));
+                defaultProvider, chatReasoningEffort, Math.toIntExact(environmentId));
         } catch (RuntimeException exception) {
             throw unresolvable(environmentId, exception);
         }

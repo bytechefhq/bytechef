@@ -57,7 +57,10 @@ import {
     isRunningToolCall,
     useAiChatToolCallStore,
 } from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
-import {resolveRememberedModel} from '@/shared/components/ai/model-picker/resolveRememberedModel';
+import {
+    resolveRememberedModel,
+    resolveSelectedReasoningEffort,
+} from '@/shared/components/ai/model-picker/resolveRememberedModel';
 import {
     type AiChatMessageFeedbackRatingType,
     type AnalyticsI,
@@ -1055,6 +1058,7 @@ interface AiHubStateToSendI {
     source: string;
     userSelectedLlmModel?: string;
     userSelectedLlmProvider?: string;
+    userSelectedReasoningEffort?: string;
     workspaceId: string;
 }
 
@@ -1087,6 +1091,7 @@ export const buildStateToSend = ({
             : isWorkspaceIdKnown(workspaceId)
               ? resolveRememberedModel(workspaceId, providerCatalog)
               : null;
+    const reasoningEffort = resolveSelectedReasoningEffort(chatLlmSelection, llmSelection);
 
     const state: AiHubStateToSendI = {
         activeTab: activeTab ? {id: getTabResourceId(activeTab), kind: activeTab.kind, name: activeTab.name} : null,
@@ -1101,6 +1106,10 @@ export const buildStateToSend = ({
     if (llmSelection?.provider != null && llmSelection.model != null) {
         state.userSelectedLlmModel = llmSelection.model;
         state.userSelectedLlmProvider = llmSelection.provider;
+    }
+
+    if (reasoningEffort != null) {
+        state.userSelectedReasoningEffort = reasoningEffort;
     }
 
     return state;

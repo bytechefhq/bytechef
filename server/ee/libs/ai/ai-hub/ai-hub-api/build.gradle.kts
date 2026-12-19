@@ -1,6 +1,7 @@
 dependencies {
     api(project(":server:libs:ai:ai-copilot:ai-copilot-api"))
     api(project(":server:libs:core:exception:exception-api"))
+    api(project(":server:libs:platform:platform-ai:platform-ai-api"))
     api(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
 
     implementation("org.springframework.boot:spring-boot-autoconfigure")

@@ -215,6 +215,22 @@ docker run --name bytechef -it -p 8080:8080 \
 </Tab>
 </Tabs>
 
+## Default chat models
+
+Add an Anthropic or OpenAI key under **Settings → AI → Providers** to use a hosted model. The Compose
+file makes `claude-opus-5-5` the Anthropic default and `gpt-5.6-sol` the OpenAI default; the AI Hub
+and the Copilot use them unless you pick another model. `ANTHROPIC_CHAT_MODEL` and
+`OPENAI_CHAT_MODEL` set other defaults:
+
+```bash
+ANTHROPIC_CHAT_MODEL=claude-sonnet-5-5 OPENAI_CHAT_MODEL=gpt-5.6-terra docker compose -f docker-compose.yml up
+```
+
+`ANTHROPIC_REASONING_EFFORT` and `OPENAI_REASONING_EFFORT` set how much the models reason (`LOW`, `MEDIUM`,
+`HIGH` and `EXTRA`, plus `OFF` and `MAX` on Anthropic). Unset, Anthropic models run without extended thinking,
+except those that always reason, such as the default `claude-opus-5-5`, where `OFF` has no effect either; OpenAI
+defaults to `MEDIUM`. Users can pick another model and effort per chat in the model picker.
+
 ## Run on a local LLM (Ollama)
 
 The Compose file runs an [Ollama](https://ollama.com) server next to ByteChef, so AI steps can run
@@ -273,6 +289,17 @@ docker compose -f docker-compose.yml up
 
 Without Ollama, ByteChef needs another embedding model: OpenAI, as above, or a native Ollama set
 through `OLLAMA_URL`. The same switch works in both development compose files.
+
+Ollama in a container runs the models on the CPU, and the `ollama` service gives it half of the CPUs
+Docker has. Ollama's own default can use all of them, and then every model step waits for the
+slowest thread: some land on a Mac's efficiency cores, others compete with ByteChef. On a Mac with 16
+CPUs that makes Ollama about 60 times slower. Indexing the AI Hub tool catalog, about 900 tools,
+takes under 40 seconds with 8 threads and times out with 16. `OLLAMA_NUM_THREADS` sets another
+number of threads, and `0` keeps Ollama's own default, for example when Ollama runs on a GPU:
+
+```bash
+OLLAMA_NUM_THREADS=6 docker compose -f docker-compose.yml up
+```
 
 <Callout type="warn">
 Docker on macOS (Docker Desktop, OrbStack) cannot give containers the Apple GPU, so Ollama in a
@@ -333,7 +360,8 @@ The first command removes any previously built local images to ensure a clean bu
 Like the root `docker-compose.yml`, both development stacks run Ollama and download its models on
 first start (see [Run on a local LLM (Ollama)](#run-on-a-local-llm-ollama)). The `dev` profile
 embeds with Ollama's `nomic-embed-text` at width `768`, so AI Hub tool search works without an API
-key. The vector store lives in the `pgvector-ollama` volume.
+key. The vector store lives in the `pgvector-ollama` volume. `OLLAMA_NUM_THREADS` sets Ollama's
+number of threads in both stacks, as described there.
 
 - `docker-compose.dev.server.yml` passes the settings to the server container. Override them in
   `server/.env`, not `server/local.env`: the stack's own variables take precedence over `local.env`.

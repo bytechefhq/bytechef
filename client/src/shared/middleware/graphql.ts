@@ -2955,7 +2955,7 @@ export type AiProviderCatalogQueryVariables = Exact<{
 }>;
 
 
-export type AiProviderCatalogQuery = { aiProviderCatalog: Array<{ key: string, componentName: string, name: string, icon: string | null, enabled: boolean, supportsModelById: boolean, models: Array<{ name: string, label: string }> }> };
+export type AiProviderCatalogQuery = { aiProviderCatalog: Array<{ key: string, componentName: string, name: string, icon: string | null, enabled: boolean, supportsModelById: boolean, reasoningEffortLevels: Array<Types.ReasoningEffort>, models: Array<{ name: string, label: string, supportsReasoningEffort: boolean, supportsReasoningEffortOff: boolean }> }> };
 
 export type ApiConnectorQueryVariables = Exact<{
   id: string | number;
@@ -14411,7 +14411,10 @@ export const AiProviderCatalogDocument = new TypedDocumentString(`
     models {
       name
       label
+      supportsReasoningEffort
+      supportsReasoningEffortOff
     }
+    reasoningEffortLevels
   }
 }
     `);

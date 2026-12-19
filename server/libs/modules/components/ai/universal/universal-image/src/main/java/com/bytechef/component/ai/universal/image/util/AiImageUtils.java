@@ -33,14 +33,19 @@ import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.domain.Property.Scope;
 import com.bytechef.platform.configuration.service.PropertyService;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
  * @author Marko Kriskovic
  */
 public class AiImageUtils {
+
+    private static final Set<Provider> SUPPORTED_PROVIDERS = EnumSet.of(
+        AZURE_OPEN_AI, OPEN_AI, STABILITY);
 
     private AiImageUtils() {
     }
@@ -87,35 +92,8 @@ public class AiImageUtils {
     }
 
     private static Predicate<Provider> filter(Ai.Provider aiProvider, List<String> activeProviderKeys) {
-        return provider -> switch (provider) {
-            case AZURE_OPEN_AI -> {
-                if (checkAiProvider(AZURE_OPEN_AI.getKey(), activeProviderKeys)) {
-                    yield true;
-                }
-
-                Ai.Provider.AzureOpenAi azureOpenAi = aiProvider.getAzureOpenAi();
-
-                yield azureOpenAi.getApiKey() != null;
-            }
-            case OPEN_AI -> {
-                if (checkAiProvider(OPEN_AI.getKey(), activeProviderKeys)) {
-                    yield true;
-                }
-
-                Ai.Provider.OpenAi openAi = aiProvider.getOpenAi();
-
-                yield openAi.getApiKey() != null;
-            }
-            case STABILITY -> {
-                if (checkAiProvider(STABILITY.getKey(), activeProviderKeys)) {
-                    yield true;
-                }
-
-                Ai.Provider.Stability stability = aiProvider.getStability();
-
-                yield stability.getApiKey() != null;
-            }
-            default -> false;
-        };
+        return provider -> SUPPORTED_PROVIDERS.contains(provider) &&
+            (checkAiProvider(provider.getKey(), activeProviderKeys) ||
+                aiProvider.getApiKey(provider.getName()) != null);
     }
 }

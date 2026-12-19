@@ -33,8 +33,11 @@ services:
       replicas: ${OLLAMA_REPLICAS:-1}
     volumes:
       - ollama_models:/root/.ollama
+    entrypoint: [ "/bin/sh", "-c" ]
+    command: [ "export LLAMA_ARG_THREADS=\"$${OLLAMA_NUM_THREADS:-$$(( $$(nproc) / 2 ))}\" && exec /bin/ollama serve" ]
     environment:
       - OLLAMA_KEEP_ALIVE=${OLLAMA_KEEP_ALIVE:-30m}
+      - OLLAMA_NUM_THREADS
     healthcheck:
       test: [ "CMD", "ollama", "list" ]
       interval: 10s
@@ -92,6 +95,10 @@ services:
       - BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY
       - BYTECHEF_AI_PROVIDER_OLLAMA_URL=${OLLAMA_URL:-http://ollama:11434}
       - BYTECHEF_AI_PROVIDER_EMBEDDING_OLLAMA_OPTIONS_MODEL=${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
+      - BYTECHEF_AI_PROVIDER_CHAT_ANTHROPIC_OPTIONS_MODEL=${ANTHROPIC_CHAT_MODEL:-claude-opus-5-5}
+      - BYTECHEF_AI_PROVIDER_CHAT_OPEN_AI_OPTIONS_MODEL=${OPENAI_CHAT_MODEL:-gpt-5.6-sol}
+      - BYTECHEF_AI_PROVIDER_CHAT_ANTHROPIC_OPTIONS_REASONING_EFFORT=${ANTHROPIC_REASONING_EFFORT:-}
+      - BYTECHEF_AI_PROVIDER_CHAT_OPEN_AI_OPTIONS_REASONING_EFFORT=${OPENAI_REASONING_EFFORT:-MEDIUM}
     volumes:
       - ~/.bytechef:/root/.bytechef
     ports:

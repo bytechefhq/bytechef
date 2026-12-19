@@ -18,6 +18,8 @@ package com.bytechef.platform.configuration.web.graphql;
 
 import static org.mockito.Mockito.when;
 
+import com.bytechef.platform.ai.llm.Provider;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.provider.dto.AiDefaultModelDTO;
 import com.bytechef.platform.ai.provider.dto.AiProviderCatalogItemDTO;
 import com.bytechef.platform.ai.provider.facade.AiProviderFacade;
@@ -102,6 +104,43 @@ class AiProviderCatalogGraphQlControllerIntTest {
             .path("aiProviderCatalog[0].models[0].label")
             .entity(String.class)
             .isEqualTo("GPT-5");
+    }
+
+    @Test
+    void testCatalogExposesReasoningEffort() {
+        AiProviderCatalogItemDTO aiProviderCatalogItemDTO = new AiProviderCatalogItemDTO(
+            "ai.provider.anthropic", "anthropic", "Anthropic", "<svg/>", true, false,
+            List.of(
+                new AiProviderCatalogItemDTO.Model("claude-opus-4-7", "Claude Opus 4.7", true, true),
+                new AiProviderCatalogItemDTO.Model("claude-3-haiku", "Claude 3 Haiku", false, false)),
+            ReasoningEffort.levels(Provider.ANTHROPIC));
+
+        when(aiProviderFacade.getAiChatProviderCatalog(2)).thenReturn(List.of(aiProviderCatalogItemDTO));
+
+        graphQlTester
+            .document("""
+                query {
+                    aiProviderCatalog(environment: 2) {
+                        key
+                        reasoningEffortLevels
+                        models {
+                            name
+                            supportsReasoningEffort
+                            supportsReasoningEffortOff
+                        }
+                    }
+                }
+                """)
+            .execute()
+            .path("aiProviderCatalog[0].reasoningEffortLevels")
+            .entityList(String.class)
+            .containsExactly("LOW", "MEDIUM", "HIGH", "EXTRA", "MAX")
+            .path("aiProviderCatalog[0].models[*].supportsReasoningEffort")
+            .entityList(Boolean.class)
+            .containsExactly(true, false)
+            .path("aiProviderCatalog[0].models[*].supportsReasoningEffortOff")
+            .entityList(Boolean.class)
+            .containsExactly(true, false);
     }
 
     @Test

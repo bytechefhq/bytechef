@@ -196,6 +196,11 @@ class LookupComponentPropertyOptionsToolCallbackTest {
 
     private ToolContext toolContext() {
         return new ToolContext(
-            new AgentToolInvocationContext(1L, null, 0L, "thread-1", null).toToolContext());
+            AgentToolInvocationContext.builder()
+                .workspaceId(1L)
+                .environmentId(0L)
+                .conversationId("thread-1")
+                .build()
+                .toToolContext());
     }
 }

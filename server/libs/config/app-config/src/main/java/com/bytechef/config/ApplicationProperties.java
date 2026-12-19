@@ -16,6 +16,19 @@
 
 package com.bytechef.config;
 
+import static com.bytechef.platform.ai.llm.Provider.ANTHROPIC;
+import static com.bytechef.platform.ai.llm.Provider.AZURE_OPEN_AI;
+import static com.bytechef.platform.ai.llm.Provider.DEEPSEEK;
+import static com.bytechef.platform.ai.llm.Provider.GROK;
+import static com.bytechef.platform.ai.llm.Provider.GROQ;
+import static com.bytechef.platform.ai.llm.Provider.MISTRAL;
+import static com.bytechef.platform.ai.llm.Provider.NVIDIA;
+import static com.bytechef.platform.ai.llm.Provider.OLLAMA;
+import static com.bytechef.platform.ai.llm.Provider.OPEN_AI;
+import static com.bytechef.platform.ai.llm.Provider.PERPLEXITY;
+import static com.bytechef.platform.ai.llm.Provider.STABILITY;
+import static com.bytechef.platform.ai.llm.Provider.VERTEX_GEMINI;
+
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
@@ -30,6 +43,7 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.DeprecatedConfigurationProperty;
 import org.springframework.util.unit.DataSize;
 
 /**
@@ -2008,17 +2022,19 @@ public class ApplicationProperties {
              */
             private VertexGemini vertexGemini = new VertexGemini();
 
-            private final Map<String, Supplier<String>> apiKeySuppliers = Map.of(
-                "anthropic", () -> anthropic.getApiKey(),
-                "deepseek", () -> deepSeek.getApiKey(),
-                "grok", () -> grok.getApiKey(),
-                "groq", () -> groq.getApiKey(),
-                "mistral", () -> mistral.getApiKey(),
-                "nvidia", () -> nvidia.getApiKey(),
-                "ollama", () -> ollama.getApiKey(),
-                "openAi", () -> openAi.getApiKey(),
-                "perplexity", () -> perplexity.getApiKey(),
-                "vertexGemini", () -> vertexGemini.getApiKey());
+            private final Map<String, Supplier<String>> apiKeySuppliers = Map.ofEntries(
+                Map.entry(ANTHROPIC.getName(), () -> anthropic.getApiKey()),
+                Map.entry(AZURE_OPEN_AI.getName(), () -> azureOpenAi.getApiKey()),
+                Map.entry(DEEPSEEK.getName(), () -> deepSeek.getApiKey()),
+                Map.entry(GROK.getName(), () -> grok.getApiKey()),
+                Map.entry(GROQ.getName(), () -> groq.getApiKey()),
+                Map.entry(MISTRAL.getName(), () -> mistral.getApiKey()),
+                Map.entry(NVIDIA.getName(), () -> nvidia.getApiKey()),
+                Map.entry(OLLAMA.getName(), () -> ollama.getApiKey()),
+                Map.entry(OPEN_AI.getName(), () -> openAi.getApiKey()),
+                Map.entry(PERPLEXITY.getName(), () -> perplexity.getApiKey()),
+                Map.entry(STABILITY.getName(), () -> stability.getApiKey()),
+                Map.entry(VERTEX_GEMINI.getName(), () -> vertexGemini.getApiKey()));
 
 //            public AmazonBedrockAnthropic2 getAmazonBedrockAnthropic2() {
 //                return amazonBedrockAnthropic2;
@@ -2636,6 +2652,44 @@ public class ApplicationProperties {
                     Map.entry("vertexGemini", () -> vertexGemini.getOptions()
                         .getModel()));
 
+                private final Map<String, Supplier<String>> reasoningEffortSuppliers = Map.ofEntries(
+                    Map.entry("anthropic", () -> anthropic.getOptions()
+                        .getReasoningEffort()),
+                    Map.entry("azureOpenAi", () -> azureOpenAi.getOptions()
+                        .getReasoningEffort()),
+                    Map.entry("grok", () -> grok.getOptions()
+                        .getReasoningEffort()),
+                    Map.entry("groq", () -> groq.getOptions()
+                        .getReasoningEffort()),
+                    Map.entry("nvidia", () -> nvidia.getOptions()
+                        .getReasoningEffort()),
+                    Map.entry("ollama", () -> ollama.getOptions()
+                        .getReasoningEffort()),
+                    Map.entry("openAi", () -> openAi.getOptions()
+                        .resolveReasoningEffort()),
+                    Map.entry("perplexity", () -> perplexity.getOptions()
+                        .getReasoningEffort()),
+                    Map.entry("vertexGemini", () -> vertexGemini.getOptions()
+                        .getReasoningEffort()));
+
+                private final Map<String, Supplier<Double>> temperatureSuppliers = Map.of(
+                    "anthropic", () -> anthropic.getOptions()
+                        .getTemperature(),
+                    "openAi", () -> openAi.getOptions()
+                        .getTemperature());
+
+                public String getReasoningEffort(String providerName) {
+                    Supplier<String> reasoningEffortSupplier = reasoningEffortSuppliers.get(providerName);
+
+                    return reasoningEffortSupplier == null ? null : reasoningEffortSupplier.get();
+                }
+
+                public Double getTemperature(String providerName) {
+                    Supplier<Double> temperatureSupplier = temperatureSuppliers.get(providerName);
+
+                    return temperatureSupplier == null ? null : temperatureSupplier.get();
+                }
+
                 public String getModel(String providerName) {
                     Supplier<String> modelSupplier = modelSuppliers.get(providerName);
 
@@ -2759,6 +2813,12 @@ public class ApplicationProperties {
                         private String model;
 
                         /**
+                         * Reasoning effort for the AI Hub and Copilot chats (OFF, LOW, MEDIUM, HIGH, EXTRA, MAX); unset
+                         * turns extended thinking off where the model allows it
+                         */
+                        private String reasoningEffort;
+
+                        /**
                          * Temperature for response randomness (0.0-1.0)
                          */
                         private Double temperature;
@@ -2769,6 +2829,14 @@ public class ApplicationProperties {
 
                         public void setModel(String model) {
                             this.model = model;
+                        }
+
+                        public String getReasoningEffort() {
+                            return reasoningEffort;
+                        }
+
+                        public void setReasoningEffort(String reasoningEffort) {
+                            this.reasoningEffort = reasoningEffort;
                         }
 
                         public Double getTemperature() {
@@ -2809,12 +2877,25 @@ public class ApplicationProperties {
                          */
                         private String model;
 
+                        /**
+                         * Reasoning effort for the AI Hub and Copilot chats (LOW, MEDIUM, HIGH, EXTRA)
+                         */
+                        private String reasoningEffort;
+
                         public String getModel() {
                             return model;
                         }
 
                         public void setModel(String model) {
                             this.model = model;
+                        }
+
+                        public String getReasoningEffort() {
+                            return reasoningEffort;
+                        }
+
+                        public void setReasoningEffort(String reasoningEffort) {
+                            this.reasoningEffort = reasoningEffort;
                         }
                     }
                 }
@@ -2885,12 +2966,25 @@ public class ApplicationProperties {
                          */
                         private String model;
 
+                        /**
+                         * Reasoning effort for the AI Hub and Copilot chats (LOW, MEDIUM, HIGH)
+                         */
+                        private String reasoningEffort;
+
                         public String getModel() {
                             return model;
                         }
 
                         public void setModel(String model) {
                             this.model = model;
+                        }
+
+                        public String getReasoningEffort() {
+                            return reasoningEffort;
+                        }
+
+                        public void setReasoningEffort(String reasoningEffort) {
+                            this.reasoningEffort = reasoningEffort;
                         }
                     }
                 }
@@ -2923,12 +3017,25 @@ public class ApplicationProperties {
                          */
                         private String model;
 
+                        /**
+                         * Reasoning effort for the AI Hub and Copilot chats (LOW, MEDIUM, HIGH)
+                         */
+                        private String reasoningEffort;
+
                         public String getModel() {
                             return model;
                         }
 
                         public void setModel(String model) {
                             this.model = model;
+                        }
+
+                        public String getReasoningEffort() {
+                            return reasoningEffort;
+                        }
+
+                        public void setReasoningEffort(String reasoningEffort) {
+                            this.reasoningEffort = reasoningEffort;
                         }
                     }
                 }
@@ -2999,12 +3106,25 @@ public class ApplicationProperties {
                          */
                         private String model;
 
+                        /**
+                         * Reasoning effort for the AI Hub and Copilot chats (LOW, MEDIUM, HIGH)
+                         */
+                        private String reasoningEffort;
+
                         public String getModel() {
                             return model;
                         }
 
                         public void setModel(String model) {
                             this.model = model;
+                        }
+
+                        public String getReasoningEffort() {
+                            return reasoningEffort;
+                        }
+
+                        public void setReasoningEffort(String reasoningEffort) {
+                            this.reasoningEffort = reasoningEffort;
                         }
                     }
                 }
@@ -3037,12 +3157,26 @@ public class ApplicationProperties {
                          */
                         private String model;
 
+                        /**
+                         * Reasoning effort for the AI Hub and Copilot chats (OFF, LOW, MEDIUM, HIGH); unset turns
+                         * thinking off
+                         */
+                        private String reasoningEffort;
+
                         public String getModel() {
                             return model;
                         }
 
                         public void setModel(String model) {
                             this.model = model;
+                        }
+
+                        public String getReasoningEffort() {
+                            return reasoningEffort;
+                        }
+
+                        public void setReasoningEffort(String reasoningEffort) {
+                            this.reasoningEffort = reasoningEffort;
                         }
                     }
                 }
@@ -3083,6 +3217,11 @@ public class ApplicationProperties {
                         private String model;
 
                         /**
+                         * Reasoning effort for the AI Hub and Copilot chats (LOW, MEDIUM, HIGH, EXTRA)
+                         */
+                        private String reasoningEffort;
+
+                        /**
                          * Temperature for response randomness (0.0-2.0)
                          */
                         private Double temperature;
@@ -3099,6 +3238,9 @@ public class ApplicationProperties {
                             return temperature;
                         }
 
+                        @Deprecated
+                        @DeprecatedConfigurationProperty(
+                            replacement = "bytechef.ai.provider.chat.open-ai.options.reasoning-effort")
                         public Setting getReasoningEffect() {
                             return reasoningEffect;
                         }
@@ -3111,12 +3253,32 @@ public class ApplicationProperties {
                             this.model = model;
                         }
 
+                        public String getReasoningEffort() {
+                            return reasoningEffort;
+                        }
+
+                        public void setReasoningEffort(String reasoningEffort) {
+                            this.reasoningEffort = reasoningEffort;
+                        }
+
                         public void setTemperature(Double temperature) {
                             this.temperature = temperature;
                         }
 
                         public void setReasoningEffect(Setting setting) {
                             this.reasoningEffect = setting;
+                        }
+
+                        public String resolveReasoningEffort() {
+                            if (reasoningEffort != null && !reasoningEffort.isBlank()) {
+                                return reasoningEffort;
+                            }
+
+                            if (reasoningEffect == null) {
+                                return null;
+                            }
+
+                            return reasoningEffect == Setting.NONE ? "OFF" : reasoningEffect.name();
                         }
 
                         public void setVerbosity(Setting setting) {
@@ -3153,12 +3315,25 @@ public class ApplicationProperties {
                          */
                         private String model;
 
+                        /**
+                         * Reasoning effort for the AI Hub and Copilot chats (LOW, MEDIUM, HIGH)
+                         */
+                        private String reasoningEffort;
+
                         public String getModel() {
                             return model;
                         }
 
                         public void setModel(String model) {
                             this.model = model;
+                        }
+
+                        public String getReasoningEffort() {
+                            return reasoningEffort;
+                        }
+
+                        public void setReasoningEffort(String reasoningEffort) {
+                            this.reasoningEffort = reasoningEffort;
                         }
                     }
                 }
@@ -3191,12 +3366,25 @@ public class ApplicationProperties {
                          */
                         private String model;
 
+                        /**
+                         * Reasoning effort for the AI Hub and Copilot chats (LOW, MEDIUM, HIGH)
+                         */
+                        private String reasoningEffort;
+
                         public String getModel() {
                             return model;
                         }
 
                         public void setModel(String model) {
                             this.model = model;
+                        }
+
+                        public String getReasoningEffort() {
+                            return reasoningEffort;
+                        }
+
+                        public void setReasoningEffort(String reasoningEffort) {
+                            this.reasoningEffort = reasoningEffort;
                         }
                     }
                 }
