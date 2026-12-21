@@ -11,6 +11,7 @@ import {getAutomationJourney} from '@/pages/automation/journey/getAutomationJour
 import handleImportProject from '@/pages/automation/project/utils/handleImportProject';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ImportCodeWorkflowDialog from '@/pages/platform/code-workflow/components/ImportCodeWorkflowDialog';
+import BetaBadge from '@/shared/components/BetaBadge';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import useButtonGroupDropdownAlign from '@/shared/hooks/useButtonGroupDropdownAlign';
 import {useImportProjectMutation} from '@/shared/mutations/automation/projects.mutations';
@@ -103,17 +104,21 @@ export const useNewProjectActions = ({onProjectCreated}: UseNewProjectActionsPro
                 <>
                     <DropdownMenuSeparator />
 
-                    <DropdownMenuItem
-                        icon={<CodeIcon />}
-                        label="New Code Project"
-                        onClick={() => setShowNewCodeWorkflowDialog(true)}
-                    />
+                    <DropdownMenuItem onClick={() => setShowNewCodeWorkflowDialog(true)}>
+                        <CodeIcon />
 
-                    <DropdownMenuItem
-                        icon={<FileUpIcon />}
-                        label="Import Code Project"
-                        onClick={() => setShowImportCodeWorkflowDialog(true)}
-                    />
+                        <span>New Code Project</span>
+
+                        <BetaBadge className="ml-auto" />
+                    </DropdownMenuItem>
+
+                    <DropdownMenuItem onClick={() => setShowImportCodeWorkflowDialog(true)}>
+                        <FileUpIcon />
+
+                        <span>Import Code Project</span>
+
+                        <BetaBadge className="ml-auto" />
+                    </DropdownMenuItem>
                 </>
             )}
         </>

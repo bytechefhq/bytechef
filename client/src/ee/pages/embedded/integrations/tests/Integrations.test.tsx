@@ -183,15 +183,15 @@ describe('Integrations', () => {
 
             expect(screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent?.trim())).toEqual([
                 'New Integration',
-                'New Code Integration',
-                'Import Code Integration',
+                'New Code IntegrationBeta',
+                'Import Code IntegrationBeta',
             ]);
         });
 
         it.each([
             ['New Integration', 'integration-dialog'],
-            ['New Code Integration', 'new-integration-code-workflow-dialog'],
-            ['Import Code Integration', 'import-code-workflow-dialog'],
+            ['New Code Integration Beta', 'new-integration-code-workflow-dialog'],
+            ['Import Code Integration Beta', 'import-code-workflow-dialog'],
         ])('opens the matching dialog when %s is clicked', async (label, dialogTestId) => {
             renderIntegrations();
 

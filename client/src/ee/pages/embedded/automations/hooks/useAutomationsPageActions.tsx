@@ -1,5 +1,6 @@
 import {DropdownMenuItem, DropdownMenuSeparator} from '@/components/ui/dropdown-menu';
 import ImportCodeWorkflowDialog from '@/pages/platform/code-workflow/components/ImportCodeWorkflowDialog';
+import BetaBadge from '@/shared/components/BetaBadge';
 import {
     AutomationProjectCategoriesQuery,
     AutomationProjectTagsQuery,
@@ -300,11 +301,13 @@ export const useAutomationsPageActions = ({categories, projects, tags}: UseAutom
             <DropdownMenuItem onClick={() => setShowCodeProjectDialog(true)}>
                 <CodeIcon className="mr-2 size-4" />
                 New Code Project
+                <BetaBadge className="ml-auto" />
             </DropdownMenuItem>
 
             <DropdownMenuItem onClick={() => setShowImportCodeWorkflowDialog(true)}>
                 <FileUpIcon className="mr-2 size-4" />
                 Import Code Project
+                <BetaBadge className="ml-auto" />
             </DropdownMenuItem>
         </>
     );

@@ -54,7 +54,7 @@ describe('NewComponentMenu', () => {
 
         await user.click(screen.getByRole('button', {name: /new component/i}));
 
-        expect(screen.getByRole('menuitem', {name: /^custom component$/i})).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', {name: /^custom component beta$/i})).toBeInTheDocument();
         expect(screen.getByRole('menuitem', {name: /import custom component/i})).toBeInTheDocument();
     });
 
@@ -65,7 +65,7 @@ describe('NewComponentMenu', () => {
 
         await user.click(screen.getByRole('button', {name: /new component/i}));
 
-        expect(screen.getByRole('menuitem', {name: /^api connector$/i})).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', {name: /^api connector beta$/i})).toBeInTheDocument();
         expect(screen.getByRole('menuitem', {name: /import open api file/i})).toBeInTheDocument();
     });
 
@@ -77,8 +77,8 @@ describe('NewComponentMenu', () => {
 
         await user.click(screen.getByRole('button', {name: /new component/i}));
 
-        expect(screen.getByRole('menuitem', {name: /^custom component$/i})).toBeInTheDocument();
-        expect(screen.queryByRole('menuitem', {name: /^api connector$/i})).not.toBeInTheDocument();
+        expect(screen.getByRole('menuitem', {name: /^custom component beta$/i})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: /^api connector beta$/i})).not.toBeInTheDocument();
     });
 
     test('opens the create dialog from the Custom Component menu item', async () => {
@@ -87,7 +87,7 @@ describe('NewComponentMenu', () => {
         renderNewComponentMenu();
 
         await user.click(screen.getByRole('button', {name: /new component/i}));
-        await user.click(screen.getByRole('menuitem', {name: /^custom component$/i}));
+        await user.click(screen.getByRole('menuitem', {name: /^custom component beta$/i}));
 
         expect(await screen.findByRole('dialog', {name: /new custom component/i})).toBeInTheDocument();
     });
