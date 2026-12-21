@@ -1,6 +1,6 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
-import {useImportProjectTemplateMutation} from '@/shared/middleware/graphql';
+import {TemplateSource, useImportProjectTemplateMutation} from '@/shared/middleware/graphql';
 import {useGetUserWorkspacesQuery} from '@/shared/queries/automation/workspaces.queries';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {useNavigate} from 'react-router-dom';
@@ -8,7 +8,7 @@ import {toast} from 'sonner';
 
 interface UseProjectTemplateImportPropsI {
     projectName?: string;
-    sharedProject: boolean;
+    source: TemplateSource;
     templateId: string;
     workflowCount: number;
 }
@@ -19,7 +19,7 @@ interface UseProjectTemplateImportPropsI {
  */
 export const useProjectTemplateImport = ({
     projectName,
-    sharedProject,
+    source,
     templateId,
     workflowCount,
 }: UseProjectTemplateImportPropsI) => {
@@ -56,7 +56,7 @@ export const useProjectTemplateImport = ({
     const importProjectTemplate = () =>
         importProjectTemplateMutation.mutate({
             id: templateId,
-            sharedProject,
+            source,
             workspaceId: currentWorkspaceId?.toString() ?? '',
         });
 

@@ -1,5 +1,5 @@
-query projectTemplate($id: String!, $sharedProject: Boolean!) {
-    projectTemplate(id: $id, sharedProject: $sharedProject) {
+query projectTemplate($id: String!, $source: TemplateSource!) {
+    projectTemplate(id: $id, source: $source) {
         authorName
         components {
             key

@@ -7,7 +7,7 @@ import WorkflowTemplatePreview from '@/pages/automation/template/components/Work
 import {toPreviewWorkflow} from '@/pages/automation/template/utils/toPreviewWorkflow';
 import ProjectsComboBox from '@/pages/automation/template/workflow-template/components/ProjectsComboBox';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
-import {useImportWorkflowTemplateMutation, useWorkflowTemplateQuery} from '@/shared/middleware/graphql';
+import {TemplateSource, useImportWorkflowTemplateMutation, useWorkflowTemplateQuery} from '@/shared/middleware/graphql';
 import {Workflow} from '@/shared/middleware/platform/configuration';
 import {useGetProjectQuery} from '@/shared/queries/automation/projects.queries';
 import {PlusIcon} from 'lucide-react';
@@ -29,9 +29,11 @@ const WorkflowTemplate = ({
     const navigate = useNavigate();
     const {captureProjectWorkflowCreatedFromTemplate} = useAnalytics();
 
+    const source = sharedWorkflow ? TemplateSource.Shared : TemplateSource.Prebuilt;
+
     const {data: {workflowTemplate} = {}} = useWorkflowTemplateQuery({
         id: id!,
-        sharedWorkflow,
+        source,
     });
 
     const {data: project} = useGetProjectQuery(projectId ? +projectId : 0, undefined, !!projectId);
@@ -48,7 +50,7 @@ const WorkflowTemplate = ({
         if (selectedProjectId) {
             importWorkflowTemplateMutation.mutate({
                 projectId: selectedProjectId,
-                sharedWorkflow,
+                source,
                 workflowUuid: id!,
             });
         }
