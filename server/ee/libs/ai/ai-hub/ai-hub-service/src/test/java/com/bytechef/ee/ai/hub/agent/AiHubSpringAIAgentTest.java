@@ -13,7 +13,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.agui.core.agent.AgentSubscriber;
 import com.agui.core.agent.RunAgentInput;
+import com.agui.core.event.BaseEvent;
+import com.agui.core.event.CustomEvent;
+import com.agui.core.event.RunStartedEvent;
 import com.agui.core.exception.AGUIException;
 import com.agui.core.message.BaseMessage;
 import com.agui.core.message.SystemMessage;
@@ -24,6 +28,8 @@ import com.bytechef.ai.tool.ToolApprovalDefaults;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkill;
+import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkillResolver;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
 import com.bytechef.ee.ai.hub.tool.memory.AiHubMemoryToolCallbackProvider;
@@ -55,6 +61,8 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 class AiHubSpringAIAgentTest {
 
     private static final String MEMORY_PROMPT = "## Long-term memory";
+
+    private static final AiHubAppliedSkill PDF_REPORT_SKILL = new AiHubAppliedSkill(1L, "pdf-report", "Do X.", false);
 
     @Test
     void testToolContextIgnoresClientSuppliedWorkspaceIdWhenVerifiedKeyIsPresent() throws AGUIException {
@@ -370,6 +378,132 @@ class AiHubSpringAIAgentTest {
         assertThat(systemMessage.getContent()).doesNotContain("Referenced Resources");
         assertThat(systemMessage.getContent()).doesNotContain("Active File");
         assertThat(systemMessage.getContent()).doesNotContain("Open Tabs");
+    }
+
+    @Test
+    void testRunResolvesSelectedSkillsIntoServerState() throws AGUIException {
+        AiHubAppliedSkillResolver aiHubAppliedSkillResolver = mock(AiHubAppliedSkillResolver.class);
+        List<AiHubAppliedSkill> appliedSkills = List.of(PDF_REPORT_SKILL);
+
+        when(aiHubAppliedSkillResolver.resolve(List.of(1L, 2L), 7L)).thenReturn(appliedSkills);
+
+        AiHubSpringAIAgent aiHubSpringAIAgent = createAgentBuilder()
+            .appliedSkillResolver(aiHubAppliedSkillResolver)
+            .build();
+
+        State state = verifiedState();
+
+        state.set(AiHubStateKeys.AUTHENTICATED_USER_ID, 7L);
+        state.set(AiHubStateKeys.SELECTED_SKILL_IDS_KEY, List.of("1", "x", "2"));
+
+        aiHubSpringAIAgent.run(createInput(state), new AgentSubscriber() {});
+
+        verify(aiHubAppliedSkillResolver).resolve(List.of(1L, 2L), 7L);
+
+        assertThat(state.get(AiHubStateKeys.APPLIED_SKILLS)).isEqualTo(appliedSkills);
+    }
+
+    @Test
+    void testSystemMessageIncludesAppliedSkillInstructions() throws AGUIException {
+        State state = verifiedState();
+
+        state.set(AiHubStateKeys.SELECTED_SKILL_IDS_KEY, List.of("1"));
+        state.set(AiHubStateKeys.APPLIED_SKILLS, List.of(PDF_REPORT_SKILL));
+
+        String systemMessage = systemMessage(createAgent(), state);
+
+        assertThat(systemMessage)
+            .contains("pdf-report")
+            .contains("Do X.")
+            .doesNotContain(AiHubStateKeys.SELECTED_SKILL_IDS_KEY)
+            .doesNotContain("readAppliedSkillFile")
+            .doesNotContain("could not be applied");
+    }
+
+    @Test
+    void testSystemMessagePointsTruncatedSkillAtFileTool() throws AGUIException {
+        State state = verifiedState();
+
+        state.set(AiHubStateKeys.SELECTED_SKILL_IDS_KEY, List.of("1"));
+        state.set(AiHubStateKeys.APPLIED_SKILLS, List.of(new AiHubAppliedSkill(1L, "pdf-report", "Do X.", true)));
+
+        assertThat(systemMessage(createAgent(), state)).contains("readAppliedSkillFile");
+    }
+
+    @Test
+    void testSystemMessageNamesSkippedSkills() throws AGUIException {
+        State state = verifiedState();
+
+        state.set(AiHubStateKeys.SELECTED_SKILL_IDS_KEY, List.of("1", "2"));
+        state.set(AiHubStateKeys.APPLIED_SKILLS, List.of(PDF_REPORT_SKILL));
+
+        assertThat(systemMessage(createAgent(), state))
+            .contains("Skill 2 could not be applied; tell the user.")
+            .doesNotContain("Skill 1 could not be applied");
+    }
+
+    @Test
+    void testReferencedResourcesIncludeAppliedSkills() {
+        State state = verifiedState();
+
+        state.set("currentTabs", List.of(Map.of("id", "wf-1", "kind", "workflow", "name", "Lead Scoring")));
+        state.set(AiHubStateKeys.SELECTED_SKILL_IDS_KEY, List.of("1", "2"));
+        state.set(AiHubStateKeys.APPLIED_SKILLS, List.of(PDF_REPORT_SKILL));
+
+        assertThat(AiHubSpringAIAgent.referencedResources(state)).containsExactly(
+            Map.of("id", "wf-1", "kind", "workflow", "name", "Lead Scoring"),
+            Map.of("id", "1", "kind", "skill", "name", "pdf-report"));
+    }
+
+    @Test
+    void testToolContextCarriesAppliedSkillIds() throws AGUIException {
+        State state = verifiedState();
+
+        state.set(AiHubStateKeys.APPLIED_SKILLS, List.of(PDF_REPORT_SKILL));
+
+        assertThat(createAgent().toolContext(createInput(state)))
+            .containsEntry(AiHubSpringAIAgent.TOOL_CONTEXT_APPLIED_SKILL_IDS_KEY, List.of(1L));
+    }
+
+    @Test
+    void testAppliedSkillsEventFollowsRunStarted() throws AGUIException {
+        AiHubAppliedSkillResolver aiHubAppliedSkillResolver = mock(AiHubAppliedSkillResolver.class);
+
+        when(aiHubAppliedSkillResolver.resolve(List.of(1L), 10L)).thenReturn(List.of(PDF_REPORT_SKILL));
+
+        AiHubSpringAIAgent aiHubSpringAIAgent = createAgentBuilder()
+            .appliedSkillResolver(aiHubAppliedSkillResolver)
+            .build();
+
+        State state = verifiedState();
+
+        state.set(AiHubStateKeys.SELECTED_SKILL_IDS_KEY, List.of("1"));
+
+        List<BaseEvent> events = runAndCaptureEvents(aiHubSpringAIAgent, state);
+
+        assertThat(events.get(0)).isInstanceOf(RunStartedEvent.class);
+        assertThat(events.get(1)).isInstanceOfSatisfying(CustomEvent.class, customEvent -> {
+            assertThat(customEvent.getName()).isEqualTo(AiHubSpringAIAgent.APPLIED_SKILLS_EVENT_NAME);
+            assertThat(customEvent.getValue())
+                .isEqualTo(Map.of("skills", List.of(Map.of("id", "1", "name", "pdf-report"))));
+        });
+
+        assertThat(runAndCaptureEvents(aiHubSpringAIAgent, verifiedState()))
+            .noneMatch(event -> event instanceof CustomEvent);
+    }
+
+    private static List<BaseEvent> runAndCaptureEvents(AiHubSpringAIAgent aiHubSpringAIAgent, State state) {
+        List<BaseEvent> events = new ArrayList<>();
+
+        aiHubSpringAIAgent.run(createInput(state), new AgentSubscriber() {
+
+            @Override
+            public void onEvent(BaseEvent event) {
+                events.add(event);
+            }
+        });
+
+        return events;
     }
 
     private static String systemMessage(AiHubSpringAIAgent aiHubSpringAIAgent, State state) {

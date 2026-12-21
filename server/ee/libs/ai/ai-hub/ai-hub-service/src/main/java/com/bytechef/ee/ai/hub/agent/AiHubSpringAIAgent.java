@@ -11,7 +11,10 @@ import com.agui.core.agent.AgentSubscriber;
 import com.agui.core.agent.AgentSubscriberParams;
 import com.agui.core.agent.RunAgentInput;
 import com.agui.core.context.Context;
+import com.agui.core.event.BaseEvent;
+import com.agui.core.event.CustomEvent;
 import com.agui.core.event.RunErrorEvent;
+import com.agui.core.event.RunStartedEvent;
 import com.agui.core.exception.AGUIException;
 import com.agui.core.message.BaseMessage;
 import com.agui.core.message.Role;
@@ -36,6 +39,8 @@ import com.bytechef.commons.util.StringUtils;
 import com.bytechef.ee.ai.hub.advisor.EmptyToolFollowUpAdvisor;
 import com.bytechef.ee.ai.hub.advisor.NonEmptyMessagesAdvisor;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkill;
+import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkillResolver;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
 import com.bytechef.ee.ai.hub.tool.AiHubToolCallbackWrappers;
@@ -58,10 +63,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -82,6 +90,10 @@ import org.springframework.ai.tool.ToolCallback;
  */
 public class AiHubSpringAIAgent extends SpringAIAgent {
 
+    public static final String APPLIED_SKILLS_EVENT_NAME = "ai-hub-applied-skills";
+
+    public static final String TOOL_CONTEXT_APPLIED_SKILL_IDS_KEY = "bytechef.aiHub.appliedSkillIds";
+
     private static final Logger log = LoggerFactory.getLogger(AiHubSpringAIAgent.class);
 
     private static final String ADDITIONAL_RULES =
@@ -94,9 +106,11 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     private static final String AWAITING_ANSWER_KEY = "awaitingAnswer";
     private static final String AWAITING_APPROVAL_KEY = "awaitingApproval";
 
+    private final @Nullable AiHubAppliedSkillResolver aiHubAppliedSkillResolver;
     private final AiHubChatClientResolver aiHubChatClientResolver;
     private final @Nullable AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider;
     private final Mode mode;
+    private final Map<AgentSubscriber, CustomEvent> pendingAppliedSkillsEvents = new ConcurrentHashMap<>();
     private final List<ToolCallback> unwrappedToolCallbacks;
     private final SecurityContextRehydrator securityContextRehydrator;
     private final List<ToolCallback> toolCallbacks;
@@ -106,6 +120,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     protected AiHubSpringAIAgent(final Builder builder) throws AGUIException {
         super(builder);
 
+        this.aiHubAppliedSkillResolver = builder.aiHubAppliedSkillResolver;
         this.aiHubChatClientResolver = Objects.requireNonNull(builder.aiHubChatClientResolver, "chatClientResolver");
         this.aiHubMemoryToolCallbackProvider = builder.aiHubMemoryToolCallbackProvider;
         this.mode = Objects.requireNonNull(builder.mode, "mode");
@@ -204,11 +219,19 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         }
 
         try {
+            CustomEvent appliedSkillsEvent = applySelectedSkills(input.state());
+
+            if (appliedSkillsEvent != null) {
+                pendingAppliedSkillsEvents.put(subscriber, appliedSkillsEvent);
+            }
+
             AiUsageContextHolder.runWith(
                 createAiUsageContext(input.state()),
                 () -> CurrentAgentContext.runWith(
                     AgentTypeRegistry.fromKey(getAgentId()), null, () -> super.run(input, subscriber)));
         } finally {
+            pendingAppliedSkillsEvents.remove(subscriber);
+
             if (environmentOrdinal != null) {
                 if (previousEnvironment == null) {
                     EnvironmentContext.clear();
@@ -217,6 +240,107 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
                 }
             }
         }
+    }
+
+    private @Nullable CustomEvent applySelectedSkills(@Nullable State state) {
+        if (aiHubAppliedSkillResolver == null || state == null) {
+            return null;
+        }
+
+        List<Long> selectedSkillIds = selectedSkillIds(state);
+
+        if (selectedSkillIds.isEmpty()) {
+            return null;
+        }
+
+        List<AiHubAppliedSkill> appliedSkills;
+
+        try {
+            appliedSkills = aiHubAppliedSkillResolver.resolve(
+                selectedSkillIds, NumberUtils.asLong(state.get(AiHubStateKeys.AUTHENTICATED_USER_ID)));
+        } catch (RuntimeException exception) {
+            log.warn("{}: could not resolve the skills {} applied to the turn", getAgentId(), selectedSkillIds,
+                exception);
+
+            appliedSkills = List.of();
+        }
+
+        state.set(AiHubStateKeys.APPLIED_SKILLS, appliedSkills);
+
+        List<Map<String, String>> appliedSkillSummaries = appliedSkills.stream()
+            .map(appliedSkill -> Map.of("id", String.valueOf(appliedSkill.id()), "name", appliedSkill.name()))
+            .toList();
+
+        return new CustomEvent(APPLIED_SKILLS_EVENT_NAME, Map.of("skills", appliedSkillSummaries));
+    }
+
+    @Override
+    protected void emitEvent(BaseEvent event, AgentSubscriber subscriber) {
+        super.emitEvent(event, subscriber);
+
+        if (event instanceof RunStartedEvent) {
+            CustomEvent appliedSkillsEvent = pendingAppliedSkillsEvents.remove(subscriber);
+
+            if (appliedSkillsEvent != null) {
+                super.emitEvent(appliedSkillsEvent, subscriber);
+            }
+        }
+    }
+
+    static List<AiHubAppliedSkill> appliedSkills(@Nullable State state) {
+        if (state == null || !(state.get(AiHubStateKeys.APPLIED_SKILLS) instanceof List<?> appliedSkillValues)) {
+            return List.of();
+        }
+
+        List<AiHubAppliedSkill> appliedSkills = new ArrayList<>();
+
+        for (Object appliedSkillValue : appliedSkillValues) {
+            if (appliedSkillValue instanceof AiHubAppliedSkill appliedSkill) {
+                appliedSkills.add(appliedSkill);
+            }
+        }
+
+        return appliedSkills;
+    }
+
+    private static List<Long> selectedSkillIds(@Nullable State state) {
+        if (state == null
+            || !(state.get(AiHubStateKeys.SELECTED_SKILL_IDS_KEY) instanceof List<?> selectedSkillIdValues)) {
+
+            return List.of();
+        }
+
+        Set<Long> selectedSkillIds = new LinkedHashSet<>();
+
+        for (Object selectedSkillIdValue : selectedSkillIdValues) {
+            Long selectedSkillId = parseSkillId(selectedSkillIdValue);
+
+            if (selectedSkillId != null && selectedSkillId > 0) {
+                selectedSkillIds.add(selectedSkillId);
+            }
+        }
+
+        return List.copyOf(selectedSkillIds);
+    }
+
+    private static @Nullable Long parseSkillId(@Nullable Object skillIdValue) {
+        if (skillIdValue instanceof Long longValue) {
+            return longValue;
+        }
+
+        if (skillIdValue instanceof Integer integerValue) {
+            return integerValue.longValue();
+        }
+
+        if (skillIdValue instanceof String skillIdString) {
+            try {
+                return Long.parseLong(skillIdString.trim());
+            } catch (NumberFormatException exception) {
+                return null;
+            }
+        }
+
+        return null;
     }
 
     private AiUsageContext createAiUsageContext(State state) {
@@ -290,22 +414,29 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     }
 
     static List<Map<String, String>> referencedResources(@Nullable State state) {
-        if (state == null || !(state.get("currentTabs") instanceof List<?> currentTabs)) {
+        if (state == null) {
             return List.of();
         }
 
         List<Map<String, String>> referencedResources = new ArrayList<>();
 
-        for (Object currentTab : currentTabs) {
-            if (currentTab instanceof Map<?, ?> tabMap) {
-                String id = StringUtils.asString(tabMap.get("id"));
-                String kind = StringUtils.asString(tabMap.get("kind"));
-                String name = StringUtils.asString(tabMap.get("name"));
+        if (state.get("currentTabs") instanceof List<?> currentTabs) {
+            for (Object currentTab : currentTabs) {
+                if (currentTab instanceof Map<?, ?> tabMap) {
+                    String id = StringUtils.asString(tabMap.get("id"));
+                    String kind = StringUtils.asString(tabMap.get("kind"));
+                    String name = StringUtils.asString(tabMap.get("name"));
 
-                if (id != null && kind != null && name != null) {
-                    referencedResources.add(Map.of("id", id, "kind", kind, "name", name));
+                    if (id != null && kind != null && name != null) {
+                        referencedResources.add(Map.of("id", id, "kind", kind, "name", name));
+                    }
                 }
             }
+        }
+
+        for (AiHubAppliedSkill appliedSkill : appliedSkills(state)) {
+            referencedResources.add(
+                Map.of("id", String.valueOf(appliedSkill.id()), "kind", "skill", "name", appliedSkill.name()));
         }
 
         return referencedResources;
@@ -345,6 +476,14 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         }
 
         toolContext.put(AiHubApprovalGateToolCallback.TOOL_CONTEXT_MODE_KEY, mode.name());
+
+        List<Long> appliedSkillIds = appliedSkills(state).stream()
+            .map(AiHubAppliedSkill::id)
+            .toList();
+
+        if (!appliedSkillIds.isEmpty()) {
+            toolContext.put(TOOL_CONTEXT_APPLIED_SKILL_IDS_KEY, appliedSkillIds);
+        }
 
         String lastUserPrompt = lastUserPrompt(input.messages());
 
@@ -458,8 +597,9 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
                 + aiHubMemoryToolCallbackProvider.getSystemPrompt();
         }
 
-        String message = "%s%n%s%n%nState:%n%s%n%nContext:%n%s%n".formatted(
-            resolvedMessage, ADDITIONAL_RULES, withoutServerKeys(state), String.join("\n", contextStrings));
+        String message = "%s%n%s%s%n%nState:%n%s%n%nContext:%n%s%n".formatted(
+            resolvedMessage, ADDITIONAL_RULES, appliedSkillsSection(state), withoutServerKeys(state),
+            String.join("\n", contextStrings));
 
         SystemMessage systemMessage = new SystemMessage();
 
@@ -467,6 +607,58 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         systemMessage.setContent(message);
 
         return systemMessage;
+    }
+
+    private static String appliedSkillsSection(@Nullable State state) {
+        List<AiHubAppliedSkill> appliedSkills = appliedSkills(state);
+
+        Set<Long> skippedSkillIds = new LinkedHashSet<>(selectedSkillIds(state));
+
+        for (AiHubAppliedSkill appliedSkill : appliedSkills) {
+            skippedSkillIds.remove(appliedSkill.id());
+        }
+
+        if (appliedSkills.isEmpty() && skippedSkillIds.isEmpty()) {
+            return "";
+        }
+
+        StringBuilder stringBuilder = new StringBuilder();
+
+        stringBuilder.append(System.lineSeparator())
+            .append("# Skills the user applied to this turn")
+            .append(System.lineSeparator());
+
+        for (AiHubAppliedSkill appliedSkill : appliedSkills) {
+            stringBuilder.append(System.lineSeparator())
+                .append("## ")
+                .append(appliedSkill.name())
+                .append(" (skill id ")
+                .append(appliedSkill.id())
+                .append(")")
+                .append(System.lineSeparator())
+                .append(System.lineSeparator())
+                .append(appliedSkill.instructions())
+                .append(System.lineSeparator());
+
+            if (appliedSkill.truncated()) {
+                stringBuilder.append(System.lineSeparator())
+                    .append("(Truncated. Read the rest with readAppliedSkillFile, path SKILL.md.)")
+                    .append(System.lineSeparator());
+            }
+        }
+
+        if (!skippedSkillIds.isEmpty()) {
+            stringBuilder.append(System.lineSeparator());
+
+            for (Long skippedSkillId : skippedSkillIds) {
+                stringBuilder.append("Skill ")
+                    .append(skippedSkillId)
+                    .append(" could not be applied; tell the user.")
+                    .append(System.lineSeparator());
+            }
+        }
+
+        return stringBuilder.toString();
     }
 
     private static @Nullable State withoutServerKeys(@Nullable State state) {
@@ -481,7 +673,9 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
 
             String key = entry.getKey();
 
-            if (!key.startsWith(AiHubStateKeys.SERVER_KEY_PREFIX)) {
+            if (!key.startsWith(AiHubStateKeys.SERVER_KEY_PREFIX)
+                && !key.equals(AiHubStateKeys.SELECTED_SKILL_IDS_KEY)) {
+
                 visibleStateMap.put(key, entry.getValue());
             }
         }
@@ -546,6 +740,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
             "AI Hub tools must be ToolCallbacks so they pass the approval gate; use toolCallbacks(...)";
 
         private String agentId = "ai_hub";
+        private @Nullable AiHubAppliedSkillResolver aiHubAppliedSkillResolver;
         private @Nullable AiHubChatClientResolver aiHubChatClientResolver;
         private @Nullable SecurityContextRehydrator securityContextRehydrator;
         private @Nullable AiHubApprovalGate aiHubApprovalGate;
@@ -567,6 +762,13 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
             @Nullable WebSearchToolCallbacks webSearchToolCallbackProvider) {
 
             this.webSearchToolCallbackProvider = webSearchToolCallbackProvider;
+
+            return this;
+        }
+
+        @SuppressFBWarnings("EI_EXPOSE_REP2")
+        public Builder appliedSkillResolver(@Nullable AiHubAppliedSkillResolver aiHubAppliedSkillResolver) {
+            this.aiHubAppliedSkillResolver = aiHubAppliedSkillResolver;
 
             return this;
         }

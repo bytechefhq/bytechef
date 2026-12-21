@@ -37,6 +37,7 @@ import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.memory.NamespacedSessionRepository;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
+import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkillResolver;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.tool.CreateWorkflowChatToolCallback;
@@ -180,6 +181,7 @@ public class AiHubConfiguration {
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
         WebSearchToolCallbacks webSearchToolCallbackProvider,
         AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
+        ObjectProvider<AiHubAppliedSkillResolver> aiHubAppliedSkillResolverProvider,
         @Qualifier("aiHubAskToolSearchToolCallAdvisor") //
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
@@ -188,7 +190,7 @@ public class AiHubConfiguration {
             AiHubAgentType.AI_HUB_ASK, Mode.ASK, promptAiHubAskResource, aiHubAskToolCallbacks,
             aiHubSessionMemory, chatModel, securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry,
             aiHubChatClientResolver, webSearchToolCallbackProvider, aiHubMemoryToolCallbackProvider,
-            toolSearchToolCallAdvisorProvider);
+            aiHubAppliedSkillResolverProvider, toolSearchToolCallAdvisorProvider);
     }
 
     @Bean
@@ -199,6 +201,7 @@ public class AiHubConfiguration {
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
         WebSearchToolCallbacks webSearchToolCallbackProvider,
         AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
+        ObjectProvider<AiHubAppliedSkillResolver> aiHubAppliedSkillResolverProvider,
         @Qualifier("aiHubBuildToolSearchToolCallAdvisor") //
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
@@ -207,7 +210,7 @@ public class AiHubConfiguration {
             AiHubAgentType.AI_HUB_BUILD, Mode.BUILD, promptAiHubBuildResource, aiHubBuildToolCallbacks,
             aiHubSessionMemory, chatModel, securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry,
             aiHubChatClientResolver, webSearchToolCallbackProvider, aiHubMemoryToolCallbackProvider,
-            toolSearchToolCallAdvisorProvider);
+            aiHubAppliedSkillResolverProvider, toolSearchToolCallAdvisorProvider);
     }
 
     @Bean
@@ -360,6 +363,7 @@ public class AiHubConfiguration {
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
         WebSearchToolCallbacks webSearchToolCallbackProvider,
         AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
+        ObjectProvider<AiHubAppliedSkillResolver> aiHubAppliedSkillResolverProvider,
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
 
@@ -390,6 +394,7 @@ public class AiHubConfiguration {
 
         builder.webSearchToolCallbackProvider(webSearchToolCallbackProvider);
         builder.memoryToolCallbackProvider(aiHubMemoryToolCallbackProvider);
+        builder.appliedSkillResolver(aiHubAppliedSkillResolverProvider.getIfAvailable());
 
         return builder.build();
     }

@@ -71,6 +71,7 @@ import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
+import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkillResolver;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.tool.OpenResourceTabToolCallbacksFactory;
@@ -309,7 +310,7 @@ public final class AiHubAgentFixtures {
         return aiHubConfiguration.aiHubAskSpringAIAgent(
             aiHubSessionMemory, defaultChatModel, askToolCallbacks(), securityContextRehydrator, aiHubApprovalGate,
             inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider,
-            aiHubMemoryToolCallbackProvider, toolSearchAdvisorProvider());
+            aiHubMemoryToolCallbackProvider, appliedSkillResolverProvider(), toolSearchAdvisorProvider());
     }
 
     public AiHubSpringAIAgent buildAgent() throws AGUIException {
@@ -322,7 +323,7 @@ public final class AiHubAgentFixtures {
         return aiHubConfiguration.aiHubBuildSpringAIAgent(
             aiHubSessionMemory, defaultChatModel, buildToolCallbacks(), securityContextRehydrator, aiHubApprovalGate,
             inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider,
-            aiHubMemoryToolCallbackProvider, toolSearchAdvisorProvider());
+            aiHubMemoryToolCallbackProvider, appliedSkillResolverProvider(), toolSearchAdvisorProvider());
     }
 
     public AiHubModeToolCallbacks askToolCallbacks() {
@@ -439,6 +440,11 @@ public final class AiHubAgentFixtures {
         when(provider.getIfAvailable()).thenReturn(bean);
 
         return provider;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<AiHubAppliedSkillResolver> appliedSkillResolverProvider() {
+        return mock(ObjectProvider.class);
     }
 
     @SuppressWarnings("unchecked")
