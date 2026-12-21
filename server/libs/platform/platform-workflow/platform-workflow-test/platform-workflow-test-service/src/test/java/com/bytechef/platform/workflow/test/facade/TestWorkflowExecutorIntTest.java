@@ -34,6 +34,7 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.component.definition.ComponentDsl;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
@@ -58,7 +59,10 @@ import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestCon
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.TaskGate;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.TaskGates;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.WorkflowScopeDataStorage;
+import com.bytechef.platform.workflow.test.dto.TriggerDataSource;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
+import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
+import com.bytechef.platform.workflow.test.exception.WorkflowTestErrorType;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
@@ -1182,6 +1186,88 @@ class TestWorkflowExecutorIntTest {
         return records;
     }
 
+    @Test
+    void testExecuteSyncTimeLimitedReturnsCompletedRun() {
+        String workflowId = createWorkflow(getEchoWorkflowDefinition());
+
+        WorkflowTestRunDTO workflowTestRunDTO = testWorkflowExecutor.executeSync(
+            workflowId, Map.of(), null, ENVIRONMENT_ID, true);
+
+        assertThat(workflowTestRunDTO.timedOut()).isFalse();
+        assertThat(workflowTestRunDTO.triggerDataSource()).isEqualTo(TriggerDataSource.NONE);
+
+        WorkflowTestExecutionDTO workflowTestExecutionDTO = workflowTestRunDTO.workflowTestExecution();
+
+        JobDTO jobDTO = workflowTestExecutionDTO.job();
+
+        assertThat(jobDTO.id()).isEqualTo(workflowTestRunDTO.jobId());
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(jobDTO.taskExecutions())
+            .singleElement()
+            .satisfies(taskExecutionDTO -> {
+                assertThat(taskExecutionDTO.status()).isEqualTo(TaskExecution.Status.COMPLETED);
+                assertThat(taskExecutionDTO.output()).isEqualTo(Map.of("value", "echoed"));
+            });
+    }
+
+    @Test
+    void testExecuteSyncTimeLimitedReportsTriggerDataSource() {
+        String workflowId = createWorkflow(getSingleTriggerWorkflowDefinition());
+
+        saveTriggerSampleOutput(workflowId, "myTrigger", Map.of("x", "sample"));
+
+        WorkflowTestRunDTO sampleOutputRunDTO = testWorkflowExecutor.executeSync(
+            workflowId, Map.of(), null, ENVIRONMENT_ID, true);
+
+        assertThat(sampleOutputRunDTO.triggerDataSource()).isEqualTo(TriggerDataSource.SAMPLE_OUTPUT);
+        assertThat(toObjectMap(getJobDTO(sampleOutputRunDTO).inputs())).containsEntry("myTrigger",
+            Map.of("x", "sample"));
+
+        WorkflowTestRunDTO inputsRunDTO = testWorkflowExecutor.executeSync(
+            workflowId, Map.of("myTrigger", Map.of("x", "input")), null, ENVIRONMENT_ID, true);
+
+        assertThat(inputsRunDTO.triggerDataSource()).isEqualTo(TriggerDataSource.INPUTS);
+        assertThat(toObjectMap(getJobDTO(inputsRunDTO).inputs())).containsEntry("myTrigger", Map.of("x", "input"));
+
+        String workflowWithoutSampleOutputId = createWorkflow(getSingleTriggerWorkflowDefinition());
+
+        WorkflowTestRunDTO noneRunDTO = testWorkflowExecutor.executeSync(
+            workflowWithoutSampleOutputId, Map.of(), null, ENVIRONMENT_ID, true);
+
+        assertThat(noneRunDTO.triggerDataSource()).isEqualTo(TriggerDataSource.NONE);
+        assertThat(getJobDTO(noneRunDTO).status()).isEqualTo(Job.Status.COMPLETED);
+    }
+
+    @Test
+    void testExecuteSyncTimeLimitedRefusesNestedPausingStepWithoutSampleOutput() {
+        String workflowId = createWorkflow(getNestedApprovalWorkflowDefinition());
+
+        assertThatThrownBy(() -> testWorkflowExecutor.executeSync(workflowId, Map.of(), null, ENVIRONMENT_ID, true))
+            .isInstanceOfSatisfying(
+                ConfigurationException.class,
+                configurationException -> assertThat(configurationException.getErrorKey())
+                    .isEqualTo(WorkflowTestErrorType.PAUSING_STEP_WITHOUT_SAMPLE_OUTPUT.getErrorKey()))
+            .hasMessageContaining("'approve' (approval/v1/requestApproval)");
+    }
+
+    @Test
+    void testExecuteSyncTimeLimitedRunsPausingStepWithResumedSampleOutput() {
+        String workflowId = createWorkflow(getNestedApprovalWorkflowDefinition());
+
+        workflowNodeTestOutputService.save(
+            workflowId, "approve", WorkflowNodeType.ofType("approval/v1/requestApproval"),
+            new OutputResponse(
+                new StringProperty(ComponentDsl.string("sample")),
+                Map.of("resumed", true, "data", Map.of("approved", true))),
+            false, ENVIRONMENT_ID);
+
+        WorkflowTestRunDTO workflowTestRunDTO = testWorkflowExecutor.executeSync(
+            workflowId, Map.of(), null, ENVIRONMENT_ID, true);
+
+        assertThat(workflowTestRunDTO.timedOut()).isFalse();
+        assertThat(getJobDTO(workflowTestRunDTO).status()).isEqualTo(Job.Status.COMPLETED);
+    }
+
     private String createWorkflow(String definition) {
         Workflow workflow = workflowService.create(definition, Workflow.Format.JSON, Workflow.SourceType.JDBC);
 
@@ -1242,6 +1328,43 @@ class TestWorkflowExecutorIntTest {
                             ]
                         }
                     }
+                ]
+            }
+            """;
+    }
+
+    private static JobDTO getJobDTO(WorkflowTestRunDTO workflowTestRunDTO) {
+        WorkflowTestExecutionDTO workflowTestExecutionDTO = workflowTestRunDTO.workflowTestExecution();
+
+        return workflowTestExecutionDTO.job();
+    }
+
+    private static String getNestedApprovalWorkflowDefinition() {
+        return """
+            {
+                "tasks": [
+                    {
+                        "name": "loop_1",
+                        "type": "loop/v1",
+                        "parameters": {
+                            "loopForever": false,
+                            "items": [1],
+                            "iteratee": [
+                                {"name": "approve", "type": "approval/v1/requestApproval", "parameters": {}}
+                            ]
+                        }
+                    }
+                ]
+            }
+            """;
+    }
+
+    private static String getSingleTriggerWorkflowDefinition() {
+        return """
+            {
+                "triggers": [{"name": "myTrigger", "type": "testComponent/v1/start"}],
+                "tasks": [
+                    {"name": "echo", "type": "testComponent/v1/echo", "parameters": {"x": "value"}}
                 ]
             }
             """;
