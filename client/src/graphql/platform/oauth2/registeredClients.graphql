@@ -6,6 +6,7 @@ query registeredClients {
         clientName
         deletable
         grantCount
+        grantedScopes
         id
         redirectUris
         scopes

@@ -1,0 +1,34 @@
+query managementMcpToolSections {
+    managementMcpToolSections {
+        alwaysOn
+        areas {
+            alwaysOn
+            description
+            enabled
+            id
+            title
+            tools {
+                adminOnly
+                area
+                description
+                enabled
+                name
+                section
+                title
+            }
+        }
+        description
+        enabled
+        id
+        title
+        tools {
+            adminOnly
+            area
+            description
+            enabled
+            name
+            section
+            title
+        }
+    }
+}

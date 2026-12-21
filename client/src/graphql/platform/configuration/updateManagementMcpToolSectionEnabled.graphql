@@ -1,0 +1,3 @@
+mutation updateManagementMcpToolSectionEnabled($section: ManagementMcpToolSectionId!, $enabled: Boolean!) {
+    updateManagementMcpToolSectionEnabled(section: $section, enabled: $enabled)
+}
