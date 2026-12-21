@@ -336,6 +336,7 @@ export const getClusterElementsLayoutElements = ({
     canvasHeight,
     canvasWidth,
     childRowY,
+    circleBesideCardOffsetY = 0,
     currentRootPosition,
     edges,
     nestedChildRowY,
@@ -344,6 +345,7 @@ export const getClusterElementsLayoutElements = ({
     canvasHeight: number;
     canvasWidth: number;
     childRowY?: number;
+    circleBesideCardOffsetY?: number;
     currentRootPosition?: {x: number; y: number};
     edges: Edge[];
     nestedChildRowY?: number;
@@ -408,6 +410,9 @@ export const getClusterElementsLayoutElements = ({
         if (children.length === 0) {
             return NODE_HEIGHT + labelOverhang;
         }
+
+        const rowHasCard = children.some((child) => child.data.isNestedClusterRoot);
+        const regularChildY = rowHasCard ? childBaseY + circleBesideCardOffsetY : childBaseY;
 
         const parentTypesCount = (children[0].data.parentClusterRootElementsTypeCount as number) || 1;
         const parentWidth = calculateNodeWidth(parentTypesCount) || ROOT_CLUSTER_WIDTH;
@@ -476,13 +481,13 @@ export const getClusterElementsLayoutElements = ({
                         childX = minSiblingX - horizontalGap;
                     }
 
-                    positionedNodes.push({...child, position: {x: childX, y: childBaseY}});
+                    positionedNodes.push({...child, position: {x: childX, y: regularChildY}});
                     positionedRegularSiblings.push({position: {x: childX}});
                 }
 
                 const childExtent = positionChildrenOfParent(child.id);
 
-                maxExtentY = Math.max(maxExtentY, childBaseY + childExtent);
+                maxExtentY = Math.max(maxExtentY, regularChildY + childExtent);
             }
 
             const positionedClusterRootSiblings: {position: {x: number}; width: number}[] = [];
