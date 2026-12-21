@@ -70,7 +70,8 @@ public interface TestWorkflowExecutor {
     /**
      * Tests the execution of a workflow like {@link #executeSync(String, Map, String, long)}, and reports how the run
      * ended and where its trigger output came from. Before the run starts, every step that pauses a run, at any depth,
-     * must have a saved sample output that resumes it; otherwise the run is refused.
+     * must have a saved sample output that resumes it; otherwise the run is refused. This check runs whether or not
+     * {@code timeLimited} is set.
      *
      * @param workflowId    The unique identifier of the workflow to be tested.
      * @param inputs        A map of input parameters to be supplied to the workflow during execution.
