@@ -33,7 +33,6 @@ interface AiHubStateI {
     markToolApprovalResolved: (approvalId: number, resolution: ToolApprovalResolutionI) => void;
     markPendingToolApprovalsSuperseded: () => void;
     markWorkflowApprovalDecided: (decision: WorkflowApprovalDecisionI) => void;
-    reopenWorkflowApproval: (resumeId: string) => void;
     resetMessages: () => void;
 
     transcriptGeneration: number;
@@ -119,11 +118,6 @@ export const aiHubStore = create<AiHubStateI>()(
             set((state) => ({
                 ...state,
                 messages: applyWorkflowApprovalDecisions(state.messages, [decision]),
-            })),
-        reopenWorkflowApproval: (resumeId) =>
-            set((state) => ({
-                ...state,
-                messages: applyWorkflowApprovalDecisions(state.messages, [{approved: null, resumeId}]),
             })),
         resetMessages: () =>
             set((state) => ({
