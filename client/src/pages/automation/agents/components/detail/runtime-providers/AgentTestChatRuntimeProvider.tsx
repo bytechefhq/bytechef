@@ -1,11 +1,11 @@
-import {ApprovalResolutionContext, ResumeError} from '@/shared/components/ai-chat/approvalResolutionContext';
+import {ApprovalResolutionContext} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {useSSE} from '@/shared/hooks/useSSE';
+import {UseTestRunInteractionsResultI, useTestRunInteractions} from '@/shared/hooks/useTestRunInteractions';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {
-    ApprovalRequestEventI,
-    AskUserQuestionEventI,
     appendToLastAssistantMessage,
-    formatAskUserQuestionMessage,
+    placeAssistantContent,
+    removeLastAssistantMessage,
     setLastAssistantMessageContent,
     setLastAssistantMessageError,
 } from '@/shared/util/assistant-message-utils';
@@ -24,7 +24,7 @@ import {
     useAui,
     useExternalStoreRuntime,
 } from '@assistant-ui/react';
-import {ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {ReactNode, useCallback, useEffect, useMemo, useState} from 'react';
 
 export const AGENT_TEST_CHAT_TRIGGER_NODE_NAME = 'chat_1';
 
@@ -78,6 +78,7 @@ export function buildAgentTestChatStreamRequest({
                     message,
                 },
             },
+            pausable: true,
         },
     });
 }
@@ -85,16 +86,16 @@ export function buildAgentTestChatStreamRequest({
 export interface UseAgentTestChatRuntimeResultI {
     conversationId: string;
     isRunning: boolean;
+    isTestRunActive: UseTestRunInteractionsResultI['isTestRunActive'];
     messages: ThreadMessageLike[];
     onNew: (message: AppendMessage) => Promise<void>;
-    resolveApproval: (resumeId: string, payload: Record<string, unknown>) => Promise<void>;
+    resolveApproval: UseTestRunInteractionsResultI['resolveApproval'];
     runtime: ReturnType<typeof useExternalStoreRuntime>;
 }
 
 export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRuntimeResultI {
     const [messages, setMessages] = useState<ThreadMessageLike[]>([]);
     const [isRunning, setIsRunning] = useState(false);
-    const [resumeUrl, setResumeUrl] = useState<string | null>(null);
     const [streamRequest, setStreamRequest] = useState<{url: string; init?: RequestInit} | null>(null);
 
     const [conversationId] = useState(() => generateRandomId());
@@ -105,60 +106,29 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
         setMessages((previousMessages) => [...previousMessages, message]);
     }, []);
 
-    const pendingResumeRef = useRef<{reject: (error: Error) => void; resolve: () => void} | null>(null);
+    const {
+        answerQuestion,
+        eventHandlers: interactionEventHandlers,
+        isTestRunActive,
+        onRequestAbort,
+        onRequestError,
+        onRequestSuccess,
+        reset,
+        resolveApproval,
+    } = useTestRunInteractions({
+        onPaused: () => setIsRunning(false),
+        onResumed: () => setIsRunning(true),
+        placeAssistantContent: (content) =>
+            setMessages((previousMessages) => placeAssistantContent(previousMessages, content)),
+        removeLastAssistantMessage: () =>
+            setMessages((previousMessages) => removeLastAssistantMessage(previousMessages)),
+        setMessage,
+        setStreamRequest,
+    });
 
     const eventHandlers = useMemo(
         () => ({
-            approval_request: (data: unknown) => {
-                if (typeof data !== 'object' || data === null || !('resumeId' in data)) {
-                    console.error('Received malformed approval_request event:', data);
-
-                    return;
-                }
-
-                const approvalEvent = data as ApprovalRequestEventI;
-
-                setMessage({
-                    content: [
-                        {
-                            data: {
-                                expiresAt: approvalEvent.expiresAt,
-                                formDescription: approvalEvent.formDescription,
-                                formTitle: approvalEvent.formTitle,
-                                formUrl: approvalEvent.formUrl,
-                                hasInputs: Array.isArray(approvalEvent.inputs) && approvalEvent.inputs.length > 0,
-                                kind: 'approval-request',
-                                resumeId: approvalEvent.resumeId,
-                            },
-                            type: 'data-approval-request',
-                        },
-                    ],
-                    role: 'assistant',
-                });
-                setIsRunning(false);
-                setStreamRequest(null);
-            },
-            ask_user_question: (data: unknown) => {
-                if (
-                    typeof data !== 'object' ||
-                    data === null ||
-                    !('questions' in data) ||
-                    !Array.isArray((data as {questions: unknown}).questions)
-                ) {
-                    console.error('Received malformed ask_user_question event:', data);
-
-                    return;
-                }
-
-                const questionEvent = data as AskUserQuestionEventI;
-
-                setMessages((previousMessages) =>
-                    setLastAssistantMessageContent(previousMessages, formatAskUserQuestionMessage(questionEvent))
-                );
-                setResumeUrl(questionEvent.resumeUrl ?? null);
-                setIsRunning(false);
-                setStreamRequest(null);
-            },
+            ...interactionEventHandlers,
             error: (data: unknown) => {
                 const errorMessage = typeof data === 'string' && data ? data : 'An unexpected error occurred';
 
@@ -195,19 +165,14 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
                 }
             },
         }),
-        [setMessage]
+        [interactionEventHandlers]
     );
 
     const {connectionState} = useSSE(streamRequest, {
         eventHandlers,
+        onRequestAbort,
         onRequestError: (status) => {
-            const pending = pendingResumeRef.current;
-
-            pendingResumeRef.current = null;
-
-            if (pending) {
-                pending.reject(new ResumeError(status));
-
+            if (onRequestError(status)) {
                 return;
             }
 
@@ -220,24 +185,8 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
             setIsRunning(false);
             setStreamRequest(null);
         },
-        onRequestSuccess: () => {
-            const pending = pendingResumeRef.current;
-
-            pendingResumeRef.current = null;
-
-            pending?.resolve();
-        },
+        onRequestSuccess,
     });
-
-    useEffect(() => {
-        if (connectionState === 'CLOSED' || connectionState === 'ERROR') {
-            setIsRunning(false);
-        }
-    }, [connectionState]);
-
-    useEffect(() => {
-        return () => setIsRunning(false);
-    }, []);
 
     const onNew = useCallback(
         async (message: AppendMessage) => {
@@ -248,33 +197,14 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
             const input = message.content[0].text;
 
             setMessage({attachments: [...(message.attachments ?? [])], content: input, role: 'user'});
-            setIsRunning(true);
 
-            if (resumeUrl) {
-                try {
-                    setResumeUrl(null);
-
-                    const response = await fetch(resumeUrl, {
-                        body: JSON.stringify({message: input}),
-                        headers: {'Content-Type': 'application/json'},
-                        method: 'POST',
-                    });
-
-                    if (!response.ok) {
-                        throw new Error(`Resume request failed with status ${response.status}`);
-                    }
-
-                    setMessage({content: 'Answer submitted. The workflow will resume.', role: 'assistant'});
-                } catch (error) {
-                    console.error('Failed to submit answer to resume URL:', error);
-
-                    setMessage({content: 'Failed to submit your answer. Please try again.', role: 'assistant'});
-                } finally {
-                    setIsRunning(false);
-                }
-
+            if (answerQuestion(input)) {
                 return;
             }
+
+            reset();
+
+            setIsRunning(true);
 
             try {
                 setMessage({content: '', role: 'assistant'});
@@ -294,26 +224,7 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
                 setIsRunning(false);
             }
         },
-        [conversationId, currentEnvironmentId, resumeUrl, setMessage, workflowId]
-    );
-
-    const resolveApproval = useCallback(
-        (resumeId: string, payload: Record<string, unknown>) =>
-            new Promise<void>((resolve, reject) => {
-                pendingResumeRef.current = {reject, resolve};
-
-                setMessage({content: '', role: 'assistant'});
-                setIsRunning(true);
-                setStreamRequest({
-                    init: {
-                        body: JSON.stringify(payload),
-                        headers: {'Content-Type': 'application/json'},
-                        method: 'POST',
-                    },
-                    url: `/job/resume/${resumeId}`,
-                });
-            }),
-        [setMessage]
+        [answerQuestion, conversationId, currentEnvironmentId, reset, setMessage, workflowId]
     );
 
     const runtime = useExternalStoreRuntime(
@@ -329,7 +240,21 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
         )
     );
 
-    return {conversationId, isRunning, messages, onNew, resolveApproval, runtime};
+    useEffect(() => {
+        if (connectionState === 'CLOSED' || connectionState === 'ERROR') {
+            setIsRunning(false);
+        }
+    }, [connectionState]);
+
+    useEffect(() => {
+        return () => {
+            reset();
+
+            setIsRunning(false);
+        };
+    }, [reset]);
+
+    return {conversationId, isRunning, isTestRunActive, messages, onNew, resolveApproval, runtime};
 }
 
 export function AgentTestChatRuntimeProvider({
@@ -341,9 +266,9 @@ export function AgentTestChatRuntimeProvider({
     suggestions?: SuggestionConfig[];
     workflowId: string;
 }>) {
-    const {resolveApproval, runtime} = useAgentTestChatRuntime(workflowId);
+    const {isTestRunActive, resolveApproval, runtime} = useAgentTestChatRuntime(workflowId);
 
-    const approvalResolution = useMemo(() => ({resolveApproval}), [resolveApproval]);
+    const approvalResolution = useMemo(() => ({isTestRunActive, resolveApproval}), [isTestRunActive, resolveApproval]);
 
     const aui = useAui({suggestions: Suggestions(suggestions ?? [])});
 

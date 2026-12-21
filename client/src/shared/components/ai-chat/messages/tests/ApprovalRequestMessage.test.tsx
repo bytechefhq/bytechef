@@ -1,4 +1,8 @@
-import {ApprovalResolutionContext, ResumeError} from '@/shared/components/ai-chat/approvalResolutionContext';
+import {
+    ApprovalResolutionContext,
+    ResumeError,
+    TEST_RUN_ENDED_MESSAGE,
+} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -31,7 +35,7 @@ vi.mock('@/shared/mutations/platform/resumeJobs.mutations', () => ({
     useResumeJobMutation: () => ({mutateAsync: mutateAsyncMock}),
 }));
 
-import ApprovalRequestMessage from '../ApprovalRequestMessage';
+import ApprovalRequestMessage, {ApprovalRequestDataI} from '../ApprovalRequestMessage';
 
 const withResolution = (resolveApproval: (id: string, payload: Record<string, unknown>) => Promise<void>) =>
     function Wrapper({children}: {children: ReactNode}) {
@@ -283,5 +287,174 @@ describe('ApprovalRequestMessage', () => {
 
         await waitFor(() => expect(resolveApproval).toHaveBeenCalledWith('abc123', {amount: 5, approved: false}));
         expect(mutateAsyncMock).not.toHaveBeenCalled();
+    });
+
+    describe('in a test run', () => {
+        const INPUTS_NOTE =
+            'This approval has inputs, which test runs do not support yet. Approve or deny without them.';
+
+        const CHAT_CHANNEL = {clusterElementName: 'chat', componentName: 'chat', label: 'Chat'};
+        const GMAIL_CHANNEL = {clusterElementName: 'gmail', componentName: 'googleMail', label: 'Gmail'};
+        const SLACK_CHANNEL = {clusterElementName: 'slack', componentName: 'slack', label: 'Slack'};
+        const SMS_CHANNEL = {clusterElementName: 'sms', componentName: 'twilio', label: 'Twilio SMS'};
+
+        const toTestRunCard = (data: Partial<ApprovalRequestDataI> = {}) => (
+            <ApprovalRequestMessage
+                {...({
+                    data: {
+                        channels: [CHAT_CHANNEL, SLACK_CHANNEL, GMAIL_CHANNEL],
+                        expiresAt: '2026-12-31T10:00:00Z',
+                        formDescription: '{"to": "a@example.com"}',
+                        formTitle: 'Send email: approve tool call GMAIL_SEND',
+                        jobId: '7',
+                        kind: 'approval-request',
+                        resumeId: 'abc123',
+                        ...data,
+                    },
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                } as any)}
+            />
+        );
+
+        const toResolution = (active: boolean, resolveApproval = vi.fn().mockResolvedValue(undefined)) =>
+            function Resolution({children}: {children: ReactNode}) {
+                return (
+                    <ApprovalResolutionContext.Provider value={{isTestRunActive: () => active, resolveApproval}}>
+                        {children}
+                    </ApprovalResolutionContext.Provider>
+                );
+            };
+
+        it('shows the notes between the description and the comment, without the expiry', () => {
+            render(toTestRunCard({inputs: [{name: 'amount'}]}), {wrapper: toResolution(true)});
+
+            const elements = [
+                screen.getByText('Send email: approve tool call GMAIL_SEND'),
+                screen.getByText('{"to": "a@example.com"}'),
+                screen.getByText(INPUTS_NOTE),
+                screen.getByText('In a deployed run, this request also goes to Slack and Gmail.'),
+                screen.getByLabelText('Comment (optional)'),
+                screen.getByRole('button', {name: 'Approve'}),
+            ];
+
+            for (let index = 1; index < elements.length; index++) {
+                expect(elements[index - 1].compareDocumentPosition(elements[index])).toBe(
+                    Node.DOCUMENT_POSITION_FOLLOWING
+                );
+            }
+
+            expect(screen.queryByText(/^Expires /)).not.toBeInTheDocument();
+            expect(screen.queryByTestId('approval-form')).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Approve'})).toBeEnabled();
+            expect(screen.queryByText(TEST_RUN_ENDED_MESSAGE)).not.toBeInTheDocument();
+        });
+
+        it.each([
+            {channels: undefined, note: null},
+            {channels: [CHAT_CHANNEL], note: null},
+            {channels: [CHAT_CHANNEL, SLACK_CHANNEL], note: 'Slack'},
+            {channels: [SLACK_CHANNEL, GMAIL_CHANNEL, SMS_CHANNEL], note: 'Slack, Gmail and Twilio SMS'},
+        ])('names the other channels of a deployed run: $note', ({channels, note}) => {
+            render(toTestRunCard({channels}), {wrapper: toResolution(true)});
+
+            if (note) {
+                expect(screen.getByText(`In a deployed run, this request also goes to ${note}.`)).toBeInTheDocument();
+            } else {
+                expect(screen.queryByText(/^In a deployed run/)).not.toBeInTheDocument();
+            }
+        });
+
+        it('leaves out the inputs note when the list of inputs is empty', () => {
+            render(toTestRunCard({hasInputs: true, inputs: []}), {wrapper: toResolution(true)});
+
+            expect(screen.queryByText(INPUTS_NOTE)).not.toBeInTheDocument();
+            expect(screen.getByLabelText('Comment (optional)')).toBeEnabled();
+        });
+
+        it('renders without a title and a description', () => {
+            render(toTestRunCard({formDescription: undefined, formTitle: undefined}), {wrapper: toResolution(true)});
+
+            expect(screen.getByText('Approval requested')).toBeInTheDocument();
+        });
+
+        it('shows only the decision once it is resolved', async () => {
+            render(toTestRunCard({inputs: [{name: 'amount'}]}), {wrapper: toResolution(true)});
+
+            fireEvent.click(screen.getByRole('button', {name: 'Approve'}));
+
+            expect(await screen.findByRole('status')).toHaveTextContent('Approved');
+            expect(screen.queryByText(INPUTS_NOTE)).not.toBeInTheDocument();
+            expect(screen.queryByText(/^In a deployed run/)).not.toBeInTheDocument();
+        });
+
+        it('disables the card of an ended run and keeps its notes', () => {
+            render(toTestRunCard({inputs: [{name: 'amount'}]}), {wrapper: toResolution(false)});
+
+            const approveButton = screen.getByRole('button', {name: 'Approve'});
+            const endedText = screen.getByText(TEST_RUN_ENDED_MESSAGE);
+
+            expect(approveButton).toBeDisabled();
+            expect(screen.getByRole('button', {name: 'Discard'})).toBeDisabled();
+            expect(screen.getByLabelText('Comment (optional)')).toBeDisabled();
+            expect(screen.getByText(INPUTS_NOTE)).toBeInTheDocument();
+            expect(screen.getByText(/^In a deployed run/)).toBeInTheDocument();
+            expect(approveButton.compareDocumentPosition(endedText)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        });
+
+        it('keeps showing the decision of a run that is no longer active', () => {
+            render(toTestRunCard({approved: false}), {wrapper: toResolution(false)});
+
+            expect(screen.getByRole('status')).toHaveTextContent('Discarded.');
+            expect(screen.queryByText(TEST_RUN_ENDED_MESSAGE)).not.toBeInTheDocument();
+        });
+
+        it('says once that the run ended while its decision was being sent', async () => {
+            const resolveApproval = vi.fn().mockRejectedValue(new Error(TEST_RUN_ENDED_MESSAGE));
+
+            let active = true;
+
+            const Wrapper = ({children}: {children: ReactNode}) => (
+                <ApprovalResolutionContext.Provider value={{isTestRunActive: () => active, resolveApproval}}>
+                    {children}
+                </ApprovalResolutionContext.Provider>
+            );
+
+            const {rerender} = render(<Wrapper>{toTestRunCard()}</Wrapper>);
+
+            fireEvent.click(screen.getByRole('button', {name: 'Approve'}));
+
+            active = false;
+
+            rerender(<Wrapper>{toTestRunCard()}</Wrapper>);
+
+            await waitFor(() => expect(screen.queryByText('Submitting…')).not.toBeInTheDocument());
+
+            expect(screen.getByRole('button', {name: 'Approve'})).toBeDisabled();
+
+            expect(screen.getAllByText(TEST_RUN_ENDED_MESSAGE)).toHaveLength(1);
+        });
+
+        it('shows why a decision was refused', async () => {
+            const resolveApproval = vi
+                .fn()
+                .mockRejectedValue(new Error('This test run expired. Send the message again.'));
+
+            render(toTestRunCard(), {wrapper: toResolution(true, resolveApproval)});
+
+            fireEvent.click(screen.getByRole('button', {name: 'Approve'}));
+
+            expect(await screen.findByRole('alert')).toHaveTextContent(
+                'This test run expired. Send the message again.'
+            );
+        });
+
+        it('is not used for a card that carries a form link', () => {
+            render(toTestRunCard({formUrl: 'https://example.com/approvals/abc123'}), {wrapper: toResolution(false)});
+
+            expect(screen.getByText(/^Expires /)).toBeInTheDocument();
+            expect(screen.queryByText(/^In a deployed run/)).not.toBeInTheDocument();
+            expect(screen.queryByText(TEST_RUN_ENDED_MESSAGE)).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Approve'})).toBeEnabled();
+        });
     });
 });

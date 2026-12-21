@@ -1,14 +1,25 @@
-import {ResumeError, useApprovalResolution} from '@/shared/components/ai-chat/approvalResolutionContext';
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {Thread} from '@/components/assistant-ui/thread';
+import {TEST_RUN_ENDED_MESSAGE} from '@/shared/components/ai-chat/approvalResolutionContext';
+import {aiChatDataComponents} from '@/shared/components/ai-chat/messages/aiChatDataComponents';
+import {createTestRunServer} from '@/shared/hooks/tests/createTestRunServer';
 import {useSSE} from '@/shared/hooks/useSSE';
+import {BASE_PATH, WorkflowTestApi} from '@/shared/middleware/platform/workflow/test';
+import {windowResizeObserver} from '@/shared/util/test-utils';
 import {getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {AppendMessage, ThreadMessageLike} from '@assistant-ui/react';
-import {act, render, renderHook, screen, waitFor} from '@testing-library/react';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {act, fireEvent, render, renderHook, screen, waitFor} from '@testing-library/react';
+import {StrictMode} from 'react';
+import {type MockInstance, afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {AgentTestChatRuntimeProvider, useAgentTestChatRuntime} from '../AgentTestChatRuntimeProvider';
 
 vi.mock('@/shared/hooks/useSSE', () => ({
     useSSE: vi.fn(() => ({close: vi.fn(), connectionState: 'IDLE', data: null, error: null})),
+}));
+
+vi.mock('@/shared/mutations/platform/resumeJobs.mutations', () => ({
+    useResumeJobMutation: () => ({mutateAsync: vi.fn()}),
 }));
 
 vi.mock('@/shared/stores/useEnvironmentStore', () => ({
@@ -26,7 +37,6 @@ const mockUseSSE = vi.mocked(useSSE);
 interface SSEOptionsI {
     eventHandlers: Record<string, (data: unknown) => void>;
     onRequestError: (status: number | null) => void;
-    onRequestSuccess: () => void;
 }
 
 const getLastSSECall = () => {
@@ -144,41 +154,6 @@ describe('useAgentTestChatRuntime', () => {
         });
     });
 
-    it('shows an approval request card and stops the stream', async () => {
-        const {result} = await renderRuntime('Refund me');
-
-        act(() => {
-            getLastSSECall().options.eventHandlers.approval_request({
-                expiresAt: '2026-12-31T00:00:00Z',
-                formDescription: 'Approve the refund',
-                formTitle: 'Refund',
-                formUrl: 'https://example.test/form',
-                inputs: [{name: 'reason'}],
-                resumeId: 'resume-1',
-            });
-        });
-
-        expect(result.current.messages.at(-1)).toEqual({
-            content: [
-                {
-                    data: {
-                        expiresAt: '2026-12-31T00:00:00Z',
-                        formDescription: 'Approve the refund',
-                        formTitle: 'Refund',
-                        formUrl: 'https://example.test/form',
-                        hasInputs: true,
-                        kind: 'approval-request',
-                        resumeId: 'resume-1',
-                    },
-                    type: 'data-approval-request',
-                },
-            ],
-            role: 'assistant',
-        });
-        expect(result.current.isRunning).toBe(false);
-        expect(getLastSSECall().request).toBeNull();
-    });
-
     it('ignores malformed approval and question events', async () => {
         const {result} = await renderRuntime('Hi');
 
@@ -196,89 +171,6 @@ describe('useAgentTestChatRuntime', () => {
         });
         expect(consoleErrorSpy).toHaveBeenCalledWith('Received malformed ask_user_question event:', {
             questions: 'not a list',
-        });
-    });
-
-    describe('when the agent asks the user a question', () => {
-        const askQuestion = async () => {
-            const hook = await renderRuntime('Book a flight');
-
-            act(() => {
-                getLastSSECall().options.eventHandlers.ask_user_question({
-                    questions: [
-                        {
-                            header: 'Seat',
-                            options: [{description: 'By the window', label: 'Window'}],
-                            question: 'Where do you want to sit?',
-                        },
-                    ],
-                    resumeUrl: '/resume/question-1',
-                });
-            });
-
-            return hook;
-        };
-
-        it('shows the question and posts the next message to the resume URL', async () => {
-            const fetchMock = vi.fn().mockResolvedValue({ok: true, status: 200});
-
-            vi.stubGlobal('fetch', fetchMock);
-
-            const {result} = await askQuestion();
-
-            expect(getLastAssistantMessage(result.current.messages)?.content).toContain('Where do you want to sit?');
-            expect(result.current.isRunning).toBe(false);
-
-            const streamRequestCount = mockUseSSE.mock.calls.filter((call) => call[0] != null).length;
-
-            await act(async () => {
-                await result.current.onNew(buildAppendMessage('Window'));
-            });
-
-            expect(fetchMock).toHaveBeenCalledWith('/resume/question-1', {
-                body: JSON.stringify({message: 'Window'}),
-                headers: {'Content-Type': 'application/json'},
-                method: 'POST',
-            });
-            expect(getLastAssistantMessage(result.current.messages)?.content).toBe(
-                'Answer submitted. The workflow will resume.'
-            );
-            expect(result.current.isRunning).toBe(false);
-            expect(mockUseSSE.mock.calls.filter((call) => call[0] != null)).toHaveLength(streamRequestCount);
-        });
-
-        it('tells the user when the resume request is refused', async () => {
-            vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ok: false, status: 410}));
-
-            const {result} = await askQuestion();
-
-            await act(async () => {
-                await result.current.onNew(buildAppendMessage('Window'));
-            });
-
-            expect(getLastAssistantMessage(result.current.messages)?.content).toBe(
-                'Failed to submit your answer. Please try again.'
-            );
-            expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to submit answer to resume URL:', expect.any(Error));
-            expect(result.current.isRunning).toBe(false);
-        });
-
-        it('sends a later message as a new test run once the question is answered', async () => {
-            vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
-
-            const {result} = await askQuestion();
-
-            await act(async () => {
-                await result.current.onNew(buildAppendMessage('Window'));
-            });
-
-            await act(async () => {
-                await result.current.onNew(buildAppendMessage('Anything else?'));
-            });
-
-            const body = JSON.parse(getLastSSECall().request?.init?.body as string);
-
-            expect(body.inputs.chat_1.message).toBe('Anything else?');
         });
     });
 
@@ -309,107 +201,191 @@ describe('useAgentTestChatRuntime', () => {
             expect(result.current.isRunning).toBe(false);
         });
     });
-
-    describe('resolveApproval', () => {
-        it('posts the decision to the job resume endpoint and resolves on success', async () => {
-            const {result} = await renderRuntime();
-
-            let resolved = false;
-
-            act(() => {
-                void result.current.resolveApproval('resume-7', {approved: true}).then(() => {
-                    resolved = true;
-                });
-            });
-
-            expect(getLastSSECall().request).toEqual({
-                init: {
-                    body: JSON.stringify({approved: true}),
-                    headers: {'Content-Type': 'application/json'},
-                    method: 'POST',
-                },
-                url: '/job/resume/resume-7',
-            });
-            expect(result.current.isRunning).toBe(true);
-
-            act(() => {
-                getLastSSECall().options.onRequestSuccess();
-            });
-
-            await waitFor(() => {
-                expect(resolved).toBe(true);
-            });
-        });
-
-        it('rejects with a ResumeError instead of marking the reply failed when the resume is refused', async () => {
-            const {result} = await renderRuntime();
-
-            let rejection: unknown;
-
-            act(() => {
-                result.current.resolveApproval('resume-8', {approved: false}).catch((error: unknown) => {
-                    rejection = error;
-                });
-            });
-
-            act(() => {
-                getLastSSECall().options.onRequestError(410);
-            });
-
-            await waitFor(() => {
-                expect(rejection).toBeInstanceOf(ResumeError);
-            });
-
-            expect((rejection as ResumeError).status).toBe(410);
-            expect(getLastAssistantMessage(result.current.messages)?.status).toBeUndefined();
-        });
-
-        it('does nothing on a request success without a pending approval', async () => {
-            const {result} = await renderRuntime('Hi');
-
-            act(() => {
-                getLastSSECall().options.onRequestSuccess();
-            });
-
-            expect(result.current.isRunning).toBe(true);
-        });
-    });
 });
 
 describe('AgentTestChatRuntimeProvider', () => {
-    afterEach(() => {
-        mockUseSSE.mockClear();
+    const JOB_ID = '9007199254740993';
+    const RESUME_URL = `${BASE_PATH}/workflow-tests/${JOB_ID}/resume`;
+    const STOP_URL = `${BASE_PATH}/workflow-tests/${JOB_ID}/stop`;
+
+    const APPROVAL_EVENT = {channels: [], jobId: JOB_ID, resumeId: 'resume-1', type: 'approval_request'};
+
+    const QUESTION_EVENT = {
+        jobId: JOB_ID,
+        questions: [{header: 'Color', multiSelect: false, options: [], question: 'Which color?'}],
+        resumeId: 'resume-1',
+        type: 'ask_user_question',
+    };
+
+    let server: ReturnType<typeof createTestRunServer>;
+    let stopWorkflowTestSpy: MockInstance<WorkflowTestApi['stopWorkflowTest']>;
+
+    const toChat = (conversationKey = 0) => (
+        <StrictMode>
+            <TooltipProvider>
+                <AgentTestChatRuntimeProvider key={conversationKey} workflowId="draft-1">
+                    <Thread dataComponents={aiChatDataComponents} />
+                </AgentTestChatRuntimeProvider>
+            </TooltipProvider>
+        </StrictMode>
+    );
+
+    const getAssistantMessages = () =>
+        Array.from(document.querySelectorAll<HTMLElement>('[data-slot="aui_assistant-message-root"]'));
+
+    const sendMessage = async (text: string) => {
+        fireEvent.change(screen.getByLabelText('Message input'), {target: {value: text}});
+
+        fireEvent.click(await screen.findByRole('button', {name: 'Send message'}));
+
+        await waitFor(() => expect(screen.getByRole('button', {name: 'Stop generating'})).toBeInTheDocument());
+    };
+
+    const waitUntilNotRunning = () =>
+        waitFor(() => expect(screen.getByRole('button', {name: 'Send message'})).toBeInTheDocument());
+
+    const startPausedRun = async (event: {type: string} = APPROVAL_EVENT) => {
+        const view = render(toChat());
+
+        await sendMessage('Send it');
+
+        await waitFor(() => expect(server.streamRequests).toHaveLength(1));
+
+        await act(async () => {
+            server.send('start', {jobId: JOB_ID});
+            server.send('stream', 'Let me check.');
+            server.send('job_status', {jobId: JOB_ID, status: 'STOPPED'});
+            server.send(event.type, event);
+            server.send('suspended', {jobId: JOB_ID});
+            server.end();
+        });
+
+        await waitUntilNotRunning();
+
+        return view;
+    };
+
+    const clickApprove = async () => {
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', {name: 'Approve'}));
+        });
+    };
+
+    beforeEach(async () => {
+        const actual = await vi.importActual<typeof import('@/shared/hooks/useSSE')>('@/shared/hooks/useSSE');
+
+        mockUseSSE.mockImplementation(actual.useSSE);
+
+        windowResizeObserver();
+
+        Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
+
+        server = createTestRunServer();
+        stopWorkflowTestSpy = vi.spyOn(WorkflowTestApi.prototype, 'stopWorkflowTest');
+
+        vi.stubGlobal('fetch', vi.fn(server.fetch));
     });
 
-    it('exposes the approval resolver to its children', async () => {
-        const ApprovalConsumer = () => {
-            const approvalResolution = useApprovalResolution();
+    afterEach(() => {
+        stopWorkflowTestSpy.mockRestore();
+        vi.unstubAllGlobals();
+        mockUseSSE.mockReset();
+    });
 
-            return (
-                <button
-                    onClick={() => void approvalResolution?.resolveApproval?.('resume-9', {approved: true})}
-                    type="button"
-                >
-                    Approve
-                </button>
-            );
-        };
+    it('shows the card of a paused run as a new message', async () => {
+        await startPausedRun();
 
-        render(
-            <AgentTestChatRuntimeProvider
-                suggestions={[{label: 'Greet', prompt: 'Say hi', title: 'Greet'}]}
-                workflowId="draft-1"
-            >
-                <ApprovalConsumer />
-            </AgentTestChatRuntimeProvider>
-        );
+        expect(server.streamRequests[0].body.pausable).toBe(true);
 
-        act(() => {
-            screen.getByRole('button', {name: 'Approve'}).click();
+        const assistantMessages = getAssistantMessages();
+
+        expect(assistantMessages).toHaveLength(2);
+        expect(assistantMessages[0]).toHaveTextContent('Let me check.');
+        expect(assistantMessages[1]).toHaveTextContent('Approval requested');
+        expect(screen.getByRole('button', {name: 'Approve'})).toBeEnabled();
+        expect(screen.queryByText(TEST_RUN_ENDED_MESSAGE)).not.toBeInTheDocument();
+        expect(stopWorkflowTestSpy).not.toHaveBeenCalled();
+    });
+
+    it('resumes the test run and shows its reply in a new message', async () => {
+        await startPausedRun();
+        await clickApprove();
+
+        expect(server.streamRequests).toHaveLength(2);
+        expect(server.streamRequests[1]).toMatchObject({body: {approved: true}, url: RESUME_URL});
+        expect(server.streamRequests.some(({url}) => url.includes('/job/resume/'))).toBe(false);
+        expect(screen.getByRole('button', {name: 'Stop generating'})).toBeInTheDocument();
+
+        await act(async () => {
+            server.send('start', {jobId: JOB_ID, resumed: true});
+            server.send('result', {job: {outputs: {message: 'Sent it.'}, status: 'COMPLETED'}});
         });
 
-        await waitFor(() => {
-            expect(getLastSSECall().request?.url).toBe('/job/resume/resume-9');
+        await waitUntilNotRunning();
+
+        const assistantMessages = getAssistantMessages();
+
+        expect(assistantMessages).toHaveLength(3);
+        expect(assistantMessages[1]).toHaveTextContent('Approved — the workflow is continuing.');
+        expect(assistantMessages[2]).toHaveTextContent('Sent it.');
+    });
+
+    it('shows an expired run on the card only', async () => {
+        await startPausedRun();
+
+        server.refuseNextStream(410);
+
+        await clickApprove();
+
+        expect(await screen.findByText('This test run expired. Send the message again.')).toBeInTheDocument();
+        expect(getAssistantMessages()).toHaveLength(2);
+        expect(screen.queryByText(/The test request failed/)).not.toBeInTheDocument();
+        expect(screen.queryByText('Submitting…')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Send message'})).toBeInTheDocument();
+    });
+
+    it('stops the paused run and ends its card when a new message is sent', async () => {
+        await startPausedRun();
+        await sendMessage('Never mind');
+
+        await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+
+        await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+        expect(server.streamRequests[1].url).toContain('/workflows/draft-1/tests');
+        expect(screen.getByText(TEST_RUN_ENDED_MESSAGE)).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Approve'})).toBeDisabled();
+    });
+
+    it('sends the next message as the answer to a question', async () => {
+        await startPausedRun(QUESTION_EVENT);
+
+        expect(getAssistantMessages()[1]).toHaveTextContent('Which color?');
+
+        await sendMessage('Blue');
+
+        await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+
+        expect(stopWorkflowTestSpy).not.toHaveBeenCalled();
+        expect(server.streamRequests[1]).toMatchObject({body: {answer: 'Blue'}, url: RESUME_URL});
+
+        await act(async () => {
+            server.send('start', {jobId: JOB_ID, resumed: true});
+            server.send('result', {job: {outputs: {message: 'Blue it is.'}, status: 'COMPLETED'}});
         });
+
+        expect(await screen.findByText('Blue it is.')).toBeInTheDocument();
+    });
+
+    it('stops the paused run when the chat is cleared or closed', async () => {
+        const {rerender, unmount} = await startPausedRun();
+
+        rerender(toChat(1));
+
+        await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+        expect(getAssistantMessages()).toHaveLength(0);
+
+        unmount();
+
+        expect(stopWorkflowTestSpy).toHaveBeenCalledTimes(1);
     });
 });

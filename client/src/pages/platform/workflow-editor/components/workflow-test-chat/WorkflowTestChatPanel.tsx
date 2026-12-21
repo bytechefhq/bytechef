@@ -1,16 +1,22 @@
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Thread} from '@/components/assistant-ui/thread';
-import {WorkflowTestChatRuntimeProvider} from '@/pages/platform/workflow-editor/components/workflow-test-chat/runtime-providers/WorkflowTestChatRuntimeProvider';
+import {
+    WorkflowTestChatRuntimeProvider,
+    WorkflowTestChatRuntimeProviderHandleI,
+} from '@/pages/platform/workflow-editor/components/workflow-test-chat/runtime-providers/WorkflowTestChatRuntimeProvider';
 import useWorkflowTestChatStore from '@/pages/platform/workflow-editor/stores/useWorkflowTestChatStore';
+import {aiChatDataComponents} from '@/shared/components/ai-chat/messages/aiChatDataComponents';
 import useCopilotLayoutShifted from '@/shared/components/copilot/hooks/useCopilotLayoutShifted';
 import {CANVAS_KEYS_BLOCKED_ATTRIBUTE} from '@/shared/util/keyboardFocusGuards';
 import {MessageSquareXIcon, XIcon} from 'lucide-react';
-import {useEffect} from 'react';
+import {useEffect, useRef} from 'react';
 import {twMerge} from 'tailwind-merge';
 import {useShallow} from 'zustand/react/shallow';
 
 const WorkflowTestChatPanel = () => {
+    const runtimeProviderRef = useRef<WorkflowTestChatRuntimeProviderHandleI>(null);
+
     const {generateConversationId, resetMessages, setWorkflowTestChatPanelOpen, workflowTestChatPanelOpen} =
         useWorkflowTestChatStore(
             useShallow((state) => ({
@@ -28,6 +34,8 @@ const WorkflowTestChatPanel = () => {
     };
 
     const handleResetChatClick = () => {
+        runtimeProviderRef.current?.reset();
+
         resetMessages();
 
         generateConversationId();
@@ -79,8 +87,8 @@ const WorkflowTestChatPanel = () => {
                 </header>
 
                 <div className="absolute inset-x-0 top-16 bottom-0">
-                    <WorkflowTestChatRuntimeProvider>
-                        <Thread />
+                    <WorkflowTestChatRuntimeProvider ref={runtimeProviderRef}>
+                        <Thread dataComponents={aiChatDataComponents} />
                     </WorkflowTestChatRuntimeProvider>
                 </div>
             </div>
