@@ -120,7 +120,7 @@ public class WorkflowTestTools {
 
         List<WorkflowTestTaskInfo> taskInfos = new ArrayList<>();
 
-        collectTaskInfos(jobDTO, timedOut, taskInfos);
+        collectTaskInfos(jobDTO.taskExecutions(), timedOut, taskInfos);
 
         String outcome = timedOut ? TIMED_OUT : getStatusName(jobDTO.status());
         String error = getErrorMessage(jobDTO.error());
@@ -138,8 +138,8 @@ public class WorkflowTestTools {
             triggerOutput, taskInfos);
     }
 
-    private static void collectTaskInfos(JobDTO jobDTO, boolean timedOut, List<WorkflowTestTaskInfo> taskInfos) {
-        List<TaskExecutionDTO> taskExecutionDTOs = jobDTO.taskExecutions();
+    private static void collectTaskInfos(
+        @Nullable List<TaskExecutionDTO> taskExecutionDTOs, boolean timedOut, List<WorkflowTestTaskInfo> taskInfos) {
 
         if (taskExecutionDTOs == null) {
             return;
@@ -150,8 +150,20 @@ public class WorkflowTestTools {
                 taskInfos.add(toTaskInfo(taskExecutionDTO));
             }
 
-            if (taskExecutionDTO.childJob() != null) {
-                collectTaskInfos(taskExecutionDTO.childJob(), timedOut, taskInfos);
+            collectTaskInfos(taskExecutionDTO.children(), timedOut, taskInfos);
+
+            List<List<TaskExecutionDTO>> iterations = taskExecutionDTO.iterations();
+
+            if (iterations != null) {
+                for (List<TaskExecutionDTO> iteration : iterations) {
+                    collectTaskInfos(iteration, timedOut, taskInfos);
+                }
+            }
+
+            JobDTO childJobDTO = taskExecutionDTO.childJob();
+
+            if (childJobDTO != null) {
+                collectTaskInfos(childJobDTO.taskExecutions(), timedOut, taskInfos);
             }
         }
     }
