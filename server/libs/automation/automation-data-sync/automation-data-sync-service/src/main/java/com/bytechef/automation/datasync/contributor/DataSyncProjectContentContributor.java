@@ -72,6 +72,11 @@ public class DataSyncProjectContentContributor implements ProjectContentContribu
     }
 
     @Override
+    public String getImportWorkspaceScope() {
+        return "DATA_SYNC_CREATE";
+    }
+
+    @Override
     public void onProjectDuplicated(long sourceProjectId, long duplicateProjectId) {
         List<DataSync> sourceDataSyncs = dataSyncService.getProjectDataSyncs(sourceProjectId);
 

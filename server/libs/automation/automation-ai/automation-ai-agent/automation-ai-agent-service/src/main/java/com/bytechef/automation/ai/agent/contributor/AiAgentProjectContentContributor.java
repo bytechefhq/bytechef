@@ -71,6 +71,11 @@ public class AiAgentProjectContentContributor implements ProjectContentContribut
     }
 
     @Override
+    public String getImportWorkspaceScope() {
+        return "AGENT_CREATE";
+    }
+
+    @Override
     public void onProjectDuplicated(long sourceProjectId, long duplicateProjectId) {
         List<AiAgent> sourceProjectAgents = aiAgentService.getProjectAgents(sourceProjectId);
 
