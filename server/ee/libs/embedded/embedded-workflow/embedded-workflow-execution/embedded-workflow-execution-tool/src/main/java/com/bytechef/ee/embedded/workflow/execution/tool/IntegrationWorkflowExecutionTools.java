@@ -11,8 +11,6 @@ import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.tool.context.ScopedToolContextKeys;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.execution.domain.Job.Status;
-import com.bytechef.atlas.execution.domain.TaskExecution;
-import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfiguration;
@@ -37,7 +35,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -61,15 +58,11 @@ public class IntegrationWorkflowExecutionTools {
     private static final Logger log = LoggerFactory.getLogger(IntegrationWorkflowExecutionTools.class);
 
     private final IntegrationWorkflowExecutionFacade integrationWorkflowExecutionFacade;
-    private final TaskExecutionService taskExecutionService;
 
     @SuppressFBWarnings("EI")
-    public IntegrationWorkflowExecutionTools(
-        IntegrationWorkflowExecutionFacade integrationWorkflowExecutionFacade,
-        TaskExecutionService taskExecutionService) {
+    public IntegrationWorkflowExecutionTools(IntegrationWorkflowExecutionFacade integrationWorkflowExecutionFacade) {
 
         this.integrationWorkflowExecutionFacade = integrationWorkflowExecutionFacade;
-        this.taskExecutionService = taskExecutionService;
     }
 
     @Tool(
@@ -274,42 +267,14 @@ public class IntegrationWorkflowExecutionTools {
     }
 
     private void checkEnvironment(WorkflowExecutionDTO workflowExecution, long environmentId) {
-        Environment environment = resolveEnvironment(workflowExecution);
+        Environment environment = integrationWorkflowExecutionFacade.getWorkflowExecutionEnvironment(
+            workflowExecution.id());
 
         if (environment == null || environment.ordinal() != environmentId) {
             throw new ExecutionException(
                 "Workflow execution " + workflowExecution.id() + " not found in the current environment",
                 EmbeddedWorkflowExecutionErrorType.GET_WORKFLOW_EXECUTION);
         }
-    }
-
-    private @Nullable Environment resolveEnvironment(WorkflowExecutionDTO workflowExecution) {
-        IntegrationInstanceConfiguration integrationInstanceConfiguration =
-            workflowExecution.integrationInstanceConfiguration();
-
-        if (integrationInstanceConfiguration != null) {
-            return integrationInstanceConfiguration.getEnvironment();
-        }
-
-        JobDTO job = workflowExecution.job();
-
-        Long parentTaskExecutionId = job.parentTaskExecutionId();
-
-        if (parentTaskExecutionId == null) {
-            return null;
-        }
-
-        Optional<TaskExecution> parentTaskExecutionOptional = taskExecutionService.fetchTaskExecution(
-            parentTaskExecutionId);
-
-        Long parentJobId = parentTaskExecutionOptional.map(TaskExecution::getJobId)
-            .orElse(null);
-
-        if (parentJobId == null) {
-            return null;
-        }
-
-        return resolveEnvironment(integrationWorkflowExecutionFacade.getWorkflowExecution(parentJobId, true));
     }
 
     private static long getEnvironmentId(

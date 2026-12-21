@@ -284,6 +284,44 @@ public class IntegrationWorkflowExecutionFacadeImpl implements IntegrationWorkfl
     @Override
     @PreAuthorize("isTenantAdmin()")
     @Transactional(readOnly = true)
+    public @Nullable Environment getWorkflowExecutionEnvironment(long id) {
+        Job job = jobService.getJob(id);
+        Long parentTaskExecutionId = job.getParentTaskExecutionId();
+        Set<Long> visitedJobIds = new HashSet<>();
+
+        while (parentTaskExecutionId != null) {
+            if (!visitedJobIds.add(Validate.notNull(job.getId(), "id"))) {
+                throw new IllegalStateException("Cyclic subflow job chain at job id=" + job.getId());
+            }
+
+            Optional<Job> parentJobOptional = taskExecutionService.fetchTaskExecution(parentTaskExecutionId)
+                .map(TaskExecution::getJobId)
+                .flatMap(jobService::fetchJob);
+
+            if (parentJobOptional.isEmpty()) {
+                return null;
+            }
+
+            job = parentJobOptional.get();
+            parentTaskExecutionId = job.getParentTaskExecutionId();
+        }
+
+        long integrationInstanceId = principalJobService.getJobPrincipalId(
+            Validate.notNull(job.getId(), "id"), PlatformType.EMBEDDED);
+
+        IntegrationInstance integrationInstance = integrationInstanceService.getIntegrationInstance(
+            integrationInstanceId);
+
+        IntegrationInstanceConfiguration integrationInstanceConfiguration =
+            integrationInstanceConfigurationService.getIntegrationInstanceConfiguration(
+                integrationInstance.getIntegrationInstanceConfigurationId());
+
+        return integrationInstanceConfiguration.getEnvironment();
+    }
+
+    @Override
+    @PreAuthorize("isTenantAdmin()")
+    @Transactional(readOnly = true)
     public TaskExecutionDTO getWorkflowExecutionTaskExecution(long id, long taskExecutionId) {
         TaskExecution taskExecution = getRequestedTaskExecution(taskExecutionId);
 

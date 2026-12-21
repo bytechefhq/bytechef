@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
-import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.embedded.workflow.execution.facade.IntegrationWorkflowExecutionFacade;
 import com.bytechef.ee.embedded.workflow.execution.tool.IntegrationWorkflowExecutionTools;
@@ -48,8 +47,7 @@ class EmbeddedWorkflowExecutionMcpContributorConfigurationTest {
     @Test
     void testManagementMcpGetsEnvironmentScopedToolsForEmbeddedAdminsOnly() {
         McpServerToolCallbackContributor mcpServerToolCallbackContributor = createContributor(
-            new IntegrationWorkflowExecutionTools(
-                mock(IntegrationWorkflowExecutionFacade.class), mock(TaskExecutionService.class)));
+            new IntegrationWorkflowExecutionTools(mock(IntegrationWorkflowExecutionFacade.class)));
 
         List<ToolCallback> toolCallbacks = mcpServerToolCallbackContributor.getToolCallbacks();
 
