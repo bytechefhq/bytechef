@@ -114,6 +114,7 @@ public class JobSyncExecutor {
 
     private static final int MAX_FAIL_UNFINISHED_JOB_ATTEMPTS = 3;
     private static final int NO_TIMEOUT = -1;
+    private static final Duration STOP_GRACE = Duration.ofSeconds(10);
     private static final Duration TASK_STARTED_DELIVERY_TIMEOUT = Duration.ofSeconds(10);
     private static final int UNLIMITED_TASK_EXECUTIONS = -1;
 
@@ -443,6 +444,43 @@ public class JobSyncExecutor {
         }
 
         return getFinishedJob(jobId, checkForError, interrupted);
+    }
+
+    /**
+     * Waits for the completion of a job like {@link #awaitJob(long, boolean, Consumer, Duration)}, but stops the job
+     * when the time limit passes, so none of its tasks keeps running after this method returns. A job that is still
+     * {@link Job.Status#STARTED} at the time limit is sent a stop request and given a grace period to reach a terminal
+     * status; a job that is still not terminal after it is marked as failed.
+     *
+     * @param jobId                         the unique identifier of the job to wait for completion
+     * @param taskExecutionCompleteCallback a callback invoked for each completed task execution during the job's
+     *                                      lifecycle
+     * @param timeout                       the maximum time to wait; {@code null} uses the configured timeout, and a
+     *                                      value longer than the configured timeout is capped at it
+     * @return the job as it was when the wait returned, and whether the time limit passed before it finished
+     */
+    public AwaitedJob awaitJobStoppingOnTimeout(
+        long jobId, Consumer<TaskExecutionCompleteEvent> taskExecutionCompleteCallback, @Nullable Duration timeout) {
+
+        AutoCloseable listenerHandle = addTaskExecutionCompleteListener(jobId, taskExecutionCompleteCallback);
+
+        JobWaitOutcome jobWaitOutcome;
+
+        try {
+            jobWaitOutcome = waitForJobCompletion(jobId, timeout, true);
+        } finally {
+            try {
+                listenerHandle.close();
+            } catch (Exception exception) {
+                if (log.isTraceEnabled()) {
+                    log.trace(exception.getMessage(), exception);
+                }
+            }
+        }
+
+        Job job = getFinishedJob(jobId, false, jobWaitOutcome.interrupted());
+
+        return new AwaitedJob(job, jobWaitOutcome.timedOut());
     }
 
     /**
@@ -1032,6 +1070,12 @@ public class JobSyncExecutor {
     }
 
     private boolean waitForJobCompletion(long jobId, @Nullable Duration timeout) {
+        JobWaitOutcome jobWaitOutcome = waitForJobCompletion(jobId, timeout, false);
+
+        return jobWaitOutcome.interrupted();
+    }
+
+    private JobWaitOutcome waitForJobCompletion(long jobId, @Nullable Duration timeout, boolean stopOnTimeout) {
         CountDownLatch latch = jobCompletionLatches.computeIfAbsent(getKey(jobId), id -> new CountDownLatch(1));
 
         Job job = jobService.getJob(jobId);
@@ -1039,14 +1083,16 @@ public class JobSyncExecutor {
         if (failJobOnHandlerFailure(jobId)) {
             jobCompletionLatches.remove(getKey(jobId));
 
-            return false;
+            return new JobWaitOutcome(false, false);
         }
 
         if (isTerminal(job)) {
             jobCompletionLatches.remove(getKey(jobId));
 
-            return false;
+            return new JobWaitOutcome(false, false);
         }
+
+        boolean timedOut = false;
 
         try {
             long timeoutMillis = getTimeoutMillis(timeout);
@@ -1055,22 +1101,44 @@ public class JobSyncExecutor {
                 if (timeoutMillis == NO_TIMEOUT) {
                     latch.await();
                 } else if (!latch.await(timeoutMillis, TimeUnit.MILLISECONDS)) {
+                    timedOut = true;
+
+                    if (stopOnTimeout) {
+                        stopTimedOutJob(jobId, latch);
+
+                        failJobOnHandlerFailure(jobId);
+                    }
+
                     failUnfinishedJob(jobId,
                         "Job %d did not finish within %d milliseconds".formatted(jobId, timeoutMillis));
 
-                    return false;
+                    return new JobWaitOutcome(false, true);
                 }
             }
 
             failJobOnHandlerFailure(jobId);
 
-            return false;
+            return new JobWaitOutcome(false, false);
         } catch (InterruptedException interruptedException) {
             failUnfinishedJob(jobId, "Interrupted while waiting for job %d".formatted(jobId));
 
-            return true;
+            return new JobWaitOutcome(true, timedOut);
         } finally {
             jobCompletionLatches.remove(getKey(jobId));
+        }
+    }
+
+    private void stopTimedOutJob(long jobId, CountDownLatch latch) throws InterruptedException {
+        Job job = jobService.getJob(jobId);
+
+        if (job.getStatus() != Job.Status.STARTED) {
+            return;
+        }
+
+        stopJob(jobId);
+
+        if (!latch.await(STOP_GRACE.toMillis(), TimeUnit.MILLISECONDS)) {
+            log.warn("Job {} did not stop within {} after its time limit passed", jobId, STOP_GRACE);
         }
     }
 
@@ -1205,6 +1273,9 @@ public class JobSyncExecutor {
         Class<? extends RuntimeException> runtimeExceptionClass = runtimeException.getClass();
 
         return runtimeExceptionClass.getSimpleName();
+    }
+
+    private record JobWaitOutcome(boolean interrupted, boolean timedOut) {
     }
 
     private static final class PendingTaskStartedEvents {
