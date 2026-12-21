@@ -20,6 +20,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -123,6 +124,33 @@ public class AiHubToolApprovalRepositoryIntTest {
         Optional<AiHubToolApproval> found = aiHubToolApprovalRepository.findById(savedAiHubToolApproval.getId());
 
         assertThat(found).hasValueSatisfying(approval -> assertThat(approval.getLlmReasoningEffort()).isNull());
+    }
+
+    @Test
+    public void testSaveAndReadAppliedSkillIds() {
+        long chatId = saveChat("thread-13");
+
+        AiHubToolApproval aiHubToolApproval = buildApproval(chatId);
+
+        aiHubToolApproval.setAppliedSkillIds(List.of(3L, 5L));
+
+        AiHubToolApproval savedAiHubToolApproval = aiHubToolApprovalRepository.save(aiHubToolApproval);
+
+        Optional<AiHubToolApproval> found = aiHubToolApprovalRepository.findById(savedAiHubToolApproval.getId());
+
+        assertThat(found).hasValueSatisfying(
+            approval -> assertThat(approval.getAppliedSkillIds()).containsExactly(3L, 5L));
+    }
+
+    @Test
+    public void testMissingAppliedSkillIdsReadAsEmpty() {
+        long chatId = saveChat("thread-14");
+
+        AiHubToolApproval savedAiHubToolApproval = aiHubToolApprovalRepository.save(buildApproval(chatId));
+
+        Optional<AiHubToolApproval> found = aiHubToolApprovalRepository.findById(savedAiHubToolApproval.getId());
+
+        assertThat(found).hasValueSatisfying(approval -> assertThat(approval.getAppliedSkillIds()).isEmpty());
     }
 
     @Test

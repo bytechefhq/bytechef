@@ -33,6 +33,7 @@ import com.bytechef.exception.ConflictException;
 import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -103,6 +104,30 @@ class AiHubApprovalGateToolCallbackTest {
         assertThat(saved.getLlmProvider()).isEqualTo("anthropic");
         assertThat(saved.getLlmModel()).isEqualTo("claude-fable-5-1");
         assertThat(saved.getLlmReasoningEffort()).isEqualTo(ReasoningEffort.EXTRA);
+    }
+
+    @Test
+    void testTheAppliedSkillIdsOfTheTurnAreStoredOnTheApproval() {
+        when(aiHubToolApprovalService.createPending(any())).thenAnswer(invocation -> {
+            AiHubToolApproval aiHubToolApproval = invocation.getArgument(0);
+
+            aiHubToolApproval.setId(1234L);
+
+            return aiHubToolApproval;
+        });
+
+        Map<String, Object> context = new HashMap<>(toolContext().getContext());
+
+        context.put(ReadAppliedSkillFileToolCallback.TOOL_CONTEXT_APPLIED_SKILL_IDS_KEY, List.of(3L));
+
+        gate(Set.of(), Set.of()).call("{\"projectId\":1}", new ToolContext(context));
+
+        ArgumentCaptor<AiHubToolApproval> captor = ArgumentCaptor.forClass(AiHubToolApproval.class);
+
+        verify(aiHubToolApprovalService).createPending(captor.capture());
+
+        assertThat(captor.getValue()
+            .getAppliedSkillIds()).containsExactly(3L);
     }
 
     @Test
