@@ -66,7 +66,7 @@ public class WorkflowTestTools {
     }
 
     @Tool(
-        description = "Run a project workflow once the way the workflow editor's Test button does and return the result: outcome (COMPLETED, FAILED, STOPPED or TIMED_OUT), each task's input, output and error, and the trigger output. It calls real systems with the workflow's DEVELOPMENT test connections (bind them with saveWorkflowTestConnection). Trigger data comes from inputs keyed by the trigger name, else from the trigger's saved sample output (triggerDataSource says which); passing inputs replaces the saved test inputs. Steps that pause a run need a saved resumed sample output, or the test is refused. Large values are cut to 8 KB. testJobId cannot be read again with getWorkflowExecution.")
+        description = "Run a project workflow once the way the workflow editor's Test button does and return the result: outcome (COMPLETED, FAILED, STOPPED or TIMED_OUT), each task's input, output and error, and the trigger output. It calls real systems with the workflow's DEVELOPMENT test connections (bind them with saveWorkflowTestConnection, environment DEVELOPMENT). Trigger data comes from inputs keyed by the trigger name, else from the trigger's saved sample output (triggerDataSource says which); passing inputs replaces the saved test inputs. Steps that pause a run need a saved resumed sample output, or the test is refused. Large values are cut to 8 KB. testJobId cannot be read again with getWorkflowExecution.")
     public WorkflowTestResult testWorkflow(
         @ToolParam(description = "The id of the workflow to test") String workflowId,
         @ToolParam(
