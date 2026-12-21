@@ -88,7 +88,7 @@ const workflow: AiAgentDeploymentWorkflow = {
 
 describe('AgentDeploymentChannelList', () => {
     it('renders a chats link for the chat trigger', () => {
-        wrap(<AgentDeploymentChannelList projectDeploymentId="20" title="Agent One" workflows={[workflow]} />);
+        wrap(<AgentDeploymentChannelList title="Agent One" workflows={[workflow]} />);
 
         const link = screen.getByRole('link', {name: /open hosted chat/i});
 
@@ -96,7 +96,7 @@ describe('AgentDeploymentChannelList', () => {
     });
 
     it("renders a copy button for the slack trigger using its own webhook URL, not the chat trigger's", () => {
-        wrap(<AgentDeploymentChannelList projectDeploymentId="20" title="Agent One" workflows={[workflow]} />);
+        wrap(<AgentDeploymentChannelList title="Agent One" workflows={[workflow]} />);
 
         const button = screen.getByRole('button', {name: /copy slack webhook url/i});
 
@@ -106,7 +106,7 @@ describe('AgentDeploymentChannelList', () => {
     });
 
     it('labels the twilio trigger and offers its webhook URL', () => {
-        wrap(<AgentDeploymentChannelList projectDeploymentId="20" title="Agent One" workflows={[workflow]} />);
+        wrap(<AgentDeploymentChannelList title="Agent One" workflows={[workflow]} />);
 
         expect(screen.getByText('Twilio (WhatsApp)')).toBeInTheDocument();
         expect(screen.queryByText('twilio')).not.toBeInTheDocument();
@@ -117,7 +117,7 @@ describe('AgentDeploymentChannelList', () => {
     });
 
     it('labels the infobip trigger and offers its webhook URL', () => {
-        wrap(<AgentDeploymentChannelList projectDeploymentId="20" title="Agent One" workflows={[workflow]} />);
+        wrap(<AgentDeploymentChannelList title="Agent One" workflows={[workflow]} />);
 
         expect(screen.getByText('Infobip (WhatsApp)')).toBeInTheDocument();
         expect(screen.queryByText('infobip')).not.toBeInTheDocument();
@@ -130,7 +130,6 @@ describe('AgentDeploymentChannelList', () => {
     it('names a channel whose deployed trigger predates a trigger rename', () => {
         wrap(
             <AgentDeploymentChannelList
-                projectDeploymentId="20"
                 title="Agent One"
                 workflows={[
                     {
@@ -154,13 +153,13 @@ describe('AgentDeploymentChannelList', () => {
     });
 
     it('renders no copy button for the telegram (DYNAMIC_WEBHOOK) trigger', () => {
-        wrap(<AgentDeploymentChannelList projectDeploymentId="20" title="Agent One" workflows={[workflow]} />);
+        wrap(<AgentDeploymentChannelList title="Agent One" workflows={[workflow]} />);
 
         expect(screen.queryByRole('button', {name: /copy telegram webhook url/i})).not.toBeInTheDocument();
     });
 
     it('omits the workflowCall trigger, which carries no configuration to show', () => {
-        wrap(<AgentDeploymentChannelList projectDeploymentId="20" title="Agent One" workflows={[workflow]} />);
+        wrap(<AgentDeploymentChannelList title="Agent One" workflows={[workflow]} />);
 
         expect(screen.queryByText('Workflow Call')).not.toBeInTheDocument();
     });
@@ -188,19 +187,13 @@ describe('AgentDeploymentChannelList', () => {
     });
 
     it('leaves the schedule out of the channel chips', () => {
-        wrap(<AgentDeploymentChannelList projectDeploymentId="20" title="Agent One" workflows={[workflow]} />);
+        wrap(<AgentDeploymentChannelList title="Agent One" workflows={[workflow]} />);
 
         expect(screen.queryByText('0 9 * * *')).not.toBeInTheDocument();
     });
 
     it('renders a fallback message when no triggers are configured', () => {
-        wrap(
-            <AgentDeploymentChannelList
-                projectDeploymentId="20"
-                title="Agent One"
-                workflows={[{...workflow, triggers: []}]}
-            />
-        );
+        wrap(<AgentDeploymentChannelList title="Agent One" workflows={[{...workflow, triggers: []}]} />);
 
         expect(screen.getByText(/no triggers configured/i)).toBeInTheDocument();
     });
