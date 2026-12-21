@@ -24,6 +24,26 @@ const getCookie = (name: string): string | undefined => {
     return match ? decodeURIComponent(match[1]) : undefined;
 };
 
+const getStreamPostInit = (body: string): RequestInit => {
+    const headers: Record<string, string> = {
+        Accept: 'text/event-stream',
+        'Content-Type': 'application/json',
+    };
+
+    const xsrf = getCookie('XSRF-TOKEN');
+
+    if (xsrf) {
+        headers['X-XSRF-TOKEN'] = xsrf;
+    }
+
+    return {
+        body,
+        credentials: 'include',
+        headers,
+        method: 'POST',
+    };
+};
+
 const getEditorTestRunTriggerName = (workflowId: string): string | undefined => {
     const {workflow} = useWorkflowDataStore.getState();
 
@@ -103,31 +123,14 @@ export function getTestWorkflowStreamPostRequest(requestParameters: GetTestWorkf
 
     const url = `${BASE_PATH}/workflows/${encodeURIComponent(String(requestParameters['id']))}/tests?environmentId=${encodeURIComponent(String(requestParameters['environmentId']))}`;
 
-    const headers: Record<string, string> = {
-        Accept: 'text/event-stream',
-        'Content-Type': 'application/json',
-    };
-
-    const xsrf = getCookie('XSRF-TOKEN');
-    if (xsrf) {
-        headers['X-XSRF-TOKEN'] = xsrf;
-    }
-
     const testWorkflowRequest = requestParameters['testWorkflowRequest'] ?? {};
 
-    const body: BodyInit = JSON.stringify({
+    const body = JSON.stringify({
         ...testWorkflowRequest,
         triggerName: testWorkflowRequest.triggerName || getEditorTestRunTriggerName(requestParameters['id']),
     });
 
-    const init: RequestInit = {
-        body,
-        credentials: 'include',
-        headers,
-        method: 'POST',
-    };
-
-    return {init, url};
+    return {init: getStreamPostInit(body), url};
 }
 
 export function getTestRunResumeRequest(
@@ -137,23 +140,8 @@ export function getTestRunResumeRequest(
     url: string;
     init: RequestInit;
 } {
-    const headers: Record<string, string> = {
-        Accept: 'text/event-stream',
-        'Content-Type': 'application/json',
+    return {
+        init: getStreamPostInit(JSON.stringify(payload)),
+        url: `${BASE_PATH}/workflow-tests/${encodeURIComponent(jobId)}/resume`,
     };
-
-    const xsrf = getCookie('XSRF-TOKEN');
-
-    if (xsrf) {
-        headers['X-XSRF-TOKEN'] = xsrf;
-    }
-
-    const init: RequestInit = {
-        body: JSON.stringify(payload),
-        credentials: 'include',
-        headers,
-        method: 'POST',
-    };
-
-    return {init, url: `${BASE_PATH}/workflow-tests/${encodeURIComponent(jobId)}/resume`};
 }
