@@ -1,4 +1,4 @@
-import {render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
+import {render, resetAll, screen, userEvent, waitFor, windowResizeObserver} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import McpComponentSelectionGrid from '../McpComponentSelectionGrid';
@@ -75,6 +75,34 @@ describe('McpComponentSelectionGrid', () => {
         await userEvent.click(screen.getByText('Slack'));
 
         expect(onComponentSelect).toHaveBeenCalledWith(slack);
+    });
+
+    it('should show the package icon when a component icon cannot be loaded', async () => {
+        const {container} = render(
+            <McpComponentSelectionGrid
+                {...defaultProps}
+                components={[{icon: 'not an svg', name: 'acme', title: 'Acme', version: 1}]}
+            />
+        );
+
+        await waitFor(() => {
+            expect(container.querySelector('.lucide-package')).toBeInTheDocument();
+        });
+    });
+
+    it('should count a single tool in the singular', () => {
+        render(
+            <McpComponentSelectionGrid
+                {...defaultProps}
+                components={[
+                    {clusterElementsCount: {TOOLS: 1}, name: 'acme', title: 'Acme', version: 1},
+                    {clusterElementsCount: {TOOLS: 3}, name: 'slack', title: 'Slack', version: 1},
+                ]}
+            />
+        );
+
+        expect(screen.getByText('1 tool')).toBeInTheDocument();
+        expect(screen.getByText('3 tools')).toBeInTheDocument();
     });
 
     it('should name the search term when it matches no component', () => {

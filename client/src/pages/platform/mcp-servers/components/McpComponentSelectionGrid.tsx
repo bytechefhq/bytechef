@@ -22,6 +22,8 @@ export interface McpSelectableComponentI {
     version: number | null;
 }
 
+const fallbackIcon = <PackageIcon className="size-8 shrink-0 text-content-neutral-tertiary" />;
+
 interface McpComponentSelectionGridProps<T extends McpSelectableComponentI> {
     components: T[];
     hiddenComponentCount?: number;
@@ -117,13 +119,15 @@ const McpComponentSelectionGrid = <T extends McpSelectableComponentI>({
                                 }
                             >
                                 {component.icon ? (
-                                    <InlineSVG className="size-8 shrink-0" src={component.icon} />
+                                    <InlineSVG className="size-8 shrink-0" loader={fallbackIcon} src={component.icon}>
+                                        {fallbackIcon}
+                                    </InlineSVG>
                                 ) : (
-                                    <PackageIcon className="size-8 shrink-0 text-content-neutral-tertiary" />
+                                    fallbackIcon
                                 )}
 
                                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                    <CardTitle className="truncate text-sm">
+                                    <CardTitle className="truncate text-sm leading-5">
                                         {component.title || component.name}
                                     </CardTitle>
 
@@ -137,7 +141,7 @@ const McpComponentSelectionGrid = <T extends McpSelectableComponentI>({
                                 ) : (
                                     !!component.clusterElementsCount?.TOOLS && (
                                         <span className="shrink-0 text-xs text-muted-foreground">
-                                            {component.clusterElementsCount.TOOLS} tools
+                                            {`${component.clusterElementsCount.TOOLS} ${component.clusterElementsCount.TOOLS === 1 ? 'tool' : 'tools'}`}
                                         </span>
                                     )
                                 )}
