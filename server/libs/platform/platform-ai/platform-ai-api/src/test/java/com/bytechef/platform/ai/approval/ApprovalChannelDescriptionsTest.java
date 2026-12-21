@@ -23,14 +23,17 @@ import static org.mockito.Mockito.when;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class ApprovalChannelDescriptionsTest {
 
     private final ClusterElementDefinitionService clusterElementDefinitionService = mock(
@@ -76,8 +79,39 @@ class ApprovalChannelDescriptionsTest {
                         Map.of("clusterElementName", "sms", "componentName", "twilio", "label", "sms"));
     }
 
+    @Test
+    void testDescribeChannelsLeavesOutTheFallbackChannelsWhenAnotherChannelIsConfigured() {
+        stubTitle("sms", "SMS");
+        stubTitle("whatsApp", "WhatsApp");
+
+        assertThat(
+            ApprovalChannelDescriptions.describeChannels(
+                List.of(createFallbackApprovalChannel("sms"), createApprovalChannel("whatsApp")),
+                clusterElementDefinitionService))
+                    .containsExactly(
+                        Map.of("clusterElementName", "whatsApp", "componentName", "twilio", "label", "WhatsApp"));
+    }
+
+    @Test
+    void testDescribeChannelsKeepsTheFallbackChannelsWhenNoOtherChannelIsConfigured() {
+        stubTitle("sms", "SMS");
+        stubTitle("whatsApp", "WhatsApp");
+
+        assertThat(
+            ApprovalChannelDescriptions.describeChannels(
+                List.of(createFallbackApprovalChannel("sms"), createFallbackApprovalChannel("whatsApp")),
+                clusterElementDefinitionService))
+                    .containsExactly(
+                        Map.of("clusterElementName", "sms", "componentName", "twilio", "label", "SMS"),
+                        Map.of("clusterElementName", "whatsApp", "componentName", "twilio", "label", "WhatsApp"));
+    }
+
     private static ApprovalChannel createApprovalChannel(String clusterElementName) {
         return new ApprovalChannel("twilio", 1, clusterElementName, Map.of(), null);
+    }
+
+    private static ApprovalChannel createFallbackApprovalChannel(String clusterElementName) {
+        return new ApprovalChannel("twilio", 1, clusterElementName, Map.of("fallback", true), null);
     }
 
     private void stubTitle(String clusterElementName, @Nullable String title) {
