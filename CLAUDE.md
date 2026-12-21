@@ -438,8 +438,11 @@ The resume contract:
 - Restarting a run that waits on an approval answers 409, and stop cancels the approval.
 
 An expired approval FAILS the run, and its links answer 410. A synchronous run cannot pause: a workflow with a
-step that could pause it, an approval gate included, is rejected before it starts. Expiry runs a 15-minute
-platform-coordinator sweep, acting only on approval suspends. There are no approval reminders or escalation.
+step that could pause it, an approval gate included, is rejected before it starts. An editor chat test run started with
+`pausable: true` is the one exception: it pauses in memory and is resumed through
+`POST /internal/workflow-tests/{jobId}/resume` by the user who started it, without a signed token; no channel runs and
+the self-approval rule does not apply. Expiry runs a 15-minute platform-coordinator sweep, acting only on approval
+suspends. There are no approval reminders or escalation.
 
 Never add notification logic under `server/libs/atlas/`. See `.agents/hitl-approvals.md`.
 

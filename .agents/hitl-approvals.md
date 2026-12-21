@@ -18,13 +18,28 @@ Tasks inbox section). Load-bearing pieces:
   children (`ApprovalComponentDefinition`). Expiry comes from `expiresIn`/`expiresInUnit` (HOURS/DAYS); blank means
   `ActionContextAware.DEFAULT_APPROVAL_EXPIRY` (60 days). The suspend's continue parameters carry `formUrl`,
   `approvalRaisedAt` and `APPROVAL_RESUME=true`. The tool also stores its own inputs under
-  `APPROVAL_FORM_PARAMETERS`, because otherwise the form would be built from the agent's parameters. In editor runs the
-  action suspends but skips delivery, and the tool neither delivers nor suspends: it returns a "cannot be approved in
-  the editor" result. `resumePerform` always outputs `comment` and `approvedBy` as strings (`""` when absent or the
+  `APPROVAL_FORM_PARAMETERS`, because otherwise the form would be built from the agent's parameters. In editor runs that
+  are not pausable the action suspends but skips delivery, and the tool neither delivers nor suspends: it returns a
+  "cannot be approved in the editor" result. See "Pausable editor test runs" for the others. `resumePerform` always outputs `comment` and `approvedBy` as strings (`""` when absent or the
   approver is unknown), so later steps can reference them.
   An action with no channels delivers nothing, so the run can be reached only through the inbox or the hosted form.
   The older `approval-link` component and `waitForApproval` dispatcher take a separate path (`ApprovalId`,
   `JobResumeFacade.resumeApproval`).
+- **Pausable editor test runs.** The editor's Chat panel and the Agents page test chat start a test run with
+  `pausable: true`. The run stays in memory (`PausedTestRuns`, 10 minutes after the last access) and is resumed through
+  `POST /internal/workflow-tests/{jobId}/resume` by the user who started it.
+  - The gate, `requestApproval` (step and tool) and `askUserQuestion` check `ActionContextAware.isPausableTestRun()` and
+    suspend with a `TEST_RUN_INTERACTION` map (`TestRunInteractions`), which the engine sends to the test chat. No link
+    is created, no channel runs, and `formUrl` and `APPROVAL_RESUME` are not set.
+  - The run pauses only on a suspend that carries that map. A Wait step completes as in any other test run and keeps
+    using its saved `resumed` sample output; `approval/` and `aiAgent/` steps ignore theirs.
+  - The map names the configured channels, so the card can say where a deployed run sends the request. Channels marked
+    `fallback` are left out unless every channel is one.
+  - Rule-raised approvals never pause a test run. A tool behind both a gate and an Agent Rule pauses at the gate and,
+    after Approve, gets the rule's `EDITOR_ENVIRONMENT_RESULT` (`RuleEnforcingToolCallback`).
+  - The tools of a subagent or of an agent called as a tool do not pause.
+  - `askUserQuestion` also asks when the test runs the non-streaming `aiAgent/v1/chat`. A deployed run of that action
+    has no event transport, so there the tool tells the model that nobody can answer.
 - **The suspend is recorded when it happens.** `SuspendTaskCompletionHandler` writes the whole `Suspend`
   (`expiresAt` + continue parameters) to the suspended task execution's `suspend` metadata. It also copies
   `APPROVAL_RESUME`/`STREAMING_RESUME`/`SUBFLOW_RESUME` and `TASK_EXECUTION_RESUME_ID` onto the job. Read them only
@@ -224,7 +239,8 @@ Tasks inbox section). Load-bearing pieces:
   has no gate special case on the way in. Simulation, observation and suspension-failure wrapping run over the
   flattened list afterwards. An agent may carry several gates, each with its own channels and expiry.
 - **`ApprovalGateToolCallback.call`:**
-  - In an editor run it returns `EDITOR_ENVIRONMENT_RESULT`. Nothing is delivered and nothing suspends.
+  - In an editor run that is not pausable it returns `EDITOR_ENVIRONMENT_RESULT`. Nothing is delivered and nothing
+    suspends. In a pausable one it suspends without delivering (see "Pausable editor test runs").
   - Otherwise it calls `getApprovalLinks(expiresAt)` and delivers to every channel, best-effort, with the same
     server-owned parameters as the approval step (`FORM_TITLE`/`FORM_DESCRIPTION`, which embed the AI-chosen tool
     arguments, `EXPIRES_AT`, `RESUME_ID`, `SHORT_RESUME_ID`, …).
