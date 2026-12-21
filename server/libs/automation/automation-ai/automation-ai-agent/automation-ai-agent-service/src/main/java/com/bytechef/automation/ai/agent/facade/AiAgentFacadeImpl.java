@@ -70,12 +70,15 @@ import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.StringProperty;
 import com.bytechef.platform.component.domain.TriggerDefinition;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -83,6 +86,7 @@ import com.bytechef.platform.configuration.domain.HostedChatTriggers;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.configuration.dto.McpClientToolDTO;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
@@ -123,8 +127,12 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @author Ivica Cardic
@@ -136,6 +144,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private static final Logger log = LoggerFactory.getLogger(AiAgentFacadeImpl.class);
 
     private static final int MAX_NAME_LENGTH = 64;
+
+    private static final int MCP_CLIENT_COMPONENT_VERSION = 1;
 
     private static final String MANUAL_TRIGGER_NAME = "manual";
 
@@ -186,9 +196,11 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private final AiAgentChannelService agentChannelService;
     private final AiAgentElementService agentElementService;
     private final AiAgentVersionService agentVersionService;
+    private final ClusterElementDefinitionFacade clusterElementDefinitionFacade;
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectionService connectionService;
     private final EnvironmentService environmentService;
+    private final PlatformTransactionManager platformTransactionManager;
     private final ProjectOwnershipService projectOwnershipService;
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
@@ -211,8 +223,10 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         AiAgentService agentService, AgentChannelResolver agentChannelResolver,
         AiAgentChannelService agentChannelService,
         AiAgentElementService agentElementService, AiAgentVersionService agentVersionService,
+        ClusterElementDefinitionFacade clusterElementDefinitionFacade,
         ComponentDefinitionService componentDefinitionService, ConnectionService connectionService,
-        EnvironmentService environmentService, ProjectOwnershipService projectOwnershipService,
+        EnvironmentService environmentService, PlatformTransactionManager platformTransactionManager,
+        ProjectOwnershipService projectOwnershipService,
         ProjectService projectService, ProjectWorkflowService projectWorkflowService,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
@@ -231,9 +245,11 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         this.agentChannelService = agentChannelService;
         this.agentElementService = agentElementService;
         this.agentVersionService = agentVersionService;
+        this.clusterElementDefinitionFacade = clusterElementDefinitionFacade;
         this.componentDefinitionService = componentDefinitionService;
         this.connectionService = connectionService;
         this.environmentService = environmentService;
+        this.platformTransactionManager = platformTransactionManager;
         this.projectOwnershipService = projectOwnershipService;
         this.projectService = projectService;
         this.projectWorkflowService = projectWorkflowService;
@@ -1468,6 +1484,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         if (AiAgentElement.KIND_TOOL.equals(kind)) {
             validateTool(parameters, connectionId, true);
+            validateMcpToolApproval(parameters, true);
         }
 
         if (AiAgentElement.KIND_MODEL.equals(kind)) {
@@ -1481,7 +1498,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         element.setReferenceId(referenceId);
 
         if (parameters != null) {
-            element.setParameters(fillUnsetToolInputs(kind, parameters));
+            element.setParameters(
+                fillUnsetToolInputs(kind, fillMcpToolPermissions(kind, parameters, connectionId)));
         }
 
         element.setConnectionId(connectionId);
@@ -1499,6 +1517,20 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     @Transactional(readOnly = true)
     public AiAgentElement getAgentElement(long elementId) {
         return agentElementService.getAgentElement(elementId);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#agentId, 'AiAgent', 'AGENT_EDIT') " +
+        "and hasPermission(#connectionId, 'Connection', 'WORKFLOW_VIEW')")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<McpClientToolDTO> getAgentMcpClientTools(long agentId, long connectionId) {
+        validateConnectionInAgentWorkspace(agentService.getAgent(agentId), connectionId);
+        validateConnectionComponent(
+            AiAgentElement.KIND_TOOL,
+            Map.of(AiAgentConstants.TOOL_PARAM_COMPONENT_NAME, McpToolPermissions.MCP_CLIENT_COMPONENT_NAME),
+            connectionId);
+
+        return listMcpClientTools(connectionId);
     }
 
     @Override
@@ -1521,6 +1553,10 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
             if (componentDefinition.getConnection() == null) {
                 element.setConnectionId(null);
+            }
+
+            if (parameters != null) {
+                validateMcpToolApproval(parameters, false);
             }
         }
 
@@ -2713,6 +2749,98 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
                 resolvedTool.properties(), getModelFilledInputs(parameters)));
 
         return storedParameters;
+    }
+
+    private static boolean isMcpToolsElement(Map<String, ?> parameters) {
+        return McpToolPermissions.isMcpClientElement(
+            MapUtils.getString(parameters, AiAgentConstants.TOOL_PARAM_COMPONENT_NAME),
+            MapUtils.getString(parameters, AiAgentConstants.TOOL_PARAM_ACTION_NAME));
+    }
+
+    private static void validateMcpToolApproval(Map<String, ?> parameters, boolean newElement) {
+        if (!isMcpToolsElement(parameters) ||
+            !Boolean.TRUE.equals(parameters.get(AiAgentConstants.TOOL_PARAM_REQUIRES_APPROVAL))) {
+
+            return;
+        }
+
+        Map<String, ?> toolParameters = MapUtils.getMap(parameters, AiAgentConstants.TOOL_PARAM_PARAMETERS, Map.of());
+
+        boolean permissionsMode = McpToolPermissions.isPermissionsMode(toolParameters) ||
+            (newElement && toolParameters.get(McpToolPermissions.TOOL_FILTER_TYPE) == null);
+
+        if (permissionsMode) {
+            throw new ConfigurationException(
+                "Set Ask first in the tool permissions instead of requiresApproval.",
+                AiAgentErrorType.APPROVAL_SET_BESIDE_PERMISSIONS);
+        }
+    }
+
+    private Map<String, Object> fillMcpToolPermissions(
+        String kind, Map<String, Object> parameters, @Nullable Long connectionId) {
+
+        if (!AiAgentElement.KIND_TOOL.equals(kind) || !isMcpToolsElement(parameters)) {
+            return parameters;
+        }
+
+        Map<String, Object> toolParameters = new HashMap<>(
+            MapUtils.getMap(parameters, AiAgentConstants.TOOL_PARAM_PARAMETERS, Map.of()));
+
+        if (toolParameters.get(McpToolPermissions.TOOL_FILTER_TYPE) != null &&
+            !McpToolPermissions.isPermissionsMode(toolParameters)) {
+
+            return parameters;
+        }
+
+        toolParameters.put(McpToolPermissions.TOOL_FILTER_TYPE, McpToolPermissions.PERMISSIONS);
+        toolParameters.putIfAbsent(McpToolPermissions.READ_ONLY_TOOLS_PERMISSION, McpToolPermission.ALLOW.getValue());
+        toolParameters.putIfAbsent(McpToolPermissions.WRITE_TOOLS_PERMISSION, McpToolPermission.ASK.getValue());
+
+        if (toolParameters.get(McpToolPermissions.KNOWN_READ_ONLY_TOOLS) == null) {
+            toolParameters.put(McpToolPermissions.KNOWN_READ_ONLY_TOOLS, getReadOnlyMcpToolNames(connectionId));
+        }
+
+        Map<String, Object> filledParameters = new HashMap<>(parameters);
+
+        filledParameters.put(AiAgentConstants.TOOL_PARAM_PARAMETERS, toolParameters);
+
+        return filledParameters;
+    }
+
+    private List<String> getReadOnlyMcpToolNames(@Nullable Long connectionId) {
+        if (connectionId == null) {
+            return List.of();
+        }
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+
+        try {
+            List<McpClientToolDTO> mcpClientTools = transactionTemplate.execute(
+                transactionStatus -> listMcpClientTools(connectionId));
+
+            return mcpClientTools.stream()
+                .filter(McpClientToolDTO::readOnly)
+                .map(McpClientToolDTO::name)
+                .toList();
+        } catch (RuntimeException runtimeException) {
+            log.warn(
+                "Could not list the tools of the MCP server of connection {}; none of them is stored as read-only: {}",
+                connectionId, runtimeException.getMessage(), runtimeException);
+
+            return List.of();
+        }
+    }
+
+    private List<McpClientToolDTO> listMcpClientTools(long connectionId) {
+        return clusterElementDefinitionFacade
+            .listMcpTools(
+                McpToolPermissions.MCP_CLIENT_COMPONENT_NAME, MCP_CLIENT_COMPONENT_VERSION,
+                McpToolPermissions.MCP_TOOLS_ELEMENT_NAME, Map.of(), connectionId)
+            .stream()
+            .map(McpClientToolDTO::of)
+            .toList();
     }
 
     private static String describeInput(Property property) {

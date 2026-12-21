@@ -3,6 +3,7 @@ extend type Query {
     aiAgentChannelDefinitions: [AiAgentChannelDefinition!]!
     aiAgents(workspaceId: ID!): [AiAgent!]!
     aiAgentDeployments(workspaceId: ID!): [AiAgentDeployment!]!
+    aiAgentMcpClientTools(agentId: ID!, connectionId: ID!): [McpClientTool!]!
     aiAgentVersions(id: ID!): [AiAgentVersion!]!
     exportAiAgent(id: ID!): String!
     workspaceChatAgents(workspaceId: ID!, environmentId: ID!): [ChatAgent!]!
