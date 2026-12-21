@@ -12,7 +12,6 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import shouldShowEmbeddedGettingStartedHelpLink from '@/ee/pages/embedded/getting-started/shouldShowEmbeddedGettingStartedHelpLink';
-import {useUserGuidingLauncher} from '@/hooks/useUserGuiding';
 import shouldShowAutomationGettingStartedHelpLink from '@/pages/automation/getting-started/shouldShowAutomationGettingStartedHelpLink';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {AUTOMATION_GETTING_STARTED_PATH, EMBEDDED_GETTING_STARTED_PATH} from '@/pages/home/constants/platformModes';
@@ -29,8 +28,6 @@ import {
     BookOpenIcon,
     BugIcon,
     ChevronsUpDownIcon,
-    EyeIcon,
-    EyeOffIcon,
     HelpCircleIcon,
     HistoryIcon,
     MessagesSquareIcon,
@@ -43,7 +40,14 @@ import {useEffect} from 'react';
 import {useLocation, useNavigate} from 'react-router-dom';
 import {useShallow} from 'zustand/react/shallow';
 
+const CLOUD_HOSTNAME = 'app.bytechef.io';
+
+const CLOUD_CHANGELOG_URL = 'https://www.bytechef.io/changelog';
+
 const openExternalLink = (url: string) => window.open(url, '_blank', 'noopener,noreferrer');
+
+const resolveChangelogUrl = (changelogUrl: string | undefined) =>
+    window.location.hostname === CLOUD_HOSTNAME ? CLOUD_CHANGELOG_URL : changelogUrl;
 
 export function AppSidebarFooter() {
     const {docs, edition} = useApplicationInfoStore(
@@ -69,8 +73,6 @@ export function AppSidebarFooter() {
 
     const canCreateProject = useHasWorkspaceScope(currentWorkspaceId, 'PROJECT_CREATE');
 
-    const userGuidingLauncher = useUserGuidingLauncher();
-
     const {pathname} = useLocation();
 
     const navigate = useNavigate();
@@ -80,6 +82,8 @@ export function AppSidebarFooter() {
     const platformBasePath = platformMode === PlatformType.AUTOMATION ? '/automation' : '/embedded';
 
     const queryClient = useQueryClient();
+
+    const changelogUrl = resolveChangelogUrl(docs.changelogUrl);
 
     const showEmbeddedGettingStartedHelpLink = shouldShowEmbeddedGettingStartedHelpLink({
         edition,
@@ -230,10 +234,10 @@ export function AppSidebarFooter() {
                                     </DropdownMenuItem>
                                 )}
 
-                                {docs.changelogUrl && (
+                                {changelogUrl && (
                                     <DropdownMenuItem
                                         className="cursor-pointer"
-                                        onClick={() => openExternalLink(docs.changelogUrl!)}
+                                        onClick={() => openExternalLink(changelogUrl)}
                                     >
                                         <HistoryIcon className="size-4" />
 
@@ -267,31 +271,6 @@ export function AppSidebarFooter() {
 
                                         <span>Report a Bug</span>
                                     </DropdownMenuItem>
-                                )}
-
-                                {userGuidingLauncher.available && (
-                                    <>
-                                        <DropdownMenuSeparator />
-
-                                        <DropdownMenuItem
-                                            className="cursor-pointer"
-                                            onClick={
-                                                userGuidingLauncher.launcherHidden
-                                                    ? userGuidingLauncher.showLauncher
-                                                    : userGuidingLauncher.hideLauncher
-                                            }
-                                        >
-                                            {userGuidingLauncher.launcherHidden ? (
-                                                <EyeIcon className="size-4" />
-                                            ) : (
-                                                <EyeOffIcon className="size-4" />
-                                            )}
-
-                                            <span>
-                                                {userGuidingLauncher.launcherHidden ? 'Show Guide' : 'Hide Guide'}
-                                            </span>
-                                        </DropdownMenuItem>
-                                    </>
                                 )}
                             </DropdownMenuSubContent>
                         </DropdownMenuPortal>
