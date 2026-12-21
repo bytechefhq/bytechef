@@ -248,7 +248,7 @@ const AssetFileDetail = ({actions, file, keepUnsavedDraft}: AssetFileDetailProps
                         variant={showVersions ? 'secondary' : 'ghost'}
                     />
 
-                    {isText && (
+                    {isText && viewMode !== 'preview' && (
                         <Button
                             data-testid="asset-file-save"
                             disabled={!isTextContentLoaded || updateTextContentMutation.isPending}
