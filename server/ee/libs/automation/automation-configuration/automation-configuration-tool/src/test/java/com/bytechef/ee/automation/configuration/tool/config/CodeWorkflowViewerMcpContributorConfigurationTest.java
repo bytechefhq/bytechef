@@ -16,7 +16,6 @@ import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
@@ -40,8 +39,7 @@ class CodeWorkflowViewerMcpContributorConfigurationTest {
     @Test
     void testContributesCodeWorkflowToolsWithDescriptor() {
         McpServerToolCallbackContributor contributor = configuration.codeWorkflowViewerMcpContributor(
-            mock(ProjectCodeWorkflowFacade.class), mock(ProjectCodeWorkflowInfoSupplier.class),
-            mock(WorkspaceFacade.class));
+            mock(ProjectCodeWorkflowFacade.class), mock(WorkspaceFacade.class));
 
         List<String> toolNames = contributor.getToolCallbacks()
             .stream()
@@ -60,8 +58,7 @@ class CodeWorkflowViewerMcpContributorConfigurationTest {
     @Test
     void testRequiresAdminForTheToolsBackedByAdminOnlyFacadeMethods() {
         McpServerToolCallbackContributor contributor = configuration.codeWorkflowViewerMcpContributor(
-            mock(ProjectCodeWorkflowFacade.class), mock(ProjectCodeWorkflowInfoSupplier.class),
-            mock(WorkspaceFacade.class));
+            mock(ProjectCodeWorkflowFacade.class), mock(WorkspaceFacade.class));
 
         assertThat(contributor.isAdminRequired("listCodeWorkflows")).isTrue();
         assertThat(contributor.isAdminRequired("getCodeWorkflowSource")).isTrue();
@@ -82,7 +79,7 @@ class CodeWorkflowViewerMcpContributorConfigurationTest {
         when(projectCodeWorkflowFacade.getCodeWorkflowSource(1056L)).thenReturn(source);
 
         McpServerToolCallbackContributor contributor = configuration.codeWorkflowViewerMcpContributor(
-            projectCodeWorkflowFacade, mock(ProjectCodeWorkflowInfoSupplier.class), mock(WorkspaceFacade.class));
+            projectCodeWorkflowFacade, mock(WorkspaceFacade.class));
 
         Map<String, McpAppUiDescriptor> descriptors = contributor.getMcpAppUiDescriptors();
 

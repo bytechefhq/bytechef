@@ -22,7 +22,6 @@ import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.automation.configuration.tool.config.CodeWorkflowToolIntTestConfiguration;
@@ -73,9 +72,6 @@ class CodeWorkflowToolsIntTest {
     private ProjectCodeWorkflowFacade projectCodeWorkflowFacade;
 
     @Autowired
-    private ProjectCodeWorkflowInfoSupplier projectCodeWorkflowInfoSupplier;
-
-    @Autowired
     private ProjectService projectService;
 
     private CodeWorkflowTools codeWorkflowTools;
@@ -98,7 +94,7 @@ class CodeWorkflowToolsIntTest {
 
         codeWorkflowTools = new CodeWorkflowTools(projectCodeWorkflowFacade, workspaceFacade);
         readCodeWorkflowTools = new ReadCodeWorkflowTools(
-            projectCodeWorkflowFacade, projectCodeWorkflowInfoSupplier, workspaceFacade);
+            projectCodeWorkflowFacade, workspaceFacade);
     }
 
     @AfterEach

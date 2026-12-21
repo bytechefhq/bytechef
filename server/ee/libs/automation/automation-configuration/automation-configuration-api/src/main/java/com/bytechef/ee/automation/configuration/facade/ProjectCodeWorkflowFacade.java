@@ -11,6 +11,7 @@ import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -25,6 +26,8 @@ public interface ProjectCodeWorkflowFacade {
     Project createEmptyCodeWorkflow(
         long workspaceId, String name, Language language, @Nullable String description, @Nullable Long categoryId,
         @Nullable List<String> tags);
+
+    Optional<Language> fetchCodeWorkflowLanguage(long projectId);
 
     List<Project> getCodeWorkflowProjects();
 
