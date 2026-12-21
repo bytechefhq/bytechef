@@ -203,7 +203,7 @@ public abstract class AbstractAiAgentChatAction {
         try {
             return (ChatModel) modelFunction.apply(
                 ParametersFactory.create(concatenatedInputParameters),
-                ParametersFactory.create(modelConnection.getParameters()), true);
+                ParametersFactory.create(modelConnection.getParameters()), isResponseFormatRequired(inputParameters));
         } catch (Exception e) {
             throw clusterElementInitializationException(modelClusterElement, "model", e, context);
         }
