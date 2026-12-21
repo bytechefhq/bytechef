@@ -190,7 +190,8 @@ class ManagementMcpServerFacadeIntTest {
         Map<String, ?> value = getMcpServerPropertyValue();
 
         assertThat(value).containsOnlyKeys("secretKey");
-        assertThat(value.get("secretKey")).isNotEqualTo("abc");
+        assertThat(value).extractingByKey("secretKey")
+            .isNotEqualTo("abc");
         assertThat(url).isEqualTo("http://localhost:8080/api/management/" + value.get("secretKey") + "/mcp");
     }
 

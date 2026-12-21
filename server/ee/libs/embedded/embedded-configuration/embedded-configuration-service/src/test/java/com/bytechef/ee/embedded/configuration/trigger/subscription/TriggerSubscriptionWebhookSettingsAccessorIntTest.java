@@ -180,7 +180,7 @@ class TriggerSubscriptionWebhookSettingsAccessorIntTest {
             future.get(CONCURRENT_CALL_WAIT_SECONDS, TimeUnit.SECONDS);
 
             concurrentCallFinishedFirst.set(true);
-        } catch (TimeoutException timeoutException) {
+        } catch (TimeoutException _) {
             concurrentCallFinishedFirst.set(false);
         } catch (ExecutionException | InterruptedException exception) {
             throw new IllegalStateException(exception);
