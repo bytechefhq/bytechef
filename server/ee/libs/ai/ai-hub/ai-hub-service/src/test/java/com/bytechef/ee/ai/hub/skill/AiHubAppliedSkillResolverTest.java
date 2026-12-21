@@ -8,10 +8,12 @@
 package com.bytechef.ee.ai.hub.skill;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.ai.skill.domain.AiSkill;
@@ -120,6 +122,15 @@ class AiHubAppliedSkillResolverTest {
         when(aiSkillApiFacade.getAiSkillFileContent(1L, "refs/a.md")).thenReturn("content");
 
         assertThat(aiHubAppliedSkillResolver.readFile(1L, "refs/a.md", 7L)).isEqualTo("content");
+    }
+
+    @Test
+    void testReadFileRefusesWithoutUser() {
+        assertThatThrownBy(() -> aiHubAppliedSkillResolver.readFile(1L, "refs/a.md", null))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("No user to read the skill as");
+
+        verifyNoInteractions(aiSkillApiFacade);
     }
 
     @Test

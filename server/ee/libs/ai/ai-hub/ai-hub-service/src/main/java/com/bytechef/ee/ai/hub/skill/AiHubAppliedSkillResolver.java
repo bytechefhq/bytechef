@@ -69,6 +69,10 @@ public class AiHubAppliedSkillResolver {
     }
 
     public String readFile(long skillId, String path, @Nullable Long userId) {
+        if (userId == null) {
+            throw new IllegalArgumentException("No user to read the skill as");
+        }
+
         return securityContextRehydrator.withUserSecurityContext(
             userId, () -> aiSkillApiFacade.getAiSkillFileContent(skillId, path));
     }
