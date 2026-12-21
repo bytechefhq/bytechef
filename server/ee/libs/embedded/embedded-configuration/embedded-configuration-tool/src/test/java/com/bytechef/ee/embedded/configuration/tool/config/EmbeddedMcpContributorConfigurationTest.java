@@ -139,6 +139,37 @@ class EmbeddedMcpContributorConfigurationTest {
     }
 
     @Test
+    void testServesTheSampleOutputToolsUnderEmbeddedNamesScopedToAnEnvironment() {
+        Map<String, ToolCallback> toolCallbacksByName = toolCallbacksByName();
+
+        assertThat(toolCallbacksByName.keySet())
+            .contains("saveIntegrationWorkflowNodeSampleOutput", "saveEmbeddedAutomationWorkflowNodeSampleOutput")
+            .doesNotContain("saveWorkflowNodeSampleOutput");
+        assertThat(toolCallbacksByName.get("saveIntegrationWorkflowNodeSampleOutput"))
+            .isInstanceOf(EnvironmentScopedToolCallback.class);
+        assertThat(toolCallbacksByName.get("saveEmbeddedAutomationWorkflowNodeSampleOutput"))
+            .isInstanceOf(EnvironmentScopedToolCallback.class);
+        assertThat(toolCallbacksByName.get("saveIntegrationWorkflowNodeSampleOutput")
+            .getToolDefinition()
+            .description()).contains("createIntegrationWorkflow or updateIntegrationWorkflow");
+        assertThat(toolCallbacksByName.get("saveEmbeddedAutomationWorkflowNodeSampleOutput")
+            .getToolDefinition()
+            .description()).contains("createEmbeddedAutomationWorkflow or updateEmbeddedAutomationWorkflow");
+    }
+
+    @Test
+    void testInstructionsNameTheSampleOutputTools() {
+        assertThat(contributor.getInstructions(Set.of("createIntegrationWorkflow")))
+            .singleElement()
+            .asString()
+            .contains("saveIntegrationWorkflowNodeSampleOutput");
+        assertThat(contributor.getInstructions(Set.of("createEmbeddedAutomationWorkflow")))
+            .singleElement()
+            .asString()
+            .contains("saveEmbeddedAutomationWorkflowNodeSampleOutput");
+    }
+
+    @Test
     void testInstructionsDescribeAuthoringTheEmbeddedAutomationWorkflowDirectly() {
         assertThat(contributor.getInstructions(Set.of("createEmbeddedAutomationWorkflow")))
             .singleElement()

@@ -37,12 +37,14 @@ If `state.autonomous` is `true`, you are generating this workflow fully autonomo
 5. **Save Phase** - `updateWorkflow` and `createIntegrationWorkflow` validate the complete definition before they write anything:
    - If they report errors, nothing was saved. Fix every reported error and make the same call again; repeat until it saves. Warnings, a missing connection and a resource the user has yet to create do not block the save.
    - Do NOT call `validateTask` or `validateWorkflow` before saving; the save runs the same validation.
+   - A warning that a property might not exist in the output of a node whose output is only known after it runs (a webhook trigger, a script task, an HTTP client request) means that node has no sample output yet. Keep the reference and call `saveWorkflowNodeSampleOutput(workflowId, workflowNodeName, sampleOutput)` once for that node, with a JSON sample holding every field later steps reference, with the value types and realistic values the request implies. Tell the user the sample is a guess that the first test run replaces.
 
 6. **Deployment** - Deploy it on ByteChef:
    - `updateWorkflow(workflowId, workflow, version)` - update an existing workflow; pass the `version` from the latest `getWorkflow` (or `updateWorkflow`) result, and if the update is rejected because the workflow changed, call `getWorkflow` again and retry
    - `searchWorkflows(query, integrationId)` - search for a specific workflow
    - `createIntegrationWorkflow(integrationId, definition)` - add a new workflow to an existing integration
    - `listWorkflows(integrationId)` - list the workflows of an integration
+   - `saveWorkflowNodeSampleOutput(workflowId, workflowNodeName, sampleOutput)` - save a sample output for a node, so the editor knows its fields before the first test run; it replaces any output the node already has, and for a node with an output schema the sample must match that schema
 
    Integration management (the integration container itself, not its workflows); use only when the user
    asks to manage integrations, otherwise stick to the `integrationId` already in state:

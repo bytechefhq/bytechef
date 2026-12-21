@@ -32,6 +32,8 @@ import com.bytechef.platform.configuration.dto.VersionWorkflowChangeCalculator;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChanges;
 import com.bytechef.platform.configuration.facade.WorkflowFacade;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowDefinitionDiffService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
@@ -45,6 +47,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -70,6 +73,7 @@ public class IntegrationWorkflowFacadeImpl implements IntegrationWorkflowFacade 
     private final WorkflowService workflowService;
     private final WorkflowFacade workflowFacade;
     private final WorkflowValidatorFacade workflowValidatorFacade;
+    private final ObjectProvider<WorkflowNodeTestOutputFacade> workflowNodeTestOutputFacadeProvider;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
     private final List<WorkflowUpdateGuard> workflowUpdateGuards;
 
@@ -81,6 +85,7 @@ public class IntegrationWorkflowFacadeImpl implements IntegrationWorkflowFacade 
         IntegrationService integrationService, IntegrationWorkflowService integrationWorkflowService,
         WorkflowCacheManager workflowCacheManager, WorkflowDefinitionDiffService workflowDefinitionDiffService,
         WorkflowService workflowService, WorkflowFacade workflowFacade, WorkflowValidatorFacade workflowValidatorFacade,
+        ObjectProvider<WorkflowNodeTestOutputFacade> workflowNodeTestOutputFacadeProvider,
         WorkflowTestConfigurationService workflowTestConfigurationService,
         List<WorkflowPreDeleteListener> workflowPreDeleteListeners, List<WorkflowUpdateGuard> workflowUpdateGuards) {
 
@@ -95,6 +100,7 @@ public class IntegrationWorkflowFacadeImpl implements IntegrationWorkflowFacade 
         this.workflowPreDeleteListeners = workflowPreDeleteListeners;
         this.workflowFacade = workflowFacade;
         this.workflowValidatorFacade = workflowValidatorFacade;
+        this.workflowNodeTestOutputFacadeProvider = workflowNodeTestOutputFacadeProvider;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
         this.workflowUpdateGuards = workflowUpdateGuards;
     }
@@ -276,6 +282,19 @@ public class IntegrationWorkflowFacadeImpl implements IntegrationWorkflowFacade 
         return VersionWorkflowChangeCalculator.summarize(
             baseVersion, integrationVersion, getWorkflows(integrationId, baseVersion),
             getWorkflows(integrationId, integrationVersion), workflowDefinitionDiffService);
+    }
+
+    @Override
+    @PreAuthorize("isTenantAdmin()")
+    public SampleOutputSaveResult saveWorkflowNodeSampleOutput(
+        String workflowId, String workflowNodeName, Object sampleOutput, long environmentId) {
+
+        integrationWorkflowService.getWorkflowIntegrationWorkflow(workflowId);
+
+        WorkflowNodeTestOutputFacade workflowNodeTestOutputFacade = workflowNodeTestOutputFacadeProvider.getObject();
+
+        return workflowNodeTestOutputFacade.saveWorkflowNodeSampleOutputIfSupported(
+            workflowId, workflowNodeName, sampleOutput, environmentId);
     }
 
     @Override

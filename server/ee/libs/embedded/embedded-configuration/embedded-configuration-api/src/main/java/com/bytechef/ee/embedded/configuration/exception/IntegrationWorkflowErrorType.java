@@ -27,6 +27,7 @@ public class IntegrationWorkflowErrorType extends AbstractErrorType {
     public static final IntegrationWorkflowErrorType UPDATE_WORKFLOW = new IntegrationWorkflowErrorType(106);
     public static final IntegrationWorkflowErrorType PUBLISHED_WORKFLOW_READ_ONLY =
         new IntegrationWorkflowErrorType(107);
+    public static final IntegrationWorkflowErrorType SAVE_SAMPLE_OUTPUT = new IntegrationWorkflowErrorType(108);
 
     private IntegrationWorkflowErrorType(int errorKey) {
         super(IntegrationWorkflow.class, errorKey);

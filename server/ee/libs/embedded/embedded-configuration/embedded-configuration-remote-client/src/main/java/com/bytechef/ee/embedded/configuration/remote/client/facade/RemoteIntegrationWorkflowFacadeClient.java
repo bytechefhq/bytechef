@@ -12,6 +12,7 @@ import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChange;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChanges;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
@@ -74,6 +75,13 @@ public class RemoteIntegrationWorkflowFacadeClient implements IntegrationWorkflo
 
     @Override
     public void updatePermissionExpression(long integrationWorkflowId, String permissionExpression) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public SampleOutputSaveResult saveWorkflowNodeSampleOutput(
+        String workflowId, String workflowNodeName, Object sampleOutput, long environmentId) {
+
         throw new UnsupportedOperationException();
     }
 

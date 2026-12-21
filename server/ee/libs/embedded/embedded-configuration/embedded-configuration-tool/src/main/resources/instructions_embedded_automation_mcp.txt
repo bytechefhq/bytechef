@@ -5,4 +5,5 @@ yourself: createEmbeddedAutomation (if needed) → createEmbeddedAutomationWorkf
 getWorkflowBuildInstructions and the component and task tools → updateEmbeddedAutomationWorkflow with the
 whole definition and the version getEmbeddedAutomationWorkflow returned. createEmbeddedAutomationWorkflow
 and updateEmbeddedAutomationWorkflow validate in an environment; publishEmbeddedAutomation releases a
-version.
+version. When they warn that a property might not exist in the output of a webhook trigger, script task or
+HTTP client request, save a sample output for that node with saveEmbeddedAutomationWorkflowNodeSampleOutput.

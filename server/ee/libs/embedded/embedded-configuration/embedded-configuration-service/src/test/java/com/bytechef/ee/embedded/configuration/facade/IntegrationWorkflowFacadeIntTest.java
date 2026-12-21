@@ -9,8 +9,12 @@ package com.bytechef.ee.embedded.configuration.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -65,6 +69,9 @@ import com.bytechef.platform.configuration.facade.WebhookTriggerTestFacade;
 import com.bytechef.platform.configuration.facade.WorkflowFacade;
 import com.bytechef.platform.configuration.facade.WorkflowFacadeImpl;
 import com.bytechef.platform.configuration.facade.WorkflowNodeParameterFacade;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveStatus;
 import com.bytechef.platform.configuration.facade.WorkflowTestConfigurationFacade;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.PropertyService;
@@ -89,6 +96,7 @@ import com.bytechef.platform.workflow.validator.WorkflowValidator;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -179,6 +187,9 @@ class IntegrationWorkflowFacadeIntTest {
 
     @Autowired
     private WorkflowCrudRepository workflowCrudRepository;
+
+    @MockitoBean
+    private WorkflowNodeTestOutputFacade workflowNodeTestOutputFacade;
 
     @MockitoBean(answers = Answers.CALLS_REAL_METHODS)
     private WorkflowValidatorFacade workflowValidatorFacade;
@@ -386,6 +397,50 @@ class IntegrationWorkflowFacadeIntTest {
         integrationWorkflowFacade.updateWorkflow(draftWorkflow.getId(), UPDATED_DEFINITION, draftWorkflow.getVersion());
 
         assertThat(getStoredDefinition(draftWorkflow.getId())).isEqualTo(UPDATED_DEFINITION);
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputSavesForAnIntegrationWorkflow() {
+        Workflow workflow = addOriginalWorkflow();
+        Map<String, Object> sampleOutput = Map.of("body", Map.of("name", "Ann"));
+
+        when(workflowNodeTestOutputFacade.saveWorkflowNodeSampleOutputIfSupported(
+            workflow.getId(), "trigger_1", sampleOutput, Environment.DEVELOPMENT.ordinal()))
+                .thenReturn(new SampleOutputSaveResult(SampleOutputSaveStatus.SAVED));
+
+        SampleOutputSaveResult sampleOutputSaveResult = integrationWorkflowFacade.saveWorkflowNodeSampleOutput(
+            workflow.getId(), "trigger_1", sampleOutput, Environment.DEVELOPMENT.ordinal());
+
+        assertThat(sampleOutputSaveResult.status()).isEqualTo(SampleOutputSaveStatus.SAVED);
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputRefusesAWorkflowOutsideAnIntegration() {
+        assertThatThrownBy(
+            () -> integrationWorkflowFacade.saveWorkflowNodeSampleOutput(
+                "not-an-integration-workflow", "trigger_1", Map.of("id", 1), Environment.DEVELOPMENT.ordinal()))
+                    .isInstanceOf(IllegalArgumentException.class);
+
+        verify(workflowNodeTestOutputFacade, never()).saveWorkflowNodeSampleOutputIfSupported(
+            anyString(), anyString(), any(), anyLong());
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputRequiresTenantAdmin() {
+        Workflow workflow = addOriginalWorkflow();
+
+        for (Authentication authentication : List.of(nonAdmin(), connectedUser())) {
+            authenticate(authentication);
+
+            assertThatThrownBy(
+                () -> integrationWorkflowFacade.saveWorkflowNodeSampleOutput(
+                    workflow.getId(), "trigger_1", Map.of("id", 1), Environment.DEVELOPMENT.ordinal()))
+                        .as("denied to %s", authentication.getName())
+                        .isInstanceOf(AccessDeniedException.class);
+        }
+
+        verify(workflowNodeTestOutputFacade, never()).saveWorkflowNodeSampleOutputIfSupported(
+            anyString(), anyString(), any(), anyLong());
     }
 
     @Test

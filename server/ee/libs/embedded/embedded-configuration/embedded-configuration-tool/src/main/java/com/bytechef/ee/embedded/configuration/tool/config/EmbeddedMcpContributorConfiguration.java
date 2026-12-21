@@ -60,6 +60,7 @@ class EmbeddedMcpContributorConfiguration {
         "deleteWorkflow", "deleteIntegrationWorkflow",
         "getWorkflow", "getIntegrationWorkflow",
         "listWorkflows", "listIntegrationWorkflows",
+        "saveWorkflowNodeSampleOutput", "saveIntegrationWorkflowNodeSampleOutput",
         "searchWorkflows", "searchIntegrationWorkflows",
         "updateWorkflow", "updateIntegrationWorkflow");
 
@@ -67,11 +68,13 @@ class EmbeddedMcpContributorConfiguration {
         "createProjectWorkflow", "createEmbeddedAutomationWorkflow",
         "getWorkflow", "getEmbeddedAutomationWorkflow",
         "listWorkflows", "listEmbeddedAutomationWorkflows",
+        "saveWorkflowNodeSampleOutput", "saveEmbeddedAutomationWorkflowNodeSampleOutput",
         "updateWorkflow", "updateEmbeddedAutomationWorkflow");
 
     static final Set<String> ENVIRONMENT_SCOPED_TOOL_NAMES = Set.of(
-        "createEmbeddedAutomationWorkflow", "createIntegrationWorkflow", "updateEmbeddedAutomationWorkflow",
-        "updateIntegrationWorkflow");
+        "createEmbeddedAutomationWorkflow", "createIntegrationWorkflow",
+        "saveEmbeddedAutomationWorkflowNodeSampleOutput", "saveIntegrationWorkflowNodeSampleOutput",
+        "updateEmbeddedAutomationWorkflow", "updateIntegrationWorkflow");
 
     private static final Pattern TOOL_NAME_PATTERN = toolNamePattern(MCP_TOOL_NAMES);
 

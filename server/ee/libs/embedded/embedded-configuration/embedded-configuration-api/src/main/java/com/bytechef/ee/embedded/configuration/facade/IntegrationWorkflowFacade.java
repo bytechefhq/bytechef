@@ -10,6 +10,7 @@ package com.bytechef.ee.embedded.configuration.facade;
 import com.bytechef.ee.embedded.configuration.dto.IntegrationWorkflowDTO;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChange;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChanges;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
 import java.util.List;
 
 /**
@@ -38,6 +39,9 @@ public interface IntegrationWorkflowFacade {
     List<IntegrationWorkflowDTO> getIntegrationWorkflows();
 
     List<IntegrationWorkflowDTO> getIntegrationWorkflows(long integrationId);
+
+    SampleOutputSaveResult saveWorkflowNodeSampleOutput(
+        String workflowId, String workflowNodeName, Object sampleOutput, long environmentId);
 
     void updatePermissionExpression(long integrationWorkflowId, String permissionExpression);
 
