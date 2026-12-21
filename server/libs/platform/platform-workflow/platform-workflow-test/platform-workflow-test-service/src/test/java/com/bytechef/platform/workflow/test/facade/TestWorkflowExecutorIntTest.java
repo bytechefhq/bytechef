@@ -1372,6 +1372,7 @@ class TestWorkflowExecutorIntTest {
 
         assertThat(resumePayloads.getFirst())
             .isEqualTo(Map.of("event", "start", "payload", Map.of("jobId", String.valueOf(jobId), "resumed", true)));
+        assertThat(resumeSseStreamBridge.getEvents("start")).hasSize(1);
         assertThat(resumeSseStreamBridge.getEventNames()
             .getLast()).isEqualTo("result");
 
@@ -1597,35 +1598,7 @@ class TestWorkflowExecutorIntTest {
 
     @Test
     void testQueuedSuspendPausesAgainAfterResume() throws InterruptedException {
-        String workflowId = createWorkflow(
-            """
-                {
-                    "tasks": [
-                        {
-                            "name": "parallel_1",
-                            "type": "parallel/v1",
-                            "parameters": {
-                                "tasks": [
-                                    {
-                                        "name": "left",
-                                        "type": "suspendTest/v1/suspend",
-                                        "parameters": {
-                                            "testRunInteraction": {"type": "approval_request", "toolName": "left"}
-                                        }
-                                    },
-                                    {
-                                        "name": "right",
-                                        "type": "suspendTest/v1/suspend",
-                                        "parameters": {
-                                            "testRunInteraction": {"type": "approval_request", "toolName": "right"}
-                                        }
-                                    }
-                                ]
-                            }
-                        }
-                    ]
-                }
-                """);
+        String workflowId = createWorkflow(getParallelSuspendsWorkflowDefinition());
 
         RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
 
@@ -1660,6 +1633,133 @@ class TestWorkflowExecutorIntTest {
         assertThat(getTaskOutputs(jobDTO))
             .containsEntry("left", Map.of("decision", "left"))
             .containsEntry("right", Map.of("decision", "right"));
+    }
+
+    @Test
+    void testStopDeletesTheStateOfAQueuedSuspend() throws InterruptedException {
+        String workflowId = createWorkflow(getParallelSuspendsWorkflowDefinition());
+
+        long jobId = startPausableRun(workflowId, new RecordingSseStreamBridge());
+
+        JobService jobService = getJobService();
+
+        assertThat(
+            waitUntil(() -> jobService.getJob(jobId)
+                .getMetadata(MetadataConstants.QUEUED_SUSPENDS) != null)).isTrue();
+
+        Job job = jobService.getJob(jobId);
+
+        List<?> queuedSuspends = (List<?>) job.getMetadata(MetadataConstants.QUEUED_SUSPENDS);
+
+        assertThat(queuedSuspends).hasSize(1);
+
+        Map<?, ?> queuedSuspend = (Map<?, ?>) queuedSuspends.getFirst();
+
+        JobResumeId activeJobResumeId = JobResumeId.parse(
+            (String) job.getMetadata(MetadataConstants.JOB_RESUME_ID));
+        JobResumeId queuedJobResumeId = JobResumeId.parse(
+            (String) queuedSuspend.get(MetadataConstants.JOB_RESUME_ID));
+
+        TaskStateFacade taskStateFacade = getTaskStateFacade();
+
+        assertThat(taskStateFacade.fetchValue(activeJobResumeId)).isPresent();
+        assertThat(taskStateFacade.fetchValue(queuedJobResumeId)).isPresent();
+
+        testWorkflowExecutor.stop(jobId);
+
+        assertThat(jobService.fetchJob(jobId)).isEmpty();
+        assertThat(taskStateFacade.fetchValue(activeJobResumeId)).isEmpty();
+        assertThat(taskStateFacade.fetchValue(queuedJobResumeId)).isEmpty();
+    }
+
+    @Test
+    void testRunCancelledWhilePausingIsDeleted() throws InterruptedException {
+        String workflowId = createWorkflow(getSuspendThenEchoWorkflowDefinition(true));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+        CountDownLatch startReleaseLatch = new CountDownLatch(1);
+
+        SseStreamBridge blockingSseStreamBridge = payload -> {
+            sseStreamBridge.onEvent(payload);
+
+            if (isEvent("start").test(payload)) {
+                awaitLatch(startReleaseLatch);
+            }
+        };
+
+        AtomicReference<CompletableFuture<WorkflowTestExecutionDTO>> futureReference = new AtomicReference<>();
+
+        testWorkflowExecutor.executeAsync(
+            workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> blockingSseStreamBridge,
+            (key, future) -> futureReference.set(future), key -> {}, true);
+
+        try {
+            assertThat(sseStreamBridge.awaitEvent(isEvent("start"), TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+            long jobId = getStartedJobId(sseStreamBridge);
+
+            pausedJobIds.add(jobId);
+
+            JobService jobService = getJobService();
+
+            assertThat(waitUntil(() -> SuspendedJobs.isSuspended(jobService.getJob(jobId)))).isTrue();
+
+            CompletableFuture<WorkflowTestExecutionDTO> future = futureReference.get();
+
+            future.cancel(true);
+
+            startReleaseLatch.countDown();
+
+            assertThat(waitUntil(() -> jobService.fetchJob(jobId)
+                .isEmpty())).isTrue();
+            assertThat(getPausedTestRuns().peek(jobId)).isEmpty();
+        } finally {
+            startReleaseLatch.countDown();
+        }
+    }
+
+    private static void awaitLatch(CountDownLatch countDownLatch) {
+        try {
+            if (!countDownLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("The latch was not released in time");
+            }
+        } catch (InterruptedException interruptedException) {
+            Thread.currentThread()
+                .interrupt();
+
+            throw new IllegalStateException(interruptedException);
+        }
+    }
+
+    private static String getParallelSuspendsWorkflowDefinition() {
+        return """
+            {
+                "tasks": [
+                    {
+                        "name": "parallel_1",
+                        "type": "parallel/v1",
+                        "parameters": {
+                            "tasks": [
+                                {
+                                    "name": "left",
+                                    "type": "suspendTest/v1/suspend",
+                                    "parameters": {
+                                        "testRunInteraction": {"type": "approval_request", "toolName": "left"}
+                                    }
+                                },
+                                {
+                                    "name": "right",
+                                    "type": "suspendTest/v1/suspend",
+                                    "parameters": {
+                                        "testRunInteraction": {"type": "approval_request", "toolName": "right"}
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+            """;
     }
 
     private String createWorkflow(String definition) {

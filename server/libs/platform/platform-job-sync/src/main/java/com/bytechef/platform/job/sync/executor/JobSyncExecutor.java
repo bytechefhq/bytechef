@@ -116,6 +116,7 @@ public class JobSyncExecutor {
     private static final int MAX_FAIL_UNFINISHED_JOB_ATTEMPTS = 3;
     private static final int NO_TIMEOUT = -1;
     private static final Duration STOP_GRACE = Duration.ofSeconds(10);
+    private static final Duration SUSPENDED_EVENT_DELIVERY_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration TASK_STARTED_DELIVERY_TIMEOUT = Duration.ofSeconds(10);
     private static final int UNLIMITED_TASK_EXECUTIONS = -1;
 
@@ -135,6 +136,10 @@ public class JobSyncExecutor {
     private final Cache<String, CopyOnWriteArrayList<Consumer<TaskExecutionCompleteEvent>>> taskExecutionCompleteListeners =
         createCache();
     private final Map<String, PendingTaskStartedEvents> pendingTaskStartedEvents = new ConcurrentHashMap<>();
+    private final Cache<String, CountDownLatch> suspendedEventLatches = Caffeine.newBuilder()
+        .expireAfterAccess(10, TimeUnit.MINUTES)
+        .maximumSize(1000)
+        .build();
     private final TaskExecutionService taskExecutionService;
     private final TaskFileStorage taskFileStorage;
     private final Cache<String, CopyOnWriteArrayList<Consumer<TaskStartedApplicationEvent>>> taskStartedListeners =
@@ -761,6 +766,12 @@ public class JobSyncExecutor {
                 if (latch != null) {
                     latch.countDown();
                 }
+
+                if (jobStatusEvent.isSuspended()) {
+                    CountDownLatch suspendedEventLatch = getSuspendedEventLatch(jobId);
+
+                    suspendedEventLatch.countDown();
+                }
             }
         }
     }
@@ -1097,7 +1108,48 @@ public class JobSyncExecutor {
     private boolean waitForJobCompletion(long jobId, @Nullable Duration timeout) {
         JobWaitOutcome jobWaitOutcome = waitForJobCompletion(jobId, timeout, false);
 
-        return jobWaitOutcome.interrupted();
+        boolean interrupted = awaitSuspendedEvent(jobId);
+
+        return interrupted || jobWaitOutcome.interrupted();
+    }
+
+    /**
+     * Waits until the suspended event of a paused pausable run is handled. The job is stored as stopped before that
+     * event is delivered, so a wait can end first, and a resume started at that point would lose its listeners and its
+     * wait to the late event. Each pause sends one such event, whichever side comes first creates the latch, and the
+     * wait removes it. Returns whether the waiting thread was interrupted.
+     */
+    private boolean awaitSuspendedEvent(long jobId) {
+        Optional<Job> jobOptional = jobService.fetchJob(jobId);
+
+        if (jobOptional.isEmpty() || !isPausedPausableRun(jobOptional.get())) {
+            return false;
+        }
+
+        CountDownLatch suspendedEventLatch = getSuspendedEventLatch(jobId);
+
+        try {
+            if (!suspendedEventLatch.await(SUSPENDED_EVENT_DELIVERY_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+                log.warn(
+                    "The suspended event of job {} was not delivered within {}", jobId,
+                    SUSPENDED_EVENT_DELIVERY_TIMEOUT);
+            }
+
+            return false;
+        } catch (InterruptedException interruptedException) {
+            return true;
+        } finally {
+            suspendedEventLatches.invalidate(getKey(jobId));
+        }
+    }
+
+    private CountDownLatch getSuspendedEventLatch(long jobId) {
+        return suspendedEventLatches.get(getKey(jobId), key -> new CountDownLatch(1));
+    }
+
+    private static boolean isPausedPausableRun(Job job) {
+        return SuspendedJobs.isSuspended(job) &&
+            Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN));
     }
 
     private JobWaitOutcome waitForJobCompletion(long jobId, @Nullable Duration timeout, boolean stopOnTimeout) {

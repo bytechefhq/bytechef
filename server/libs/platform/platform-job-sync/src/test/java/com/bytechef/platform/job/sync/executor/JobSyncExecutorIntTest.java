@@ -1299,6 +1299,64 @@ class JobSyncExecutorIntTest {
         assertThat(jobStatuses).contains(Job.Status.COMPLETED);
     }
 
+    @Test
+    void testAwaitOfAPauseReturnsOnlyAfterTheSuspendedEventIsHandled() throws Exception {
+        long jobId = startPausableJob(GATE_THEN_SUSPEND_THEN_OUTPUT_WORKFLOW_ID);
+
+        taskGates.awaitStarted(jobId);
+
+        CountDownLatch listenerEnteredLatch = new CountDownLatch(1);
+        CountDownLatch listenerReleaseLatch = new CountDownLatch(1);
+
+        jobSyncExecutor.addJobStatusListener(jobId, jobStatusApplicationEvent -> {
+            if (jobStatusApplicationEvent.isSuspended()) {
+                listenerEnteredLatch.countDown();
+
+                awaitLatch(listenerReleaseLatch);
+            }
+        });
+
+        taskGates.release(jobId);
+
+        assertThat(listenerEnteredLatch.await(EVENT_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+        assertThat(SuspendedJobs.isSuspended(jobService.getJob(jobId))).isTrue();
+
+        AtomicBoolean released = new AtomicBoolean();
+        AtomicBoolean returnedAfterRelease = new AtomicBoolean();
+
+        Thread awaitingThread = new Thread(() -> {
+            jobSyncExecutor.awaitJob(jobId, true);
+
+            returnedAfterRelease.set(released.get());
+        });
+
+        awaitingThread.start();
+
+        try {
+            awaitCondition().until(() -> isParkedOnALatch(awaitingThread) || !awaitingThread.isAlive());
+        } finally {
+            released.set(true);
+
+            listenerReleaseLatch.countDown();
+        }
+
+        awaitingThread.join(EVENT_TIMEOUT.toMillis());
+
+        assertThat(returnedAfterRelease).isTrue();
+
+        List<Job.Status> jobStatuses = new CopyOnWriteArrayList<>();
+
+        jobSyncExecutor.addJobStatusListener(
+            jobId, jobStatusApplicationEvent -> jobStatuses.add(jobStatusApplicationEvent.getStatus()));
+
+        assertThat(jobSyncExecutor.resumeJob(jobId, Map.of())).isTrue();
+
+        Job job = jobSyncExecutor.awaitJob(jobId, true);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(jobStatuses).contains(Job.Status.COMPLETED);
+    }
+
     private static ConditionFactory awaitCondition() {
         return await()
             .dontCatchUncaughtExceptions()
