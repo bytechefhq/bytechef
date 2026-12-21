@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.configuration.service;
+package com.bytechef.automation.configuration.facade;
 
 import com.bytechef.automation.configuration.domain.TemplateType;
 import com.bytechef.automation.configuration.dto.OrganizationTemplateContentDTO;
