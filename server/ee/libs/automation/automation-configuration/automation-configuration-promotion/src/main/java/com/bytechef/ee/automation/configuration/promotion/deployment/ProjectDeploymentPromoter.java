@@ -128,51 +128,38 @@ public class ProjectDeploymentPromoter {
     }
 
     public List<String> collectDataTableNames(ProjectDeployment source) {
-        Set<String> dataTableNames = new LinkedHashSet<>();
+        WorkflowReferences workflowReferences = collectReferences(source);
 
-        visitNodes(source, DATA_TABLE_TYPE_PREFIX, parameters -> {
-            String dataTableName = toLiteral(parameters.get(DATA_TABLE_NAME_PARAM));
-
-            if (dataTableName != null) {
-                dataTableNames.add(dataTableName);
-            }
-        });
-
-        return List.copyOf(dataTableNames);
+        return workflowReferences.dataTableNames();
     }
 
     public List<Long> collectKnowledgeBaseIds(ProjectDeployment source) {
-        Set<Long> knowledgeBaseIds = new LinkedHashSet<>();
+        WorkflowReferences workflowReferences = collectReferences(source);
 
-        visitNodes(source, KNOWLEDGE_BASE_TYPE_PREFIX, parameters -> {
-            if (parameters.get(KNOWLEDGE_BASE_NAME_PARAM) instanceof String name && !name.isBlank()) {
-                return;
-            }
-
-            Object knowledgeBaseId = parameters.get(KNOWLEDGE_BASE_ID_PARAM);
-
-            if (knowledgeBaseId instanceof Number number) {
-                knowledgeBaseIds.add(number.longValue());
-            } else if (knowledgeBaseId instanceof String string && NumberUtils.isDigits(string)) {
-                knowledgeBaseIds.add(Long.valueOf(string));
-            }
-        });
-
-        return List.copyOf(knowledgeBaseIds);
+        return workflowReferences.knowledgeBaseIds();
     }
 
     public List<String> collectKnowledgeBaseNames(ProjectDeployment source) {
-        Set<String> knowledgeBaseNames = new LinkedHashSet<>();
+        WorkflowReferences workflowReferences = collectReferences(source);
 
-        visitNodes(source, KNOWLEDGE_BASE_TYPE_PREFIX, parameters -> {
-            String knowledgeBaseName = toLiteral(parameters.get(KNOWLEDGE_BASE_NAME_PARAM));
+        return workflowReferences.knowledgeBaseNames();
+    }
 
-            if (knowledgeBaseName != null) {
-                knowledgeBaseNames.add(knowledgeBaseName);
-            }
-        });
+    public WorkflowReferences collectReferences(ProjectDeployment source) {
+        List<String> workflowIds = getProjectDeploymentWorkflows(source).stream()
+            .map(ProjectDeploymentWorkflow::getWorkflowId)
+            .toList();
 
-        return List.copyOf(knowledgeBaseNames);
+        return collectReferences(workflowIds);
+    }
+
+    public WorkflowReferences collectReferences(long projectId, int projectVersion) {
+        List<String> workflowIds = projectWorkflowService.getProjectWorkflows(projectId, projectVersion)
+            .stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        return collectReferences(workflowIds);
     }
 
     public ExistingTargetConnectionMap existingTargetConnectionMap(ProjectDeployment source, ProjectDeployment target) {
@@ -574,20 +561,65 @@ public class ProjectDeploymentPromoter {
         return workflowIdMapping;
     }
 
-    private void visitNodes(
-        ProjectDeployment source, String typePrefix, Consumer<Map<String, ?>> parametersConsumer) {
+    private WorkflowReferences collectReferences(List<String> workflowIds) {
+        Set<String> dataTableNames = new LinkedHashSet<>();
+        Set<Long> knowledgeBaseIds = new LinkedHashSet<>();
+        Set<String> knowledgeBaseNames = new LinkedHashSet<>();
 
-        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : getProjectDeploymentWorkflows(source)) {
-            Workflow workflow = workflowService.getWorkflow(projectDeploymentWorkflow.getWorkflowId());
+        for (String workflowId : workflowIds) {
+            Workflow workflow = workflowService.getWorkflow(workflowId);
 
-            for (WorkflowTask workflowTask : workflow.getTasks(true)) {
-                visitNode(workflowTask.getType(), workflowTask.getParameters(), typePrefix, parametersConsumer);
-                visitClusterElements(workflowTask.getExtensions(), typePrefix, parametersConsumer);
-            }
+            visitNodes(workflow, DATA_TABLE_TYPE_PREFIX, parameters -> {
+                String dataTableName = toLiteral(parameters.get(DATA_TABLE_NAME_PARAM));
 
-            for (WorkflowTrigger workflowTrigger : WorkflowTrigger.of(workflow)) {
-                visitNode(workflowTrigger.getType(), workflowTrigger.getParameters(), typePrefix, parametersConsumer);
-            }
+                if (dataTableName != null) {
+                    dataTableNames.add(dataTableName);
+                }
+            });
+
+            visitNodes(workflow, KNOWLEDGE_BASE_TYPE_PREFIX, parameters -> {
+                String knowledgeBaseName = toLiteral(parameters.get(KNOWLEDGE_BASE_NAME_PARAM));
+
+                if (knowledgeBaseName != null) {
+                    knowledgeBaseNames.add(knowledgeBaseName);
+                }
+
+                if (parameters.get(KNOWLEDGE_BASE_NAME_PARAM) instanceof String name && !name.isBlank()) {
+                    return;
+                }
+
+                Long knowledgeBaseId = toKnowledgeBaseId(parameters.get(KNOWLEDGE_BASE_ID_PARAM));
+
+                if (knowledgeBaseId != null) {
+                    knowledgeBaseIds.add(knowledgeBaseId);
+                }
+            });
+        }
+
+        return new WorkflowReferences(
+            List.copyOf(dataTableNames), List.copyOf(knowledgeBaseNames), List.copyOf(knowledgeBaseIds));
+    }
+
+    private static @Nullable Long toKnowledgeBaseId(@Nullable Object knowledgeBaseId) {
+        if (knowledgeBaseId instanceof Number number) {
+            return number.longValue();
+        }
+
+        if (knowledgeBaseId instanceof String string && NumberUtils.isDigits(string)) {
+            return Long.valueOf(string);
+        }
+
+        return null;
+    }
+
+    private static void visitNodes(Workflow workflow, String typePrefix, Consumer<Map<String, ?>> parametersConsumer) {
+        for (WorkflowTask workflowTask : workflow.getTasks(true)) {
+            visitNode(workflowTask.getType(), workflowTask.getParameters(), typePrefix, parametersConsumer);
+            visitClusterElements(workflowTask.getExtensions(), typePrefix, parametersConsumer);
+        }
+
+        for (WorkflowTrigger workflowTrigger : WorkflowTrigger.of(workflow)) {
+            visitNode(workflowTrigger.getType(), workflowTrigger.getParameters(), typePrefix, parametersConsumer);
         }
     }
 

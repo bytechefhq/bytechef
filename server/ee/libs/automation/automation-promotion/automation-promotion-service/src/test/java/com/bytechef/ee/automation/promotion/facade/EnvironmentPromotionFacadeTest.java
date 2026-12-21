@@ -23,7 +23,9 @@ import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange.Kind;
+import com.bytechef.ee.automation.promotion.dto.PromotionDependencies;
 import com.bytechef.ee.automation.promotion.dto.PromotionDependency;
+import com.bytechef.ee.automation.promotion.dto.PromotionDependencyResult;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
 import com.bytechef.exception.ConfigurationException;
@@ -31,6 +33,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.constant.PlatformType;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -38,6 +41,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * @version ee
@@ -62,6 +67,8 @@ class EnvironmentPromotionFacadeTest {
         Kind.DELETE, "COLUMN", "total", "orders", "total", null, true);
     private static final PromotionDependency TABLE_DEPENDENCY = new PromotionDependency(
         "DATA_TABLE", 11L, "orders", "Data table \"orders\" does not exist in Staging.");
+    private static final String UNRESOLVED_TABLE_WARNING =
+        "Data table \"invoices\" does not exist in Staging; promote it before enabling this deployment.";
 
     private final EnvironmentService environmentService = () -> List.of(Environment.values());
 
@@ -316,6 +323,179 @@ class EnvironmentPromotionFacadeTest {
     }
 
     @Test
+    void testPreviewWithOnlySkippedDependenciesKeepsTheRootHash() {
+        PromotionChange deletedWorkflow = new PromotionChange(
+            Kind.DELETE, "WORKFLOW", "sync", "chatgpt", "sync", null, true);
+        List<PromotionChange> rootChanges = List.of(deletedWorkflow, deletedWorkflow);
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of(KNOWLEDGE_BASE_DEPENDENCY));
+
+        stubPreview(rootContributor, "PROJECT_DEPLOYMENT", 1L, rootChanges, List.of("root"));
+
+        EnvironmentPromotionPreview preview = newFacade(List.of(rootContributor))
+            .preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L);
+
+        assertThat(preview.destructiveChangesHash())
+            .isEqualTo(PromotionChangeHashes.destructiveChangesHash(rootChanges));
+    }
+
+    @Test
+    void testPreviewAndPromoteAddUnresolvedDependencyWarnings() {
+        EnvironmentPromotionContributor rootContributor = mockContributor("PROJECT_DEPLOYMENT");
+
+        stubPreview(rootContributor, "PROJECT_DEPLOYMENT", 1L, List.of(ROOT_CHANGE), List.of("root"));
+        stubPromote(rootContributor, 1L, Map.of(), List.of());
+
+        when(rootContributor.dependencies(1L, Environment.DEVELOPMENT, Environment.STAGING))
+            .thenReturn(new PromotionDependencies(List.of(), List.of(UNRESOLVED_TABLE_WARNING)));
+
+        EnvironmentPromotionFacadeImpl environmentPromotionFacade = newFacade(List.of(rootContributor));
+
+        EnvironmentPromotionPreview preview = environmentPromotionFacade.preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L);
+        EnvironmentPromotionResult result = environmentPromotionFacade.promote(
+            "PROJECT_DEPLOYMENT", 1L, 0L, 1L, Map.of(), null);
+
+        assertThat(preview.warnings()).containsExactly("root", UNRESOLVED_TABLE_WARNING);
+        assertThat(result.warnings()).containsExactly(UNRESOLVED_TABLE_WARNING);
+    }
+
+    @Test
+    void testPromoteRecordsItsMetricsOnlyAfterTheCommit() {
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of());
+
+        stubPromote(rootContributor, 1L, Map.of(), List.of());
+
+        TransactionSynchronizationManager.initSynchronization();
+
+        try {
+            newFacade(List.of(rootContributor), meterRegistry)
+                .promote("PROJECT_DEPLOYMENT", 1L, 0L, 1L, Map.of(), null);
+
+            assertThat(meterRegistry.find("bytechef_environment_promotion")
+                .counter()).isNull();
+
+            for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
+                synchronization.afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
+            }
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        assertThat(meterRegistry.get("bytechef_environment_promotion")
+            .tag("outcome", "created")
+            .counter()
+            .count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void testPromoteRecordsAFailureWhenTheCommitFails() {
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of());
+
+        stubPromote(rootContributor, 1L, Map.of(), List.of());
+
+        TransactionSynchronizationManager.initSynchronization();
+
+        try {
+            newFacade(List.of(rootContributor), meterRegistry)
+                .promote("PROJECT_DEPLOYMENT", 1L, 0L, 1L, Map.of(), null);
+
+            for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
+                synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        assertThat(meterRegistry.find("bytechef_environment_promotion")
+            .tag("outcome", "created")
+            .counter()).isNull();
+        assertThat(meterRegistry.get("bytechef_environment_promotion")
+            .tag("outcome", "failed")
+            .counter()
+            .count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void testDependencyOrderComesFromTheContributor() {
+        PromotionDependency ledgerDependency = new PromotionDependency("LEDGER", 31L, "ledger", null);
+        PromotionDependency reportDependency = new PromotionDependency("REPORT", 41L, "report", null);
+        EnvironmentPromotionContributor rootContributor = rootContributor(
+            List.of(reportDependency, ledgerDependency));
+        EnvironmentPromotionContributor ledgerContributor = dependencyContributor(
+            "LEDGER", 31L, List.of(TABLE_CHANGE), List.of());
+        EnvironmentPromotionContributor reportContributor = dependencyContributor(
+            "REPORT", 41L, List.of(KNOWLEDGE_BASE_CHANGE), List.of());
+
+        when(ledgerContributor.dependencyOrder()).thenReturn(5);
+        when(reportContributor.dependencyOrder()).thenReturn(9);
+
+        EnvironmentPromotionPreview preview = newFacade(
+            List.of(rootContributor, reportContributor, ledgerContributor))
+                .preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L);
+
+        assertThat(preview.changes()).containsExactly(ROOT_CHANGE, TABLE_CHANGE, KNOWLEDGE_BASE_CHANGE);
+    }
+
+    @Test
+    void testPreviewLeavesOutTheWarningsOfALinkedTableAnotherDependencyPullsIn() {
+        PromotionChange parcelsChange = new PromotionChange(
+            Kind.CREATE, "DATA_TABLE", "parcels", null, "parcels", null, false);
+        EnvironmentPromotionContributor rootContributor = rootContributor(
+            List.of(new PromotionDependency("DATA_TABLE", 12L, "parcels", null), TABLE_DEPENDENCY));
+        EnvironmentPromotionContributor dataTableContributor = mockContributor("DATA_TABLE");
+
+        stubPreview(
+            dataTableContributor, "DATA_TABLE", 12L, List.of(parcelsChange),
+            List.of("The data table is created empty in Staging; rows are not promoted."));
+        stubPreview(
+            dataTableContributor, "DATA_TABLE", 11L, List.of(TABLE_CHANGE, parcelsChange),
+            List.of("Linked data table 'parcels' does not exist in Staging and will be created empty."));
+
+        EnvironmentPromotionPreview preview = newFacade(List.of(rootContributor, dataTableContributor))
+            .preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L);
+
+        assertThat(preview.warnings())
+            .containsExactly(
+                "root",
+                "Data table \"orders\": Linked data table 'parcels' does not exist in Staging and will be created " +
+                    "empty.");
+    }
+
+    @Test
+    void testPromoteDependenciesPromotesThemWithoutARoot() {
+        EnvironmentPromotionContributor dataTableContributor = dependencyContributor(
+            "DATA_TABLE", 11L, List.of(TABLE_CHANGE), List.of());
+
+        stubPromote(dataTableContributor, 11L, Map.of(), List.of("rows are not promoted"));
+
+        PromotionDependencyResult result = newFacade(List.of(dataTableContributor))
+            .promoteDependencies(List.of(TABLE_DEPENDENCY, KNOWLEDGE_BASE_DEPENDENCY), 0L, 1L);
+
+        assertThat(result.promotedDependencies()).containsExactly("DATA_TABLE:11");
+        assertThat(result.warnings())
+            .containsExactly(
+                "Data table \"orders\": rows are not promoted",
+                "Knowledge base \"Handbook\" does not exist in Staging.");
+    }
+
+    @Test
+    void testPromoteDependenciesFailsWhenADependencyIsNotAccessible() {
+        EnvironmentPromotionContributor dataTableContributor = mockContributor("DATA_TABLE");
+
+        when(dataTableContributor.preview(11L, Environment.DEVELOPMENT, Environment.STAGING))
+            .thenThrow(new AccessDeniedException("Access Denied"));
+
+        EnvironmentPromotionFacadeImpl environmentPromotionFacade = newFacade(List.of(dataTableContributor));
+
+        assertThatThrownBy(
+            () -> environmentPromotionFacade.promoteDependencies(List.of(TABLE_DEPENDENCY), 0L, 1L))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(dataTableContributor, never()).promote(anyLong(), any(), any(), anyMap(), any());
+    }
+
+    @Test
     void testDuplicateResourceTypeFailsConstruction() {
         List<EnvironmentPromotionContributor> contributors = List.of(
             new FirstDataTableContributor(), new SecondDataTableContributor());
@@ -461,7 +641,16 @@ class EnvironmentPromotionFacadeTest {
 
     @SuppressWarnings("unchecked")
     private EnvironmentPromotionFacadeImpl newFacade(List<EnvironmentPromotionContributor> contributors) {
+        return newFacade(contributors, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private EnvironmentPromotionFacadeImpl newFacade(
+        List<EnvironmentPromotionContributor> contributors, @Nullable MeterRegistry meterRegistry) {
+
         ObjectProvider<MeterRegistry> meterRegistryProvider = mock(ObjectProvider.class);
+
+        when(meterRegistryProvider.getIfAvailable()).thenReturn(meterRegistry);
 
         return new EnvironmentPromotionFacadeImpl(environmentService, contributors, meterRegistryProvider);
     }
@@ -481,6 +670,7 @@ class EnvironmentPromotionFacadeTest {
 
         when(contributor.getResourceType()).thenReturn(resourceType);
         when(contributor.getPlatformType()).thenReturn(PlatformType.AUTOMATION);
+        when(contributor.dependencyOrder()).thenReturn("KNOWLEDGE_BASE".equals(resourceType) ? 1 : 0);
 
         return contributor;
     }
@@ -490,7 +680,8 @@ class EnvironmentPromotionFacadeTest {
 
         stubPreview(contributor, "PROJECT_DEPLOYMENT", 1L, List.of(ROOT_CHANGE), List.of("root"));
 
-        when(contributor.dependencies(1L, Environment.DEVELOPMENT, Environment.STAGING)).thenReturn(dependencies);
+        when(contributor.dependencies(1L, Environment.DEVELOPMENT, Environment.STAGING))
+            .thenReturn(new PromotionDependencies(dependencies, List.of()));
 
         return contributor;
     }

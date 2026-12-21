@@ -37,6 +37,7 @@ import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionCandidate;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionMapping;
+import com.bytechef.ee.automation.promotion.dto.PromotionDependencies;
 import com.bytechef.ee.automation.promotion.dto.PromotionDependency;
 import com.bytechef.ee.automation.promotion.dto.PromotionLinkCandidate;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
@@ -351,15 +352,15 @@ class ProjectDeploymentPromotionContributorIntTest {
     }
 
     @Test
-    void testPreviewWarnsAboutDataTableMissingInTarget() {
+    void testDependenciesWarnAboutDataTableMissingInBothEnvironments() {
         long sourceProjectDeploymentId = createDataTableProjectDeployment("orders", "customers");
 
         stubTargetDataTables("customers");
 
-        assertThat(preview(sourceProjectDeploymentId).warnings())
+        assertThat(unresolvedWarnings(sourceProjectDeploymentId))
             .containsExactly(
-                CREATED_DISABLED_WARNING,
                 "Data table \"orders\" does not exist in Staging; promote it before enabling this deployment.");
+        assertThat(preview(sourceProjectDeploymentId).warnings()).containsExactly(CREATED_DISABLED_WARNING);
     }
 
     @Test
@@ -403,14 +404,13 @@ class ProjectDeploymentPromotionContributorIntTest {
     }
 
     @Test
-    void testPreviewWarnsAboutResourcesOfAnAgentMissingInTarget() {
+    void testDependenciesWarnAboutResourcesOfAnAgentMissingInBothEnvironments() {
         long sourceProjectDeploymentId = createAgentProjectDeployment();
 
         stubKnowledgeBase(workspaceId, Environment.DEVELOPMENT);
 
-        assertThat(preview(sourceProjectDeploymentId).warnings())
+        assertThat(unresolvedWarnings(sourceProjectDeploymentId))
             .containsExactly(
-                CREATED_DISABLED_WARNING,
                 "Data table \"orders\" does not exist in Staging; promote it before enabling this deployment.",
                 "Knowledge base \"Handbook\" does not exist in Staging; promote it before enabling this deployment.");
     }
@@ -427,6 +427,7 @@ class ProjectDeploymentPromotionContributorIntTest {
             .thenReturn(Optional.of(knowledgeBase));
 
         assertThat(preview(sourceProjectDeploymentId).warnings()).containsExactly(CREATED_DISABLED_WARNING);
+        assertThat(unresolvedWarnings(sourceProjectDeploymentId)).isEmpty();
     }
 
     @Test
@@ -477,7 +478,7 @@ class ProjectDeploymentPromotionContributorIntTest {
         long sourceProjectDeploymentId = createDataTableProjectDeployment("ghost");
 
         assertThat(dependencies(sourceProjectDeploymentId)).isEmpty();
-        assertThat(preview(sourceProjectDeploymentId).warnings())
+        assertThat(unresolvedWarnings(sourceProjectDeploymentId))
             .contains("Data table \"ghost\" does not exist in Staging; promote it before enabling this deployment.");
     }
 
@@ -527,12 +528,12 @@ class ProjectDeploymentPromotionContributorIntTest {
     }
 
     @Test
-    void testPreviewDoesNotWarnAboutDependenciesItCanResolve() {
+    void testDependenciesDoNotWarnAboutDependenciesTheyResolve() {
         long sourceProjectDeploymentId = createDataTableProjectDeployment("orders");
 
         stubDataTables(Environment.DEVELOPMENT, 11L, "orders");
 
-        assertThat(preview(sourceProjectDeploymentId).warnings())
+        assertThat(unresolvedWarnings(sourceProjectDeploymentId))
             .noneMatch(warning -> warning.startsWith("Data table \"orders\""));
     }
 
@@ -1140,8 +1141,17 @@ class ProjectDeploymentPromotionContributorIntTest {
     }
 
     private List<PromotionDependency> dependencies(long sourceProjectDeploymentId) {
-        return projectDeploymentPromotionContributor.dependencies(
+        PromotionDependencies promotionDependencies = projectDeploymentPromotionContributor.dependencies(
             sourceProjectDeploymentId, Environment.DEVELOPMENT, Environment.STAGING);
+
+        return promotionDependencies.dependencies();
+    }
+
+    private List<String> unresolvedWarnings(long sourceProjectDeploymentId) {
+        PromotionDependencies promotionDependencies = projectDeploymentPromotionContributor.dependencies(
+            sourceProjectDeploymentId, Environment.DEVELOPMENT, Environment.STAGING);
+
+        return promotionDependencies.unresolvedWarnings();
     }
 
     private List<PromotionLinkCandidate> linkCandidates(long sourceProjectDeploymentId) {

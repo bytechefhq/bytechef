@@ -9,7 +9,7 @@ package com.bytechef.ee.automation.promotion.contributor;
 
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
-import com.bytechef.ee.automation.promotion.dto.PromotionDependency;
+import com.bytechef.ee.automation.promotion.dto.PromotionDependencies;
 import com.bytechef.ee.automation.promotion.dto.PromotionLinkCandidate;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.exception.ConfigurationException;
@@ -38,13 +38,22 @@ public interface EnvironmentPromotionContributor {
 
     /**
      * Returns the resources the source uses that are promoted together with it, such as the data tables and knowledge
-     * bases a deployment's workflows use. The facade promotes them before the source, in the same transaction. Empty
-     * for resource types without dependencies.
+     * bases a deployment's workflows use, and a warning for each resource it uses that exists in neither environment.
+     * The facade promotes the dependencies before the source, in the same transaction. Empty for resource types without
+     * dependencies.
      */
-    default List<PromotionDependency> dependencies(
+    default PromotionDependencies dependencies(
         long sourceId, Environment sourceEnvironment, Environment targetEnvironment) {
 
-        return List.of();
+        return PromotionDependencies.empty();
+    }
+
+    /**
+     * Returns where resources of this type are promoted among the dependencies of another resource: lower first, so a
+     * resource that others can use is promoted before them.
+     */
+    default int dependencyOrder() {
+        return Integer.MAX_VALUE;
     }
 
     /**

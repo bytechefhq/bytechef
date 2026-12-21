@@ -9,6 +9,8 @@ package com.bytechef.ee.automation.promotion.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +19,7 @@ import com.bytechef.ee.automation.promotion.config.TestResourcePromotionContribu
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
+import com.bytechef.ee.automation.promotion.dto.PromotionDependencies;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -90,6 +93,7 @@ class EnvironmentPromotionFacadeIntTest {
         @SuppressWarnings("unchecked")
         void beforeEach() {
             when(contributor.getResourceType()).thenReturn("TEST_RESOURCE");
+            when(contributor.dependencies(anyLong(), any(), any())).thenReturn(PromotionDependencies.empty());
             when(environmentService.getEnvironments())
                 .thenReturn(List.of(Environment.DEVELOPMENT, Environment.STAGING, Environment.PRODUCTION));
             when(environmentService.getEnvironment(Environment.DEVELOPMENT.ordinal()))

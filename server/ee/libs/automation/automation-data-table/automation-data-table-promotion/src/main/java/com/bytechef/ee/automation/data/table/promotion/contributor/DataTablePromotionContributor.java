@@ -77,6 +77,14 @@ public class DataTablePromotionContributor implements EnvironmentPromotionContri
         return PlatformType.AUTOMATION;
     }
 
+    /**
+     * Data tables are promoted first among the dependencies of a resource: nothing they need is promoted with them.
+     */
+    @Override
+    public int dependencyOrder() {
+        return 0;
+    }
+
     @Override
     @PreAuthorize("hasPermission(#sourceId, 'DataTable', 'DATA_TABLE_EDIT')")
     @Transactional(readOnly = true)
