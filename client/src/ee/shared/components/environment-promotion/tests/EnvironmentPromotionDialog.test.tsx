@@ -87,6 +87,7 @@ const makePreview = (overrides: Record<string, unknown> = {}) => ({
     destructiveChangesHash: 'hash-1',
     existingTargetId: null,
     existingTargetName: null,
+    linkCandidates: [],
     resourceType: PromotionResourceType.ApiCollection,
     sourceEnvironmentId: '0',
     sourceId: 'source-1',
@@ -686,6 +687,7 @@ describe('EnvironmentPromotionDialog', () => {
             makePreview({
                 existingTargetId: 'existing-mcp-1',
                 existingTargetName: 'Existing MCP Server',
+                linkCandidates: [],
                 resourceType: PromotionResourceType.McpServer,
             })
         );

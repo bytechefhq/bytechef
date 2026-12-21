@@ -4,6 +4,7 @@ import {
     PromotionResourceType,
     useEnvironmentPromotionPreviewQuery,
     useEnvironmentsQuery,
+    useLinkEnvironmentPromotionTargetMutation,
     usePromoteToEnvironmentMutation,
 } from '@/shared/middleware/graphql';
 import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
@@ -21,6 +22,8 @@ export type EnvironmentPromotionPreviewConnectionType =
 export type EnvironmentPromotionPreviewType = EnvironmentPromotionPreviewQuery['environmentPromotionPreview'];
 
 export type EnvironmentPromotionChangeType = EnvironmentPromotionPreviewType['changes'][number];
+
+export type EnvironmentPromotionLinkCandidateType = EnvironmentPromotionPreviewType['linkCandidates'][number];
 
 export const KEEP_EXISTING_CONNECTIONS_VALUE = 'KEEP_EXISTING';
 
@@ -108,6 +111,8 @@ export function useEnvironmentPromotionDialog({
     const queryClient = useQueryClient();
 
     const {data: environmentsData} = useEnvironmentsQuery();
+
+    const linkTargetMutation = useLinkEnvironmentPromotionTargetMutation();
 
     const promoteMutation = usePromoteToEnvironmentMutation();
 
@@ -210,6 +215,14 @@ export function useEnvironmentPromotionDialog({
 
     const completeReturnToReview = () => setReturnToReviewPending(false);
 
+    const handleLinkTarget = async (targetId: string) => {
+        await linkTargetMutation.mutateAsync({
+            input: {resourceType, sourceEnvironmentId: sourceEnvironmentId.toString(), sourceId, targetId},
+        });
+
+        await previewQueryResult.refetch();
+    };
+
     const setDestructiveAcknowledged = (value: boolean) => setAcknowledgedResetKey(value ? wizardResetKey : undefined);
 
     const handlePromote = async () => {
@@ -289,10 +302,12 @@ export function useEnvironmentPromotionDialog({
     return {
         completeReturnToReview,
         destructiveChangeCount,
+        handleLinkTarget,
         handlePromote,
         handleTargetConnectionIdChange,
         handleTargetEnvironmentIdChange,
         isDestructiveAcknowledged,
+        isLinkTargetPending: linkTargetMutation.isPending,
         isPreviewError: previewQueryResult.isError,
         isPreviewFetching: previewQueryResult.isFetching,
         isPreviewLoading: previewQueryResult.isLoading,

@@ -53,6 +53,7 @@ const makePreview = (destructiveChangesHash: string) => ({
     destructiveChangesHash,
     existingTargetId: 'existing-1',
     existingTargetName: 'Existing Server',
+    linkCandidates: [],
     resourceType: PromotionResourceType.McpServer,
     sourceEnvironmentId: '0',
     sourceId: 'source-1',

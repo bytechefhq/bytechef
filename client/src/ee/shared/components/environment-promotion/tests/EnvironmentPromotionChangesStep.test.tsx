@@ -11,6 +11,7 @@ const makePreview = (overrides: Partial<EnvironmentPromotionPreviewType> = {}): 
     destructiveChangesHash: 'hash-1',
     existingTargetId: 'existing-1',
     existingTargetName: 'Existing Server',
+    linkCandidates: [],
     resourceType: PromotionResourceType.McpServer,
     sourceEnvironmentId: '0',
     sourceId: 'source-1',
