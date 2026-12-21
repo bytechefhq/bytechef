@@ -1,0 +1,3 @@
+mutation linkEnvironmentPromotionTarget($input: LinkEnvironmentPromotionTargetInput!) {
+    linkEnvironmentPromotionTarget(input: $input)
+}

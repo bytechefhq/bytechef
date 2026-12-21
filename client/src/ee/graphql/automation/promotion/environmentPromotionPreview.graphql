@@ -35,6 +35,10 @@ query environmentPromotionPreview(
         destructiveChangesHash
         existingTargetId
         existingTargetName
+        linkCandidates {
+            name
+            targetId
+        }
         resourceType
         sourceEnvironmentId
         sourceId
