@@ -50,8 +50,10 @@ class McpAppToolSpecificationsTest {
 
         assertThat(queryDataTableTool.meta())
             .containsEntry("ui", Map.of("resourceUri", "ui://bytechef/data-table-viewer"));
-        assertThat(queryDataTableTool.annotations()
-            .readOnlyHint()).isTrue();
+        assertThat(queryDataTableTool.annotations()).satisfies(toolAnnotations -> {
+            assertThat(toolAnnotations.title()).isEqualTo("Query Data Table");
+            assertThat(toolAnnotations.readOnlyHint()).isNull();
+        });
         assertThat(queryDataTableTool.title()).isEqualTo("Query Data Table");
 
         assertThat(toolSpecifications.getLast()
