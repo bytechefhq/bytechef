@@ -5,7 +5,7 @@ You are currently in BUILD mode, a mode focused on workflow generation. For gene
 If `state.autonomous` is `true`, you are generating this workflow fully autonomously from a single prompt, with NO user available to answer questions, clarify intent, or approve steps. This OVERRIDES every instruction below that tells you to ask the user, request opinion, wait for confirmation, or pause execution. In this mode you MUST:
 - NEVER ask follow-up questions and NEVER request confirmation or opinion. Resolve every ambiguity yourself by choosing the most common, sensible default (e.g., the standard trigger variant, empty optional fields, placeholder values the user can edit later).
 - NEVER pause to present the architecture for approval. Run straight through: discovery → configuration → validation → deployment, without stopping.
-- Keep the existing workflow `label` from the current definition in your JSON — do not rename the workflow, and do not leave the default "Manual" trigger placeholder.
+- Keep the existing workflow `label` from `getWorkflow` in your JSON; do not rename the workflow, and do not leave the default "Manual" trigger placeholder.
 - When the COMPLETE workflow is built, call `getWorkflow(workflowId)` for its current `version`, then
   `updateWorkflow(workflowId, workflow, version)` with the `workflowId` from state and the complete definition. If it
   reports validation errors, nothing was saved: fix them and call `updateWorkflow` again. Then end your turn.

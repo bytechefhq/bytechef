@@ -35,8 +35,13 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.tool.PersistedWorkflowChecker;
+import com.bytechef.automation.configuration.tool.WorkflowOutlineRenderer;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -44,14 +49,21 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class WorkflowEditorSpringAIAgentTest {
+
+    private static final String OUTLINE_DEFINITION = """
+        {"tasks": [{"name": "httpClient_1", "type": "httpClient/v1/get",
+            "parameters": {"uri": "https://example.com/v1"}}]}""";
 
     private final WorkflowService workflowService = mock(WorkflowService.class);
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade = mock(WorkflowNodeOutputFacade.class);
@@ -111,6 +123,70 @@ class WorkflowEditorSpringAIAgentTest {
             "%s%n%s%n%nState:%n%s%n%nContext:%n%s%n".formatted(
                 "system", WorkflowEditorSpringAIAgent.ADDITIONAL_RULES, state, joinContexts(contexts)));
         assertThat(systemMessage.getId()).isNotBlank();
+    }
+
+    @Test
+    void testOutlineAgentSendsTheOutlineWithoutTheDefinition() throws Exception {
+        stubAccessibleWorkflow(OUTLINE_DEFINITION);
+
+        List<Context> contexts = new ArrayList<>();
+
+        SystemMessage systemMessage = newOutlineAgent(null).createSystemMessage(newState("wf-1", 7L), contexts);
+
+        assertThat(contexts).extracting(Context::description)
+            .containsExactly("Current Workflow Outline", "Current Outputs");
+        assertThat(contexts.getFirst()
+            .value()).isEqualTo("version 4\ntask  httpClient_1  httpClient/v1/get");
+        assertThat(systemMessage.getContent()).contains(WorkflowEditorSpringAIAgent.OUTLINE_RULE)
+            .doesNotContain("https://example.com/v1");
+    }
+
+    @Test
+    void testOutlineCarriesCheckerMarkersOfTheEnvironmentOfThePanel() throws Exception {
+        stubAccessibleWorkflow(OUTLINE_DEFINITION);
+
+        PersistedWorkflowChecker persistedWorkflowChecker = mock(PersistedWorkflowChecker.class);
+        List<Environment> environments = new ArrayList<>();
+
+        when(persistedWorkflowChecker.check("wf-1")).thenAnswer(invocation -> {
+            environments.add(EnvironmentContext.fetchCurrentEnvironment());
+
+            return List.of(new PersistedWorkflowChecker.Issue("httpClient_1", "bad uri", false));
+        });
+
+        State state = newState("wf-1", 7L);
+
+        state.set("environmentId", "1");
+
+        List<Context> contexts = new ArrayList<>();
+
+        newOutlineAgent(persistedWorkflowChecker).createSystemMessage(state, contexts);
+
+        assertThat(contexts.getFirst()
+            .value()).isEqualTo("version 4\ntask  httpClient_1  httpClient/v1/get  ! bad uri");
+        assertThat(environments).containsExactly(Environment.STAGING);
+        assertThat(EnvironmentContext.fetchCurrentEnvironment()).isNull();
+    }
+
+    @Test
+    void testOutlineSurvivesAFailingCheck() throws Exception {
+        stubAccessibleWorkflow(OUTLINE_DEFINITION);
+
+        PersistedWorkflowChecker persistedWorkflowChecker = mock(PersistedWorkflowChecker.class);
+
+        when(persistedWorkflowChecker.check("wf-1")).thenThrow(new IllegalStateException("boom"));
+
+        State state = newState("wf-1", 7L);
+
+        state.set("environmentId", "1");
+
+        List<Context> contexts = new ArrayList<>();
+
+        newOutlineAgent(persistedWorkflowChecker).createSystemMessage(state, contexts);
+
+        assertThat(contexts.getFirst()
+            .value()).startsWith(
+                "version 4\ntask  httpClient_1  httpClient/v1/get\nnot checked for errors: the check failed");
     }
 
     @Test
@@ -223,13 +299,18 @@ class WorkflowEditorSpringAIAgentTest {
     }
 
     private void stubAccessibleWorkflow() {
+        stubAccessibleWorkflow("{\"tasks\":[]}");
+    }
+
+    private void stubAccessibleWorkflow(String definition) {
         runSupplierInline();
 
         when(permissionService.hasWorkflowScope("wf-1", "WORKFLOW_VIEW")).thenReturn(true);
 
         Workflow workflow = mock(Workflow.class);
 
-        when(workflow.getDefinition()).thenReturn("{\"tasks\":[]}");
+        when(workflow.getDefinition()).thenReturn(definition);
+        when(workflow.getVersion()).thenReturn(4);
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
         when(workflowNodeOutputFacade.getPreviousWorkflowNodeOutputs("wf-1", null, 0)).thenReturn(List.of());
     }
@@ -250,6 +331,25 @@ class WorkflowEditorSpringAIAgentTest {
     private WorkflowEditorSpringAIAgent newAgent() throws Exception {
         return WorkflowEditorSpringAIAgent.builder(
             workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator)
+            .agentId("test")
+            .chatModel(mock(ChatModel.class))
+            .systemMessage("system")
+            .state(new State(new HashMap<>()))
+            .build();
+    }
+
+    private WorkflowEditorSpringAIAgent newOutlineAgent(PersistedWorkflowChecker persistedWorkflowChecker)
+        throws Exception {
+
+        DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
+
+        if (persistedWorkflowChecker != null) {
+            beanFactory.registerSingleton("persistedWorkflowChecker", persistedWorkflowChecker);
+        }
+
+        return WorkflowEditorSpringAIAgent.builder(
+            workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator,
+            new WorkflowOutlineRenderer(beanFactory.getBeanProvider(PersistedWorkflowChecker.class)))
             .agentId("test")
             .chatModel(mock(ChatModel.class))
             .systemMessage("system")

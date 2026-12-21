@@ -20,7 +20,6 @@ import static com.bytechef.automation.configuration.exception.ProjectWorkflowErr
 
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
-import com.bytechef.ai.tool.exception.UnknownEnvironmentException;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.ai.tool.WorkspaceNotAccessibleException;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
@@ -49,7 +48,6 @@ import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.S
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import com.bytechef.platform.workflow.validator.outline.WorkflowNodes;
-import com.bytechef.platform.workflow.validator.outline.WorkflowOutline;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -120,15 +118,13 @@ public class ProjectWorkflowTools {
         "FULL (default) returns the whole definition. OUTLINE returns a short outline instead: one line per node " +
             "with its name, type and validation errors, nested by slot.";
 
-    private static final String OUTLINE_NOT_CHECKED =
-        "not checked for errors: no environment is set, call checkWorkflow with an environment";
-
     private final ComponentDefinitionFacade componentDefinitionFacade;
     private final ProjectFacade projectFacade;
     private final ProjectWorkflowFacade projectWorkflowFacade;
     private final ScopedProjectGuard scopedProjectGuard;
     private final ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider;
     private final ToolArtifactRecorder toolArtifactRecorder;
+    private final WorkflowOutlineRenderer workflowOutlineRenderer;
     private final ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider;
     private final WorkspaceConnectionFacade workspaceConnectionFacade;
     private final WorkspaceFacade workspaceFacade;
@@ -148,6 +144,7 @@ public class ProjectWorkflowTools {
         this.scopedProjectGuard = scopedProjectGuard;
         this.persistedWorkflowCheckerProvider = persistedWorkflowCheckerProvider;
         this.toolArtifactRecorder = toolArtifactRecorder;
+        this.workflowOutlineRenderer = new WorkflowOutlineRenderer(persistedWorkflowCheckerProvider);
         this.workflowValidatorFacadeProvider = workflowValidatorFacadeProvider;
         this.workspaceConnectionFacade = workspaceConnectionFacade;
         this.workspaceFacade = workspaceFacade;
@@ -195,45 +192,12 @@ public class ProjectWorkflowTools {
                 projectWorkflowDTO.getWorkflowUuid(), projectWorkflowDTO.getLabel(),
                 projectWorkflowDTO.getDescription(), null, projectWorkflowDTO.getVersion(),
                 projectWorkflowDTO.getCreatedDate(), projectWorkflowDTO.getLastModifiedDate(),
-                outline(workflowId, definition, projectWorkflowDTO.getVersion()), nodes);
+                workflowOutlineRenderer.render(workflowId, definition, projectWorkflowDTO.getVersion()), nodes);
         } catch (Exception e) {
             log.error("getWorkflow({}): Failed to get workflow {}", workflowId, workflowId, e);
 
             throw ToolUtils.toToolExecutionException("get workflow", e, GET_WORKFLOW);
         }
-    }
-
-    private String outline(String workflowId, String definition, int version) {
-        PersistedWorkflowChecker persistedWorkflowChecker = persistedWorkflowCheckerProvider.getIfAvailable();
-
-        if (persistedWorkflowChecker == null) {
-            return WorkflowOutline.render(definition, version, Map.of(), Map.of());
-        }
-
-        try {
-            return WorkflowOutline.render(
-                definition, version, messagesByNode(persistedWorkflowChecker.check(workflowId)),
-                messagesByNode(persistedWorkflowChecker.checkWarnings(workflowId)));
-        } catch (UnknownEnvironmentException exception) {
-            log.debug("The outline of workflow {} is not checked: no environment is set", workflowId, exception);
-
-            return WorkflowOutline.render(definition, version, Map.of(), Map.of()) + "\n" + OUTLINE_NOT_CHECKED;
-        }
-    }
-
-    private static Map<String, List<String>> messagesByNode(List<PersistedWorkflowChecker.Issue> issues) {
-        Map<String, List<String>> messagesByNode = new HashMap<>();
-
-        for (PersistedWorkflowChecker.Issue issue : issues) {
-            String nodeName = issue.nodeName();
-
-            if (nodeName != null) {
-                messagesByNode.computeIfAbsent(nodeName, key -> new ArrayList<>())
-                    .add(issue.message());
-            }
-        }
-
-        return messagesByNode;
     }
 
     private static Map<String, Object> readNodes(String definition, List<String> nodeNames) {
