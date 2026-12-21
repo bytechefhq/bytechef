@@ -23,6 +23,7 @@ import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.ReadProjectTools;
 import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
+import com.bytechef.automation.configuration.tool.WorkflowTestTools;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -43,8 +44,8 @@ public class ProjectAgentToolCallbackContributorConfiguration {
 
     private static final Set<String> APPROVAL_REQUIRED_TOOL_NAMES = Set.of(
         "createProjectDeployment", "deleteProject", "deleteProjectDeployment", "deleteWorkflow", "promoteWorkflow",
-        "publishProject", "rollbackProjectDeployment", "toggleProjectDeployment", "updateProjectDeployment",
-        "updateProjectDeploymentWorkflow");
+        "publishProject", "rollbackProjectDeployment", "testWorkflow", "toggleProjectDeployment",
+        "updateProjectDeployment", "updateProjectDeploymentWorkflow");
 
     private static final Set<String> PINNED_TOOL_NAMES = Set.of(
         "checkWorkflow", "createProject", "createProjectWorkflow", "getWorkflow", "listProjects", "listWorkflows",
@@ -59,12 +60,14 @@ public class ProjectAgentToolCallbackContributorConfiguration {
         ObjectProvider<ReadProjectWorkflowTools> readProjectWorkflowToolsProvider,
         ObjectProvider<ProjectTools> projectToolsProvider,
         ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider,
-        ObjectProvider<DeploymentToolCallbacksFactory> deploymentToolCallbacksFactoryProvider) {
+        ObjectProvider<DeploymentToolCallbacksFactory> deploymentToolCallbacksFactoryProvider,
+        ObjectProvider<WorkflowTestTools> workflowTestToolsProvider) {
 
         return scope -> switch (scope) {
             case AI_HUB -> {
                 List<ToolCallback> toolCallbacks = new ArrayList<>(
-                    toolCallbacks(projectToolsProvider, projectWorkflowLifecycleToolsProvider));
+                    toolCallbacks(projectToolsProvider, projectWorkflowLifecycleToolsProvider,
+                        workflowTestToolsProvider));
 
                 DeploymentToolCallbacksFactory deploymentToolCallbacksFactory =
                     deploymentToolCallbacksFactoryProvider.getIfAvailable();

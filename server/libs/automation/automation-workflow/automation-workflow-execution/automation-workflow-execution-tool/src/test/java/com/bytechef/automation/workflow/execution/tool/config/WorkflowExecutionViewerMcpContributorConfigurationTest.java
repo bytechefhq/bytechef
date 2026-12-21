@@ -25,6 +25,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.Workflow.Format;
@@ -138,11 +139,29 @@ class WorkflowExecutionViewerMcpContributorConfigurationTest {
             provider(new StaticListableBeanFactory(Map.of("workspaceFacade", workspaceFacade)), WorkspaceFacade.class));
 
         assertThat(contributor.getToolCallbacks()).isEmpty();
-        assertThat(contributor.getMcpAppUiDescriptors()).containsOnlyKeys("getWorkflowExecution");
+        assertThat(contributor.getMcpAppUiDescriptors()).containsOnlyKeys("getWorkflowExecution", "testWorkflow");
         assertThat(contributor.getMcpAppUiDescriptors()
             .get("getWorkflowExecution")
             .resourceUri())
                 .isEqualTo(WorkflowExecutionViewerMcpContributorConfiguration.WORKFLOW_EXECUTION_VIEWER_URI);
+    }
+
+    @Test
+    void testViewerDescriptorCoversTestWorkflow() {
+        Map<String, McpAppUiDescriptor> descriptors = contributor().getMcpAppUiDescriptors();
+
+        assertThat(descriptors).containsKey("testWorkflow");
+        assertThat(descriptors.get("testWorkflow")
+            .resourceUri()).isEqualTo(WorkflowExecutionViewerMcpContributorConfiguration.WORKFLOW_EXECUTION_VIEWER_URI);
+
+        Map<String, Object> structuredContent = descriptors.get("testWorkflow")
+            .structuredContentShaper()
+            .apply(
+                "{\"testJobId\":7,\"outcome\":\"COMPLETED\",\"taskExecutions\":[{\"name\":\"task_1\"," +
+                    "\"status\":\"COMPLETED\"}]}");
+
+        assertThat(structuredContent).containsEntry("outcome", "COMPLETED");
+        assertThat(structuredContent.get("taskExecutions")).isInstanceOf(List.class);
     }
 
     @Test

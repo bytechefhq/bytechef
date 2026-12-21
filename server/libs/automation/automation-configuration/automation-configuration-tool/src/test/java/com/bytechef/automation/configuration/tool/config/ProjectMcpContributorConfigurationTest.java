@@ -22,9 +22,12 @@ import static org.mockito.Mockito.mock;
 import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowTestFacade;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowMcpTools;
+import com.bytechef.automation.configuration.tool.ScopedProjectGuard;
+import com.bytechef.automation.configuration.tool.WorkflowTestTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -53,6 +56,12 @@ class ProjectMcpContributorConfigurationTest {
 
         assertThat(toolNames)
             .contains("listProjects", "createProject", "getWorkflow", "updateWorkflow", "listWorkspaces");
+    }
+
+    @Test
+    void testMcpContributorOffersTestWorkflow() {
+        assertThat(getToolNames(createContributor(true))).contains("testWorkflow");
+        assertThat(getToolNames(createContributor(true, false))).doesNotContain("testWorkflow");
     }
 
     @Test
@@ -138,6 +147,10 @@ class ProjectMcpContributorConfigurationTest {
     }
 
     private McpServerToolCallbackContributor createContributor(boolean withTools) {
+        return createContributor(withTools, withTools);
+    }
+
+    private McpServerToolCallbackContributor createContributor(boolean withTools, boolean withWorkflowTestTools) {
         DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
 
         if (withTools) {
@@ -148,11 +161,18 @@ class ProjectMcpContributorConfigurationTest {
             beanFactory.registerSingleton("workspaceTools", mock(WorkspaceTools.class));
         }
 
+        if (withWorkflowTestTools) {
+            beanFactory.registerSingleton(
+                "workflowTestTools",
+                new WorkflowTestTools(mock(ProjectWorkflowTestFacade.class), mock(ScopedProjectGuard.class)));
+        }
+
         return configuration.projectMcpContributor(
             beanFactory.getBeanProvider(ProjectTools.class),
             beanFactory.getBeanProvider(ProjectWorkflowLifecycleTools.class),
             beanFactory.getBeanProvider(ProjectWorkflowMcpTools.class),
-            beanFactory.getBeanProvider(WorkspaceTools.class));
+            beanFactory.getBeanProvider(WorkspaceTools.class),
+            beanFactory.getBeanProvider(WorkflowTestTools.class));
     }
 
     private static List<String> getToolNames(McpServerToolCallbackContributor contributor) {

@@ -361,7 +361,7 @@ public final class AiHubAgentFixtures {
             new ProjectAgentToolCallbackContributorConfiguration().projectAgentToolCallbackContributor(
                 availableProvider(readProjectTools), availableProvider(readProjectWorkflowTools),
                 availableProvider(projectTools), availableProvider(projectWorkflowLifecycleTools),
-                deploymentToolCallbacksFactoryProvider()),
+                deploymentToolCallbacksFactoryProvider(), availableProvider(null)),
             new WorkflowExecutionAgentToolCallbackContributorConfiguration()
                 .workflowExecutionAgentToolCallbackContributor(availableProvider(workflowExecutionTools)),
             new ComponentAgentToolCallbackContributorConfiguration().componentAgentToolCallbackContributor(
