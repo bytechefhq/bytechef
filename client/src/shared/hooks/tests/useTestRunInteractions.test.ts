@@ -320,6 +320,7 @@ describe('useTestRunInteractions', () => {
             await rejection;
 
             expect(consumed).toBe(true);
+            expect(onPaused).toHaveBeenCalledTimes(1);
             expect(messages).toHaveLength(2);
             expect(getCardData(messages[1]).resumeId).toBe('resume-1');
             expect(result.current.isTestRunActive('resume-1')).toBe(true);
@@ -386,6 +387,48 @@ describe('useTestRunInteractions', () => {
 
             expect(result.current.onRequestError(500)).toBe(false);
             expect(messages).toHaveLength(2);
+        });
+    });
+
+    describe('onRequestAbort', () => {
+        it('rejects the decision whose request was aborted, so that it can be sent again', async () => {
+            const {result} = renderInteractions();
+
+            act(() => result.current.eventHandlers.approval_request(APPROVAL_EVENT));
+
+            let approval!: Promise<void>;
+
+            act(() => {
+                approval = result.current.resolveApproval('resume-1', {approved: true});
+            });
+
+            const rejection = expect(approval).rejects.toThrow('Failed to submit your decision. Please try again.');
+
+            act(() => result.current.onRequestAbort(setStreamRequest.mock.lastCall![0]));
+
+            await rejection;
+
+            expect(messages).toHaveLength(2);
+            expect(onPaused).toHaveBeenCalledTimes(1);
+            expect(result.current.isTestRunActive('resume-1')).toBe(true);
+        });
+
+        it('ignores the abort of the stream that the decision replaced', async () => {
+            const {result} = renderInteractions();
+
+            act(() => result.current.eventHandlers.approval_request(APPROVAL_EVENT));
+
+            let approval!: Promise<void>;
+
+            act(() => {
+                approval = result.current.resolveApproval('resume-1', {approved: true});
+            });
+            act(() => result.current.onRequestAbort({url: '/tests'}));
+            act(() => result.current.onRequestSuccess());
+
+            await expect(approval).resolves.toBeUndefined();
+
+            expect(messages).toHaveLength(3);
         });
     });
 
@@ -566,6 +609,7 @@ describe('useTestRunInteractions', () => {
             await rejection;
 
             expect(messages).toHaveLength(2);
+            expect(onPaused).toHaveBeenCalledTimes(1);
             expect(setStreamRequest).toHaveBeenLastCalledWith(null);
             expect(stopPausedRun).toHaveBeenCalledExactlyOnceWith(JOB_ID);
             expect(result.current.onRequestError(500)).toBe(false);

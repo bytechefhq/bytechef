@@ -208,6 +208,34 @@ export function removeLastAssistantMessage(messages: ThreadMessageLike[]): Threa
     return messages.filter((_, index) => index !== lastAssistantMessageIndex);
 }
 
+export function setApprovalRequestDecision(
+    messages: ThreadMessageLike[],
+    resumeId: string,
+    approved: boolean
+): ThreadMessageLike[] {
+    return messages.map((message) => {
+        if (typeof message.content === 'string') {
+            return message;
+        }
+
+        const contentParts = message.content as ContentPartType[];
+
+        const isDecidedPart = ({data, type}: ContentPartType) =>
+            type === 'data-approval-request' && (data as ApprovalRequestEventI).resumeId === resumeId;
+
+        if (!contentParts.some(isDecidedPart)) {
+            return message;
+        }
+
+        return {
+            ...message,
+            content: contentParts.map((part) =>
+                isDecidedPart(part) ? {...part, data: {...(part.data as ApprovalRequestEventI), approved}} : part
+            ),
+        } as unknown as ThreadMessageLike;
+    });
+}
+
 export function setLastAssistantMessageError(messages: ThreadMessageLike[], errorMessage: string): ThreadMessageLike[] {
     const updatedMessages = [...messages];
     const errorStatus = {error: errorMessage, reason: 'error' as const, type: 'incomplete' as const};

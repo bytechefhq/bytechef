@@ -2,6 +2,7 @@ import {
     appendToLastAssistantMessage as appendHelper,
     placeAssistantContent as placeContentHelper,
     removeLastAssistantMessage as removeMessageHelper,
+    setApprovalRequestDecision as setDecisionHelper,
     setLastAssistantMessageContent as setContentHelper,
 } from '@/shared/util/assistant-message-utils';
 import {generateRandomId} from '@/shared/util/random-utils';
@@ -24,6 +25,7 @@ interface WorkflowTestChatStateI {
     appendToLastAssistantMessage: (delta: string) => void;
     placeAssistantContent: (content: ThreadMessageLike['content']) => void;
     removeLastAssistantMessage: () => void;
+    setApprovalRequestDecision: (resumeId: string, approved: boolean) => void;
     setLastAssistantMessageContent: (content: ThreadMessageLike['content']) => void;
     resetMessages: () => void;
 
@@ -66,6 +68,11 @@ const useWorkflowTestChatStore = create<WorkflowTestChatStateI>()(
                 set((state) => ({
                     ...state,
                     messages: removeMessageHelper(state.messages),
+                })),
+            setApprovalRequestDecision: (resumeId, approved) =>
+                set((state) => ({
+                    ...state,
+                    messages: setDecisionHelper(state.messages, resumeId, approved),
                 })),
             setLastAssistantMessageContent: (content) =>
                 set((state) => ({

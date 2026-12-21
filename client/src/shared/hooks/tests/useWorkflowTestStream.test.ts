@@ -1297,4 +1297,113 @@ describe('useWorkflowTestStream', () => {
         });
         expect(mockWorkflowTestClusterElementCallRecords['10'][0]).toMatchObject({id: 'a', status});
     });
+
+    describe('of a pausable run', () => {
+        const getSSEOptions = () => (useSSE as any).mock.lastCall[1];
+
+        it('persists the job id again and keeps the node states when a resumed run starts', () => {
+            const onStart = vi.fn();
+
+            renderHook(() => useWorkflowTestStream({onStart, workflowId: 'workflow-123'}));
+
+            act(() => {
+                getSSEOptions().eventHandlers.start({jobId: '7', resumed: true});
+            });
+
+            expect(mockPersistJobId).toHaveBeenCalledExactlyOnceWith('7');
+            expect(onStart).toHaveBeenCalledWith('7');
+            expect(mockResetWorkflowTestNodeStates).not.toHaveBeenCalled();
+            expect(mockSetWorkflowTestNodeState).not.toHaveBeenCalled();
+        });
+
+        it('clears the persisted job id when the run pauses and tells the given handler', () => {
+            const suspended = vi.fn();
+
+            renderHook(() => useWorkflowTestStream({eventHandlers: {suspended}, workflowId: 'workflow-123'}));
+
+            act(() => {
+                getSSEOptions().eventHandlers.suspended({jobId: '7'});
+            });
+
+            expect(mockPersistJobId).toHaveBeenCalledExactlyOnceWith(null);
+            expect(suspended).toHaveBeenCalledExactlyOnceWith({jobId: '7'});
+        });
+
+        it('shows the final message of the run that continues after a question of the given handler', () => {
+            const askUserQuestion = vi.fn();
+
+            useWorkflowTestChatStore.setState({messages: [{content: 'Which color?', role: 'assistant'}]});
+
+            renderHook(() =>
+                useWorkflowTestStream({
+                    eventHandlers: {ask_user_question: askUserQuestion},
+                    workflowId: 'workflow-123',
+                })
+            );
+
+            const question = {jobId: '7', questions: []};
+
+            act(() => {
+                getSSEOptions().eventHandlers.start({jobId: '7'});
+                getSSEOptions().eventHandlers.ask_user_question(question);
+                getSSEOptions().eventHandlers.suspended({jobId: '7'});
+            });
+
+            expect(askUserQuestion).toHaveBeenCalledExactlyOnceWith(question);
+            expect(useWorkflowTestChatStore.getState().messages).toEqual([
+                {content: 'Which color?', role: 'assistant'},
+            ]);
+
+            act(() => {
+                useWorkflowTestChatStore.getState().setMessage({content: '', role: 'assistant'});
+                getSSEOptions().eventHandlers.start({jobId: '7', resumed: true});
+                getSSEOptions().eventHandlers.result({job: {outputs: {message: 'Blue it is'}, status: 'COMPLETED'}});
+            });
+
+            expect(useWorkflowTestChatStore.getState().messages.at(-1)?.content).toBe('Blue it is');
+        });
+
+        it('leaves the error unset only for a request error the caller consumed', () => {
+            vi.mocked(useSSE).mockReturnValue({close: mockClose, error: 'HTTP 410'} as any);
+
+            const onRequestError = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
+
+            const {result} = renderHook(() => useWorkflowTestStream({onRequestError, workflowId: 'workflow-123'}));
+
+            act(() => getSSEOptions().onRequestError(410));
+
+            expect(onRequestError).toHaveBeenCalledWith(410);
+            expect(result.current.error).toBeNull();
+
+            act(() => getSSEOptions().onRequestError(500));
+
+            expect(result.current.error).toBe('HTTP 410');
+
+            vi.mocked(useSSE).mockReturnValue({close: mockClose, error: mockError} as any);
+        });
+
+        it('shows an error of the stream that follows a consumed request error', () => {
+            const onRequestSuccess = vi.fn();
+
+            const {rerender, result} = renderHook(() =>
+                useWorkflowTestStream({
+                    onRequestError: () => true,
+                    onRequestSuccess,
+                    workflowId: 'workflow-123',
+                })
+            );
+
+            act(() => getSSEOptions().onRequestError(410));
+            act(() => getSSEOptions().onRequestSuccess());
+
+            vi.mocked(useSSE).mockReturnValue({close: mockClose, error: 'Connection error occurred'} as any);
+
+            rerender();
+
+            expect(onRequestSuccess).toHaveBeenCalledTimes(1);
+            expect(result.current.error).toBe('Connection error occurred');
+
+            vi.mocked(useSSE).mockReturnValue({close: mockClose, error: mockError} as any);
+        });
+    });
 });

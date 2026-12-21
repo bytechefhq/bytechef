@@ -20,9 +20,13 @@ import {useCallback, useRef, useState} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
 export interface UseWorkflowTestStreamProps {
+    eventHandlers?: Record<string, (data: unknown) => void>;
     workflowId: string;
     onResult?: (execution: WorkflowTestExecution) => void;
     onError?: (errorMessage?: string) => void;
+    onRequestAbort?: (request: SSERequestType) => void;
+    onRequestError?: (status: number | null) => boolean;
+    onRequestSuccess?: () => void;
     onStart?: (jobId: string) => void;
     onStreamEnd?: () => void;
 }
@@ -227,12 +231,17 @@ export interface UseWorkflowTestStreamResultI {
 }
 
 export function useWorkflowTestStream({
+    eventHandlers,
     onError,
+    onRequestAbort,
+    onRequestError,
+    onRequestSuccess,
     onResult,
     onStart,
     onStreamEnd,
     workflowId,
 }: UseWorkflowTestStreamProps): UseWorkflowTestStreamResultI {
+    const [requestErrorConsumed, setRequestErrorConsumed] = useState(false);
     const [streamRequest, setStreamRequest] = useState<SSERequestType>(null);
 
     const progressOwnedNodeNamesRef = useRef(new Set<string>());
@@ -365,20 +374,24 @@ export function useWorkflowTestStream({
             start: (data) => {
                 try {
                     const startData =
-                        typeof data === 'string' ? JSON.parse(data) : (data as {jobId: number; triggerName?: string});
+                        typeof data === 'string'
+                            ? JSON.parse(data)
+                            : (data as {jobId: number; resumed?: boolean; triggerName?: string});
 
                     const jobId = String(startData.jobId);
 
-                    resetWorkflowTestNodeStates(workflowId);
-                    setWorkflowTestNodeState(
-                        startData.triggerName || getTestRunTriggerName(useWorkflowDataStore.getState().workflow),
-                        {
-                            status: 'COMPLETED',
-                        }
-                    );
+                    if (!startData.resumed) {
+                        resetWorkflowTestNodeStates(workflowId);
+                        setWorkflowTestNodeState(
+                            startData.triggerName || getTestRunTriggerName(useWorkflowDataStore.getState().workflow),
+                            {
+                                status: 'COMPLETED',
+                            }
+                        );
 
-                    progressOwnedNodeNamesRef.current.clear();
-                    questionShownRef.current = false;
+                        progressOwnedNodeNamesRef.current.clear();
+                        questionShownRef.current = false;
+                    }
 
                     persistJobId(jobId);
 
@@ -441,6 +454,12 @@ export function useWorkflowTestStream({
                     setWorkflowTestNodeState(payload.name, {status: 'RUNNING'});
                 }
             },
+            ...eventHandlers,
+            suspended: (data) => {
+                persistJobId(null);
+
+                eventHandlers?.suspended?.(data);
+            },
         },
         onClose: () => {
             clearRunningNodeStates();
@@ -452,6 +471,13 @@ export function useWorkflowTestStream({
                 onStreamEnd();
             }
         },
+        onRequestAbort,
+        onRequestError: (status) => setRequestErrorConsumed(onRequestError?.(status) ?? false),
+        onRequestSuccess: () => {
+            setRequestErrorConsumed(false);
+
+            onRequestSuccess?.();
+        },
     });
 
     const close = useCallback(() => {
@@ -462,7 +488,7 @@ export function useWorkflowTestStream({
 
     return {
         close,
-        error,
+        error: requestErrorConsumed ? null : error,
         getPersistedJobId,
         persistJobId,
         setStreamRequest,

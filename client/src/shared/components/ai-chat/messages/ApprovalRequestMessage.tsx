@@ -1,23 +1,49 @@
 import Button from '@/components/Button/Button';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
-import {REVIEWER_REQUIRED_MESSAGE, useApprovalResolution} from '@/shared/components/ai-chat/approvalResolutionContext';
+import {
+    REVIEWER_REQUIRED_MESSAGE,
+    TEST_RUN_ENDED_MESSAGE,
+    useApprovalResolution,
+} from '@/shared/components/ai-chat/approvalResolutionContext';
 import ApprovalForm from '@/shared/components/approval-form/ApprovalForm';
 import {useResumeJobMutation} from '@/shared/mutations/platform/resumeJobs.mutations';
+import {ApprovalChannelI} from '@/shared/util/assistant-message-utils';
 import {DataMessagePartProps} from '@assistant-ui/react';
 import {ShieldCheckIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 
 export interface ApprovalRequestDataI {
     approved?: boolean | null;
+    channels?: ApprovalChannelI[];
     expiresAt?: string;
     formDescription?: string;
     formTitle?: string;
     formUrl?: string;
     hasInputs?: boolean;
+    inputs?: unknown[];
+    jobId?: string;
     kind: 'approval-request';
     resumeId: string;
 }
+
+const TEST_RUN_INPUTS_MESSAGE =
+    'This approval has inputs, which test runs do not support yet. Approve or deny without them.';
+
+const getDeployedChannelsMessage = (channels: ApprovalChannelI[] = []): string | null => {
+    const labels = channels
+        .filter(({clusterElementName, componentName}) => clusterElementName !== 'chat' || componentName !== 'chat')
+        .map(({label}) => label);
+
+    if (labels.length === 0) {
+        return null;
+    }
+
+    const lastLabel = labels[labels.length - 1];
+    const labelList = labels.length === 1 ? lastLabel : `${labels.slice(0, -1).join(', ')} and ${lastLabel}`;
+
+    return `In a deployed run, this request also goes to ${labelList}.`;
+};
 
 const formatExpiry = (expiresAt?: string): string | null => {
     if (!expiresAt) {
@@ -64,6 +90,13 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
     const expiryLabel = formatExpiry(data.expiresAt);
     const resolved = data.approved === undefined ? submittedApproval : data.approved;
 
+    const testRun = !!data.jobId && !data.formUrl;
+
+    const deployedChannelsMessage = testRun ? getDeployedChannelsMessage(data.channels) : null;
+    const testRunEnded = testRun && !submitting && approvalResolution?.isTestRunActive?.(resumeId) === false;
+
+    const disabled = submitting || testRunEnded;
+
     const resolve = async (approved: boolean) => {
         setSubmitting(true);
         setSubmitError(null);
@@ -105,7 +138,7 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                 Approval required
             </div>
 
-            {!data.hasInputs && resolved === null && expiryLabel && (
+            {!testRun && !data.hasInputs && resolved === null && expiryLabel && (
                 <div className="text-xs text-muted-foreground">Expires {expiryLabel}</div>
             )}
 
@@ -113,7 +146,7 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                 <div className="text-sm text-muted-foreground" role="status">
                     {resolved ? 'Approved — the workflow is continuing.' : 'Discarded.'}
                 </div>
-            ) : data.hasInputs ? (
+            ) : data.hasInputs && !testRun ? (
                 <ApprovalForm id={resumeId} showHeader submitHandler={submitHandler} />
             ) : (
                 <>
@@ -123,11 +156,19 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                         <div className="text-sm whitespace-pre-line text-muted-foreground">{data.formDescription}</div>
                     )}
 
+                    {testRun && !!data.inputs?.length && (
+                        <div className="text-xs text-muted-foreground">{TEST_RUN_INPUTS_MESSAGE}</div>
+                    )}
+
+                    {deployedChannelsMessage && (
+                        <div className="text-xs text-muted-foreground">{deployedChannelsMessage}</div>
+                    )}
+
                     <div className="space-y-2">
                         <Label htmlFor={`approval-comment-${resumeId}`}>Comment (optional)</Label>
 
                         <Textarea
-                            disabled={submitting}
+                            disabled={disabled}
                             id={`approval-comment-${resumeId}`}
                             onChange={(event) => setComment(event.target.value)}
                             placeholder="Add a note for the requester — included whether you approve or discard."
@@ -135,7 +176,7 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                         />
                     </div>
 
-                    {submitError && (
+                    {submitError && !testRunEnded && (
                         <div className="text-sm text-destructive" role="alert">
                             {submitError}
 
@@ -151,12 +192,12 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                     )}
 
                     <div className="flex gap-3">
-                        <Button disabled={submitting} onClick={() => resolve(true)} size="sm" type="button">
+                        <Button disabled={disabled} onClick={() => resolve(true)} size="sm" type="button">
                             {submitting ? 'Submitting…' : 'Approve'}
                         </Button>
 
                         <Button
-                            disabled={submitting}
+                            disabled={disabled}
                             onClick={() => resolve(false)}
                             size="sm"
                             type="button"
@@ -165,6 +206,8 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                             {submitting ? 'Submitting…' : 'Discard'}
                         </Button>
                     </div>
+
+                    {testRunEnded && <div className="text-xs text-muted-foreground">{TEST_RUN_ENDED_MESSAGE}</div>}
                 </>
             )}
         </div>

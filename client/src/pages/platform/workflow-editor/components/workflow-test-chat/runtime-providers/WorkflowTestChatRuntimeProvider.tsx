@@ -2,7 +2,9 @@ import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWor
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import useWorkflowTestChatStore from '@/pages/platform/workflow-editor/stores/useWorkflowTestChatStore';
 import getChatTriggerName from '@/pages/platform/workflow-editor/utils/getChatTriggerName';
+import {ApprovalResolutionContext} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {getErrorItem} from '@/shared/components/workflow-executions/WorkflowExecutionsUtils';
+import {useTestRunInteractions} from '@/shared/hooks/useTestRunInteractions';
 import {useWorkflowTestStream} from '@/shared/hooks/useWorkflowTestStream';
 import {JobStatusEnum, WorkflowTestExecution} from '@/shared/middleware/platform/workflow/test';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -20,7 +22,7 @@ import {
     ThreadMessageLike,
     useExternalStoreRuntime,
 } from '@assistant-ui/react';
-import {ReactNode, useEffect, useRef, useState} from 'react';
+import {ReactNode, Ref, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
 const convertMessage = (message: ThreadMessageLike): ThreadMessageLike => {
@@ -52,10 +54,16 @@ const WORKFLOW_TEST_CHAT_SUGGESTIONS: SuggestionConfig[] = [
     {label: '', prompt: 'Help me get started', title: 'Help me get started'},
 ];
 
+export interface WorkflowTestChatRuntimeProviderHandleI {
+    reset: () => void;
+}
+
 export function WorkflowTestChatRuntimeProvider({
     children,
+    ref,
 }: Readonly<{
     children: ReactNode;
+    ref?: Ref<WorkflowTestChatRuntimeProviderHandleI>;
 }>) {
     const [isRunning, setIsRunning] = useState(false);
 
@@ -68,24 +76,67 @@ export function WorkflowTestChatRuntimeProvider({
         }))
     );
     const workflow = useWorkflowDataStore((state) => state.workflow!);
-    const {chatTriggerName, conversationId, messages, setLastAssistantMessageContent, setMessage} =
-        useWorkflowTestChatStore(
-            useShallow((state) => ({
-                chatTriggerName: state.chatTriggerName,
-                conversationId: state.conversationId,
-                messages: state.messages,
-                setLastAssistantMessageContent: state.setLastAssistantMessageContent,
-                setMessage: state.setMessage,
-            }))
-        );
+    const {
+        chatTriggerName,
+        conversationId,
+        messages,
+        placeAssistantContent,
+        removeLastAssistantMessage,
+        setApprovalRequestDecision,
+        setLastAssistantMessageContent,
+        setMessage,
+    } = useWorkflowTestChatStore(
+        useShallow((state) => ({
+            chatTriggerName: state.chatTriggerName,
+            conversationId: state.conversationId,
+            messages: state.messages,
+            placeAssistantContent: state.placeAssistantContent,
+            removeLastAssistantMessage: state.removeLastAssistantMessage,
+            setApprovalRequestDecision: state.setApprovalRequestDecision,
+            setLastAssistantMessageContent: state.setLastAssistantMessageContent,
+            setMessage: state.setMessage,
+        }))
+    );
+
+    const {
+        answerQuestion,
+        eventHandlers,
+        isTestRunActive,
+        onRequestAbort,
+        onRequestError,
+        onRequestSuccess,
+        reset,
+        resolveApproval,
+    } = useTestRunInteractions({
+        onPaused: () => {
+            awaitingStreamEventRef.current = false;
+
+            setIsRunning(false);
+            setWorkflowIsRunning(false);
+        },
+        onResumed: () => {
+            awaitingStreamEventRef.current = true;
+
+            setIsRunning(true);
+            setWorkflowIsRunning(true);
+        },
+        placeAssistantContent,
+        removeLastAssistantMessage,
+        setMessage,
+        setStreamRequest: (request) => setStreamRequest(request),
+    });
 
     const {error: streamError, setStreamRequest} = useWorkflowTestStream({
+        eventHandlers,
         onError: (errorMessage) => {
             awaitingStreamEventRef.current = false;
 
             showErrorMessage(errorMessage || 'An unexpected error occurred');
             setIsRunning(false);
         },
+        onRequestAbort,
+        onRequestError,
+        onRequestSuccess,
         onResult: (workflowTestExecution) => {
             awaitingStreamEventRef.current = false;
 
@@ -118,7 +169,17 @@ export function WorkflowTestChatRuntimeProvider({
 
         const input = message.content[0].text;
 
+        if (messages.length === 0) {
+            reset();
+        }
+
         setMessage({attachments: [...(message.attachments ?? [])], content: input, role: 'user'});
+
+        if (answerQuestion(input)) {
+            return;
+        }
+
+        reset();
         setIsRunning(true);
         setWorkflowIsRunning(true);
 
@@ -139,6 +200,7 @@ export function WorkflowTestChatRuntimeProvider({
                             message: input,
                         },
                     },
+                    pausable: true,
                     triggerName: testRunChatTriggerName,
                 },
             });
@@ -168,6 +230,22 @@ export function WorkflowTestChatRuntimeProvider({
         onNew,
     });
 
+    const approvalResolution = useMemo(
+        () => ({
+            isTestRunActive,
+            resolveApproval: async (resumeId: string, payload: Record<string, unknown>) => {
+                await resolveApproval(resumeId, payload);
+
+                setApprovalRequestDecision(resumeId, payload.approved === true);
+            },
+        }),
+        [isTestRunActive, resolveApproval, setApprovalRequestDecision]
+    );
+
+    useImperativeHandle(ref, () => ({reset}), [reset]);
+
+    useEffect(() => reset, [reset]);
+
     useEffect(() => {
         if (streamError) {
             showErrorMessage(`The request failed: ${streamError}`);
@@ -178,11 +256,13 @@ export function WorkflowTestChatRuntimeProvider({
     }, [setWorkflowIsRunning, streamError]);
 
     return (
-        <AssistantRuntimeProvider
-            config={AuiConfig({suggestions: Suggestions(WORKFLOW_TEST_CHAT_SUGGESTIONS)})}
-            runtime={runtime}
-        >
-            {children}
-        </AssistantRuntimeProvider>
+        <ApprovalResolutionContext.Provider value={approvalResolution}>
+            <AssistantRuntimeProvider
+                config={AuiConfig({suggestions: Suggestions(WORKFLOW_TEST_CHAT_SUGGESTIONS)})}
+                runtime={runtime}
+            >
+                {children}
+            </AssistantRuntimeProvider>
+        </ApprovalResolutionContext.Provider>
     );
 }

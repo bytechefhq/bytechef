@@ -327,4 +327,34 @@ describe('useWorkflowTestChatStore', () => {
 
         expect(result.current.workflowTestChatPanelOpen).toBe(true);
     });
+
+    it('writes a decision into the card of its approval only', () => {
+        const toCard = (resumeId: string) => ({
+            content: [{data: {kind: 'approval-request', resumeId}, type: 'data-approval-request' as const}],
+            role: 'assistant' as const,
+        });
+
+        const {result} = renderHook(() => useWorkflowTestChatStore());
+
+        act(() => {
+            result.current.setMessage({content: 'Hi', role: 'user'});
+            result.current.setMessage(toCard('resume-1'));
+            result.current.setMessage(toCard('resume-2'));
+            result.current.setApprovalRequestDecision('resume-2', false);
+        });
+
+        expect(result.current.messages).toEqual([
+            {content: 'Hi', role: 'user'},
+            toCard('resume-1'),
+            {
+                content: [
+                    {
+                        data: {approved: false, kind: 'approval-request', resumeId: 'resume-2'},
+                        type: 'data-approval-request',
+                    },
+                ],
+                role: 'assistant',
+            },
+        ]);
+    });
 });
