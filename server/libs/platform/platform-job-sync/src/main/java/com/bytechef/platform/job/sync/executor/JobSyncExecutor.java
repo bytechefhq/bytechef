@@ -276,15 +276,6 @@ public class JobSyncExecutor {
             event -> handleCoordinatorTaskExecutionCompleteEvent((TaskExecutionCompleteEvent) event, taskCoordinator));
     }
 
-    /**
-     * Adds a listener that will be triggered when an error event occurs for the job associated with the specified job
-     * ID. The listener will receive {@link ErrorEvent} as input when invoked. The method returns an
-     * {@link AutoCloseable} instance that can be used to unregister the added listener.
-     *
-     * @param jobId    the unique identifier of the job for which the error listener is to be added
-     * @param listener a {@link Consumer} that processes {@link ErrorEvent} when an error occurs
-     * @return an {@link AutoCloseable} instance that can be used to remove the added listener
-     */
     public AutoCloseable addErrorListener(long jobId, Consumer<ErrorEvent> listener) {
         errorListeners.get(getKey(jobId), k -> new CopyOnWriteArrayList<>())
             .add(listener);
@@ -298,14 +289,6 @@ public class JobSyncExecutor {
         };
     }
 
-    /**
-     * Adds a listener for job status updates associated with a specific job ID. The listener will be triggered whenever
-     * a job status update event occurs.
-     *
-     * @param jobId    the ID of the job for which the listener is being registered
-     * @param listener a {@link Consumer} that handles {@link JobStatusApplicationEvent} when an event is triggered
-     * @return an {@link AutoCloseable} that can be used to remove the registered listener when no longer needed
-     */
     public AutoCloseable addJobStatusListener(long jobId, Consumer<JobStatusApplicationEvent> listener) {
         jobStatusListeners.get(getKey(jobId), k -> new CopyOnWriteArrayList<>())
             .add(listener);
@@ -319,15 +302,6 @@ public class JobSyncExecutor {
         };
     }
 
-    /**
-     * Adds a listener that will be triggered when a task execution for the specified job ID is completed. The listener
-     * will be automatically removed when the returned {@code AutoCloseable} instance is closed.
-     *
-     * @param jobId    the ID of the job for which the task execution completion event will be listened to.
-     * @param listener the listener to be invoked when the task execution completes.
-     * @return an {@code AutoCloseable} instance that, when closed, removes the specified listener from the event
-     *         notifications.
-     */
     public AutoCloseable addTaskExecutionCompleteListener(long jobId, Consumer<TaskExecutionCompleteEvent> listener) {
         taskExecutionCompleteListeners
             .get(getKey(jobId), k -> new CopyOnWriteArrayList<>())
@@ -342,15 +316,6 @@ public class JobSyncExecutor {
         };
     }
 
-    /**
-     * Adds a listener that will be triggered when a task associated with the given job ID is started. The listener will
-     * receive {@link TaskStartedApplicationEvent} as input when invoked. The method returns an {@link AutoCloseable}
-     * which can be used to unregister the listener.
-     *
-     * @param jobId    the unique identifier of the job for which the listener is to be added
-     * @param listener a {@link Consumer} that processes {@link TaskStartedApplicationEvent} when a task starts
-     * @return an {@link AutoCloseable} instance that can be used to remove the added listener
-     */
     public AutoCloseable addTaskStartedListener(long jobId, Consumer<TaskStartedApplicationEvent> listener) {
         taskStartedListeners.get(getKey(jobId), k -> new CopyOnWriteArrayList<>())
             .add(listener);
@@ -364,16 +329,6 @@ public class JobSyncExecutor {
         };
     }
 
-    /**
-     * Registers an {@link com.bytechef.platform.job.sync.SseStreamBridge} for the specified job ID, allowing external
-     * systems to receive streamed payloads and lifecycle callbacks. Returns an {@link AutoCloseable} that can be used
-     * to unregister the bridge.
-     *
-     * @param jobId  the unique identifier of the job associated with the stream bridge
-     * @param bridge the {@link com.bytechef.platform.job.sync.SseStreamBridge} to be registered for handling streamed
-     *               events
-     * @return an {@link AutoCloseable} to unregister the specified stream bridge when no longer needed
-     */
     public AutoCloseable addSseStreamBridge(long jobId, com.bytechef.platform.job.sync.SseStreamBridge bridge) {
         String key = getKey(jobId);
 
@@ -389,49 +344,18 @@ public class JobSyncExecutor {
         };
     }
 
-    /**
-     * Waits for the completion of a job identified by the specified job ID and, if specified, verifies for errors. Once
-     * the job is completed, its details are fetched and processed.
-     *
-     * @param jobId         the unique identifier of the job to wait for completion
-     * @param checkForError a flag indicating whether to check for errors in the completed job
-     * @return the completed job after processing, including any webhook response if applicable
-     */
     public Job awaitJob(long jobId, boolean checkForError) {
         boolean interrupted = waitForJobCompletion(jobId, null);
 
         return getFinishedJob(jobId, checkForError, interrupted);
     }
 
-    /**
-     * Waits for the completion of a job identified by the specified job ID while invoking a callback for each completed
-     * task execution. Unlike {@link #awaitJob(long, boolean)}, this method does not check for webhook responses
-     * internally — the caller is expected to handle webhook response collection via the callback.
-     *
-     * @param jobId                         the unique identifier of the job to wait for completion
-     * @param checkForError                 a flag indicating whether to check for errors in the completed job
-     * @param taskExecutionCompleteCallback a callback invoked for each completed task execution during the job's
-     *                                      lifecycle
-     * @return the completed job after processing
-     */
     public Job awaitJob(
         long jobId, boolean checkForError, Consumer<TaskExecutionCompleteEvent> taskExecutionCompleteCallback) {
 
         return awaitJob(jobId, checkForError, taskExecutionCompleteCallback, null);
     }
 
-    /**
-     * Waits for the completion of a job identified by the specified job ID while invoking a callback for each completed
-     * task execution, waiting at most the given timeout.
-     *
-     * @param jobId                         the unique identifier of the job to wait for completion
-     * @param checkForError                 a flag indicating whether to check for errors in the completed job
-     * @param taskExecutionCompleteCallback a callback invoked for each completed task execution during the job's
-     *                                      lifecycle
-     * @param timeout                       the maximum time to wait; {@code null} uses the configured timeout, and a
-     *                                      value longer than the configured timeout is capped at it
-     * @return the completed job after processing
-     */
     public Job awaitJob(
         long jobId, boolean checkForError, Consumer<TaskExecutionCompleteEvent> taskExecutionCompleteCallback,
         @Nullable Duration timeout) {
@@ -455,25 +379,6 @@ public class JobSyncExecutor {
         return getFinishedJob(jobId, checkForError, interrupted);
     }
 
-    /**
-     * Waits for the completion of a job like {@link #awaitJob(long, boolean, Consumer, Duration)}, but stops the job
-     * when the time limit passes, so that no further task of the job starts after this method returns. A job that is
-     * still {@link Job.Status#STARTED} at the time limit is sent a stop request and given a grace period to reach a
-     * terminal status. The stop request interrupts a task that is running at that moment asynchronously, so that task
-     * may still be finishing when this method returns. A job that has not reached a terminal status when the grace
-     * period ends, or that was not {@link Job.Status#STARTED} at the time limit, is marked as failed. A job that
-     * completed on its own, even after the time limit passed, is returned with {@code timedOut} set to {@code false}.
-     * When the waiting thread is interrupted, the job is sent a stop request and marked as failed, and the thread's
-     * interrupt flag is kept.
-     *
-     * @param jobId                         the unique identifier of the job to wait for completion
-     * @param taskExecutionCompleteCallback a callback invoked for each completed task execution during the job's
-     *                                      lifecycle
-     * @param timeout                       the maximum time to wait; {@code null} uses the configured timeout, and a
-     *                                      value longer than the configured timeout is capped at it
-     * @return the job as it was when the wait returned, whether the time limit passed before it finished, and the time
-     *         limit the wait applied
-     */
     public AwaitedJob awaitJobStoppingOnTimeout(
         long jobId, Consumer<TaskExecutionCompleteEvent> taskExecutionCompleteCallback, @Nullable Duration timeout) {
 
@@ -501,39 +406,14 @@ public class JobSyncExecutor {
             job, jobWaitOutcome.timedOut(), timeLimitMillis == NO_TIMEOUT ? null : Duration.ofMillis(timeLimitMillis));
     }
 
-    /**
-     * Deletes the job associated with the specified job ID.
-     *
-     * @param jobId the unique identifier of the job to be deleted
-     */
     public void deleteJob(long jobId) {
         jobFacade.deleteJob(jobId);
     }
 
-    /**
-     * Executes a job using the specified job parameters. Optionally checks for potential errors during the execution
-     * process. This method delegates the execution to an underlying process.
-     *
-     * @param jobParametersDTO the parameters required to configure and initiate the job
-     * @param checkForError    a flag indicating whether to check for errors during job execution
-     * @return the job instance that was executed, encapsulating its status and any results
-     */
     public Job execute(JobParametersDTO jobParametersDTO, boolean checkForError) {
         return execute(jobParametersDTO, jobFacade, checkForError);
     }
 
-    /**
-     * Executes a job based on the provided job parameters, job factory function, and error check flag. Additionally
-     * registers a task execution completion callback that is invoked for each task that completes during the job
-     * execution.
-     *
-     * @param jobParametersDTO              the job parameters used to configure and initiate the job
-     * @param jobFactoryFunction            the function used to create an instance of the job
-     * @param checkForError                 a flag indicating whether to check for errors during execution
-     * @param taskExecutionCompleteCallback a callback invoked for each completed task execution during the job's
-     *                                      lifecycle
-     * @return the executed job
-     */
     public Job execute(
         JobParametersDTO jobParametersDTO, JobFactoryFunction jobFactoryFunction, boolean checkForError,
         Consumer<TaskExecutionCompleteEvent> taskExecutionCompleteCallback) {
@@ -541,19 +421,6 @@ public class JobSyncExecutor {
         return execute(jobParametersDTO, jobFactoryFunction, checkForError, taskExecutionCompleteCallback, null);
     }
 
-    /**
-     * Executes a job like {@link #execute(JobParametersDTO, JobFactoryFunction, boolean, Consumer)}, waiting at most
-     * the given timeout for the job to complete.
-     *
-     * @param jobParametersDTO              the job parameters used to configure and initiate the job
-     * @param jobFactoryFunction            the function used to create an instance of the job
-     * @param checkForError                 a flag indicating whether to check for errors during execution
-     * @param taskExecutionCompleteCallback a callback invoked for each completed task execution during the job's
-     *                                      lifecycle
-     * @param timeout                       the maximum time to wait; {@code null} uses the configured timeout, and a
-     *                                      value longer than the configured timeout is capped at it
-     * @return the executed job
-     */
     public Job execute(
         JobParametersDTO jobParametersDTO, JobFactoryFunction jobFactoryFunction, boolean checkForError,
         Consumer<TaskExecutionCompleteEvent> taskExecutionCompleteCallback, @Nullable Duration timeout) {
@@ -567,12 +434,6 @@ public class JobSyncExecutor {
         return awaitJob(jobId, checkForError, taskExecutionCompleteCallback, timeout);
     }
 
-    /**
-     * Initiates a job using the provided job parameters and returns the unique identifier of the created job.
-     *
-     * @param jobParametersDTO the parameters required to create and configure the job
-     * @return the unique identifier of the created job
-     */
     public long startJob(JobParametersDTO jobParametersDTO) {
         return jobFacade.createJob(withSyncExecutionMetadata(jobParametersDTO));
     }
@@ -581,13 +442,6 @@ public class JobSyncExecutor {
         return jobFacade.createJob(withSyncExecutionMetadata(jobParametersDTO), jobCreatedCallback);
     }
 
-    /**
-     * Starts a new job using the provided job parameters and factory function.
-     *
-     * @param jobParametersDTO   an object containing the parameters required to configure the job
-     * @param jobFactoryFunction a function used to create and configure the job instance
-     * @return the unique identifier of the created job
-     */
     public long startJob(JobParametersDTO jobParametersDTO, JobFactoryFunction jobFactoryFunction) {
         JobFacade jobFacade = jobFacadeFactory.createJobFacade(
             coordinatorEventPublisher, contextService, new JobServiceWrapper(jobFactoryFunction),
@@ -608,12 +462,6 @@ public class JobSyncExecutor {
         return true;
     }
 
-    /**
-     * Stops a running job identified by its unique job ID. This method publishes an event to notify the job
-     * coordination system about the stop request for the specified job.
-     *
-     * @param jobId the unique identifier of the job to be stopped
-     */
     public void stopJob(long jobId) {
         coordinatorEventPublisher.publishEvent(new StopJobEvent(jobId));
     }
@@ -829,8 +677,6 @@ public class JobSyncExecutor {
     private void handleCoordinatorErrorEvent(
         ErrorEvent event, TaskExecutionErrorEventListener taskExecutionErrorEventListener) {
 
-        // First, notify any registered external listeners so tests/observers receive the event even if the
-        // coordinator's default listener fails due to incomplete test data.
         try {
             notifyErrorListeners(event);
         } catch (Exception exception) {
@@ -839,8 +685,6 @@ public class JobSyncExecutor {
             }
         }
 
-        // Then forward to the default error event listener; guard against IllegalArgumentException thrown when test
-        // events lack required fields (e.g., missing error on TaskExecution).
         try {
             taskExecutionErrorEventListener.onErrorEvent(event);
         } catch (IllegalStateException exception) {
@@ -880,8 +724,6 @@ public class JobSyncExecutor {
     private void handleCoordinatorTaskExecutionCompleteEvent(
         TaskExecutionCompleteEvent event, TaskCoordinator taskCoordinator) {
 
-        // Notify listeners first so observers get the signal even if downstream handling fails on test data that does
-        // not include all required fields (e.g., taskExecution.id).
         notifyTaskExecutionCompleteListeners(event);
 
         if (isJobDeleted(event.getTaskExecution())) {
@@ -1281,8 +1123,6 @@ public class JobSyncExecutor {
     static List<TaskExecutionPostOutputProcessor> createTaskExecutionPostOutputProcessors(
         Cache<String, CopyOnWriteArrayList<com.bytechef.platform.job.sync.SseStreamBridge>> sseStreamBridges) {
 
-        // The SSE stream processor must run before SuspendTaskExecutionPostOutputProcessor, which takes the suspend
-        // it returns as its input.
         return List.of(
             new CallableResponseTaskExecutionPostOutputProcessor(),
             new SseStreamTaskExecutionPostOutputProcessor(sseStreamBridges),

@@ -200,7 +200,6 @@ class WorkflowTestApiControllerIntTest {
 
         String body = response.getContentAsString(StandardCharsets.UTF_8);
 
-        // Should include the structured start event with jobId and a result event
         assertThat(body).contains("event:start");
         assertThat(body).contains("\"jobId\":\"123\"");
         assertThat(body).contains("event:result");
@@ -300,7 +299,6 @@ class WorkflowTestApiControllerIntTest {
         }).when(testWorkflowExecutor)
             .executeAsync(eq("wf-2"), any(), any(), eq(1L), any(), any(), any(), any(), eq(false));
 
-        // Fire the start request asynchronously (so the controller creates the run)
         CompletableFuture<MvcResult> startFuture = CompletableFuture.supplyAsync(() -> {
             try {
                 return mockMvc.perform(
@@ -317,7 +315,6 @@ class WorkflowTestApiControllerIntTest {
             }
         });
 
-        // Give the controller a tiny bit of time to register the run
         Duration duration = Duration.ofMillis(50);
 
         Thread.sleep(duration.toMillis());
@@ -325,13 +322,10 @@ class WorkflowTestApiControllerIntTest {
         mockMvc.perform(post("/internal/workflow-tests/{jobId}/stop", jobId))
             .andExpect(status().isOk());
 
-        // Give the controller a brief moment to flush the error event before unblocking the await
         Thread.sleep(duration.toMillis());
 
-        // Unblock await so request can finish
         latch.countDown();
 
-        // Ensure the HTTP request completed without error and capture its body
         MvcResult mvcResult = startFuture.get(10, TimeUnit.SECONDS);
 
         mvcResult.getAsyncResult(10000);
@@ -424,7 +418,6 @@ class WorkflowTestApiControllerIntTest {
             }
         });
 
-        // Give time for the controller to initialize
         for (int i = 0; i < 10; i++) {
             if (bridgeRef.get() != null) {
                 break;
@@ -446,14 +439,12 @@ class WorkflowTestApiControllerIntTest {
         sseStreamBridge.onEvent(Map.of("event", "error", "payload", new ExecutionErrorEventDTO(jobId, "Oops")));
         sseStreamBridge.onEvent("Chunk 1");
 
-        // Allow a brief moment for SSE forwarding to flush before finishing
         Duration duration = Duration.ofMillis(50);
 
         Thread.sleep(duration.toMillis());
 
         latch.countDown();
 
-        // Ensure HTTP request completes and capture its body
         MvcResult mvcResult = startFuture.get(3, TimeUnit.SECONDS);
 
         mvcResult.getAsyncResult(10000);
@@ -521,7 +512,6 @@ class WorkflowTestApiControllerIntTest {
             }
         });
 
-        // Give it time to initialize internal structures
         Duration duration = Duration.ofMillis(150);
 
         Thread.sleep(duration.toMillis());
@@ -587,7 +577,6 @@ class WorkflowTestApiControllerIntTest {
 
         assertThat(normalized).isNotEmpty();
 
-        // Ensure start request finished cleanly
         startFuture.get(3, TimeUnit.SECONDS);
     }
 
@@ -698,7 +687,6 @@ class WorkflowTestApiControllerIntTest {
             TempFileStorage tempFileStorage, TestWorkflowExecutor testWorkflowExecutor,
             WorkflowService workflowService) {
 
-            // Use a small buffer to make bounded behavior easy to assert in tests
             return new WorkflowTestApiController(tempFileStorage, testWorkflowExecutor, workflowService, 3);
         }
     }
@@ -753,7 +741,6 @@ class WorkflowTestApiControllerIntTest {
         }).when(testWorkflowExecutor)
             .executeAsync(eq("wf-cancel-test"), any(), any(), eq(1L), any(), any(), any(), any(), eq(false));
 
-        // Start the async execution
         CompletableFuture<MvcResult> startFuture = CompletableFuture.supplyAsync(() -> {
             try {
                 return mockMvc.perform(
@@ -788,7 +775,6 @@ class WorkflowTestApiControllerIntTest {
 
         allowCancellation.countDown();
 
-        // Give time for the whenComplete handler to process the cancellation
         Thread.sleep(Duration.ofMillis(200)
             .toMillis());
 

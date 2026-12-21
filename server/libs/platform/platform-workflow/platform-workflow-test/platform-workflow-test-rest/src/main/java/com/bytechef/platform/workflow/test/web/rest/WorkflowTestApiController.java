@@ -99,13 +99,6 @@ public class WorkflowTestApiController implements WorkflowTestApi {
         this.maxPendingEvents = Math.max(1, maxPendingEvents);
     }
 
-    /**
-     * Attaches a workflow test to the provided job identifier, enabling real-time streaming of workflow events to the
-     * client via a Server-Sent Events (SSE) emitter.
-     *
-     * @param jobId the unique identifier of the job for which the workflow test is being attached
-     * @return an {@link SseEmitter} instance that streams events such as start, error, and result to the client
-     */
     @GetMapping(value = "/workflow-tests/{jobId}/attach", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @SuppressFBWarnings(
         value = "CRLF_INJECTION_LOGS",
@@ -218,13 +211,6 @@ public class WorkflowTestApiController implements WorkflowTestApi {
         };
     }
 
-    /**
-     * Stops a running workflow test associated with the specified job ID. The method performs a best-effort attempt to
-     * stop the test, invalidates associated resources, and notifies subscribers of the stop event.
-     *
-     * @param jobId The unique identifier of the workflow test job to stop.
-     * @return A ResponseEntity with no content, indicating the stop operation has been processed.
-     */
     @Override
     @PostMapping(value = "/workflow-tests/{jobId}/stop")
     public ResponseEntity<Void> stopWorkflowTest(@PathVariable String jobId) {
@@ -253,17 +239,6 @@ public class WorkflowTestApiController implements WorkflowTestApi {
             .build();
     }
 
-    /**
-     * Initiates a test execution for a specified workflow and returns an {@code SseEmitter} to stream real-time events
-     * related to the workflow testing process, such as the start, results, or errors.
-     *
-     * @param id                  the identifier of the workflow to test
-     * @param environmentId       the identifier of the environment in which the test is to be run
-     * @param testWorkflowRequest an optional request object containing inputs for the test execution and the name of
-     *                            the trigger to start from; if null or missing inputs, defaults will be applied, and
-     *                            without a trigger name the first trigger is used.
-     * @return an {@code SseEmitter} to stream events related to the workflow testing process
-     */
     @PostMapping(
         value = "/workflows/{id}/tests", consumes = MediaType.APPLICATION_JSON_VALUE,
         produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -414,9 +389,6 @@ public class WorkflowTestApiController implements WorkflowTestApi {
         @Nullable Map<String, Object> inputs, @Nullable String triggerName, @Nullable Boolean pausable) {
     }
 
-    /**
-     * Bridge that broadcasts streamed payloads to all currently attached SSE clients for this job key.
-     */
     private class WebhookSseStreamBridge implements SseStreamBridge {
 
         private final String key;
@@ -461,7 +433,6 @@ public class WorkflowTestApiController implements WorkflowTestApi {
 
         @Override
         public void onComplete() {
-            // do not complete overall SSE; a single action stream completion should not close the job stream
         }
     }
 }

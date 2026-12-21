@@ -28,9 +28,6 @@ public class MetadataConstants {
     public static final String CALLABLE_RESPONSE = "__callableResponse";
     public static final String CANCELLED_JOB_RESUME_ID = "cancelledJobResumeId";
 
-    /**
-     * The resume id whose batch resume was claimed.
-     */
     public static final String CLAIMED_JOB_RESUME_ID = "__BYTECHEF_CLAIMED_JOB_RESUME_ID__";
     public static final String CONNECTION_IDS = "connectionIds";
     public static final String CONSUMED_APPROVAL_IDS = "consumedApprovalIds";
@@ -54,9 +51,6 @@ public class MetadataConstants {
     public static final String SUBFLOW_OUTCOMES = "__BYTECHEF_SUBFLOW_OUTCOMES__";
     public static final String SUBFLOW_RESUME = "__BYTECHEF_SUBFLOW_RESUME__";
 
-    /**
-     * {@code {jobResumeId, jobId}} of the sub-workflow job a suspend waits on.
-     */
     public static final String SUBFLOW_JOB = "__BYTECHEF_SUBFLOW_JOB__";
     public static final String SUSPEND = "suspend";
     public static final String SYNC_EXECUTION = "__BYTECHEF_SYNC_EXECUTION__";
