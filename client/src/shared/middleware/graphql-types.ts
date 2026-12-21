@@ -2639,6 +2639,14 @@ export type McpAutomationWorkflowConfigurationInput = {
   workflowUuid: Scalars['String']['input'];
 };
 
+export type McpClientTool = {
+  __typename?: 'McpClientTool';
+  description?: Maybe<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+  readOnly: Scalars['Boolean']['output'];
+  title?: Maybe<Scalars['String']['output']>;
+};
+
 export type McpComponent = {
   __typename?: 'McpComponent';
   componentName: Scalars['String']['output'];
@@ -5198,6 +5206,7 @@ export type Query = {
   aiAgentEvalTest?: Maybe<AiAgentEvalTest>;
   aiAgentEvalTests: Array<AiAgentEvalTest>;
   aiAgentJudges: Array<AiAgentJudge>;
+  aiAgentMcpClientTools: Array<McpClientTool>;
   aiAgentVersions: Array<AiAgentVersion>;
   aiAgents: Array<AiAgent>;
   /**
@@ -5438,6 +5447,7 @@ export type Query = {
   mcpProjectsByServerId?: Maybe<Array<Maybe<McpProject>>>;
   mcpServer?: Maybe<McpServer>;
   mcpServerCatalog: Array<McpServerCatalogEntry>;
+  mcpServerMcpClientTools: Array<McpClientTool>;
   mcpTool?: Maybe<McpTool>;
   mcpTools?: Maybe<Array<Maybe<McpTool>>>;
   mcpToolsByComponentId?: Maybe<Array<Maybe<McpTool>>>;
@@ -5484,6 +5494,7 @@ export type Query = {
   validateWorkflowById: WorkflowValidationResult;
   webSearchProviders: Array<WebSearchProvider>;
   workflowNodeComponentConnections: Array<ComponentConnection>;
+  workflowNodeMcpClientTools: Array<McpClientTool>;
   workflowNodeMissingRequiredProperties: Array<Scalars['String']['output']>;
   workflowNodeScriptInput?: Maybe<Scalars['Map']['output']>;
   workflowTemplate?: Maybe<WorkflowTemplate>;
@@ -5587,6 +5598,12 @@ export type QueryAiAgentEvalTestsArgs = {
 export type QueryAiAgentJudgesArgs = {
   workflowId: Scalars['String']['input'];
   workflowNodeName: Scalars['String']['input'];
+};
+
+
+export type QueryAiAgentMcpClientToolsArgs = {
+  agentId: Scalars['ID']['input'];
+  connectionId: Scalars['ID']['input'];
 };
 
 
@@ -6462,6 +6479,12 @@ export type QueryMcpServerArgs = {
 };
 
 
+export type QueryMcpServerMcpClientToolsArgs = {
+  connectionId: Scalars['ID']['input'];
+  mcpServerId: Scalars['ID']['input'];
+};
+
+
 export type QueryMcpToolArgs = {
   id?: InputMaybe<Scalars['ID']['input']>;
 };
@@ -6698,6 +6721,14 @@ export type QueryWebSearchProvidersArgs = {
 
 
 export type QueryWorkflowNodeComponentConnectionsArgs = {
+  workflowId: Scalars['String']['input'];
+  workflowNodeName: Scalars['String']['input'];
+};
+
+
+export type QueryWorkflowNodeMcpClientToolsArgs = {
+  clusterElementWorkflowNodeName: Scalars['String']['input'];
+  environmentId: Scalars['ID']['input'];
   workflowId: Scalars['String']['input'];
   workflowNodeName: Scalars['String']['input'];
 };
