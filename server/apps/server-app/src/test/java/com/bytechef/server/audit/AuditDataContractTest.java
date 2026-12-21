@@ -237,6 +237,7 @@ class AuditDataContractTest {
         Map.entry("ProjectDeploymentPromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry("ProjectTagFacadeImpl.updateProjectTags", TAGS),
         Map.entry("ProjectWorkflowFacadeImpl.saveWorkflowTestConnection", WORKFLOW_INPUTS),
+        Map.entry("ProjectWorkflowTestFacadeImpl.testWorkflow", TEST_OUTPUT),
         Map.entry("PropertyCopilotFacadeImpl.explainPropertyValue", SUGGESTION),
         Map.entry("PropertyCopilotFacadeImpl.generatePropertyValue", SUGGESTION),
         Map.entry("TaskDispatcherDefinitionFacadeImpl.executeOutput", OUTPUT_PREVIEW),
