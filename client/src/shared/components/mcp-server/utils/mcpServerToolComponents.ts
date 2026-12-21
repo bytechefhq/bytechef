@@ -14,6 +14,10 @@ export function isMcpServerToolComponent(mcpComponent?: {componentName: string} 
     return mcpComponent?.componentName === MCP_CLIENT_COMPONENT_NAME;
 }
 
+export function isMcpServerTools(componentName?: string | null, toolName?: string | null): boolean {
+    return componentName === MCP_CLIENT_COMPONENT_NAME && toolName === MCP_CLIENT_TOOLS_NAME;
+}
+
 export interface McpServerToolSelectionI {
     filterType: 'all' | 'exclude' | 'include' | 'permissions';
     summary: string;

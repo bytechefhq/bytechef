@@ -611,3 +611,76 @@ describe('ComponentConfigDialog', () => {
         });
     });
 });
+
+describe('ComponentConfigDialog renderProperties', () => {
+    const renderProperties: NonNullable<ComponentConfigDialogPropsType['renderProperties']> = ({
+        connectionId,
+        onChange,
+        parameters,
+    }) => (
+        <div>
+            <span>{`connection:${connectionId}`}</span>
+
+            <span>{JSON.stringify(parameters)}</span>
+
+            <button onClick={() => onChange({toolPermissions: {'a.b': 'block'}})} type="button">
+                Change
+            </button>
+        </div>
+    );
+
+    const renderDialog = (parameters: Record<string, unknown>) => {
+        const onSubmit = vi.fn();
+
+        mutable.connectionsResult = {data: [{id: 4, name: 'Notion'}], isLoading: false};
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TooltipProvider>
+                    <ComponentConfigDialog
+                        initialValues={{parameters}}
+                        onClose={vi.fn()}
+                        onSubmit={onSubmit}
+                        open
+                        renderProperties={renderProperties}
+                        target={TARGET}
+                        workspaceId={1}
+                    />
+                </TooltipProvider>
+            </QueryClientProvider>
+        );
+
+        return {onSubmit, user: userEvent.setup({pointerEventsCheck: 0})};
+    };
+
+    it('replaces the generated fields and seeds none of their defaults', async () => {
+        const {onSubmit, user} = renderDialog({toolFilterType: 'include'});
+
+        await user.click(screen.getByRole('tab', {name: 'Properties'}));
+
+        expect(screen.getByText('connection:4')).toBeInTheDocument();
+        expect(screen.getByText('{"toolFilterType":"include"}')).toBeInTheDocument();
+        expect(screen.queryByText('property:model')).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => {
+            expect(onSubmit).toHaveBeenCalledWith({connectionId: '4', parameters: {toolFilterType: 'include'}});
+        });
+    });
+
+    it('submits the changed parameters without the removed ones', async () => {
+        const {onSubmit, user} = renderDialog({toolFilterType: 'include'});
+
+        await user.click(screen.getByRole('tab', {name: 'Properties'}));
+        await user.click(screen.getByRole('button', {name: 'Change'}));
+        await user.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => {
+            expect(onSubmit).toHaveBeenCalledWith({
+                connectionId: '4',
+                parameters: {toolPermissions: {'a.b': 'block'}},
+            });
+        });
+    });
+});

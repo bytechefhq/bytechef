@@ -10,6 +10,7 @@ const hoisted = vi.hoisted(() => ({
     displayConditions: undefined as Record<string, boolean> | undefined,
     isEvaluating: false,
     loadOptions: vi.fn(),
+    mcpClientTools: [{name: 'send', readOnly: false}],
 }));
 
 vi.mock('@/pages/platform/workflow-editor/components/properties/Properties', () => ({
@@ -20,6 +21,15 @@ vi.mock('@/pages/platform/workflow-editor/components/properties/Properties', () 
 
 vi.mock('@/shared/queries/platform/useFormDisplayConditions', () => ({
     default: () => ({displayConditions: hoisted.displayConditions, isEvaluating: hoisted.isEvaluating}),
+}));
+
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
+    useMcpServerMcpClientToolsQuery: () => ({
+        data: {mcpServerMcpClientTools: hoisted.mcpClientTools},
+        error: null,
+        isLoading: false,
+    }),
 }));
 
 vi.mock('@/pages/platform/mcp-servers/hooks/useMcpToolOptionsLoader', () => ({
@@ -181,5 +191,52 @@ describe('McpComponentToolForm', () => {
         await waitFor(() => expect(formRef!.getValues('channel')).toMatch(/^=fromAi\('channel'/));
 
         expect(hoisted.loadOptions).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows the permissions of an MCP server without Ask first in place of its properties', async () => {
+        Element.prototype.hasPointerCapture = vi.fn(() => false);
+
+        const McpHarness = () => {
+            const form = useForm<Record<string, unknown>>({
+                defaultValues: {
+                    readOnlyToolsPermission: 'allow',
+                    toolFilterType: 'permissions',
+                    writeToolsPermission: 'allow',
+                },
+            });
+
+            formRef = form;
+
+            return (
+                <McpComponentToolForm
+                    componentName="mcpClient"
+                    componentVersion={1}
+                    connectionId="4"
+                    form={form}
+                    mcpServerId="9"
+                    properties={properties}
+                    toolName="mcpTools"
+                />
+            );
+        };
+
+        render(<McpHarness />);
+
+        expect(screen.queryByTestId('properties')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('combobox', {name: 'send'}));
+
+        expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Allow', 'Block']);
+
+        await userEvent.click(screen.getByRole('option', {name: 'Block'}));
+
+        expect(formRef?.getValues()).toEqual({
+            knownReadOnlyTools: [],
+            readOnlyToolsPermission: 'allow',
+            toolFilterType: 'permissions',
+            toolPermissions: {send: 'block'},
+            writeToolsPermission: 'allow',
+        });
+        expect(screen.getByRole('combobox', {name: 'send'})).toHaveTextContent('Block');
     });
 });

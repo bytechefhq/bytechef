@@ -1,3 +1,5 @@
+import {getMcpServerToolSelection} from '@/shared/components/mcp-server/utils/mcpServerToolComponents';
+
 import {toOptionalString, toRecord} from '../shared/toRecord';
 
 export interface AiAgentChannelI {
@@ -19,6 +21,7 @@ export interface AiAgentToolI {
     actionName?: string;
     componentName?: string;
     id?: number;
+    permissionsSummary?: string;
     requiresApproval: boolean;
 }
 
@@ -60,6 +63,12 @@ function toReferences(value: unknown): AiAgentReferenceI[] {
     }));
 }
 
+function getPermissionsSummary(value: unknown): string | undefined {
+    const {filterType, summary} = getMcpServerToolSelection(toRecord(value));
+
+    return filterType === 'permissions' ? summary : undefined;
+}
+
 export function extractAiAgentData(structuredContent: unknown): AiAgentDataI | undefined {
     const content = toRecord(structuredContent);
     const name = toOptionalString(content?.name);
@@ -91,6 +100,7 @@ export function extractAiAgentData(structuredContent: unknown): AiAgentDataI | u
             actionName: toOptionalString(record.actionName),
             componentName: toOptionalString(record.componentName),
             id: toOptionalNumber(record.id),
+            permissionsSummary: getPermissionsSummary(record.toolPermissions),
             requiresApproval: record.requiresApproval === true,
         })),
         unpublishedChanges: content.unpublishedChanges === true,

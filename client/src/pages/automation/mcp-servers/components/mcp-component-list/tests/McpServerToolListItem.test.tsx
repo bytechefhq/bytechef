@@ -100,4 +100,28 @@ describe('McpServerToolListItem', () => {
         expect(screen.getByText('notion-search')).toBeInTheDocument();
         expect(screen.getByText('notion-fetch')).toBeInTheDocument();
     });
+
+    it('summarizes the permissions per tool', () => {
+        renderRow({
+            mcpComponent: mcpComponent({
+                mcpTools: [
+                    {
+                        id: '9',
+                        name: 'mcpTools',
+                        parameters: {
+                            readOnlyToolsPermission: 'allow',
+                            toolFilterType: 'permissions',
+                            toolPermissions: {send: 'block'},
+                            writeToolsPermission: 'allow',
+                        },
+                    },
+                ],
+            }),
+            mcpServer,
+        });
+
+        expect(screen.getByText('Read-only: Allow, Write: Allow, 1 exception')).toBeInTheDocument();
+        expect(screen.queryByText('Excluded tools')).not.toBeInTheDocument();
+        expect(screen.getByText('Edit the component to see the permission of each tool.')).toBeInTheDocument();
+    });
 });
