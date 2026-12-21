@@ -95,4 +95,14 @@ describe('RedesignedListRedirect', () => {
 
         expect(screen.getByTestId('location')).toHaveTextContent('/settings/ai/skills/7 none');
     });
+
+    it('keeps the search string when redirecting registered clients', () => {
+        hoisted.enabledFlags = ['ff-7980'];
+
+        renderAt('/settings/registered-clients?scope=mcp:management');
+
+        expect(screen.getByTestId('location')).toHaveTextContent(
+            '/settings/registered-clients2?scope=mcp:management none'
+        );
+    });
 });
