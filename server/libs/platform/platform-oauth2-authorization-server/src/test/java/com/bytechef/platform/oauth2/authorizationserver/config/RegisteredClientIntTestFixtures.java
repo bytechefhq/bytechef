@@ -98,14 +98,21 @@ public final class RegisteredClientIntTestFixtures {
         Instant now = Instant.now();
 
         saveAuthorization(
-            registeredClientId, principalName, resource, issuedAt, now.plus(Duration.ofHours(1)));
+            registeredClientId, principalName, resource, Set.of(SCOPE), issuedAt, now.plus(Duration.ofHours(1)));
+    }
+
+    public void saveAuthorization(String registeredClientId, String principalName, Set<String> scopes) {
+        Instant now = Instant.now();
+
+        saveAuthorization(
+            registeredClientId, principalName, MANAGEMENT_URL, scopes, now, now.plus(Duration.ofHours(1)));
     }
 
     public void saveExpiredAuthorization(String registeredClientId, String principalName) {
         Instant now = Instant.now();
 
         saveAuthorization(
-            registeredClientId, principalName, MANAGEMENT_URL, now.minus(Duration.ofHours(2)),
+            registeredClientId, principalName, MANAGEMENT_URL, Set.of(SCOPE), now.minus(Duration.ofHours(2)),
             now.minus(Duration.ofHours(1)));
     }
 
@@ -119,7 +126,8 @@ public final class RegisteredClientIntTestFixtures {
     }
 
     private void saveAuthorization(
-        String registeredClientId, String principalName, String resource, Instant issuedAt, Instant expiresAt) {
+        String registeredClientId, String principalName, String resource, Set<String> scopes, Instant issuedAt,
+        Instant expiresAt) {
 
         RegisteredClient registeredClient = registeredClientRepository.findById(registeredClientId);
 
@@ -141,7 +149,7 @@ public final class RegisteredClientIntTestFixtures {
             .id(id)
             .principalName(principalName)
             .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-            .authorizedScopes(Set.of(SCOPE))
+            .authorizedScopes(scopes)
             .attribute(OAuth2AuthorizationRequest.class.getName(), authorizationRequest)
             .token(new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "access-" + id, issuedAt, expiresAt))
             .build();

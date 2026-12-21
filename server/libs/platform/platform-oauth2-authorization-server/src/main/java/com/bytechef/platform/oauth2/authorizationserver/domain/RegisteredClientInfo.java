@@ -26,7 +26,8 @@ import org.jspecify.annotations.Nullable;
  */
 public record RegisteredClientInfo(
     String id, String clientId, String clientName, @Nullable Instant clientIdIssuedAt, List<String> scopes,
-    List<String> authorizationGrantTypes, List<String> redirectUris, int grantCount, boolean deletable) {
+    List<String> grantedScopes, List<String> authorizationGrantTypes, List<String> redirectUris, int grantCount,
+    boolean deletable) {
 
     public RegisteredClientInfo {
         Objects.requireNonNull(id, "id");
@@ -37,6 +38,7 @@ public record RegisteredClientInfo(
         }
 
         scopes = List.copyOf(scopes);
+        grantedScopes = List.copyOf(grantedScopes);
         authorizationGrantTypes = List.copyOf(authorizationGrantTypes);
         redirectUris = List.copyOf(redirectUris);
     }

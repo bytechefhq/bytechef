@@ -61,7 +61,8 @@ class RegisteredClientGraphQlControllerIntTest {
         when(registeredClientFacade.getRegisteredClients()).thenReturn(List.of(
             new RegisteredClientInfo(
                 "client-1", "client-id", "Claude", ISSUED_AT, List.of("mcp:automation"),
-                List.of("authorization_code"), List.of("http://127.0.0.1/callback"), 3, false)));
+                List.of("mcp:management"), List.of("authorization_code"), List.of("http://127.0.0.1/callback"), 3,
+                false)));
 
         graphQlTester
             .document("""
@@ -72,6 +73,7 @@ class RegisteredClientGraphQlControllerIntTest {
                         clientName
                         clientIdIssuedAt
                         scopes
+                        grantedScopes
                         authorizationGrantTypes
                         redirectUris
                         grantCount
@@ -80,6 +82,9 @@ class RegisteredClientGraphQlControllerIntTest {
                 }
                 """)
             .execute()
+            .path("registeredClients[0].grantedScopes[0]")
+            .entity(String.class)
+            .isEqualTo("mcp:management")
             .path("registeredClients[0].id")
             .entity(String.class)
             .isEqualTo("client-1")

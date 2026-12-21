@@ -32,6 +32,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.stereotype.Service;
@@ -53,6 +55,12 @@ public class RegisteredClientServiceImpl implements RegisteredClientService {
             FROM oauth2_authorization
             WHERE access_token_expires_at > CURRENT_TIMESTAMP OR refresh_token_expires_at > CURRENT_TIMESTAMP
             GROUP BY registered_client_id""";
+
+    private static final String SELECT_GRANTED_SCOPES =
+        """
+            SELECT DISTINCT registered_client_id, authorized_scopes
+            FROM oauth2_authorization
+            WHERE access_token_expires_at > CURRENT_TIMESTAMP OR refresh_token_expires_at > CURRENT_TIMESTAMP""";
 
     private static final String SELECT_REGISTERED_CLIENTS =
         """
@@ -94,12 +102,13 @@ public class RegisteredClientServiceImpl implements RegisteredClientService {
     @Override
     public List<RegisteredClientInfo> getRegisteredClients(boolean deletable) {
         Map<String, Integer> grantCounts = getGrantCounts();
+        Map<String, List<String>> grantedScopes = getGrantedScopes();
 
         return TenantScope.call(
             TenantContext.DEFAULT_TENANT_ID,
             () -> jdbcOperations.query(
                 SELECT_REGISTERED_CLIENTS,
-                (resultSet, rowNum) -> mapRegisteredClient(resultSet, grantCounts, deletable)));
+                (resultSet, rowNum) -> mapRegisteredClient(resultSet, grantCounts, grantedScopes, deletable)));
     }
 
     private Map<String, Integer> getGrantCounts() {
@@ -112,6 +121,27 @@ public class RegisteredClientServiceImpl implements RegisteredClientService {
             });
 
         return grantCounts;
+    }
+
+    private Map<String, List<String>> getGrantedScopes() {
+        Map<String, Set<String>> grantedScopeSets = new HashMap<>();
+
+        jdbcOperations.query(
+            SELECT_GRANTED_SCOPES,
+            resultSet -> {
+                Set<String> scopes = grantedScopeSets.computeIfAbsent(
+                    resultSet.getString("registered_client_id"), registeredClientId -> new TreeSet<>());
+
+                scopes.addAll(splitCommaSeparated(resultSet.getString("authorized_scopes")));
+            });
+
+        Map<String, List<String>> grantedScopes = new HashMap<>();
+
+        for (Map.Entry<String, Set<String>> entry : grantedScopeSets.entrySet()) {
+            grantedScopes.put(entry.getKey(), List.copyOf(entry.getValue()));
+        }
+
+        return grantedScopes;
     }
 
     private static OAuth2ConsentClient mapConsentClient(ResultSet resultSet) throws SQLException {
@@ -148,7 +178,8 @@ public class RegisteredClientServiceImpl implements RegisteredClientService {
     }
 
     private static RegisteredClientInfo mapRegisteredClient(
-        ResultSet resultSet, Map<String, Integer> grantCounts, boolean deletable) throws SQLException {
+        ResultSet resultSet, Map<String, Integer> grantCounts, Map<String, List<String>> grantedScopes,
+        boolean deletable) throws SQLException {
 
         String id = resultSet.getString("id");
         Timestamp clientIdIssuedAt = resultSet.getTimestamp("client_id_issued_at");
@@ -156,7 +187,7 @@ public class RegisteredClientServiceImpl implements RegisteredClientService {
         return new RegisteredClientInfo(
             id, resultSet.getString("client_id"), resultSet.getString("client_name"),
             clientIdIssuedAt == null ? null : clientIdIssuedAt.toInstant(),
-            splitCommaSeparated(resultSet.getString("scopes")),
+            splitCommaSeparated(resultSet.getString("scopes")), grantedScopes.getOrDefault(id, List.of()),
             splitCommaSeparated(resultSet.getString("authorization_grant_types")),
             splitCommaSeparated(resultSet.getString("redirect_uris")), grantCounts.getOrDefault(id, 0), deletable);
     }

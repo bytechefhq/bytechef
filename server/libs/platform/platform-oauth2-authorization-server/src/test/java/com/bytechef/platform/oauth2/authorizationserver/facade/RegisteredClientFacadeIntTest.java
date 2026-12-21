@@ -138,7 +138,7 @@ class RegisteredClientFacadeIntTest {
         when(tenantAdminCheck.isTenantAdmin()).thenReturn(true);
 
         RegisteredClientInfo registeredClientInfo = new RegisteredClientInfo(
-            "client-1", "client-id", "Client", Instant.EPOCH, List.of(), List.of(), List.of(), 1, true);
+            "client-1", "client-id", "Client", Instant.EPOCH, List.of(), List.of(), List.of(), List.of(), 1, true);
         OAuth2AuthorizationGrant grant = new OAuth2AuthorizationGrant(
             "alice", List.of(), List.of("Management"), Instant.EPOCH, Instant.EPOCH, null);
 
@@ -201,7 +201,7 @@ class RegisteredClientFacadeIntTest {
 
     private static RegisteredClientInfo createRegisteredClientInfo(String id, int grantCount, boolean deletable) {
         return new RegisteredClientInfo(
-            id, id + "-client-id", id + " name", Instant.EPOCH, List.of(), List.of(), List.of(), grantCount,
+            id, id + "-client-id", id + " name", Instant.EPOCH, List.of(), List.of(), List.of(), List.of(), grantCount,
             deletable);
     }
 }
