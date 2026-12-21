@@ -1,4 +1,4 @@
-import {render, screen} from '@testing-library/react';
+import {fireEvent, render, screen} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import useWorkflowExecutionSheetStore from '../../stores/useWorkflowExecutionSheetStore';
@@ -114,6 +114,42 @@ describe('WorkflowExecutionsTable', () => {
         expect(screen.getByText('Actions')).toHaveClass('sr-only');
         expect(screen.getByTestId('dropdown').closest('td')).toHaveClass('text-center');
         expect(screen.getByRole('columnheader', {name: 'Status'})).not.toHaveClass('text-center');
+    });
+
+    it('points the expand arrow right while a subflow is collapsed and down once it is expanded', () => {
+        const parentRow = {
+            ...jobRow,
+            job: {
+                ...jobRow.job,
+                taskExecutions: [
+                    {
+                        childJob: {
+                            endDate: new Date('2026-09-04T09:00:02Z'),
+                            id: '6',
+                            label: 'Order intake subflow',
+                            startDate: new Date('2026-09-04T09:00:01Z'),
+                            status: 'FAILED',
+                        },
+                    },
+                ],
+            },
+        };
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        render(<WorkflowExecutionsTable workflowExecutions={[parentRow as any]} />);
+
+        const expandButton = screen.getByText('COMPLETED').closest('tr')!.querySelector('button')!;
+
+        expect(expandButton.querySelector('.lucide-chevron-right')).toBeInTheDocument();
+        expect(expandButton.querySelector('.lucide-chevron-down')).not.toBeInTheDocument();
+        expect(screen.queryByText('FAILED')).not.toBeInTheDocument();
+
+        fireEvent.click(expandButton);
+
+        expect(expandButton.querySelector('.lucide-chevron-down')).toBeInTheDocument();
+        expect(expandButton.querySelector('.lucide-chevron-right')).not.toBeInTheDocument();
+        expect(screen.getByText('FAILED')).toBeInTheDocument();
+        expect(useWorkflowExecutionSheetStore.getState().workflowExecutionSheetOpen).toBe(false);
     });
 
     it('leaves the version empty when no version is known', () => {
