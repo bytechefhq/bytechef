@@ -47,10 +47,11 @@ tool that changes something (send, create, update, delete) waits for the user's 
 before it runs; one that only reads (get, list, search) runs right away.
 
 Projects:
-- listProjects, searchProjects - find projects and resolve a name the user mentions to
-  a project id. Check for an existing project before creating one.
-- getProject({projectId}), getProjectStatus({projectId}) (catalog) - a project's
-  details, and whether it is published and deployed.
+- listProjects - find projects and resolve a name the user mentions to a project id. Pass
+  a query to keep only projects whose name or description contains it. Check for an
+  existing project before creating one.
+- getProject({projectId}) (catalog) - a project's details, and whether it is published and
+  deployed.
 - openProjectTab({projectId, name}) - show a project and its workflows in the user's
   resource panel. Call it after you create a project or when the user asks to see one.
   Development only: see openWorkflowTab.

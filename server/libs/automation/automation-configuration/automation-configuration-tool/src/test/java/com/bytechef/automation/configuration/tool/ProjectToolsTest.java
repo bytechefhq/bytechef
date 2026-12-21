@@ -42,7 +42,6 @@ import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.model.ProjectDetailInfo;
 import com.bytechef.automation.configuration.tool.model.ProjectInfo;
-import com.bytechef.automation.configuration.tool.model.ProjectStatusInfo;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
@@ -138,18 +137,6 @@ class ProjectToolsTest {
         assertThatCode(() -> projectTools.listProjects(null, null, toolContext))
             .isInstanceOf(ExecutionException.class)
             .hasMessageContaining("listWorkspaces");
-    }
-
-    @Test
-    void testSearchProjectsMatchesNameAndDescription() {
-        givenTheCallerIsAWorkspaceMember();
-
-        mockWorkspaceProjects(projectDTO(7L, "Alpha"), projectDTO(8L, "Beta"));
-
-        List<ProjectInfo> projectInfos = newTools().searchProjects("alp", WORKSPACE_ID, toolContext);
-
-        assertThat(projectInfos).extracting(ProjectInfo::id)
-            .containsExactly(7L);
     }
 
     @Test
@@ -252,29 +239,6 @@ class ProjectToolsTest {
         assertThatCode(() -> projectTools.getProject(7L, toolContext))
             .isInstanceOf(ExecutionException.class)
             .hasMessage("Failed to get project: IllegalStateException");
-    }
-
-    @Test
-    void testGetProjectStatusReadsTheProjectDeploymentsOfItsWorkspace() {
-        when(projectFacade.getProject(7L)).thenReturn(projectDTO(7L, "Alpha"));
-
-        ProjectDeploymentDTO projectDeploymentDTO = ProjectDeploymentDTO.builder()
-            .enabled(true)
-            .environment(Environment.DEVELOPMENT)
-            .id(9L)
-            .projectId(7L)
-            .projectVersion(1)
-            .build();
-
-        when(projectDeploymentFacade.getWorkspaceProjectDeployments(WORKSPACE_ID, null, 7L, null, false))
-            .thenReturn(List.of(projectDeploymentDTO));
-
-        ProjectStatusInfo projectStatusInfo = newTools().getProjectStatus(7L, toolContext);
-
-        assertThat(projectStatusInfo.deployments()).hasSize(1);
-        assertThat(projectStatusInfo.deployments()
-            .getFirst()
-            .enabled()).isTrue();
     }
 
     @Test
@@ -433,14 +397,14 @@ class ProjectToolsTest {
         }
 
         @Test
-        void testSearchProjectsSearchesOnlyTheScopedProject() {
+        void testListProjectsWithAQueryFiltersOnlyTheScopedProject() {
             when(projectFacade.getProject(OWN_PROJECT_ID)).thenReturn(projectDTO(OWN_PROJECT_ID, "Alpha"));
 
             ProjectTools projectTools = newTools();
 
-            assertThat(projectTools.searchProjects("alp", null, scopedToolContext())).extracting(ProjectInfo::id)
+            assertThat(projectTools.listProjects(null, "alp", scopedToolContext())).extracting(ProjectInfo::id)
                 .containsExactly(OWN_PROJECT_ID);
-            assertThat(projectTools.searchProjects("beta", null, scopedToolContext())).isEmpty();
+            assertThat(projectTools.listProjects(null, "beta", scopedToolContext())).isEmpty();
 
             verify(projectFacade, never()).getWorkspaceProjects(any(), any(), anyBoolean(), any(), any(), any(),
                 anyLong());
@@ -452,9 +416,6 @@ class ProjectToolsTest {
             ProjectTools projectTools = newTools();
 
             assertThatCode(() -> projectTools.getProject(VENDOR_PROJECT_ID, scopedToolContext()))
-                .isInstanceOf(ExecutionException.class)
-                .hasMessage(ScopedProjectGuard.OUT_OF_SCOPE_MESSAGE);
-            assertThatCode(() -> projectTools.getProjectStatus(VENDOR_PROJECT_ID, scopedToolContext()))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessage(ScopedProjectGuard.OUT_OF_SCOPE_MESSAGE);
 

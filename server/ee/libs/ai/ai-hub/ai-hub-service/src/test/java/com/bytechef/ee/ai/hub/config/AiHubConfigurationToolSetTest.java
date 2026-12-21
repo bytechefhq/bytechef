@@ -53,7 +53,7 @@ class AiHubConfigurationToolSetTest {
             "openKnowledgeBaseTab", "openMcpServerTab", "openProjectDeploymentTab", "openProjectTab",
             "openWorkflowChatTab", "openWorkflowExecutionTab", "openWorkflowTab", "proposeComponentRuleCondition",
             "queryDataTable", "queryKnowledgeBase", "searchAiAgentReferences", "searchAiAgentTools",
-            "searchComponentTools", "searchProjects", "searchWorkflows");
+            "searchComponentTools", "searchWorkflows");
     }
 
     @Test
@@ -62,7 +62,7 @@ class AiHubConfigurationToolSetTest {
             .askToolCallbacks();
 
         assertThat(toolNames(askToolCallbacks.unpinned())).contains(
-            "getProject", "getProjectStatus", "listWorkflowExecutions", "getWorkflowExecution", "getAction",
+            "getProject", "listWorkflowExecutions", "getWorkflowExecution", "getAction",
             "getTrigger", "getClusterElement", "reportProblem", "searchDocs", "listProjectDeployments",
             "listConnectionsForComponent",
             "lookupActionPropertyOptions", "lookupTriggerPropertyOptions", "lookupClusterElementPropertyOptions",
@@ -155,7 +155,7 @@ class AiHubConfigurationToolSetTest {
             "openWorkflowChatTab", "openWorkflowExecutionTab", "openWorkflowTab", "proposeComponentRuleCondition",
             "queryDataTable", "queryKnowledgeBase", "renameDataTableColumn",
             "saveWorkflowTestConnection",
-            "searchAiAgentReferences", "searchAiAgentTools", "searchComponentTools", "searchProjects",
+            "searchAiAgentReferences", "searchAiAgentTools", "searchComponentTools",
             "searchWorkflows",
             "selectClusterElementPropertyOption", "selectConnection", "selectPropertyOption",
             "selectTriggerPropertyOption", "updateAiAgent", "updateAiAgentElement", "updateAssetFileContent",
@@ -168,7 +168,7 @@ class AiHubConfigurationToolSetTest {
             .buildToolCallbacks();
 
         assertThat(toolNames(buildToolCallbacks.unpinned())).contains(
-            "getProject", "getProjectStatus", "updateProject", "publishProject", "deleteProject", "deleteWorkflow",
+            "getProject", "updateProject", "publishProject", "deleteProject", "deleteWorkflow",
             "listWorkflowExecutions", "getWorkflowExecution", "getAction", "getTrigger", "getClusterElement",
             "reportProblem", "searchDocs", "listProjectDeployments", "createProjectDeployment",
             "updateProjectDeployment",

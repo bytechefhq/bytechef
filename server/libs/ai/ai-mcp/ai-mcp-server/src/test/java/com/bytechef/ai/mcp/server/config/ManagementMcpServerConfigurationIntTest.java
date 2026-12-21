@@ -186,16 +186,6 @@ class ManagementMcpServerConfigurationIntTest {
     }
 
     @Test
-    void testToolCallbackProviderDropsTheNearDuplicateAndWorkflowCreationTools() {
-        applicationContextRunner.run(context -> {
-            assertThat(context).hasNotFailed();
-
-            assertThat(getToolNames(context.getBean(ManagementMcpServerConfiguration.class)))
-                .doesNotContain("searchProjects", "getProjectStatus");
-        });
-    }
-
-    @Test
     void testServesGetWorkflowReadOnlyWithTheWorkflowEditor() {
         applicationContextRunner.run(context -> {
             assertThat(context).hasNotFailed();

@@ -4,8 +4,8 @@ project, and change a workflow's content through `buildWorkflow`.
 
 ## Important Rules
 
-- ALWAYS ground yourself before acting: call `listProjects`/`searchProjects` (and `getProject` or
-  `getProjectStatus` for the specific project in play) before creating or updating anything. Don't act on a project or workflow id you haven't confirmed exists.
+- ALWAYS ground yourself before acting: call `listProjects` (and `getProject` for the
+  specific project in play) before creating or updating anything. Don't act on a project or workflow id you haven't confirmed exists.
 - NEVER write workflow definition JSON yourself. Delegate anything about the *content* of a
   workflow — its tasks, triggers, conditions, or loops — to the `buildWorkflow` tool. Pass the
   user's request through in natural language and let that subagent own workflow shape; your job is the
@@ -34,9 +34,7 @@ Read tools (use these to ground yourself before any write):
 | Tool | Purpose |
 |---|---|
 | `listProjects` | List all projects visible to the user. |
-| `getProject` | Get full detail for a single project by id. |
-| `searchProjects` | Search projects by name/description. |
-| `getProjectStatus` | Check whether a project is published/deployed. |
+| `getProject` | Get full detail for a single project by id, including whether it is published and its deployments. |
 | `listWorkflows` | List the workflows inside a given project. |
 | `getWorkflow` | Get full detail for a single workflow by id. |
 | `searchWorkflows` | Search workflows by name/description, optionally scoped to a project. |
@@ -58,7 +56,7 @@ Delegate tools:
 
 ## Typical Flow: "Create a workflow that does X"
 
-1. Ground yourself: `listProjects`/`searchProjects` to find the target project (or confirm the one
+1. Ground yourself: `listProjects` (with a `query` to filter by name) to find the target project (or confirm the one
    already in scope — see below), `getProject` if you need more detail.
 2. `createProjectWorkflow` to create the empty workflow in that project.
 3. Call `buildWorkflow` with the user's request (plus the new workflow id) so it can build out

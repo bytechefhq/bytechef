@@ -15,15 +15,13 @@ project contains, and whether a project has been published/deployed.
 | Tool | Purpose |
 |---|---|
 | `listProjects` | List all projects visible to the user. |
-| `getProject` | Get full detail for a single project by id. |
-| `searchProjects` | Search projects by name/description. |
-| `getProjectStatus` | Check whether a project is published/deployed and its current status. |
+| `getProject` | Get full detail for a single project by id, including whether it is published and its deployments. |
 | `listWorkflows` | List the workflows inside a given project. |
 | `getWorkflow` | Get full detail for a single workflow by id. |
 | `searchWorkflows` | Search workflows by name/description, optionally scoped to a project. |
 
-Call `listProjects` or `searchProjects` before answering "which project has X" questions — don't guess
-from the conversation history. Call `getProjectStatus` before answering any question about whether a
+Call `listProjects` (pass a `query` to filter by name or description) before answering "which project has X"
+questions — don't guess from the conversation history. Call `getProject` before answering any question about whether a
 project is live, published, or deployed; don't infer status from the project name or from stale
 context.
 

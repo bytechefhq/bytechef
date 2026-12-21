@@ -53,8 +53,6 @@ public class ProjectMcpContributorConfiguration {
 
     private static final String CREATE_PROJECT_WORKFLOW_TOOL_NAME = "createProjectWorkflow";
 
-    private static final Set<String> EXCLUDED_TOOL_NAMES = Set.of("getProjectStatus", "searchProjects");
-
     private static final Set<String> ENVIRONMENT_SCOPED_TOOL_NAMES = Set.of(
         "checkWorkflow", "createProjectWorkflow", "saveWorkflowTestConnection", "updateWorkflow");
 
@@ -89,9 +87,7 @@ public class ProjectMcpContributorConfiguration {
 
                     String name = toolDefinition.name();
 
-                    if (EXCLUDED_TOOL_NAMES.contains(name) ||
-                        (projectWorkflowMcpTools != null && CREATE_PROJECT_WORKFLOW_TOOL_NAME.equals(name))) {
-
+                    if (projectWorkflowMcpTools != null && CREATE_PROJECT_WORKFLOW_TOOL_NAME.equals(name)) {
                         continue;
                     }
 
