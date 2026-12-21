@@ -29,8 +29,9 @@ import org.springframework.context.annotation.Import;
     basePackages = {
         "com.bytechef.automation.configuration", "com.bytechef.commons.util",
         "com.bytechef.ee.automation.apiplatform.configuration", "com.bytechef.ee.automation.apiplatform.promotion",
-        "com.bytechef.ee.automation.configuration.promotion", "com.bytechef.encryption", "com.bytechef.jackson.config",
-        "com.bytechef.platform.category", "com.bytechef.platform.configuration.workflow.diff",
+        "com.bytechef.ee.automation.configuration.promotion", "com.bytechef.ee.automation.promotion.facade",
+        "com.bytechef.encryption", "com.bytechef.jackson.config", "com.bytechef.platform.category",
+        "com.bytechef.platform.configuration.workflow.diff",
         "com.bytechef.platform.connection", "com.bytechef.platform.tag"
     },
     excludeFilters = @Filter(
