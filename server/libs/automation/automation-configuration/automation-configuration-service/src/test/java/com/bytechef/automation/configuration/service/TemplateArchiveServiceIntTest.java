@@ -78,6 +78,13 @@ public class TemplateArchiveServiceIntTest {
         {"label":"Second","tasks":[{"name":"airtable_1","type":"airtable/v1/createRecord"},\
         {"name":"logger_1","type":"logger/v1/info"}]}""";
 
+    private static final String MALFORMED_DEFINITION = """
+        {"label":"Malformed","triggers":[{"name":"trigger_1"},{"name":"trigger_2","type":"broken"}],\
+        "tasks":[{"name":"logger_1","type":"logger/v1/info"},{"name":"broken_1","type":"broken"},\
+        {"name":"broken_2","type":"airtable/vX/createRecord"},\
+        {"name":"branch_1","type":"branch/v1","parameters":{"cases":[{"key":"a","tasks":[{"name":"untyped_1"}]}]}},\
+        {"name":"var_1","type":"var/v1/set","parameters":{"value":[{"name":"a","type":"slack/v1/send"},"b"]}}]}""";
+
     @Autowired
     private CategoryRepository categoryRepository;
 
@@ -211,6 +218,17 @@ public class TemplateArchiveServiceIntTest {
             CONTRIBUTED_ENTRY_NAME);
         assertThat(describedEntries.get("template.json"))
             .contains("\"projectVersion\":1", "\"description\":\"d\"", "\"featured\":false");
+    }
+
+    @Test
+    void testCreateProjectArchiveSkipsMalformedComponentTypes() throws IOException {
+        projectWorkflowFacade.addWorkflow(projectId, MALFORMED_DEFINITION);
+
+        TemplateArchiveDTO templateArchiveDTO = templateArchiveService.createProjectArchive(projectId, 1, null);
+
+        assertThat(readEntries(templateArchiveDTO).values()).contains(JsonUtils.write(MALFORMED_DEFINITION));
+        assertThat(templateArchiveDTO.componentNames()).containsExactly("logger", "var");
+        assertThat(templateArchiveDTO.workflowCount()).isEqualTo(1);
     }
 
     @Test

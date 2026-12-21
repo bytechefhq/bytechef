@@ -16,9 +16,11 @@
 
 package com.bytechef.automation.configuration.service;
 
+import com.bytechef.atlas.configuration.constant.WorkflowConstants;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.atlas.configuration.util.WorkflowTaskUtils;
 import com.bytechef.automation.configuration.contributor.ProjectContentContributor;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
@@ -27,7 +29,7 @@ import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier.CodeWorkflowSource;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.exception.ConfigurationException;
-import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayOutputStream;
@@ -42,6 +44,8 @@ import java.util.TreeSet;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,6 +56,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class TemplateArchiveServiceImpl implements TemplateArchiveService {
+
+    private static final Logger log = LoggerFactory.getLogger(TemplateArchiveServiceImpl.class);
 
     private final ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider;
     private final List<ProjectContentContributor> projectContentContributors;
@@ -163,23 +169,57 @@ public class TemplateArchiveServiceImpl implements TemplateArchiveService {
         Set<String> componentNames = new TreeSet<>();
 
         for (Workflow workflow : workflows) {
-            for (WorkflowTask workflowTask : workflow.getTasks(true)) {
-                addComponentName(componentNames, workflowTask.getType());
+            for (WorkflowTask workflowTask : workflow.getTasks()) {
+                for (WorkflowTask flattenedWorkflowTask : getFlattenedTasks(workflowTask)) {
+                    addComponentName(componentNames, flattenedWorkflowTask.getType());
+                }
             }
 
-            for (WorkflowTrigger workflowTrigger : WorkflowTrigger.of(workflow)) {
-                addComponentName(componentNames, workflowTrigger.getType());
+            for (String triggerType : getTriggerTypes(workflow)) {
+                addComponentName(componentNames, triggerType);
             }
         }
 
         return List.copyOf(componentNames);
     }
 
-    private static void addComponentName(Set<String> componentNames, String type) {
-        WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(type);
+    private static List<WorkflowTask> getFlattenedTasks(WorkflowTask workflowTask) {
+        try {
+            return WorkflowTaskUtils.getTasks(List.of(workflowTask), null);
+        } catch (IllegalArgumentException | ClassCastException e) {
+            log.warn("Skipping the nested tasks of '{}', they cannot be parsed", workflowTask.getName(), e);
 
-        if (workflowNodeType.operation() != null) {
-            componentNames.add(workflowNodeType.name());
+            return List.of(workflowTask);
+        }
+    }
+
+    private static List<String> getTriggerTypes(Workflow workflow) {
+        Map<String, Object> extensions = workflow.getExtensions();
+
+        List<String> triggerTypes = new ArrayList<>();
+
+        if (extensions.get(WorkflowExtConstants.TRIGGERS) instanceof List<?> triggers) {
+            for (Object trigger : triggers) {
+                if (trigger instanceof Map<?, ?> triggerMap &&
+                    triggerMap.get(WorkflowConstants.TYPE) instanceof String triggerType) {
+
+                    triggerTypes.add(triggerType);
+                }
+            }
+        }
+
+        return triggerTypes;
+    }
+
+    private static void addComponentName(Set<String> componentNames, String type) {
+        try {
+            WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(type);
+
+            if (workflowNodeType.operation() != null) {
+                componentNames.add(workflowNodeType.name());
+            }
+        } catch (IllegalArgumentException e) {
+            log.warn("Skipping the malformed component type '{}'", type, e);
         }
     }
 
