@@ -6,7 +6,7 @@ import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/c
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {ConnectionI} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
-import {CaretDownIcon} from '@radix-ui/react-icons';
+import {CaretRightIcon} from '@radix-ui/react-icons';
 import {CornerDownRightIcon, InfoIcon, PlusIcon} from 'lucide-react';
 import {useCallback, useMemo} from 'react';
 import {Control, FieldValues} from 'react-hook-form';
@@ -326,7 +326,7 @@ const SubflowConnectionGroup = ({
                     </span>
                 </div>
 
-                <CaretDownIcon className="size-4 text-content-neutral-secondary transition-all group-data-[state=open]/subflow:rotate-180" />
+                <CaretRightIcon className="size-4 text-content-neutral-secondary transition-all group-data-[state=open]/subflow:rotate-90" />
             </CollapsibleTrigger>
 
             <CollapsibleContent className="flex flex-col gap-4">

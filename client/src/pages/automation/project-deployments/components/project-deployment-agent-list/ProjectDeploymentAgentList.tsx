@@ -2,7 +2,7 @@ import EmptyList from '@/components/EmptyList';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
 import {ProjectDeploymentWorkflow} from '@/shared/middleware/automation/configuration';
-import {BotIcon, ChevronDownIcon} from 'lucide-react';
+import {BotIcon, ChevronRightIcon} from 'lucide-react';
 import {useMemo} from 'react';
 
 import ProjectDeploymentAgentListItem, {ProjectDeploymentAgentType} from './ProjectDeploymentAgentListItem';
@@ -72,10 +72,10 @@ const ProjectDeploymentAgentList = ({
 
             {disabledAgentRows.length > 0 && (
                 <Collapsible className="group">
-                    <CollapsibleTrigger className="flex w-full items-center space-x-2 rounded-md p-2 px-3 hover:bg-surface-neutral-primary-hover [&[data-state=open]>svg]:rotate-180">
+                    <CollapsibleTrigger className="flex w-full items-center space-x-2 rounded-md p-2 px-3 hover:bg-surface-neutral-primary-hover [&[data-state=open]>svg]:rotate-90">
                         <h3 className="flex justify-start text-sm text-muted-foreground">Disabled Agents</h3>
 
-                        <ChevronDownIcon className="size-4 shrink-0 transition-transform duration-300" />
+                        <ChevronRightIcon className="size-4 shrink-0 transition-transform duration-300" />
                     </CollapsibleTrigger>
 
                     <CollapsibleContent>

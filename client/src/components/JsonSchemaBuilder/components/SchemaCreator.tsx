@@ -1,6 +1,6 @@
 import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
-import {AsteriskIcon, ChevronDownIcon} from 'lucide-react';
+import {AsteriskIcon, ChevronRightIcon} from 'lucide-react';
 import {PropsWithChildren, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
@@ -165,7 +165,7 @@ const SchemaBox = ({children, itemCount}: {itemCount?: number} & PropsWithChildr
             <Button
                 className="absolute top-0 -left-3 size-6"
                 icon={
-                    <ChevronDownIcon className={twMerge('transition-all duration-200', isCollapsed && 'rotate-180')} />
+                    <ChevronRightIcon className={twMerge('transition-all duration-200', !isCollapsed && 'rotate-90')} />
                 }
                 onClick={() => setIsCollapsed((prev) => !prev)}
                 size="icon"

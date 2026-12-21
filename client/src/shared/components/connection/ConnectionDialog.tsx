@@ -48,7 +48,7 @@ import {
 } from '@/shared/queries/platform/oauth2.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {QueryKey, UseMutationResult, UseQueryResult, useQueryClient} from '@tanstack/react-query';
-import {ChevronDownIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, RocketIcon} from 'lucide-react';
+import {ChevronRightIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, RocketIcon} from 'lucide-react';
 import {ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useForm} from 'react-hook-form';
 import {Link} from 'react-router-dom';
@@ -1046,10 +1046,10 @@ const ConnectionDialog = ({
                                                                     variant="link"
                                                                 >
                                                                     Use your own OAuth app
-                                                                    <ChevronDownIcon
+                                                                    <ChevronRightIcon
                                                                         className={twMerge(
                                                                             'transition-transform',
-                                                                            ownOAuthAppOpen && 'rotate-180'
+                                                                            ownOAuthAppOpen && 'rotate-90'
                                                                         )}
                                                                     />
                                                                 </Button>

@@ -1,7 +1,7 @@
 import Button from '@/components/Button/Button';
 import {Card, CardContent, CardHeader} from '@/components/ui/card';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
-import {ChevronDownIcon} from 'lucide-react';
+import {ChevronRightIcon} from 'lucide-react';
 import {useState} from 'react';
 
 interface ExtraUnitsCardPropsI {
@@ -27,7 +27,7 @@ const ExtraUnitsCard = ({disabled, extraUnitTotal, extraUnitUsed, onBuy}: ExtraU
                     ) : (
                         <CollapsibleTrigger className="group flex items-center gap-1 font-bold">
                             Extra units
-                            <ChevronDownIcon className="size-4 duration-300 group-data-[state=open]:rotate-180" />
+                            <ChevronRightIcon className="size-4 duration-300 group-data-[state=open]:rotate-90" />
                         </CollapsibleTrigger>
                     )}
 

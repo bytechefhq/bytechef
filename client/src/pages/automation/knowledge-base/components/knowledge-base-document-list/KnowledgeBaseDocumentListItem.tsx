@@ -4,7 +4,7 @@ import useKnowledgeBaseDocumentListItem from '@/pages/automation/knowledge-base/
 import useKnowledgeBaseDocumentListItemTagList from '@/pages/automation/knowledge-base/components/knowledge-base-document-list/hooks/useKnowledgeBaseDocumentListItemTagList';
 import TagList from '@/shared/components/TagList';
 import {KnowledgeBaseDocument} from '@/shared/middleware/graphql';
-import {ChevronDownIcon} from 'lucide-react';
+import {ChevronRightIcon} from 'lucide-react';
 
 interface KnowledgeBaseDocumentListItemProps {
     document: KnowledgeBaseDocument;
@@ -57,7 +57,7 @@ const KnowledgeBaseDocumentListItem = ({document, remainingTags, tags}: Knowledg
                             </span>
 
                             {chunkCount > 0 && (
-                                <ChevronDownIcon className="size-4 duration-300 group-data-[state=open]:rotate-180" />
+                                <ChevronRightIcon className="size-4 duration-300 group-data-[state=open]:rotate-90" />
                             )}
                         </CollapsibleTrigger>
 

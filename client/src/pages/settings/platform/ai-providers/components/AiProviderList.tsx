@@ -143,7 +143,7 @@ const AiProviderList = ({aiProviders, environment}: {aiProviders: AiProvider[]; 
                     aiProviders.map((aiProvider) => (
                         <AccordionItem className="ai-provider px-4" key={aiProvider.id} value={`item-${aiProvider.id}`}>
                             <div className="flex w-full items-center justify-between gap-3">
-                                <AccordionTrigger className="flex flex-1 cursor-pointer items-center justify-start gap-3 py-3 text-left hover:no-underline">
+                                <AccordionTrigger className="flex flex-1 cursor-pointer items-center justify-start gap-3 py-3 text-left hover:no-underline [&>svg]:-rotate-90 [&[data-state=open]>svg]:rotate-0">
                                     <span className="flex-none">
                                         <InlineSVG className="size-6" key={aiProvider.name!} src={aiProvider.icon!} />
                                     </span>

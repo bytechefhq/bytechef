@@ -1,7 +1,7 @@
 import Button from '@/components/Button/Button';
 import useAiAgentTools from '@/pages/platform/cluster-element-editor/ai-agent-editor/components/ai-agent-configuration-panel/components/hooks/useAiAgentTools';
 import {useGetClusterElementDefinitionQuery} from '@/shared/queries/platform/clusterElementDefinitions.queries';
-import {ChevronDownIcon, ChevronUpIcon, WrenchIcon} from 'lucide-react';
+import {ChevronDownIcon, ChevronRightIcon, WrenchIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 import InlineSVG from 'react-inlinesvg';
 
@@ -98,9 +98,9 @@ export const AiAgentTestingPanelToolFallback: ToolCallMessagePartComponent = ({a
                 </div>
 
                 {isExpanded ? (
-                    <ChevronUpIcon className="size-4 text-muted-foreground" />
-                ) : (
                     <ChevronDownIcon className="size-4 text-muted-foreground" />
+                ) : (
+                    <ChevronRightIcon className="size-4 text-muted-foreground" />
                 )}
             </Button>
 

@@ -8,7 +8,7 @@ import {
     BracketsIcon,
     CalendarClockIcon,
     CaseUpperIcon,
-    ChevronDownIcon,
+    ChevronRightIcon,
     type LucideIcon,
     WrenchIcon,
 } from 'lucide-react';
@@ -135,10 +135,10 @@ const FunctionSuggestionList = forwardRef<FunctionSuggestionListRefType, Functio
                                         >
                                             {`${group.overloads.length} variations`}
 
-                                            <ChevronDownIcon
+                                            <ChevronRightIcon
                                                 className={twMerge(
                                                     'size-3 transition-transform',
-                                                    isExpanded && 'rotate-180'
+                                                    isExpanded && 'rotate-90'
                                                 )}
                                             />
                                         </button>

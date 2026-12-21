@@ -159,7 +159,7 @@ const WorkflowExecutionsAccordionItem = ({
         <AccordionItem className="border-b-0" key={execution.id} value={execution.id || ''}>
             <AccordionTrigger
                 className={twMerge(
-                    'group flex w-full items-center justify-between rounded-md border border-stroke-neutral-primary p-2 hover:border-stroke-brand-primary hover:no-underline focus-visible:outline-stroke-brand-focus focus-visible:transition-colors [&_svg]:size-5',
+                    'group flex w-full items-center justify-between rounded-md border border-stroke-neutral-primary p-2 hover:border-stroke-brand-primary hover:no-underline focus-visible:outline-stroke-brand-focus focus-visible:transition-colors [&_svg]:size-5 [&>svg]:-rotate-90 [&[data-state=open]>svg]:rotate-0',
                     isSelected &&
                         'border-stroke-brand-primary bg-surface-neutral-secondary hover:bg-surface-neutral-secondary data-[state=open]:border-stroke-brand-primary'
                 )}

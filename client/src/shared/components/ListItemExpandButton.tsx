@@ -1,6 +1,6 @@
 import Button from '@/components/Button/Button';
 import {CollapsibleTrigger} from '@/components/ui/collapsible';
-import {ChevronDownIcon} from 'lucide-react';
+import {ChevronRightIcon} from 'lucide-react';
 import {twMerge} from 'tailwind-merge';
 
 interface ListItemExpandButtonProps {
@@ -30,7 +30,7 @@ const ListItemExpandButton = ({className, disabled, hidden, label}: ListItemExpa
                     className
                 )}
                 data-interactive
-                icon={<ChevronDownIcon className="duration-300 group-data-[state=open]/expand:rotate-180" />}
+                icon={<ChevronRightIcon className="duration-300 group-data-[state=open]/expand:rotate-90" />}
                 size="iconXxs"
                 variant="ghost"
             />

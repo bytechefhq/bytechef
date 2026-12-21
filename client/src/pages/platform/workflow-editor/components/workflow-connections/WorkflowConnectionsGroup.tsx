@@ -12,7 +12,7 @@ import {ComponentDefinitionBasic} from '@/shared/middleware/platform/configurati
 import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componentDefinitions.queries';
 import {useGetConnectionDefinitionQuery} from '@/shared/queries/platform/connectionDefinitions.queries';
 import {useQueryClient} from '@tanstack/react-query';
-import {ChevronDownIcon, PlusIcon} from 'lucide-react';
+import {ChevronRightIcon, PlusIcon} from 'lucide-react';
 import {useCallback, useMemo, useState} from 'react';
 import InlineSVG from 'react-inlinesvg';
 import {twMerge} from 'tailwind-merge';
@@ -166,11 +166,11 @@ const WorkflowConnectionsGroup = ({
                             <Button size="xs" variant="ghost">
                                 {tasksOpen ? 'Hide tasks' : 'Show tasks'}
 
-                                <ChevronDownIcon
+                                <ChevronRightIcon
                                     aria-hidden="true"
                                     className={twMerge(
                                         'transition-transform motion-reduce:transition-none',
-                                        tasksOpen && 'rotate-180'
+                                        tasksOpen && 'rotate-90'
                                     )}
                                 />
                             </Button>

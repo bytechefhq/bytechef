@@ -18,7 +18,7 @@ import {useGetWorkflowNodeOptionsQuery} from '@/shared/queries/platform/workflow
 import {DEFINITION_STALE_TIME} from '@/shared/queries/queryConstants';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {PropertyAllType} from '@/shared/types';
-import {CaretDownIcon} from '@radix-ui/react-icons';
+import {CaretRightIcon} from '@radix-ui/react-icons';
 import {useQueries} from '@tanstack/react-query';
 import {ArrowUpRightIcon, BoxIcon, CornerDownRightIcon, InfoIcon} from 'lucide-react';
 import {useMemo} from 'react';
@@ -360,7 +360,7 @@ const ComponentReferenceGroup = ({
                     </span>
                 </div>
 
-                <CaretDownIcon className="size-4 text-content-neutral-secondary transition-all group-data-[state=open]/group:rotate-180" />
+                <CaretRightIcon className="size-4 text-content-neutral-secondary transition-all group-data-[state=open]/group:rotate-90" />
             </CollapsibleTrigger>
 
             <CollapsibleContent className="flex flex-col gap-4">
@@ -592,7 +592,7 @@ const SubflowInputGroup = ({
                     </span>
                 </div>
 
-                <CaretDownIcon className="size-4 text-content-neutral-secondary transition-all group-data-[state=open]/subflow:rotate-180" />
+                <CaretRightIcon className="size-4 text-content-neutral-secondary transition-all group-data-[state=open]/subflow:rotate-90" />
             </CollapsibleTrigger>
 
             <CollapsibleContent className="flex flex-col gap-4">

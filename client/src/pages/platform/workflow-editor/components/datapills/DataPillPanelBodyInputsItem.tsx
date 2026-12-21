@@ -3,7 +3,7 @@ import {PropertyType} from '@/shared/middleware/platform/configuration';
 import {useGetWorkflowTestConfigurationQuery} from '@/shared/queries/platform/workflowTestConfigurations.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {AccordionContent, AccordionTrigger} from '@radix-ui/react-accordion';
-import {ChevronDownIcon, FormInputIcon} from 'lucide-react';
+import {ChevronRightIcon, FormInputIcon} from 'lucide-react';
 
 import useWorkflowDataStore from '../../stores/useWorkflowDataStore';
 
@@ -32,7 +32,7 @@ const DataPillPanelBodyInputsItem = () => {
                     <span className="text-sm">Inputs</span>
                 </div>
 
-                <ChevronDownIcon className="size-5 text-content-neutral-tertiary transition-transform duration-300 group-data-[state=open]:rotate-180" />
+                <ChevronRightIcon className="size-5 text-content-neutral-tertiary transition-transform duration-300 group-data-[state=open]:rotate-90" />
             </AccordionTrigger>
 
             <AccordionContent className="size-full space-y-2 border-b border-b-border/50 px-4 pb-4">

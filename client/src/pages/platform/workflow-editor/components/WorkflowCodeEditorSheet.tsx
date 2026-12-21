@@ -25,7 +25,7 @@ import {Workflow, WorkflowTestConfiguration} from '@/shared/middleware/platform/
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {
     AlertTriangleIcon,
-    ChevronDownIcon,
+    ChevronRightIcon,
     CodeXmlIcon,
     InfoIcon,
     PlayIcon,
@@ -313,8 +313,8 @@ const WorkflowCodeEditorSheet = ({
 
                                     <span className="ml-auto flex items-center gap-1 text-xs font-medium underline">
                                         Show all
-                                        <ChevronDownIcon
-                                            className={twMerge('transition-all', errorsAccordionOpen && 'rotate-180')}
+                                        <ChevronRightIcon
+                                            className={twMerge('transition-all', errorsAccordionOpen && 'rotate-90')}
                                         />
                                     </span>
                                 </button>
@@ -350,8 +350,8 @@ const WorkflowCodeEditorSheet = ({
 
                                     <span className="ml-auto flex items-center gap-1 text-xs font-medium underline">
                                         Show all
-                                        <ChevronDownIcon
-                                            className={twMerge('transition-all', warningsAccordionOpen && 'rotate-180')}
+                                        <ChevronRightIcon
+                                            className={twMerge('transition-all', warningsAccordionOpen && 'rotate-90')}
                                         />
                                     </span>
                                 </button>
