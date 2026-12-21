@@ -1,11 +1,11 @@
 import {MultiSelect} from '@/components/MultiSelect/MultiSelect';
+import McpComponentDialogServerSelectionStep from '@/shared/components/mcp-server/McpComponentDialogServerSelectionStep';
 import McpComponentDialogShell, {
     type McpComponentDialogProps,
 } from '@/shared/components/mcp-server/McpComponentDialogShell';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 
 import McpComponentDialogComponentSelectionStep from './McpComponentDialogComponentSelectionStep';
-import McpComponentDialogServerSelectionStep from './McpComponentDialogServerSelectionStep';
 import McpComponentDialogToolSelectionStep from './McpComponentDialogToolSelectionStep';
 import useMcpComponentDialog from './hooks/useMcpComponentDialog';
 

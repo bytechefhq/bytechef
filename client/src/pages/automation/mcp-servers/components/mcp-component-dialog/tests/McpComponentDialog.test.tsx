@@ -47,7 +47,7 @@ vi.mock('../McpComponentDialogComponentSelectionStep', () => ({
     default: () => <div data-testid="component-selection-step" />,
 }));
 
-vi.mock('../McpComponentDialogServerSelectionStep', () => ({
+vi.mock('@/shared/components/mcp-server/McpComponentDialogServerSelectionStep', () => ({
     default: () => <div data-testid="server-selection-step" />,
 }));
 

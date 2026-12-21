@@ -1,5 +1,6 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import useMcpServerCatalogTab from '@/shared/components/mcp-server/hooks/useMcpServerCatalogTab';
+import matchesMcpServerUrl from '@/shared/components/mcp-server/utils/matchesMcpServerUrl';
 import {Connection} from '@/shared/middleware/automation/configuration';
 import {McpComponent, McpToolsByComponentIdQuery} from '@/shared/middleware/graphql';
 import {ClusterElementDefinitionBasic, ComponentDefinitionBasic} from '@/shared/middleware/platform/configuration';
@@ -14,30 +15,6 @@ export type SelectedToolType = {
     componentVersion: number;
     title?: string;
     description?: string;
-};
-
-const URL_PARAMETER_PATTERN = /\{[^{}/]+}/g;
-
-const normalizeServerUrl = (url: string) => {
-    const trimmedUrl = url.trim().replace(/\/$/, '');
-    const schemeSeparatorIndex = trimmedUrl.indexOf('://');
-
-    if (schemeSeparatorIndex < 0) {
-        return trimmedUrl;
-    }
-
-    const pathIndex = trimmedUrl.indexOf('/', schemeSeparatorIndex + 3);
-    const schemeAndHostEndIndex = pathIndex < 0 ? trimmedUrl.length : pathIndex;
-
-    return trimmedUrl.slice(0, schemeAndHostEndIndex).toLowerCase() + trimmedUrl.slice(schemeAndHostEndIndex);
-};
-
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-const toServerUrlPattern = (catalogUrl: string) => {
-    const literals = normalizeServerUrl(catalogUrl).split(URL_PARAMETER_PATTERN);
-
-    return new RegExp(`^${literals.map(escapeRegExp).join('[^/]+')}$`);
 };
 
 interface UseMcpComponentDialogToolSelectionStepProps {
@@ -103,13 +80,9 @@ const useMcpComponentDialogToolSelectionStep = ({
             return allConnections;
         }
 
-        const catalogEntryUrlPattern = toServerUrlPattern(catalogEntryUrl);
-
-        return allConnections.filter((connection) => {
-            const connectionUrl = connection.connectionParameters?.url;
-
-            return typeof connectionUrl === 'string' && catalogEntryUrlPattern.test(normalizeServerUrl(connectionUrl));
-        });
+        return allConnections.filter((connection) =>
+            matchesMcpServerUrl(catalogEntryUrl, connection.connectionParameters?.url)
+        );
     }, [catalogEntryUrl, workspaceConnections]);
 
     const toolElements = useMemo(
