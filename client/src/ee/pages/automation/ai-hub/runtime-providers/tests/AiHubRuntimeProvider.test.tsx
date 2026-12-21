@@ -1579,6 +1579,7 @@ describe('buildStateToSend', () => {
             environmentId: '3',
             mode: 'ASK',
             parameters: {},
+            selectedSkillIds: [],
             source: 'AI_HUB',
             workspaceId: '7',
         });
