@@ -28,14 +28,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
-import com.bytechef.atlas.coordinator.TaskCoordinator;
 import com.bytechef.atlas.coordinator.event.ResumeJobEvent;
 import com.bytechef.atlas.coordinator.event.listener.ApplicationEventListener;
-import com.bytechef.atlas.coordinator.job.JobExecutor;
-import com.bytechef.atlas.coordinator.message.route.TaskCoordinatorMessageRoute;
-import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerChain;
-import com.bytechef.atlas.coordinator.task.dispatcher.DefaultTaskDispatcher;
-import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherChain;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherPreSendProcessor;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.SuspendedJobs;
@@ -315,38 +309,6 @@ class AiAgentChatActionIntTest {
             List.of(), taskDispatcherPreSendProcessors, List.of(), taskExecutionService, taskExecutor,
             type -> SUBFLOW_STEP_TASK_HANDLERS.getOrDefault(type, taskHandlerMap.get(type)), taskFileStorage, -1,
             workflowService);
-
-        TaskDispatcherChain taskDispatcherChain = new TaskDispatcherChain();
-
-        taskDispatcherChain.setTaskDispatcherResolvers(
-            List.of(new DefaultTaskDispatcher(eventPublisher, taskDispatcherPreSendProcessors)));
-
-        TaskCoordinator taskCoordinator = new TaskCoordinator(
-            List.of(), List.of(), eventPublisher,
-            new JobExecutor(
-                contextService, evaluator, eventPublisher, jobService, taskDispatcherChain, taskExecutionService,
-                taskFileStorage, workflowService),
-            jobService, new TaskCompletionHandlerChain(), taskDispatcherChain, taskExecutionService);
-
-        asyncMessageBroker.receive(
-            TaskCoordinatorMessageRoute.JOB_RESUME_EVENTS, message -> {
-                ResumeJobEvent resumeJobEvent = (ResumeJobEvent) message;
-
-                resumedJobIds.add(resumeJobEvent.getJobId());
-
-                Long taskExecutionId = resumeJobEvent.getTaskExecutionId();
-
-                if (taskExecutionId == null) {
-                    taskExecutionId = SuspendedJobs.getSuspendedTaskExecutionId(
-                        jobService.getJob(resumeJobEvent.getJobId()));
-                }
-
-                if (taskExecutionId != null) {
-                    clearTransientStateLikeADatabaseReload(taskExecutionId);
-                }
-
-                taskCoordinator.onResumeJobEvent(resumeJobEvent);
-            });
     }
 
     @Test
@@ -808,6 +770,21 @@ class AiAgentChatActionIntTest {
         }
     }
 
+    private void prepareResume(ResumeJobEvent resumeJobEvent) {
+        resumedJobIds.add(resumeJobEvent.getJobId());
+
+        Long taskExecutionId = resumeJobEvent.getTaskExecutionId();
+
+        if (taskExecutionId == null) {
+            taskExecutionId = SuspendedJobs.getSuspendedTaskExecutionId(
+                jobService.getJob(resumeJobEvent.getJobId()));
+        }
+
+        if (taskExecutionId != null) {
+            clearTransientStateLikeADatabaseReload(taskExecutionId);
+        }
+    }
+
     private void clearTransientStateLikeADatabaseReload(long taskExecutionId) {
         TaskExecution taskExecution = taskExecutionService.getTaskExecution(taskExecutionId);
 
@@ -887,8 +864,12 @@ class AiAgentChatActionIntTest {
                 .plus(Duration.ofDays(1)));
     }
 
-    private static ApplicationEventPublisher createEventPublisher(AsyncMessageBroker asyncMessageBroker) {
+    private ApplicationEventPublisher createEventPublisher(AsyncMessageBroker asyncMessageBroker) {
         return event -> {
+            if (event instanceof ResumeJobEvent resumeJobEvent) {
+                prepareResume(resumeJobEvent);
+            }
+
             MessageEvent<?> messageEvent = (MessageEvent<?>) event;
 
             messageEvent.putMetadata(CURRENT_TENANT_ID, TenantContext.getCurrentTenantId());
