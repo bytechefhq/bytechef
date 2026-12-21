@@ -2,7 +2,7 @@ import Button from '@/components/Button/Button';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {Label} from '@/components/ui/label';
-import {ChevronDownIcon} from 'lucide-react';
+import {ChevronRightIcon} from 'lucide-react';
 
 interface ScopesProps {
     onSelectedScopesChange: (scopes: {[key: string]: boolean}) => void;
@@ -59,7 +59,7 @@ const Scopes = ({onSelectedScopesChange, scopeDefinitions, selectedScopes = {}}:
                         <Button variant="outline">
                             <span>Show Optional Scopes</span>
 
-                            <ChevronDownIcon className="size-4 transition-all group-data-[state=open]:rotate-180" />
+                            <ChevronRightIcon className="size-4 transition-all group-data-[state=open]:rotate-90" />
                         </Button>
                     </CollapsibleTrigger>
 

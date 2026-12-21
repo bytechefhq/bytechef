@@ -8,7 +8,7 @@ import {
 import {ProjectDeploymentWorkflow, Workflow} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {useGetProjectVersionWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
-import {ChevronDownIcon} from 'lucide-react';
+import {ChevronRightIcon} from 'lucide-react';
 
 const ProjectDeploymentWorkflowList = ({
     componentDefinitions,
@@ -181,10 +181,10 @@ const ProjectDeploymentWorkflowList = ({
 
             {disabledWorkflows.length > 0 && (
                 <Collapsible className="group">
-                    <CollapsibleTrigger className="flex w-full items-center space-x-2 rounded-md p-2 px-3 hover:bg-surface-neutral-primary-hover [&[data-state=open]>svg]:rotate-180">
+                    <CollapsibleTrigger className="flex w-full items-center space-x-2 rounded-md p-2 px-3 hover:bg-surface-neutral-primary-hover [&[data-state=open]>svg]:rotate-90">
                         <h3 className="flex justify-start text-sm text-muted-foreground">Disabled Workflows</h3>
 
-                        <ChevronDownIcon className="size-4 shrink-0 transition-transform duration-300" />
+                        <ChevronRightIcon className="size-4 shrink-0 transition-transform duration-300" />
                     </CollapsibleTrigger>
 
                     <CollapsibleContent>

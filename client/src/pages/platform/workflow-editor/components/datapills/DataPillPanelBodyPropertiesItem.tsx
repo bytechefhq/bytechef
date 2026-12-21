@@ -3,7 +3,7 @@ import DataPill from '@/pages/platform/workflow-editor/components/datapills/Data
 import {getDataPillSampleValue} from '@/pages/platform/workflow-editor/utils/dataPillPath';
 import {NodeDataType, PropertyAllType} from '@/shared/types';
 import {AccordionContent, AccordionTrigger} from '@radix-ui/react-accordion';
-import {ChevronDownIcon} from 'lucide-react';
+import {ChevronRightIcon} from 'lucide-react';
 import {Fragment} from 'react';
 import InlineSVG from 'react-inlinesvg';
 import {useShallow} from 'zustand/react/shallow';
@@ -131,7 +131,7 @@ const DataPillPanelBodyPropertiesItem = ({
                     </span>
                 )}
 
-                <ChevronDownIcon className="size-5 shrink-0 text-content-neutral-tertiary transition-transform duration-300 group-data-[state=open]:rotate-180" />
+                <ChevronRightIcon className="size-5 shrink-0 text-content-neutral-tertiary transition-transform duration-300 group-data-[state=open]:rotate-90" />
             </AccordionTrigger>
 
             <AccordionContent

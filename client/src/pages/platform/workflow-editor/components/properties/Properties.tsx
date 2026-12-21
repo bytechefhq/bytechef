@@ -5,7 +5,7 @@ import Property from '@/pages/platform/workflow-editor/components/properties/Pro
 import {GetClusterElementParameterDisplayConditions200Response} from '@/shared/middleware/platform/configuration';
 import {PropertyAllType} from '@/shared/types';
 import {UseQueryResult} from '@tanstack/react-query';
-import {ChevronDownIcon} from 'lucide-react';
+import {ChevronRightIcon} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import {Control, FieldValues, FormState} from 'react-hook-form';
 import {twMerge} from 'tailwind-merge';
@@ -131,7 +131,7 @@ const Properties = <T extends FieldValues = FieldValues>({
                         <Button variant="outline">
                             <span>Show Advanced Properties</span>
 
-                            <ChevronDownIcon className="size-4 transition-all group-data-[state=open]:rotate-180" />
+                            <ChevronRightIcon className="size-4 transition-all group-data-[state=open]:rotate-90" />
                         </Button>
                     </CollapsibleTrigger>
 

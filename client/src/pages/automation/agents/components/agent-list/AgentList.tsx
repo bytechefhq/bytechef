@@ -8,7 +8,7 @@ import {Project} from '@/shared/middleware/automation/configuration';
 import {AiAgent} from '@/shared/middleware/graphql';
 import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
-import {ChevronDownIcon, RocketIcon} from 'lucide-react';
+import {ChevronRightIcon, RocketIcon} from 'lucide-react';
 import {MouseEvent, useMemo} from 'react';
 import {Link} from 'react-router-dom';
 
@@ -74,7 +74,7 @@ const AgentProjectGroup = ({projectGroup}: {projectGroup: AgentProjectGroupI}) =
                                 {projectGroup.agents.length} {projectGroup.agents.length === 1 ? 'agent' : 'agents'}
                             </div>
 
-                            <ChevronDownIcon className="size-4 duration-300 group-data-[state=open]:rotate-180" />
+                            <ChevronRightIcon className="size-4 duration-300 group-data-[state=open]:rotate-90" />
                         </CollapsibleTrigger>
                     </div>
                 </div>

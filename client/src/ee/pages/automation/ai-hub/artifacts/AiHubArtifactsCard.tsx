@@ -1,7 +1,7 @@
 import AiHubArtifactRow from '@/ee/pages/automation/ai-hub/artifacts/AiHubArtifactRow';
 import useAiHubArtifactsCard from '@/ee/pages/automation/ai-hub/artifacts/useAiHubArtifactsCard';
 import useAiHubSettingsStore from '@/ee/pages/automation/ai-hub/stores/useAiHubSettingsStore';
-import {ChevronDownIcon, ChevronUpIcon} from 'lucide-react';
+import {ChevronDownIcon, ChevronRightIcon} from 'lucide-react';
 
 const AiHubArtifactsCard = () => {
     const artifactsCardCollapsed = useAiHubSettingsStore((state) => state.artifactsCardCollapsed);
@@ -28,9 +28,9 @@ const AiHubArtifactsCard = () => {
                 </span>
 
                 {artifactsCardCollapsed ? (
-                    <ChevronDownIcon className="size-3.5 text-muted-foreground" />
+                    <ChevronRightIcon className="size-3.5 text-muted-foreground" />
                 ) : (
-                    <ChevronUpIcon className="size-3.5 text-muted-foreground" />
+                    <ChevronDownIcon className="size-3.5 text-muted-foreground" />
                 )}
             </button>
 

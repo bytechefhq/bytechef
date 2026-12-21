@@ -12,7 +12,7 @@ import {
     PINNED_STRIPED_CELL_CLASS_NAME,
 } from '@/shared/components/workflow-executions/workflowExecutionsTableClassNames';
 import {WorkflowExecution} from '@/shared/middleware/automation/workflow/execution';
-import {ChevronDownIcon, ChevronUpIcon} from 'lucide-react';
+import {ChevronDownIcon, ChevronRightIcon} from 'lucide-react';
 import {Fragment, ReactNode} from 'react';
 import {twMerge} from 'tailwind-merge';
 
@@ -217,7 +217,7 @@ const ExecutionRows = ({
                                             ? 'border-stroke-brand-secondary bg-surface-brand-secondary text-content-brand-primary'
                                             : 'border-stroke-neutral-secondary bg-surface-neutral-primary text-content-neutral-primary'
                                     )}
-                                    icon={expanded ? <ChevronUpIcon /> : <ChevronDownIcon />}
+                                    icon={expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
                                     onClick={(event) => {
                                         event.stopPropagation();
 
