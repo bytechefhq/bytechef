@@ -12,8 +12,11 @@ import com.bytechef.ee.automation.promotion.audit.EnvironmentPromotionAuditMappe
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
+import com.bytechef.ee.automation.promotion.dto.PromotionChange;
+import com.bytechef.ee.automation.promotion.dto.PromotionDependency;
 import com.bytechef.ee.automation.promotion.dto.PromotionLinkCandidate;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
+import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditData;
@@ -23,14 +26,19 @@ import com.bytechef.platform.configuration.service.EnvironmentService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -41,6 +49,9 @@ import org.springframework.stereotype.Service;
 @Service
 @ConditionalOnEEVersion
 public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacade {
+
+    private static final String DATA_TABLE_RESOURCE_TYPE = "DATA_TABLE";
+    private static final String KNOWLEDGE_BASE_RESOURCE_TYPE = "KNOWLEDGE_BASE";
 
     private static final Logger log = LoggerFactory.getLogger(EnvironmentPromotionFacadeImpl.class);
 
@@ -70,7 +81,42 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
 
         checkDifferentEnvironments(sourceEnvironment, targetEnvironment);
 
-        return contributor.preview(sourceId, sourceEnvironment, targetEnvironment);
+        EnvironmentPromotionPreview rootPreview = contributor.preview(sourceId, sourceEnvironment, targetEnvironment);
+        List<PromotionDependency> dependencies = contributor.dependencies(
+            sourceId, sourceEnvironment, targetEnvironment);
+
+        if (dependencies.isEmpty()) {
+            return rootPreview;
+        }
+
+        List<PromotionDependency> promotableDependencies = promotableDependencies(dependencies);
+        List<String> extraWarnings = new ArrayList<>(skippedDependencyWarnings(dependencies));
+        List<DependencyPreview> dependencyPreviews = new ArrayList<>();
+
+        for (PromotionDependency dependency : promotableDependencies) {
+            EnvironmentPromotionContributor dependencyContributor = contributor(dependency.resourceType());
+
+            try {
+                dependencyPreviews.add(
+                    new DependencyPreview(
+                        dependency,
+                        dependencyContributor.preview(dependency.sourceId(), sourceEnvironment, targetEnvironment)));
+            } catch (AccessDeniedException accessDeniedException) {
+                extraWarnings.add(
+                    "You cannot promote %s \"%s\"; the promotion will fail.".formatted(
+                        resourceLabel(dependency.resourceType()), dependency.name()));
+
+                addMissingInTargetWarning(extraWarnings, dependency);
+            } catch (ConfigurationException configurationException) {
+                extraWarnings.add(
+                    "%s cannot be promoted: %s".formatted(
+                        dependencyTitle(dependency), configurationException.getMessage()));
+
+                addMissingInTargetWarning(extraWarnings, dependency);
+            }
+        }
+
+        return mergedPreview(rootPreview, dependencyPreviews, extraWarnings);
     }
 
     @Override
@@ -152,6 +198,83 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
         log.info("Linked {} id={} in {} to target id={}", resourceType, sourceId, sourceEnvironment, targetId);
     }
 
+    private static void addMissingInTargetWarning(List<String> warnings, PromotionDependency dependency) {
+        String missingInTargetWarning = dependency.missingInTargetWarning();
+
+        if (missingInTargetWarning != null) {
+            warnings.add(missingInTargetWarning);
+        }
+    }
+
+    private static String dependencyTitle(PromotionDependency dependency) {
+        String resourceLabel = resourceLabel(dependency.resourceType());
+
+        return Character.toUpperCase(resourceLabel.charAt(0)) + resourceLabel.substring(1) + " \""
+            + dependency.name() + "\"";
+    }
+
+    private static int dependencyOrder(PromotionDependency dependency) {
+        return switch (dependency.resourceType()) {
+            case DATA_TABLE_RESOURCE_TYPE -> 0;
+            case KNOWLEDGE_BASE_RESOURCE_TYPE -> 1;
+            default -> 2;
+        };
+    }
+
+    private static EnvironmentPromotionPreview mergedPreview(
+        EnvironmentPromotionPreview rootPreview, List<DependencyPreview> dependencyPreviews,
+        List<String> extraWarnings) {
+
+        Set<PromotionChange> changes = new LinkedHashSet<>(rootPreview.changes());
+        Set<String> warnings = new LinkedHashSet<>(rootPreview.warnings());
+
+        for (DependencyPreview dependencyPreview : dependencyPreviews) {
+            EnvironmentPromotionPreview preview = dependencyPreview.preview();
+            String dependencyTitle = dependencyTitle(dependencyPreview.dependency());
+
+            changes.addAll(preview.changes());
+
+            for (String warning : preview.warnings()) {
+                warnings.add(dependencyTitle + ": " + warning);
+            }
+        }
+
+        warnings.addAll(extraWarnings);
+
+        List<PromotionChange> mergedChanges = List.copyOf(changes);
+
+        return new EnvironmentPromotionPreview(
+            rootPreview.resourceType(), rootPreview.sourceId(), rootPreview.sourceEnvironment(),
+            rootPreview.targetEnvironment(), rootPreview.existingTargetId(), rootPreview.existingTargetName(),
+            rootPreview.connections(), List.copyOf(warnings), mergedChanges,
+            PromotionChangeHashes.destructiveChangesHash(mergedChanges));
+    }
+
+    private static String resourceLabel(String resourceType) {
+        String lowerCaseResourceType = resourceType.toLowerCase(Locale.ROOT);
+
+        return lowerCaseResourceType.replace('_', ' ');
+    }
+
+    private List<PromotionDependency> promotableDependencies(List<PromotionDependency> dependencies) {
+        return dependencies.stream()
+            .filter(dependency -> contributors.containsKey(dependency.resourceType()))
+            .sorted(Comparator.comparingInt(EnvironmentPromotionFacadeImpl::dependencyOrder))
+            .toList();
+    }
+
+    private List<String> skippedDependencyWarnings(List<PromotionDependency> dependencies) {
+        List<String> warnings = new ArrayList<>();
+
+        for (PromotionDependency dependency : dependencies) {
+            if (!contributors.containsKey(dependency.resourceType())) {
+                addMissingInTargetWarning(warnings, dependency);
+            }
+        }
+
+        return warnings;
+    }
+
     private static Map<String, EnvironmentPromotionContributor> contributorsByResourceType(
         List<EnvironmentPromotionContributor> contributors) {
 
@@ -227,5 +350,8 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
             "bytechef_environment_promotion", "resource", resourceType.toLowerCase(Locale.ROOT), "outcome", outcome);
 
         counter.increment();
+    }
+
+    private record DependencyPreview(PromotionDependency dependency, EnvironmentPromotionPreview preview) {
     }
 }
