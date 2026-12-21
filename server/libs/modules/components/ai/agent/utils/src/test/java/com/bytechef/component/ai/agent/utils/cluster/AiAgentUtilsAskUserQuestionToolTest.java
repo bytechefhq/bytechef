@@ -54,6 +54,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -247,6 +248,64 @@ class AiAgentUtilsAskUserQuestionToolTest {
         assertFalse(event.containsKey("resumeUrl"));
         assertEquals(EXPECTED_QUESTIONS, event.get("questions"));
 
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testPausableRunSuspendsWithoutATransport() {
+        stubEditorRun(true);
+
+        String result = toolCallback.call(
+            TOOL_INPUT, new ToolContext(new AiAgentToolContext(actionContext).toMap()));
+
+        assertPausedForTheQuestion(result);
+    }
+
+    @Test
+    void testPausableRunWithATransportSendsNoEvent() {
+        stubEditorRun(true);
+
+        SseTransport sseTransport = new SseTransport();
+
+        String result = toolCallback.call(TOOL_INPUT, createStreamingToolContext(sseTransport));
+
+        assertPausedForTheQuestion(result);
+        assertTrue(getBufferedEvents(sseTransport).isEmpty());
+    }
+
+    @Test
+    void testPausableRunDefersWhileASubflowBatchIsOpen() {
+        stubEditorRun(true);
+
+        suspendReference.set(
+            new Suspend(
+                Map.of(
+                    MetadataConstants.SUBFLOW_RESUME, true, ToolSuspension.SUSPENDED_TOOL_RESULTS,
+                    List.of("marker-1")),
+                null));
+
+        String result = toolCallback.call(
+            TOOL_INPUT, new ToolContext(new AiAgentToolContext(actionContext).toMap()));
+
+        assertTrue(ToolSuspension.isDeferredToolResult(result));
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testNonPausableRunKeepsTodaysBehaviour() {
+        stubEditorRun(false);
+
+        String resultWithoutTransport = toolCallback.call(
+            TOOL_INPUT, new ToolContext(new AiAgentToolContext(actionContext).toMap()));
+
+        assertEquals(AiAgentUtilsAskUserQuestionTool.NO_EVENT_TRANSPORT_RESULT, resultWithoutTransport);
+
+        SseTransport sseTransport = new SseTransport();
+
+        String resultWithTransport = toolCallback.call(TOOL_INPUT, createStreamingToolContext(sseTransport));
+
+        assertEquals(AiAgentUtilsAskUserQuestionTool.NO_RESUME_URL_RESULT, resultWithTransport);
+        assertEquals(1, getBufferedEvents(sseTransport).size());
         verify(actionContext, never()).suspend(any());
     }
 
@@ -480,6 +539,31 @@ class AiAgentUtilsAskUserQuestionToolTest {
         when(actionContextAware.getJobId()).thenReturn(JOB_ID);
 
         return actionContextAware;
+    }
+
+    private void assertPausedForTheQuestion(String result) {
+        Suspend suspend = suspendReference.get();
+
+        assertNotNull(suspend);
+        assertTrue(ToolSuspension.isSuspendedToolResult(result, suspend));
+
+        Map<String, ?> continueParameters = suspend.continueParameters();
+
+        assertEquals(
+            Set.of(MetadataConstants.TEST_RUN_INTERACTION, ToolSuspension.SUSPENDED_TOOL_RESULT),
+            continueParameters.keySet());
+        assertEquals(
+            Map.of("type", ASK_USER_QUESTION, "questions", EXPECTED_QUESTIONS),
+            continueParameters.get(MetadataConstants.TEST_RUN_INTERACTION));
+
+        verify((ActionContextAware) actionContext, never()).getResumeUrl();
+    }
+
+    private void stubEditorRun(boolean pausableTestRun) {
+        job.setMetadata(Map.of());
+
+        when(((ActionContextAware) actionContext).isEditorEnvironment()).thenReturn(true);
+        when(((ActionContextAware) actionContext).isPausableTestRun()).thenReturn(pausableTestRun);
     }
 
     private ToolContext createStreamingToolContext(SseTransport sseTransport) {

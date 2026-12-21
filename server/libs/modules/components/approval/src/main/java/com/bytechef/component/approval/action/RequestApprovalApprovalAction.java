@@ -78,6 +78,9 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableValueProperty;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.definition.BaseOutputDefinition.OutputResponse;
+import com.bytechef.platform.ai.approval.ApprovalChannelDescriptions;
+import com.bytechef.platform.ai.tool.TestRunInteractions;
+import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -306,6 +309,12 @@ public class RequestApprovalApprovalAction {
 
         Instant expiresAt = getExpiresAt(inputParameters);
 
+        if (actionContextAware.isPausableTestRun()) {
+            suspendTestRun(inputParameters, extensions, expiresAt, actionContextAware);
+
+            return null;
+        }
+
         ApprovalLinks approvalLinks = actionContextAware.getApprovalLinks(expiresAt);
 
         if (approvalLinks == null) {
@@ -317,18 +326,44 @@ public class RequestApprovalApprovalAction {
         String formUrl = approvalLinks.formUrl();
 
         if (!actionContextAware.isEditorEnvironment()) {
-            ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
-
-            List<ClusterElement> approvalChannels = clusterElementMap.getClusterElements(APPROVAL_CHANNELS);
-
             deliverToChannels(
-                approvalChannels, inputParameters, componentConnections, approvalLinks, expiresAt,
+                getApprovalChannels(extensions), inputParameters, componentConnections, approvalLinks, expiresAt,
                 actionContextAware);
         }
 
         suspend(context, formUrl, expiresAt);
 
         return null;
+    }
+
+    private void suspendTestRun(
+        Parameters inputParameters, Parameters extensions, Instant expiresAt, ActionContextAware actionContextAware) {
+
+        List<ApprovalChannel> approvalChannels = getApprovalChannels(extensions).stream()
+            .map(clusterElement -> new ApprovalChannel(
+                clusterElement.getComponentName(), clusterElement.getComponentVersion(),
+                clusterElement.getClusterElementName(), clusterElement.getParameters(), null))
+            .toList();
+
+        Map<String, Object> interaction = TestRunInteractions.approvalRequest(
+            inputParameters.getString(FORM_TITLE), inputParameters.getString(FORM_DESCRIPTION), expiresAt,
+            ApprovalChannelDescriptions.describeChannels(approvalChannels, clusterElementDefinitionService), null,
+            null, inputParameters.getList(INPUTS, List.of()));
+
+        Instant raisedAt = Instant.now();
+
+        actionContextAware.suspend(
+            new Suspend(
+                Map.of(
+                    MetadataConstants.APPROVAL_RAISED_AT, raisedAt.toString(),
+                    MetadataConstants.TEST_RUN_INTERACTION, interaction),
+                expiresAt));
+    }
+
+    private static List<ClusterElement> getApprovalChannels(Parameters extensions) {
+        ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
+
+        return clusterElementMap.getClusterElements(APPROVAL_CHANNELS);
     }
 
     private void deliverToChannels(

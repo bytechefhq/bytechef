@@ -8,4 +8,13 @@ dependencies {
     implementation(project(":server:libs:platform:platform-component:platform-component-api"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
     implementation(project(":server:libs:platform:platform-webhook:platform-webhook-api"))
+
+    testImplementation("io.micrometer:micrometer-tracing")
+    testImplementation(project(":server:libs:config:app-config"))
+    testImplementation(project(":server:libs:platform:platform-component:platform-component-context:platform-component-context-api"))
+    testImplementation(project(":server:libs:platform:platform-component:platform-component-context:platform-component-context-service"))
+    testImplementation(project(":server:libs:platform:platform-component:platform-component-log:platform-component-log-api"))
+    testImplementation(project(":server:libs:platform:platform-data-storage:platform-data-storage-api"))
+    testImplementation(project(":server:libs:platform:platform-file-storage:platform-file-storage-impl"))
+    testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-api"))
 }

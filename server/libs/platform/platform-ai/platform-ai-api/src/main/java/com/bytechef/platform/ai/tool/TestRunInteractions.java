@@ -43,8 +43,8 @@ public final class TestRunInteractions {
     }
 
     public static Map<String, Object> approvalRequest(
-        String formTitle, String formDescription, Instant expiresAt, List<Map<String, String>> channels,
-        @Nullable String toolName, @Nullable String toolInput, List<?> inputs) {
+        @Nullable String formTitle, @Nullable String formDescription, Instant expiresAt,
+        List<Map<String, String>> channels, @Nullable String toolName, @Nullable String toolInput, List<?> inputs) {
 
         Map<String, Object> interaction = new LinkedHashMap<>();
 
@@ -58,8 +58,14 @@ public final class TestRunInteractions {
             interaction.put(TOOL_INPUT, toolInput);
         }
 
-        interaction.put(FORM_TITLE, formTitle);
-        interaction.put(FORM_DESCRIPTION, formDescription);
+        if (formTitle != null) {
+            interaction.put(FORM_TITLE, formTitle);
+        }
+
+        if (formDescription != null) {
+            interaction.put(FORM_DESCRIPTION, formDescription);
+        }
+
         interaction.put(EXPIRES_AT, expiresAt.toString());
         interaction.put(INPUTS, inputs);
         interaction.put(CHANNELS, channels);

@@ -16,9 +16,11 @@
 
 package com.bytechef.component.approval.cluster.tool;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -34,23 +36,41 @@ import static org.mockito.Mockito.when;
 import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.component.definition.ComponentDsl.ModifiableClusterElementDefinition;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.context.ContextFactoryImpl;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
+import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
+import com.bytechef.platform.component.log.EditorLogFileStorage;
+import com.bytechef.platform.component.log.LogFileStorage;
+import com.bytechef.platform.component.log.TriggerLogFileStorage;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.data.storage.DataStorage;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
+import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import io.micrometer.tracing.Tracer;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cache.CacheManager;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class RequestApprovalApprovalToolTest {
 
     private static final ApprovalLinks APPROVAL_LINKS = new ApprovalLinks(
@@ -131,8 +151,54 @@ class RequestApprovalApprovalToolTest {
             inputParameters, connectionParameters, extensions, Map.of(), clusterElementContextAware);
 
         assertEquals(RequestApprovalApprovalTool.EDITOR_ENVIRONMENT_RESULT, result);
-        verify(clusterElementContextAware, never()).toActionContext("approval", 1, "requestApproval", null);
+        verify(actionContextAware, never()).getApprovalLinks(any());
         verify(actionContextAware, never()).suspend(any(Suspend.class));
+    }
+
+    @Test
+    void testPausableRunSuspendsWithTheInteraction() throws Exception {
+        ActionContextAware agentActionContext = createAgentActionContext(true);
+
+        Object result = callToolInEditor(agentActionContext);
+
+        Suspend suspend = agentActionContext.getSuspend();
+
+        assertNotNull(suspend);
+        assertTrue(ToolSuspension.isSuspendedToolResult((String) result, suspend));
+
+        Map<String, ?> continueParameters = suspend.continueParameters();
+
+        assertThat(continueParameters).doesNotContainKeys(
+            "formUrl", MetadataConstants.APPROVAL_RESUME, MetadataConstants.JOB_RESUME_ID);
+
+        assertThat(continueParameters.get(MetadataConstants.TEST_RUN_INTERACTION)).isEqualTo(
+            Map.of(
+                "type", "approval_request", "formTitle", "Refund order 42", "expiresAt", suspend.expiresAt()
+                    .toString(),
+                "inputs", List.of(), "channels", List.of()));
+    }
+
+    @Test
+    void testNonPausableEditorRunNeitherSendsTheRequestNorSuspends() throws Exception {
+        ActionContextAware agentActionContext = createAgentActionContext(false);
+
+        assertEquals(RequestApprovalApprovalTool.EDITOR_ENVIRONMENT_RESULT, callToolInEditor(agentActionContext));
+        assertNull(agentActionContext.getSuspend());
+    }
+
+    @Test
+    void testPausableRunDefersWhileASubflowBatchIsOpen() throws Exception {
+        ActionContextAware agentActionContext = createAgentActionContext(true);
+
+        Suspend subflowSuspend = new Suspend(
+            Map.of(
+                MetadataConstants.SUBFLOW_RESUME, true, ToolSuspension.SUSPENDED_TOOL_RESULTS, List.of("marker-1")),
+            null);
+
+        agentActionContext.suspend(subflowSuspend);
+
+        assertTrue(ToolSuspension.isDeferredToolResult((String) callToolInEditor(agentActionContext)));
+        assertSame(subflowSuspend, agentActionContext.getSuspend());
     }
 
     @Test
@@ -211,6 +277,29 @@ class RequestApprovalApprovalToolTest {
             "Sends an approval request and waits for a human to approve or reject.",
             definition.getDescription()
                 .orElseThrow());
+    }
+
+    private Object callToolInEditor(ActionContextAware agentActionContext) throws Exception {
+        ClusterElementContextAware toolContext = (ClusterElementContextAware) agentActionContext
+            .toClusterElementContext("approval", 1, "requestApproval", null);
+
+        return getToolFunction().apply(
+            ParametersFactory.create(Map.of("formTitle", "Refund order 42")), ParametersFactory.create(Map.of()),
+            ParametersFactory.create(Map.of()), Map.of(), toolContext);
+    }
+
+    private static ActionContextAware createAgentActionContext(boolean pausableTestRun) {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);
+
+        ContextFactoryImpl contextFactory = new ContextFactoryImpl(
+            mock(ApplicationContext.class), mock(ApplicationProperties.class), mock(CacheManager.class),
+            mock(DataStorage.class), mock(EditorLogFileStorage.class), mock(EditorTempFileStorage.class),
+            mock(ApplicationEventPublisher.class), approvalTokensProvider, mock(LogFileStorage.class),
+            mock(TempFileStorage.class), mock(Tracer.class), mock(TriggerLogFileStorage.class));
+
+        return (ActionContextAware) contextFactory.createActionContext(
+            "aiAgent", 1, "chat", null, null, 200L, 10L, "workflow1", null, null, null, true, pausableTestRun);
     }
 
     private MultipleConnectionsToolFunction getToolFunction() {

@@ -30,6 +30,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.component.definition.ActionDefinition.ResumePerformFunction;
@@ -43,6 +44,7 @@ import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.ParametersFactory;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
@@ -546,5 +548,130 @@ class RequestApprovalApprovalActionTest {
 
         verify(clusterElementDefinitionService, never()).executeApprovalChannel(
             anyString(), anyInt(), anyString(), any(), anyString(), any(), any());
+    }
+
+    @Test
+    void testPausableRunSuspendsWithoutLinksOrChannels() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.getTitle()).thenReturn("Slack");
+        when(clusterElementDefinitionService.getClusterElementDefinition("slack", 1, "approvalChannel"))
+            .thenReturn(clusterElementDefinition);
+
+        ActionContextAware context = createEditorContext(true);
+
+        List<Map<String, Object>> inputs = List.of(Map.of("fieldName", "reason", "fieldType", 6));
+
+        Suspend suspend = performInEditor(
+            clusterElementDefinitionService, context,
+            Map.of("formTitle", "Refund order 42", "formDescription", "Over the limit", "inputs", inputs));
+
+        Map<String, ?> continueParameters = suspend.continueParameters();
+
+        assertThat(continueParameters)
+            .containsOnlyKeys(MetadataConstants.APPROVAL_RAISED_AT, MetadataConstants.TEST_RUN_INTERACTION)
+            .doesNotContainKeys("formUrl", MetadataConstants.APPROVAL_RESUME);
+
+        Instant expiresAt = suspend.expiresAt();
+
+        assertThat(continueParameters.get(MetadataConstants.TEST_RUN_INTERACTION)).isEqualTo(
+            Map.of(
+                "type", "approval_request", "formTitle", "Refund order 42", "formDescription", "Over the limit",
+                "expiresAt", expiresAt.toString(), "inputs", inputs, "channels",
+                List.of(
+                    Map.of("clusterElementName", "approvalChannel", "componentName", "slack", "label", "Slack"))));
+
+        verify(context, never()).getApprovalLinks(any());
+        verifyNoChannelExecuted(clusterElementDefinitionService);
+    }
+
+    @Test
+    void testApproveWithRequiredInputsAndNoneSubmittedContinues() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+
+        Map<String, Object> inputParameterMap = Map.of(
+            "inputs", List.of(Map.of("fieldName", "amount", "fieldType", 9, "required", true)));
+
+        Suspend suspend = performInEditor(
+            clusterElementDefinitionService, createEditorContext(true), inputParameterMap);
+
+        ResumePerformFunction resumePerformFunction =
+            (ResumePerformFunction) RequestApprovalApprovalAction.of(clusterElementDefinitionService)
+                .getResumePerform()
+                .orElseThrow();
+
+        Map<String, ?> continueParameters = JsonUtils.readMap(JsonUtils.write(suspend.continueParameters()));
+
+        assertThat(continueParameters).containsKey(MetadataConstants.TEST_RUN_INTERACTION);
+
+        ResumeResponse resumeResponse = resumePerformFunction.apply(
+            ParametersFactory.create(inputParameterMap), ParametersFactory.create(Map.of()),
+            ParametersFactory.create(continueParameters),
+            ParametersFactory.create(Map.of("approved", true, "comment", "go ahead")), mock(ActionContext.class));
+
+        assertThat(resumeResponse)
+            .containsEntry("approved", true)
+            .containsEntry("comment", "go ahead")
+            .containsEntry("amount", null);
+    }
+
+    @Test
+    void testNonPausableEditorRunKeepsTodaysBehaviour() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+
+        ActionContextAware context = createEditorContext(false);
+
+        when(context.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        Suspend suspend = performInEditor(clusterElementDefinitionService, context, Map.of("formTitle", "Refund"));
+
+        assertThat(suspend.continueParameters())
+            .containsOnlyKeys("formUrl", MetadataConstants.APPROVAL_RAISED_AT, MetadataConstants.APPROVAL_RESUME);
+
+        verifyNoChannelExecuted(clusterElementDefinitionService);
+    }
+
+    private static ActionContextAware createEditorContext(boolean pausableTestRun) {
+        ActionContextAware context = mock(ActionContextAware.class);
+
+        when(context.isEditorEnvironment()).thenReturn(true);
+        when(context.isPausableTestRun()).thenReturn(pausableTestRun);
+
+        return context;
+    }
+
+    private static Suspend performInEditor(
+        ClusterElementDefinitionService clusterElementDefinitionService, ActionContextAware context,
+        Map<String, Object> inputParameterMap) throws Exception {
+
+        ModifiableActionDefinition actionDefinition = RequestApprovalApprovalAction.of(clusterElementDefinitionService);
+
+        MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
+            .getPerform()
+            .orElseThrow();
+
+        Parameters extensions = ParametersFactory.create(
+            Map.of(
+                "clusterElements",
+                Map.of(
+                    "approvalChannels",
+                    List.of(
+                        Map.of("name", "slack_1", "parameters", Map.of(), "type", "slack/v1/approvalChannel")))));
+
+        assertNull(performFunction.apply(ParametersFactory.create(inputParameterMap), Map.of(), extensions, context));
+
+        ArgumentCaptor<Suspend> suspendArgumentCaptor = ArgumentCaptor.forClass(Suspend.class);
+
+        verify(context).suspend(suspendArgumentCaptor.capture());
+
+        return suspendArgumentCaptor.getValue();
+    }
+
+    private static void verifyNoChannelExecuted(ClusterElementDefinitionService clusterElementDefinitionService)
+        throws Exception {
+
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            anyString(), anyInt(), anyString(), any(), any(), any(), any());
     }
 }

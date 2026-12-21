@@ -64,6 +64,14 @@ class TestRunInteractionsTest {
     }
 
     @Test
+    void testApprovalRequestWithoutATitleAndADescriptionLeavesThemOut() {
+        Map<String, Object> interaction = TestRunInteractions.approvalRequest(
+            null, null, EXPIRES_AT, List.of(), null, null, List.of());
+
+        assertThat(interaction).containsOnlyKeys("type", "expiresAt", "channels", "inputs");
+    }
+
+    @Test
     void testQuestion() {
         List<Map<String, Object>> questions = List.of(Map.of("header", "Color", "question", "Which color?"));
 
