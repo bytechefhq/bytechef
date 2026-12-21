@@ -117,6 +117,20 @@ class ClassDependencyTest {
     }
 
     @Test
+    void testToolsDoNotDependOnServices() {
+        ServerClasses.checkFrozen(
+            noClasses()
+                .that()
+                .resideInAPackage("com.bytechef..tool..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage(SERVICE_PACKAGE)
+                .as(
+                    "Agent tools call facades, not services. When a tool needs an operation no facade exposes, add " +
+                        "it to the facade."));
+    }
+
+    @Test
     void testServicesDoNotDependOnFacades() {
         ServerClasses.checkFrozen(
             noClasses()
