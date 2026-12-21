@@ -348,6 +348,17 @@ class AiSkillFacadeIntTest {
     }
 
     @Test
+    void testGetAiSkillFileContentFindsLowercaseSkillMd() {
+        AiSkill aiSkill = saveSkill(
+            "lowercase-skill",
+            createZipBytes("skill.md", "---\nname: \"lowercase-skill\"\ndescription: \"d\"\n---\n\nDo X."));
+
+        String content = aiSkillFacade.getAiSkillFileContent(aiSkill.getId(), "SKILL.md");
+
+        assertThat(content).contains("Do X.");
+    }
+
+    @Test
     void testGetAiSkillFileContentWithPathTraversal() {
         assertThatThrownBy(() -> aiSkillFacade.getAiSkillFileContent(1L, "../etc/passwd"))
             .isInstanceOf(IllegalArgumentException.class)

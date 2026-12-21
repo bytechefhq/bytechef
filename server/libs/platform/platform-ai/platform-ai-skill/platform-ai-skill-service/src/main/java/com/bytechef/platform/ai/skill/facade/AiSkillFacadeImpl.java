@@ -275,7 +275,8 @@ class AiSkillFacadeImpl implements AiSkillFacade {
 
                 String name = zipEntry.getName();
 
-                if (name.equals(path)) {
+                if (name.equals(path) ||
+                    (SKILL_MD_FILENAME.equalsIgnoreCase(path) && SKILL_MD_FILENAME.equalsIgnoreCase(name))) {
                     byte[] entryBytes = zipInputStream.readNBytes(MAX_ZIP_ENTRY_SIZE + 1);
 
                     if (entryBytes.length > MAX_ZIP_ENTRY_SIZE) {
