@@ -9,7 +9,13 @@ package com.bytechef.ee.automation.promotion.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
@@ -29,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.AccessDeniedException;
 
@@ -148,6 +155,113 @@ class EnvironmentPromotionFacadeTest {
             .preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L);
 
         assertThat(preview.changes()).containsExactly(ROOT_CHANGE, TABLE_CHANGE);
+    }
+
+    @Test
+    void testPromotePromotesDependenciesBeforeTheRoot() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(
+            List.of(KNOWLEDGE_BASE_DEPENDENCY, TABLE_DEPENDENCY));
+        EnvironmentPromotionContributor dataTableContributor = dependencyContributor(
+            "DATA_TABLE", 11L, List.of(TABLE_CHANGE), List.of());
+        EnvironmentPromotionContributor knowledgeBaseContributor = dependencyContributor(
+            "KNOWLEDGE_BASE", 21L, List.of(KNOWLEDGE_BASE_CHANGE), List.of());
+
+        stubPromote(rootContributor, 1L, Map.of(10L, 20L), List.of());
+        stubPromote(dataTableContributor, 11L, Map.of(), List.of());
+        stubPromote(knowledgeBaseContributor, 21L, Map.of(), List.of());
+
+        EnvironmentPromotionFacadeImpl environmentPromotionFacade = newFacade(
+            List.of(rootContributor, dataTableContributor, knowledgeBaseContributor));
+
+        EnvironmentPromotionPreview preview = environmentPromotionFacade.preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L);
+
+        EnvironmentPromotionResult result = environmentPromotionFacade.promote(
+            "PROJECT_DEPLOYMENT", 1L, 0L, 1L, Map.of(10L, 20L), preview.destructiveChangesHash());
+
+        InOrder inOrder = inOrder(dataTableContributor, knowledgeBaseContributor, rootContributor);
+
+        inOrder.verify(dataTableContributor)
+            .promote(11L, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
+        inOrder.verify(knowledgeBaseContributor)
+            .promote(21L, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
+        inOrder.verify(rootContributor)
+            .promote(1L, Environment.DEVELOPMENT, Environment.STAGING, Map.of(10L, 20L), null);
+
+        assertThat(result.targetId()).isEqualTo(1001L);
+        assertThat(result.promotedDependencies()).containsExactly("DATA_TABLE:11", "KNOWLEDGE_BASE:21");
+    }
+
+    @Test
+    void testPromoteRejectsStaleDependencyChangesBeforeAnyWrite() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of(TABLE_DEPENDENCY));
+        EnvironmentPromotionContributor dataTableContributor = dependencyContributor(
+            "DATA_TABLE", 11L, List.of(TABLE_CHANGE), List.of());
+
+        EnvironmentPromotionFacadeImpl environmentPromotionFacade = newFacade(
+            List.of(rootContributor, dataTableContributor));
+
+        String staleHash = environmentPromotionFacade.preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L)
+            .destructiveChangesHash();
+
+        stubPreview(dataTableContributor, "DATA_TABLE", 11L, List.of(TABLE_CHANGE, TABLE_COLUMN_DELETE), List.of());
+
+        assertThatThrownBy(
+            () -> environmentPromotionFacade.promote("PROJECT_DEPLOYMENT", 1L, 0L, 1L, Map.of(), staleHash))
+                .isInstanceOf(ConfigurationException.class)
+                .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(EnvironmentPromotionErrorType.PROMOTION_PREVIEW_STALE.getErrorKey());
+
+        verify(dataTableContributor, never()).promote(anyLong(), any(), any(), anyMap(), any());
+        verify(rootContributor, never()).promote(anyLong(), any(), any(), anyMap(), any());
+    }
+
+    @Test
+    void testPromoteAppendsDependencyWarningsToTheResult() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of(TABLE_DEPENDENCY));
+        EnvironmentPromotionContributor dataTableContributor = dependencyContributor(
+            "DATA_TABLE", 11L, List.of(TABLE_CHANGE), List.of());
+
+        stubPromote(rootContributor, 1L, Map.of(), List.of("root promoted"));
+        stubPromote(dataTableContributor, 11L, Map.of(), List.of("rows are not promoted"));
+
+        EnvironmentPromotionResult result = newFacade(List.of(rootContributor, dataTableContributor))
+            .promote("PROJECT_DEPLOYMENT", 1L, 0L, 1L, Map.of(), null);
+
+        assertThat(result.warnings())
+            .containsExactly("root promoted", "Data table \"orders\": rows are not promoted");
+    }
+
+    @Test
+    void testPromoteFailsWhenADependencyIsNotAccessible() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of(TABLE_DEPENDENCY));
+        EnvironmentPromotionContributor dataTableContributor = mockContributor("DATA_TABLE");
+
+        when(dataTableContributor.preview(11L, Environment.DEVELOPMENT, Environment.STAGING))
+            .thenThrow(new AccessDeniedException("Access Denied"));
+
+        EnvironmentPromotionFacadeImpl environmentPromotionFacade = newFacade(
+            List.of(rootContributor, dataTableContributor));
+
+        assertThatThrownBy(
+            () -> environmentPromotionFacade.promote("PROJECT_DEPLOYMENT", 1L, 0L, 1L, Map.of(), null))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(rootContributor, never()).promote(anyLong(), any(), any(), anyMap(), any());
+    }
+
+    @Test
+    void testPromoteWithoutPromotableDependenciesPassesTheHashToTheRoot() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of(KNOWLEDGE_BASE_DEPENDENCY));
+
+        when(
+            rootContributor.promote(1L, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), "expected-hash"))
+                .thenReturn(new EnvironmentPromotionResult(1001L, true, null, List.of(), List.of()));
+
+        EnvironmentPromotionResult result = newFacade(List.of(rootContributor))
+            .promote("PROJECT_DEPLOYMENT", 1L, 0L, 1L, Map.of(), "expected-hash");
+
+        assertThat(result.warnings()).containsExactly("Knowledge base \"Handbook\" does not exist in Staging.");
+        assertThat(result.promotedDependencies()).isEmpty();
     }
 
     @Test
@@ -328,6 +442,14 @@ class EnvironmentPromotionFacadeTest {
         when(contributor.dependencies(1L, Environment.DEVELOPMENT, Environment.STAGING)).thenReturn(dependencies);
 
         return contributor;
+    }
+
+    private static void stubPromote(
+        EnvironmentPromotionContributor contributor, long sourceId, Map<Long, Long> connectionMappings,
+        List<String> warnings) {
+
+        when(contributor.promote(sourceId, Environment.DEVELOPMENT, Environment.STAGING, connectionMappings, null))
+            .thenReturn(new EnvironmentPromotionResult(1000L + sourceId, true, null, List.of(), warnings));
     }
 
     private static void stubPreview(
