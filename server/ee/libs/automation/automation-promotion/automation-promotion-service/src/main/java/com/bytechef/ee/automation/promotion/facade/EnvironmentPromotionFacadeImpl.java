@@ -92,7 +92,7 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
 
         List<String> extraWarnings = new ArrayList<>(skippedDependencyWarnings(dependencies));
         List<DependencyPreview> dependencyPreviews = dependencyPreviews(
-            promotableDependencies(dependencies), sourceEnvironment, targetEnvironment, extraWarnings);
+            promotableDependencies(dependencies), sourceEnvironment, targetEnvironment, extraWarnings, true);
 
         return mergedPreview(rootPreview, dependencyPreviews, extraWarnings);
     }
@@ -205,7 +205,7 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
 
     private List<DependencyPreview> dependencyPreviews(
         List<PromotionDependency> promotableDependencies, Environment sourceEnvironment,
-        Environment targetEnvironment, @Nullable List<String> errorWarnings) {
+        Environment targetEnvironment, List<String> warnings, boolean tolerateErrors) {
 
         List<DependencyPreview> dependencyPreviews = new ArrayList<>();
 
@@ -218,25 +218,33 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
                         dependency,
                         dependencyContributor.preview(dependency.sourceId(), sourceEnvironment, targetEnvironment)));
             } catch (AccessDeniedException accessDeniedException) {
-                if (errorWarnings == null) {
+                if (dependency.missingInTargetWarning() == null) {
+                    warnings.add(
+                        "You cannot edit %s \"%s\"; it is left as it is in the target environment.".formatted(
+                            resourceLabel(dependency.resourceType()), dependency.name()));
+
+                    continue;
+                }
+
+                if (!tolerateErrors) {
                     throw accessDeniedException;
                 }
 
-                errorWarnings.add(
+                warnings.add(
                     "You cannot promote %s \"%s\"; the promotion will fail.".formatted(
                         resourceLabel(dependency.resourceType()), dependency.name()));
 
-                addMissingInTargetWarning(errorWarnings, dependency);
+                addMissingInTargetWarning(warnings, dependency);
             } catch (ConfigurationException configurationException) {
-                if (errorWarnings == null) {
+                if (!tolerateErrors) {
                     throw configurationException;
                 }
 
-                errorWarnings.add(
+                warnings.add(
                     "%s cannot be promoted: %s".formatted(
                         dependencyTitle(dependency), configurationException.getMessage()));
 
-                addMissingInTargetWarning(errorWarnings, dependency);
+                addMissingInTargetWarning(warnings, dependency);
             }
         }
 
@@ -251,17 +259,25 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
 
         EnvironmentPromotionPreview rootPreview = rootContributor.preview(
             sourceId, sourceEnvironment, targetEnvironment);
+        List<String> dependencyWarnings = new ArrayList<>();
         List<DependencyPreview> dependencyPreviews = dependencyPreviews(
-            promotableDependencies, sourceEnvironment, targetEnvironment, null);
+            promotableDependencies, sourceEnvironment, targetEnvironment, dependencyWarnings, false);
 
         EnvironmentPromotionPreview mergedPreview = mergedPreview(rootPreview, dependencyPreviews, List.of());
 
         PromotionChangeHashes.checkNotStale(expectedDestructiveChangesHash, mergedPreview.destructiveChangesHash());
 
         Set<String> promotedDependencies = new LinkedHashSet<>();
-        List<String> dependencyWarnings = new ArrayList<>();
 
-        for (PromotionDependency dependency : promotableDependencies) {
+        for (DependencyPreview dependencyPreview : dependencyPreviews) {
+            EnvironmentPromotionPreview preview = dependencyPreview.preview();
+            List<PromotionChange> changes = preview.changes();
+
+            if (preview.existingTargetId() != null && changes.isEmpty()) {
+                continue;
+            }
+
+            PromotionDependency dependency = dependencyPreview.dependency();
             EnvironmentPromotionContributor dependencyContributor = contributor(dependency.resourceType());
 
             EnvironmentPromotionResult dependencyResult = dependencyContributor.promote(
