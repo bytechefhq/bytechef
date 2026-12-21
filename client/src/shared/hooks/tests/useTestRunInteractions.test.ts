@@ -283,7 +283,7 @@ describe('useTestRunInteractions', () => {
             });
 
             await expect(result.current.resolveApproval('resume-2', {approved: true})).rejects.toThrow(
-                TEST_RUN_ENDED_MESSAGE
+                'Failed to submit your decision. Please try again.'
             );
 
             act(() => result.current.onRequestSuccess());
@@ -427,21 +427,12 @@ describe('useTestRunInteractions', () => {
             expect(messages).toHaveLength(2);
         });
 
-        it('shows a question of a run that did not pause without waiting for an answer', () => {
-            const {result} = renderInteractions();
-
-            act(() => result.current.eventHandlers.ask_user_question({questions: QUESTION_EVENT.questions}));
-
-            expect(messages[1].content).toContain('Which color?');
-            expect(result.current.answerQuestion('Blue')).toBe(false);
-        });
-
-        it('ignores a malformed event', () => {
+        it.each([{jobId: JOB_ID}, {questions: QUESTION_EVENT.questions}])('ignores the malformed event %j', (data) => {
             const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
             const {result} = renderInteractions();
 
-            act(() => result.current.eventHandlers.ask_user_question({jobId: JOB_ID}));
+            act(() => result.current.eventHandlers.ask_user_question(data));
 
             expect(messages[1]).toEqual(EMPTY_ASSISTANT_MESSAGE);
             expect(result.current.answerQuestion('Blue')).toBe(false);
@@ -501,6 +492,18 @@ describe('useTestRunInteractions', () => {
 
             expect(onPaused).toHaveBeenCalledTimes(1);
             expect(messages).toHaveLength(2);
+        });
+
+        it('lets reset stop the run when its approval event was malformed', () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            const {result} = renderInteractions();
+
+            act(() => result.current.eventHandlers.approval_request({jobId: JOB_ID}));
+            act(() => result.current.eventHandlers.suspended({jobId: JOB_ID}));
+            act(() => result.current.reset());
+
+            expect(stopPausedRun).toHaveBeenCalledExactlyOnceWith(JOB_ID);
         });
 
         it('calls the callback of the latest render from a handler of an earlier one', () => {

@@ -64,8 +64,18 @@ const isApprovalRequestEvent = (data: unknown): data is ApprovalRequestEventI & 
     return typeof jobId === 'string' && typeof resumeId === 'string';
 };
 
-const isAskUserQuestionEvent = (data: unknown): data is AskUserQuestionEventI =>
-    typeof data === 'object' && data !== null && Array.isArray((data as Partial<AskUserQuestionEventI>).questions);
+const isAskUserQuestionEvent = (data: unknown): data is AskUserQuestionEventI & {jobId: string} => {
+    if (typeof data !== 'object' || data === null) {
+        return false;
+    }
+
+    const {jobId, questions} = data as Partial<AskUserQuestionEventI>;
+
+    return typeof jobId === 'string' && Array.isArray(questions);
+};
+
+const isSuspendedEvent = (data: unknown): data is {jobId: string} =>
+    typeof data === 'object' && data !== null && typeof (data as {jobId?: unknown}).jobId === 'string';
 
 const getStatusMessage = (status: number | null): string | undefined => {
     if (status === 410) {
@@ -129,20 +139,18 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
                     return;
                 }
 
-                const questionMessage = formatAskUserQuestionMessage(data);
-
-                if (!data.jobId) {
-                    propsRef.current.placeAssistantContent(`${questionMessage}\n\n`);
-
-                    return;
-                }
-
                 pausedJobIdRef.current = data.jobId;
                 pendingQuestionJobIdRef.current = data.jobId;
 
-                propsRef.current.placeAssistantContent(questionMessage);
+                propsRef.current.placeAssistantContent(formatAskUserQuestionMessage(data));
             },
-            suspended: () => propsRef.current.onPaused(),
+            suspended: (data: unknown) => {
+                if (isSuspendedEvent(data)) {
+                    pausedJobIdRef.current = data.jobId;
+                }
+
+                propsRef.current.onPaused();
+            },
         }),
         [updateJobIds]
     );
@@ -266,15 +274,19 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
 
     const resolveApproval = useCallback(
         (resumeId: string, payload: Record<string, unknown>) => {
-            const pendingApproval = pendingResumeRef.current?.approval;
+            const pendingResume = pendingResumeRef.current;
 
-            if (pendingApproval?.resumeId === resumeId) {
-                return pendingApproval.promise;
+            if (pendingResume?.approval?.resumeId === resumeId) {
+                return pendingResume.approval.promise;
             }
 
             const jobId = jobIdsRef.current.get(resumeId);
 
-            if (!jobId || pendingResumeRef.current) {
+            if (jobId && pendingResume) {
+                return Promise.reject(new ResumeError(null));
+            }
+
+            if (!jobId) {
                 return Promise.reject(new Error(TEST_RUN_ENDED_MESSAGE));
             }
 
