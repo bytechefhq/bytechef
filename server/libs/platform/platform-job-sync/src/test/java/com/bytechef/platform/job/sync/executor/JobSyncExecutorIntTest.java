@@ -37,6 +37,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.event.ErrorEvent;
+import com.bytechef.atlas.coordinator.event.StopJobEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.event.TaskStartedApplicationEvent;
@@ -730,6 +731,38 @@ class JobSyncExecutorIntTest {
     }
 
     @Test
+    void testAwaitJobStoppingOnTimeoutStopsTheJobWhenTheWaitIsInterrupted() throws Exception {
+        long jobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_THEN_OUTPUT_WORKFLOW_ID, Map.of()));
+
+        taskGates.awaitStarted(jobId);
+
+        AtomicBoolean interrupted = new AtomicBoolean();
+
+        Thread waitingThread = Thread.ofVirtual()
+            .start(() -> {
+                jobSyncExecutor.awaitJobStoppingOnTimeout(
+                    jobId, taskExecutionCompleteEvent -> {}, Duration.ofSeconds(30));
+
+                interrupted.set(Thread.currentThread()
+                    .isInterrupted());
+            });
+
+        awaitJobCompletionLatchRegistration(jobId);
+
+        awaitCondition()
+            .until(() -> isParkedOnALatch(waitingThread));
+
+        waitingThread.interrupt();
+
+        assertThat(waitingThread.join(EVENT_TIMEOUT)).isTrue();
+        assertThat(interrupted).isTrue();
+        assertThat(observedMessageBroker.getSentMessages())
+            .filteredOn(StopJobEvent.class::isInstance)
+            .extracting(message -> ((StopJobEvent) message).getJobId())
+            .containsExactly(jobId);
+    }
+
+    @Test
     void testAwaitJobStoppingOnTimeoutReturnsFinishedJob() {
         long jobId = jobSyncExecutor.startJob(new JobParametersDTO(OUTPUT_WORKFLOW_ID, Map.of()));
 
@@ -1307,6 +1340,7 @@ class JobSyncExecutorIntTest {
         private final AtomicInteger pendingDeliveryCount = new AtomicInteger();
         private final Map<MessageRoute, Integer> receiverCounts = new ConcurrentHashMap<>();
         private final List<ReceiverFailure> receiverFailures = new CopyOnWriteArrayList<>();
+        private final List<Object> sentMessages = new CopyOnWriteArrayList<>();
 
         private ObservedMessageBroker(AsyncMessageBroker asyncMessageBroker) {
             this.asyncMessageBroker = asyncMessageBroker;
@@ -1332,6 +1366,8 @@ class JobSyncExecutorIntTest {
         @Override
         public void send(MessageRoute messageRoute, Object message) {
             int receiverCount = receiverCounts.getOrDefault(messageRoute, 0);
+
+            sentMessages.add(message);
 
             pendingDeliveryCount.addAndGet(receiverCount);
 
@@ -1376,6 +1412,10 @@ class JobSyncExecutorIntTest {
 
         private List<ReceiverFailure> getReceiverFailures() {
             return List.copyOf(receiverFailures);
+        }
+
+        private List<Object> getSentMessages() {
+            return List.copyOf(sentMessages);
         }
 
         private void shutdown() {
