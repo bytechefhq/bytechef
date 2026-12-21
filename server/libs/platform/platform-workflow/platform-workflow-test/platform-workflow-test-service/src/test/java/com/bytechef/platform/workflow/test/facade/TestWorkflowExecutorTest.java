@@ -53,6 +53,7 @@ import com.bytechef.platform.workflow.test.dto.TriggerDataSource;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -141,7 +142,7 @@ class TestWorkflowExecutorTest {
 
         when(jobSyncExecutor.startJob(any())).thenReturn(JOB_ID);
         when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
-            .thenReturn(new AwaitedJob(stoppedJob, true));
+            .thenReturn(new AwaitedJob(stoppedJob, true, Duration.ofSeconds(300)));
         when(jobService.getJob(JOB_ID)).thenReturn(stoppedJob);
         when(taskExecutionService.getJobTaskExecutions(JOB_ID)).thenReturn(List.of(completedTaskExecution));
         when(componentDefinitionService.hasComponentDefinition(anyString(), any())).thenReturn(true);
@@ -153,6 +154,7 @@ class TestWorkflowExecutorTest {
 
         assertThat(workflowTestRunDTO.jobId()).isEqualTo(JOB_ID);
         assertThat(workflowTestRunDTO.timedOut()).isTrue();
+        assertThat(workflowTestRunDTO.timeLimitSeconds()).isEqualTo(300);
         assertThat(workflowTestRunDTO.triggerDataSource()).isEqualTo(TriggerDataSource.NONE);
 
         WorkflowTestExecutionDTO workflowTestExecutionDTO = workflowTestRunDTO.workflowTestExecution();

@@ -462,7 +462,8 @@ public class JobSyncExecutor {
      *                                      lifecycle
      * @param timeout                       the maximum time to wait; {@code null} uses the configured timeout, and a
      *                                      value longer than the configured timeout is capped at it
-     * @return the job as it was when the wait returned, and whether the time limit passed before it finished
+     * @return the job as it was when the wait returned, whether the time limit passed before it finished, and the time
+     *         limit the wait applied
      */
     public AwaitedJob awaitJobStoppingOnTimeout(
         long jobId, Consumer<TaskExecutionCompleteEvent> taskExecutionCompleteCallback, @Nullable Duration timeout) {
@@ -485,7 +486,10 @@ public class JobSyncExecutor {
 
         Job job = getFinishedJob(jobId, false, jobWaitOutcome.interrupted());
 
-        return new AwaitedJob(job, jobWaitOutcome.timedOut());
+        long timeLimitMillis = getTimeoutMillis(timeout);
+
+        return new AwaitedJob(
+            job, jobWaitOutcome.timedOut(), timeLimitMillis == NO_TIMEOUT ? null : Duration.ofMillis(timeLimitMillis));
     }
 
     /**

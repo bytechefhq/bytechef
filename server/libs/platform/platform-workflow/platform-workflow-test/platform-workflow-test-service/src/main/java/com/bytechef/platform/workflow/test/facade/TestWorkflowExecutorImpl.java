@@ -75,6 +75,7 @@ import com.bytechef.platform.workflow.test.exception.WorkflowTestErrorType;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -250,7 +251,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
             return new WorkflowTestRunDTO(
                 jobId, new WorkflowTestExecutionDTO(jobDTO, workflowTestParameters.triggerExecutionDTO()), false,
-                workflowTestParameters.triggerDataSource(), workflowTestParameters.triggerOutput());
+                workflowTestParameters.triggerDataSource(), workflowTestParameters.triggerOutput(), 0);
         }
 
         return awaitTimeLimited(jobId, workflowTestParameters);
@@ -311,10 +312,16 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             return new WorkflowTestRunDTO(
                 jobId, new WorkflowTestExecutionDTO(jobDTO, workflowTestParameters.triggerExecutionDTO()),
                 awaitedJob.timedOut(), workflowTestParameters.triggerDataSource(),
-                workflowTestParameters.triggerOutput());
+                workflowTestParameters.triggerOutput(), getTimeLimitSeconds(awaitedJob));
         } finally {
             jobSyncExecutor.deleteJob(jobId);
         }
+    }
+
+    private static long getTimeLimitSeconds(AwaitedJob awaitedJob) {
+        Duration timeLimit = awaitedJob.timeLimit();
+
+        return timeLimit == null ? 0 : timeLimit.toSeconds();
     }
 
     private void checkPausingStepsResume(String workflowId, long environmentId) {

@@ -76,7 +76,7 @@ class WorkflowTestToolsTest {
         when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
             .thenReturn(new WorkflowTestRunDTO(
                 42L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, List.of(parentTask, lastTask)), null),
-                false, TriggerDataSource.SAMPLE_OUTPUT, null));
+                false, TriggerDataSource.SAMPLE_OUTPUT, null, 300));
 
         WorkflowTestResult result = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext);
 
@@ -98,7 +98,7 @@ class WorkflowTestToolsTest {
         when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of("trigger_1", Map.of("x", "input")), null))
             .thenReturn(new WorkflowTestRunDTO(
                 1L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, List.of()), triggerExecutionDTO), false,
-                TriggerDataSource.INPUTS, Map.of("x", "input")));
+                TriggerDataSource.INPUTS, Map.of("x", "input"), 300));
 
         WorkflowTestResult result = workflowTestTools.testWorkflow(
             WORKFLOW_ID, Map.of("trigger_1", Map.of("x", "input")), null, toolContext);
@@ -115,7 +115,7 @@ class WorkflowTestToolsTest {
         when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
             .thenReturn(new WorkflowTestRunDTO(
                 1L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, List.of()), triggerExecutionDTO), false,
-                TriggerDataSource.NONE, null));
+                TriggerDataSource.NONE, null, 300));
 
         WorkflowTestResult result = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext);
 
@@ -128,11 +128,12 @@ class WorkflowTestToolsTest {
         when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
             .thenReturn(new WorkflowTestRunDTO(
                 1L, new WorkflowTestExecutionDTO(job(Job.Status.STOPPED, List.of()), null), true,
-                TriggerDataSource.NONE, null));
+                TriggerDataSource.NONE, null, 300));
 
         WorkflowTestResult result = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext);
 
         assertThat(result.outcome()).isEqualTo("TIMED_OUT");
+        assertThat(result.error()).isEqualTo("The test run was stopped after its time limit of 300 seconds.");
     }
 
     @Test
@@ -149,11 +150,12 @@ class WorkflowTestToolsTest {
                 1L,
                 new WorkflowTestExecutionDTO(
                     job(Job.Status.FAILED, List.of(finishedTask, failedTask, cancelledTask, startedTask)), null),
-                true, TriggerDataSource.NONE, null));
+                true, TriggerDataSource.NONE, null, 300));
 
         WorkflowTestResult result = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext);
 
         assertThat(result.outcome()).isEqualTo("TIMED_OUT");
+        assertThat(result.error()).isEqualTo("boom");
         assertThat(result.taskExecutions()).extracting(WorkflowTestTaskInfo::name)
             .containsExactly("finished", "failed");
     }
@@ -167,7 +169,7 @@ class WorkflowTestToolsTest {
         when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
             .thenReturn(new WorkflowTestRunDTO(
                 1L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, List.of(taskExecutionDTO)), null), false,
-                TriggerDataSource.NONE, null));
+                TriggerDataSource.NONE, null, 300));
 
         WorkflowTestTaskInfo taskInfo = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext)
             .taskExecutions()
@@ -208,7 +210,7 @@ class WorkflowTestToolsTest {
 
             return new WorkflowTestRunDTO(
                 1L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, List.of()), null), false,
-                TriggerDataSource.NONE, null);
+                TriggerDataSource.NONE, null, 300);
         });
 
         workflowTestTools.testWorkflow(WORKFLOW_ID, Map.of("a", 1), "trigger_1", toolContext);
