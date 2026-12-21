@@ -25,8 +25,15 @@ import com.bytechef.component.definition.Property;
  */
 public class DocumentReaderConstants {
 
+    public static final String ADDITIONAL_METADATA = "additionalMetadata";
+    public static final String CHARSET = "charset";
     public static final String DOCUMENT = "document";
+    public static final String EXTRACTION_MODE = "extractionMode";
+    public static final String INCLUDE_LINK_URLS = "includeLinkUrls";
     public static final String JSON_KEYS_TO_USE = "jsonKeysToUse";
+    public static final String METADATA_TAGS = "metadataTags";
+    public static final String SELECTOR = "selector";
+    public static final String SEPARATOR = "separator";
 
     public static final Property DOCUMENT_PROPERTY = fileEntry(DOCUMENT)
         .required(true);
