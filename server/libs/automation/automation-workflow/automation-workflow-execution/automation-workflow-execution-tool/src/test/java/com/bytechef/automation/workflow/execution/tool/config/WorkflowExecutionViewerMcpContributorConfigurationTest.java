@@ -157,11 +157,19 @@ class WorkflowExecutionViewerMcpContributorConfigurationTest {
         Map<String, Object> structuredContent = descriptors.get("testWorkflow")
             .structuredContentShaper()
             .apply(
-                "{\"testJobId\":7,\"outcome\":\"COMPLETED\",\"taskExecutions\":[{\"name\":\"task_1\"," +
-                    "\"status\":\"COMPLETED\"}]}");
+                "{\"testJobId\":7,\"outcome\":\"TIMED_OUT\",\"triggerOutput\":{\"a\":1},\"taskExecutions\":" +
+                    "[{\"name\":\"task_1\",\"status\":\"COMPLETED\"}]}");
 
-        assertThat(structuredContent).containsEntry("outcome", "COMPLETED");
+        assertThat(structuredContent)
+            .containsEntry("id", 7)
+            .containsEntry("status", "TIMED_OUT")
+            .containsEntry("trigger", Map.of("output", Map.of("a", 1), "status", "COMPLETED"))
+            .doesNotContainKeys("testJobId", "outcome", "triggerOutput");
         assertThat(structuredContent.get("taskExecutions")).isInstanceOf(List.class);
+        assertThat(
+            descriptors.get("testWorkflow")
+                .structuredContentShaper()
+                .apply("{\"error\":\"refused\"}")).isNull();
     }
 
     @Test
