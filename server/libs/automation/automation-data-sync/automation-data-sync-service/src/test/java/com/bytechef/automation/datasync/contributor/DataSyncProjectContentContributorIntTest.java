@@ -141,6 +141,11 @@ class DataSyncProjectContentContributorIntTest {
     }
 
     @Test
+    void testImportWorkspaceScope() {
+        assertThat(dataSyncContentContributor.getImportWorkspaceScope()).isEqualTo("DATA_SYNC_CREATE");
+    }
+
+    @Test
     void testContentDirectoryIsDataSyncs() {
         assertThat(dataSyncContentContributor.getContentDirectory()).isEqualTo("data-syncs/");
     }

@@ -35,9 +35,11 @@ import com.bytechef.automation.configuration.dto.ProjectTemplateDTO.WorkflowInfo
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedProjectDTO;
 import com.bytechef.automation.configuration.dto.TemplateArchiveDTO;
+import com.bytechef.automation.configuration.dto.TemplateContentDTO;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.automation.configuration.listener.ProjectDeleteEventListener;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier.CodeWorkflowInfo;
@@ -92,10 +94,12 @@ import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -114,6 +118,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
     private final CategoryService categoryService;
     private final ComponentDefinitionHelper componentDefinitionHelper;
     private final ObjectProvider<OrganizationTemplateReader> organizationTemplateReaderProvider;
+    private final PermissionService permissionService;
     private final PreBuiltTemplateService preBuiltTemplateService;
     private final ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider;
     private final ProjectOwnershipService projectOwnershipService;
@@ -152,7 +157,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
         List<ProjectDeleteEventListener> projectDeleteEventListeners,
         List<ProjectContentContributor> projectContentContributors,
         TemplateArchiveService templateArchiveService,
-        ObjectProvider<OrganizationTemplateReader> organizationTemplateReaderProvider) {
+        ObjectProvider<OrganizationTemplateReader> organizationTemplateReaderProvider,
+        PermissionService permissionService) {
 
         this.categoryService = categoryService;
         this.componentDefinitionHelper = componentDefinitionHelper;
@@ -177,6 +183,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
         this.projectContentContributors = projectContentContributors;
         this.templateArchiveService = templateArchiveService;
         this.organizationTemplateReaderProvider = organizationTemplateReaderProvider;
+        this.permissionService = permissionService;
     }
 
     @Override
@@ -980,6 +987,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
         return new ProjectTemplateDTO(
             projectTemplateFile.authorName(), projectTemplateFile.authorEmail(), projectTemplateFile.authorRole(),
             projectTemplateFile.authorSocialLinks(), categories, componentDefinitions,
+            getTemplateContents(templateFiles),
             projectTemplateFile.description(), Boolean.TRUE.equals(projectTemplateFile.featured()), id,
             projectTemplateFile.lastModifiedDate(),
             new ProjectTemplateDTO.ProjectInfo(projectName, projectDescription), projectTemplateFile.projectVersion(),
@@ -995,6 +1003,10 @@ public class ProjectFacadeImpl implements ProjectFacade {
             throw new ConfigurationException(
                 "The project file is not valid. The project.json entry has no project name.",
                 ProjectErrorType.INVALID_PROJECT_FILE);
+        }
+
+        if (templateFiles.codeWorkflowLanguage == null) {
+            checkImportScopes(templateFiles, workspaceId);
         }
 
         boolean projectFileNameUsed = projectName == null || templateFiles.codeWorkflowLanguage != null;
@@ -1031,6 +1043,51 @@ public class ProjectFacadeImpl implements ProjectFacade {
         }
 
         return projectId;
+    }
+
+    private void checkImportScopes(TemplateFiles templateFiles, long workspaceId) {
+        if (!templateFiles.workflowJsons.isEmpty()) {
+            checkImportScope(workspaceId, "WORKFLOW_CREATE");
+        }
+
+        for (ProjectContentContributor projectContentContributor : projectContentContributors) {
+            String scope = projectContentContributor.getImportWorkspaceScope();
+
+            Map<String, byte[]> contentFiles = getContentFiles(
+                templateFiles.contentFiles, projectContentContributor.getContentDirectory());
+
+            if (scope != null && !contentFiles.isEmpty()) {
+                checkImportScope(workspaceId, scope);
+            }
+        }
+    }
+
+    private void checkImportScope(long workspaceId, String scope) {
+        if (!permissionService.hasWorkspaceScope(workspaceId, scope)) {
+            throw new AccessDeniedException(
+                "Importing this template needs the " + scope + " permission in the target workspace");
+        }
+    }
+
+    private List<TemplateContentDTO> getTemplateContents(TemplateFiles templateFiles) {
+        List<TemplateContentDTO> contents = new ArrayList<>();
+
+        if (templateFiles.codeWorkflowLanguage != null) {
+            return contents;
+        }
+
+        for (ProjectContentContributor projectContentContributor : projectContentContributors) {
+            String contentDirectory = projectContentContributor.getContentDirectory();
+
+            Map<String, byte[]> contentFiles = getContentFiles(templateFiles.contentFiles, contentDirectory);
+
+            if (!contentFiles.isEmpty()) {
+                contents.add(
+                    new TemplateContentDTO(Strings.CS.removeEnd(contentDirectory, "/"), contentFiles.size()));
+            }
+        }
+
+        return contents;
     }
 
     private TemplateFiles readTemplate(byte[] data, boolean sharedTemplate) {

@@ -26,6 +26,7 @@ type ProjectTemplate {
     authorSocialLinks: [String]!
     categories: [String!]!
     components: [ComponentDefinitionTuple!]!
+    contents: [TemplateContent!]!
     description: String
     featured: Boolean!
     id: ID
@@ -34,6 +35,11 @@ type ProjectTemplate {
     projectVersion: Int
     publicUrl: String
     workflows: [WorkflowInfo!]!
+}
+
+type TemplateContent {
+    directory: String!
+    count: Int!
 }
 
 type SharedProject {

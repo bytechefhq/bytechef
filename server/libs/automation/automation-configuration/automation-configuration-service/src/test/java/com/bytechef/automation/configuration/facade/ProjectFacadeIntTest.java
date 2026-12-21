@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -47,6 +48,7 @@ import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.TemplateArchiveDTO;
+import com.bytechef.automation.configuration.dto.TemplateContentDTO;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.automation.configuration.listener.ProjectDeleteEventListener;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
@@ -74,6 +76,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.Serializable;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -187,6 +190,8 @@ public class ProjectFacadeIntTest {
 
     @AfterEach
     public void afterEach() {
+        SecurityContextHolder.clearContext();
+
         projectWorkflowRepository.deleteAll();
         projectRepository.deleteAll();
 
@@ -203,6 +208,9 @@ public class ProjectFacadeIntTest {
 
     @BeforeEach
     public void beforeEach() {
+        SecurityContextHolder.getContext()
+            .setAuthentication(new UsernamePasswordAuthenticationToken("user", "n/a", List.of()));
+
         workspace = workspaceRepository.save(new Workspace("test"));
     }
 
@@ -1439,6 +1447,50 @@ public class ProjectFacadeIntTest {
     }
 
     @Test
+    public void testGetProjectTemplateListsContributorContents() {
+        when(preBuiltTemplateService.getPrebuiltTemplateData(any(String.class)))
+            .thenReturn(
+                createTemplateZip(
+                    Map.of(
+                        "template.json", "{}", "project.json", "{\"name\":\"Content\"}", "test-content/first.json",
+                        "{}",
+                        "test-content/second.json", "{}")));
+
+        ProjectTemplateDTO projectTemplateDTO = Objects.requireNonNull(
+            projectFacade.getProjectTemplate("any-id", TemplateSource.PREBUILT));
+
+        assertThat(projectTemplateDTO.contents()).containsExactly(new TemplateContentDTO("test-content", 2));
+    }
+
+    @Test
+    public void testGetProjectTemplateOfCodeWorkflowListsNoContents() {
+        when(preBuiltTemplateService.getPrebuiltTemplateData(any(String.class)))
+            .thenReturn(
+                createTemplateZip(
+                    Map.of(
+                        "template.json", "{}", "project.json", "{\"name\":\"Code\"}", "code-workflow.JAVASCRIPT",
+                        "({})", "test-content/first.json", "{}")));
+
+        ProjectTemplateDTO projectTemplateDTO = Objects.requireNonNull(
+            projectFacade.getProjectTemplate("any-id", TemplateSource.PREBUILT));
+
+        assertThat(projectTemplateDTO.contents()).isEmpty();
+    }
+
+    @Test
+    public void testImportProjectTemplateImportsContributorContent() {
+        when(preBuiltTemplateService.getPrebuiltTemplateData(any(String.class)))
+            .thenReturn(
+                createTemplateZip(Map.of("project.json", "{\"name\":\"Content\"}", "test-content/first.json", "{}")));
+
+        long projectId =
+            projectFacade.importProjectTemplate("any-id", workspace.getId(), TemplateSource.PREBUILT);
+
+        assertThat(RecordingDeleteListenerConfiguration.IMPORTED_CONTENT.get(projectId))
+            .containsOnlyKeys("test-content/first.json");
+    }
+
+    @Test
     public void testGetProjectTemplateOrganizationRefusedWithoutReader() {
         String templateId = String.valueOf(UUID.randomUUID());
 
@@ -1976,6 +2028,37 @@ public class ProjectFacadeIntTest {
         }
 
         @Test
+        void testImportProjectTemplateMissingContributorScopeCreatesNothing() {
+            assertImportDeniedWithoutScope(
+                "AGENT_CREATE", Map.of("project.json", "{\"name\":\"Content\"}", "test-content/first.json", "{}"));
+        }
+
+        @Test
+        void testImportProjectTemplateMissingWorkflowCreateScopeCreatesNothing() {
+            assertImportDeniedWithoutScope(
+                "WORKFLOW_CREATE",
+                Map.of("project.json", "{\"name\":\"Workflows\"}", "workflow-1.json", "\"{\\\"tasks\\\":[]}\""));
+        }
+
+        private void assertImportDeniedWithoutScope(String scope, Map<String, String> entries) {
+            when(preBuiltTemplateService.getPrebuiltTemplateData(any(String.class)))
+                .thenReturn(createTemplateZip(entries));
+            when(permissionService.hasResourceScope(workspace.getId(), "Workspace", "PROJECT_CREATE"))
+                .thenReturn(true);
+
+            long projectCount = projectRepository.count();
+
+            assertThatThrownBy(
+                () -> projectFacade.importProjectTemplate("any-id", workspace.getId(), TemplateSource.PREBUILT))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage("Importing this template needs the " + scope + " permission in the target workspace");
+
+            assertThat(projectRepository.count()).isEqualTo(projectCount);
+
+            verify(permissionService).hasWorkspaceScope(workspace.getId(), scope);
+        }
+
+        @Test
         void testMutatingMethodsAreProtected() {
             ProjectDTO projectDTO = ProjectDTO.builder()
                 .id(PROJECT_ID)
@@ -2102,6 +2185,28 @@ public class ProjectFacadeIntTest {
         assertThat(RecordingDeleteListenerConfiguration.DELETED_PROJECT_IDS).containsExactly(projectDTO.id());
     }
 
+    private static byte[] createTemplateZip(Map<String, String> entries) {
+        try (ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
+            ZipOutputStream zipOutputStream = new ZipOutputStream(byteArrayOutputStream)) {
+
+            for (Map.Entry<String, String> entry : entries.entrySet()) {
+                zipOutputStream.putNextEntry(new ZipEntry(entry.getKey()));
+
+                String content = entry.getValue();
+
+                zipOutputStream.write(content.getBytes(StandardCharsets.UTF_8));
+
+                zipOutputStream.closeEntry();
+            }
+
+            zipOutputStream.finish();
+
+            return byteArrayOutputStream.toByteArray();
+        } catch (IOException ioException) {
+            throw new UncheckedIOException(ioException);
+        }
+    }
+
     private ProjectWorkflow addAgentWorkflow(ProjectDTO projectDTO) {
         Workflow agentWorkflow = workflowService.create(
             "{\"label\":\"agent\",\"tasks\":[]}", Workflow.Format.JSON, Workflow.SourceType.JDBC);
@@ -2146,6 +2251,11 @@ public class ProjectFacadeIntTest {
                 @Override
                 public String getContentDirectory() {
                     return "test-content/";
+                }
+
+                @Override
+                public String getImportWorkspaceScope() {
+                    return "AGENT_CREATE";
                 }
 
                 @Override
