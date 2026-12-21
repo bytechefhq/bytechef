@@ -35,8 +35,11 @@ import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.commons.util.RandomUtils;
 import com.bytechef.component.definition.ActionDefinition;
+import com.bytechef.component.definition.ActionDefinition.ResumePerformFunction.ResumeResponse;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.evaluator.ExpressionEvaluationException;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCall;
@@ -55,7 +58,9 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.job.sync.SseStreamBridge;
+import com.bytechef.platform.job.sync.executor.AwaitedJob;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.platform.job.sync.executor.SuspendingTasks;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution.Status;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
@@ -63,7 +68,10 @@ import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
 import com.bytechef.platform.workflow.execution.dto.TriggerExecutionDTO;
 import com.bytechef.platform.workflow.task.dispatcher.domain.TaskDispatcherDefinition;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
+import com.bytechef.platform.workflow.test.dto.TriggerDataSource;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
+import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
+import com.bytechef.platform.workflow.test.exception.WorkflowTestErrorType;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -98,6 +106,10 @@ import tools.jackson.core.type.TypeReference;
 public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
     private static final Logger log = LoggerFactory.getLogger(TestWorkflowExecutorImpl.class);
+
+    private static final String PAUSING_STEP_WITHOUT_SAMPLE_OUTPUT_MESSAGE =
+        "Steps %s pause the run and have no saved resumed sample output, so a test run would wait until its time " +
+            "limit. Save a sample output for them in the workflow editor, or test the workflow there.";
 
     private final ComponentDefinitionService componentDefinitionService;
     private final ContextService contextService;
@@ -222,6 +234,29 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     }
 
     @Override
+    public WorkflowTestRunDTO executeSync(
+        String workflowId, Map<String, Object> inputs, @Nullable String triggerName, long environmentId,
+        boolean timeLimited) {
+
+        checkPausingStepsResume(workflowId, environmentId);
+
+        WorkflowTestParameters workflowTestParameters = getWorkflowTestParameters(
+            workflowId, inputs, triggerName, environmentId);
+
+        long jobId = jobSyncExecutor.startJob(workflowTestParameters.jobParametersDTO());
+
+        if (!timeLimited) {
+            JobDTO jobDTO = await(jobId);
+
+            return new WorkflowTestRunDTO(
+                jobId, new WorkflowTestExecutionDTO(jobDTO, workflowTestParameters.triggerExecutionDTO()), false,
+                workflowTestParameters.triggerDataSource());
+        }
+
+        return awaitTimeLimited(jobId, workflowTestParameters);
+    }
+
+    @Override
     public void stop(long jobId) {
         jobSyncExecutor.stopJob(jobId);
     }
@@ -236,19 +271,101 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         Object webhookResponse = collectedWebhookResponse.get();
 
         if (webhookResponse != null) {
-            long id = Validate.notNull(job.getId(), "id");
-
-            job.setOutputs(
-                taskFileStorage.storeJobOutputs(id, Map.of(MetadataConstants.WEBHOOK_RESPONSE, webhookResponse)));
+            storeWebhookResponse(job, webhookResponse);
         }
 
         try {
-            return new JobDTO(
-                job, getOutputs(job),
-                getJobTaskExecutions(Validate.notNull(job.getId(), "id")));
+            return toJobDTO(job);
         } finally {
             jobSyncExecutor.deleteJob(Validate.notNull(job.getId(), "id"));
         }
+    }
+
+    private WorkflowTestRunDTO awaitTimeLimited(long jobId, WorkflowTestParameters workflowTestParameters) {
+        AtomicReference<Object> collectedWebhookResponse = new AtomicReference<>();
+
+        try {
+            AwaitedJob awaitedJob = jobSyncExecutor.awaitJobStoppingOnTimeout(
+                jobId,
+                taskExecutionCompleteEvent -> collectWebhookResponse(
+                    taskExecutionCompleteEvent, collectedWebhookResponse),
+                null);
+
+            JobDTO jobDTO;
+
+            if (awaitedJob.timedOut()) {
+                WorkflowTestExecutionDTO jobProgressSnapshot = getJobProgressSnapshot(jobId);
+
+                jobDTO = jobProgressSnapshot.job();
+            } else {
+                Job job = awaitedJob.job();
+                Object webhookResponse = collectedWebhookResponse.get();
+
+                if (webhookResponse != null) {
+                    storeWebhookResponse(job, webhookResponse);
+                }
+
+                jobDTO = toJobDTO(job);
+            }
+
+            return new WorkflowTestRunDTO(
+                jobId, new WorkflowTestExecutionDTO(jobDTO, workflowTestParameters.triggerExecutionDTO()),
+                awaitedJob.timedOut(), workflowTestParameters.triggerDataSource());
+        } finally {
+            jobSyncExecutor.deleteJob(jobId);
+        }
+    }
+
+    private void checkPausingStepsResume(String workflowId, long environmentId) {
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        List<String> unresumableSteps = new ArrayList<>();
+
+        for (WorkflowTask workflowTask : workflow.getTasks(true)) {
+            if (SuspendingTasks.isSuspending(workflowTask) &&
+                !hasResumedSampleOutput(workflowId, workflowTask.getName(), environmentId)) {
+
+                unresumableSteps.add("'%s' (%s)".formatted(workflowTask.getName(), workflowTask.getType()));
+            }
+        }
+
+        if (!unresumableSteps.isEmpty()) {
+            throw new ConfigurationException(
+                PAUSING_STEP_WITHOUT_SAMPLE_OUTPUT_MESSAGE.formatted(String.join(", ", unresumableSteps)),
+                WorkflowTestErrorType.PAUSING_STEP_WITHOUT_SAMPLE_OUTPUT);
+        }
+    }
+
+    @SuppressWarnings("rawtypes")
+    private boolean hasResumedSampleOutput(String workflowId, String workflowNodeName, long environmentId) {
+        WorkflowNodeOutputDTO workflowNodeOutputDTO;
+
+        try {
+            workflowNodeOutputDTO = workflowNodeOutputFacade.getWorkflowNodeOutput(
+                workflowId, workflowNodeName, environmentId);
+        } catch (ExpressionEvaluationException expressionEvaluationException) {
+            if (log.isDebugEnabled()) {
+                log.debug(
+                    "Couldn't read the sample output of node {}, treating it as missing", workflowNodeName,
+                    expressionEvaluationException);
+            }
+
+            return false;
+        }
+
+        return workflowNodeOutputDTO != null && workflowNodeOutputDTO.getSampleOutput() instanceof Map map &&
+            MapUtils.getBoolean(map, ResumeResponse.RESUMED, false);
+    }
+
+    private void storeWebhookResponse(Job job, Object webhookResponse) {
+        long id = Validate.notNull(job.getId(), "id");
+
+        job.setOutputs(
+            taskFileStorage.storeJobOutputs(id, Map.of(MetadataConstants.WEBHOOK_RESPONSE, webhookResponse)));
+    }
+
+    private JobDTO toJobDTO(Job job) {
+        return new JobDTO(job, getOutputs(job), getJobTaskExecutions(Validate.notNull(job.getId(), "id")));
     }
 
     private List<TaskExecutionDTO> getJobTaskExecutions(long jobId) {
@@ -418,6 +535,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
         TriggerExecutionDTO triggerExecutionDTO = null;
+        TriggerDataSource triggerDataSource = TriggerDataSource.NONE;
         String testTriggerName = null;
 
         List<WorkflowTrigger> workflowTriggers = WorkflowTrigger.of(workflow);
@@ -454,6 +572,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 .orElse(Map.of());
 
             Object sampleOutput = workflowNodeOutputDTO == null ? null : workflowNodeOutputDTO.getSampleOutput();
+
+            triggerDataSource = getTriggerDataSource(inputs, testTriggerName, sampleOutput);
 
             if (sampleOutput == null) {
                 sampleOutput = Map.of();
@@ -500,7 +620,21 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 Map.of(
                     MetadataConstants.CONNECTION_IDS, connectionIdsMap,
                     MetadataConstants.EDITOR_ENVIRONMENT, true)),
-            triggerExecutionDTO, testTriggerName);
+            triggerExecutionDTO, testTriggerName, triggerDataSource);
+    }
+
+    private static TriggerDataSource getTriggerDataSource(
+        Map<String, Object> inputs, String testTriggerName, @Nullable Object sampleOutput) {
+
+        if (inputs.containsKey(testTriggerName)) {
+            return TriggerDataSource.INPUTS;
+        }
+
+        if (inputs.isEmpty() && sampleOutput != null) {
+            return TriggerDataSource.SAMPLE_OUTPUT;
+        }
+
+        return TriggerDataSource.NONE;
     }
 
     private static Map<String, String> getStartPayload(long jobId, @Nullable String triggerName) {
@@ -833,6 +967,6 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
     private record WorkflowTestParameters(
         JobParametersDTO jobParametersDTO, @Nullable TriggerExecutionDTO triggerExecutionDTO,
-        @Nullable String triggerName) {
+        @Nullable String triggerName, TriggerDataSource triggerDataSource) {
     }
 }

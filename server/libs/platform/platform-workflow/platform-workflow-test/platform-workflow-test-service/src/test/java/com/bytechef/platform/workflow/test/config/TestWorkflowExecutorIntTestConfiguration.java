@@ -251,6 +251,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
         TaskGates taskGates, WorkflowScopeDataStorage workflowScopeDataStorage) {
 
         Map<String, TaskHandler<?>> taskHandlers = Map.of(
+            "approval/v1/requestApproval", TestWorkflowExecutorIntTestConfiguration::getParameters,
             "dataStorage/v1/appendValueToList", taskExecution -> {
                 workflowScopeDataStorage.append(
                     MapUtils.getRequiredString(taskExecution.getParameters(), "key"),
@@ -291,6 +292,15 @@ public class TestWorkflowExecutorIntTestConfiguration {
     @Bean
     TempFileStorage tempFileStorage() {
         return mock(TempFileStorage.class);
+    }
+
+    @Bean
+    ComponentHandler approvalComponentHandler() {
+        return () -> ComponentDsl.component("approval")
+            .title("Approval")
+            .actions(
+                ComponentDsl.action("requestApproval")
+                    .title("Request Approval"));
     }
 
     @Bean

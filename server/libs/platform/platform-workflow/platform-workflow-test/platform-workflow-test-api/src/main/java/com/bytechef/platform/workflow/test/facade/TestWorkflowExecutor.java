@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.test.facade;
 
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
+import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
@@ -65,6 +66,25 @@ public interface TestWorkflowExecutor {
      */
     WorkflowTestExecutionDTO executeSync(
         String workflowId, Map<String, Object> inputs, @Nullable String triggerName, long environmentId);
+
+    /**
+     * Tests the execution of a workflow like {@link #executeSync(String, Map, String, long)}, and reports how the run
+     * ended and where its trigger output came from. Before the run starts, every step that pauses a run, at any depth,
+     * must have a saved sample output that resumes it; otherwise the run is refused.
+     *
+     * @param workflowId    The unique identifier of the workflow to be tested.
+     * @param inputs        A map of input parameters to be supplied to the workflow during execution.
+     * @param triggerName   The name of the workflow trigger the test run starts from; the first trigger when null.
+     * @param environmentId The unique identifier of the environment in which the workflow will be executed.
+     * @param timeLimited   {@code true} to stop the run when the test runner's time limit passes and return the steps
+     *                      that finished until then.
+     * @return A {@code WorkflowTestRunDTO} with the execution, whether the run timed out, and the trigger data source.
+     * @throws com.bytechef.exception.ConfigurationException when a step that pauses the run has no saved resumed sample
+     *                                                       output
+     */
+    WorkflowTestRunDTO executeSync(
+        String workflowId, Map<String, Object> inputs, @Nullable String triggerName, long environmentId,
+        boolean timeLimited);
 
     /**
      * Stops the execution of a workflow associated with the specified job ID.
