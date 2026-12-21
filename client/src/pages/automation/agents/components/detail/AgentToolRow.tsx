@@ -2,6 +2,7 @@ import Button from '@/components/Button/Button';
 import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import AgentToolRowLabel from '@/pages/automation/agents/components/detail/AgentToolRowLabel';
+import useAgentToolMcpServer from '@/pages/automation/agents/hooks/useAgentToolMcpServer';
 import {AiAgentElement} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componentDefinitions.queries';
 import {SettingsIcon, Trash2Icon, WorkflowIcon} from 'lucide-react';
@@ -24,15 +25,20 @@ const AgentToolRow = ({element, isBusy, onConfigure, onDelete, onRequiresApprova
         !!componentName
     );
 
+    const mcpServer = useAgentToolMcpServer(element);
+
+    const mcpServerLabel = mcpServer && [mcpServer.title, mcpServer.connectionName].filter(Boolean).join(' / ');
+
     return (
         <li
-            aria-label={`${componentName} / ${actionName}`}
+            aria-label={mcpServerLabel || `${componentName} / ${actionName}`}
             className="flex items-center justify-between rounded-md border border-border/50 p-3"
         >
             <AgentToolRowLabel
                 actionName={actionName}
                 componentDefinition={componentDefinition}
                 componentName={componentName}
+                mcpServer={mcpServer}
             />
 
             <div className="flex items-center gap-1">
