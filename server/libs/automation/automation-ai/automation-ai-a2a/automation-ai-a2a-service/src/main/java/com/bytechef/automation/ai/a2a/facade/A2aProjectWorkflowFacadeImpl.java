@@ -16,6 +16,8 @@
 
 package com.bytechef.automation.ai.a2a.facade;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.ai.a2a.audit.A2aAuditEvents;
 import com.bytechef.automation.ai.a2a.domain.A2aProjectWorkflow;
 import com.bytechef.automation.ai.a2a.service.A2aProjectWorkflowService;
@@ -25,7 +27,9 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowSe
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -41,15 +45,17 @@ public class A2aProjectWorkflowFacadeImpl implements A2aProjectWorkflowFacade {
     private final A2aProjectWorkflowService a2aProjectWorkflowService;
     private final ProjectDeploymentFacade projectDeploymentFacade;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
+    private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
     public A2aProjectWorkflowFacadeImpl(
         A2aProjectWorkflowService a2aProjectWorkflowService, ProjectDeploymentFacade projectDeploymentFacade,
-        ProjectDeploymentWorkflowService projectDeploymentWorkflowService) {
+        ProjectDeploymentWorkflowService projectDeploymentWorkflowService, WorkflowService workflowService) {
 
         this.a2aProjectWorkflowService = a2aProjectWorkflowService;
         this.projectDeploymentFacade = projectDeploymentFacade;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
+        this.workflowService = workflowService;
     }
 
     @Override
@@ -57,6 +63,34 @@ public class A2aProjectWorkflowFacadeImpl implements A2aProjectWorkflowFacade {
     @PreAuthorize("hasPermission(#a2aProjectId, 'A2aProject', 'A2A_VIEW')")
     public List<A2aProjectWorkflow> getA2aProjectA2aProjectWorkflows(long a2aProjectId) {
         return a2aProjectWorkflowService.getA2aProjectA2aProjectWorkflows(a2aProjectId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasPermission(#a2aProjectId, 'A2aProject', 'A2A_VIEW')")
+    public Map<Long, A2aSkillWorkflow> getA2aProjectSkillWorkflows(long a2aProjectId) {
+        Map<Long, A2aSkillWorkflow> skillWorkflows = new HashMap<>();
+
+        for (A2aProjectWorkflow a2aProjectWorkflow : a2aProjectWorkflowService
+            .getA2aProjectA2aProjectWorkflows(a2aProjectId)) {
+
+            Long projectDeploymentWorkflowId = a2aProjectWorkflow.getProjectDeploymentWorkflowId();
+
+            if (projectDeploymentWorkflowId == null) {
+                continue;
+            }
+
+            ProjectDeploymentWorkflow projectDeploymentWorkflow =
+                projectDeploymentWorkflowService.getProjectDeploymentWorkflow(projectDeploymentWorkflowId);
+
+            String workflowId = projectDeploymentWorkflow.getWorkflowId();
+
+            Workflow workflow = workflowService.getWorkflow(workflowId);
+
+            skillWorkflows.put(a2aProjectWorkflow.getId(), new A2aSkillWorkflow(workflowId, workflow.getLabel()));
+        }
+
+        return skillWorkflows;
     }
 
     @Override

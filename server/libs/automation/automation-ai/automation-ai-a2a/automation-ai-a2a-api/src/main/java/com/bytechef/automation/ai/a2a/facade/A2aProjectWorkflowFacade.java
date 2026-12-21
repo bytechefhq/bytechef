@@ -18,6 +18,7 @@ package com.bytechef.automation.ai.a2a.facade;
 
 import com.bytechef.automation.ai.a2a.domain.A2aProjectWorkflow;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,8 +28,13 @@ public interface A2aProjectWorkflowFacade {
 
     List<A2aProjectWorkflow> getA2aProjectA2aProjectWorkflows(long a2aProjectId);
 
+    Map<Long, A2aSkillWorkflow> getA2aProjectSkillWorkflows(long a2aProjectId);
+
     A2aProjectWorkflow updateA2aProjectWorkflowEnabled(long a2aProjectWorkflowId, boolean enabled);
 
     A2aProjectWorkflow updateA2aProjectWorkflowSkill(
         long a2aProjectWorkflowId, @Nullable String skillName, @Nullable String skillDescription);
+
+    record A2aSkillWorkflow(String workflowId, @Nullable String workflowLabel) {
+    }
 }
