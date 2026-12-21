@@ -147,6 +147,10 @@ describe('WorkflowCodeEditorSheet', () => {
         windowResizeObserver();
         hoisted.editorState.includeComponents = undefined;
         hoisted.editorState.platformType = 'AUTOMATION';
+        hoisted.sheetState.errors = [];
+        hoisted.sheetState.errorsAccordionOpen = false;
+        hoisted.sheetState.warnings = [];
+        hoisted.sheetState.warningsAccordionOpen = false;
     });
 
     afterEach(() => {
@@ -225,5 +229,55 @@ describe('WorkflowCodeEditorSheet', () => {
         fireEvent.click(await screen.findByTestId('mount-btn'));
 
         expect(hoisted.editorFocus).toHaveBeenCalled();
+    });
+
+    describe.each([
+        {
+            itemsKey: 'errors' as const,
+            labelPattern: /Errors \(1\)/,
+            message: 'Task is missing a type',
+            openKey: 'errorsAccordionOpen' as const,
+            setOpen: () => hoisted.sheetState.setErrorsAccordionOpen,
+        },
+        {
+            itemsKey: 'warnings' as const,
+            labelPattern: /Warnings \(1\)/,
+            message: 'Connection is not set',
+            openKey: 'warningsAccordionOpen' as const,
+            setOpen: () => hoisted.sheetState.setWarningsAccordionOpen,
+        },
+    ])('$itemsKey section', ({itemsKey, labelPattern, message, openKey, setOpen}) => {
+        it('points the arrow right and hides the list while collapsed', async () => {
+            hoisted.sheetState[itemsKey] = [message];
+
+            renderSheet({});
+
+            const toggleButton = await screen.findByRole('button', {name: labelPattern});
+
+            expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
+            expect(toggleButton.querySelector('.lucide-chevron-right')).not.toHaveClass('rotate-90');
+            expect(screen.queryByText(message)).not.toBeInTheDocument();
+
+            fireEvent.click(toggleButton);
+
+            expect(setOpen()).toHaveBeenCalledWith(true);
+        });
+
+        it('turns the arrow down and shows the list while expanded', async () => {
+            hoisted.sheetState[itemsKey] = [message];
+            hoisted.sheetState[openKey] = true;
+
+            renderSheet({});
+
+            const toggleButton = await screen.findByRole('button', {name: labelPattern});
+
+            expect(toggleButton).toHaveAttribute('aria-expanded', 'true');
+            expect(toggleButton.querySelector('.lucide-chevron-right')).toHaveClass('rotate-90');
+            expect(screen.getByText(message)).toBeInTheDocument();
+
+            fireEvent.click(toggleButton);
+
+            expect(setOpen()).toHaveBeenCalledWith(false);
+        });
     });
 });
