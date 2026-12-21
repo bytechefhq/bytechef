@@ -269,7 +269,7 @@ class ProjectWorkflowFacadeAuditIntTest {
             persistentAuditEvent, "importWorkflowTemplate",
             Map.of(
                 "result", "SUCCESS", "templateId", "audit-template", "source", "PREBUILT", "projectId",
-                String.valueOf(projectId), "workflowId", String.valueOf(projectWorkflowId)));
+                String.valueOf(projectId), "projectWorkflowId", String.valueOf(projectWorkflowId)));
     }
 
     @Test

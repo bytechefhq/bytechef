@@ -561,7 +561,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         @AuditData(key = "templateId", value = "#id"),
         @AuditData(key = "source", value = "#source"),
         @AuditData(key = "projectId", value = "#projectId"),
-        @AuditData(key = "workflowId", value = "#result")
+        @AuditData(key = "projectWorkflowId", value = "#result")
     })
     @PreAuthorize("hasPermission(#projectId, 'Project', 'WORKFLOW_CREATE')")
     public long importWorkflowTemplate(long projectId, String id, TemplateSource source) {
