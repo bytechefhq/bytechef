@@ -1,5 +1,7 @@
 export const MCP_CLIENT_COMPONENT_NAME = 'mcpClient';
 
+export const MCP_CLIENT_TOOLS_NAME = 'mcpTools';
+
 export function isMcpServerToolComponent(mcpComponent?: {componentName: string} | null): boolean {
     return mcpComponent?.componentName === MCP_CLIENT_COMPONENT_NAME;
 }

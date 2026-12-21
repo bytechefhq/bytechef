@@ -1,7 +1,9 @@
 import Button from '@/components/Button/Button';
-import ComboBox from '@/components/ComboBox/ComboBox';
-import {Label} from '@/components/ui/label';
 import AgentSection from '@/pages/automation/agents/components/detail/AgentSection';
+import AgentToolPicker, {
+    AgentToolPickerTabType,
+    SelectedMcpServerI,
+} from '@/pages/automation/agents/components/detail/AgentToolPicker';
 import AgentToolRow from '@/pages/automation/agents/components/detail/AgentToolRow';
 import fillEmptyToolInputs from '@/pages/automation/agents/utils/fillEmptyToolInputs';
 import invalidateAgentQueries from '@/pages/automation/agents/utils/invalidateAgentQueries';
@@ -10,6 +12,14 @@ import useMcpToolSeeding from '@/pages/platform/mcp-servers/hooks/useMcpToolSeed
 import {isEmptyToolValue} from '@/pages/platform/mcp-servers/utils/mcpToolAiFill';
 import notifyToolSeedingFailure from '@/pages/platform/mcp-servers/utils/notifyToolSeedingFailure';
 import ComponentConfigDialog from '@/shared/components/component-config/ComponentConfigDialog';
+import {CUSTOM_MCP_SERVER_ID} from '@/shared/components/mcp-server/hooks/useMcpComponentDialogServerSelectionStep';
+import useMcpServerCatalogTab from '@/shared/components/mcp-server/hooks/useMcpServerCatalogTab';
+import matchesMcpServerUrl from '@/shared/components/mcp-server/utils/matchesMcpServerUrl';
+import {
+    MCP_CLIENT_COMPONENT_NAME,
+    MCP_CLIENT_TOOLS_NAME,
+} from '@/shared/components/mcp-server/utils/mcpServerToolComponents';
+import {Connection} from '@/shared/middleware/automation/configuration';
 import {
     AiAgentElement,
     useAddAiAgentElementMutation,
@@ -36,8 +46,12 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
     const [actionName, setActionName] = useState('');
     const [configuredElement, setConfiguredElement] = useState<AiAgentElement | null>(null);
     const [isAwaitingSeeding, setIsAwaitingSeeding] = useState(false);
+    const [pickerTab, setPickerTab] = useState<AgentToolPickerTabType>('components');
+    const [selectedMcpServer, setSelectedMcpServer] = useState<SelectedMcpServerI | null>(null);
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const {catalogEntries, isMcpServerToolsTabEnabled} = useMcpServerCatalogTab();
 
     const toolElements = elements.filter((element) => element.kind === 'TOOL');
 
@@ -70,12 +84,26 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
 
     const componentItems = useMemo(
         () =>
-            toolComponents.map((component) => ({
-                icon: component.icon,
-                label: component.title || component.name,
-                value: component.name,
-            })),
-        [toolComponents]
+            toolComponents
+                .filter((component) => !isMcpServerToolsTabEnabled || component.name !== MCP_CLIENT_COMPONENT_NAME)
+                .map((component) => ({
+                    icon: component.icon,
+                    label: component.title || component.name,
+                    value: component.name,
+                })),
+        [isMcpServerToolsTabEnabled, toolComponents]
+    );
+
+    const catalogEntryUrl = selectedMcpServer?.slug
+        ? catalogEntries.find((catalogEntry) => catalogEntry.slug === selectedMcpServer.slug)?.url
+        : undefined;
+
+    const connectionFilter = useMemo(
+        () =>
+            catalogEntryUrl
+                ? (connection: Connection) => matchesMcpServerUrl(catalogEntryUrl, connection.connectionParameters?.url)
+                : undefined,
+        [catalogEntryUrl]
     );
 
     const toolItems = useMemo(
@@ -110,14 +138,24 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
 
     const queryClient = useQueryClient();
 
+    const resetSelection = () => {
+        setSelectedMcpServer(null);
+        setComponentName('');
+        setActionName('');
+    };
+
+    const closeAddDialog = () => {
+        setOpen(false);
+        setPickerTab('components');
+        resetSelection();
+    };
+
     const addAiAgentElementMutation = useAddAiAgentElementMutation({
         onError: (error) => toast.error(error instanceof Error ? error.message : 'Failed to add the tool.'),
         onSuccess: () => {
             invalidateAgentQueries(queryClient);
 
-            setOpen(false);
-            setComponentName('');
-            setActionName('');
+            closeAddDialog();
         },
     });
 
@@ -172,10 +210,15 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
         setActionName('');
     };
 
-    const closeAddDialog = () => {
-        setOpen(false);
-        setComponentName('');
-        setActionName('');
+    const handleMcpServerSelect = (mcpServer: SelectedMcpServerI) => {
+        setSelectedMcpServer(mcpServer);
+        setComponentName(MCP_CLIENT_COMPONENT_NAME);
+        setActionName(MCP_CLIENT_TOOLS_NAME);
+    };
+
+    const handlePickerTabChange = (tab: AgentToolPickerTabType) => {
+        setPickerTab(tab);
+        resetSelection();
     };
 
     const handleSave = async ({
@@ -238,6 +281,9 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
 
             {open && currentWorkspaceId != null && (
                 <ComponentConfigDialog
+                    connectionFilter={connectionFilter}
+                    connectionPrefillValue={selectedMcpServer?.slug ?? undefined}
+                    connectionRequired={!!selectedMcpServer}
                     description="Choose a component and tool, then set the connection and properties it uses."
                     initialValues={{parameters: fillEmptyToolInputs({}, aiValuesByTool[actionName])}}
                     onClose={closeAddDialog}
@@ -245,36 +291,23 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
                     open
                     pending={addAiAgentElementMutation.isPending || isAwaitingSeeding}
                     picker={
-                        <>
-                            <div className="space-y-1">
-                                <Label htmlFor="agent-tool-component">Component</Label>
-
-                                <ComboBox
-                                    aria-label="Component"
-                                    items={componentItems}
-                                    maxHeight
-                                    name="agentToolComponent"
-                                    onChange={(item) => handleComponentChange(String(item?.value ?? ''))}
-                                    value={componentName}
-                                />
-                            </div>
-
-                            <div className="space-y-1">
-                                <Label htmlFor="agent-tool-name">Tool</Label>
-
-                                <ComboBox
-                                    aria-label="Tool"
-                                    disabled={!componentName}
-                                    emptyMessage="No tools for this component."
-                                    items={toolItems}
-                                    maxHeight
-                                    name="agentToolName"
-                                    onChange={(item) => setActionName(String(item?.value ?? ''))}
-                                    value={actionName}
-                                />
-                            </div>
-                        </>
+                        <AgentToolPicker
+                            actionName={actionName}
+                            componentItems={componentItems}
+                            componentName={componentName}
+                            mcpServersEnabled={isMcpServerToolsTabEnabled}
+                            onActionNameChange={setActionName}
+                            onComponentNameChange={handleComponentChange}
+                            onMcpServerChange={resetSelection}
+                            onMcpServerSelect={handleMcpServerSelect}
+                            onTabChange={handlePickerTabChange}
+                            selectedMcpServer={selectedMcpServer}
+                            tab={pickerTab}
+                            toolItems={toolItems}
+                        />
                     }
+                    selectionKey={selectedMcpServer ? (selectedMcpServer.slug ?? CUSTOM_MCP_SERVER_ID) : undefined}
+                    size={isMcpServerToolsTabEnabled ? 'lg' : 'md'}
                     submitLabel="Add"
                     target={
                         selectedComponent && actionName
