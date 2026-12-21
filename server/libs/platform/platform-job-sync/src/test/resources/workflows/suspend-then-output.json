@@ -1,0 +1,13 @@
+{
+  "label": "Suspend Then Output",
+  "tasks": [ {
+    "name": "suspend",
+    "type": "test/v1/suspend"
+  }, {
+    "name": "greeting",
+    "type": "test/v1/output",
+    "parameters": {
+      "value": "hello"
+    }
+  } ]
+}

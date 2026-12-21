@@ -37,6 +37,9 @@ bytechef:
   worker:
     enabled: false
   workflow:
+    execution:
+      agent:
+        max-subflow-depth: 10
     repository:
       jdbc:
         enabled: true

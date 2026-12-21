@@ -48,6 +48,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.job.sync.executor.AwaitedJob;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
+import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import com.bytechef.platform.workflow.test.dto.TriggerDataSource;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
@@ -114,7 +115,7 @@ class TestWorkflowExecutorTest {
         testWorkflowExecutor = new TestWorkflowExecutorImpl(
             componentDefinitionService, contextService, evaluator, jobService, jobSyncExecutor,
             taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
-            workflowNodeOutputFacade, workflowTestConfigurationService);
+            workflowNodeOutputFacade, workflowTestConfigurationService, new InMemoryTaskStateFacade());
     }
 
     @Test

@@ -23,6 +23,7 @@ import com.bytechef.atlas.configuration.domain.Task;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandler;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcher;
+import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherPreSendProcessor;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolver;
 import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
 import com.bytechef.atlas.execution.service.ContextService;
@@ -31,8 +32,16 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
+import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
+import com.bytechef.platform.workflow.test.coordinator.task.completion.PausableTestRunSuspendTaskCompletionHandler;
+import com.bytechef.platform.workflow.test.coordinator.task.dispatcher.TestTaskDispatcherPreSendProcessor;
+import com.bytechef.task.dispatcher.suspend.SuspendTaskDispatcherPreSendProcessor;
+import com.bytechef.task.dispatcher.suspend.completion.SuspendTaskCompletionHandler;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -52,20 +61,31 @@ class WorkflowTestConfigurationTest {
 
     @Test
     void testEveryTaskCompletionHandlerOnClasspathIsRegistered() {
-        Set<String> registeredClassNames = workflowTestConfiguration
-            .getTaskCompletionHandlerFactories(
-                mock(ContextService.class), mock(CounterService.class), mock(Evaluator.class),
-                mock(ApplicationEventPublisher.class), mock(TaskExecutionService.class),
-                mock(TaskFileStorage.class))
+        Set<String> registeredClassNames = createTaskCompletionHandlers()
             .stream()
-            .map(
-                taskCompletionHandlerFactory -> taskCompletionHandlerFactory.createTaskCompletionHandler(
-                    mock(TaskCompletionHandler.class), mockTaskDispatcher()))
-            .map(taskCompletionHandler -> taskCompletionHandler.getClass()
-                .getName())
+            .map(WorkflowTestConfigurationTest::getRegisteredClassName)
             .collect(Collectors.toSet());
 
         assertThat(registeredClassNames).containsAll(findClassNames(TaskCompletionHandler.class));
+    }
+
+    @Test
+    void testSuspendTaskCompletionHandlerIsFirst() {
+        List<TaskCompletionHandler> taskCompletionHandlers = createTaskCompletionHandlers();
+
+        assertThat(taskCompletionHandlers.getFirst()).isInstanceOf(PausableTestRunSuspendTaskCompletionHandler.class);
+    }
+
+    @Test
+    void testSuspendTaskDispatcherPreSendProcessorRunsBeforeTheTestOne() {
+        List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors = workflowTestConfiguration
+            .getTaskDispatcherPreSendProcessors(
+                mock(ApplicationEventPublisher.class), mock(JobService.class), new InMemoryTaskStateFacade(),
+                mock(WorkflowNodeOutputFacade.class), mock(WorkflowTestConfigurationService.class));
+
+        assertThat(taskDispatcherPreSendProcessors)
+            .extracting(Object::getClass)
+            .containsExactly(SuspendTaskDispatcherPreSendProcessor.class, TestTaskDispatcherPreSendProcessor.class);
     }
 
     @Test
@@ -86,6 +106,29 @@ class WorkflowTestConfigurationTest {
             .collect(Collectors.toSet());
 
         assertThat(registeredClassNames).containsAll(findClassNames(TaskDispatcherResolver.class));
+    }
+
+    private List<TaskCompletionHandler> createTaskCompletionHandlers() {
+        return workflowTestConfiguration
+            .getTaskCompletionHandlerFactories(
+                mock(ContextService.class), mock(CounterService.class), mock(Evaluator.class),
+                mock(ApplicationEventPublisher.class), mock(JobService.class), mock(TaskExecutionService.class),
+                mock(TaskFileStorage.class), new InMemoryTaskStateFacade())
+            .stream()
+            .map(
+                taskCompletionHandlerFactory -> taskCompletionHandlerFactory.createTaskCompletionHandler(
+                    mock(TaskCompletionHandler.class), mockTaskDispatcher()))
+            .toList();
+    }
+
+    private static String getRegisteredClassName(TaskCompletionHandler taskCompletionHandler) {
+        if (taskCompletionHandler instanceof PausableTestRunSuspendTaskCompletionHandler) {
+            return SuspendTaskCompletionHandler.class.getName();
+        }
+
+        Class<? extends TaskCompletionHandler> taskCompletionHandlerClass = taskCompletionHandler.getClass();
+
+        return taskCompletionHandlerClass.getName();
     }
 
     private static Set<String> findClassNames(Class<?> type) {
