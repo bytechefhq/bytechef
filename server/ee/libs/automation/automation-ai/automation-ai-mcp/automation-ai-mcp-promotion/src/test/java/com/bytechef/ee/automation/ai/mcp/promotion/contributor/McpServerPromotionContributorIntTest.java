@@ -1300,6 +1300,20 @@ class McpServerPromotionContributorIntTest {
     }
 
     @Test
+    void testPreviewWarnsWhenAnotherLineageHoldsTheTargetName() {
+        McpServer sourceMcpServer = createMcpServer("taken-mcp", Environment.DEVELOPMENT);
+
+        createMcpServer("taken-mcp", Environment.STAGING);
+
+        EnvironmentPromotionPreview preview = mcpServerPromotionContributor.preview(
+            Objects.requireNonNull(sourceMcpServer.getId(), "id"), Environment.DEVELOPMENT, Environment.STAGING);
+
+        assertThat(preview.warnings())
+            .contains(
+                "An MCP server named \"taken-mcp\" already exists in Staging; rename one of them before promoting.");
+    }
+
+    @Test
     void testPromoteRejectsCreatingACounterpartWhoseNameAnotherLineageAlreadyHolds() {
         McpServer sourceMcpServer = createMcpServer("taken-mcp", Environment.DEVELOPMENT);
 

@@ -287,8 +287,6 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
     }
 
     private ProjectDeployment createTarget(ProjectDeployment source, long projectId, Environment targetEnvironment) {
-        checkNoNameConflict(source, projectId, targetEnvironment);
-
         ProjectDeployment target = new ProjectDeployment();
 
         target.setDescription(source.getDescription());
@@ -302,20 +300,6 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
         long targetId = projectDeploymentFacade.createProjectDeployment(target, List.of(), List.of());
 
         return projectDeploymentService.getProjectDeployment(targetId);
-    }
-
-    private void checkNoNameConflict(ProjectDeployment source, long projectId, Environment targetEnvironment) {
-        List<ProjectDeployment> targetEnvironmentProjectDeployments =
-            projectDeploymentService.getProjectDeployments(null, targetEnvironment, projectId, null, null);
-
-        for (ProjectDeployment targetEnvironmentProjectDeployment : targetEnvironmentProjectDeployments) {
-            if (Objects.equals(targetEnvironmentProjectDeployment.getName(), source.getName())) {
-                throw new ConfigurationException(
-                    "A project deployment named '%s' already exists in %s".formatted(
-                        source.getName(), targetEnvironment),
-                    EnvironmentPromotionErrorType.TARGET_NAME_CONFLICT);
-            }
-        }
     }
 
     private Optional<ProjectDeployment> fetchTarget(ProjectDeployment source, Environment targetEnvironment) {

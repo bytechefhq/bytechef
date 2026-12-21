@@ -557,17 +557,21 @@ class ProjectDeploymentPromotionContributorIntTest {
     }
 
     @Test
-    void testPromoteRejectsTargetNameConflictBeforeCreating() {
-        long sourceProjectDeploymentId = getId(createProjectDeployment(DEPLOYMENT_NAME));
+    void testPromoteCreatesTargetWhenOnlyItsNameMatchesAnotherDeployment() {
+        ProjectDeployment sourceProjectDeployment = createProjectDeployment(DEPLOYMENT_NAME);
 
-        fixture.createProjectDeployment(projectId, 1, Environment.STAGING, DEPLOYMENT_NAME, List.of());
+        long unrelatedProjectDeploymentId = getId(
+            fixture.createProjectDeployment(projectId, 1, Environment.STAGING, DEPLOYMENT_NAME, List.of()));
 
-        assertThatThrownBy(() -> promote(sourceProjectDeploymentId, Map.of()))
-            .isInstanceOf(ConfigurationException.class)
-            .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
-            .isEqualTo(EnvironmentPromotionErrorType.TARGET_NAME_CONFLICT.getErrorKey());
+        assertThat(preview(getId(sourceProjectDeployment)).existingTargetId()).isNull();
 
-        assertThat(deploymentCount(Environment.STAGING)).isEqualTo(1);
+        EnvironmentPromotionResult result = promote(getId(sourceProjectDeployment), Map.of());
+
+        assertThat(result.created()).isTrue();
+        assertThat(result.targetId()).isNotEqualTo(unrelatedProjectDeploymentId);
+        assertThat(deploymentCount(Environment.STAGING)).isEqualTo(2);
+        assertThat(projectDeploymentService.getProjectDeployment(result.targetId())
+            .getUuid()).isEqualTo(sourceProjectDeployment.getUuid());
     }
 
     @Test

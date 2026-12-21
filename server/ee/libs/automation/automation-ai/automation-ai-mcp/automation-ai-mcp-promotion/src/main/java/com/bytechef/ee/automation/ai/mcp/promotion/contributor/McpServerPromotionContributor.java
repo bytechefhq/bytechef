@@ -39,6 +39,7 @@ import com.bytechef.ee.automation.promotion.dto.PromotionChange.Kind;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
+import com.bytechef.ee.automation.promotion.util.PromotionEnvironmentUtils;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -175,6 +176,12 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
                 warnings, targetProjectsByProjectId, SERVER_KIND);
         } else {
             targetProjectsByProjectId = new LinkedHashMap<>();
+
+            if (mcpServerService.existsByNameAndEnvironment(source.getName(), targetEnvironment, source.getUuid())) {
+                warnings.add(
+                    "An MCP server named \"%s\" already exists in %s; rename one of them before promoting.".formatted(
+                        source.getName(), PromotionEnvironmentUtils.displayName(targetEnvironment)));
+            }
 
             warnings.add("The promoted server is created disabled; enable it after reviewing its connections.");
             warnings.add("A new server URL and secret key will be generated for the promoted server.");
@@ -687,7 +694,8 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
     private McpServer createTargetServer(McpServer source, long workspaceId, Environment targetEnvironment) {
         if (mcpServerService.existsByNameAndEnvironment(source.getName(), targetEnvironment, source.getUuid())) {
             throw new ConfigurationException(
-                "An MCP server named '%s' already exists in %s".formatted(source.getName(), targetEnvironment),
+                "An MCP server named '%s' already exists in %s".formatted(
+                    source.getName(), PromotionEnvironmentUtils.displayName(targetEnvironment)),
                 EnvironmentPromotionErrorType.TARGET_NAME_CONFLICT);
         }
 

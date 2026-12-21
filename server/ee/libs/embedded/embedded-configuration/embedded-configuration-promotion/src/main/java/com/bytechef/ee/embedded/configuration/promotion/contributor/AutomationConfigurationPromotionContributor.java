@@ -184,7 +184,7 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
         if (isNameTaken(source, targetEnvironment)) {
             throw new ConfigurationException(
                 "An automation configuration named '%s' already exists in %s".formatted(
-                    source.getName(), targetEnvironment),
+                    source.getName(), PromotionEnvironmentUtils.displayName(targetEnvironment)),
                 EnvironmentPromotionErrorType.TARGET_NAME_CONFLICT);
         }
 
