@@ -156,6 +156,7 @@ class JobSyncExecutorIntTest {
     private WorkflowService workflowService;
 
     private final List<Long> executedJobIds = new CopyOnWriteArrayList<>();
+    private final Map<Long, AtomicInteger> gateInvocationCounts = new ConcurrentHashMap<>();
     private JobSyncExecutor jobSyncExecutor;
     private ObservedMessageBroker observedMessageBroker;
     private final List<Object> publishedApplicationEvents = new CopyOnWriteArrayList<>();
@@ -668,6 +669,42 @@ class JobSyncExecutorIntTest {
     }
 
     @Test
+    void testAwaitJobStoppingOnTimeoutStopsALongRunningJob() {
+        long jobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_THEN_OUTPUT_WORKFLOW_ID, Map.of()));
+
+        taskGates.awaitStarted(jobId);
+
+        AwaitedJob awaitedJob = jobSyncExecutor.awaitJobStoppingOnTimeout(
+            jobId, taskExecutionCompleteEvent -> {}, Duration.ofSeconds(1));
+
+        Job job = awaitedJob.job();
+
+        assertThat(awaitedJob.timedOut()).isTrue();
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+
+        taskGates.release(jobId);
+
+        observedMessageBroker.awaitQuiescence();
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(gateInvocationCounts.get(jobId)).hasValue(1);
+        assertThat(executedJobIds).doesNotContain(jobId);
+    }
+
+    @Test
+    void testAwaitJobStoppingOnTimeoutReturnsFinishedJob() {
+        long jobId = jobSyncExecutor.startJob(new JobParametersDTO(OUTPUT_WORKFLOW_ID, Map.of()));
+
+        AwaitedJob awaitedJob = jobSyncExecutor.awaitJobStoppingOnTimeout(
+            jobId, taskExecutionCompleteEvent -> {}, Duration.ofSeconds(1));
+
+        Job job = awaitedJob.job();
+
+        assertThat(awaitedJob.timedOut()).isFalse();
+        assertThat(job.getStatus()).isEqualTo(Job.Status.COMPLETED);
+    }
+
+    @Test
     void testAwaitJobCapsPerCallTimeoutAtConfiguredTimeout() {
         long jobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_WORKFLOW_ID, Map.of()));
 
@@ -1145,7 +1182,13 @@ class JobSyncExecutorIntTest {
     }
 
     private Object handleGateTask(TaskExecution taskExecution) throws TaskExecutionException {
-        taskGates.pass(Objects.requireNonNull(taskExecution.getJobId()));
+        long jobId = Objects.requireNonNull(taskExecution.getJobId());
+
+        AtomicInteger gateInvocationCount = gateInvocationCounts.computeIfAbsent(jobId, key -> new AtomicInteger());
+
+        gateInvocationCount.incrementAndGet();
+
+        taskGates.pass(jobId);
 
         return null;
     }
