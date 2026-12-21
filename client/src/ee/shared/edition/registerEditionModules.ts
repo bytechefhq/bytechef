@@ -1,3 +1,4 @@
+import useOpenAiHubWorkflowChat from '@/ee/pages/automation/ai-hub/hooks/useOpenAiHubWorkflowChat';
 import {
     usePullProjectFromGitMutation,
     useUpdateProjectGitConfigurationMutation,
@@ -7,8 +8,28 @@ import {
     useGetProjectGitConfigurationQuery,
     useGetWorkspaceProjectGitConfigurationsQuery,
 } from '@/ee/shared/mutations/automation/projectGit.queries';
+import {registerChatApi} from '@/shared/edition/chat/chatApi';
 import {registerProjectGitApi} from '@/shared/edition/project-git/projectGitApi';
+import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useQueryClient} from '@tanstack/react-query';
+import {useCallback} from 'react';
+
+registerChatApi({
+    useOpenChat: () => {
+        const aiHubEnabled = useApplicationInfoStore((state) => state.ai.hub.enabled);
+
+        const openAiHubWorkflowChat = useOpenAiHubWorkflowChat();
+
+        const openChat = useCallback(
+            ({title, workflowExecutionId}: {title: string; workflowExecutionId: string}) => {
+                void openAiHubWorkflowChat(workflowExecutionId, title);
+            },
+            [openAiHubWorkflowChat]
+        );
+
+        return aiHubEnabled ? openChat : null;
+    },
+});
 
 registerProjectGitApi({
     useProjectGitConfigurationQuery: (projectId) => useGetProjectGitConfigurationQuery(projectId),

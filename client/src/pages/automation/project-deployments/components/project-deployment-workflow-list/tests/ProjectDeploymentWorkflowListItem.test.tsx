@@ -1,6 +1,7 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import useProjectDeploymentWorkflowSheetStore from '@/pages/automation/project-deployments/stores/useProjectDeploymentWorkflowSheetStore';
 import useWorkflowExecutionSheetStore from '@/pages/automation/workflow-executions/stores/useWorkflowExecutionSheetStore';
+import {registerChatApi} from '@/shared/edition/chat/chatApi';
 import {ProjectDeploymentWorkflow, Workflow} from '@/shared/middleware/automation/configuration';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, waitFor} from '@testing-library/react';
@@ -296,6 +297,35 @@ describe('ProjectDeploymentWorkflowListItem', () => {
                 'href',
                 '/automation/chats/workflow-execution-id'
             );
+        });
+
+        it('opens the chat in the AI Hub when the edition registers a chat opener', async () => {
+            const user = userEvent.setup();
+            const openChatMock = vi.fn();
+
+            registerChatApi({useOpenChat: () => openChatMock});
+
+            try {
+                renderListItem(undefined, undefined, {
+                    projectDeploymentWorkflow: {
+                        enabled: true,
+                        staticWebhookUrl,
+                        workflowId: 'workflow1',
+                    } as ProjectDeploymentWorkflow,
+                    workflow: chatWorkflow,
+                });
+
+                expect(screen.queryByRole('link', {name: 'Open hosted chat'})).not.toBeInTheDocument();
+
+                await user.click(screen.getByRole('button', {name: 'Open chat in AI Hub'}));
+
+                expect(openChatMock).toHaveBeenCalledWith({
+                    title: 'workflow1',
+                    workflowExecutionId: 'workflow-execution-id',
+                });
+            } finally {
+                registerChatApi({useOpenChat: () => null});
+            }
         });
 
         it('renders disabled buttons instead of links while the workflow is disabled', () => {

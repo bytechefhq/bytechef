@@ -7,8 +7,11 @@ import {
 } from '@/pages/automation/agents/hooks/useAiAgentChannelDefinitions';
 import {describeCronExpression} from '@/pages/automation/agents/utils/agentScheduleCron';
 import isScheduleTrigger from '@/pages/automation/project-deployments/components/agent-deployment-channel-list/isScheduleTrigger';
-import {getPageUrl} from '@/pages/automation/project-deployments/components/project-deployment-workflow-list/util/pageUrl-utils';
-import {getAgentChatApi} from '@/shared/edition/agent-chat/agentChatApi';
+import {
+    getPageUrl,
+    getWorkflowExecutionId,
+} from '@/pages/automation/project-deployments/components/project-deployment-workflow-list/util/pageUrl-utils';
+import {getChatApi} from '@/shared/edition/chat/chatApi';
 import {AiAgentDeploymentTrigger, AiAgentDeploymentWorkflow} from '@/shared/middleware/graphql';
 import {useCopyToClipboard} from '@uidotdev/usehooks';
 import {CalendarClockIcon, ClipboardIcon, MessageCircleIcon} from 'lucide-react';
@@ -31,17 +34,11 @@ const findChannelDefinition = (definitions: AiAgentChannelDefinitionType[], trig
 
 interface AgentDeploymentChannelListItemProps {
     definition?: AiAgentChannelDefinitionType;
-    projectDeploymentId: string;
     title: string;
     trigger: AiAgentDeploymentTrigger;
 }
 
-const AgentDeploymentChannelListItem = ({
-    definition,
-    projectDeploymentId,
-    title,
-    trigger,
-}: AgentDeploymentChannelListItemProps) => {
+const AgentDeploymentChannelListItem = ({definition, title, trigger}: AgentDeploymentChannelListItemProps) => {
     /* eslint-disable @typescript-eslint/no-unused-vars */
     const [_, copyToClipboard] = useCopyToClipboard();
 
@@ -53,7 +50,7 @@ const AgentDeploymentChannelListItem = ({
 
     const staticWebhookUrl = trigger.staticWebhookUrl;
 
-    const openAgentChat = getAgentChatApi().useOpenAgentChat();
+    const openChat = getChatApi().useOpenChat();
 
     return (
         <span className="flex shrink-0 items-center gap-1 rounded-full border border-stroke-neutral-primary bg-surface-neutral-primary py-0.5 pr-0.5 pl-2 text-xs">
@@ -62,19 +59,16 @@ const AgentDeploymentChannelListItem = ({
             <span className="truncate">{label}</span>
 
             <span className="flex size-6 flex-none items-center justify-center">
-                {isChatTrigger && staticWebhookUrl && openAgentChat && (
+                {isChatTrigger && staticWebhookUrl && openChat && (
                     <Tooltip>
                         <TooltipTrigger asChild>
                             <Button
                                 aria-label="Open chat"
                                 icon={<MessageCircleIcon />}
                                 onClick={() =>
-                                    openAgentChat({
-                                        projectDeploymentId,
+                                    openChat({
                                         title,
-                                        workflowExecutionId: staticWebhookUrl.substring(
-                                            staticWebhookUrl.lastIndexOf('/webhooks/') + '/webhooks/'.length
-                                        ),
+                                        workflowExecutionId: getWorkflowExecutionId(staticWebhookUrl),
                                     })
                                 }
                                 size="iconXs"
@@ -86,7 +80,7 @@ const AgentDeploymentChannelListItem = ({
                     </Tooltip>
                 )}
 
-                {isChatTrigger && staticWebhookUrl && !openAgentChat && (
+                {isChatTrigger && staticWebhookUrl && !openChat && (
                     <Tooltip>
                         <TooltipTrigger asChild>
                             <Link
@@ -117,12 +111,11 @@ const AgentDeploymentChannelListItem = ({
 };
 
 interface AgentDeploymentChannelListProps {
-    projectDeploymentId: string;
     title: string;
     workflows: AiAgentDeploymentWorkflow[];
 }
 
-const AgentDeploymentChannelList = ({projectDeploymentId, title, workflows}: AgentDeploymentChannelListProps) => {
+const AgentDeploymentChannelList = ({title, workflows}: AgentDeploymentChannelListProps) => {
     const {definitions} = useAiAgentChannelDefinitions();
 
     const rows = useMemo(
@@ -152,13 +145,7 @@ const AgentDeploymentChannelList = ({projectDeploymentId, title, workflows}: Age
     return (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
             {channelRows.map(({definition, key, trigger}) => (
-                <AgentDeploymentChannelListItem
-                    definition={definition}
-                    key={key}
-                    projectDeploymentId={projectDeploymentId}
-                    title={title}
-                    trigger={trigger}
-                />
+                <AgentDeploymentChannelListItem definition={definition} key={key} title={title} trigger={trigger} />
             ))}
         </div>
     );

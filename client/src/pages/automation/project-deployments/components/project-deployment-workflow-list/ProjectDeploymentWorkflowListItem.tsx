@@ -5,7 +5,10 @@ import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import ProjectDeploymentEditWorkflowDialog from '@/pages/automation/project-deployments/components/ProjectDeploymentEditWorkflowDialog';
 import ProjectDeploymentWorkflowListItemDropdownMenu from '@/pages/automation/project-deployments/components/project-deployment-workflow-list/ProjectDeploymentWorkflowListItemDropdownMenu';
-import {getPageUrl} from '@/pages/automation/project-deployments/components/project-deployment-workflow-list/util/pageUrl-utils';
+import {
+    getPageUrl,
+    getWorkflowExecutionId,
+} from '@/pages/automation/project-deployments/components/project-deployment-workflow-list/util/pageUrl-utils';
 import {canRunWorkflowManually} from '@/pages/automation/project-deployments/components/project-deployment-workflow-list/util/workflowActionSlot-utils';
 import useOpenInProject from '@/pages/automation/project-deployments/hooks/useOpenInProject';
 import useProjectDeploymentWorkflowSheetStore from '@/pages/automation/project-deployments/stores/useProjectDeploymentWorkflowSheetStore';
@@ -14,6 +17,7 @@ import useWorkflowExecutionSheetStore from '@/pages/automation/workflow-executio
 import OpenInButton from '@/shared/components/OpenInButton';
 import WorkflowDescriptionTooltip from '@/shared/components/workflow/WorkflowDescriptionTooltip';
 import WorkflowTriggerAndComponentsRow from '@/shared/components/workflow/WorkflowTriggerAndComponentsRow';
+import {getChatApi} from '@/shared/edition/chat/chatApi';
 import {ProjectDeploymentApi, ProjectDeploymentWorkflow, Workflow} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic} from '@/shared/middleware/platform/configuration';
 import {useEnableProjectDeploymentWorkflowMutation} from '@/shared/mutations/automation/projectDeploymentWorkflows.mutations';
@@ -95,6 +99,8 @@ const ProjectDeploymentWorkflowListItem = ({
         (workflow.triggers?.[0]?.parameters?.mode ?? 1) === 1;
 
     const hostedChatTriggerPageUrl = getPageUrl('chats', undefined, staticWebhookUrl);
+
+    const openChat = getChatApi().useOpenChat();
 
     const enableProjectDeploymentWorkflowMutation = useEnableProjectDeploymentWorkflowMutation({
         onSuccess: () => {
@@ -314,7 +320,21 @@ const ProjectDeploymentWorkflowListItem = ({
                                     {hostedChatTrigger && staticWebhookUrl && (
                                         <Tooltip>
                                             <TooltipTrigger asChild>
-                                                {enabled ? (
+                                                {enabled && openChat ? (
+                                                    <Button
+                                                        aria-label="Open chat in AI Hub"
+                                                        icon={<MessageCircleMoreIcon />}
+                                                        onClick={() =>
+                                                            openChat({
+                                                                title: workflow.label ?? '',
+                                                                workflowExecutionId:
+                                                                    getWorkflowExecutionId(staticWebhookUrl),
+                                                            })
+                                                        }
+                                                        size="icon"
+                                                        variant="ghost"
+                                                    />
+                                                ) : enabled ? (
                                                     <Link
                                                         aria-label="Open hosted chat"
                                                         className={TRIGGER_PAGE_LINK_CLASS_NAME}
@@ -333,7 +353,11 @@ const ProjectDeploymentWorkflowListItem = ({
                                                 )}
                                             </TooltipTrigger>
 
-                                            <TooltipContent>Open hosted chat (URL is not copied)</TooltipContent>
+                                            <TooltipContent>
+                                                {openChat
+                                                    ? 'Open chat in AI Hub'
+                                                    : 'Open hosted chat (URL is not copied)'}
+                                            </TooltipContent>
                                         </Tooltip>
                                     )}
                                 </>

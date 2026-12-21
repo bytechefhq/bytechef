@@ -72,11 +72,7 @@ const ProjectDeploymentAgentListItem = ({
                 )}
 
                 <div className="ml-6 hidden min-w-0 items-center sm:flex">
-                    <AgentDeploymentChannelList
-                        projectDeploymentId={agentDeployment.id}
-                        title={agentTitle}
-                        workflows={agentDeployment.workflows}
-                    />
+                    <AgentDeploymentChannelList title={agentTitle} workflows={agentDeployment.workflows} />
                 </div>
             </div>
 
