@@ -12,8 +12,8 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.embedded.configuration.domain.ConnectedUserProject;
 import com.bytechef.ee.embedded.configuration.domain.ConnectedUserProjectWorkflow;
 import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowReferenceDTO;
-import com.bytechef.ee.embedded.configuration.repository.ConnectedUserProjectWorkflowRepository;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
+import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectWorkflowService;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -36,25 +36,25 @@ import org.springframework.stereotype.Component;
 public class ConnectedUserWorkflowReferenceReader {
 
     private final ConnectedUserProjectService connectedUserProjectService;
-    private final ConnectedUserProjectWorkflowRepository connectedUserProjectWorkflowRepository;
+    private final ConnectedUserProjectWorkflowService connectedUserProjectWorkflowService;
     private final ConnectedUserService connectedUserService;
     private final ProjectWorkflowService projectWorkflowService;
 
     @SuppressFBWarnings("EI")
     public ConnectedUserWorkflowReferenceReader(
         ConnectedUserProjectService connectedUserProjectService,
-        ConnectedUserProjectWorkflowRepository connectedUserProjectWorkflowRepository,
+        ConnectedUserProjectWorkflowService connectedUserProjectWorkflowService,
         ConnectedUserService connectedUserService, ProjectWorkflowService projectWorkflowService) {
 
         this.connectedUserProjectService = connectedUserProjectService;
-        this.connectedUserProjectWorkflowRepository = connectedUserProjectWorkflowRepository;
+        this.connectedUserProjectWorkflowService = connectedUserProjectWorkflowService;
         this.connectedUserService = connectedUserService;
         this.projectWorkflowService = projectWorkflowService;
     }
 
     public List<ConnectedUserWorkflowReferenceDTO> getReferences(Set<String> automationUuids) {
         List<ConnectedUserProjectWorkflow> references =
-            connectedUserProjectWorkflowRepository.findAllByAutomationUuidIn(automationUuids);
+            connectedUserProjectWorkflowService.getAutomationConnectedUserProjectWorkflows(automationUuids);
 
         List<Long> connectedUserProjectIds = references.stream()
             .map(ConnectedUserProjectWorkflow::getConnectedUserProjectId)

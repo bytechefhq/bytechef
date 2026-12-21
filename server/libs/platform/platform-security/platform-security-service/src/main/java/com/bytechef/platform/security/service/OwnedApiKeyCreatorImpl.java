@@ -44,6 +44,11 @@ public class OwnedApiKeyCreatorImpl implements OwnedApiKeyCreator {
         User user = userService.getCurrentUser();
 
         apiKey.setType(type);
+
+        if (type == null) {
+            apiKey.setEnvironment(null);
+        }
+
         apiKey.setUserId(user.getId());
 
         return apiKeyService.create(apiKey);

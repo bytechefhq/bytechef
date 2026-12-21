@@ -10,9 +10,8 @@ package com.bytechef.ee.embedded.ai.mcp.security;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.constant.PlatformType;
-import com.bytechef.platform.mcp.domain.McpComponent;
-import com.bytechef.platform.mcp.repository.McpComponentRepository;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.service.McpComponentService;
+import com.bytechef.platform.mcp.service.McpServerService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import org.springframework.stereotype.Component;
@@ -26,15 +25,15 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class EmbeddedMcpComponentOwnershipResolver implements ResourceOwnershipResolver {
 
-    private final McpComponentRepository mcpComponentRepository;
-    private final McpServerRepository mcpServerRepository;
+    private final McpComponentService mcpComponentService;
+    private final McpServerService mcpServerService;
 
     @SuppressFBWarnings("EI")
     public EmbeddedMcpComponentOwnershipResolver(
-        McpComponentRepository mcpComponentRepository, McpServerRepository mcpServerRepository) {
+        McpComponentService mcpComponentService, McpServerService mcpServerService) {
 
-        this.mcpComponentRepository = mcpComponentRepository;
-        this.mcpServerRepository = mcpServerRepository;
+        this.mcpComponentService = mcpComponentService;
+        this.mcpServerService = mcpServerService;
     }
 
     @Override
@@ -44,9 +43,8 @@ public class EmbeddedMcpComponentOwnershipResolver implements ResourceOwnershipR
 
     @Override
     public ResourceOwner resolveOwner(long id) {
-        return mcpComponentRepository.findById(id)
-            .map(McpComponent::getMcpServerId)
-            .flatMap(mcpServerRepository::findById)
+        return mcpComponentService.fetchMcpComponentMcpServerId(id)
+            .flatMap(mcpServerService::fetchMcpServer)
             .filter(mcpServer -> mcpServer.getType() == PlatformType.EMBEDDED)
             .map(mcpServer -> ResourceOwner.ofEmbedded())
             .orElseGet(ResourceOwner::unknown);

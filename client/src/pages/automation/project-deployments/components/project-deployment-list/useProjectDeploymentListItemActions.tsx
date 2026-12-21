@@ -5,7 +5,9 @@ import EnvironmentPromotionDialogLoader from '@/ee/shared/components/environment
 import ProjectDeploymentListItemDropdownMenu from '@/pages/automation/project-deployments/components/project-deployment-list/ProjectDeploymentListItemDropdownMenu';
 import {useProjectDeploymentsEnabledStore} from '@/pages/automation/project-deployments/stores/useProjectDeploymentsEnabledStore';
 import invalidateDeployedContentQueries from '@/pages/automation/project-deployments/utils/invalidateDeployedContentQueries';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {ProjectDeployment} from '@/shared/middleware/automation/configuration';
 import {PromotionResourceType} from '@/shared/middleware/graphql';
 import {useUpdateProjectDeploymentTagsMutation} from '@/shared/mutations/automation/projectDeploymentTags.mutations';
@@ -43,8 +45,11 @@ export const useProjectDeploymentListItemActions = (
     const setProjectDeploymentEnabled = useProjectDeploymentsEnabledStore(
         ({setProjectDeploymentEnabled}) => setProjectDeploymentEnabled
     );
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const {captureProjectDeploymentEnabled} = useAnalytics();
+
+    const canEditDeployment = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_EDIT');
 
     const queryClient = useQueryClient();
 
@@ -100,7 +105,9 @@ export const useProjectDeploymentListItemActions = (
         projectDeployment.projectDeploymentWorkflows?.filter((workflow) => workflow.enabled).length ?? 0;
 
     const isDeploymentSwitchDisabled =
-        enableProjectDeploymentMutation.isPending || (enabledWorkflowCount < 1 && !projectDeployment.enabled);
+        !canEditDeployment ||
+        enableProjectDeploymentMutation.isPending ||
+        (enabledWorkflowCount < 1 && !projectDeployment.enabled);
 
     const enabledSwitch = (
         <div className="flex items-center">

@@ -366,6 +366,6 @@ class ProjectDeploymentGuardExpressionTest {
     private static ProjectDeploymentDTO projectDeploymentDTO() {
         return new ProjectDeploymentDTO(
             null, null, null, true, Environment.PRODUCTION, PROJECT_DEPLOYMENT_ID, "deployment", null, null, null, null,
-            PROJECT_ID, 1, List.of(), List.of(), 0);
+            null, PROJECT_ID, 1, List.of(), List.of(), 0);
     }
 }

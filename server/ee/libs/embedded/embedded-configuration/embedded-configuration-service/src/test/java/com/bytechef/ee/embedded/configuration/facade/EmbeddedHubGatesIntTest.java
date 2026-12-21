@@ -20,7 +20,6 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
 import com.bytechef.automation.configuration.security.AutomationPermissionEvaluator;
 import com.bytechef.automation.configuration.security.ConnectedUserAccessDecider;
@@ -529,7 +528,7 @@ class EmbeddedHubGatesIntTest {
         @Primary
         PermissionServiceImpl realPermissionService(
             CurrentUserResolver currentUserResolver, PermissionScopeRegistry permissionScopeRegistry,
-            ProjectRepository projectRepository,
+            ProjectService projectService,
             WorkspaceScopeCache workspaceScopeCache,
             WorkspaceUserRepository workspaceUserRepository,
             List<ResourceOwnershipResolver> ownershipResolvers,
@@ -540,7 +539,7 @@ class EmbeddedHubGatesIntTest {
             ObjectProvider<ConnectionService> connectionServiceProvider) {
 
             return new PermissionServiceImpl(
-                currentUserResolver, permissionScopeRegistry, projectRepository, workspaceScopeCache,
+                currentUserResolver, permissionScopeRegistry, projectService, workspaceScopeCache,
                 workspaceUserRepository, ownershipResolvers, environmentResolvers, connectedUserAccessDeciderProvider,
                 embeddedScopeCacheService, embeddedUserRepository, embeddedResourceResolverProvider,
                 connectionServiceProvider);

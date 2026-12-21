@@ -310,7 +310,7 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     }
 
     @Override
-    @PostFilter("isTenantAdmin() or (filterObject.assigneeId != null and isCurrentUser(filterObject.assigneeId))")
+    @PreAuthorize("hasPermission(#id, 'ApprovalTask', 'DEPLOYMENT_VIEW') or isResourceOwner(#id, 'ApprovalTask')")
     @Transactional(readOnly = true)
     public ApprovalTaskDecisionRoute getApprovalTaskDecisionRoute(long id) {
         return approvalTaskRuleApprovalResolver.resolveDecisionRoute(id, SecurityUtils.getCurrentUserLogin());

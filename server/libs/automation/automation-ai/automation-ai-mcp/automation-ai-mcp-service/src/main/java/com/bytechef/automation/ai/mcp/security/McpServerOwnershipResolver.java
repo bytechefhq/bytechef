@@ -20,7 +20,7 @@ import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.service.McpServerService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
@@ -31,14 +31,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class McpServerOwnershipResolver implements ResourceOwnershipResolver {
 
-    private final McpServerRepository mcpServerRepository;
+    private final McpServerService mcpServerService;
     private final WorkspaceMcpServerService workspaceMcpServerService;
 
     @SuppressFBWarnings("EI")
     public McpServerOwnershipResolver(
-        McpServerRepository mcpServerRepository, WorkspaceMcpServerService workspaceMcpServerService) {
+        McpServerService mcpServerService, WorkspaceMcpServerService workspaceMcpServerService) {
 
-        this.mcpServerRepository = mcpServerRepository;
+        this.mcpServerService = mcpServerService;
         this.workspaceMcpServerService = workspaceMcpServerService;
     }
 
@@ -49,7 +49,7 @@ public class McpServerOwnershipResolver implements ResourceOwnershipResolver {
 
     @Override
     public ResourceOwner resolveOwner(long id) {
-        Optional<McpServer> mcpServer = mcpServerRepository.findById(id);
+        Optional<McpServer> mcpServer = mcpServerService.fetchMcpServer(id);
 
         if (mcpServer.isEmpty() || mcpServer.get()
             .getType() != PlatformType.AUTOMATION) {

@@ -228,7 +228,9 @@ class AutomationApiKeyAuthenticationProviderTest {
             userService = mock(UserService.class);
 
             automationApiKeyAuthenticationProvider =
-                new AutomationApiKeyAuthenticationProvider(apiKeyService, mock(AuthorityService.class), userService);
+                new AutomationApiKeyAuthenticationProvider(
+                    apiKeyService, mock(AuthorityService.class), mock(PermissionService.class), userService,
+                    mock(WorkspaceApiKeyService.class));
         }
 
         @Test

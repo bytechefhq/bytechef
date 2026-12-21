@@ -10,9 +10,13 @@ package com.bytechef.ee.platform.ai.agent.eval.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.ee.platform.ai.agent.eval.audit.AiAgentEvalAuditEvents;
 import com.bytechef.ee.platform.ai.agent.eval.constant.AiAgentJudgeType;
 import com.bytechef.ee.platform.ai.agent.eval.constant.AiAgentScenarioType;
@@ -22,17 +26,27 @@ import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentEvalTest;
 import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentJudge;
 import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentScenarioJudge;
 import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentScenarioToolSimulation;
+import com.bytechef.ee.platform.ai.agent.eval.dto.AiAgentEvalScenarioInputDTO;
+import com.bytechef.ee.platform.ai.agent.eval.dto.AiAgentJudgeInputDTO;
+import com.bytechef.ee.platform.ai.agent.eval.dto.AiAgentToolSimulationInputDTO;
 import com.bytechef.ee.platform.ai.agent.eval.executor.AiAgentEvalRunExecutor;
+import com.bytechef.ee.platform.ai.agent.eval.file.storage.AiAgentEvalFileStorage;
+import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalResultService;
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalRunService;
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalScenarioService;
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalTestService;
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentJudgeService;
+import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentJudgeVerdictService;
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentScenarioJudgeService;
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentScenarioToolSimulationService;
 import com.bytechef.ee.platform.audit.config.AuditIntTestConfiguration;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +54,7 @@ import java.util.NoSuchElementException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
@@ -75,6 +90,23 @@ class AiAgentEvalFacadeAuditIntTest {
     private static final long TOOL_SIMULATION_ID = 19L;
     private static final String WORKFLOW_ID = "workflow-uuid";
     private static final String WORKFLOW_NODE_NAME = "aiAgent_1";
+    private static final String WORKFLOW_DEFINITION = """
+        {
+            "label": "Support",
+            "tasks": [
+                {
+                    "name": "aiAgent_1",
+                    "type": "aiAgent/v1/chat",
+                    "parameters": {},
+                    "clusterElements": {
+                        "tools": [
+                            {"name": "mcpClient_1", "type": "mcpClient/v1/mcpTools", "parameters": {}}
+                        ]
+                    }
+                }
+            ]
+        }
+        """;
 
     @Autowired
     private AiAgentEvalFacade aiAgentEvalFacade;
@@ -103,6 +135,12 @@ class AiAgentEvalFacadeAuditIntTest {
     @MockitoBean
     private AiAgentScenarioToolSimulationService aiAgentScenarioToolSimulationService;
 
+    @MockitoBean
+    private ClusterElementDefinitionService clusterElementDefinitionService;
+
+    @MockitoBean
+    private WorkflowService workflowService;
+
     @Autowired
     private PersistenceAuditEventRepository persistenceAuditEventRepository;
 
@@ -115,6 +153,14 @@ class AiAgentEvalFacadeAuditIntTest {
         securityContext.setAuthentication(
             new UsernamePasswordAuthenticationToken(
                 "admin@localhost.com", "n/a", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+
+        ClusterElementDefinition toolsProviderDefinition = mock(ClusterElementDefinition.class);
+
+        when(toolsProviderDefinition.isToolsProvider()).thenReturn(true);
+        when(clusterElementDefinitionService.getClusterElementDefinition(any(), anyInt(), any()))
+            .thenReturn(toolsProviderDefinition);
+        when(workflowService.getWorkflow(WORKFLOW_ID))
+            .thenReturn(new Workflow(WORKFLOW_ID, WORKFLOW_DEFINITION, Workflow.Format.JSON));
     }
 
     @AfterEach
@@ -139,7 +185,7 @@ class AiAgentEvalFacadeAuditIntTest {
         when(aiAgentEvalTestService.getAgentEvalTest(EVAL_TEST_ID)).thenReturn(aiAgentEvalTest);
         when(aiAgentEvalTestService.updateAiAgentEvalTest(any())).thenReturn(aiAgentEvalTest);
 
-        aiAgentEvalFacade.createAiAgentEvalTest(WORKFLOW_ID, WORKFLOW_NODE_NAME, "test", "confidential description");
+        aiAgentEvalFacade.createTest(WORKFLOW_ID, WORKFLOW_NODE_NAME, "test", "confidential description");
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_EVAL_TEST_CREATED))
             .containsEntry("result", "SUCCESS")
@@ -149,14 +195,14 @@ class AiAgentEvalFacadeAuditIntTest {
             .containsEntry("workflowNodeName", WORKFLOW_NODE_NAME)
             .doesNotContainValue("confidential description");
 
-        aiAgentEvalFacade.updateAiAgentEvalTest(EVAL_TEST_ID, "renamed test", null);
+        aiAgentEvalFacade.updateTest(EVAL_TEST_ID, "renamed test", null);
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_EVAL_TEST_UPDATED))
             .containsEntry("result", "SUCCESS")
             .containsEntry("aiAgentEvalTestId", String.valueOf(EVAL_TEST_ID))
             .containsEntry("name", "renamed test");
 
-        aiAgentEvalFacade.deleteAiAgentEvalTest(EVAL_TEST_ID);
+        aiAgentEvalFacade.deleteTest(EVAL_TEST_ID);
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_EVAL_TEST_DELETED))
             .containsEntry("result", "SUCCESS")
@@ -167,22 +213,26 @@ class AiAgentEvalFacadeAuditIntTest {
     void testUpdateOfAnUnknownEvalTestRecordsAnError() {
         when(aiAgentEvalTestService.getAgentEvalTest(EVAL_TEST_ID)).thenThrow(new NoSuchElementException());
 
-        assertThatThrownBy(() -> aiAgentEvalFacade.updateAiAgentEvalTest(EVAL_TEST_ID, "renamed test", null))
+        assertThatThrownBy(() -> aiAgentEvalFacade.updateTest(EVAL_TEST_ID, "renamed test", null))
             .isInstanceOf(NoSuchElementException.class);
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_EVAL_TEST_UPDATED))
             .containsEntry("result", "ERROR")
             .containsEntry("aiAgentEvalTestId", String.valueOf(EVAL_TEST_ID))
-            .containsEntry("errorClass", NoSuchElementException.class.getName())
-            .doesNotContainKey("name");
+            .containsEntry("errorClass", NoSuchElementException.class.getName());
     }
 
     @Test
     void testEvalScenarioChangesRecordTheScenarioWithoutItsMessages() {
         AiAgentEvalScenario aiAgentEvalScenario = new AiAgentEvalScenario();
 
+        aiAgentEvalScenario.setAgentEvalTestId(EVAL_TEST_ID);
         aiAgentEvalScenario.setId(EVAL_SCENARIO_ID);
+        aiAgentEvalScenario.setMaxTurns(10);
         aiAgentEvalScenario.setName("renamed scenario");
+        aiAgentEvalScenario.setNumberOfRuns(1);
+        aiAgentEvalScenario.setType(AiAgentScenarioType.SINGLE_TURN);
+        aiAgentEvalScenario.setUserMessage("message");
 
         when(aiAgentEvalScenarioService.createAiAgentEvalScenario(any())).thenAnswer(invocation -> {
             AiAgentEvalScenario createdAiAgentEvalScenario = invocation.getArgument(0);
@@ -193,31 +243,33 @@ class AiAgentEvalFacadeAuditIntTest {
         });
         when(aiAgentEvalScenarioService.getAgentEvalScenario(EVAL_SCENARIO_ID)).thenReturn(aiAgentEvalScenario);
         when(aiAgentEvalScenarioService.updateAiAgentEvalScenario(any())).thenReturn(aiAgentEvalScenario);
+        when(aiAgentEvalTestService.getAgentEvalTest(EVAL_TEST_ID)).thenReturn(evalTest());
 
-        aiAgentEvalFacade.createAiAgentEvalScenario(
-            EVAL_TEST_ID, "scenario", AiAgentScenarioType.SINGLE_TURN, "confidential message", "confidential output",
-            "confidential persona", null, null);
+        aiAgentEvalFacade.createScenarios(
+            EVAL_TEST_ID,
+            List.of(
+                new AiAgentEvalScenarioInputDTO(
+                    "scenario", AiAgentScenarioType.SINGLE_TURN, "confidential message", "confidential output",
+                    "confidential persona", null, null, null, null)));
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_EVAL_SCENARIO_CREATED))
             .containsEntry("result", "SUCCESS")
-            .containsEntry("aiAgentEvalScenarioId", String.valueOf(EVAL_SCENARIO_ID))
             .containsEntry("aiAgentEvalTestId", String.valueOf(EVAL_TEST_ID))
-            .containsEntry("name", "scenario")
-            .containsEntry("type", "SINGLE_TURN")
             .doesNotContainValue("confidential message")
             .doesNotContainValue("confidential output")
             .doesNotContainValue("confidential persona");
 
-        aiAgentEvalFacade.updateAiAgentEvalScenario(
-            EVAL_SCENARIO_ID, "renamed scenario", "confidential message", null, null, null, null);
+        aiAgentEvalFacade.updateScenario(
+            EVAL_SCENARIO_ID,
+            new AiAgentEvalScenarioInputDTO(
+                "renamed scenario", null, "confidential message", null, null, null, null, null, null));
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_EVAL_SCENARIO_UPDATED))
             .containsEntry("result", "SUCCESS")
             .containsEntry("aiAgentEvalScenarioId", String.valueOf(EVAL_SCENARIO_ID))
-            .containsEntry("name", "renamed scenario")
             .doesNotContainValue("confidential message");
 
-        aiAgentEvalFacade.deleteAiAgentEvalScenario(EVAL_SCENARIO_ID);
+        aiAgentEvalFacade.deleteScenario(EVAL_SCENARIO_ID);
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_EVAL_SCENARIO_DELETED))
             .containsEntry("result", "SUCCESS")
@@ -228,8 +280,12 @@ class AiAgentEvalFacadeAuditIntTest {
     void testJudgeChangesRecordTheJudgeWithoutItsConfiguration() {
         AiAgentJudge aiAgentJudge = new AiAgentJudge();
 
+        aiAgentJudge.setConfiguration(Map.of("text", "text"));
         aiAgentJudge.setId(JUDGE_ID);
         aiAgentJudge.setName("renamed judge");
+        aiAgentJudge.setType(AiAgentJudgeType.CONTAINS_TEXT);
+        aiAgentJudge.setWorkflowId(WORKFLOW_ID);
+        aiAgentJudge.setWorkflowNodeName(WORKFLOW_NODE_NAME);
 
         when(aiAgentJudgeService.createAiAgentJudge(any())).thenAnswer(invocation -> {
             AiAgentJudge createdAiAgentJudge = invocation.getArgument(0);
@@ -241,28 +297,29 @@ class AiAgentEvalFacadeAuditIntTest {
         when(aiAgentJudgeService.getAgentJudge(JUDGE_ID)).thenReturn(aiAgentJudge);
         when(aiAgentJudgeService.updateAiAgentJudge(any())).thenReturn(aiAgentJudge);
 
-        aiAgentEvalFacade.createAiAgentJudge(
-            WORKFLOW_ID, WORKFLOW_NODE_NAME, "judge", AiAgentJudgeType.CONTAINS_TEXT,
-            Map.of("text", "confidential text"));
+        aiAgentEvalFacade.createAgentJudge(
+            WORKFLOW_ID, WORKFLOW_NODE_NAME,
+            new AiAgentJudgeInputDTO("judge", AiAgentJudgeType.CONTAINS_TEXT, Map.of("text", "confidential text")),
+            false);
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_JUDGE_CREATED))
             .containsEntry("result", "SUCCESS")
             .containsEntry("aiAgentJudgeId", String.valueOf(JUDGE_ID))
-            .containsEntry("name", "judge")
-            .containsEntry("type", "CONTAINS_TEXT")
             .containsEntry("workflowId", WORKFLOW_ID)
             .containsEntry("workflowNodeName", WORKFLOW_NODE_NAME)
-            .doesNotContainKey("configuration");
+            .doesNotContainKey("configuration")
+            .doesNotContainValue("confidential text");
 
-        aiAgentEvalFacade.updateAiAgentJudge(JUDGE_ID, "renamed judge", Map.of("text", "confidential text"));
+        aiAgentEvalFacade.updateAgentJudge(
+            JUDGE_ID, new AiAgentJudgeInputDTO("renamed judge", null, Map.of("text", "confidential text")), false);
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_JUDGE_UPDATED))
             .containsEntry("result", "SUCCESS")
             .containsEntry("aiAgentJudgeId", String.valueOf(JUDGE_ID))
-            .containsEntry("name", "renamed judge")
-            .doesNotContainKey("configuration");
+            .doesNotContainKey("configuration")
+            .doesNotContainValue("confidential text");
 
-        aiAgentEvalFacade.deleteAiAgentJudge(JUDGE_ID);
+        aiAgentEvalFacade.deleteAgentJudge(JUDGE_ID);
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_JUDGE_DELETED))
             .containsEntry("result", "SUCCESS")
@@ -273,8 +330,11 @@ class AiAgentEvalFacadeAuditIntTest {
     void testScenarioJudgeChangesRecordTheJudgeAndItsScenario() {
         AiAgentScenarioJudge aiAgentScenarioJudge = new AiAgentScenarioJudge();
 
+        aiAgentScenarioJudge.setAgentEvalScenarioId(EVAL_SCENARIO_ID);
+        aiAgentScenarioJudge.setConfiguration(Map.of("pattern", "pattern"));
         aiAgentScenarioJudge.setId(SCENARIO_JUDGE_ID);
         aiAgentScenarioJudge.setName("renamed scenario judge");
+        aiAgentScenarioJudge.setType(AiAgentJudgeType.REGEX_MATCH);
 
         when(aiAgentScenarioJudgeService.createAiAgentScenarioJudge(any())).thenAnswer(invocation -> {
             AiAgentScenarioJudge createdAiAgentScenarioJudge = invocation.getArgument(0);
@@ -286,25 +346,28 @@ class AiAgentEvalFacadeAuditIntTest {
         when(aiAgentScenarioJudgeService.getAgentScenarioJudge(SCENARIO_JUDGE_ID)).thenReturn(aiAgentScenarioJudge);
         when(aiAgentScenarioJudgeService.updateAiAgentScenarioJudge(any())).thenReturn(aiAgentScenarioJudge);
 
-        aiAgentEvalFacade.createAiAgentScenarioJudge(
-            EVAL_SCENARIO_ID, "scenario judge", AiAgentJudgeType.REGEX_MATCH, Map.of("pattern", "confidential"));
+        givenScenarioOfEvalTest();
+
+        aiAgentEvalFacade.createScenarioJudge(
+            EVAL_SCENARIO_ID,
+            new AiAgentJudgeInputDTO("scenario judge", AiAgentJudgeType.REGEX_MATCH, Map.of("pattern", "confidential")),
+            false);
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_SCENARIO_JUDGE_CREATED))
             .containsEntry("result", "SUCCESS")
             .containsEntry("aiAgentScenarioJudgeId", String.valueOf(SCENARIO_JUDGE_ID))
             .containsEntry("aiAgentEvalScenarioId", String.valueOf(EVAL_SCENARIO_ID))
-            .containsEntry("name", "scenario judge")
-            .containsEntry("type", "REGEX_MATCH")
-            .doesNotContainKey("configuration");
+            .doesNotContainKey("configuration")
+            .doesNotContainValue("confidential");
 
-        aiAgentEvalFacade.updateAiAgentScenarioJudge(SCENARIO_JUDGE_ID, "renamed scenario judge", null);
+        aiAgentEvalFacade.updateScenarioJudge(
+            SCENARIO_JUDGE_ID, new AiAgentJudgeInputDTO("renamed scenario judge", null, null), false);
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_SCENARIO_JUDGE_UPDATED))
             .containsEntry("result", "SUCCESS")
-            .containsEntry("aiAgentScenarioJudgeId", String.valueOf(SCENARIO_JUDGE_ID))
-            .containsEntry("name", "renamed scenario judge");
+            .containsEntry("aiAgentScenarioJudgeId", String.valueOf(SCENARIO_JUDGE_ID));
 
-        aiAgentEvalFacade.deleteAiAgentScenarioJudge(SCENARIO_JUDGE_ID);
+        aiAgentEvalFacade.deleteScenarioJudge(SCENARIO_JUDGE_ID);
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_SCENARIO_JUDGE_DELETED))
             .containsEntry("result", "SUCCESS")
@@ -315,6 +378,7 @@ class AiAgentEvalFacadeAuditIntTest {
     void testToolSimulationChangesRecordTheToolWithoutItsPrompt() {
         AiAgentScenarioToolSimulation aiAgentScenarioToolSimulation = new AiAgentScenarioToolSimulation();
 
+        aiAgentScenarioToolSimulation.setAgentEvalScenarioId(EVAL_SCENARIO_ID);
         aiAgentScenarioToolSimulation.setId(TOOL_SIMULATION_ID);
         aiAgentScenarioToolSimulation.setToolName("renamedTool");
 
@@ -331,26 +395,26 @@ class AiAgentEvalFacadeAuditIntTest {
         when(aiAgentScenarioToolSimulationService.updateAiAgentScenarioToolSimulation(any()))
             .thenReturn(aiAgentScenarioToolSimulation);
 
-        aiAgentEvalFacade.createAiAgentScenarioToolSimulation(
-            EVAL_SCENARIO_ID, "tool", "confidential prompt", null);
+        givenScenarioOfEvalTest();
+
+        aiAgentEvalFacade.saveToolSimulation(
+            EVAL_SCENARIO_ID, new AiAgentToolSimulationInputDTO("tool", "confidential prompt", null));
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_SCENARIO_TOOL_SIMULATION_CREATED))
             .containsEntry("result", "SUCCESS")
             .containsEntry("aiAgentScenarioToolSimulationId", String.valueOf(TOOL_SIMULATION_ID))
             .containsEntry("aiAgentEvalScenarioId", String.valueOf(EVAL_SCENARIO_ID))
-            .containsEntry("toolName", "tool")
             .doesNotContainValue("confidential prompt");
 
-        aiAgentEvalFacade.updateAiAgentScenarioToolSimulation(
-            TOOL_SIMULATION_ID, "renamedTool", "confidential prompt", null);
+        aiAgentEvalFacade.updateToolSimulation(
+            TOOL_SIMULATION_ID, new AiAgentToolSimulationInputDTO("renamedTool", "confidential prompt", null));
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_SCENARIO_TOOL_SIMULATION_UPDATED))
             .containsEntry("result", "SUCCESS")
             .containsEntry("aiAgentScenarioToolSimulationId", String.valueOf(TOOL_SIMULATION_ID))
-            .containsEntry("toolName", "renamedTool")
             .doesNotContainValue("confidential prompt");
 
-        aiAgentEvalFacade.deleteAiAgentScenarioToolSimulation(TOOL_SIMULATION_ID);
+        aiAgentEvalFacade.deleteToolSimulation(TOOL_SIMULATION_ID);
 
         assertThat(findSingleEvent(AiAgentEvalAuditEvents.AI_AGENT_SCENARIO_TOOL_SIMULATION_DELETED))
             .containsEntry("result", "SUCCESS")
@@ -409,6 +473,26 @@ class AiAgentEvalFacadeAuditIntTest {
             .containsEntry("errorClass", NoSuchElementException.class.getName());
     }
 
+    private static AiAgentEvalTest evalTest() {
+        AiAgentEvalTest aiAgentEvalTest = new AiAgentEvalTest();
+
+        aiAgentEvalTest.setId(EVAL_TEST_ID);
+        aiAgentEvalTest.setWorkflowId(WORKFLOW_ID);
+        aiAgentEvalTest.setWorkflowNodeName(WORKFLOW_NODE_NAME);
+
+        return aiAgentEvalTest;
+    }
+
+    private void givenScenarioOfEvalTest() {
+        AiAgentEvalScenario aiAgentEvalScenario = new AiAgentEvalScenario();
+
+        aiAgentEvalScenario.setAgentEvalTestId(EVAL_TEST_ID);
+        aiAgentEvalScenario.setId(EVAL_SCENARIO_ID);
+
+        when(aiAgentEvalScenarioService.getAgentEvalScenario(EVAL_SCENARIO_ID)).thenReturn(aiAgentEvalScenario);
+        when(aiAgentEvalTestService.getAgentEvalTest(EVAL_TEST_ID)).thenReturn(evalTest());
+    }
+
     private Map<String, String> findSingleEvent(String eventType) {
         Page<PersistentAuditEvent> page =
             persistenceAuditEventRepository.findAllFiltered(AuditEventFilter.empty(), PageRequest.of(0, 25));
@@ -433,13 +517,20 @@ class AiAgentEvalFacadeAuditIntTest {
 
         @Bean
         AiAgentEvalFacade aiAgentEvalFacade(
+            AiAgentEvalRunFacade aiAgentEvalRunFacade, AiAgentEvalRunService aiAgentEvalRunService,
             AiAgentEvalScenarioService aiAgentEvalScenarioService, AiAgentEvalTestService aiAgentEvalTestService,
             AiAgentJudgeService aiAgentJudgeService, AiAgentScenarioJudgeService aiAgentScenarioJudgeService,
-            AiAgentScenarioToolSimulationService aiAgentScenarioToolSimulationService) {
+            AiAgentScenarioToolSimulationService aiAgentScenarioToolSimulationService,
+            ClusterElementDefinitionService clusterElementDefinitionService,
+            ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers,
+            WorkflowService workflowService) {
 
             return new AiAgentEvalFacadeImpl(
-                aiAgentEvalScenarioService, aiAgentEvalTestService, aiAgentJudgeService, aiAgentScenarioJudgeService,
-                aiAgentScenarioToolSimulationService);
+                mock(AiAgentEvalFileStorage.class), mock(AiAgentEvalResultService.class), aiAgentEvalRunFacade,
+                aiAgentEvalRunService, aiAgentEvalScenarioService, aiAgentEvalTestService, aiAgentJudgeService,
+                mock(AiAgentJudgeVerdictService.class), aiAgentScenarioJudgeService,
+                aiAgentScenarioToolSimulationService, clusterElementDefinitionService, mock(ConnectionService.class),
+                workflowConnectionAccessResolvers, workflowService);
         }
 
         @Bean

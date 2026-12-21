@@ -21,8 +21,8 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
 import com.bytechef.platform.mcp.service.McpComponentConnectionUsageChecker;
+import com.bytechef.platform.mcp.service.McpServerService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
 import org.springframework.context.annotation.Lazy;
@@ -40,16 +40,16 @@ public class AutomationMcpComponentConnectionUsageChecker implements McpComponen
 
     private static final String MCP_EDIT = "MCP_EDIT";
 
-    private final McpServerRepository mcpServerRepository;
+    private final McpServerService mcpServerService;
     private final PermissionService permissionService;
     private final WorkspaceMcpServerService workspaceMcpServerService;
 
     @SuppressFBWarnings("EI")
     public AutomationMcpComponentConnectionUsageChecker(
-        McpServerRepository mcpServerRepository, @Lazy PermissionService permissionService,
+        McpServerService mcpServerService, @Lazy PermissionService permissionService,
         WorkspaceMcpServerService workspaceMcpServerService) {
 
-        this.mcpServerRepository = mcpServerRepository;
+        this.mcpServerService = mcpServerService;
         this.permissionService = permissionService;
         this.workspaceMcpServerService = workspaceMcpServerService;
     }
@@ -63,7 +63,7 @@ public class AutomationMcpComponentConnectionUsageChecker implements McpComponen
     }
 
     private boolean canUseConnection(long mcpServerId, long connectionId) {
-        Optional<McpServer> mcpServer = mcpServerRepository.findById(mcpServerId);
+        Optional<McpServer> mcpServer = mcpServerService.fetchMcpServer(mcpServerId);
 
         if (mcpServer.isEmpty() || mcpServer.get()
             .getEnvironment() == null) {

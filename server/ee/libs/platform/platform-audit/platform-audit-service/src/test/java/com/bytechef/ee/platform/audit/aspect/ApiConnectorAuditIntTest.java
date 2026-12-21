@@ -10,9 +10,10 @@ package com.bytechef.ee.platform.audit.aspect;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
@@ -24,19 +25,16 @@ import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorFa
 import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorFacadeImpl;
 import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorGenerationJobFacade;
 import com.bytechef.ee.platform.apiconnector.configuration.generator.OpenApiGenerator;
-import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorAiService;
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorGenerationJobService;
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorService;
 import com.bytechef.ee.platform.apiconnector.configuration.service.OpenApiSpecificationGenerator;
+import com.bytechef.ee.platform.apiconnector.file.storage.ApiConnectorFileStorage;
 import com.bytechef.ee.platform.audit.config.AuditIntTestConfiguration;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
 import com.bytechef.file.storage.domain.FileEntry;
-import com.bytechef.platform.apiconnector.file.storage.ApiConnectorFileStorage;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -92,9 +90,6 @@ class ApiConnectorAuditIntTest {
     private ApiConnectorFacade apiConnectorFacade;
 
     @MockitoBean
-    private ApiConnectorAiService apiConnectorAiService;
-
-    @MockitoBean
     private ApiConnectorFileStorage apiConnectorFileStorage;
 
     @MockitoBean
@@ -121,6 +116,12 @@ class ApiConnectorAuditIntTest {
         securityContext.setAuthentication(
             new UsernamePasswordAuthenticationToken(
                 "admin@localhost.com", "n/a", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+
+        when(apiConnectorFileStorage.storeApiConnectorDefinition(anyString(), anyString()))
+            .thenReturn(new FileEntry("definition.json", "file:///definition.json"));
+        when(apiConnectorFileStorage.storeApiConnectorSpecification(anyString(), anyString()))
+            .thenReturn(new FileEntry("specification.yaml", "file:///specification.yaml"));
+        when(apiConnectorService.fetchApiConnector(anyString(), anyInt())).thenReturn(Optional.empty());
     }
 
     @AfterEach
@@ -130,24 +131,39 @@ class ApiConnectorAuditIntTest {
 
     @Test
     void testConnectorChangesRecordTheConnectorAndItsName() {
-        ApiConnector apiConnector = createApiConnector("auditSample");
+        ApiConnector apiConnector = createApiConnector("auditsample");
 
-        when(apiConnectorService.create(any())).thenReturn(apiConnector);
+        when(apiConnectorService.create(any())).thenAnswer(invocation -> {
+            ApiConnector createdApiConnector = invocation.getArgument(0);
+
+            createdApiConnector.setId(API_CONNECTOR_ID);
+
+            return createdApiConnector;
+        });
+        when(apiConnectorService.getApiConnector(API_CONNECTOR_ID)).thenReturn(apiConnector);
         when(apiConnectorService.update(any())).thenReturn(apiConnector);
+        when(apiConnectorService.enableApiConnector(anyLong(), anyBoolean())).thenReturn(apiConnector);
 
-        apiConnectorFacade.createApiConnector(apiConnector);
+        try (MockedStatic<OpenApiGenerator> openApiGeneratorMockedStatic = mockStatic(OpenApiGenerator.class)) {
+            openApiGeneratorMockedStatic.when(() -> OpenApiGenerator.generate(anyString(), any()))
+                .thenReturn("{}");
 
-        assertThat(findSingleEvent(ApiConnectorAuditEvents.API_CONNECTOR_CREATED))
-            .containsEntry("result", "SUCCESS")
-            .containsEntry("apiConnectorId", String.valueOf(API_CONNECTOR_ID))
-            .containsEntry("name", "auditSample");
+            ApiConnector createdApiConnector = apiConnectorFacade.createApiConnector(
+                "auditSample", null, SPECIFICATION);
 
-        apiConnectorFacade.updateApiConnector(apiConnector);
+            assertThat(findSingleEvent(ApiConnectorAuditEvents.API_CONNECTOR_CREATED))
+                .containsEntry("result", "SUCCESS")
+                .containsEntry("apiConnectorId", String.valueOf(API_CONNECTOR_ID))
+                .containsEntry("name", createdApiConnector.getName())
+                .doesNotContainValue(SPECIFICATION);
+        }
+
+        apiConnectorFacade.updateApiConnector(API_CONNECTOR_ID, null, "Audit Sample", null, null, null);
 
         assertThat(findSingleEvent(ApiConnectorAuditEvents.API_CONNECTOR_UPDATED))
             .containsEntry("result", "SUCCESS")
             .containsEntry("apiConnectorId", String.valueOf(API_CONNECTOR_ID))
-            .containsEntry("name", "auditSample");
+            .containsEntry("name", "auditsample");
 
         apiConnectorFacade.enableApiConnector(API_CONNECTOR_ID, false);
 
@@ -164,12 +180,7 @@ class ApiConnectorAuditIntTest {
     }
 
     @Test
-    void testImportAndGenerateRecordTheConnectorWithoutTheSpecification() throws Exception {
-        when(apiConnectorFileStorage.storeApiConnectorDefinition(anyString(), anyString()))
-            .thenReturn(new FileEntry("definition.json", "file:///definition.json"));
-        when(apiConnectorFileStorage.storeApiConnectorSpecification(anyString(), anyString()))
-            .thenReturn(new FileEntry("specification.yaml", "file:///specification.yaml"));
-        when(apiConnectorService.fetchApiConnector(anyString(), anyInt())).thenReturn(Optional.empty());
+    void testImportRecordsTheConnectorWithoutTheSpecification() {
         when(apiConnectorService.create(any())).thenAnswer(invocation -> {
             ApiConnector createdApiConnector = invocation.getArgument(0);
 
@@ -177,38 +188,19 @@ class ApiConnectorAuditIntTest {
 
             return createdApiConnector;
         });
-        when(apiConnectorAiService.generateOpenApiSpecification(DOCUMENTATION_URL)).thenReturn(SPECIFICATION);
-
-        Path definitionPath = Files.createTempFile("definition", ".json");
-
-        Files.writeString(definitionPath, "{}");
 
         try (MockedStatic<OpenApiGenerator> openApiGeneratorMockedStatic = mockStatic(OpenApiGenerator.class)) {
             openApiGeneratorMockedStatic.when(() -> OpenApiGenerator.generate(anyString(), any()))
-                .thenReturn(definitionPath);
+                .thenReturn("{}");
 
             ApiConnector importedApiConnector = apiConnectorFacade.importOpenApiSpecification(
-                "auditSample", SPECIFICATION);
+                "auditSample", null, SPECIFICATION, null);
 
             assertThat(findSingleEvent(ApiConnectorAuditEvents.API_CONNECTOR_IMPORTED))
                 .containsEntry("result", "SUCCESS")
                 .containsEntry("apiConnectorId", String.valueOf(API_CONNECTOR_ID))
                 .containsEntry("name", importedApiConnector.getName())
                 .doesNotContainValue(SPECIFICATION);
-
-            persistenceAuditEventRepository.deleteAll();
-
-            apiConnectorFacade.generateFromDocumentation("auditSample", DOCUMENTATION_URL);
-
-            assertThat(findSingleEvent(ApiConnectorAuditEvents.API_CONNECTOR_GENERATED))
-                .containsEntry("result", "SUCCESS")
-                .containsEntry("apiConnectorId", String.valueOf(API_CONNECTOR_ID))
-                .containsEntry("name", importedApiConnector.getName())
-                .doesNotContainValue(DOCUMENTATION_URL)
-                .doesNotContainValue(SPECIFICATION);
-            assertThat(findEventTypes()).containsExactly(ApiConnectorAuditEvents.API_CONNECTOR_GENERATED);
-        } finally {
-            Files.deleteIfExists(definitionPath);
         }
     }
 
@@ -218,7 +210,7 @@ class ApiConnectorAuditIntTest {
             .thenReturn(new ApiConnectorGenerationJob(JOB_ID, DOCUMENTATION_URL));
         when(apiConnectorGenerationJobService.requestCancellation(JOB_ID)).thenReturn(true);
 
-        apiConnectorFacade.startGenerationJob(DOCUMENTATION_URL, "confidential prompt");
+        apiConnectorFacade.startGenerateFromDocumentationPreview(DOCUMENTATION_URL, "confidential prompt");
 
         assertThat(findSingleEvent(ApiConnectorAuditEvents.API_CONNECTOR_GENERATION_JOB_STARTED))
             .containsEntry("result", "SUCCESS")
@@ -244,9 +236,7 @@ class ApiConnectorAuditIntTest {
 
     @Test
     void testDeleteOfAnUnknownConnectorRecordsAnError() {
-        doThrow(new NoSuchElementException())
-            .when(apiConnectorService)
-            .delete(API_CONNECTOR_ID);
+        when(apiConnectorService.getApiConnector(API_CONNECTOR_ID)).thenThrow(new NoSuchElementException());
 
         assertThatThrownBy(() -> apiConnectorFacade.deleteApiConnector(API_CONNECTOR_ID))
             .isInstanceOf(NoSuchElementException.class);
@@ -302,14 +292,14 @@ class ApiConnectorAuditIntTest {
 
         @Bean
         ApiConnectorFacade apiConnectorFacade(
-            ApiConnectorAiService apiConnectorAiService, ApiConnectorFileStorage apiConnectorFileStorage,
+            ApiConnectorFileStorage apiConnectorFileStorage,
             ApiConnectorGenerationJobFacade apiConnectorGenerationJobFacade,
             ApiConnectorGenerationJobService apiConnectorGenerationJobService,
             ApiConnectorService apiConnectorService, OpenApiSpecificationGenerator openApiSpecificationGenerator) {
 
             return new ApiConnectorFacadeImpl(
-                apiConnectorAiService, apiConnectorFileStorage, apiConnectorGenerationJobFacade,
-                apiConnectorGenerationJobService, apiConnectorService, openApiSpecificationGenerator);
+                apiConnectorFileStorage, apiConnectorGenerationJobFacade, apiConnectorGenerationJobService,
+                apiConnectorService, openApiSpecificationGenerator);
         }
     }
 }

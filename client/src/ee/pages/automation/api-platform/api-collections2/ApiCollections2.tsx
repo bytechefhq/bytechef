@@ -84,7 +84,7 @@ const ApiCollections2 = () => {
         tagId,
     });
 
-    const {data: tags, error: tagsError, isLoading: tagsIsLoading} = useGetApiCollectionTagsQuery();
+    const {data: tags, error: tagsError, isLoading: tagsIsLoading} = useGetApiCollectionTagsQuery(currentWorkspaceId!);
 
     const apiCollections = useMemo(() => apiCollectionsData ?? [], [apiCollectionsData]);
 

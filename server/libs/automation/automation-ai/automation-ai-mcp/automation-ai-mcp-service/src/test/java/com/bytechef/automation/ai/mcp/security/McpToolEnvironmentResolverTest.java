@@ -21,13 +21,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.domain.McpTool;
-import com.bytechef.platform.mcp.repository.McpComponentRepository;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
-import com.bytechef.platform.mcp.repository.McpToolRepository;
-import java.util.Map;
+import com.bytechef.platform.mcp.service.McpComponentService;
+import com.bytechef.platform.mcp.service.McpServerService;
+import com.bytechef.platform.mcp.service.McpToolService;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,9 +38,9 @@ class McpToolEnvironmentResolverTest {
     private static final long MCP_SERVER_ID = 9L;
     private static final long MCP_TOOL_ID = 6L;
 
-    private final McpComponentRepository mcpComponentRepository = mock(McpComponentRepository.class);
-    private final McpServerRepository mcpServerRepository = mock(McpServerRepository.class);
-    private final McpToolRepository mcpToolRepository = mock(McpToolRepository.class);
+    private final McpComponentService mcpComponentService = mock(McpComponentService.class);
+    private final McpServerService mcpServerService = mock(McpServerService.class);
+    private final McpToolService mcpToolService = mock(McpToolService.class);
 
     @BeforeEach
     void setUp() {
@@ -51,17 +48,15 @@ class McpToolEnvironmentResolverTest {
 
         mcpServer.setEnvironment(Environment.PRODUCTION);
 
-        when(mcpServerRepository.findById(MCP_SERVER_ID)).thenReturn(Optional.of(mcpServer));
-        when(mcpComponentRepository.findById(MCP_COMPONENT_ID))
-            .thenReturn(Optional.of(new McpComponent("component", 1, MCP_SERVER_ID, null)));
-        when(mcpToolRepository.findById(MCP_TOOL_ID))
-            .thenReturn(Optional.of(new McpTool("tool", Map.of(), MCP_COMPONENT_ID)));
+        when(mcpServerService.fetchMcpServer(MCP_SERVER_ID)).thenReturn(Optional.of(mcpServer));
+        when(mcpComponentService.fetchMcpComponentMcpServerId(MCP_COMPONENT_ID)).thenReturn(Optional.of(MCP_SERVER_ID));
+        when(mcpToolService.fetchMcpToolMcpComponentId(MCP_TOOL_ID)).thenReturn(Optional.of(MCP_COMPONENT_ID));
     }
 
     @Test
     void testMcpToolReportsTheEnvironmentOfItsServer() {
         McpToolEnvironmentResolver resolver =
-            new McpToolEnvironmentResolver(mcpComponentRepository, mcpServerRepository, mcpToolRepository);
+            new McpToolEnvironmentResolver(mcpComponentService, mcpServerService, mcpToolService);
 
         assertThat(resolver.resourceType()).isEqualTo("McpTool");
         assertThat(resolver.fetchEnvironment(MCP_TOOL_ID)).contains(Environment.PRODUCTION);

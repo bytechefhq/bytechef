@@ -206,7 +206,7 @@ class ProjectGitFacadeIntTest {
                 mock(GitConfigurationFacade.class), mock(ProjectFacade.class), projectGitConfigurationService,
                 mock(ProjectGitService.class), projectService,
                 mock(ProjectWorkflowFacade.class), mock(ProjectWorkflowService.class), mock(WorkflowService.class),
-                workspaceService);
+                workspaceService, List.of());
         }
     }
 }

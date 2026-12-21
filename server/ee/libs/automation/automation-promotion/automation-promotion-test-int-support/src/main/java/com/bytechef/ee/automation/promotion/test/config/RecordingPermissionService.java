@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.promotion.test.config;
 
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.platform.configuration.domain.Environment;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
@@ -108,6 +109,98 @@ public class RecordingPermissionService implements PermissionService {
     @Override
     public boolean isTenantAdmin() {
         return granted && tenantAdmin;
+    }
+
+    @Override
+    public boolean hasWorkspaceScope(long workspaceId, String scope, Environment environment) {
+        return granted;
+    }
+
+    @Override
+    public boolean hasWorkspaceScopeInEveryEnvironment(long workspaceId, String scope) {
+        return granted;
+    }
+
+    @Override
+    public boolean hasWorkspaceScopeForProject(long projectId, String scope, Environment environment) {
+        return granted;
+    }
+
+    @Override
+    public boolean hasResourceScopeInEnvironment(
+        Serializable id, String resourceType, String scope, Environment environment) {
+
+        resourceScopeChecks.add(new ResourceScopeCheck(id, resourceType, scope));
+
+        return granted;
+    }
+
+    @Override
+    public boolean hasWorkflowScope(String workflowId, String scope, Environment environment) {
+        return granted;
+    }
+
+    @Override
+    public boolean hasWorkflowScopeIfProjectWorkflow(String workflowId, String scope, Environment environment) {
+        return granted;
+    }
+
+    @Override
+    public boolean canUseConnectionInWorkflow(long connectionId, String workflowId, Environment environment) {
+        return granted;
+    }
+
+    @Override
+    public boolean canUseConnectionInWorkspace(long connectionId, long workspaceId, Environment environment) {
+        return granted;
+    }
+
+    @Override
+    public boolean canUseEmbeddedConnection(long connectionId, Environment environment) {
+        return granted;
+    }
+
+    @Override
+    public Set<String> getMyWorkspaceScopes(long workspaceId, Environment environment) {
+        return Set.of();
+    }
+
+    @Override
+    public void evictEmbeddedScopeCache(long userId) {
+    }
+
+    @Override
+    public void evictAllEmbeddedScopeCache() {
+    }
+
+    @Override
+    public boolean hasEmbeddedScope(String scope) {
+        return granted;
+    }
+
+    @Override
+    public boolean hasEmbeddedScope(String scope, Environment environment) {
+        return granted;
+    }
+
+    @Override
+    public boolean hasEmbeddedScopeInEveryEnvironment(String scope) {
+        return granted;
+    }
+
+    @Override
+    public boolean isEmbeddedMember() {
+        return granted;
+    }
+
+    @Override
+    public Set<String> getMyEmbeddedScopes(@Nullable Environment environment) {
+        return Set.of();
+    }
+
+    @Override
+    public boolean isAuthorizationSkipped() {
+        return false;
     }
 
     public record ResourceScopeCheck(Serializable id, String resourceType, String scope) {

@@ -1,5 +1,6 @@
 import {render, resetAll, screen} from '@/shared/util/test-utils';
 import {ReactNode} from 'react';
+import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import McpServers from './McpServers';
@@ -71,9 +72,16 @@ afterEach(() => {
     resetAll();
 });
 
+const renderMcpServers = () =>
+    render(
+        <MemoryRouter>
+            <McpServers />
+        </MemoryRouter>
+    );
+
 describe('McpServers', () => {
     it('offers Create MCP Server on the empty list to a member with MCP_CREATE', () => {
-        render(<McpServers />);
+        renderMcpServers();
 
         expect(screen.getByRole('button', {name: 'Create MCP Server'})).toBeInTheDocument();
     });
@@ -81,7 +89,7 @@ describe('McpServers', () => {
     it('hides Create MCP Server from a member without MCP_CREATE', () => {
         hoisted.canCreate = false;
 
-        render(<McpServers />);
+        renderMcpServers();
 
         expect(screen.queryByRole('button', {name: 'Create MCP Server'})).not.toBeInTheDocument();
     });
@@ -91,7 +99,7 @@ describe('McpServers', () => {
         hoisted.mcpServersResult.filteredMcpServers = [{id: '1'}];
         hoisted.mcpServersResult.validMcpServers = [{id: '1'}];
 
-        render(<McpServers />);
+        renderMcpServers();
 
         expect(screen.getByText('Server list')).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'New MCP Server'})).not.toBeInTheDocument();
@@ -101,7 +109,7 @@ describe('McpServers', () => {
         hoisted.mcpServersResult.filteredMcpServers = [{id: '1'}];
         hoisted.mcpServersResult.validMcpServers = [{id: '1'}];
 
-        render(<McpServers />);
+        renderMcpServers();
 
         expect(screen.getByRole('button', {name: 'New MCP Server'})).toBeInTheDocument();
     });

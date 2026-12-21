@@ -112,12 +112,6 @@ public class DataTableServiceImpl implements DataTableService {
     }
 
     @Override
-    @Audited(event = DataTableAuditEvents.DATA_TABLE_COLUMN_TYPE_CHANGED, platform = PlatformType.AUTOMATION, data = {
-        @AuditData(key = "dataTableId", value = "#dataTableId"),
-        @AuditData(key = "columnName", value = "#columnName"),
-        @AuditData(key = "columnType", value = "#columnType"),
-        @AuditData(key = "environmentId", value = "#environmentId")
-    })
     @Transactional
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     public void changeColumnType(long dataTableId, String columnName, ColumnType columnType, long environmentId) {
@@ -165,13 +159,6 @@ public class DataTableServiceImpl implements DataTableService {
     }
 
     @Override
-    @Audited(event = DataTableAuditEvents.DATA_TABLE_COLUMN_LINK_CHANGED, platform = PlatformType.AUTOMATION, data = {
-        @AuditData(key = "dataTableId", value = "#dataTableId"),
-        @AuditData(key = "columnName", value = "#columnName"),
-        @AuditData(key = "targetDataTableId", value = "#linkSpec.targetDataTableId"),
-        @AuditData(key = "onDelete", value = "#linkSpec.onDelete"),
-        @AuditData(key = "environmentId", value = "#environmentId")
-    })
     @Transactional
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     public void changeLinkColumn(long dataTableId, String columnName, LinkSpec linkSpec, long environmentId) {

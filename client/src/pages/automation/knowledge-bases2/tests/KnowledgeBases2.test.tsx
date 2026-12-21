@@ -38,6 +38,10 @@ const hoisted = vi.hoisted(() => ({
     sidebarState: {} as Record<string, unknown>,
 }));
 
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => true,
+}));
+
 vi.mock('@/pages/automation/knowledge-bases/components/hooks/useKnowledgeBases', () => ({
     default: () => hoisted.knowledgeBasesState,
 }));

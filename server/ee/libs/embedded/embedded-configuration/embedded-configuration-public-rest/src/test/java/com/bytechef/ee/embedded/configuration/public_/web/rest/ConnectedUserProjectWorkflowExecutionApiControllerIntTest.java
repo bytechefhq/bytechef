@@ -22,6 +22,7 @@ import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowExecutionFacade;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.config.EmbeddedConfigurationPublicRestSharedMocks;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.config.EmbeddedConfigurationPublicRestTestConfiguration;
+import com.bytechef.ee.embedded.configuration.public_.web.rest.config.WithMockConnectedUser;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -31,7 +32,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -70,7 +70,7 @@ class ConnectedUserProjectWorkflowExecutionApiControllerIntTest {
     }
 
     @Test
-    @WithMockUser(username = EXTERNAL_USER_ID)
+    @WithMockConnectedUser(externalUserId = EXTERNAL_USER_ID)
     void testExecutionsRefusesOtherUsersWorkflow() throws Exception {
         when(connectedUserWorkflowExecutionFacade.getWorkflowExecutions(EXTERNAL_USER_ID, Environment.PRODUCTION,
             WORKFLOW_UUID, 0))
@@ -82,7 +82,7 @@ class ConnectedUserProjectWorkflowExecutionApiControllerIntTest {
     }
 
     @Test
-    @WithMockUser(username = EXTERNAL_USER_ID)
+    @WithMockConnectedUser(externalUserId = EXTERNAL_USER_ID)
     void testExecutionsMapsPageAndPassesPageNumber() throws Exception {
         when(connectedUserWorkflowExecutionFacade.getWorkflowExecutions(EXTERNAL_USER_ID, Environment.PRODUCTION,
             WORKFLOW_UUID, 1))

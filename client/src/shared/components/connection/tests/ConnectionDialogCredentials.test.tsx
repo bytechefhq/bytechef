@@ -1,4 +1,4 @@
-import {TooltipProvider} from '@/components/ui/tooltip';
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
 import ConnectionDialog from '@/shared/components/connection/ConnectionDialog';
@@ -66,6 +66,16 @@ vi.mock('@/shared/components/connection/OAuth2Button', () => ({
 vi.mock('@/shared/components/connection/Scopes', () => ({
     default: () => null,
 }));
+
+vi.mock('@/shared/middleware/graphql', async () => {
+    const actual = await vi.importActual<typeof import('@/shared/middleware/graphql')>('@/shared/middleware/graphql');
+
+    return {
+        ...actual,
+        useConnectionCredentialStoresQuery: vi.fn(() => ({data: undefined})),
+        useMcpServerCatalogQuery: vi.fn(() => ({data: undefined})),
+    };
+});
 
 vi.mock('@tanstack/react-query', async () => {
     const actual = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');

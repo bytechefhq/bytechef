@@ -116,7 +116,12 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
 });
 
 vi.mock('@/ee/pages/embedded/mcp-servers/components/mcp-server-list/McpServerToolsContent', () => ({
-    default: () => <div>Tools content</div>,
+    default: ({activeToolsTab, canAddWorkflows}: {activeToolsTab: string; canAddWorkflows?: boolean}) =>
+        activeToolsTab === 'workflows' && canAddWorkflows ? (
+            <button type="button">Add Integrations</button>
+        ) : (
+            <div>Tools content</div>
+        ),
 }));
 
 vi.mock('@/ee/pages/embedded/mcp-servers/components/mcp-component-dialog/McpComponentDialog', () => ({
@@ -175,7 +180,7 @@ const renderTool = () =>
 const renderServerList = () =>
     render(
         <TooltipProvider>
-            <McpServerList mcpServers={[mcpServer]} />
+            <McpServerList arrivedMcpServerId={mcpServer.id} mcpServers={[mcpServer]} />
         </TooltipProvider>
     );
 
@@ -280,9 +285,9 @@ describe('embedded MCP scopes', () => {
 
         expect(screen.getByRole('button', {name: 'Add Component'})).toBeInTheDocument();
 
-        await userEvent.click(screen.getByRole('tab', {name: 'Workflow Tools'}));
+        await userEvent.click(screen.getByRole('tab', {name: /^Workflow Tools/}));
 
-        expect(screen.queryByRole('button', {name: 'Add Workflows'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Add Integrations'})).not.toBeInTheDocument();
 
         editorRender.unmount();
 
@@ -290,9 +295,9 @@ describe('embedded MCP scopes', () => {
 
         renderServerList();
 
-        await userEvent.click(screen.getByRole('tab', {name: 'Workflow Tools'}));
+        await userEvent.click(screen.getByRole('tab', {name: /^Workflow Tools/}));
 
-        expect(screen.getByRole('button', {name: 'Add Workflows'})).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Add Integrations'})).toBeInTheDocument();
     });
 
     it('testMcpIntegrationConfigurationsFollowTheInstanceConfigurationScopes', async () => {
@@ -350,7 +355,7 @@ describe('embedded MCP scopes', () => {
 
         const viewerRender = render(
             <TooltipProvider>
-                <McpServerListItem mcpServer={mcpServer} workflowToolCount={0} />
+                <McpServerListItem mcpServer={mcpServer} onSelect={vi.fn()} selected={false} workflowToolCount={0} />
             </TooltipProvider>
         );
 
@@ -363,7 +368,7 @@ describe('embedded MCP scopes', () => {
 
         render(
             <TooltipProvider>
-                <McpServerListItem mcpServer={mcpServer} workflowToolCount={0} />
+                <McpServerListItem mcpServer={mcpServer} onSelect={vi.fn()} selected={false} workflowToolCount={0} />
             </TooltipProvider>
         );
 
@@ -397,9 +402,9 @@ describe('embedded MCP scopes', () => {
 
         expect(screen.getByRole('button', {name: 'Add Component'})).toBeInTheDocument();
 
-        await userEvent.click(screen.getByRole('tab', {name: 'Workflow Tools'}));
+        await userEvent.click(screen.getByRole('tab', {name: /^Workflow Tools/}));
 
-        expect(screen.getByRole('button', {name: 'Add Workflows'})).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Add Integrations'})).toBeInTheDocument();
 
         await openConnectTab();
 

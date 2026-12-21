@@ -10,11 +10,9 @@ package com.bytechef.ee.embedded.ai.mcp.security;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.constant.PlatformType;
-import com.bytechef.platform.mcp.domain.McpComponent;
-import com.bytechef.platform.mcp.domain.McpTool;
-import com.bytechef.platform.mcp.repository.McpComponentRepository;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
-import com.bytechef.platform.mcp.repository.McpToolRepository;
+import com.bytechef.platform.mcp.service.McpComponentService;
+import com.bytechef.platform.mcp.service.McpServerService;
+import com.bytechef.platform.mcp.service.McpToolService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import org.springframework.stereotype.Component;
@@ -28,18 +26,18 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class EmbeddedMcpToolOwnershipResolver implements ResourceOwnershipResolver {
 
-    private final McpComponentRepository mcpComponentRepository;
-    private final McpServerRepository mcpServerRepository;
-    private final McpToolRepository mcpToolRepository;
+    private final McpComponentService mcpComponentService;
+    private final McpServerService mcpServerService;
+    private final McpToolService mcpToolService;
 
     @SuppressFBWarnings("EI")
     public EmbeddedMcpToolOwnershipResolver(
-        McpComponentRepository mcpComponentRepository, McpServerRepository mcpServerRepository,
-        McpToolRepository mcpToolRepository) {
+        McpComponentService mcpComponentService, McpServerService mcpServerService,
+        McpToolService mcpToolService) {
 
-        this.mcpComponentRepository = mcpComponentRepository;
-        this.mcpServerRepository = mcpServerRepository;
-        this.mcpToolRepository = mcpToolRepository;
+        this.mcpComponentService = mcpComponentService;
+        this.mcpServerService = mcpServerService;
+        this.mcpToolService = mcpToolService;
     }
 
     @Override
@@ -49,11 +47,9 @@ public class EmbeddedMcpToolOwnershipResolver implements ResourceOwnershipResolv
 
     @Override
     public ResourceOwner resolveOwner(long id) {
-        return mcpToolRepository.findById(id)
-            .map(McpTool::getMcpComponentId)
-            .flatMap(mcpComponentRepository::findById)
-            .map(McpComponent::getMcpServerId)
-            .flatMap(mcpServerRepository::findById)
+        return mcpToolService.fetchMcpToolMcpComponentId(id)
+            .flatMap(mcpComponentService::fetchMcpComponentMcpServerId)
+            .flatMap(mcpServerService::fetchMcpServer)
             .filter(mcpServer -> mcpServer.getType() == PlatformType.EMBEDDED)
             .map(mcpServer -> ResourceOwner.ofEmbedded())
             .orElseGet(ResourceOwner::unknown);

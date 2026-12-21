@@ -21,7 +21,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
-import com.bytechef.platform.ai.skill.security.AiSkillOwnershipResolver;
+import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.service.AiSkillService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
@@ -77,7 +77,7 @@ public class AiSkillMethodSecurityTestConfiguration {
     static MethodSecurityExpressionHandler methodSecurityExpressionHandler(
         @Lazy AiSkillService aiSkillService, UserService userService) {
 
-        return new AiSkillMethodSecurityExpressionHandler(new AiSkillOwnershipResolver(aiSkillService, userService));
+        return new AiSkillMethodSecurityExpressionHandler(new CreatedByOwnershipResolver(aiSkillService, userService));
     }
 
     private static final class AiSkillMethodSecurityExpressionHandler extends DefaultMethodSecurityExpressionHandler {
@@ -193,6 +193,32 @@ public class AiSkillMethodSecurityTestConfiguration {
         @Override
         public Object getThis() {
             return target;
+        }
+    }
+
+    private static final class CreatedByOwnershipResolver implements ResourceOwnershipResolver {
+
+        private final AiSkillService aiSkillService;
+        private final UserService userService;
+
+        private CreatedByOwnershipResolver(AiSkillService aiSkillService, UserService userService) {
+            this.aiSkillService = aiSkillService;
+            this.userService = userService;
+        }
+
+        @Override
+        public String resourceType() {
+            return "AiSkill";
+        }
+
+        @Override
+        public ResourceOwner resolveOwner(long id) {
+            return aiSkillService.fetchAiSkill(id)
+                .map(AiSkill::getCreatedBy)
+                .flatMap(userService::fetchUserByLogin)
+                .map(User::getId)
+                .map(ResourceOwner::ofUser)
+                .orElseGet(ResourceOwner::unknown);
         }
     }
 }

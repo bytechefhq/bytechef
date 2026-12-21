@@ -165,7 +165,7 @@ const defaultMockReturn = {
 };
 
 beforeEach(() => {
-    hoistedScope.grantedScopes = ['KNOWLEDGE_BASE_DELETE', 'KNOWLEDGE_BASE_EDIT'];
+    hoistedScope.grantedScopes = ['KNOWLEDGE_BASE_CREATE', 'KNOWLEDGE_BASE_DELETE', 'KNOWLEDGE_BASE_EDIT'];
 
     windowResizeObserver();
     hoisted.edition = 'EE';

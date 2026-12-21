@@ -18,6 +18,7 @@ import com.bytechef.automation.configuration.security.EmbeddedResourceResolver;
 import com.bytechef.automation.configuration.security.ProjectOwnershipResolver;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
 import com.bytechef.automation.configuration.service.CurrentUserResolver;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.configuration.repository.EmbeddedUserRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.platform.connection.service.ConnectionService;
@@ -47,6 +48,7 @@ class ProjectResourceScopeTest {
     private final CurrentUserResolver currentUserResolver = mock(CurrentUserResolver.class);
     private final PermissionScopeRegistry permissionScopeRegistry = mock(PermissionScopeRegistry.class);
     private final ProjectRepository projectRepository = mock(ProjectRepository.class);
+    private final ProjectService projectService = mock(ProjectService.class);
     private final WorkspaceScopeCache workspaceScopeCache = mock(WorkspaceScopeCache.class);
     private final WorkspaceUserRepository workspaceUserRepository = mock(WorkspaceUserRepository.class);
 
@@ -113,7 +115,7 @@ class ProjectResourceScopeTest {
 
     private PermissionServiceImpl service(List<ResourceOwnershipResolver> resourceOwnershipResolvers) {
         return new PermissionServiceImpl(
-            currentUserResolver, permissionScopeRegistry, projectRepository, workspaceScopeCache,
+            currentUserResolver, permissionScopeRegistry, projectService, workspaceScopeCache,
             workspaceUserRepository, resourceOwnershipResolvers, List.of(),
             new StaticListableBeanFactory().getBeanProvider(ConnectedUserAccessDecider.class),
             mock(EmbeddedScopeCacheService.class), mock(EmbeddedUserRepository.class),

@@ -14,12 +14,12 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
-import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
-import com.bytechef.platform.mcp.repository.McpComponentRepository;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
-import com.bytechef.platform.mcp.repository.McpToolRepository;
+import com.bytechef.platform.mcp.service.McpComponentService;
+import com.bytechef.platform.mcp.service.McpServerService;
+import com.bytechef.platform.mcp.service.McpToolService;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,15 +32,15 @@ import org.junit.jupiter.api.Test;
  */
 class EmbeddedMcpReaderTest {
 
-    private final McpComponentRepository mcpComponentRepository = mock(McpComponentRepository.class);
-    private final McpServerRepository mcpServerRepository = mock(McpServerRepository.class);
-    private final McpToolRepository mcpToolRepository = mock(McpToolRepository.class);
+    private final McpComponentService mcpComponentService = mock(McpComponentService.class);
+    private final McpServerService mcpServerService = mock(McpServerService.class);
+    private final McpToolService mcpToolService = mock(McpToolService.class);
 
     private EmbeddedMcpReader embeddedMcpReader;
 
     @BeforeEach
     void beforeEach() {
-        embeddedMcpReader = new EmbeddedMcpReader(mcpComponentRepository, mcpServerRepository, mcpToolRepository);
+        embeddedMcpReader = new EmbeddedMcpReader(mcpComponentService, mcpServerService, mcpToolService);
 
         stubChain(1L, 2L, 3L, PlatformType.EMBEDDED);
         stubChain(11L, 12L, 13L, PlatformType.AUTOMATION);
@@ -64,16 +64,13 @@ class EmbeddedMcpReaderTest {
 
         mcpServer.setId(serverId);
 
-        McpComponent mcpComponent = new McpComponent("component", 1, serverId, null);
-
-        mcpComponent.setId(componentId);
-
         McpTool mcpTool = new McpTool("tool", Map.of(), componentId);
 
         mcpTool.setId(toolId);
 
-        when(mcpServerRepository.findById(serverId)).thenReturn(Optional.of(mcpServer));
-        when(mcpComponentRepository.findById(componentId)).thenReturn(Optional.of(mcpComponent));
-        when(mcpToolRepository.findById(toolId)).thenReturn(Optional.of(mcpTool));
+        when(mcpServerService.fetchMcpServer(serverId)).thenReturn(Optional.of(mcpServer));
+        when(mcpComponentService.fetchMcpComponentMcpServerId(componentId)).thenReturn(Optional.of(serverId));
+        when(mcpToolService.fetchMcpToolMcpComponentId(toolId)).thenReturn(Optional.of(componentId));
+        when(mcpToolService.getMcpComponentMcpTools(componentId)).thenReturn(List.of(mcpTool));
     }
 }

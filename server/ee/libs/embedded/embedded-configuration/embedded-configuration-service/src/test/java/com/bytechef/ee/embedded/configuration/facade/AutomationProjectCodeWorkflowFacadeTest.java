@@ -266,7 +266,7 @@ class AutomationProjectCodeWorkflowFacadeTest {
             () -> facade().save(source, Language.JAVASCRIPT, Environment.PRODUCTION, false),
             CodeWorkflowErrorType.SOURCE_LOAD_FAILED);
 
-        verify(automationProjectFacade, never()).publishProject(anyLong());
+        verify(automationProjectFacade, never()).publishProject(anyLong(), any());
     }
 
     @Test

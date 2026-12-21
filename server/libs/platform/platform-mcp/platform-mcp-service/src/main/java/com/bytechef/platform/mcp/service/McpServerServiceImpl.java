@@ -144,6 +144,12 @@ public class McpServerServiceImpl implements McpServerService {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<McpServer> fetchMcpServer(long mcpServerId) {
+        return mcpServerRepository.findById(mcpServerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<McpServer> fetchMcpServer(String secretKey) {
         return mcpServerRepository.findBySecretKey(secretKey);
     }

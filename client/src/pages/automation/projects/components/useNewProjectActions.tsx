@@ -14,6 +14,7 @@ import ImportCodeWorkflowDialog from '@/pages/platform/code-workflow/components/
 import BetaBadge from '@/shared/components/BetaBadge';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import useButtonGroupDropdownAlign from '@/shared/hooks/useButtonGroupDropdownAlign';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useImportProjectMutation} from '@/shared/mutations/automation/projects.mutations';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {EditionType, useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
@@ -49,6 +50,8 @@ export const useNewProjectActions = ({onProjectCreated}: UseNewProjectActionsPro
     const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
 
     const navigate = useNavigate();
+
+    const canCreateProject = useHasWorkspaceScope(currentWorkspaceId, 'PROJECT_CREATE');
 
     const {captureEmptyStateAction, captureProjectImported} = useAnalytics();
 
@@ -204,5 +207,9 @@ export const useNewProjectActions = ({onProjectCreated}: UseNewProjectActionsPro
         </>
     );
 
-    return {dialogs, emptyStateButton, headerButton};
+    return {
+        dialogs,
+        emptyStateButton: canCreateProject ? emptyStateButton : null,
+        headerButton: canCreateProject ? headerButton : null,
+    };
 };

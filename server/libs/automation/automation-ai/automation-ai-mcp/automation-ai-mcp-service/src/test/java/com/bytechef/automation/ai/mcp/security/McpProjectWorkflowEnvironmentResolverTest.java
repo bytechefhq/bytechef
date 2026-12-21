@@ -26,7 +26,7 @@ import com.bytechef.automation.ai.mcp.repository.McpProjectRepository;
 import com.bytechef.automation.ai.mcp.repository.McpProjectWorkflowRepository;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.service.McpServerService;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,7 +43,7 @@ class McpProjectWorkflowEnvironmentResolverTest {
     private final McpProjectRepository mcpProjectRepository = mock(McpProjectRepository.class);
     private final McpProjectWorkflowRepository mcpProjectWorkflowRepository =
         mock(McpProjectWorkflowRepository.class);
-    private final McpServerRepository mcpServerRepository = mock(McpServerRepository.class);
+    private final McpServerService mcpServerService = mock(McpServerService.class);
 
     @BeforeEach
     void setUp() {
@@ -51,7 +51,7 @@ class McpProjectWorkflowEnvironmentResolverTest {
 
         mcpServer.setEnvironment(Environment.PRODUCTION);
 
-        when(mcpServerRepository.findById(MCP_SERVER_ID)).thenReturn(Optional.of(mcpServer));
+        when(mcpServerService.fetchMcpServer(MCP_SERVER_ID)).thenReturn(Optional.of(mcpServer));
         when(mcpProjectRepository.findById(MCP_PROJECT_ID))
             .thenReturn(Optional.of(new McpProject(MCP_PROJECT_ID, 1L, MCP_SERVER_ID)));
         when(mcpProjectWorkflowRepository.findById(MCP_PROJECT_WORKFLOW_ID))
@@ -61,7 +61,7 @@ class McpProjectWorkflowEnvironmentResolverTest {
     @Test
     void testMcpProjectWorkflowReportsTheEnvironmentOfItsServer() {
         McpProjectWorkflowEnvironmentResolver resolver = new McpProjectWorkflowEnvironmentResolver(
-            mcpProjectRepository, mcpProjectWorkflowRepository, mcpServerRepository);
+            mcpProjectRepository, mcpProjectWorkflowRepository, mcpServerService);
 
         assertThat(resolver.resourceType()).isEqualTo("McpProjectWorkflow");
         assertThat(resolver.fetchEnvironment(MCP_PROJECT_WORKFLOW_ID)).contains(Environment.PRODUCTION);

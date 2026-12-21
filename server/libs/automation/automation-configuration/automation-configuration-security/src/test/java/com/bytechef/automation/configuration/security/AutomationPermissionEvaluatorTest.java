@@ -168,7 +168,7 @@ class AutomationPermissionEvaluatorTest {
 
     private static ProjectDeploymentDTO projectDeployment(long projectId, Environment environment) {
         return new ProjectDeploymentDTO(
-            null, null, null, true, environment, 1L, "deployment", null, null, null, null, projectId, 1, List.of(),
-            List.of(), 0);
+            null, null, null, true, environment, 1L, "deployment", null, null, null, null, null, projectId, 1,
+            List.of(), List.of(), 0);
     }
 }

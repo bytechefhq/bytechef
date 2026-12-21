@@ -18,12 +18,10 @@ package com.bytechef.automation.ai.mcp.security;
 
 import com.bytechef.automation.configuration.security.ResourceEnvironmentResolver;
 import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.domain.McpTool;
-import com.bytechef.platform.mcp.repository.McpComponentRepository;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
-import com.bytechef.platform.mcp.repository.McpToolRepository;
+import com.bytechef.platform.mcp.service.McpComponentService;
+import com.bytechef.platform.mcp.service.McpServerService;
+import com.bytechef.platform.mcp.service.McpToolService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import java.util.Optional;
@@ -37,18 +35,17 @@ import org.springframework.stereotype.Component;
 @Component
 public class McpToolEnvironmentResolver implements ResourceEnvironmentResolver {
 
-    private final McpComponentRepository mcpComponentRepository;
-    private final McpServerRepository mcpServerRepository;
-    private final McpToolRepository mcpToolRepository;
+    private final McpComponentService mcpComponentService;
+    private final McpServerService mcpServerService;
+    private final McpToolService mcpToolService;
 
     @SuppressFBWarnings("EI")
     public McpToolEnvironmentResolver(
-        McpComponentRepository mcpComponentRepository, McpServerRepository mcpServerRepository,
-        McpToolRepository mcpToolRepository) {
+        McpComponentService mcpComponentService, McpServerService mcpServerService, McpToolService mcpToolService) {
 
-        this.mcpComponentRepository = mcpComponentRepository;
-        this.mcpServerRepository = mcpServerRepository;
-        this.mcpToolRepository = mcpToolRepository;
+        this.mcpComponentService = mcpComponentService;
+        this.mcpServerService = mcpServerService;
+        this.mcpToolService = mcpToolService;
     }
 
     @Override
@@ -62,11 +59,9 @@ public class McpToolEnvironmentResolver implements ResourceEnvironmentResolver {
             return Optional.empty();
         }
 
-        return mcpToolRepository.findById(number.longValue())
-            .map(McpTool::getMcpComponentId)
-            .flatMap(mcpComponentRepository::findById)
-            .map(McpComponent::getMcpServerId)
-            .flatMap(mcpServerRepository::findById)
+        return mcpToolService.fetchMcpToolMcpComponentId(number.longValue())
+            .flatMap(mcpComponentService::fetchMcpComponentMcpServerId)
+            .flatMap(mcpServerService::fetchMcpServer)
             .map(McpServer::getEnvironment);
     }
 }

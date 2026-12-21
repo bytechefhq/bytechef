@@ -10,7 +10,7 @@ package com.bytechef.ee.embedded.ai.mcp.security;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.constant.PlatformType;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.service.McpServerService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import org.springframework.stereotype.Component;
@@ -24,11 +24,11 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class EmbeddedMcpServerOwnershipResolver implements ResourceOwnershipResolver {
 
-    private final McpServerRepository mcpServerRepository;
+    private final McpServerService mcpServerService;
 
     @SuppressFBWarnings("EI")
-    public EmbeddedMcpServerOwnershipResolver(McpServerRepository mcpServerRepository) {
-        this.mcpServerRepository = mcpServerRepository;
+    public EmbeddedMcpServerOwnershipResolver(McpServerService mcpServerService) {
+        this.mcpServerService = mcpServerService;
     }
 
     @Override
@@ -38,7 +38,7 @@ public class EmbeddedMcpServerOwnershipResolver implements ResourceOwnershipReso
 
     @Override
     public ResourceOwner resolveOwner(long id) {
-        return mcpServerRepository.findById(id)
+        return mcpServerService.fetchMcpServer(id)
             .filter(mcpServer -> mcpServer.getType() == PlatformType.EMBEDDED)
             .map(mcpServer -> ResourceOwner.ofEmbedded())
             .orElseGet(ResourceOwner::unknown);

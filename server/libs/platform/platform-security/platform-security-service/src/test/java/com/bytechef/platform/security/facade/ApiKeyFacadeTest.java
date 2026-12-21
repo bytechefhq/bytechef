@@ -229,7 +229,7 @@ class ApiKeyFacadeTest {
 
     @Test
     void testOnlyTheTenantAdminMayListPlatformKeys() {
-        assertThatThrownBy(() -> apiKeyFacade.getAdminApiKeys(1L)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> apiKeyFacade.getAdminApiKeys()).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test

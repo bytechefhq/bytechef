@@ -15,12 +15,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.security.ConnectedUserAccessDecider;
 import com.bytechef.automation.configuration.security.ConnectedUserAccessDecider.Decision;
 import com.bytechef.automation.configuration.security.EmbeddedResourceResolver;
 import com.bytechef.automation.configuration.service.CurrentUserResolver;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.configuration.repository.EmbeddedUserRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.security.constant.PermissionScopeSide;
@@ -55,9 +55,10 @@ class PermissionServiceEmbeddedScopeTest {
     private EmbeddedUserRepository embeddedUserRepository;
     private PermissionScopeRegistry permissionScopeRegistry;
     private PermissionServiceImpl permissionService;
-    private ProjectRepository projectRepository;
     private WorkspaceScopeCache workspaceScopeCache;
     private WorkspaceUserRepository workspaceUserRepository;
+
+    private final ProjectService projectService = mock(ProjectService.class);
 
     @BeforeEach
     void setUp() {
@@ -66,7 +67,6 @@ class PermissionServiceEmbeddedScopeTest {
         embeddedScopeCacheService = mock(EmbeddedScopeCacheService.class);
         embeddedUserRepository = mock(EmbeddedUserRepository.class);
         permissionScopeRegistry = mock(PermissionScopeRegistry.class);
-        projectRepository = mock(ProjectRepository.class);
         workspaceScopeCache = mock(WorkspaceScopeCache.class);
         workspaceUserRepository = mock(WorkspaceUserRepository.class);
 
@@ -77,7 +77,7 @@ class PermissionServiceEmbeddedScopeTest {
             Map.of("connectedUserAccessDecider", decider));
 
         permissionService = new PermissionServiceImpl(
-            currentUserResolver, permissionScopeRegistry, projectRepository,
+            currentUserResolver, permissionScopeRegistry, projectService,
             workspaceScopeCache, workspaceUserRepository, List.of(), List.of(),
             beanFactory.getBeanProvider(ConnectedUserAccessDecider.class), embeddedScopeCacheService,
             embeddedUserRepository,

@@ -1059,7 +1059,8 @@ class EmbeddedConnectedUserGatesIntTest {
 
             return new WorkspaceConnectionFacadeImpl(
                 platformConnectionFacade, mock(ConnectionLifecycleFacade.class), connectionService, permissionService,
-                projectDeploymentWorkflowService, workflowTestConfigurationService,
+                mock(ProjectDeploymentService.class), projectDeploymentWorkflowService, mock(ProjectService.class),
+                mock(ProjectWorkflowService.class), mock(WorkflowService.class), workflowTestConfigurationService,
                 mock(WorkspaceConnectionService.class));
         }
 

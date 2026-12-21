@@ -18,10 +18,9 @@ package com.bytechef.automation.ai.mcp.security;
 
 import com.bytechef.automation.configuration.security.ResourceEnvironmentResolver;
 import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.repository.McpComponentRepository;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.service.McpComponentService;
+import com.bytechef.platform.mcp.service.McpServerService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import java.util.Optional;
@@ -35,15 +34,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class McpComponentEnvironmentResolver implements ResourceEnvironmentResolver {
 
-    private final McpComponentRepository mcpComponentRepository;
-    private final McpServerRepository mcpServerRepository;
+    private final McpComponentService mcpComponentService;
+    private final McpServerService mcpServerService;
 
     @SuppressFBWarnings("EI")
     public McpComponentEnvironmentResolver(
-        McpComponentRepository mcpComponentRepository, McpServerRepository mcpServerRepository) {
+        McpComponentService mcpComponentService, McpServerService mcpServerService) {
 
-        this.mcpComponentRepository = mcpComponentRepository;
-        this.mcpServerRepository = mcpServerRepository;
+        this.mcpComponentService = mcpComponentService;
+        this.mcpServerService = mcpServerService;
     }
 
     @Override
@@ -57,9 +56,8 @@ public class McpComponentEnvironmentResolver implements ResourceEnvironmentResol
             return Optional.empty();
         }
 
-        return mcpComponentRepository.findById(number.longValue())
-            .map(McpComponent::getMcpServerId)
-            .flatMap(mcpServerRepository::findById)
+        return mcpComponentService.fetchMcpComponentMcpServerId(number.longValue())
+            .flatMap(mcpServerService::fetchMcpServer)
             .map(McpServer::getEnvironment);
     }
 }

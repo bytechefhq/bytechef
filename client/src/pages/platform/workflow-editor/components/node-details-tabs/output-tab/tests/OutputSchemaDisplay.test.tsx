@@ -231,8 +231,6 @@ describe('OutputSchemaDisplay', () => {
             <WorkflowEditorReadOnlyContext.Provider value={true}>
                 <OutputSchemaDisplay
                     connectionMissing={false}
-                    copiedValue={null}
-                    copyToClipboard={vi.fn()}
                     currentNode={currentNode}
                     handlePredefinedOutputSchemaClick={vi.fn()}
                     handleTestOperationClick={vi.fn()}

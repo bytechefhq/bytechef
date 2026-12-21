@@ -412,7 +412,7 @@ describe('PropertyScriptCodeEditorDialogEditor', () => {
         const renderEditor = (readOnly: boolean) =>
             render(
                 <WorkflowEditorReadOnlyContext.Provider value={readOnly}>
-                    <PropertyCodeEditorDialogEditor language="javascript" />
+                    <PropertyScriptCodeEditorDialogEditor language="javascript" />
                 </WorkflowEditorReadOnlyContext.Provider>
             );
 

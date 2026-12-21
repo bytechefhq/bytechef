@@ -1,5 +1,5 @@
-import {TooltipProvider} from '@/components/ui/tooltip';
-import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import CopilotPanelImpl from '@/shared/components/copilot/CopilotPanelImpl';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
 import {render, resetAll, screen} from '@/shared/util/test-utils';
 import {ReactNode} from 'react';
@@ -22,18 +22,20 @@ vi.mock('@/shared/components/ai/model-picker/ModelPicker', () => ({
     default: () => null,
 }));
 
-vi.mock('@/shared/middleware/graphql', () => ({
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
     useAiDefaultModelQuery: () => ({
         data: {aiDefaultModel: {model: 'model-1', provider: 'provider-1'}},
         isPending: false,
     }),
+    useAiProviderCatalogQuery: () => ({data: {aiProviderCatalog: [{enabled: true, models: [], name: 'provider-1'}]}}),
 }));
 
 const renderCopilotPanel = () =>
     render(
         <MemoryRouter>
             <TooltipProvider>
-                <CopilotPanel open={true} />
+                <CopilotPanelImpl open={true} />
             </TooltipProvider>
         </MemoryRouter>
     );

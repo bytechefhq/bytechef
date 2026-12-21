@@ -22,6 +22,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.configuration.service.McpServerCatalogService;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
@@ -72,13 +75,21 @@ class McpServerFacadeTest {
         private final PermissionService permissionService = mock(PermissionService.class);
         private final McpServerFacade securedMcpServerFacade = secure(
             new McpServerFacadeImpl(
+                mock(ComponentDefinitionService.class, invocation -> {
+                    throw new IllegalStateException(BODY_REACHED);
+                }),
+                mock(ConnectionService.class, invocation -> {
+                    throw new IllegalStateException(BODY_REACHED);
+                }),
                 mock(McpComponentService.class, invocation -> {
                     throw new IllegalStateException(BODY_REACHED);
                 }),
+                new StaticListableBeanFactory().getBeanProvider(McpServerCatalogService.class),
                 mock(McpServerService.class, invocation -> {
                     throw new IllegalStateException(BODY_REACHED);
                 }),
                 new StaticListableBeanFactory().getBeanProvider(McpServerTypeDefinition.class),
+                new StaticListableBeanFactory().getBeanProvider(McpToolNameResolver.class),
                 mock(McpToolService.class, invocation -> {
                     throw new IllegalStateException(BODY_REACHED);
                 }),

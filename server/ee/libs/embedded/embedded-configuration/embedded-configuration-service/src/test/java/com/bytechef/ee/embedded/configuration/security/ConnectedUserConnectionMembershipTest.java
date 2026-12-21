@@ -46,7 +46,7 @@ class ConnectedUserConnectionMembershipTest {
 
     @BeforeEach
     void beforeEach() {
-        connectedUserConnectionMembership = new ConnectedUserConnectionMembership(
+        connectedUserConnectionMembership = new ConnectedUserConnectionMembershipImpl(
             connectedUserConnectionService, connectionService, integrationInstanceService);
 
         IntegrationInstance integrationInstance = mock(IntegrationInstance.class);
