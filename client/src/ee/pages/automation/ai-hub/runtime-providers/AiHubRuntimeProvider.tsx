@@ -79,6 +79,7 @@ import {
     useUpdateAiHubChatMutation,
 } from '@/shared/middleware/graphql';
 import {GraphQLHttpError, GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
+import {WorkflowNodeOutputKeys} from '@/shared/queries/platform/workflowNodeOutputs.queries';
 import {WorkflowTestConfigurationKeys} from '@/shared/queries/platform/workflowTestConfigurations.queries';
 import {environmentStore, useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {getCookie} from '@/shared/util/cookie-utils';
@@ -521,6 +522,8 @@ const WORKFLOW_MUTATING_TOOL_NAMES = new Set([
 
 export function invalidateAiHubWorkflowQueries(queryClient: QueryClient): void {
     void queryClient.invalidateQueries({queryKey: WorkflowTestConfigurationKeys.workflowTestConfigurations});
+
+    void queryClient.invalidateQueries({queryKey: WorkflowNodeOutputKeys.workflowNodeOutputs});
 }
 
 export function invalidateAiHubCodeResourceQueries(queryClient: QueryClient): void {

@@ -28,6 +28,7 @@ import useCopilotStateContributorRegistry from '@/shared/components/copilot/stor
 import {Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {ISSUES_SIDEBAR_EXIT_DURATION} from '@/shared/constants';
 import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
+import {WorkflowNodeOutputKeys} from '@/shared/queries/platform/workflowNodeOutputs.queries';
 import {WorkflowTestConfigurationKeys} from '@/shared/queries/platform/workflowTestConfigurations.queries';
 import {CANVAS_KEYS_BLOCKED_ATTRIBUTE} from '@/shared/util/keyboardFocusGuards';
 import {useQueryClient} from '@tanstack/react-query';
@@ -258,6 +259,8 @@ const WorkflowEditorLayout = ({
                 void queryClient.invalidateQueries({
                     queryKey: WorkflowTestConfigurationKeys.workflowTestConfigurations,
                 });
+
+                void queryClient.invalidateQueries({queryKey: WorkflowNodeOutputKeys.workflowNodeOutputs});
             });
         }
 
@@ -267,6 +270,8 @@ const WorkflowEditorLayout = ({
             });
 
             void queryClient.invalidateQueries({queryKey: WorkflowTestConfigurationKeys.workflowTestConfigurations});
+
+            void queryClient.invalidateQueries({queryKey: WorkflowNodeOutputKeys.workflowNodeOutputs});
         });
     }, [integrationId, integrationWorkflowId, projectId, projectWorkflowId, queryClient]);
 
