@@ -4,6 +4,7 @@ import {projectTest as test} from '../../fixtures';
 import {DEVELOPMENT_ENVIRONMENT_ID, graphqlData} from '../../utils/apiUtils';
 import {getProjectWorkspaceId} from '../../utils/deploymentUtils';
 import getRandomString from '../../utils/getRandomString';
+import {CATALOG_ENTRIES, mockCatalog, setCatalogFlag} from '../../utils/mcpServerCatalogUtils';
 
 const MCP_SERVERS_ROUTE = '/automation/mcp-servers';
 
@@ -20,31 +21,6 @@ const CREATE_WORKSPACE_MCP_SERVER = `mutation createMcpServer($input: CreateWork
 const DELETE_WORKSPACE_MCP_SERVER = `mutation deleteWorkspaceMcpServer($id: ID!) {
     deleteWorkspaceMcpServer(mcpServerId: $id)
 }`;
-
-const CATALOG_ENTRIES = [
-    {
-        authentication: null,
-        component: 'notion',
-        description: 'Read and write Notion pages.',
-        slug: 'notion',
-        title: 'Notion',
-        transportType: 'httpStreamable',
-        url: 'https://mcp.notion.com/mcp',
-        urlParameters: null,
-        websiteUrl: 'https://www.notion.so',
-    },
-    {
-        authentication: null,
-        component: 'linear',
-        description: 'Track Linear issues.',
-        slug: 'linear',
-        title: 'Linear',
-        transportType: 'httpStreamable',
-        url: 'https://mcp.linear.app/mcp',
-        urlParameters: null,
-        websiteUrl: 'https://linear.app',
-    },
-];
 
 function buildMcpClientComponent(
     id: string,
@@ -75,32 +51,6 @@ function buildMcpClientComponent(
         title: 'MCP Client',
         version: 0,
     };
-}
-
-async function setCatalogFlag(page: Page, enabled: boolean): Promise<void> {
-    await page.route('**/actuator/info', async (route) => {
-        const response = await route.fetch();
-        const applicationInfo = await response.json();
-
-        await route.fulfill({
-            json: {...applicationInfo, mcpServerCatalog: {enabled: String(enabled)}},
-            response,
-        });
-    });
-}
-
-async function mockCatalog(page: Page, catalogEntries: unknown[]): Promise<void> {
-    await page.route('**/graphql', async (route: Route) => {
-        const requestBody = route.request().postData() ?? '';
-
-        if (requestBody.includes('query mcpServerCatalog')) {
-            await route.fulfill({json: {data: {mcpServerCatalog: catalogEntries}}});
-
-            return;
-        }
-
-        await route.continue();
-    });
 }
 
 async function mockMcpClientEntries(page: Page, mcpServerId: string): Promise<void> {

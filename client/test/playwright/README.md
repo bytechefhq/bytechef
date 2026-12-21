@@ -377,6 +377,7 @@ and each affected test says so in an `audit` annotation.
 - **`aiAgentApprovalTask.spec.ts`** covers agents with nobody to ask: one called by a workflow and one on a schedule.
   Their approvals land in Approval Tasks. The scheduled one waits for a run, so it takes up to a minute.
 - **`aiAgentApprovalRecovery.spec.ts`** reloads a waiting chat and loses a decision, which must open the card again.
+- **`aiAgentMcpServerPicker.spec.ts`** adds known and custom MCP servers as tools, with a mocked catalog.
 - **`aiAgentManagementMcp.spec.ts`** builds, deploys and upgrades agents with the management MCP tools.
 - **`aiAgentLifecycleLive.spec.ts`** does the same from prompts, in the AI Hub and over the management MCP server.
 - **`tests/promotion/aiAgentPromotion.spec.ts`** checks the warnings about a missing data table and knowledge base.
