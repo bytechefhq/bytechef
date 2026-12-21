@@ -99,7 +99,7 @@ class AiUsageRecordingChatModelTest {
             .call(PROMPT);
 
         assertThat(aiUsageEvents).extracting(AiUsageEvent::inputTokens)
-            .containsExactly(100L, 170L, 170L);
+            .containsOnly(100L);
         assertThat(aiUsageEvents).extracting(AiUsageEvent::cacheReadTokens)
             .containsOnly(60L);
         assertThat(aiUsageEvents).extracting(AiUsageEvent::cacheWriteTokens)

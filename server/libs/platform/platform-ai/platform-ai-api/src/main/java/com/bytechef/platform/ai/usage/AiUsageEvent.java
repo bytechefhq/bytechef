@@ -32,7 +32,7 @@ public record AiUsageEvent(
         long durationMs) {
 
         return new AiUsageEvent(
-            context, provider, model, tokens.getModel(), tokens.getInputTokens(provider), tokens.getOutputTokens(),
+            context, provider, model, tokens.getModel(), tokens.getInputTokens(), tokens.getOutputTokens(),
             tokens.getCacheReadTokens(), tokens.getCacheWriteTokens(), durationMs, Instant.now());
     }
 }

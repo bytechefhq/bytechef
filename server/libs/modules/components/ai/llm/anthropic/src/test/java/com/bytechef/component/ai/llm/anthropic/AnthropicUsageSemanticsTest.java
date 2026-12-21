@@ -33,7 +33,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class AnthropicUsageSemanticsTest {
 
     @Test
-    void testPromptTokensExcludeTheCachedTokensThatAiUsageTokensAddsBack() {
+    void testPromptTokensIncludeTheCachedTokens() {
         com.anthropic.models.messages.Usage anthropicUsage = mock(com.anthropic.models.messages.Usage.class);
 
         when(anthropicUsage.inputTokens()).thenReturn(10L);
@@ -47,8 +47,8 @@ class AnthropicUsageSemanticsTest {
 
         assertThat(usage).isNotNull();
         assertThat(usage.getPromptTokens())
-            .as("Remove anthropic from AiUsageTokens.CACHE_EXCLUDED_PROVIDERS when Spring AI counts the cached tokens")
-            .isEqualTo(10);
+            .as("AiUsageTokens records prompt tokens as the full input, cached tokens included")
+            .isEqualTo(110);
         assertThat(usage.getCacheReadInputTokens()).isEqualTo(100);
     }
 }
