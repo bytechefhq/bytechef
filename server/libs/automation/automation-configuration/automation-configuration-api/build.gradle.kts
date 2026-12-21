@@ -7,6 +7,7 @@ dependencies {
     api(project(":server:libs:platform:platform-connection:platform-connection-api"))
     api(project(":server:libs:platform:platform-security:platform-security-api"))
     api(project(":server:libs:platform:platform-tag:platform-tag-api"))
+    api(project(":server:libs:platform:platform-workflow:platform-workflow-test:platform-workflow-test-api"))
 
     implementation("com.fasterxml.jackson.core:jackson-annotations")
     implementation("org.apache.commons:commons-lang3")

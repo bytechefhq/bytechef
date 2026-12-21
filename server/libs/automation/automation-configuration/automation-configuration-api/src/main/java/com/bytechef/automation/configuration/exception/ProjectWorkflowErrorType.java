@@ -36,6 +36,7 @@ public class ProjectWorkflowErrorType extends AbstractErrorType {
     public static final ProjectWorkflowErrorType UPDATE_WORKFLOW_ROOT = new ProjectWorkflowErrorType(109);
     public static final ProjectWorkflowErrorType UPDATE_CLUSTER_ELEMENT_TASK = new ProjectWorkflowErrorType(110);
     public static final ProjectWorkflowErrorType PUBLISHED_WORKFLOW_READ_ONLY = new ProjectWorkflowErrorType(111);
+    public static final ProjectWorkflowErrorType TEST_WORKFLOW = new ProjectWorkflowErrorType(112);
 
     private ProjectWorkflowErrorType(int errorKey) {
         super(ProjectWorkflow.class, errorKey);
