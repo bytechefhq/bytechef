@@ -25,7 +25,8 @@ import org.jspecify.annotations.Nullable;
  */
 public record WorkflowTestResult(
     long testJobId, String outcome, @Nullable Instant startDate, @Nullable Instant endDate, @Nullable String error,
-    String triggerDataSource, @Nullable Object triggerOutput, List<WorkflowTestTaskInfo> taskExecutions) {
+    String triggerDataSource, @Nullable Object triggerOutput, List<WorkflowTestTaskInfo> taskExecutions,
+    int omittedTaskCount) {
 
     public WorkflowTestResult {
         taskExecutions = List.copyOf(taskExecutions);
