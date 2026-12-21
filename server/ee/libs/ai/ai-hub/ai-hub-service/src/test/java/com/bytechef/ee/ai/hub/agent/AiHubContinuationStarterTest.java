@@ -289,4 +289,31 @@ class AiHubContinuationStarterTest {
             .containsEntry(AiHubStateKeys.USER_SELECTED_LLM_MODEL_KEY, "claude-opus-5-5")
             .containsEntry(AiHubStateKeys.USER_SELECTED_REASONING_EFFORT_KEY, "EXTRA");
     }
+
+    @Test
+    void testContinuationRestoresAppliedSkillIds() {
+        InFlightAiHubRunRegistry inFlightAiHubRunRegistry = new InFlightAiHubRunRegistry();
+        AiHubSpringAIAgent buildAgent = agent(Mode.BUILD);
+
+        AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
+            new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()), inFlightAiHubRunRegistry,
+            new AiHubAgents(List.of(agent(Mode.ASK), buildAgent)), aiHubChatService);
+
+        AiHubToolApproval aiHubToolApproval = approval("BUILD");
+
+        when(aiHubToolApproval.getAppliedSkillIds()).thenReturn(List.of(3L, 5L));
+
+        aiHubContinuationStarter.startContinuation(
+            aiHubToolApproval, chat(), WORKSPACE_ID, "[tool-approval #5] approved");
+
+        ArgumentCaptor<RunAgentParameters> parametersCaptor = ArgumentCaptor.forClass(RunAgentParameters.class);
+
+        verify(buildAgent).runAgent(parametersCaptor.capture(), any(AgentSubscriber.class));
+
+        Map<String, Object> stateMap = parametersCaptor.getValue()
+            .getState()
+            .getState();
+
+        assertThat(stateMap).containsEntry(AiHubStateKeys.SELECTED_SKILL_IDS_KEY, List.of("3", "5"));
+    }
 }

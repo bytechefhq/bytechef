@@ -16,7 +16,9 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.exception.ConflictException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -178,6 +180,7 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
         aiHubToolApproval.setLlmProvider(invocationContext.llmProvider());
         aiHubToolApproval.setLlmModel(invocationContext.llmModel());
         aiHubToolApproval.setLlmReasoningEffort(invocationContext.llmReasoningEffort());
+        aiHubToolApproval.setAppliedSkillIds(readAppliedSkillIds(toolContext));
 
         if (clusterElementToolCallback != null) {
             aiHubToolApproval.setComponentName(clusterElementToolCallback.getComponentName());
@@ -196,6 +199,29 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
         Object mode = context.get(TOOL_CONTEXT_MODE_KEY);
 
         return mode instanceof String stringMode && !stringMode.isBlank() ? stringMode : "ASK";
+    }
+
+    private static @Nullable List<Long> readAppliedSkillIds(@Nullable ToolContext toolContext) {
+        if (toolContext == null) {
+            return null;
+        }
+
+        Object appliedSkillIds = toolContext.getContext()
+            .get(ReadAppliedSkillFileToolCallback.TOOL_CONTEXT_APPLIED_SKILL_IDS_KEY);
+
+        if (!(appliedSkillIds instanceof List<?> values)) {
+            return null;
+        }
+
+        List<Long> skillIds = new ArrayList<>();
+
+        for (Object value : values) {
+            if (value instanceof Number skillId) {
+                skillIds.add(skillId.longValue());
+            }
+        }
+
+        return skillIds;
     }
 
     private static Map<String, Object> toEnvelope(AiHubToolApproval aiHubToolApproval) {

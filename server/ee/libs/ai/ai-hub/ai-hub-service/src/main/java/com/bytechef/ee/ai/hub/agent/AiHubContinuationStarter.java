@@ -20,6 +20,7 @@ import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -113,6 +114,18 @@ public class AiHubContinuationStarter {
 
         if (llmReasoningEffort != null) {
             state.set(AiHubStateKeys.USER_SELECTED_REASONING_EFFORT_KEY, llmReasoningEffort.name());
+        }
+
+        List<Long> appliedSkillIds = aiHubToolApproval.getAppliedSkillIds();
+
+        if (!appliedSkillIds.isEmpty()) {
+            List<String> selectedSkillIds = new ArrayList<>();
+
+            for (Long appliedSkillId : appliedSkillIds) {
+                selectedSkillIds.add(String.valueOf(appliedSkillId));
+            }
+
+            state.set(AiHubStateKeys.SELECTED_SKILL_IDS_KEY, selectedSkillIds);
         }
 
         AiHubRunState.inject(

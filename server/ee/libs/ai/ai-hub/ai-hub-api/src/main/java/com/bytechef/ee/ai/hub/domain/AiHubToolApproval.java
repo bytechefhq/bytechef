@@ -9,6 +9,8 @@ package com.bytechef.ee.ai.hub.domain;
 
 import com.bytechef.platform.ai.llm.ReasoningEffort;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
@@ -61,6 +63,9 @@ public final class AiHubToolApproval {
 
     @Column("llm_reasoning_effort")
     private @Nullable ReasoningEffort llmReasoningEffort;
+
+    @Column("applied_skill_ids")
+    private @Nullable String appliedSkillIds;
 
     @Column("decided_by_user_id")
     private @Nullable Long decidedByUserId;
@@ -177,6 +182,36 @@ public final class AiHubToolApproval {
 
     public void setLlmReasoningEffort(@Nullable ReasoningEffort llmReasoningEffort) {
         this.llmReasoningEffort = llmReasoningEffort;
+    }
+
+    public List<Long> getAppliedSkillIds() {
+        List<Long> skillIds = new ArrayList<>();
+
+        if (appliedSkillIds == null || appliedSkillIds.isBlank()) {
+            return skillIds;
+        }
+
+        for (String skillId : appliedSkillIds.split(",")) {
+            skillIds.add(Long.valueOf(skillId.trim()));
+        }
+
+        return skillIds;
+    }
+
+    public void setAppliedSkillIds(@Nullable List<Long> skillIds) {
+        if (skillIds == null || skillIds.isEmpty()) {
+            appliedSkillIds = null;
+
+            return;
+        }
+
+        List<String> values = new ArrayList<>();
+
+        for (Long skillId : skillIds) {
+            values.add(String.valueOf(skillId));
+        }
+
+        appliedSkillIds = String.join(",", values);
     }
 
     public @Nullable Long getDecidedByUserId() {
