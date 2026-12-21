@@ -25,11 +25,14 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.SHORT_RESUME_ID;
 
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.platform.ai.approval.ApprovalChannelDescriptions;
 import com.bytechef.platform.ai.tool.GatedToolSuspension;
 import com.bytechef.platform.ai.tool.GatedToolSuspension.ApprovalRequest;
+import com.bytechef.platform.ai.tool.TestRunInteractions;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.ApprovalChannel;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -93,12 +96,18 @@ public final class ToolApprovalRequestUtils {
     public static String raise(Request request) {
         ActionContextAware actionContext = request.actionContext();
 
-        if (actionContext.isEditorEnvironment()) {
+        boolean pausesTestRun = actionContext.isPausableTestRun() && request.requiredApprovalChannel() == null;
+
+        if (actionContext.isEditorEnvironment() && !pausesTestRun) {
             return EDITOR_ENVIRONMENT_RESULT.formatted(request.toolName());
         }
 
         if (ToolSuspension.isSubflowBatch(actionContext.getSuspend())) {
             return ToolSuspension.deferredToolResult();
+        }
+
+        if (actionContext.isEditorEnvironment()) {
+            return suspendTestRun(request);
         }
 
         Instant now = Instant.now();
@@ -125,9 +134,32 @@ public final class ToolApprovalRequestUtils {
             request.toolName(), request.toolInput(),
             new ApprovalRequest(request.formTitle(), request.formDescription(), approvalLinks.formUrl(), now));
 
+        return suspend(request, gatedToolSuspension.toContinueParameters());
+    }
+
+    private static String suspendTestRun(Request request) {
+        GatedToolSuspension gatedToolSuspension = new GatedToolSuspension(request.toolName(), request.toolInput());
+
+        Map<String, Object> continueParameters = gatedToolSuspension.toContinueParameters();
+
+        List<Map<String, String>> channels = ApprovalChannelDescriptions.describeChannels(
+            request.approvalChannels(), request.clusterElementDefinitionService());
+
+        continueParameters.put(
+            MetadataConstants.TEST_RUN_INTERACTION,
+            TestRunInteractions.approvalRequest(
+                request.formTitle(), request.formDescription(), request.expiresAt(), channels, request.toolName(),
+                request.toolInput(), List.of()));
+
+        return suspend(request, continueParameters);
+    }
+
+    private static String suspend(Request request, Map<String, Object> suspensionContinueParameters) {
+        ActionContextAware actionContext = request.actionContext();
+
         Map<String, Object> continueParameters = new HashMap<>(request.additionalContinueParameters());
 
-        continueParameters.putAll(gatedToolSuspension.toContinueParameters());
+        continueParameters.putAll(suspensionContinueParameters);
 
         actionContext.suspend(new ActionContext.Suspend(continueParameters, request.expiresAt()));
 

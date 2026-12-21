@@ -1572,6 +1572,40 @@ class AbstractAiAgentChatActionTest {
         }
     }
 
+    private static final class ScriptedToolCallChatModel implements ChatModel {
+
+        private final List<Prompt> prompts = new ArrayList<>();
+        private final List<AssistantMessage.ToolCall> toolCalls;
+
+        private ScriptedToolCallChatModel(List<AssistantMessage.ToolCall> toolCalls) {
+            this.toolCalls = toolCalls;
+        }
+
+        @Override
+        public ChatResponse call(Prompt prompt) {
+            prompts.add(prompt);
+
+            AssistantMessage assistantMessage = prompts.size() > 1
+                ? new AssistantMessage("done")
+                : AssistantMessage.builder()
+                    .content("")
+                    .toolCalls(toolCalls)
+                    .build();
+
+            return new ChatResponse(List.of(new Generation(assistantMessage)));
+        }
+
+        @Override
+        public ChatOptions getOptions() {
+            return ToolCallingChatOptions.builder()
+                .build();
+        }
+
+        List<Prompt> getPrompts() {
+            return prompts;
+        }
+    }
+
     private static final class ToolLoopChatModel implements ChatModel {
 
         private static final int MAX_MODEL_CALLS = 5;
@@ -2690,6 +2724,10 @@ class AbstractAiAgentChatActionTest {
 
         private static final String GATED_TOOL_INPUT = "{\"channel\": \"#general\", \"text\": \"hi\"}";
         private static final String GATED_TOOL_NAME = "SLACK_SEND_MESSAGE";
+        private static final String SECOND_GATED_TOOL_NAME = "EMAIL_SEND";
+
+        private static final Map<String, ComponentConnection> TEST_RUN_CONNECTIONS = Map.of(
+            "model_1", new ComponentConnection("testComponent", 1, 1L, Map.of(), null));
 
         private static final Parameters NO_SIMULATION_INPUT = ParametersFactory.create(Map.of());
 
@@ -2725,6 +2763,7 @@ class AbstractAiAgentChatActionTest {
                             "type", "slack/v1/sendMessage",
                             "parameters", Map.of())))));
 
+        private final ToolCallback secondToolCallback = mock(ToolCallback.class);
         private final ToolCallback toolCallback = mock(ToolCallback.class);
 
         private final ActionContextAware context = mock(
@@ -3465,6 +3504,235 @@ class AbstractAiAgentChatActionTest {
                 data(true, null), Map.of(), EXTENSIONS, context, null);
 
             verify(componentRuleEnforcer, never()).recordApprovalResolution(any(), any(), anyBoolean(), any(), any());
+        }
+
+        @Test
+        void testDenyWithACommentAfterATestRunPause() throws Exception {
+            ScriptedToolCallChatModel chatModel = stubGatedTestRun(
+                new AssistantMessage.ToolCall("call-1", "function", GATED_TOOL_NAME, GATED_TOOL_INPUT));
+
+            ActionContext.Suspend suspend = pauseTestRun();
+
+            assertThat(getInteraction(suspend)).containsEntry("toolName", GATED_TOOL_NAME);
+
+            ChatResponse chatResponse = resumeTestRun(
+                suspend, Map.of("approved", false, "comment", "not now"), new AtomicReference<>());
+
+            assertThat(getText(chatResponse)).isEqualTo("done");
+            assertThat(getLastToolResult(chatModel))
+                .contains("\"denied\":true")
+                .contains("Denied by reviewer: not now");
+
+            verify(toolCallback, never()).call(anyString(), any());
+        }
+
+        @Test
+        void testApproveAfterATestRunPause() throws Exception {
+            ScriptedToolCallChatModel chatModel = stubGatedTestRun(
+                new AssistantMessage.ToolCall("call-1", "function", GATED_TOOL_NAME, GATED_TOOL_INPUT));
+
+            when(toolCallback.call(eq(GATED_TOOL_INPUT), any(ToolContext.class))).thenReturn("message sent: ts=1721");
+
+            ActionContext.Suspend suspend = pauseTestRun();
+
+            verify(toolCallback, never()).call(anyString(), any());
+
+            AtomicReference<ActionContext.@Nullable Suspend> suspendReference = new AtomicReference<>();
+
+            ChatResponse chatResponse = resumeTestRun(
+                suspend, Map.of("approved", true, "comment", "ship it"), suspendReference);
+
+            assertThat(getText(chatResponse)).isEqualTo("done");
+            assertThat(suspendReference.get()).isNull();
+            assertThat(getLastToolResult(chatModel))
+                .contains("message sent: ts=1721")
+                .contains("ship it");
+
+            verify(toolCallback).call(eq(GATED_TOOL_INPUT), any(ToolContext.class));
+        }
+
+        @Test
+        void testSecondGatedCallInOneTurnPausesAgain() throws Exception {
+            ScriptedToolCallChatModel chatModel = stubGatedTestRun(
+                new AssistantMessage.ToolCall("call-1", "function", GATED_TOOL_NAME, GATED_TOOL_INPUT),
+                new AssistantMessage.ToolCall("call-2", "function", SECOND_GATED_TOOL_NAME, "{\"to\":\"jane\"}"));
+
+            when(toolCallback.call(eq(GATED_TOOL_INPUT), any(ToolContext.class))).thenReturn("message sent: ts=1721");
+
+            ActionContext.Suspend firstSuspend = pauseTestRun();
+
+            assertThat(getInteraction(firstSuspend))
+                .containsEntry("toolName", GATED_TOOL_NAME)
+                .containsEntry("toolInput", GATED_TOOL_INPUT);
+
+            AtomicReference<ActionContext.@Nullable Suspend> secondSuspendReference = new AtomicReference<>();
+
+            resumeTestRun(firstSuspend, Map.of("approved", true), secondSuspendReference);
+
+            ActionContext.Suspend secondSuspend = Objects.requireNonNull(secondSuspendReference.get());
+
+            assertThat(getInteraction(secondSuspend))
+                .containsEntry("type", "approval_request")
+                .containsEntry("toolName", SECOND_GATED_TOOL_NAME)
+                .containsEntry("toolInput", "{\"to\":\"jane\"}");
+            assertThat(GatedToolSuspension.from(secondSuspend.continueParameters()))
+                .contains(new GatedToolSuspension(SECOND_GATED_TOOL_NAME, "{\"to\":\"jane\"}"));
+            assertThat(chatModel.getPrompts()).hasSize(1);
+
+            verify(toolCallback).call(eq(GATED_TOOL_INPUT), any(ToolContext.class));
+            verify(secondToolCallback, never()).call(anyString(), any());
+        }
+
+        private ScriptedToolCallChatModel stubGatedTestRun(AssistantMessage.ToolCall... toolCalls) throws Exception {
+            stubApprovalGate();
+
+            ScriptedToolCallChatModel chatModel = new ScriptedToolCallChatModel(List.of(toolCalls));
+            ModelFunction modelFunction = mock(ModelFunction.class);
+
+            when(clusterElementDefinitionService.<ModelFunction>getClusterElement("testComponent", 1, "testModel"))
+                .thenReturn(modelFunction);
+            when(modelFunction.apply(any(), any(), anyBoolean())).thenAnswer(invocation -> chatModel);
+            when(clusterElementDefinitionService.getClusterElement("email", 1, "send"))
+                .thenReturn(mock(MultipleConnectionsToolFunction.class));
+            when(clusterElementDefinitionService.getClusterElementDefinition(anyString(), eq(1), anyString()))
+                .thenReturn(mock(com.bytechef.platform.component.domain.ClusterElementDefinition.class));
+            when(secondToolCallback.getToolDefinition()).thenReturn(
+                DefaultToolDefinition.builder()
+                    .name(SECOND_GATED_TOOL_NAME)
+                    .description("Send an email")
+                    .inputSchema("{}")
+                    .build());
+            when(aiAgentToolFacade.getFunctionToolCallback(any(), anyMap(), isNull(), any())).thenAnswer(
+                invocation -> {
+                    ClusterElement clusterElement = invocation.getArgument(0);
+
+                    return "email_1".equals(clusterElement.getWorkflowNodeName()) ? secondToolCallback : toolCallback;
+                });
+
+            return chatModel;
+        }
+
+        private ActionContext.Suspend pauseTestRun() throws Exception {
+            AtomicReference<ActionContext.@Nullable Suspend> suspendReference = new AtomicReference<>();
+
+            ChatClient.ChatClientRequestSpec chatClientRequestSpec = createTestRunAction().getChatClientRequestSpec(
+                NO_SIMULATION_INPUT, TEST_RUN_CONNECTIONS, createTestRunExtensions(), null,
+                createPausableTestRunContext(suspendReference), List.of(new UserMessage("send the message")), false);
+
+            chatClientRequestSpec.call()
+                .chatResponse();
+
+            return Objects.requireNonNull(suspendReference.get());
+        }
+
+        private ChatResponse resumeTestRun(
+            ActionContext.Suspend suspend, Map<String, Object> data,
+            AtomicReference<ActionContext.@Nullable Suspend> suspendReference) throws Exception {
+
+            Map<String, ?> continueParameters = JsonUtils.readMap(JsonUtils.write(suspend.continueParameters()));
+
+            ChatClient.ChatClientRequestSpec chatClientRequestSpec = createTestRunAction().buildResumedRequestSpec(
+                NO_SIMULATION_INPUT, TEST_RUN_CONNECTIONS, createTestRunExtensions(),
+                ParametersFactory.create(continueParameters), ParametersFactory.create(data), null,
+                createPausableTestRunContext(suspendReference));
+
+            ChatClient.CallResponseSpec callResponseSpec = Objects.requireNonNull(chatClientRequestSpec)
+                .call();
+
+            return Objects.requireNonNull(callResponseSpec.chatResponse());
+        }
+
+        private TestAiAgentChatAction createTestRunAction() {
+            return new TestAiAgentChatAction(
+                aiAgentToolFacade, clusterElementDefinitionService, ToolCallingManager.builder()
+                    .build());
+        }
+
+        private static ActionContextAware createPausableTestRunContext(
+            AtomicReference<ActionContext.@Nullable Suspend> suspendReference) {
+
+            ActionContextAware actionContext = mock(ActionContextAware.class);
+
+            lenient().when(actionContext.isEditorEnvironment())
+                .thenReturn(true);
+            lenient().when(actionContext.isPausableTestRun())
+                .thenReturn(true);
+            when(actionContext.getSuspend()).thenAnswer(invocation -> suspendReference.get());
+
+            lenient().doAnswer(invocation -> {
+                suspendReference.set(invocation.getArgument(0));
+
+                return null;
+            })
+                .when(actionContext)
+                .suspend(any());
+
+            return actionContext;
+        }
+
+        private static Parameters createTestRunExtensions() {
+            return ParametersFactory.create(
+                Map.of(
+                    "clusterElements",
+                    Map.of(
+                        "model", buildModelClusterElement(),
+                        "tools",
+                        List.of(
+                            Map.of(
+                                "name", "approvalGate_1",
+                                "type", "aiAgentUtils/v1/approvalGate",
+                                "parameters", Map.of("name", "Outbound messages"),
+                                "clusterElements",
+                                Map.of(
+                                    "tools",
+                                    List.of(
+                                        Map.of(
+                                            "name", "slack_1",
+                                            "type", "slack/v1/sendMessage",
+                                            "parameters", Map.of()),
+                                        Map.of(
+                                            "name", "email_1",
+                                            "type", "email/v1/send",
+                                            "parameters", Map.of()))))))));
+        }
+
+        @SuppressWarnings("unchecked")
+        private static Map<String, Object> getInteraction(ActionContext.Suspend suspend) {
+            Map<String, ?> continueParameters = suspend.continueParameters();
+
+            assertThat(continueParameters)
+                .containsKey(MetadataConstants.TEST_RUN_INTERACTION)
+                .doesNotContainKey(MetadataConstants.APPROVAL_RESUME);
+
+            return (Map<String, Object>) continueParameters.get(MetadataConstants.TEST_RUN_INTERACTION);
+        }
+
+        private static String getLastToolResult(ScriptedToolCallChatModel chatModel) {
+            List<Prompt> prompts = chatModel.getPrompts();
+
+            assertThat(prompts).hasSize(2);
+
+            Prompt prompt = prompts.getLast();
+
+            List<Message> messages = prompt.getInstructions();
+
+            ToolResponseMessage toolResponseMessage = (ToolResponseMessage) messages.getLast();
+
+            List<ToolResponseMessage.ToolResponse> toolResponses = toolResponseMessage.getResponses();
+
+            assertThat(toolResponses).hasSize(1);
+
+            ToolResponseMessage.ToolResponse toolResponse = toolResponses.getFirst();
+
+            return toolResponse.responseData();
+        }
+
+        private static @Nullable String getText(ChatResponse chatResponse) {
+            Generation generation = Objects.requireNonNull(chatResponse.getResult());
+
+            AssistantMessage assistantMessage = generation.getOutput();
+
+            return assistantMessage.getText();
         }
 
         private static Parameters ruleContinueParameters() {
