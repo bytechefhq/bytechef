@@ -41,9 +41,11 @@ const EnvironmentPromotionStepContent = ({promotionDialog}: EnvironmentPromotion
     const {
         completeReturnToReview,
         destructiveChangeCount,
+        handleLinkTarget,
         handleTargetConnectionIdChange,
         handleTargetEnvironmentIdChange,
         isDestructiveAcknowledged,
+        isLinkTargetPending,
         isPreviewError,
         isPreviewLoading,
         isPreviewStale,
@@ -77,12 +79,15 @@ const EnvironmentPromotionStepContent = ({promotionDialog}: EnvironmentPromotion
     if (currentStep.id === 'target' || !preview) {
         return (
             <EnvironmentPromotionTargetStep
+                isLinkTargetPending={isLinkTargetPending}
                 isPreviewError={isPreviewError}
                 isPreviewLoading={isPreviewLoading}
+                onLinkTarget={handleLinkTarget}
                 onTargetEnvironmentIdChange={handleTargetEnvironmentIdChange}
                 preview={preview}
                 previewError={previewError}
                 targetEnvironmentId={targetEnvironmentId}
+                targetEnvironmentLabel={targetEnvironmentLabel}
                 targetEnvironmentOptions={targetEnvironmentOptions}
             />
         );
