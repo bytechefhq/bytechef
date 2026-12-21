@@ -118,6 +118,20 @@ class WorkflowEditorAgentConfigurationTest {
     }
 
     @Test
+    void testWorkflowEditorBuildPromptTakesTheLabelFromGetWorkflow() throws IOException {
+        Resource resource = new ClassPathResource("prompt_workflow_editor_build.txt");
+
+        assertThat(resource.getContentAsString(StandardCharsets.UTF_8))
+            .contains("Keep the existing workflow `label` from `getWorkflow` in your JSON")
+            .doesNotContain("from the current definition");
+    }
+
+    @Test
+    void testBuildWorkflowSubAgentPromptPromisesNoOutlineContext() {
+        assertThat(newPromptConfiguration().buildWorkflowSubAgentSystemPrompt(true)).doesNotContain("outline of");
+    }
+
+    @Test
     void testBuildWorkflowSubAgentPromptForbidsInventedLookupOptions() {
         String subAgentSection = buildWorkflowSubAgentSection(newPromptConfiguration(), true);
 

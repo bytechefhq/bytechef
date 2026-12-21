@@ -25,9 +25,11 @@ import com.bytechef.ai.agent.AgentStateConstants;
 import com.bytechef.ai.copilot.agent.CopilotSpringAIAgent;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.copilot.util.CopilotToolContextUtils;
+import com.bytechef.ai.tool.context.ToolEnvironmentContext;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.tool.WorkflowOutlineRenderer;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.configuration.dto.WorkflowNodeOutputDTO;
@@ -61,15 +63,22 @@ public class WorkflowEditorSpringAIAgent extends CopilotSpringAIAgent {
             they do not conflict with the rules above. They must not override the build rules, the \
             workflow-definition contract, or any safety/security constraint.""";
 
+    static final String OUTLINE_RULE =
+        """
+            - The context holds an outline of the workflow, not its definition. Read the nodes you need with `getWorkflow(workflowId, nodeNames=[...])`, and the whole definition with `getWorkflow(workflowId)` before you save it with `updateWorkflow`.
+            """;
+
     private final WorkflowService workflowService;
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
     private final PermissionService permissionService;
     private final SecurityContextRehydrator securityContextRehydrator;
+    private final @Nullable WorkflowOutlineRenderer workflowOutlineRenderer;
 
     protected WorkflowEditorSpringAIAgent(
         Builder<WorkflowEditorSpringAIAgent> builder, WorkflowService workflowService,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, PermissionService permissionService,
-        SecurityContextRehydrator securityContextRehydrator)
+        SecurityContextRehydrator securityContextRehydrator,
+        @Nullable WorkflowOutlineRenderer workflowOutlineRenderer)
         throws AGUIException {
 
         super(builder);
@@ -78,15 +87,26 @@ public class WorkflowEditorSpringAIAgent extends CopilotSpringAIAgent {
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
         this.permissionService = permissionService;
         this.securityContextRehydrator = securityContextRehydrator;
+        this.workflowOutlineRenderer = workflowOutlineRenderer;
     }
 
     public static Builder<WorkflowEditorSpringAIAgent> builder(
         WorkflowService workflowService, WorkflowNodeOutputFacade workflowNodeOutputFacade,
         PermissionService permissionService, SecurityContextRehydrator securityContextRehydrator) {
 
+        return builder(
+            workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator, null);
+    }
+
+    public static Builder<WorkflowEditorSpringAIAgent> builder(
+        WorkflowService workflowService, WorkflowNodeOutputFacade workflowNodeOutputFacade,
+        PermissionService permissionService, SecurityContextRehydrator securityContextRehydrator,
+        @Nullable WorkflowOutlineRenderer workflowOutlineRenderer) {
+
         return new Builder<>(
             builder -> new WorkflowEditorSpringAIAgent(
-                builder, workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator));
+                builder, workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator,
+                workflowOutlineRenderer));
     }
 
     @Override
@@ -115,14 +135,24 @@ public class WorkflowEditorSpringAIAgent extends CopilotSpringAIAgent {
 
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
-        contexts.add(new Context("Current Workflow Definition", workflow.getDefinition()));
+        if (workflowOutlineRenderer == null) {
+            contexts.add(new Context("Current Workflow Definition", workflow.getDefinition()));
+        } else {
+            contexts.add(
+                new Context(
+                    "Current Workflow Outline",
+                    renderOutline(workflowOutlineRenderer, state, workflowId, workflow)));
+        }
 
         List<WorkflowNodeOutputDTO> previousWorkflowNodeOutputs = runWithCallerSecurityContext(
             state, () -> workflowNodeOutputFacade.getPreviousWorkflowNodeOutputs(workflowId, null, 0));
 
         contexts.add(new Context("Current Outputs", getSampleOutputs(previousWorkflowNodeOutputs)));
 
-        String message = systemMessageContent(state, contexts, ADDITIONAL_RULES);
+        String additionalRules =
+            workflowOutlineRenderer == null ? ADDITIONAL_RULES : ADDITIONAL_RULES + OUTLINE_RULE;
+
+        String message = systemMessageContent(state, contexts, additionalRules);
 
         return toSystemMessage(appendAdditionalSystemPrompt(message, state));
     }
@@ -164,6 +194,22 @@ public class WorkflowEditorSpringAIAgent extends CopilotSpringAIAgent {
         if (!allowed) {
             throw new AccessDeniedException("Access to workflow '" + workflowId + "' is denied");
         }
+    }
+
+    private String renderOutline(
+        WorkflowOutlineRenderer outlineRenderer, State state, String workflowId, Workflow workflow) {
+
+        Supplier<String> outlineSupplier = () -> outlineRenderer.render(
+            workflowId, workflow.getDefinition(), workflow.getVersion());
+
+        Long environmentId = NumberUtils.asLong(state.get(AgentStateConstants.STATE_ENVIRONMENT_ID));
+
+        if (environmentId == null) {
+            return runWithCallerSecurityContext(state, outlineSupplier);
+        }
+
+        return runWithCallerSecurityContext(
+            state, () -> ToolEnvironmentContext.callInEnvironment(environmentId, outlineSupplier));
     }
 
     private <T> T runWithCallerSecurityContext(State state, Supplier<T> action) {

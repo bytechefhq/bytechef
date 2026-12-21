@@ -33,10 +33,12 @@ import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.tool.AutomationConfigurationAgentType;
+import com.bytechef.automation.configuration.tool.PersistedWorkflowChecker;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ReadProjectTools;
 import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ScriptTools;
+import com.bytechef.automation.configuration.tool.WorkflowOutlineRenderer;
 import com.bytechef.automation.configuration.tool.agent.WorkflowEditorSpringAIAgent;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
@@ -233,7 +235,8 @@ public class WorkflowEditorAgentConfiguration {
         WorkflowService workflowService, WorkflowNodeOutputFacade workflowNodeOutputFacade,
         Advisor questionAnswerAdvisor, PermissionService permissionService,
         SecurityContextRehydrator securityContextRehydrator,
-        OverrideChatClientResolver overrideChatClientResolver)
+        OverrideChatClientResolver overrideChatClientResolver,
+        ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider)
         throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
@@ -243,7 +246,8 @@ public class WorkflowEditorAgentConfiguration {
         tools.addAll(interactivePickerToolCallbacks.read());
 
         WorkflowEditorSpringAIAgent springAIAgent = WorkflowEditorSpringAIAgent.builder(
-            workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator)
+            workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator,
+            new WorkflowOutlineRenderer(persistedWorkflowCheckerProvider))
             .agentId(AutomationConfigurationAgentType.WORKFLOW_EDITOR_ASK.key())
             .chatMemory(chatMemory)
             .chatModel(chatModel)
@@ -266,7 +270,8 @@ public class WorkflowEditorAgentConfiguration {
         ComponentTools componentTools, TaskTools taskTools, ScriptTools scriptTools, WorkflowService workflowService,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, PermissionService permissionService,
         SecurityContextRehydrator securityContextRehydrator,
-        OverrideChatClientResolver overrideChatClientResolver)
+        OverrideChatClientResolver overrideChatClientResolver,
+        ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider)
         throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
@@ -278,7 +283,8 @@ public class WorkflowEditorAgentConfiguration {
         tools.addAll(interactivePickerToolCallbacks.write());
 
         return WorkflowEditorSpringAIAgent.builder(
-            workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator)
+            workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator,
+            new WorkflowOutlineRenderer(persistedWorkflowCheckerProvider))
             .agentId(AutomationConfigurationAgentType.WORKFLOW_EDITOR_BUILD.key())
             .chatMemory(chatMemory)
             .chatModel(chatModel)
