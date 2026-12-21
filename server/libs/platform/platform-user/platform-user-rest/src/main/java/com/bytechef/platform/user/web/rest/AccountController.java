@@ -221,21 +221,17 @@ public class AccountController {
             }
         }
 
-        Optional<User> userOptional = userService.activateRegistration(key);
+        Optional<User> userOptional;
+
+        if (tenantService.isMultiTenantEnabled()) {
+            userOptional = userService.activateRegistration(key, this::createTenantIfAbsent);
+        } else {
+            userOptional = userService.activateRegistration(key);
+        }
 
         if (userOptional.isEmpty()) {
             throw new AccountResourceException(
                 "No user was found for this activation key", AccountErrorType.USER_NOT_FOUND);
-        }
-
-        User user = userOptional.get();
-
-        if (tenantService.isMultiTenantEnabled() && !tenantService.tenantIdsByUserEmailExist(user.getEmail())) {
-            String tenantId = tenantService.createTenant();
-
-            user.setId(null);
-
-            TenantContext.runWithTenantId(tenantId, () -> userService.save(user));
         }
     }
 
@@ -541,6 +537,28 @@ public class AccountController {
 
         if (user.isEmpty()) {
             throw new AccountResourceException("No user was found for this reset key", AccountErrorType.USER_NOT_FOUND);
+        }
+    }
+
+    private void createTenantIfAbsent(User user) {
+        if (tenantService.tenantIdsByUserEmailExist(user.getEmail())) {
+            return;
+        }
+
+        String tenantId = tenantService.createTenant();
+
+        user.setId(null);
+
+        try {
+            TenantContext.runWithTenantId(tenantId, () -> userService.save(user));
+        } catch (RuntimeException exception) {
+            try {
+                tenantService.deleteTenant(tenantId);
+            } catch (RuntimeException deleteException) {
+                exception.addSuppressed(deleteException);
+            }
+
+            throw exception;
         }
     }
 
