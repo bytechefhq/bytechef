@@ -236,6 +236,7 @@ class AuditDataContractTest {
         Map.entry("ProjectCodeWorkflowFacadeImpl.save", DEFINITION_EDIT),
         Map.entry("ProjectCodeWorkflowFacadeImpl.updateCodeWorkflowSource", DEFINITION_EDIT),
         Map.entry("ProjectDeploymentFacadeImpl.resolveProjectDeploymentLineage", PROMOTION_PREVIEW),
+        Map.entry("ProjectDeploymentPromotionContributor.dependencies", PROMOTION_PREVIEW),
         Map.entry("ProjectDeploymentPromotionContributor.link", RECORDED_BY_CALLER),
         Map.entry("ProjectDeploymentPromotionContributor.linkCandidates", PROMOTION_PREVIEW),
         Map.entry("ProjectDeploymentPromotionContributor.preview", PROMOTION_PREVIEW),
