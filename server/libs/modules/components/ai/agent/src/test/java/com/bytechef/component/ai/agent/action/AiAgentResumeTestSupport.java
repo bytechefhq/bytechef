@@ -26,6 +26,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.llm.ChatModel.Format;
+import com.bytechef.component.ai.llm.ChatModel.ResponseFormat;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
@@ -127,7 +128,17 @@ final class AiAgentResumeTestSupport {
 
         when(clusterElementDefinitionService.<ModelFunction>getClusterElement(
             eq("testComponent"), eq(1), eq("testModel"))).thenReturn(modelFunction);
-        when(modelFunction.apply(any(), any(), anyBoolean())).thenAnswer(invocation -> chatModel);
+        when(modelFunction.apply(any(), any(), anyBoolean())).thenAnswer(invocation -> {
+            boolean responseFormatRequired = invocation.getArgument(2);
+
+            if (responseFormatRequired) {
+                Parameters inputParameters = invocation.getArgument(0);
+
+                inputParameters.getRequiredFromPath("response.responseFormat", ResponseFormat.class);
+            }
+
+            return chatModel;
+        });
 
         ToolCallbackProvider toolCallbackProvider = createToolCallbackProvider();
 
