@@ -64,11 +64,11 @@ export default function createClusterElementsEdges({
                 createdEdges.push(createEdgeForMultipleClusterElementNode(clusterRootId, node));
 
                 // For nested roots
-                if (node.data.clusterElements) {
+                if (node.data.isNestedClusterRoot) {
                     const componentName = (node.data.type as string)?.split('/')[0];
                     const nestedDefinition = nestedClusterRootsDefinitions[componentName];
 
-                    if (nestedDefinition && node.data.clusterElements) {
+                    if (nestedDefinition) {
                         const nestedEdges = createClusterElementsEdges({
                             clusterRootComponentDefinition: nestedDefinition,
                             clusterRootId: node.id,
@@ -94,11 +94,11 @@ export default function createClusterElementsEdges({
                     createdEdges.push(createEdgeForClusterElementNode(clusterRootId, singleNode));
 
                     // For nested roots
-                    if (singleNode.data.clusterElements) {
+                    if (singleNode.data.isNestedClusterRoot) {
                         const componentName = (singleNode.data.type as string)?.split('/')[0];
                         const nestedDefinition = nestedClusterRootsDefinitions[componentName];
 
-                        if (nestedDefinition && singleNode.data.clusterElements) {
+                        if (nestedDefinition) {
                             const nestedEdges = createClusterElementsEdges({
                                 clusterRootComponentDefinition: nestedDefinition,
                                 clusterRootId: singleNode.id,
