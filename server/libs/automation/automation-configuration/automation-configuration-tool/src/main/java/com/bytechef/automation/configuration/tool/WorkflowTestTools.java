@@ -186,8 +186,9 @@ public class WorkflowTestTools {
                 .getName();
 
         return new WorkflowTestTaskInfo(
-            name, taskExecutionDTO.title(), getStatusName(taskExecutionDTO.status()),
-            capValue(taskExecutionDTO.input()), capValue(taskExecutionDTO.output()),
+            name, taskExecutionDTO.title(), taskExecutionDTO.type(), getStatusName(taskExecutionDTO.status()),
+            taskExecutionDTO.startDate(), taskExecutionDTO.endDate(), capValue(taskExecutionDTO.input()),
+            capValue(taskExecutionDTO.output()),
             getErrorMessage(taskExecutionDTO.error()));
     }
 
