@@ -184,7 +184,8 @@ class DataTablePromotionContributorIntTest {
     void testPromoteRollsBackWhenADependencyFails() {
         long ordersId = createTable("orders", SOURCE_ENVIRONMENT_ID, new ColumnSpec("title", ColumnType.STRING));
 
-        createTable("parcels", SOURCE_ENVIRONMENT_ID, new ColumnSpec("sent", ColumnType.BOOLEAN));
+        long parcelsId = createTable("parcels", SOURCE_ENVIRONMENT_ID, new ColumnSpec("sent", ColumnType.BOOLEAN));
+
         createTable("parcels", TARGET_ENVIRONMENT_ID, new ColumnSpec("sent", ColumnType.DATE));
 
         long projectDeploymentId = createDataTableProjectDeployment("orders", "parcels");
@@ -194,6 +195,15 @@ class DataTablePromotionContributorIntTest {
 
         assertThat(preview.warnings()).noneMatch(warning -> warning.contains("cannot be promoted"));
 
+        List<String> changedTableNames = preview.changes()
+            .stream()
+            .filter(change -> !PROJECT_DEPLOYMENT.equals(change.assetType()))
+            .map(change -> change.parentName() == null ? change.name() : change.parentName())
+            .toList();
+
+        assertThat(changedTableNames.indexOf("orders")).isNotNegative()
+            .isLessThan(changedTableNames.indexOf("parcels"));
+
         assertThatThrownBy(
             () -> environmentPromotionFacade.promote(
                 PROJECT_DEPLOYMENT, projectDeploymentId, SOURCE_ENVIRONMENT_ID, TARGET_ENVIRONMENT_ID, Map.of(),
@@ -201,6 +211,7 @@ class DataTablePromotionContributorIntTest {
                     .isInstanceOf(ConfigurationException.class);
 
         assertThat(tableExists(ordersId, TARGET_ENVIRONMENT_ID)).isFalse();
+        assertThat(targetColumns(parcelsId)).containsExactly(new ColumnSpec("sent", ColumnType.DATE));
         assertThat(countProjectDeployments(TARGET_ENVIRONMENT_ID)).isZero();
     }
 
