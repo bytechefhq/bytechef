@@ -26,11 +26,15 @@ public final class AiHubStateKeys {
 
     public static final String VERIFIED_TENANT_ID = SERVER_KEY_PREFIX + "verifiedTenantId";
 
+    public static final String APPLIED_SKILLS = SERVER_KEY_PREFIX + "appliedSkills";
+
     public static final String USER_SELECTED_LLM_PROVIDER_KEY = "userSelectedLlmProvider";
 
     public static final String USER_SELECTED_LLM_MODEL_KEY = "userSelectedLlmModel";
 
     public static final String USER_SELECTED_REASONING_EFFORT_KEY = "userSelectedReasoningEffort";
+
+    public static final String SELECTED_SKILL_IDS_KEY = "selectedSkillIds";
 
     public static final String ENVIRONMENT_ID = "environmentId";
 
