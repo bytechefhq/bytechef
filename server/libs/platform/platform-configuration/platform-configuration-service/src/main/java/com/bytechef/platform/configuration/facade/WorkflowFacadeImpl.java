@@ -29,6 +29,7 @@ import com.bytechef.platform.configuration.dto.WorkflowDTO;
 import com.bytechef.platform.configuration.dto.WorkflowTaskDTO;
 import com.bytechef.platform.configuration.dto.WorkflowTriggerDTO;
 import com.bytechef.platform.definition.WorkflowNodeType;
+import com.bytechef.platform.workflow.execution.SuspendingTasks;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
@@ -95,6 +96,10 @@ public class WorkflowFacadeImpl implements WorkflowFacade {
 
     private boolean checkTasksForSseStreamResponse(List<WorkflowTask> tasks) {
         for (WorkflowTask task : tasks) {
+            if (SuspendingTasks.isSuspending(task)) {
+                return true;
+            }
+
             WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(task.getType());
 
             Optional<ComponentDefinition> componentDefinition = componentDefinitionService.fetchComponentDefinition(
