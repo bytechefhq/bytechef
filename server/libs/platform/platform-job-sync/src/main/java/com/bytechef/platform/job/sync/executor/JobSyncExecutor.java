@@ -1119,8 +1119,6 @@ public class JobSyncExecutor {
         return jobWaitOutcome.interrupted();
     }
 
-    // The job is stored as stopped before its suspended event is delivered. A resume that started in between would lose
-    // its listeners and its wait to the late event.
     private boolean awaitSuspendedEvent(long jobId) {
         CountDownLatch suspendedEventLatch = getSuspendedEventLatch(jobId);
 
