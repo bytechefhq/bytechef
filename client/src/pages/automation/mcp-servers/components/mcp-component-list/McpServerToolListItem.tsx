@@ -69,7 +69,11 @@ const McpServerToolListItem = ({
             subtitle={subtitle}
             title={title}
         >
-            {toolSelection.filterType === 'all' ? (
+            {toolSelection.filterType === 'permissions' ? (
+                <p className="py-3 text-sm text-content-neutral-secondary">
+                    Edit the component to see the permission of each tool.
+                </p>
+            ) : toolSelection.filterType === 'all' ? (
                 <p className="py-3 text-sm text-content-neutral-secondary">Every tool of this MCP server is exposed.</p>
             ) : (
                 <fieldset className="border-0 px-0 py-3">

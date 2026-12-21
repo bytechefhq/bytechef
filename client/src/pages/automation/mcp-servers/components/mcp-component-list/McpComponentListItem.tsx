@@ -35,6 +35,7 @@ const McpComponentListItem = ({mcpComponent, mcpServer}: {mcpComponent: McpCompo
                 componentName={mcpComponent.componentName}
                 componentVersion={mcpComponent.componentVersion}
                 connectionId={mcpComponent.connectionId}
+                mcpServerId={mcpServer.id}
                 mcpTools={mcpComponent.mcpTools}
                 renderEditDialog={(open, onOpenChange) => (
                     <McpComponentDialog

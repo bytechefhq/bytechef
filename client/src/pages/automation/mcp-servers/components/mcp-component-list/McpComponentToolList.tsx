@@ -12,6 +12,7 @@ interface McpComponentToolListProps {
     componentVersion: number;
     connectionId?: string | null;
     embedded?: boolean;
+    mcpServerId?: string;
     mcpTools?: Array<McpTool | null> | null;
     renderEditDialog: (open: boolean, onOpenChange: (open: boolean) => void) => ReactNode;
 }
@@ -21,6 +22,7 @@ const McpComponentToolList = ({
     componentVersion,
     connectionId,
     embedded = false,
+    mcpServerId,
     mcpTools,
     renderEditDialog,
 }: McpComponentToolListProps) => {
@@ -66,6 +68,7 @@ const McpComponentToolList = ({
                     embedded={embedded}
                     enabledSwitchVisible={!embedded}
                     key={tool.name}
+                    mcpServerId={mcpServerId}
                     mcpTool={tool}
                     unusableByConnectedUsers={embedded && toolsProviderNames.has(tool.name)}
                 />

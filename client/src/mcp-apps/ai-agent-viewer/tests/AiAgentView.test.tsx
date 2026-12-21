@@ -65,6 +65,25 @@ describe('AiAgentView', () => {
         expect(screen.getByText('Approval gate')).toBeInTheDocument();
     });
 
+    it('shows the permissions of an MCP server', () => {
+        render(
+            <AiAgentView
+                data={{
+                    ...SAMPLE_AI_AGENT,
+                    tools: [
+                        {
+                            componentName: 'mcpClient',
+                            permissionsSummary: 'Read-only: Allow, Write: Ask first',
+                            requiresApproval: false,
+                        },
+                    ],
+                }}
+            />
+        );
+
+        expect(screen.getByText('Read-only: Allow, Write: Ask first')).toBeInTheDocument();
+    });
+
     it('renders an empty, unpublished agent', () => {
         render(
             <AiAgentView

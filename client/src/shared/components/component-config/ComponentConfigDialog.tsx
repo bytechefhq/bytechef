@@ -32,7 +32,7 @@ import useFormDisplayConditions from '@/shared/queries/platform/useFormDisplayCo
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {PropertyAllType} from '@/shared/types';
 import {PlusIcon} from 'lucide-react';
-import {type ReactNode, useEffect, useMemo, useRef, useState} from 'react';
+import {type ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useForm} from 'react-hook-form';
 
 import keepEditedValues from './utils/keepEditedValues';
@@ -56,6 +56,12 @@ export interface ComponentConfigDialogValuesI {
     parameters: Record<string, unknown>;
 }
 
+interface ComponentConfigPropertiesPropsI {
+    connectionId?: number;
+    onChange: (parameters: Record<string, unknown>) => void;
+    parameters: Record<string, unknown>;
+}
+
 interface ComponentConfigDialogPropsI {
     connectionFilter?: (connection: Connection) => boolean;
     connectionPrefillValue?: string;
@@ -67,6 +73,7 @@ interface ComponentConfigDialogPropsI {
     submitLabel?: string;
     picker?: ReactNode;
     excludedPropertyNames?: string[];
+    renderProperties?: (props: ComponentConfigPropertiesPropsI) => ReactNode;
     target: ComponentConfigDialogTargetI | null;
     title?: string;
     description?: string;
@@ -88,6 +95,7 @@ const ComponentConfigDialog = ({
     open,
     pending,
     picker,
+    renderProperties,
     selectionKey,
     size = 'md',
     submitLabel,
@@ -104,6 +112,7 @@ const ComponentConfigDialog = ({
         form,
         handleConnectionCreate,
         handleFormSubmit,
+        handleParametersChange,
         properties,
         propertiesLoading,
     } = useComponentConfigForm({
@@ -111,6 +120,7 @@ const ComponentConfigDialog = ({
         excludedPropertyNames,
         initialValues,
         onSubmit,
+        propertiesEnabled: !renderProperties,
         selectionKey,
         target,
         workspaceId,
@@ -136,7 +146,7 @@ const ComponentConfigDialog = ({
     const {displayConditions: formDisplayConditions} = useFormDisplayConditions({
         componentName: target?.componentName,
         componentVersion: target?.componentVersion,
-        enabled: target != null,
+        enabled: target != null && !renderProperties,
         operationName: target?.clusterElementName,
         operationType:
             target?.kind === 'TRIGGER' ? ComponentOperationType.Trigger : ComponentOperationType.ClusterElement,
@@ -153,7 +163,13 @@ const ComponentConfigDialog = ({
     const resolvedSubmitLabel = submitLabel ?? 'Save';
     const submitInProgressLabel = `${resolvedSubmitLabel.replace(/e?$/, '')}ing…`;
 
-    const propertiesPanel = propertiesLoading ? (
+    const propertiesPanel = renderProperties ? (
+        renderProperties({
+            connectionId: formValues.connectionId ? Number(formValues.connectionId) : undefined,
+            onChange: handleParametersChange,
+            parameters: formValues.parameters ?? {},
+        })
+    ) : propertiesLoading ? (
         <p className="text-sm text-muted-foreground">Loading properties…</p>
     ) : properties.length > 0 ? (
         <fieldset className="space-y-4 border-0 p-0">
@@ -356,6 +372,7 @@ interface UseComponentConfigFormPropsI {
     excludedPropertyNames?: string[];
     initialValues?: ComponentConfigDialogInitialValuesI;
     onSubmit: (values: ComponentConfigDialogValuesI) => Promise<void> | void;
+    propertiesEnabled: boolean;
     selectionKey?: string;
     target: ComponentConfigDialogTargetI | null;
     workspaceId: number;
@@ -366,6 +383,7 @@ function useComponentConfigForm({
     excludedPropertyNames,
     initialValues,
     onSubmit,
+    propertiesEnabled,
     selectionKey,
     target,
     workspaceId,
@@ -386,7 +404,7 @@ function useComponentConfigForm({
             componentName: target?.componentName ?? '',
             componentVersion: target?.componentVersion ?? 1,
         },
-        {enabled: target != null && !isTriggerTarget}
+        {enabled: propertiesEnabled && target != null && !isTriggerTarget}
     );
 
     const {data: triggerDefinition, isLoading: triggerLoading} = useGetTriggerDefinitionQuery(
@@ -395,7 +413,7 @@ function useComponentConfigForm({
             componentVersion: target?.componentVersion ?? 1,
             triggerName: target?.clusterElementName ?? '',
         },
-        target != null && isTriggerTarget
+        propertiesEnabled && target != null && isTriggerTarget
     );
 
     const propertiesLoading = isTriggerTarget ? triggerLoading : clusterElementLoading;
@@ -425,6 +443,10 @@ function useComponentConfigForm({
     const excludedPropertyNamesKey = (excludedPropertyNames ?? []).join(',');
 
     const properties = useMemo(() => {
+        if (!propertiesEnabled) {
+            return [];
+        }
+
         const targetProperties = isTriggerTarget
             ? ((triggerDefinition?.properties ?? []) as unknown as PropertyAllType[])
             : ((clusterElementDefinition?.clusterElementDefinition?.properties ?? []) as unknown as PropertyAllType[]);
@@ -436,7 +458,7 @@ function useComponentConfigForm({
         const excluded = new Set(excludedPropertyNamesKey.split(','));
 
         return targetProperties.filter((property) => !property.name || !excluded.has(property.name));
-    }, [clusterElementDefinition, excludedPropertyNamesKey, isTriggerTarget, triggerDefinition]);
+    }, [clusterElementDefinition, excludedPropertyNamesKey, isTriggerTarget, propertiesEnabled, triggerDefinition]);
 
     const defaultParameters = useMemo(() => {
         const seeded: Record<string, unknown> = {};
@@ -552,6 +574,11 @@ function useComponentConfigForm({
         form.setValue('connectionId', String(connectionId));
     };
 
+    const handleParametersChange = useCallback(
+        (parameters: Record<string, unknown>) => form.setValue('parameters', parameters, {shouldDirty: true}),
+        [form]
+    );
+
     const sanitize = (record: Record<string, unknown>): Record<string, unknown> =>
         Object.fromEntries(
             Object.entries(record).map(([key, value]) => {
@@ -584,6 +611,7 @@ function useComponentConfigForm({
         form,
         handleConnectionCreate,
         handleFormSubmit,
+        handleParametersChange,
         properties,
         propertiesLoading,
     };

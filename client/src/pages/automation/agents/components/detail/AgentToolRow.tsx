@@ -1,8 +1,13 @@
+import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import AgentToolRowLabel from '@/pages/automation/agents/components/detail/AgentToolRowLabel';
 import useAgentToolMcpServer from '@/pages/automation/agents/hooks/useAgentToolMcpServer';
+import {
+    getMcpServerToolSelection,
+    isMcpServerTools,
+} from '@/shared/components/mcp-server/utils/mcpServerToolComponents';
 import {AiAgentElement} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componentDefinitions.queries';
 import {SettingsIcon, Trash2Icon, WorkflowIcon} from 'lucide-react';
@@ -29,6 +34,10 @@ const AgentToolRow = ({element, isBusy, onConfigure, onDelete, onRequiresApprova
 
     const mcpServerLabel = mcpServer && [mcpServer.title, mcpServer.connectionName].filter(Boolean).join(' / ');
 
+    const toolSelection = isMcpServerTools(componentName, actionName)
+        ? getMcpServerToolSelection(element.parameters?.parameters as Record<string, unknown> | undefined)
+        : undefined;
+
     return (
         <li
             aria-label={mcpServerLabel || `${componentName} / ${actionName}`}
@@ -42,13 +51,17 @@ const AgentToolRow = ({element, isBusy, onConfigure, onDelete, onRequiresApprova
             />
 
             <div className="flex items-center gap-1">
-                <Switch
-                    checked={!!element.parameters?.requiresApproval}
-                    disabled={isBusy}
-                    label="Requires approval"
-                    onCheckedChange={(checked) => onRequiresApprovalToggle(element, checked)}
-                    variant="small"
-                />
+                {toolSelection?.filterType === 'permissions' ? (
+                    <Badge label={toolSelection.summary} styleType="secondary-filled" weight="regular" />
+                ) : (
+                    <Switch
+                        checked={!!element.parameters?.requiresApproval}
+                        disabled={isBusy}
+                        label="Requires approval"
+                        onCheckedChange={(checked) => onRequiresApprovalToggle(element, checked)}
+                        variant="small"
+                    />
+                )}
 
                 {componentDefinition?.clusterRoot ? (
                     <Tooltip>

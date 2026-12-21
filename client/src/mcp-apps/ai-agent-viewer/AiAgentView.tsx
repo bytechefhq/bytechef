@@ -128,6 +128,8 @@ export default function AiAgentView({data}: AiAgentViewProps) {
                                     )}
                                 </span>
 
+                                {tool.permissionsSummary && <Badge>{tool.permissionsSummary}</Badge>}
+
                                 {tool.requiresApproval && <Badge>Requires approval</Badge>}
                             </li>
                         ))}

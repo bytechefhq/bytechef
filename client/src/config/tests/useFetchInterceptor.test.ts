@@ -998,6 +998,25 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.toastError).not.toHaveBeenCalled();
         });
 
+        it.each(['aiAgentMcpClientTools', 'mcpServerMcpClientTools', 'workflowNodeMcpClientTools'])(
+            'skips the toast for a failed %s, whose reason the permissions panel shows',
+            async (path) => {
+                renderHook(() => useFetchInterceptor());
+
+                hoisted.registeredHandlers!.response(
+                    createMockResponse({
+                        jsonData: {errors: [{message: 'Server not reachable', path: [path]}]},
+                        status: 200,
+                        url: 'http://localhost/graphql',
+                    })
+                );
+
+                await flush();
+
+                expect(hoisted.toastError).not.toHaveBeenCalled();
+            }
+        );
+
         it('skips the toast for a failed AI Hub chat title, which the chats sidebar marks', async () => {
             renderHook(() => useFetchInterceptor());
 

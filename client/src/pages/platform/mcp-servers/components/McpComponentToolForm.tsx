@@ -1,6 +1,8 @@
+import McpServerToolPermissionsForm from '@/pages/platform/mcp-servers/components/McpServerToolPermissionsForm';
 import McpToolFormFields from '@/pages/platform/mcp-servers/components/McpToolFormFields';
 import useMcpToolOptionsLoader from '@/pages/platform/mcp-servers/hooks/useMcpToolOptionsLoader';
 import {ClusterElementProvider} from '@/pages/platform/workflow-editor/components/properties/ClusterElementContext';
+import {isMcpServerTools} from '@/shared/components/mcp-server/utils/mcpServerToolComponents';
 import {ComponentOperationType} from '@/shared/middleware/graphql';
 import useFormDisplayConditions from '@/shared/queries/platform/useFormDisplayConditions';
 import {PropertyAllType} from '@/shared/types';
@@ -12,13 +14,33 @@ interface McpComponentToolFormProps {
     connectionId?: string | null;
     connectionRequired?: boolean;
     form: UseFormReturn<Record<string, unknown>>;
+    isNew?: boolean;
     mcpComponentId?: string;
     mcpServerId?: string;
     properties: PropertyAllType[];
     toolName: string;
 }
 
-const McpComponentToolForm = ({
+const McpComponentToolForm = (props: McpComponentToolFormProps) => {
+    const {componentName, connectionId, form, isNew, mcpServerId, toolName} = props;
+
+    if (isMcpServerTools(componentName, toolName)) {
+        return (
+            <McpServerToolPermissionsForm
+                connectionId={connectionId}
+                form={form}
+                isNew={isNew}
+                mcpServerId={mcpServerId}
+            />
+        );
+    }
+
+    return <McpComponentToolPropertiesForm {...props} />;
+};
+
+export default McpComponentToolForm;
+
+const McpComponentToolPropertiesForm = ({
     componentName,
     componentVersion,
     connectionId,
@@ -76,5 +98,3 @@ const McpComponentToolForm = ({
         </ClusterElementProvider>
     );
 };
-
-export default McpComponentToolForm;
