@@ -90,7 +90,7 @@ public class WorkflowExecutionViewerMcpContributorConfiguration {
                         "Read-only workflow execution timeline rendered while a workflow is test-run via MCP tools",
                         "testWorkflow shows the run it just made: status, timing and the input, output and error " +
                             "of each task",
-                        WorkflowExecutionViewerMcpContributorConfiguration::shapeWorkflowExecution));
+                        WorkflowExecutionViewerMcpContributorConfiguration::shapeWorkflowTestResult));
             }
 
             private McpAppUiDescriptor getWorkflowExecutionDescriptor() {
@@ -114,5 +114,31 @@ public class WorkflowExecutionViewerMcpContributorConfiguration {
         }
 
         return new LinkedHashMap<>(result);
+    }
+
+    static @Nullable Map<String, Object> shapeWorkflowTestResult(String resultText) {
+        Map<String, ?> result = JsonUtils.readMap(resultText);
+
+        if (!(result.get("taskExecutions") instanceof List<?>)) {
+            return null;
+        }
+
+        Map<String, Object> shaped = new LinkedHashMap<>(result);
+
+        shaped.put("id", shaped.remove("testJobId"));
+        shaped.put("status", shaped.remove("outcome"));
+
+        Object triggerOutput = shaped.remove("triggerOutput");
+
+        if (triggerOutput != null) {
+            Map<String, Object> trigger = new LinkedHashMap<>();
+
+            trigger.put("output", triggerOutput);
+            trigger.put("status", "COMPLETED");
+
+            shaped.put("trigger", trigger);
+        }
+
+        return shaped;
     }
 }
