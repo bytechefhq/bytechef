@@ -816,5 +816,57 @@ describe('AgentToolsCard', () => {
 
             await expectPlainComponentDialog(user);
         });
+
+        describe('tool rows', () => {
+            const renderRow = (connectionId: string) => {
+                getComponentDefinitionQuery.mockReturnValue({data: mcpClientDefinition});
+                getWorkspaceConnectionsQuery.mockReturnValue({
+                    data: [
+                        {connectionParameters: {url: 'https://mcp.notion.com/mcp'}, id: 4, name: 'Team Notion'},
+                        {connectionParameters: {url: 'https://mcp.example.com'}, id: 5, name: 'Team Internal'},
+                    ],
+                });
+                mcpServerCatalogTab.mockReturnValue({
+                    catalogEntries: CATALOG_ENTRIES,
+                    isMcpServerToolsTabEnabled: true,
+                });
+
+                wrap(
+                    <AgentToolsCard
+                        agentId="agent-1"
+                        elements={[
+                            {
+                                ...toolElement,
+                                connectionId,
+                                parameters: {actionName: 'mcpTools', componentName: 'mcpClient', componentVersion: 1},
+                            },
+                        ]}
+                    />
+                );
+            };
+
+            it('names the server and the connection of a catalog server', () => {
+                renderRow('4');
+
+                expect(screen.getByRole('listitem', {name: 'Notion / Team Notion'})).toHaveTextContent(
+                    'Notion / Team Notion'
+                );
+            });
+
+            it('names the connection of a server outside the catalog', () => {
+                renderRow('5');
+
+                const row = screen.getByRole('listitem', {name: 'Team Internal'});
+
+                expect(within(row).getByText('Team Internal')).toBeInTheDocument();
+                expect(row).not.toHaveTextContent('/');
+            });
+
+            it('falls back to the component when the connection is not in the list', () => {
+                renderRow('99');
+
+                expect(screen.getByRole('listitem', {name: 'mcpClient / mcpTools'})).toHaveTextContent('MCP Client');
+            });
+        });
     });
 });
