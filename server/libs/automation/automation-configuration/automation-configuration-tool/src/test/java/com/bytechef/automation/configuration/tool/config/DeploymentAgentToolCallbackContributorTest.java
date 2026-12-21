@@ -119,6 +119,6 @@ class DeploymentAgentToolCallbackContributorTest {
 
         return configuration.projectAgentToolCallbackContributor(
             mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ObjectProvider.class),
-            mock(ObjectProvider.class), provider);
+            mock(ObjectProvider.class), provider, mock(ObjectProvider.class));
     }
 }

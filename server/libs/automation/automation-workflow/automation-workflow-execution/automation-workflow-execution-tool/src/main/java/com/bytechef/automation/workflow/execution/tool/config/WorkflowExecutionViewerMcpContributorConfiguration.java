@@ -47,6 +47,8 @@ public class WorkflowExecutionViewerMcpContributorConfiguration {
 
     private static final String GET_WORKFLOW_EXECUTION_TOOL_NAME = "getWorkflowExecution";
 
+    private static final String TEST_WORKFLOW_TOOL_NAME = "testWorkflow";
+
     private static final Set<String> TOOL_NAMES = Set.of(GET_WORKFLOW_EXECUTION_TOOL_NAME, "listWorkflowExecutions");
 
     @Bean
@@ -81,15 +83,25 @@ public class WorkflowExecutionViewerMcpContributorConfiguration {
             @Override
             public Map<String, McpAppUiDescriptor> getMcpAppUiDescriptors() {
                 return Map.of(
-                    GET_WORKFLOW_EXECUTION_TOOL_NAME,
+                    GET_WORKFLOW_EXECUTION_TOOL_NAME, getWorkflowExecutionDescriptor(),
+                    TEST_WORKFLOW_TOOL_NAME,
                     new McpAppUiDescriptor(
                         WORKFLOW_EXECUTION_VIEWER_URI, "ByteChef Workflow Execution Viewer",
-                        "Read-only workflow execution timeline rendered while executions are read via MCP tools",
-                        "getWorkflowExecution shows a workflow run's status, timing and the input, output and error " +
-                            "of each task by its workflowExecutionId (listWorkflowExecutions finds the id; both take a "
-                            +
-                            "workspaceId and an environment)",
+                        "Read-only workflow execution timeline rendered while a workflow is test-run via MCP tools",
+                        "testWorkflow shows the run it just made: status, timing and the input, output and error " +
+                            "of each task",
                         WorkflowExecutionViewerMcpContributorConfiguration::shapeWorkflowExecution));
+            }
+
+            private McpAppUiDescriptor getWorkflowExecutionDescriptor() {
+                return new McpAppUiDescriptor(
+                    WORKFLOW_EXECUTION_VIEWER_URI, "ByteChef Workflow Execution Viewer",
+                    "Read-only workflow execution timeline rendered while executions are read via MCP tools",
+                    "getWorkflowExecution shows a workflow run's status, timing and the input, output and error " +
+                        "of each task by its workflowExecutionId (listWorkflowExecutions finds the id; both take a "
+                        +
+                        "workspaceId and an environment)",
+                    WorkflowExecutionViewerMcpContributorConfiguration::shapeWorkflowExecution);
             }
         };
     }

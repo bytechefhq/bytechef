@@ -22,6 +22,7 @@ import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowMcpTools;
+import com.bytechef.automation.configuration.tool.WorkflowTestTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
 import com.bytechef.commons.util.JsonUtils;
 import java.util.ArrayList;
@@ -62,7 +63,8 @@ public class ProjectMcpContributorConfiguration {
         ObjectProvider<ProjectTools> projectToolsProvider,
         ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider,
         ObjectProvider<ProjectWorkflowMcpTools> projectWorkflowMcpToolsProvider,
-        ObjectProvider<WorkspaceTools> workspaceToolsProvider) {
+        ObjectProvider<WorkspaceTools> workspaceToolsProvider,
+        ObjectProvider<WorkflowTestTools> workflowTestToolsProvider) {
 
         return new McpServerToolCallbackContributor() {
 
@@ -75,6 +77,7 @@ public class ProjectMcpContributorConfiguration {
                 projectToolsProvider.ifAvailable(tools::add);
                 projectWorkflowLifecycleToolsProvider.ifAvailable(tools::add);
                 workspaceToolsProvider.ifAvailable(tools::add);
+                workflowTestToolsProvider.ifAvailable(tools::add);
 
                 if (tools.isEmpty()) {
                     return List.of();
