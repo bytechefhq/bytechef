@@ -25,6 +25,7 @@ import Properties from '@/pages/platform/workflow-editor/components/properties/P
 import {ConnectionI, WorkflowMockProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import {COMMAND_INTENT_KEYS} from '@/shared/command-bar/types';
 import {useCommandIntent} from '@/shared/command-bar/useCommandIntent';
+import BetaBadge from '@/shared/components/BetaBadge';
 import EnvironmentBadge from '@/shared/components/EnvironmentBadge';
 import ConnectionParameters from '@/shared/components/connection/ConnectionParameters';
 import {CodePayloadI, TokenPayloadI} from '@/shared/components/connection/oauth2/useOAuth2';
@@ -1014,7 +1015,11 @@ const ConnectionDialog = ({
                                             name="credentialStoreType"
                                             render={({field}) => (
                                                 <FormItem>
-                                                    <FormLabel>Credential storage</FormLabel>
+                                                    <div className="flex items-center gap-2">
+                                                        <FormLabel>Credential storage</FormLabel>
+
+                                                        <BetaBadge />
+                                                    </div>
 
                                                     <Select
                                                         onValueChange={(value) => {
@@ -1057,7 +1062,11 @@ const ConnectionDialog = ({
 
                                     {showPicker && isEdit && (
                                         <FormItem>
-                                            <FormLabel>Credential storage</FormLabel>
+                                            <div className="flex items-center gap-2">
+                                                <FormLabel>Credential storage</FormLabel>
+
+                                                <BetaBadge />
+                                            </div>
 
                                             <Input
                                                 disabled

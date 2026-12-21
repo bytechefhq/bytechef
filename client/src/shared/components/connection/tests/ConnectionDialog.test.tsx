@@ -1864,6 +1864,7 @@ describe('ConnectionDialog', () => {
             renderCreateDialog();
 
             expect(screen.queryByText(/credential storage/i)).not.toBeInTheDocument();
+            expect(screen.queryByText('Beta')).not.toBeInTheDocument();
         });
 
         it('shows the credential storage picker when an external store is configured', () => {
@@ -1880,6 +1881,7 @@ describe('ConnectionDialog', () => {
             renderCreateDialog();
 
             expect(screen.getByText('Credential storage')).toBeInTheDocument();
+            expect(screen.getByText('Beta')).toBeInTheDocument();
         });
 
         it('shows the register-existing toggle when an external read-write store is selected', async () => {
@@ -1961,6 +1963,7 @@ describe('ConnectionDialog', () => {
             });
 
             expect(screen.getByText(/credential storage cannot be changed after creation/i)).toBeInTheDocument();
+            expect(screen.getByText('Beta')).toBeInTheDocument();
 
             expect(screen.queryByLabelText(/register existing credential/i)).not.toBeInTheDocument();
         });
