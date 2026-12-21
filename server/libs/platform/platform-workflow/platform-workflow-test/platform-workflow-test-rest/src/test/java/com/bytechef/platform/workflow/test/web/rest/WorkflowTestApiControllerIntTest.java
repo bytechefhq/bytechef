@@ -19,19 +19,24 @@ package com.bytechef.platform.workflow.test.web.rest;
 import static com.bytechef.platform.workflow.test.dto.TaskStatusEventDTO.Status.COMPLETED;
 import static com.bytechef.platform.workflow.test.dto.TaskStatusEventDTO.Status.STARTED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -47,8 +52,10 @@ import com.bytechef.platform.workflow.test.dto.ExecutionErrorEventDTO;
 import com.bytechef.platform.workflow.test.dto.JobStatusEventDTO;
 import com.bytechef.platform.workflow.test.dto.TaskStatusEventDTO;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
+import com.bytechef.platform.workflow.test.facade.TestRunResumeOutcome;
 import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutor;
 import com.bytechef.platform.workflow.test.web.rest.model.WorkflowTestExecutionModel;
+import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import com.github.benmanes.caffeine.cache.Cache;
 import java.nio.charset.StandardCharsets;
@@ -80,6 +87,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -128,7 +136,7 @@ class WorkflowTestApiControllerIntTest {
             .andExpect(request().asyncStarted());
 
         verify(testWorkflowExecutor).executeAsync(
-            eq("wf-trigger"), any(), eq("trigger_2"), eq(1L), any(), any(), any(), any());
+            eq("wf-trigger"), any(), eq("trigger_2"), eq(1L), any(), any(), any(), any(), eq(false));
     }
 
     @Test
@@ -143,7 +151,7 @@ class WorkflowTestApiControllerIntTest {
             .andExpect(request().asyncStarted());
 
         verify(testWorkflowExecutor).executeAsync(
-            eq("wf-no-trigger"), any(), isNull(), eq(1L), any(), any(), any(), any());
+            eq("wf-no-trigger"), any(), isNull(), eq(1L), any(), any(), any(), any(), eq(false));
     }
 
     @Test
@@ -171,7 +179,7 @@ class WorkflowTestApiControllerIntTest {
 
             return null;
         }).when(testWorkflowExecutor)
-            .executeAsync(eq("wf-1"), any(), any(), eq(1L), any(), any(), any(), any());
+            .executeAsync(eq("wf-1"), any(), any(), eq(1L), any(), any(), any(), any(), eq(false));
 
         var mvcResult = mockMvc.perform(
             post("/internal/workflows/{id}/tests", "wf-1")
@@ -226,7 +234,7 @@ class WorkflowTestApiControllerIntTest {
 
             return null;
         }).when(testWorkflowExecutor)
-            .executeAsync(eq("wf-event-type"), any(), any(), eq(1L), any(), any(), any(), any());
+            .executeAsync(eq("wf-event-type"), any(), any(), eq(1L), any(), any(), any(), any(), eq(false));
 
         MvcResult mvcResult = mockMvc.perform(
             post("/internal/workflows/{id}/tests", "wf-event-type")
@@ -290,7 +298,7 @@ class WorkflowTestApiControllerIntTest {
 
             return null;
         }).when(testWorkflowExecutor)
-            .executeAsync(eq("wf-2"), any(), any(), eq(1L), any(), any(), any(), any());
+            .executeAsync(eq("wf-2"), any(), any(), eq(1L), any(), any(), any(), any(), eq(false));
 
         // Fire the start request asynchronously (so the controller creates the run)
         CompletableFuture<MvcResult> startFuture = CompletableFuture.supplyAsync(() -> {
@@ -398,7 +406,7 @@ class WorkflowTestApiControllerIntTest {
 
             return null;
         }).when(testWorkflowExecutor)
-            .executeAsync(eq("wf-3"), any(), any(), eq(1L), any(), any(), any(), any());
+            .executeAsync(eq("wf-3"), any(), any(), eq(1L), any(), any(), any(), any(), eq(false));
 
         CompletableFuture<MvcResult> startFuture = CompletableFuture.supplyAsync(() -> {
             try {
@@ -497,7 +505,7 @@ class WorkflowTestApiControllerIntTest {
 
             return null;
         }).when(testWorkflowExecutor)
-            .executeAsync(eq("wf-4"), any(), any(), eq(1L), any(), any(), any(), any());
+            .executeAsync(eq("wf-4"), any(), any(), eq(1L), any(), any(), any(), any(), eq(false));
 
         CompletableFuture<Void> startFuture = CompletableFuture.runAsync(() -> {
             try {
@@ -615,7 +623,7 @@ class WorkflowTestApiControllerIntTest {
 
             return null;
         }).when(testWorkflowExecutor)
-            .executeAsync(eq("wf-5"), any(), any(), eq(1L), any(), any(), any(), any());
+            .executeAsync(eq("wf-5"), any(), any(), eq(1L), any(), any(), any(), any(), eq(false));
 
         CompletableFuture<Void> startFuture = CompletableFuture.runAsync(() -> {
             try {
@@ -743,7 +751,7 @@ class WorkflowTestApiControllerIntTest {
 
             return null;
         }).when(testWorkflowExecutor)
-            .executeAsync(eq("wf-cancel-test"), any(), any(), eq(1L), any(), any(), any(), any());
+            .executeAsync(eq("wf-cancel-test"), any(), any(), eq(1L), any(), any(), any(), any(), eq(false));
 
         // Start the async execution
         CompletableFuture<MvcResult> startFuture = CompletableFuture.supplyAsync(() -> {
@@ -827,5 +835,421 @@ class WorkflowTestApiControllerIntTest {
         }
 
         throw new AssertionError("Run key not available in time");
+    }
+
+    @Test
+    void testStartPassesPausable() throws Exception {
+        mockMvc.perform(
+            post("/internal/workflows/{id}/tests", "wf-pausable")
+                .queryParam("environmentId", "1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .content("{\"pausable\": true}"))
+            .andExpect(status().isOk());
+
+        verify(testWorkflowExecutor).executeAsync(
+            eq("wf-pausable"), any(), isNull(), eq(1L), any(), any(), any(), any(), eq(true));
+
+        mockMvc.perform(
+            post("/internal/workflows/{id}/tests", "wf-no-body")
+                .queryParam("environmentId", "1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM))
+            .andExpect(status().isOk());
+
+        verify(testWorkflowExecutor).executeAsync(
+            eq("wf-no-body"), any(), isNull(), eq(1L), any(), any(), any(), any(), eq(false));
+    }
+
+    @Test
+    void testResumeStreamsWhenResumed() throws Exception {
+        long jobId = 1001L;
+
+        TestStream resumeStream = resumeRun(jobId);
+
+        MvcResult mvcResult = resumeStream.mvcResult();
+
+        assertThat(getBody(mvcResult)).contains("event:start", "\"resumed\":true");
+
+        resumeStream.send("task");
+
+        assertThat(getBody(mvcResult)).contains("event:task");
+
+        resumeStream.send("result");
+        resumeStream.complete();
+
+        mvcResult.getAsyncResult(5000);
+
+        mockMvc.perform(asyncDispatch(mvcResult))
+            .andExpect(status().isOk())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM));
+
+        assertThat(getBody(mvcResult)).contains("event:result");
+        assertNoStreamRegistered(jobId);
+
+        verify(testWorkflowExecutor).resumeAsync(eq(jobId), eq(Map.of("approved", true)), any(), any(), any());
+    }
+
+    @Test
+    void testResumeAnswersGone() throws Exception {
+        testResumeRefused(1002L, TestRunResumeOutcome.GONE, 410);
+    }
+
+    @Test
+    void testResumeAnswersForbidden() throws Exception {
+        testResumeRefused(1003L, TestRunResumeOutcome.FORBIDDEN, 403);
+    }
+
+    @Test
+    void testResumeRejectsANonNumericJobId() throws Exception {
+        performResume("undefined")
+            .andExpect(status().isBadRequest());
+
+        verify(testWorkflowExecutor, never()).resumeAsync(anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    void testResumeThatThrowsLeavesTheFirstStreamRegistered() throws Exception {
+        long jobId = 1004L;
+
+        TestStream firstStream = startRun(jobId);
+
+        doAnswer(invocation -> {
+            Function<String, SseStreamBridge> sseStreamBridgeFactory = invocation.getArgument(2);
+
+            SseStreamBridge sseStreamBridge = sseStreamBridgeFactory.apply(firstStream.key());
+
+            sseStreamBridge.onEvent(getEvent("start", jobId));
+
+            throw new IllegalStateException("Resume failed");
+        }).when(testWorkflowExecutor)
+            .resumeAsync(eq(jobId), any(), any(), any(), any());
+
+        assertThatThrownBy(() -> performResume(jobId)).hasRootCauseMessage("Resume failed");
+
+        assertOnlyFirstStreamRegistered(firstStream);
+    }
+
+    @Test
+    void testFirstStreamCompletionLeavesTheResumeEmitterOpen() throws Exception {
+        long jobId = 1005L;
+
+        TestStream firstStream = startRun(jobId);
+        TestStream resumeStream = resumeRun(jobId);
+
+        firstStream.send("suspended");
+        firstStream.complete();
+
+        MvcResult firstMvcResult = firstStream.mvcResult();
+
+        firstMvcResult.getAsyncResult(5000);
+
+        assertThat(getBody(firstMvcResult)).contains("event:suspended");
+
+        resumeStream.send("task");
+
+        assertThat(getBody(resumeStream.mvcResult()))
+            .contains("event:task")
+            .doesNotContain("event:suspended");
+
+        performStop(jobId);
+
+        assertThat(resumeStream.future()).isCancelled();
+        assertThat(firstStream.future()).isNotCancelled();
+
+        verify(testWorkflowExecutor, never()).stop(jobId);
+    }
+
+    @Test
+    void testAttachWhileRunningTakesOverTheFirstStream() throws Exception {
+        long jobId = 1006L;
+
+        TestStream firstStream = startRun(jobId);
+
+        MvcResult attachMvcResult = performAttach(jobId);
+
+        firstStream.send("suspended");
+        firstStream.complete();
+
+        attachMvcResult.getAsyncResult(5000);
+
+        assertThat(getBody(attachMvcResult)).contains("event:suspended");
+    }
+
+    @Test
+    void testAttachAfterResumeReachesTheResumedStream() throws Exception {
+        long jobId = 1007L;
+
+        TestStream firstStream = startRun(jobId);
+        TestStream resumeStream = resumeRun(jobId);
+
+        MvcResult attachMvcResult = performAttach(jobId);
+
+        firstStream.send("suspended");
+        firstStream.complete();
+        resumeStream.send("result");
+        resumeStream.complete();
+
+        attachMvcResult.getAsyncResult(5000);
+
+        assertThat(getBody(attachMvcResult))
+            .contains("event:result")
+            .doesNotContain("event:suspended");
+    }
+
+    @Test
+    void testStopWhilePausedReachesTheExecutor() throws Exception {
+        long jobId = 1008L;
+
+        TestStream firstStream = startRun(jobId);
+
+        firstStream.complete();
+
+        performStop(jobId);
+
+        verify(testWorkflowExecutor).stop(jobId);
+
+        TestStream resumeStream = resumeRun(jobId);
+
+        resumeStream.complete();
+
+        performStop(jobId);
+
+        verify(testWorkflowExecutor, times(2)).stop(jobId);
+        assertThat(resumeStream.future()).isNotCancelled();
+    }
+
+    @Test
+    void testLosingResumeLeavesTheWinningStreamRegistered() throws Exception {
+        long jobId = 1009L;
+
+        TestStream resumeStream = resumeRun(jobId);
+
+        doReturn(TestRunResumeOutcome.GONE).when(testWorkflowExecutor)
+            .resumeAsync(eq(jobId), any(), any(), any(), any());
+
+        performResume(jobId)
+            .andExpect(status().isGone());
+
+        resumeStream.send("task");
+
+        assertThat(getBody(resumeStream.mvcResult())).contains("event:task");
+
+        performStop(jobId);
+
+        assertThat(resumeStream.future()).isCancelled();
+    }
+
+    @Test
+    void testEndOfAnEarlierResumeLeavesTheLaterResumeRegistered() throws Exception {
+        long jobId = 1010L;
+
+        TestStream earlierResumeStream = resumeRun(jobId);
+        TestStream laterResumeStream = resumeRun(jobId);
+
+        earlierResumeStream.send("suspended");
+        earlierResumeStream.complete();
+
+        laterResumeStream.send("task");
+
+        assertThat(getBody(laterResumeStream.mvcResult()))
+            .contains("event:task")
+            .doesNotContain("event:suspended");
+
+        performStop(jobId);
+
+        assertThat(laterResumeStream.future()).isCancelled();
+    }
+
+    @Test
+    void testStopInAnotherTenantLeavesTheResumeRunning() throws Exception {
+        long jobId = 1011L;
+
+        TestStream resumeStream = resumeRun(jobId);
+
+        TenantContext.runWithTenantId("other", () -> performStop(jobId));
+
+        assertThat(resumeStream.future()).isNotCancelled();
+
+        resumeStream.complete();
+    }
+
+    private void testResumeRefused(long jobId, TestRunResumeOutcome testRunResumeOutcome, int status)
+        throws Exception {
+
+        TestStream firstStream = startRun(jobId);
+
+        doReturn(testRunResumeOutcome).when(testWorkflowExecutor)
+            .resumeAsync(eq(jobId), any(), any(), any(), any());
+
+        performResume(jobId)
+            .andExpect(status().is(status))
+            .andExpect(content().string(""));
+
+        assertOnlyFirstStreamRegistered(firstStream);
+    }
+
+    private void assertNoStreamRegistered(long jobId) {
+        assertThat(getRegisteredKeys("emitter", jobId)).isEmpty();
+        assertThat(getRegisteredKeys("pendingEvents", jobId)).isEmpty();
+        assertThat(getRegisteredKeys("resumedStreamKeys", jobId)).isEmpty();
+        assertThat(getRegisteredKeys("workflowExecutions", jobId)).isEmpty();
+    }
+
+    private void assertOnlyFirstStreamRegistered(TestStream firstStream) throws Exception {
+        long jobId = firstStream.jobId();
+
+        assertThat(getRegisteredKeys("emitter", jobId)).containsExactly(firstStream.key());
+        assertThat(getRegisteredKeys("pendingEvents", jobId)).isEmpty();
+        assertThat(getRegisteredKeys("resumedStreamKeys", jobId)).isEmpty();
+        assertThat(getRegisteredKeys("workflowExecutions", jobId)).containsExactly(firstStream.key());
+
+        firstStream.send("task");
+
+        assertThat(getBody(firstStream.mvcResult())).contains("event:task");
+
+        performStop(jobId);
+
+        assertThat(firstStream.future()).isCancelled();
+    }
+
+    private static String getBody(MvcResult mvcResult) throws Exception {
+        MockHttpServletResponse response = mvcResult.getResponse();
+
+        return response.getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    private static Map<String, Object> getEvent(String event, long jobId) {
+        return Map.of("event", event, "payload", Map.of("jobId", String.valueOf(jobId), "resumed", true));
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> getRegisteredKeys(String cacheName, long jobId) {
+        Cache<String, ?> cache = (Cache<String, ?>) ReflectionTestUtils.getField(controller, cacheName);
+
+        assertThat(cache).isNotNull();
+
+        ConcurrentMap<String, ?> cacheMap = cache.asMap();
+
+        return cacheMap.keySet()
+            .stream()
+            .filter(key -> key.contains(String.valueOf(jobId)))
+            .toList();
+    }
+
+    private MvcResult performAttach(long jobId) throws Exception {
+        MvcResult mvcResult = mockMvc.perform(
+            get("/internal/workflow-tests/{jobId}/attach", jobId)
+                .accept(MediaType.TEXT_EVENT_STREAM))
+            .andExpect(status().isOk())
+            .andExpect(request().asyncStarted())
+            .andReturn();
+
+        await().atMost(Duration.ofSeconds(5))
+            .until(() -> getBody(mvcResult).contains("event:start"));
+
+        return mvcResult;
+    }
+
+    private ResultActions performResume(Object jobId) throws Exception {
+        return mockMvc.perform(
+            post("/internal/workflow-tests/{jobId}/resume", jobId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .content("{\"approved\": true}"));
+    }
+
+    private void performStop(long jobId) throws Exception {
+        mockMvc.perform(post("/internal/workflow-tests/{jobId}/stop", jobId))
+            .andExpect(status().isOk());
+    }
+
+    /**
+     * Resumes the run like the executor does: the start event is sent before the future is registered.
+     */
+    private TestStream resumeRun(long jobId) throws Exception {
+        String key = TenantCacheKeyUtils.getKey(jobId);
+        CompletableFuture<WorkflowTestExecutionDTO> future = new CompletableFuture<>();
+        AtomicReference<SseStreamBridge> sseStreamBridgeReference = new AtomicReference<>();
+
+        doAnswer(invocation -> {
+            Function<String, SseStreamBridge> sseStreamBridgeFactory = invocation.getArgument(2);
+            BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback =
+                invocation.getArgument(3);
+
+            SseStreamBridge sseStreamBridge = sseStreamBridgeFactory.apply(key);
+
+            sseStreamBridge.onEvent(getEvent("start", jobId));
+
+            afterFutureCallback.accept(key, future);
+
+            Consumer<String> whenCompleteCallback = invocation.getArgument(4);
+
+            future.whenComplete((result, throwable) -> whenCompleteCallback.accept(key));
+
+            sseStreamBridgeReference.set(sseStreamBridge);
+
+            return TestRunResumeOutcome.RESUMED;
+        }).when(testWorkflowExecutor)
+            .resumeAsync(eq(jobId), any(), any(), any(), any());
+
+        MvcResult mvcResult = performResume(jobId)
+            .andExpect(status().isOk())
+            .andExpect(request().asyncStarted())
+            .andReturn();
+
+        return new TestStream(jobId, key, future, mvcResult, sseStreamBridgeReference.get());
+    }
+
+    private TestStream startRun(long jobId) throws Exception {
+        String key = TenantCacheKeyUtils.getKey(jobId);
+        String workflowId = "wf-" + jobId;
+        CompletableFuture<WorkflowTestExecutionDTO> future = new CompletableFuture<>();
+        AtomicReference<SseStreamBridge> sseStreamBridgeReference = new AtomicReference<>();
+
+        doAnswer(invocation -> {
+            Consumer<String> afterStartCallback = invocation.getArgument(4);
+            Function<String, SseStreamBridge> sseStreamBridgeFactory = invocation.getArgument(5);
+            BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback =
+                invocation.getArgument(6);
+
+            afterStartCallback.accept(key);
+
+            sseStreamBridgeReference.set(sseStreamBridgeFactory.apply(key));
+
+            afterFutureCallback.accept(key, future);
+
+            Consumer<String> whenCompleteCallback = invocation.getArgument(7);
+
+            future.whenComplete((result, throwable) -> whenCompleteCallback.accept(key));
+
+            return null;
+        }).when(testWorkflowExecutor)
+            .executeAsync(eq(workflowId), any(), any(), eq(1L), any(), any(), any(), any(), eq(true));
+
+        MvcResult mvcResult = mockMvc.perform(
+            post("/internal/workflows/{id}/tests", workflowId)
+                .queryParam("environmentId", "1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .content("{\"pausable\": true}"))
+            .andExpect(status().isOk())
+            .andExpect(request().asyncStarted())
+            .andReturn();
+
+        return new TestStream(jobId, key, future, mvcResult, sseStreamBridgeReference.get());
+    }
+
+    private record TestStream(
+        long jobId, String key, CompletableFuture<WorkflowTestExecutionDTO> future, MvcResult mvcResult,
+        SseStreamBridge sseStreamBridge) {
+
+        private void complete() {
+            future.complete(null);
+        }
+
+        private void send(String event) {
+            sseStreamBridge.onEvent(getEvent(event, jobId));
+        }
     }
 }

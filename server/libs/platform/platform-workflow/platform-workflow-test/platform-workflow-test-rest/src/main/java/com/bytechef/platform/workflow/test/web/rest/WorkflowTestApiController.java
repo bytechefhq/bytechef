@@ -26,6 +26,7 @@ import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
+import com.bytechef.platform.workflow.test.facade.TestRunResumeOutcome;
 import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutor;
 import com.bytechef.platform.workflow.test.util.TestAttachmentUtils;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
@@ -38,12 +39,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -69,6 +73,12 @@ public class WorkflowTestApiController implements WorkflowTestApi {
     private final Cache<String, SseEmitter> emitter = createCache();
     private final int maxPendingEvents;
     private final Cache<String, List<SseEmitter.SseEventBuilder>> pendingEvents = createCache();
+
+    /**
+     * The stream key of the resumed run of a job, by the key of the job. The first stream of a run uses the key of the
+     * job itself and has no entry here.
+     */
+    private final Cache<String, String> resumedStreamKeys = createCache();
     private final Cache<String, CompletableFuture<WorkflowTestExecutionDTO>> workflowExecutions = createCache();
     private final TempFileStorage tempFileStorage;
     private final TestWorkflowExecutor testWorkflowExecutor;
@@ -106,7 +116,7 @@ public class WorkflowTestApiController implements WorkflowTestApi {
         value = "CRLF_INJECTION_LOGS",
         justification = "jobId is Long (no CRLF), exception messages sanitized with StringUtils.sanitize")
     public SseEmitter attachWorkflowTest(@PathVariable Long jobId) {
-        final String key = TenantCacheKeyUtils.getKey(jobId);
+        final String key = getStreamKey(TenantCacheKeyUtils.getKey(jobId));
         final SseEmitter emitter = new SseEmitter(TimeUnit.MINUTES.toMillis(30));
 
         CompletableFuture<WorkflowTestExecutionDTO> future = workflowExecutions.getIfPresent(key);
@@ -172,6 +182,57 @@ public class WorkflowTestApiController implements WorkflowTestApi {
     }
 
     /**
+     * Resumes a paused workflow test and streams the rest of its events. The resumed run streams under its own key, so
+     * the stream that paused can still end after this one is registered without closing it.
+     *
+     * @param jobId      the unique identifier of the paused workflow test job
+     * @param resumeData the data the paused step resumes with
+     * @return the stream of the resumed run, 410 when the run is not paused, 403 when the current user did not start
+     *         it, or 400 when the job identifier is not a number
+     */
+    @PostMapping(
+        value = "/workflow-tests/{jobId}/resume", consumes = MediaType.APPLICATION_JSON_VALUE,
+        produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<SseEmitter> resumeWorkflowTest(
+        @PathVariable String jobId, @RequestBody Map<String, Object> resumeData) {
+
+        if (!jobId.matches("\\d+")) {
+            return ResponseEntity.badRequest()
+                .build();
+        }
+
+        String key = TenantCacheKeyUtils.getKey(jobId);
+        String streamKey = TenantCacheKeyUtils.getKey(jobId, UUID.randomUUID());
+        SseEmitter emitter = new SseEmitter(TimeUnit.MINUTES.toMillis(30));
+
+        registerEmitter(streamKey, emitter);
+
+        TestRunResumeOutcome testRunResumeOutcome = null;
+
+        try {
+            testRunResumeOutcome = testWorkflowExecutor.resumeAsync(
+                Long.parseLong(jobId), resumeData, jobKey -> new WebhookSseStreamBridge(streamKey),
+                (jobKey, future) -> {
+                    workflowExecutions.put(streamKey, future);
+                    resumedStreamKeys.put(key, streamKey);
+                },
+                jobKey -> whenResumedStreamComplete(key, streamKey));
+        } finally {
+            if (testRunResumeOutcome != TestRunResumeOutcome.RESUMED) {
+                whenResumedStreamComplete(key, streamKey);
+            }
+        }
+
+        return switch (testRunResumeOutcome) {
+            case RESUMED -> ResponseEntity.ok(emitter);
+            case GONE -> ResponseEntity.status(HttpStatus.GONE)
+                .build();
+            case FORBIDDEN -> ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .build();
+        };
+    }
+
+    /**
      * Stops a running workflow test associated with the specified job ID. The method performs a best-effort attempt to
      * stop the test, invalidates associated resources, and notifies subscribers of the stop event.
      *
@@ -186,7 +247,7 @@ public class WorkflowTestApiController implements WorkflowTestApi {
                 .build();
         }
 
-        final String key = TenantCacheKeyUtils.getKey(jobId);
+        final String key = getStreamKey(TenantCacheKeyUtils.getKey(jobId));
 
         CompletableFuture<WorkflowTestExecutionDTO> future = workflowExecutions.getIfPresent(key);
 
@@ -214,7 +275,8 @@ public class WorkflowTestApiController implements WorkflowTestApi {
      * @param environmentId       the identifier of the environment in which the test is to be run
      * @param testWorkflowRequest an optional request object containing inputs for the test execution and the name of
      *                            the trigger to start from; if null or missing inputs, defaults will be applied, and
-     *                            without a trigger name the first trigger is used
+     *                            without a trigger name the first trigger is used. With {@code pausable} set to true, a
+     *                            step that suspends the run pauses it until it is resumed
      * @return an {@code SseEmitter} to stream events related to the workflow testing process
      */
     @PostMapping(
@@ -255,7 +317,8 @@ public class WorkflowTestApiController implements WorkflowTestApi {
         testWorkflowExecutor.executeAsync(
             id, inputs, testWorkflowRequest == null ? null : testWorkflowRequest.triggerName(), environmentId,
             (key) -> registerEmitter(key, emitter), WebhookSseStreamBridge::new, workflowExecutions::put,
-            this::whenComplete);
+            this::whenComplete,
+            testWorkflowRequest != null && Boolean.TRUE.equals(testWorkflowRequest.pausable()));
 
         return emitter;
     }
@@ -292,6 +355,12 @@ public class WorkflowTestApiController implements WorkflowTestApi {
         return SseEmitter.event()
             .name(name)
             .data(data instanceof String ? JsonUtils.write(data) : data);
+    }
+
+    private String getStreamKey(String key) {
+        String resumedStreamKey = resumedStreamKeys.getIfPresent(key);
+
+        return resumedStreamKey == null ? key : resumedStreamKey;
     }
 
     private void registerEmitter(String key, SseEmitter emitter) {
@@ -347,8 +416,17 @@ public class WorkflowTestApiController implements WorkflowTestApi {
         completeAndClearEmitter(key);
     }
 
+    private void whenResumedStreamComplete(String key, String streamKey) {
+        ConcurrentMap<String, String> resumedStreamKeyMap = resumedStreamKeys.asMap();
+
+        resumedStreamKeyMap.remove(key, streamKey);
+
+        whenComplete(streamKey);
+    }
+
     @SuppressFBWarnings("EI")
-    public record TestWorkflowRequest(@Nullable Map<String, Object> inputs, @Nullable String triggerName) {
+    public record TestWorkflowRequest(
+        @Nullable Map<String, Object> inputs, @Nullable String triggerName, @Nullable Boolean pausable) {
     }
 
     /**
