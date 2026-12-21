@@ -30,6 +30,7 @@ const automationSectionNavItems: SettingsNavItemI[] = [
         title: 'API Keys',
     },
     {
+        badge: 'Beta',
         href: `${AUTOMATION_SETTINGS_PATH}/variables`,
         title: 'Variables',
     },

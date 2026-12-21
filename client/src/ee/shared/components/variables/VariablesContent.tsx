@@ -6,6 +6,7 @@ import VariableDialog from '@/ee/shared/components/variables/components/Variable
 import VariableTable from '@/ee/shared/components/variables/components/VariableTable';
 import useVariables from '@/ee/shared/components/variables/hooks/useVariables';
 import {useVariablesStore} from '@/ee/shared/components/variables/stores/useVariablesStore';
+import BetaBadge from '@/shared/components/BetaBadge';
 import EnvironmentSelect from '@/shared/components/EnvironmentSelect';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -47,7 +48,13 @@ const VariablesContent = ({description, title}: VariablesContentProps) => {
                                 <EnvironmentSelect />
                             )
                         }
-                        title={title}
+                        title={
+                            <span className="flex items-center gap-2">
+                                {title}
+
+                                <BetaBadge />
+                            </span>
+                        }
                     />
                 }
                 leftSidebarOpen={false}

@@ -108,6 +108,14 @@ describe('getSettingsNavItems', () => {
         );
     });
 
+    it('marks the Variables page as Beta', () => {
+        const variablesNavItem = getSettingsNavItems(PlatformType.AUTOMATION).find(
+            (navItem) => navItem.href === '/automation/settings/variables'
+        );
+
+        expect(variablesNavItem).toMatchObject({badge: 'Beta', title: 'Variables'});
+    });
+
     it('links every Organization page under /settings in both modes', () => {
         for (const mode of [PlatformType.AUTOMATION, PlatformType.EMBEDDED]) {
             const navItems = getSettingsNavItems(mode);
