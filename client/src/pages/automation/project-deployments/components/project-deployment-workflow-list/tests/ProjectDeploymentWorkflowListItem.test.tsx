@@ -49,8 +49,7 @@ const workflow = {
 
 interface RenderListItemOverridesI {
     projectDeploymentWorkflow?: ProjectDeploymentWorkflow;
-    showRunSlot?: boolean;
-    showTriggerUrlSlot?: boolean;
+    showActionSlot?: boolean;
     workflow?: Workflow;
 }
 
@@ -70,8 +69,7 @@ const renderListItem = (projectName?: string, projectId?: number, overrides: Ren
                         projectId={projectId}
                         projectName={projectName}
                         projectVersion={2}
-                        showRunSlot={overrides.showRunSlot}
-                        showTriggerUrlSlot={overrides.showTriggerUrlSlot}
+                        showActionSlot={overrides.showActionSlot}
                         workflow={overrides.workflow ?? workflow}
                         workflowComponentDefinitions={{}}
                         workflowTaskDispatcherDefinitions={{}}
@@ -232,21 +230,15 @@ describe('ProjectDeploymentWorkflowListItem', () => {
         expect(screen.queryByRole('button', {name: 'Open in project'})).not.toBeInTheDocument();
     });
 
-    it('keeps a fixed run slot and trigger url slot so the buttons line up across rows', () => {
+    it('keeps one fixed action slot so the run and trigger buttons line up across rows', () => {
         const {container} = renderListItem('Subflow');
-
-        expect(container.querySelectorAll('div.size-9.shrink-0')).toHaveLength(2);
-    });
-
-    it('leaves out the trigger url slot when no row of the deployment has a trigger url', () => {
-        const {container} = renderListItem('Subflow', undefined, {showTriggerUrlSlot: false});
 
         expect(container.querySelectorAll('div.size-9.shrink-0')).toHaveLength(1);
         expect(screen.getByRole('button', {name: 'Run workflow manually'})).toBeInTheDocument();
     });
 
-    it('leaves out the run slot when no row of the deployment can run manually', () => {
-        const {container} = renderListItem('Subflow', undefined, {showRunSlot: false, showTriggerUrlSlot: false});
+    it('leaves out the action slot when no row of the deployment has a run or trigger button', () => {
+        const {container} = renderListItem('Subflow', undefined, {showActionSlot: false});
 
         expect(container.querySelectorAll('div.size-9.shrink-0')).toHaveLength(0);
     });

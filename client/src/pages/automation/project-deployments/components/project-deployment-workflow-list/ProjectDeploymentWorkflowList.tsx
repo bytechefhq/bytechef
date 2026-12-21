@@ -101,10 +101,9 @@ const ProjectDeploymentWorkflowList = ({
 
     const allRenderedWorkflows = [...enabledWorkflows, ...disabledWorkflows];
 
-    const showRunSlot = allRenderedWorkflows.some(({workflow}) => canRunWorkflowManually(workflow));
-
-    const showTriggerUrlSlot = allRenderedWorkflows.some(({projectDeploymentWorkflow}) =>
-        hasWorkflowTriggerUrl(projectDeploymentWorkflow)
+    const showActionSlot = allRenderedWorkflows.some(
+        ({projectDeploymentWorkflow, workflow}) =>
+            canRunWorkflowManually(workflow) || hasWorkflowTriggerUrl(projectDeploymentWorkflow)
     );
 
     allRenderedWorkflows.forEach(({workflow}) => {
@@ -156,8 +155,7 @@ const ProjectDeploymentWorkflowList = ({
                 projectId={projectId}
                 projectName={projectName}
                 projectVersion={projectVersion}
-                showRunSlot={showRunSlot}
-                showTriggerUrlSlot={showTriggerUrlSlot}
+                showActionSlot={showActionSlot}
                 workflow={workflow}
                 workflowComponentDefinitions={workflowComponentDefinitions}
                 workflowTaskDispatcherDefinitions={workflowTaskDispatcherDefinitions}
