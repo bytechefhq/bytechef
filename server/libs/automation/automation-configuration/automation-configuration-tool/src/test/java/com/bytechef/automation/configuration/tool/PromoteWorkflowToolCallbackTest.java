@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -38,6 +39,8 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.Depl
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.ProjectDeploymentLineage;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.promotion.ProjectDeploymentDependencyPromoter;
+import com.bytechef.automation.configuration.promotion.ProjectDeploymentDependencyPromoter.PromotedDependencies;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ExecutionException;
@@ -52,6 +55,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -256,6 +261,85 @@ class PromoteWorkflowToolCallbackTest {
             "{\"projectDeploymentId\":77,\"projectId\":42,\"projectVersion\":3,\"environment\":\"PRODUCTION\"," +
                 "\"upgraded\":true,\"enabled\":true,\"addedWorkflows\":[" +
                 "{\"workflowId\":\"workflow-2\",\"workflow\":\"Weekly report\",\"enabled\":true,\"missing\":[]}]}");
+    }
+
+    @Test
+    void testPromotesTheDataTablesAndKnowledgeBasesOfTheVersionBeforeDeployingIt() {
+        ProjectDeploymentDependencyPromoter projectDeploymentDependencyPromoter =
+            mock(ProjectDeploymentDependencyPromoter.class);
+
+        when(projectDeploymentDependencyPromoter.promoteDependencies(42L, 3, Environment.PRODUCTION))
+            .thenReturn(
+                new PromotedDependencies(
+                    List.of("DATA_TABLE:11"), List.of("Data table \"orders\": rows are not promoted")));
+
+        stubDeployProject(DeployedWorkflow.of("Daily report", List.of()));
+
+        String result = new PromoteWorkflowToolCallback(
+            projectDeploymentFacade, projectFacade, projectDeploymentDependencyPromoter).call(ENABLE_INPUT);
+
+        InOrder inOrder = inOrder(projectDeploymentDependencyPromoter, projectDeploymentFacade);
+
+        inOrder.verify(projectDeploymentDependencyPromoter)
+            .promoteDependencies(42L, 3, Environment.PRODUCTION);
+        inOrder.verify(projectDeploymentFacade)
+            .deployProject(42L, 3, Environment.PRODUCTION, null, null, null);
+
+        assertThat(result)
+            .contains("\"promotedDependencies\":[\"DATA_TABLE:11\"]")
+            .contains("\"warnings\":[\"Data table \\\"orders\\\": rows are not promoted\"]");
+    }
+
+    @Test
+    void testUpgradeReportsThePromotedDependencies() {
+        ProjectDeploymentDependencyPromoter projectDeploymentDependencyPromoter =
+            mock(ProjectDeploymentDependencyPromoter.class);
+
+        when(projectDeploymentDependencyPromoter.promoteDependencies(42L, 3, Environment.PRODUCTION))
+            .thenReturn(new PromotedDependencies(List.of("KNOWLEDGE_BASE:21"), List.of()));
+
+        stubLinkedTarget(3, true);
+
+        String result = new PromoteWorkflowToolCallback(
+            projectDeploymentFacade, projectFacade, projectDeploymentDependencyPromoter).call(ENABLE_INPUT);
+
+        assertThat(result).contains("\"upgraded\":true")
+            .contains("\"promotedDependencies\":[\"KNOWLEDGE_BASE:21\"]");
+    }
+
+    @Test
+    void testDeploysNothingWhenTheUserCannotPromoteADependency() {
+        ProjectDeploymentDependencyPromoter projectDeploymentDependencyPromoter =
+            mock(ProjectDeploymentDependencyPromoter.class);
+
+        when(projectDeploymentDependencyPromoter.promoteDependencies(42L, 3, Environment.PRODUCTION))
+            .thenThrow(new AccessDeniedException("Access Denied"));
+
+        String result = new PromoteWorkflowToolCallback(
+            projectDeploymentFacade, projectFacade, projectDeploymentDependencyPromoter).call(ENABLE_INPUT);
+
+        assertThat(result)
+            .contains("You cannot promote the data tables or knowledge bases this version uses to PRODUCTION");
+
+        verify(projectDeploymentFacade, never()).deployProject(anyLong(), anyInt(), any(), any(), any(), any());
+    }
+
+    @Test
+    void testDeploysNothingWhenADependencyCannotBePromoted() {
+        ProjectDeploymentDependencyPromoter projectDeploymentDependencyPromoter =
+            mock(ProjectDeploymentDependencyPromoter.class);
+
+        when(projectDeploymentDependencyPromoter.promoteDependencies(42L, 3, Environment.PRODUCTION))
+            .thenThrow(
+                new ConfigurationException(
+                    "Data table 'orders' has no columns", ProjectDeploymentErrorType.INVALID_PROJECT_VERSION));
+
+        String result = new PromoteWorkflowToolCallback(
+            projectDeploymentFacade, projectFacade, projectDeploymentDependencyPromoter).call(ENABLE_INPUT);
+
+        assertThat(result).contains("Data table 'orders' has no columns");
+
+        verify(projectDeploymentFacade, never()).deployProject(anyLong(), anyInt(), any(), any(), any(), any());
     }
 
     @Test

@@ -18,7 +18,9 @@ package com.bytechef.automation.configuration.tool.config;
 
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.promotion.ProjectDeploymentDependencyPromoter;
 import com.bytechef.automation.configuration.tool.DeploymentToolCallbacksFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Bean;
@@ -34,8 +36,10 @@ public class DeploymentToolCallbacksFactoryConfiguration {
         ProjectDeploymentFacade.class, ProjectFacade.class
     })
     DeploymentToolCallbacksFactory deploymentToolCallbacksFactory(
-        ProjectDeploymentFacade projectDeploymentFacade, ProjectFacade projectFacade) {
+        ProjectDeploymentFacade projectDeploymentFacade, ProjectFacade projectFacade,
+        ObjectProvider<ProjectDeploymentDependencyPromoter> projectDeploymentDependencyPromoterProvider) {
 
-        return new DeploymentToolCallbacksFactory(projectDeploymentFacade, projectFacade);
+        return new DeploymentToolCallbacksFactory(
+            projectDeploymentFacade, projectFacade, projectDeploymentDependencyPromoterProvider.getIfAvailable());
     }
 }

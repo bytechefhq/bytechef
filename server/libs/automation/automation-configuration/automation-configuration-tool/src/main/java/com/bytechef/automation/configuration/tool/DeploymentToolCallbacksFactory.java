@@ -18,10 +18,12 @@ package com.bytechef.automation.configuration.tool;
 
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.promotion.ProjectDeploymentDependencyPromoter;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import tools.jackson.databind.JsonNode;
@@ -31,13 +33,22 @@ import tools.jackson.databind.JsonNode;
  */
 public class DeploymentToolCallbacksFactory {
 
+    private final @Nullable ProjectDeploymentDependencyPromoter projectDeploymentDependencyPromoter;
     private final ProjectDeploymentFacade projectDeploymentFacade;
     private final ProjectFacade projectFacade;
 
-    @SuppressFBWarnings("EI_EXPOSE_REP2")
     public DeploymentToolCallbacksFactory(
         ProjectDeploymentFacade projectDeploymentFacade, ProjectFacade projectFacade) {
 
+        this(projectDeploymentFacade, projectFacade, null);
+    }
+
+    @SuppressFBWarnings("EI_EXPOSE_REP2")
+    public DeploymentToolCallbacksFactory(
+        ProjectDeploymentFacade projectDeploymentFacade, ProjectFacade projectFacade,
+        @Nullable ProjectDeploymentDependencyPromoter projectDeploymentDependencyPromoter) {
+
+        this.projectDeploymentDependencyPromoter = projectDeploymentDependencyPromoter;
         this.projectDeploymentFacade = projectDeploymentFacade;
         this.projectFacade = projectFacade;
     }
@@ -60,7 +71,9 @@ public class DeploymentToolCallbacksFactory {
         toolCallbacks.add(new RollbackProjectDeploymentToolCallback(projectDeploymentFacade));
         toolCallbacks.add(new ToggleProjectDeploymentToolCallback(projectDeploymentFacade));
         toolCallbacks.add(new UpdateProjectDeploymentWorkflowToolCallback(projectDeploymentFacade));
-        toolCallbacks.add(new PromoteWorkflowToolCallback(projectDeploymentFacade, projectFacade));
+        toolCallbacks.add(
+            new PromoteWorkflowToolCallback(
+                projectDeploymentFacade, projectFacade, projectDeploymentDependencyPromoter));
 
         return toolCallbacks;
     }

@@ -23,6 +23,8 @@ import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
+import com.bytechef.automation.configuration.promotion.ProjectDeploymentDependencyPromoter;
+import com.bytechef.automation.configuration.promotion.ProjectDeploymentDependencyPromoter.PromotedDependencies;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.ee.automation.data.table.promotion.config.DataTablePromotionIntTestConfiguration;
@@ -94,6 +96,9 @@ class DataTablePromotionContributorIntTest {
 
     @Autowired
     private PrincipalJobService principalJobService;
+
+    @Autowired
+    private ProjectDeploymentDependencyPromoter projectDeploymentDependencyPromoter;
 
     @Autowired
     private ProjectDeploymentFacade projectDeploymentFacade;
@@ -178,6 +183,24 @@ class DataTablePromotionContributorIntTest {
 
         assertThat(targetColumns(dataTableId)).containsExactly(
             new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("total", ColumnType.NUMBER));
+    }
+
+    @Test
+    void testPromoteDependenciesOfAProjectVersionCreatesItsDataTables() {
+        long dataTableId = createTable("orders", SOURCE_ENVIRONMENT_ID, new ColumnSpec("title", ColumnType.STRING));
+        long projectDeploymentId = createDataTableProjectDeployment("orders", "ghost");
+
+        Long projectId = jdbcTemplate.queryForObject(
+            "SELECT project_id FROM project_deployment WHERE id = ?", Long.class, projectDeploymentId);
+
+        PromotedDependencies promotedDependencies = projectDeploymentDependencyPromoter.promoteDependencies(
+            Objects.requireNonNull(projectId), 1, Environment.STAGING);
+
+        assertThat(tableExists(dataTableId, TARGET_ENVIRONMENT_ID)).isTrue();
+        assertThat(targetColumns(dataTableId)).containsExactly(new ColumnSpec("title", ColumnType.STRING));
+        assertThat(promotedDependencies.promotedDependencies()).containsExactly("DATA_TABLE:" + dataTableId);
+        assertThat(promotedDependencies.warnings())
+            .contains("Data table \"ghost\" does not exist in Staging; promote it before enabling this deployment.");
     }
 
     @Test
