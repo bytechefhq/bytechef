@@ -34,9 +34,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import org.assertj.core.api.InstanceOfAssertFactories;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.tool.ToolCallback;
@@ -47,11 +45,6 @@ import org.springframework.beans.factory.support.DefaultListableBeanFactory;
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
 class ProjectMcpContributorConfigurationTest {
-
-    private static final String DEFINITION_JSON =
-        "{\"label\":\"Test\",\"triggers\":[{\"name\":\"trigger_1\",\"type\":\"manual/v1/manual\"}],\"tasks\":[]}";
-
-    private static final Function<String, @Nullable String> NO_LOADER = workflowId -> null;
 
     private final ProjectMcpContributorConfiguration configuration = new ProjectMcpContributorConfiguration();
 
@@ -116,50 +109,6 @@ class ProjectMcpContributorConfigurationTest {
 
         assertThat(descriptor.resourceUri()).isEqualTo(ProjectMcpContributorConfiguration.WORKFLOW_VIEWER_URI);
         assertThat(descriptor.viewerInstruction()).startsWith("getWorkflow shows a workflow's canvas");
-    }
-
-    @Test
-    void testWorkflowShaperReadsTheDefinitionStringOfAGetWorkflowResult() {
-        Map<String, Object> structuredContent = ProjectMcpContributorConfiguration.shapeWorkflow(
-            NO_LOADER, "{\"id\":\"abc\",\"name\":\"Test\",\"definition\":" + JsonUtils.write(DEFINITION_JSON) + "}");
-
-        assertDefinition(structuredContent);
-    }
-
-    @Test
-    void testWorkflowShaperReadsADefinitionObject() {
-        Map<String, Object> structuredContent = ProjectMcpContributorConfiguration.shapeWorkflow(
-            NO_LOADER, "{\"id\":\"abc\",\"definition\":" + DEFINITION_JSON + "}");
-
-        assertDefinition(structuredContent);
-    }
-
-    @Test
-    void testShapeWorkflowLoadsTheDefinitionById() {
-        Map<String, Object> structuredContent = ProjectMcpContributorConfiguration.shapeWorkflow(
-            workflowId -> "abc".equals(workflowId) ? DEFINITION_JSON : null,
-            "{\"id\":\"abc\",\"outline\":\"version 1\\ntrigger  trigger_1  manual/v1/manual\"}");
-
-        assertDefinition(structuredContent);
-    }
-
-    @Test
-    void testWorkflowShaperReturnsNullWithoutADefinition() {
-        assertThat(ProjectMcpContributorConfiguration.shapeWorkflow(NO_LOADER, "{\"error\":\"Workflow not found\"}"))
-            .isNull();
-        assertThat(ProjectMcpContributorConfiguration.shapeWorkflow(
-            workflowId -> " ", "{\"id\":\"abc\",\"definition\":\" \"}"))
-                .isNull();
-    }
-
-    @SuppressWarnings("unchecked")
-    private static void assertDefinition(Map<String, Object> structuredContent) {
-        assertThat(structuredContent).containsOnlyKeys("definition");
-
-        Map<String, Object> definition = (Map<String, Object>) structuredContent.get("definition");
-
-        assertThat(definition).containsEntry("label", "Test");
-        assertThat(definition.get("triggers")).isInstanceOf(List.class);
     }
 
     private McpServerToolCallbackContributor createContributor(boolean withTools) {

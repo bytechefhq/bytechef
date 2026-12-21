@@ -9,11 +9,13 @@ package com.bytechef.ee.embedded.configuration.tool.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
+import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
@@ -35,12 +37,14 @@ import com.bytechef.ee.embedded.configuration.tool.ReadEmbeddedAutomationCodeWor
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationCodeWorkflowTools;
 import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
@@ -51,6 +55,7 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class EmbeddedMcpContributorConfigurationTest {
 
     private McpServerToolCallbackContributor contributor;
@@ -246,10 +251,21 @@ class EmbeddedMcpContributorConfigurationTest {
     }
 
     @Test
+    void testEmbeddedAutomationOutlineStillDrawsTheCanvas() {
+        McpAppUiDescriptor descriptor = contributor.getMcpAppUiDescriptors()
+            .get("getEmbeddedAutomationWorkflow");
+
+        assertThat(
+            descriptor.structuredContentShaper()
+                .apply("{\"id\":\"abc\",\"outline\":\"version 1\"}"))
+                    .isEqualTo(Map.of("definition", Map.of("label", "Test")));
+    }
+
+    @Test
     void testServesNothingWithoutTheEmbeddedTools() {
         McpServerToolCallbackContributor emptyContributor = new EmbeddedMcpContributorConfiguration()
             .embeddedMcpContributor(emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider(),
-                emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider());
+                emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider());
 
         assertThat(emptyContributor.getToolCallbacks()).isEmpty();
     }
@@ -262,6 +278,12 @@ class EmbeddedMcpContributorConfigurationTest {
     }
 
     private static McpServerToolCallbackContributor contributor() {
+        ProjectWorkflowDTO projectWorkflowDTO = mock(ProjectWorkflowDTO.class);
+        ProjectWorkflowFacade projectWorkflowFacade = mock(ProjectWorkflowFacade.class);
+
+        when(projectWorkflowDTO.getDefinition()).thenReturn("{\"label\":\"Test\"}");
+        when(projectWorkflowFacade.getProjectWorkflow("abc")).thenReturn(projectWorkflowDTO);
+
         StaticListableBeanFactory beanFactory = new StaticListableBeanFactory(
             Map.of(
                 "integrationTools", new IntegrationTools(mock(IntegrationFacade.class)),
@@ -278,10 +300,11 @@ class EmbeddedMcpContributorConfigurationTest {
                 new IntegrationCodeWorkflowTools(mock(IntegrationCodeWorkflowFacade.class)),
                 "readIntegrationCodeWorkflowTools",
                 new ReadIntegrationCodeWorkflowTools(mock(IntegrationCodeWorkflowFacade.class)),
+                "projectWorkflowFacade", projectWorkflowFacade,
                 "projectWorkflowTools",
                 new ProjectWorkflowTools(
                     mock(ComponentDefinitionFacade.class), mock(ProjectFacade.class),
-                    mock(ProjectWorkflowFacade.class), mock(ScopedProjectGuard.class), emptyProvider(),
+                    projectWorkflowFacade, mock(ScopedProjectGuard.class), emptyProvider(),
                     mock(ToolArtifactRecorder.class), emptyProvider(), mock(WorkspaceConnectionFacade.class),
                     mock(WorkspaceFacade.class))));
 
@@ -292,6 +315,7 @@ class EmbeddedMcpContributorConfigurationTest {
             beanFactory.getBeanProvider(IntegrationCodeWorkflowTools.class),
             beanFactory.getBeanProvider(IntegrationTools.class),
             beanFactory.getBeanProvider(IntegrationWorkflowTools.class),
+            beanFactory.getBeanProvider(ProjectWorkflowFacade.class),
             beanFactory.getBeanProvider(ProjectWorkflowTools.class),
             beanFactory.getBeanProvider(ReadEmbeddedAutomationCodeWorkflowTools.class),
             beanFactory.getBeanProvider(ReadIntegrationCodeWorkflowTools.class));
