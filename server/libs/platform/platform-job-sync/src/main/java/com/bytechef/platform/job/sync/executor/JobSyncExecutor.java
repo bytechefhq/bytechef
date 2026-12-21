@@ -454,6 +454,8 @@ public class JobSyncExecutor {
      * may still be finishing when this method returns. A job that has not reached a terminal status when the grace
      * period ends, or that was not {@link Job.Status#STARTED} at the time limit, is marked as failed. A job that
      * completed on its own, even after the time limit passed, is returned with {@code timedOut} set to {@code false}.
+     * When the waiting thread is interrupted, the job is sent a stop request and marked as failed, and the thread's
+     * interrupt flag is kept.
      *
      * @param jobId                         the unique identifier of the job to wait for completion
      * @param taskExecutionCompleteCallback a callback invoked for each completed task execution during the job's
@@ -1127,6 +1129,10 @@ public class JobSyncExecutor {
 
             return new JobWaitOutcome(false, false);
         } catch (InterruptedException interruptedException) {
+            if (stopOnTimeout && !timedOut) {
+                stopJob(jobId);
+            }
+
             failUnfinishedJob(jobId, "Interrupted while waiting for job %d".formatted(jobId));
 
             return new JobWaitOutcome(true, timedOut);
