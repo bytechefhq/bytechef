@@ -634,6 +634,14 @@ export type AiAgentDeploymentsQueryVariables = Exact<{
 
 export type AiAgentDeploymentsQuery = { aiAgentDeployments: Array<{ id: string, name: string, agentId: string, agentTitle: string, projectId: string, environmentId: number, enabled: boolean, projectVersion: number, lastExecutionDate: string | null, workflows: Array<{ workflowId: string, enabled: boolean, triggers: Array<{ name: string, type: string, parameters: any, staticWebhookUrl: string | null }> }> }> };
 
+export type AiAgentMcpClientToolsQueryVariables = Exact<{
+  agentId: string | number;
+  connectionId: string | number;
+}>;
+
+
+export type AiAgentMcpClientToolsQuery = { aiAgentMcpClientTools: Array<{ name: string, title: string | null, description: string | null, readOnly: boolean }> };
+
 export type AiAgentsQueryVariables = Exact<{
   workspaceId: string | number;
 }>;
@@ -3461,6 +3469,14 @@ export type McpComponentsByServerIdQueryVariables = Exact<{
 
 export type McpComponentsByServerIdQuery = { mcpComponentsByServerId: Array<{ id: string, componentName: string, componentVersion: number, title: string | null, connectionId: string | null, lastModifiedDate: any, mcpServerId: string, requiredAuthorities: Array<string>, version: number | null, mcpServerCatalogEntry: { component: string | null, slug: string, title: string } | null, mcpTools: Array<{ id: string, enabled: boolean, mcpComponentId: string, name: string, parameters: any, title: string | null, version: number | null } | null> | null } | null> | null };
 
+export type McpServerMcpClientToolsQueryVariables = Exact<{
+  mcpServerId: string | number;
+  connectionId: string | number;
+}>;
+
+
+export type McpServerMcpClientToolsQuery = { mcpServerMcpClientTools: Array<{ name: string, title: string | null, description: string | null, readOnly: boolean }> };
+
 export type McpToolsByComponentIdQueryVariables = Exact<{
   mcpComponentId: string | number;
 }>;
@@ -3594,6 +3610,16 @@ export type WorkflowNodeComponentConnectionsQueryVariables = Exact<{
 
 
 export type WorkflowNodeComponentConnectionsQuery = { workflowNodeComponentConnections: Array<{ componentName: string, componentVersion: number, key: string, required: boolean, workflowNodeName: string }> };
+
+export type WorkflowNodeMcpClientToolsQueryVariables = Exact<{
+  workflowId: string;
+  workflowNodeName: string;
+  clusterElementWorkflowNodeName: string;
+  environmentId: string | number;
+}>;
+
+
+export type WorkflowNodeMcpClientToolsQuery = { workflowNodeMcpClientTools: Array<{ name: string, title: string | null, description: string | null, readOnly: boolean }> };
 
 export type WorkflowNodeMissingRequiredPropertiesQueryVariables = Exact<{
   workflowId: string;
@@ -6127,6 +6153,33 @@ export const useAiAgentDeploymentsQuery = <
       {
     queryKey: ['aiAgentDeployments', variables],
     queryFn: fetcher<AiAgentDeploymentsQuery, AiAgentDeploymentsQueryVariables>(AiAgentDeploymentsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AiAgentMcpClientToolsDocument = new TypedDocumentString(`
+    query aiAgentMcpClientTools($agentId: ID!, $connectionId: ID!) {
+  aiAgentMcpClientTools(agentId: $agentId, connectionId: $connectionId) {
+    name
+    title
+    description
+    readOnly
+  }
+}
+    `);
+
+export const useAiAgentMcpClientToolsQuery = <
+      TData = AiAgentMcpClientToolsQuery,
+      TError = unknown
+    >(
+      variables: AiAgentMcpClientToolsQueryVariables,
+      options?: Omit<UseQueryOptions<AiAgentMcpClientToolsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiAgentMcpClientToolsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiAgentMcpClientToolsQuery, TError, TData>(
+      {
+    queryKey: ['aiAgentMcpClientTools', variables],
+    queryFn: fetcher<AiAgentMcpClientToolsQuery, AiAgentMcpClientToolsQueryVariables>(AiAgentMcpClientToolsDocument, variables),
     ...options
   }
     )};
@@ -16596,6 +16649,33 @@ export const useMcpComponentsByServerIdQuery = <
   }
     )};
 
+export const McpServerMcpClientToolsDocument = new TypedDocumentString(`
+    query mcpServerMcpClientTools($mcpServerId: ID!, $connectionId: ID!) {
+  mcpServerMcpClientTools(mcpServerId: $mcpServerId, connectionId: $connectionId) {
+    name
+    title
+    description
+    readOnly
+  }
+}
+    `);
+
+export const useMcpServerMcpClientToolsQuery = <
+      TData = McpServerMcpClientToolsQuery,
+      TError = unknown
+    >(
+      variables: McpServerMcpClientToolsQueryVariables,
+      options?: Omit<UseQueryOptions<McpServerMcpClientToolsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<McpServerMcpClientToolsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<McpServerMcpClientToolsQuery, TError, TData>(
+      {
+    queryKey: ['mcpServerMcpClientTools', variables],
+    queryFn: fetcher<McpServerMcpClientToolsQuery, McpServerMcpClientToolsQueryVariables>(McpServerMcpClientToolsDocument, variables),
+    ...options
+  }
+    )};
+
 export const McpToolsByComponentIdDocument = new TypedDocumentString(`
     query mcpToolsByComponentId($mcpComponentId: ID!) {
   mcpToolsByComponentId(mcpComponentId: $mcpComponentId) {
@@ -16992,6 +17072,38 @@ export const useWorkflowNodeComponentConnectionsQuery = <
       {
     queryKey: ['workflowNodeComponentConnections', variables],
     queryFn: fetcher<WorkflowNodeComponentConnectionsQuery, WorkflowNodeComponentConnectionsQueryVariables>(WorkflowNodeComponentConnectionsDocument, variables),
+    ...options
+  }
+    )};
+
+export const WorkflowNodeMcpClientToolsDocument = new TypedDocumentString(`
+    query workflowNodeMcpClientTools($workflowId: String!, $workflowNodeName: String!, $clusterElementWorkflowNodeName: String!, $environmentId: ID!) {
+  workflowNodeMcpClientTools(
+    workflowId: $workflowId
+    workflowNodeName: $workflowNodeName
+    clusterElementWorkflowNodeName: $clusterElementWorkflowNodeName
+    environmentId: $environmentId
+  ) {
+    name
+    title
+    description
+    readOnly
+  }
+}
+    `);
+
+export const useWorkflowNodeMcpClientToolsQuery = <
+      TData = WorkflowNodeMcpClientToolsQuery,
+      TError = unknown
+    >(
+      variables: WorkflowNodeMcpClientToolsQueryVariables,
+      options?: Omit<UseQueryOptions<WorkflowNodeMcpClientToolsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<WorkflowNodeMcpClientToolsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<WorkflowNodeMcpClientToolsQuery, TError, TData>(
+      {
+    queryKey: ['workflowNodeMcpClientTools', variables],
+    queryFn: fetcher<WorkflowNodeMcpClientToolsQuery, WorkflowNodeMcpClientToolsQueryVariables>(WorkflowNodeMcpClientToolsDocument, variables),
     ...options
   }
     )};
