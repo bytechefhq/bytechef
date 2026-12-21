@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.configuration.tool;
 
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.automation.configuration.exception.ProjectWorkflowErrorType;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowTestFacade;
@@ -29,6 +30,7 @@ import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
+import com.bytechef.platform.workflow.test.dto.TriggerDataSource;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -130,12 +132,11 @@ public class WorkflowTestTools {
         }
 
         Object triggerOutput = capValue(workflowTestRunDTO.triggerOutput());
+        TriggerDataSource triggerDataSource = workflowTestRunDTO.triggerDataSource();
 
         return new WorkflowTestResult(
             workflowTestRunDTO.jobId(), outcome, jobDTO.startDate(), jobDTO.endDate(), error,
-            workflowTestRunDTO.triggerDataSource()
-                .name(),
-            triggerOutput, taskInfos);
+            triggerDataSource.name(), triggerOutput, taskInfos);
     }
 
     private static void collectTaskInfos(
@@ -181,9 +182,9 @@ public class WorkflowTestTools {
     }
 
     private static WorkflowTestTaskInfo toTaskInfo(TaskExecutionDTO taskExecutionDTO) {
-        String name = taskExecutionDTO.workflowTask() == null
-            ? taskExecutionDTO.type() : taskExecutionDTO.workflowTask()
-                .getName();
+        WorkflowTask workflowTask = taskExecutionDTO.workflowTask();
+
+        String name = workflowTask == null ? taskExecutionDTO.type() : workflowTask.getName();
 
         return new WorkflowTestTaskInfo(
             name, taskExecutionDTO.title(), taskExecutionDTO.type(), getStatusName(taskExecutionDTO.status()),
