@@ -4155,7 +4155,7 @@ export type MutationImportOpenApiSpecificationArgs = {
 
 export type MutationImportProjectTemplateArgs = {
   id: Scalars['String']['input'];
-  sharedProject: Scalars['Boolean']['input'];
+  source: TemplateSource;
   workspaceId: Scalars['ID']['input'];
 };
 
@@ -4163,7 +4163,7 @@ export type MutationImportProjectTemplateArgs = {
 export type MutationImportWorkflowTemplateArgs = {
   id: Scalars['String']['input'];
   projectId: Scalars['ID']['input'];
-  sharedWorkflow: Scalars['Boolean']['input'];
+  source: TemplateSource;
 };
 
 
@@ -6693,7 +6693,7 @@ export type QueryProjectDeploymentWorkflowArgs = {
 
 export type QueryProjectTemplateArgs = {
   id: Scalars['String']['input'];
-  sharedProject: Scalars['Boolean']['input'];
+  source: TemplateSource;
 };
 
 
@@ -6902,7 +6902,7 @@ export type QueryWorkflowNodeScriptInputArgs = {
 
 export type QueryWorkflowTemplateArgs = {
   id: Scalars['String']['input'];
-  sharedWorkflow: Scalars['Boolean']['input'];
+  source: TemplateSource;
 };
 
 
@@ -7177,6 +7177,12 @@ export type TaskProperty = Property & {
   required?: Maybe<Scalars['Boolean']['output']>;
   type: PropertyType;
 };
+
+export enum TemplateSource {
+  Organization = 'ORGANIZATION',
+  Prebuilt = 'PREBUILT',
+  Shared = 'SHARED'
+}
 
 export type TimeProperty = Property & {
   __typename?: 'TimeProperty';
