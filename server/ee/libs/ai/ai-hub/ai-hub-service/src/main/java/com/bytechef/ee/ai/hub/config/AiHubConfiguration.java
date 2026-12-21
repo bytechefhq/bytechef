@@ -33,6 +33,7 @@ import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
 import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.agent.WorkflowChatGuard;
+import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.memory.NamespacedSessionRepository;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
@@ -74,6 +75,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -107,7 +109,7 @@ public class AiHubConfiguration {
         ObjectProvider<AiAgentFacade> aiAgentFacadeProvider, ProjectWorkflowFacade projectWorkflowFacade,
         CustomComponentFacade customComponentFacade, ProjectCodeWorkflowFacade projectCodeWorkflowFacade,
         OpenResourceTabToolCallbacksFactory openResourceTabToolCallbacksFactory, AgentToolCatalog agentToolCatalog,
-        WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, AiHubChatService aiHubChatService,
+        WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, @Lazy AiHubChatFacade aiHubChatFacade,
         AiHubToolApprovalPolicy aiHubToolApprovalPolicy) {
 
         List<ContributedToolCallback> toolCallbacks = new ArrayList<>(
@@ -118,7 +120,7 @@ public class AiHubConfiguration {
         addPinned(toolCallbacks, openCustomComponentTabToolCallbacks(customComponentFacade, null));
         addPinned(toolCallbacks, List.of(new OpenCodeWorkflowTabToolCallback(projectCodeWorkflowFacade, null)));
         addPinned(toolCallbacks, openResourceTabToolCallbacksFactory.getToolCallbacks(null));
-        addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(aiHubChatService)));
+        addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(aiHubChatFacade)));
         addPinned(
             toolCallbacks,
             agentToolCallbacks(
@@ -135,7 +137,7 @@ public class AiHubConfiguration {
         CustomComponentFacade customComponentFacade, ProjectCodeWorkflowFacade projectCodeWorkflowFacade,
         ProjectWorkflowFacade projectWorkflowFacade, ProjectDeploymentFacade projectDeploymentFacade,
         OpenResourceTabToolCallbacksFactory openResourceTabToolCallbacksFactory,
-        WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, AiHubChatService aiHubChatService,
+        WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, @Lazy AiHubChatFacade aiHubChatFacade,
         ToolArtifactRecorder aiHubChatArtifactRecorder, AiHubToolApprovalPolicy aiHubToolApprovalPolicy) {
 
         List<ContributedToolCallback> toolCallbacks = new ArrayList<>(
@@ -152,12 +154,12 @@ public class AiHubConfiguration {
             toolCallbacks,
             List.of(new OpenCodeWorkflowTabToolCallback(projectCodeWorkflowFacade, aiHubChatArtifactRecorder)));
         addPinned(toolCallbacks, openResourceTabToolCallbacksFactory.getToolCallbacks(aiHubChatArtifactRecorder));
-        addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(aiHubChatService)));
+        addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(aiHubChatFacade)));
         addUnpinned(
             toolCallbacks,
             List.of(
                 new ListChatWorkflowsToolCallback(projectDeploymentFacade),
-                new CreateWorkflowChatToolCallback(aiHubChatService, projectDeploymentFacade)));
+                new CreateWorkflowChatToolCallback(aiHubChatFacade, projectDeploymentFacade)));
 
         List<ToolCallback> agentToolCallbacks = agentToolCallbacks(
             agentToolCatalog, AgentToolScope.AI_HUB, AgentToolVariant.BUILD, aiHubToolApprovalPolicy,

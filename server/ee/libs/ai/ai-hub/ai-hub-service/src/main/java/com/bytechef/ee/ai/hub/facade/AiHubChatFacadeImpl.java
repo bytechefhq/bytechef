@@ -220,6 +220,15 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AI_HUB_VIEW') and isPlatformUser()")
+    public Optional<AiHubChat> fetchWorkflowChat(long workspaceId, String threadId) {
+        long userId = currentUserId();
+
+        return aiHubChatService.findNotDeletedByThreadId(threadId)
+            .filter(aiHubChat -> isWorkflowChatOf(aiHubChat, workspaceId, userId));
+    }
+
+    @Override
     @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
     public AiHubChat generateChatTitle(long workspaceId, long id) {
         AiHubChat existing = aiHubChatService.getChat(id, workspaceId);
@@ -336,6 +345,13 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
     public AiHubChat updateChat(long workspaceId, long id, AiHubChatPatch aiHubChatPatch) {
         return aiHubChatService.patch(id, workspaceId, aiHubChatPatch);
+    }
+
+    private static boolean isWorkflowChatOf(AiHubChat aiHubChat, long workspaceId, long userId) {
+        AiHubChatKind aiHubChatKind = aiHubChat.getKind();
+
+        return aiHubChatKind.isWebhookBridged() && Objects.equals(aiHubChat.getWorkspaceId(), workspaceId)
+            && aiHubChat.getUserId() == userId;
     }
 
     private long currentUserId() {

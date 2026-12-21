@@ -277,6 +277,36 @@ public class AiHubChatFacadeIntTest {
     }
 
     @Test
+    public void testFetchWorkflowChatReturnsTheCurrentUsersWorkflowChat() {
+        AiHubChat workflowChat = saveWorkflowChat(OWNER_USER_ID, WORKSPACE_ID, AiHubChatKind.WORKFLOW_CHAT);
+
+        assertThat(aiHubChatFacade.fetchWorkflowChat(WORKSPACE_ID, THREAD_ID))
+            .map(AiHubChat::getId)
+            .contains(workflowChat.getId());
+    }
+
+    @Test
+    public void testFetchWorkflowChatSkipsAChatOfAnotherUser() {
+        saveWorkflowChat(OTHER_USER_ID, WORKSPACE_ID, AiHubChatKind.WORKFLOW_CHAT);
+
+        assertThat(aiHubChatFacade.fetchWorkflowChat(WORKSPACE_ID, THREAD_ID)).isEmpty();
+    }
+
+    @Test
+    public void testFetchWorkflowChatSkipsAChatOfAnotherWorkspace() {
+        saveWorkflowChat(OWNER_USER_ID, OTHER_WORKSPACE_ID, AiHubChatKind.WORKFLOW_CHAT);
+
+        assertThat(aiHubChatFacade.fetchWorkflowChat(WORKSPACE_ID, THREAD_ID)).isEmpty();
+    }
+
+    @Test
+    public void testFetchWorkflowChatSkipsAStandardChat() {
+        saveWorkflowChat(OWNER_USER_ID, WORKSPACE_ID, AiHubChatKind.STANDARD);
+
+        assertThat(aiHubChatFacade.fetchWorkflowChat(WORKSPACE_ID, THREAD_ID)).isEmpty();
+    }
+
+    @Test
     public void testGetChatsDefaultsStatusToActive() {
         AiHubChat activeChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, "thread-active");
         AiHubChat archivedChat = buildChat(OWNER_USER_ID, WORKSPACE_ID, "thread-archived");
@@ -836,6 +866,14 @@ public class AiHubChatFacadeIntTest {
 
     private AiHubChat saveChat(long userId, long workspaceId, String threadId) {
         return aiHubChatRepository.save(buildChat(userId, workspaceId, threadId));
+    }
+
+    private AiHubChat saveWorkflowChat(long userId, long workspaceId, AiHubChatKind aiHubChatKind) {
+        AiHubChat aiHubChat = buildChat(userId, workspaceId, THREAD_ID);
+
+        aiHubChat.setKind(aiHubChatKind);
+
+        return aiHubChatRepository.save(aiHubChat);
     }
 
     private AiHubToolApproval savePendingApproval(long chatId) {

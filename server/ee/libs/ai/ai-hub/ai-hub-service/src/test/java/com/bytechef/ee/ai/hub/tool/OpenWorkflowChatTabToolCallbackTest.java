@@ -15,7 +15,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
-import com.bytechef.ee.ai.hub.service.AiHubChatService;
+import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,14 +39,14 @@ class OpenWorkflowChatTabToolCallbackTest {
     private final JsonMapper jsonMapper = new JsonMapper();
 
     private OpenWorkflowChatTabToolCallback openWorkflowChatTabToolCallback;
-    private AiHubChatService aiHubChatService;
+    private AiHubChatFacade aiHubChatFacade;
     private ToolContext context;
 
     @BeforeEach
     void beforeEach() {
-        aiHubChatService = mock(AiHubChatService.class);
+        aiHubChatFacade = mock(AiHubChatFacade.class);
 
-        openWorkflowChatTabToolCallback = new OpenWorkflowChatTabToolCallback(aiHubChatService);
+        openWorkflowChatTabToolCallback = new OpenWorkflowChatTabToolCallback(aiHubChatFacade);
         context = contextFor(WORKSPACE_ID, USER_ID);
     }
 
@@ -66,7 +66,7 @@ class OpenWorkflowChatTabToolCallbackTest {
         assertThat(node.get("error")
             .asText()).contains("threadId");
 
-        verifyNoInteractions(aiHubChatService);
+        verifyNoInteractions(aiHubChatFacade);
     }
 
     @Test
@@ -75,7 +75,7 @@ class OpenWorkflowChatTabToolCallbackTest {
 
         assertThat(node.has("error")).isTrue();
 
-        verifyNoInteractions(aiHubChatService);
+        verifyNoInteractions(aiHubChatFacade);
     }
 
     @Test
@@ -86,7 +86,7 @@ class OpenWorkflowChatTabToolCallbackTest {
         assertThat(node.get("error")
             .asText()).contains("Workspace context unavailable");
 
-        verifyNoInteractions(aiHubChatService);
+        verifyNoInteractions(aiHubChatFacade);
     }
 
     @Test
@@ -118,28 +118,7 @@ class OpenWorkflowChatTabToolCallbackTest {
 
     @Test
     void testRefusesAnUnknownThreadId() throws Exception {
-        when(aiHubChatService.findNotDeletedByThreadId(THREAD_ID)).thenReturn(Optional.empty());
-
-        assertRefused(openWorkflowChatTabToolCallback.call("{\"threadId\":\"" + THREAD_ID + "\"}", context));
-    }
-
-    @Test
-    void testRefusesAChatOfAnotherWorkspace() throws Exception {
-        stubChat(createChat(USER_ID, WORKSPACE_ID + 1, AiHubChatKind.WORKFLOW_CHAT, "Other workspace"));
-
-        assertRefused(openWorkflowChatTabToolCallback.call("{\"threadId\":\"" + THREAD_ID + "\"}", context));
-    }
-
-    @Test
-    void testRefusesAChatOfAnotherUser() throws Exception {
-        stubChat(createChat(USER_ID + 1, WORKSPACE_ID, AiHubChatKind.WORKFLOW_CHAT, "Other user"));
-
-        assertRefused(openWorkflowChatTabToolCallback.call("{\"threadId\":\"" + THREAD_ID + "\"}", context));
-    }
-
-    @Test
-    void testRefusesAStandardChat() throws Exception {
-        stubChat(createChat(USER_ID, WORKSPACE_ID, AiHubChatKind.STANDARD, "Standard chat"));
+        when(aiHubChatFacade.fetchWorkflowChat(WORKSPACE_ID, THREAD_ID)).thenReturn(Optional.empty());
 
         assertRefused(openWorkflowChatTabToolCallback.call("{\"threadId\":\"" + THREAD_ID + "\"}", context));
     }
@@ -154,7 +133,7 @@ class OpenWorkflowChatTabToolCallbackTest {
     }
 
     private void stubChat(AiHubChat aiHubChat) {
-        when(aiHubChatService.findNotDeletedByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
+        when(aiHubChatFacade.fetchWorkflowChat(WORKSPACE_ID, THREAD_ID)).thenReturn(Optional.of(aiHubChat));
     }
 
     private static AiHubChat createChat(long userId, long workspaceId, AiHubChatKind aiHubChatKind, String title) {

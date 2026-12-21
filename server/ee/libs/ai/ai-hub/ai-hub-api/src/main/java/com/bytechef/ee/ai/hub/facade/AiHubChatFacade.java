@@ -52,6 +52,8 @@ public interface AiHubChatFacade {
 
     Optional<String> fetchActiveRunId(long workspaceId, long id);
 
+    Optional<AiHubChat> fetchWorkflowChat(long workspaceId, String threadId);
+
     AiHubChat generateChatTitle(long workspaceId, long id);
 
     List<AiHubChatArtifact> getChatArtifacts(long workspaceId, long id);
