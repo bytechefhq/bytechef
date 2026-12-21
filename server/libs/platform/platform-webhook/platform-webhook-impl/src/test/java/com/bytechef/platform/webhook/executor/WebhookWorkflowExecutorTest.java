@@ -23,10 +23,12 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -57,6 +59,9 @@ import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
@@ -74,6 +79,7 @@ import org.mockito.InOrder;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
  * @author Ivica Cardic
@@ -94,6 +100,7 @@ public class WebhookWorkflowExecutorTest {
     private CacheManager cacheManager;
     private ApplicationEventPublisher eventPublisher;
     private JobPrincipalAccessor jobPrincipalAccessor;
+    private JobResumeFacade jobResumeFacade;
     private JobSyncExecutor jobSyncExecutor;
     private PrincipalJobFacade principalJobFacade;
     private SseStreamBridgeRegistry sseStreamBridgeRegistry;
@@ -106,6 +113,7 @@ public class WebhookWorkflowExecutorTest {
     void beforeEach() {
         evaluator = mock(Evaluator.class);
         eventPublisher = mock(ApplicationEventPublisher.class);
+        jobResumeFacade = mock(JobResumeFacade.class);
         jobSyncExecutor = mock(JobSyncExecutor.class);
         principalJobFacade = mock(PrincipalJobFacade.class);
         sseStreamBridgeRegistry = mock(SseStreamBridgeRegistry.class);
@@ -127,8 +135,136 @@ public class WebhookWorkflowExecutorTest {
 
         webhookWorkflowExecutor = new WebhookWorkflowExecutorImpl(
             cacheManager, evaluator, eventPublisher, jobPrincipalAccessorRegistry, jobSyncExecutor,
-            principalJobFacade, sseStreamBridgeRegistry, webhookWorkflowSyncExecutor, mock(TaskFileStorage.class),
-            triggerDefinitionService, workflowService);
+            principalJobFacade, sseStreamBridgeRegistry,
+            new SuspendedJobResumer(
+                jobResumeFacade, sseStreamBridgeRegistry, Duration.ofMillis(300), Duration.ofMillis(10)),
+            webhookWorkflowSyncExecutor, mock(TaskFileStorage.class), triggerDefinitionService, workflowService);
+    }
+
+    @Test
+    public void testResumeStreamingRegistersTheBridgeForTheResumedJob() throws Exception {
+        AutoCloseable handle = mock(AutoCloseable.class);
+        CompletableFuture<Void> completion = new CompletableFuture<>();
+        SseStreamBridge sseStreamBridge = mock(SseStreamBridge.class);
+
+        when(sseStreamBridgeRegistry.registerForResume(JOB_ID, sseStreamBridge))
+            .thenReturn(new Registration(handle, completion));
+
+        givenResumeThatRegisters(JobResumeOutcome.OK);
+
+        assertThat(webhookWorkflowExecutor.resumeStreaming("resume-id", Map.of("approved", true), sseStreamBridge))
+            .isEqualTo(JobResumeOutcome.OK);
+
+        verify(jobResumeFacade).resumeJobStreaming(eq("resume-id"), eq(Map.of("approved", true)), any());
+        verify(sseStreamBridgeRegistry).registerForResume(JOB_ID, sseStreamBridge);
+        verify(handle, never()).close();
+
+        completion.complete(null);
+
+        verify(handle).close();
+    }
+
+    @Test
+    public void testResumeStreamingOfAResolvedSuspendReturnsGone() {
+        when(jobResumeFacade.resumeJobStreaming(eq("resume-id"), any(), any())).thenReturn(JobResumeOutcome.GONE);
+
+        assertThat(webhookWorkflowExecutor.resumeStreaming("resume-id", Map.of(), mock(SseStreamBridge.class)))
+            .isEqualTo(JobResumeOutcome.GONE);
+
+        verify(sseStreamBridgeRegistry, never()).registerForResume(anyLong(), any());
+    }
+
+    @Test
+    public void testResumeStreamingRetriesWhileTheJobIsNotYetSuspended() {
+        SseStreamBridge sseStreamBridge = mock(SseStreamBridge.class);
+
+        when(sseStreamBridgeRegistry.registerForResume(JOB_ID, sseStreamBridge))
+            .thenReturn(new Registration(mock(AutoCloseable.class), new CompletableFuture<>()));
+
+        doAnswer(invocation -> JobResumeOutcome.NOT_YET_SUSPENDED)
+            .doAnswer(invocation -> JobResumeOutcome.NOT_YET_SUSPENDED)
+            .doAnswer(invocation -> {
+                LongConsumer jobIdConsumer = invocation.getArgument(2);
+
+                jobIdConsumer.accept(JOB_ID);
+
+                return JobResumeOutcome.OK;
+            })
+            .when(jobResumeFacade)
+            .resumeJobStreaming(eq("resume-id"), any(), any());
+
+        assertThat(webhookWorkflowExecutor.resumeStreaming("resume-id", Map.of(), sseStreamBridge))
+            .isEqualTo(JobResumeOutcome.OK);
+
+        verify(jobResumeFacade, times(3)).resumeJobStreaming(eq("resume-id"), any(), any());
+        verify(sseStreamBridgeRegistry, times(1)).registerForResume(JOB_ID, sseStreamBridge);
+    }
+
+    @Test
+    public void testResumeStreamingOfAJobThatIsNeverSuspendedGivesUp() {
+        when(jobResumeFacade.resumeJobStreaming(eq("resume-id"), any(), any()))
+            .thenReturn(JobResumeOutcome.NOT_YET_SUSPENDED);
+
+        assertThat(webhookWorkflowExecutor.resumeStreaming("resume-id", Map.of(), mock(SseStreamBridge.class)))
+            .isEqualTo(JobResumeOutcome.NOT_YET_SUSPENDED);
+    }
+
+    @Test
+    public void testResumeStreamingThatLosesAConcurrentResumeRaceReturnsGone() {
+        when(jobResumeFacade.resumeJobStreaming(eq("resume-id"), any(), any()))
+            .thenThrow(new IllegalStateException(new OptimisticLockingFailureException("stale job version")));
+
+        assertThat(webhookWorkflowExecutor.resumeStreaming("resume-id", Map.of(), mock(SseStreamBridge.class)))
+            .isEqualTo(JobResumeOutcome.GONE);
+    }
+
+    @Test
+    public void testResumeStreamingClosesTheRegistrationWhenTheResumeFails() throws Exception {
+        AutoCloseable handle = mock(AutoCloseable.class);
+        SseStreamBridge sseStreamBridge = mock(SseStreamBridge.class);
+
+        when(sseStreamBridgeRegistry.registerForResume(JOB_ID, sseStreamBridge))
+            .thenReturn(new Registration(handle, new CompletableFuture<>()));
+
+        doAnswer(invocation -> {
+            LongConsumer jobIdConsumer = invocation.getArgument(2);
+
+            jobIdConsumer.accept(JOB_ID);
+
+            throw new IllegalStateException("Resume failed");
+        })
+            .when(jobResumeFacade)
+            .resumeJobStreaming(eq("resume-id"), any(), any());
+
+        assertThatThrownBy(() -> webhookWorkflowExecutor.resumeStreaming("resume-id", Map.of(), sseStreamBridge))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Resume failed");
+
+        verify(handle).close();
+    }
+
+    @Test
+    public void testResumeStreamingOfAnApprovalWithInvalidInputsPropagatesTheProblems() throws Exception {
+        AutoCloseable handle = mock(AutoCloseable.class);
+        SseStreamBridge sseStreamBridge = mock(SseStreamBridge.class);
+
+        when(sseStreamBridgeRegistry.registerForResume(JOB_ID, sseStreamBridge))
+            .thenReturn(new Registration(handle, new CompletableFuture<>()));
+
+        doAnswer(invocation -> {
+            LongConsumer jobIdConsumer = invocation.getArgument(2);
+
+            jobIdConsumer.accept(JOB_ID);
+
+            throw new ApprovalInputException(List.of("'Reason' is required"));
+        })
+            .when(jobResumeFacade)
+            .resumeJobStreaming(eq("resume-id"), any(), any());
+
+        assertThatThrownBy(() -> webhookWorkflowExecutor.resumeStreaming("resume-id", Map.of(), sseStreamBridge))
+            .isInstanceOf(ApprovalInputException.class);
+
+        verify(handle).close();
     }
 
     @Test
@@ -567,6 +703,18 @@ public class WebhookWorkflowExecutorTest {
         when(workflowService.getWorkflow("workflow-id")).thenReturn(workflow);
 
         assertThat(webhookWorkflowExecutor.fetchPendingWebhookTriggerFlags(workflowExecutionId)).isEmpty();
+    }
+
+    private void givenResumeThatRegisters(JobResumeOutcome outcome) {
+        doAnswer(invocation -> {
+            LongConsumer jobIdConsumer = invocation.getArgument(2);
+
+            jobIdConsumer.accept(JOB_ID);
+
+            return outcome;
+        })
+            .when(jobResumeFacade)
+            .resumeJobStreaming(eq("resume-id"), any(), any());
     }
 
     private void savePendingWebhookEnable() {

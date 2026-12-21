@@ -49,6 +49,7 @@ import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTask
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskDispatcher;
 import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry;
+import com.bytechef.platform.webhook.executor.SuspendedJobResumer;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutorImpl;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowSyncExecutor;
@@ -119,7 +120,8 @@ public class WebhookConfiguration {
         CounterService counterService, TaskFileStorage durableTaskFileStorage, Environment environment,
         Evaluator evaluator, ApplicationEventPublisher eventPublisher,
         JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry, PrincipalJobFacade principalJobFacade,
-        ExecutionServiceFactory executionServiceFactory, JobFacadeFactory jobFacadeFactory, JobService jobService,
+        ExecutionServiceFactory executionServiceFactory, JobFacadeFactory jobFacadeFactory,
+        ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, JobService jobService,
         List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors,
         SseStreamBridgeRegistry sseStreamBridgeRegistry,
         ObjectProvider<SharedApplicationEventListener> sharedApplicationEventListenerProvider,
@@ -129,6 +131,7 @@ public class WebhookConfiguration {
         WebhookWorkflowSyncExecutor triggerSyncExecutor, WorkflowService workflowService) {
 
         AsyncMessageBroker asyncMessageBroker = new AsyncMessageBroker(environment);
+        JobResumeFacade jobResumeFacade = jobResumeFacadeProvider.getIfAvailable();
         TaskFileStorage taskFileStorage = new InMemoryTaskFileStorage(durableTaskFileStorage);
 
         ApplicationEventPublisher coordinatorEventPublisher = createEventPublisher(asyncMessageBroker);
@@ -149,8 +152,9 @@ public class WebhookConfiguration {
                     coordinatorEventPublisher, evaluator, jobService, subflowResolver, taskExecutionService,
                     taskFileStorage),
                 taskExecutionService, syncWorkerExecutor, taskHandlerRegistry, taskFileStorage, 300, workflowService),
-            principalJobFacade, sseStreamBridgeRegistry, triggerSyncExecutor, taskFileStorage,
-            triggerDefinitionService, workflowService);
+            principalJobFacade, sseStreamBridgeRegistry,
+            jobResumeFacade == null ? null : new SuspendedJobResumer(jobResumeFacade, sseStreamBridgeRegistry),
+            triggerSyncExecutor, taskFileStorage, triggerDefinitionService, workflowService);
     }
 
     private static ApplicationEventPublisher createEventPublisher(MessageBroker messageBroker) {
