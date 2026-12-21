@@ -123,10 +123,16 @@ public class WorkflowTestTools {
         collectTaskInfos(jobDTO, timedOut, taskInfos);
 
         String outcome = timedOut ? TIMED_OUT : getStatusName(jobDTO.status());
+        String error = getErrorMessage(jobDTO.error());
+
+        if (timedOut && error == null) {
+            error = getTimeLimitMessage(workflowTestRunDTO.timeLimitSeconds());
+        }
+
         Object triggerOutput = capValue(workflowTestRunDTO.triggerOutput());
 
         return new WorkflowTestResult(
-            workflowTestRunDTO.jobId(), outcome, jobDTO.startDate(), jobDTO.endDate(), getErrorMessage(jobDTO.error()),
+            workflowTestRunDTO.jobId(), outcome, jobDTO.startDate(), jobDTO.endDate(), error,
             workflowTestRunDTO.triggerDataSource()
                 .name(),
             triggerOutput, taskInfos);
@@ -148,6 +154,14 @@ public class WorkflowTestTools {
                 collectTaskInfos(taskExecutionDTO.childJob(), timedOut, taskInfos);
             }
         }
+    }
+
+    private static String getTimeLimitMessage(long timeLimitSeconds) {
+        if (timeLimitSeconds <= 0) {
+            return "The test run was stopped after its time limit.";
+        }
+
+        return "The test run was stopped after its time limit of %d seconds.".formatted(timeLimitSeconds);
     }
 
     private static boolean isFinished(TaskExecution.@Nullable Status status) {

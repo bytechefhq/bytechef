@@ -29,10 +29,11 @@ import org.jspecify.annotations.Nullable;
  * @param triggerOutput         the trigger output the run used: the inputs' value under the trigger's name, the saved
  *                              sample output (its first item for a non-batch trigger whose sample is a list), or
  *                              {@code null} when {@code triggerDataSource} is {@link TriggerDataSource#NONE}
+ * @param timeLimitSeconds      the time limit the run was given, in seconds; {@code 0} when the run had no time limit
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("EI")
 public record WorkflowTestRunDTO(
     long jobId, WorkflowTestExecutionDTO workflowTestExecution, boolean timedOut,
-    TriggerDataSource triggerDataSource, @Nullable Object triggerOutput) {
+    TriggerDataSource triggerDataSource, @Nullable Object triggerOutput, long timeLimitSeconds) {
 }

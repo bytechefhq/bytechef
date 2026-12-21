@@ -18,14 +18,17 @@ package com.bytechef.platform.job.sync.executor;
 
 import com.bytechef.atlas.execution.domain.Job;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Duration;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The job a sync wait returned, and whether the wait ran out of time before the job finished on its own.
  *
- * @param job      the job as it was when the wait returned
- * @param timedOut {@code true} when the time limit passed before the job reached a terminal status
+ * @param job       the job as it was when the wait returned
+ * @param timedOut  {@code true} when the time limit passed before the job reached a terminal status
+ * @param timeLimit the time limit the wait applied, or {@code null} when the wait had no time limit
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("EI")
-public record AwaitedJob(Job job, boolean timedOut) {
+public record AwaitedJob(Job job, boolean timedOut, @Nullable Duration timeLimit) {
 }

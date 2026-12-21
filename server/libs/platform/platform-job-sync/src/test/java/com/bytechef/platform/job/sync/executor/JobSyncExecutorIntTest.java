@@ -681,6 +681,7 @@ class JobSyncExecutorIntTest {
         Job job = awaitedJob.job();
 
         assertThat(awaitedJob.timedOut()).isTrue();
+        assertThat(awaitedJob.timeLimit()).isEqualTo(Duration.ofSeconds(1));
         assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
 
         taskGates.release(jobId);
