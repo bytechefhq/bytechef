@@ -32,13 +32,19 @@ import static org.mockito.Mockito.when;
 import com.bytechef.component.mcp.client.util.McpClientUtils;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
+import com.bytechef.platform.component.definition.ai.agent.McpToolMetadata;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.mcp.McpToolFilter;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 
 /**
  * @author Ivica Cardic
@@ -53,7 +59,7 @@ class McpClientToolsProviderTest {
             MockParametersFactory.create(
                 Map.of(TOOL_FILTER_TYPE, INCLUDE, TOOLS_TO_INCLUDE, List.of("notion-search", "notion-fetch"))));
 
-        McpClientToolsProvider mcpClientToolsProvider = new McpClientToolsProvider(mcpSyncClient, toolFilter);
+        McpClientToolsProvider mcpClientToolsProvider = new McpClientToolsProvider(mcpSyncClient, toolFilter, null);
 
         List<McpRemoteTool> mcpRemoteTools = mcpClientToolsProvider.listTools();
 
@@ -84,7 +90,7 @@ class McpClientToolsProviderTest {
                 .build());
 
         McpClientToolsProvider mcpClientToolsProvider = new McpClientToolsProvider(
-            mcpSyncClient, McpClientUtils.createToolFilter(MockParametersFactory.create(Map.of())));
+            mcpSyncClient, McpClientUtils.createToolFilter(MockParametersFactory.create(Map.of())), null);
 
         McpRemoteTool mcpRemoteTool = mcpClientToolsProvider.listTools()
             .getFirst();
@@ -101,7 +107,7 @@ class McpClientToolsProviderTest {
         McpToolFilter toolFilter = McpClientUtils.createToolFilter(
             MockParametersFactory.create(Map.of(TOOL_FILTER_TYPE, EXCLUDE, TOOLS_TO_EXCLUDE, List.of("notion-fetch"))));
 
-        McpClientToolsProvider mcpClientToolsProvider = new McpClientToolsProvider(mcpSyncClient, toolFilter);
+        McpClientToolsProvider mcpClientToolsProvider = new McpClientToolsProvider(mcpSyncClient, toolFilter, null);
 
         assertThat(mcpClientToolsProvider.listTools())
             .extracting(McpRemoteTool::name)
@@ -119,7 +125,7 @@ class McpClientToolsProviderTest {
                 .build());
 
         McpClientToolsProvider mcpClientToolsProvider = new McpClientToolsProvider(
-            mcpSyncClient, McpClientUtils.createToolFilter(MockParametersFactory.create(Map.of())));
+            mcpSyncClient, McpClientUtils.createToolFilter(MockParametersFactory.create(Map.of())), null);
 
         Map<String, Object> result = mcpClientToolsProvider.callTool(
             "notion-search", Map.of("query", "roadmap", TOOL_FILTER_TYPE, EXCLUDE));
@@ -147,7 +153,7 @@ class McpClientToolsProviderTest {
             MockParametersFactory
                 .create(Map.of(TOOL_FILTER_TYPE, INCLUDE, TOOLS_TO_INCLUDE, List.of("notion-search"))));
 
-        McpClientToolsProvider mcpClientToolsProvider = new McpClientToolsProvider(mcpSyncClient, toolFilter);
+        McpClientToolsProvider mcpClientToolsProvider = new McpClientToolsProvider(mcpSyncClient, toolFilter, null);
 
         assertThatThrownBy(() -> mcpClientToolsProvider.callTool("notion-fetch", Map.of()))
             .isInstanceOf(IllegalArgumentException.class)
@@ -161,14 +167,133 @@ class McpClientToolsProviderTest {
         McpSyncClient mcpSyncClient = createMcpSyncClient();
 
         McpClientToolsProvider mcpClientToolsProvider = new McpClientToolsProvider(
-            mcpSyncClient, McpClientUtils.createToolFilter(MockParametersFactory.create(Map.of())));
+            mcpSyncClient, McpClientUtils.createToolFilter(MockParametersFactory.create(Map.of())), null);
 
         mcpClientToolsProvider.close();
 
         verify(mcpSyncClient).closeGracefully();
     }
 
+    @Test
+    void testGetToolCallbacksMarksEachTool() {
+        McpClientToolsProvider mcpClientToolsProvider = createPermissionsProvider(
+            createAnnotatedMcpSyncClient(), Map.of("delete-page", "block"), List.of("list-pages"));
+
+        assertThat(getPermissions(mcpClientToolsProvider)).containsExactly(
+            McpToolPermission.ALLOW, McpToolPermission.ASK);
+    }
+
+    @Test
+    void testMarkUsesTheRemoteNameWhenTheCallbackNameDiffers() {
+        String remoteName = "pages.create item";
+        McpSyncClient mcpSyncClient = createMcpSyncClient(createTool(remoteName, "Creates an item"));
+
+        McpClientToolsProvider askProvider = createPermissionsProvider(
+            mcpSyncClient, Map.of(remoteName, "ask"), List.of());
+
+        ToolDefinition toolDefinition = askProvider.getToolCallbacks()[0].getToolDefinition();
+
+        assertThat(toolDefinition.name()).isNotEqualTo(remoteName);
+        assertThat(getPermissions(askProvider)).containsExactly(McpToolPermission.ASK);
+
+        McpClientToolsProvider blockProvider = createPermissionsProvider(
+            mcpSyncClient, Map.of(remoteName, "block"), List.of());
+
+        assertThat(blockProvider.getToolCallbacks()).isEmpty();
+    }
+
+    @Test
+    void testReadOnlyHintAddedAfterSavingDoesNotAllow() {
+        McpClientToolsProvider mcpClientToolsProvider = createPermissionsProvider(
+            createAnnotatedMcpSyncClient(), Map.of("delete-page", "block"), List.of());
+
+        assertThat(getPermissions(mcpClientToolsProvider)).containsExactly(
+            McpToolPermission.ASK, McpToolPermission.ASK);
+    }
+
+    @Test
+    void testLegacyModesCarryNoMark() {
+        for (Map<String, Object> parameters : List.<Map<String, Object>>of(
+            Map.of(), Map.of(TOOL_FILTER_TYPE, "all"),
+            Map.of(TOOL_FILTER_TYPE, INCLUDE, TOOLS_TO_INCLUDE, List.of("notion-search")),
+            Map.of(TOOL_FILTER_TYPE, EXCLUDE, TOOLS_TO_EXCLUDE, List.of("notion-fetch")))) {
+
+            McpClientToolsProvider mcpClientToolsProvider = createProvider(createMcpSyncClient(), parameters);
+
+            assertThat(getPermissions(mcpClientToolsProvider)).isNotEmpty()
+                .containsOnlyNulls();
+        }
+    }
+
+    @Test
+    void testListToolsReturnsOnlyAllowedTools() {
+        McpClientToolsProvider mcpClientToolsProvider = createPermissionsProvider(
+            createAnnotatedMcpSyncClient(), Map.of("delete-page", "block"), List.of("list-pages"));
+
+        assertThat(mcpClientToolsProvider.listTools())
+            .extracting(McpRemoteTool::name)
+            .containsExactly("list-pages");
+    }
+
+    @Test
+    void testCallToolRejectsAnAskFirstTool() {
+        McpSyncClient mcpSyncClient = createAnnotatedMcpSyncClient();
+
+        McpClientToolsProvider mcpClientToolsProvider = createPermissionsProvider(
+            mcpSyncClient, Map.of("delete-page", "block"), List.of("list-pages"));
+
+        assertThatThrownBy(() -> mcpClientToolsProvider.callTool("create-page", Map.of()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("create-page");
+
+        verify(mcpSyncClient, never()).callTool(any(McpSchema.CallToolRequest.class));
+    }
+
+    private static McpClientToolsProvider createPermissionsProvider(
+        McpSyncClient mcpSyncClient, Map<String, String> toolPermissions, List<String> knownReadOnlyTools) {
+
+        return createProvider(
+            mcpSyncClient,
+            Map.of(
+                TOOL_FILTER_TYPE, McpToolPermissions.PERMISSIONS,
+                McpToolPermissions.READ_ONLY_TOOLS_PERMISSION, "allow",
+                McpToolPermissions.WRITE_TOOLS_PERMISSION, "ask",
+                McpToolPermissions.TOOL_PERMISSIONS, toolPermissions,
+                McpToolPermissions.KNOWN_READ_ONLY_TOOLS, knownReadOnlyTools));
+    }
+
+    private static McpClientToolsProvider createProvider(McpSyncClient mcpSyncClient, Map<String, Object> parameters) {
+        return new McpClientToolsProvider(
+            mcpSyncClient, McpClientUtils.createToolFilter(MockParametersFactory.create(parameters)),
+            McpToolPermissions.isPermissionsMode(parameters) ? McpToolPermissions.of(parameters) : null);
+    }
+
+    private static McpSyncClient createAnnotatedMcpSyncClient() {
+        return createMcpSyncClient(
+            McpSchema.Tool.builder("list-pages", Map.of("type", "object", "properties", Map.of()))
+                .description("Lists pages")
+                .annotations(
+                    McpSchema.ToolAnnotations.builder()
+                        .readOnlyHint(true)
+                        .build())
+                .build(),
+            createTool("create-page", "Creates a page"), createTool("delete-page", "Deletes a page"));
+    }
+
+    private static List<McpToolPermission> getPermissions(McpClientToolsProvider mcpClientToolsProvider) {
+        return Arrays.stream(mcpClientToolsProvider.getToolCallbacks())
+            .map(ToolCallback::getToolMetadata)
+            .map(McpToolMetadata::getPermission)
+            .toList();
+    }
+
     private static McpSyncClient createMcpSyncClient() {
+        return createMcpSyncClient(
+            createTool("notion-search", "Searches Notion"), createTool("notion-fetch", "Fetches a page"),
+            createTool("notion-create-pages", "Creates pages"));
+    }
+
+    private static McpSyncClient createMcpSyncClient(McpSchema.Tool... tools) {
         McpSyncClient mcpSyncClient = mock(McpSyncClient.class);
 
         when(mcpSyncClient.getClientCapabilities()).thenReturn(
@@ -178,10 +303,7 @@ class McpClientToolsProviderTest {
             McpSchema.Implementation.builder("bytechef", "1.0")
                 .build());
         when(mcpSyncClient.listTools()).thenReturn(
-            McpSchema.ListToolsResult.builder(
-                List.of(
-                    createTool("notion-search", "Searches Notion"), createTool("notion-fetch", "Fetches a page"),
-                    createTool("notion-create-pages", "Creates pages")))
+            McpSchema.ListToolsResult.builder(List.of(tools))
                 .build());
 
         return mcpSyncClient;

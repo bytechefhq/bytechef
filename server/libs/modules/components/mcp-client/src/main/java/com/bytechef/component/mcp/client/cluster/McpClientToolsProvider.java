@@ -18,18 +18,28 @@ package com.bytechef.component.mcp.client.cluster;
 
 import com.bytechef.component.mcp.client.util.McpClientUtils;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
+import com.bytechef.platform.component.definition.ai.agent.McpToolMetadata;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProvider;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.TypeRef;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import org.jspecify.annotations.Nullable;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.mcp.McpConnectionInfo;
 import org.springframework.ai.mcp.McpToolFilter;
+import org.springframework.ai.mcp.SyncMcpToolCallback;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.metadata.ToolMetadata;
 
 /**
  * @author Ivica Cardic
@@ -39,18 +49,52 @@ class McpClientToolsProvider implements McpToolsProvider {
     private static final TypeRef<Map<String, Object>> MAP_TYPE_REF = new TypeRef<>() {};
 
     private final McpSyncClient mcpSyncClient;
+    private final @Nullable McpToolPermissions mcpToolPermissions;
+    private final Map<String, McpToolPermission> resolvedPermissions = new ConcurrentHashMap<>();
     private final ToolCallbackProvider toolCallbackProvider;
     private final McpToolFilter toolFilter;
 
-    McpClientToolsProvider(McpSyncClient mcpSyncClient, McpToolFilter toolFilter) {
+    McpClientToolsProvider(
+        McpSyncClient mcpSyncClient, McpToolFilter toolFilter, @Nullable McpToolPermissions mcpToolPermissions) {
+
         this.mcpSyncClient = mcpSyncClient;
-        this.toolCallbackProvider = McpClientTool.createToolCallbackProvider(mcpSyncClient, toolFilter);
+        this.toolCallbackProvider = McpClientTool.createToolCallbackProvider(
+            mcpSyncClient, (connectionInfo, tool) -> {
+                if (mcpToolPermissions != null) {
+                    resolvedPermissions.put(
+                        tool.name(),
+                        mcpToolPermissions.resolve(tool.name(), McpClientUtils.getReadOnlyHint(tool)));
+                }
+
+                return toolFilter.test(connectionInfo, tool);
+            });
+        this.mcpToolPermissions = mcpToolPermissions;
         this.toolFilter = toolFilter;
     }
 
     @Override
     public ToolCallback[] getToolCallbacks() {
-        return toolCallbackProvider.getToolCallbacks();
+        ToolCallback[] toolCallbacks = toolCallbackProvider.getToolCallbacks();
+
+        if (mcpToolPermissions == null) {
+            return toolCallbacks;
+        }
+
+        List<ToolCallback> markedToolCallbacks = new ArrayList<>();
+
+        for (ToolCallback toolCallback : toolCallbacks) {
+            if (!(toolCallback instanceof SyncMcpToolCallback syncMcpToolCallback)) {
+                continue;
+            }
+
+            McpToolPermission mcpToolPermission = resolvedPermissions.get(syncMcpToolCallback.getOriginalToolName());
+
+            if (mcpToolPermission != null && mcpToolPermission != McpToolPermission.BLOCK) {
+                markedToolCallbacks.add(new MarkedToolCallback(toolCallback, mcpToolPermission));
+            }
+        }
+
+        return markedToolCallbacks.toArray(ToolCallback[]::new);
     }
 
     @Override
@@ -68,6 +112,7 @@ class McpClientToolsProvider implements McpToolsProvider {
 
         return tools.stream()
             .filter(tool -> toolFilter.test(mcpConnectionInfo, tool))
+            .filter(this::isAllowed)
             .map(McpClientToolsProvider::toMcpRemoteTool)
             .toList();
     }
@@ -96,6 +141,12 @@ class McpClientToolsProvider implements McpToolsProvider {
         mcpSyncClient.closeGracefully();
     }
 
+    private boolean isAllowed(McpSchema.Tool tool) {
+        return mcpToolPermissions == null ||
+            mcpToolPermissions.resolve(
+                tool.name(), McpClientUtils.getReadOnlyHint(tool)) == McpToolPermission.ALLOW;
+    }
+
     private static McpRemoteTool toMcpRemoteTool(McpSchema.Tool tool) {
         McpSchema.ToolAnnotations toolAnnotations = tool.annotations();
 
@@ -109,5 +160,31 @@ class McpClientToolsProvider implements McpToolsProvider {
 
         return new McpRemoteTool(
             tool.name(), tool.title(), tool.description(), tool.inputSchema(), tool.outputSchema(), annotations);
+    }
+
+    private record MarkedToolCallback(ToolCallback toolCallback, McpToolPermission mcpToolPermission)
+        implements ToolCallback {
+
+        @Override
+        public ToolDefinition getToolDefinition() {
+            return toolCallback.getToolDefinition();
+        }
+
+        @Override
+        public ToolMetadata getToolMetadata() {
+            ToolMetadata toolMetadata = toolCallback.getToolMetadata();
+
+            return new McpToolMetadata(mcpToolPermission, toolMetadata.returnDirect());
+        }
+
+        @Override
+        public String call(String toolInput) {
+            return toolCallback.call(toolInput);
+        }
+
+        @Override
+        public String call(String toolInput, @Nullable ToolContext toolContext) {
+            return toolCallback.call(toolInput, toolContext);
+        }
     }
 }
