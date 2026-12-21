@@ -6,6 +6,7 @@ import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {Skeleton} from '@/components/ui/skeleton';
 import CurrentOperationSelect from '@/pages/platform/workflow-editor/components/CurrentOperationSelect';
+import McpToolPermissionsTab from '@/pages/platform/workflow-editor/components/McpToolPermissionsTab';
 import DescriptionTab from '@/pages/platform/workflow-editor/components/node-details-tabs/DescriptionTab';
 import ConnectionTab from '@/pages/platform/workflow-editor/components/node-details-tabs/connection-tab/ConnectionTab';
 import OutputTab from '@/pages/platform/workflow-editor/components/node-details-tabs/output-tab/OutputTab';
@@ -14,6 +15,7 @@ import GraphTransitionsPanel from '@/pages/platform/workflow-editor/components/p
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
 import DeprecatedBadge from '@/shared/components/DeprecatedBadge';
 import useCopilotLayoutShifted from '@/shared/components/copilot/hooks/useCopilotLayoutShifted';
+import {isMcpServerTools} from '@/shared/components/mcp-server/utils/mcpServerToolComponents';
 import {
     ActionDefinition,
     ComponentDefinitionBasic,
@@ -163,6 +165,9 @@ const WorkflowNodeDetailsPanel = ({
     );
 
     const isGraphNode = !!currentNode?.taskDispatcher && currentNode.componentName === 'graph';
+
+    const mcpServerTools =
+        !!currentNode?.clusterElementType && isMcpServerTools(currentNode.componentName, currentOperationName);
 
     const displayedOperationProperties = useMemo(
         () =>
@@ -531,7 +536,16 @@ const WorkflowNodeDetailsPanel = ({
                                         <GraphTransitionsPanel graphId={currentNode.workflowNodeName} />
                                     )}
 
+                                    {activeTab === 'properties' && mcpServerTools && !awaitingFirstSave && (
+                                        <McpToolPermissionsTab
+                                            connectionId={workflowTestConfigurationConnections?.[0]?.connectionId}
+                                            key={`${currentNode?.workflowNodeName}_permissions`}
+                                            updateWorkflowMutation={updateWorkflowMutation}
+                                        />
+                                    )}
+
                                     {activeTab === 'properties' &&
+                                        (!mcpServerTools || awaitingFirstSave) &&
                                         (!operationDataMissing &&
                                         displayedOperationProperties?.length &&
                                         !awaitingFirstSave &&

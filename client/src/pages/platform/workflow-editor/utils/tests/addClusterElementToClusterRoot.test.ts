@@ -5,6 +5,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import useWorkflowDataStore from '../../stores/useWorkflowDataStore';
 import addClusterElementToClusterRoot from '../addClusterElementToClusterRoot';
+import {isNewMcpElement} from '../newMcpElements';
 import saveWorkflowDefinition from '../saveWorkflowDefinition';
 
 vi.mock('../saveWorkflowDefinition', () => ({default: vi.fn()}));
@@ -101,5 +102,60 @@ describe('addClusterElementToClusterRoot', () => {
 
         expect(result).toBeUndefined();
         expect(saveWorkflowDefinition).not.toHaveBeenCalled();
+    });
+
+    describe('an MCP server', () => {
+        const gate = {
+            clusterElements: {tools: []},
+            name: 'aiAgentUtils_1',
+            type: 'aiAgentUtils/v1/approvalGate',
+        };
+
+        const addMcpClient = async (tools: unknown[], sourceNodeId: string) => {
+            vi.mocked(queryClient.query).mockResolvedValue({
+                properties: [{defaultValue: 'all', name: 'toolFilterType', type: 'STRING'}],
+            });
+
+            const nestedClusterElements = await addClusterElementToClusterRoot({
+                clusterElementName: 'mcpTools',
+                clusterElementType: 'tools',
+                clusterRootComponentDefinition: AI_AGENT_COMPONENT_DEFINITION,
+                clusterRootId: 'aiAgent_1',
+                componentDefinition: {clusterRoot: false, name: 'mcpClient', version: 1},
+                isMultipleElements: true,
+                queryClient,
+                sourceNodeId,
+                updateWorkflowMutation,
+                workflow: {
+                    ...WORKFLOW,
+                    definition: JSON.stringify({
+                        tasks: [{clusterElements: {tools}, name: 'aiAgent_1', type: 'aiAgent/v1/chat'}],
+                    }),
+                },
+            });
+
+            return JSON.parse(JSON.stringify(nestedClusterElements)).tools;
+        };
+
+        it('starts with every tool allowed outside a gate', async () => {
+            const tools = await addMcpClient([], 'aiAgent_1');
+
+            expect(tools[0].parameters).toEqual({
+                readOnlyToolsPermission: 'allow',
+                toolFilterType: 'permissions',
+                writeToolsPermission: 'allow',
+            });
+            expect(isNewMcpElement('workflow-1', 'aiAgent_1', tools[0].name)).toBe(true);
+        });
+
+        it('starts with its write tools on Ask first in a gate', async () => {
+            const tools = await addMcpClient([gate], 'aiAgentUtils_1');
+
+            expect(tools[0].clusterElements.tools[0].parameters).toEqual({
+                readOnlyToolsPermission: 'allow',
+                toolFilterType: 'permissions',
+                writeToolsPermission: 'ask',
+            });
+        });
     });
 });

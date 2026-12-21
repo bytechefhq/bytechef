@@ -1,3 +1,5 @@
+import {isMcpServerTools} from '@/shared/components/mcp-server/utils/mcpServerToolComponents';
+import {getNewMcpToolPermissions} from '@/shared/components/mcp-server/utils/mcpToolPermissions';
 import {ClusterElementDefinitionApi, ComponentDefinition, Workflow} from '@/shared/middleware/platform/configuration';
 import {ClusterElementDefinitionKeys} from '@/shared/queries/platform/clusterElementDefinitions.queries';
 import {DEFINITION_STALE_TIME} from '@/shared/queries/queryConstants';
@@ -8,10 +10,12 @@ import {
     convertNameToSnakeCase,
     initializeClusterElementsObject,
 } from '../../cluster-element-editor/utils/clusterElementsUtils';
+import {getApprovalGatePlacement, updateClusterElementParameters} from './clusterElementApprovalGate';
 import getFormattedName from './getFormattedName';
 import getParametersWithDefaultValues from './getParametersWithDefaultValues';
 import {getTask} from './getTask';
 import handleComponentAddedSuccess from './handleComponentAddedSuccess';
+import {markNewMcpElement} from './newMcpElements';
 import processClusterElementsHierarchy from './processClusterElementsHierarchy';
 import saveWorkflowDefinition from './saveWorkflowDefinition';
 
@@ -77,12 +81,14 @@ export default async function addClusterElementToClusterRoot({
         mainClusterRootTask: clusterRootTask,
     });
 
-    const {nestedClusterElements} = processClusterElementsHierarchy({
+    const elementName = getFormattedName(componentDefinition.name);
+
+    const {nestedClusterElements: addedClusterElements} = processClusterElementsHierarchy({
         clusterElementData: {
             clusterElements: componentDefinition.clusterRoot ? {} : undefined,
             label,
             metadata: {},
-            name: getFormattedName(componentDefinition.name),
+            name: elementName,
             parameters:
                 getParametersWithDefaultValues({
                     properties: clusterElementDefinition?.properties as Array<PropertyAllType>,
@@ -96,12 +102,26 @@ export default async function addClusterElementToClusterRoot({
         sourceNodeId,
     });
 
+    const mcpServerTools = isMcpServerTools(componentDefinition.name, clusterElementName);
+
+    const nestedClusterElements = mcpServerTools
+        ? updateClusterElementParameters(
+              addedClusterElements,
+              elementName,
+              getNewMcpToolPermissions(getApprovalGatePlacement(addedClusterElements, elementName) === 'gated')
+          )
+        : addedClusterElements;
+
     const clusterRootNodeData = {
         ...clusterRootTask,
         clusterElements: nestedClusterElements,
         componentName: clusterRootTask.type.split('/')[0],
         workflowNodeName: clusterRootId,
     };
+
+    if (mcpServerTools && workflow.id) {
+        markNewMcpElement(workflow.id, clusterRootId, elementName);
+    }
 
     void saveWorkflowDefinition({
         nodeData: clusterRootNodeData,
