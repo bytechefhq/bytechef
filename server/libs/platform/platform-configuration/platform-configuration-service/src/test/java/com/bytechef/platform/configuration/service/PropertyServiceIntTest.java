@@ -40,6 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -194,6 +195,50 @@ class PropertyServiceIntTest {
 
         assertThat(property.get("secretKey")).isEqualTo("new");
         assertThat(propertyRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void testConcurrentValueUpdatesKeepEveryChange() throws Exception {
+        CyclicBarrier cyclicBarrier = new CyclicBarrier(THREAD_COUNT);
+        List<Future<?>> futures = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+
+        try (ExecutorService executorService = Executors.newFixedThreadPool(THREAD_COUNT)) {
+            for (int i = 0; i < THREAD_COUNT; i++) {
+                String name = "name" + i;
+
+                names.add(name);
+
+                futures.add(executorService.submit(() -> {
+                    cyclicBarrier.await(10, TimeUnit.SECONDS);
+
+                    propertyService.updateValue(KEY, value -> addName(value, name), Scope.PLATFORM, null);
+
+                    return null;
+                }));
+            }
+        }
+
+        for (Future<?> future : futures) {
+            future.get();
+        }
+
+        Property property = propertyService.getProperty(KEY, Scope.PLATFORM, null);
+
+        assertThat(property.get("names")).asInstanceOf(InstanceOfAssertFactories.LIST)
+            .containsExactlyInAnyOrderElementsOf(names);
+    }
+
+    private static Map<String, ?> addName(Map<String, ?> value, String name) {
+        List<Object> names = new ArrayList<>();
+
+        if (value.get("names") instanceof List<?> storedNames) {
+            names.addAll(storedNames);
+        }
+
+        names.add(name);
+
+        return Map.of("names", names);
     }
 
     private PropertyService createPropertyServiceThatMissesTheStoredPropertyOnce() {

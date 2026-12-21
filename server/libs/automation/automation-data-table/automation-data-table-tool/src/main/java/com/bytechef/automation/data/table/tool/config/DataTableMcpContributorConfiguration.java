@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.data.table.tool.config;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
@@ -53,27 +54,36 @@ public class DataTableMcpContributorConfiguration {
         ObjectProvider<DataTableToolCallbacksFactory> dataTableToolCallbacksFactoryProvider,
         WorkspaceFacade workspaceFacade) {
 
-        return () -> {
-            DataTableToolCallbacksFactory dataTableToolCallbacksFactory =
-                dataTableToolCallbacksFactoryProvider.getIfAvailable();
+        return new McpServerToolCallbackContributor() {
 
-            if (dataTableToolCallbacksFactory == null) {
-                return List.of();
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.DATA_TABLES;
             }
 
-            List<ToolCallback> toolCallbacks = new ArrayList<>();
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                DataTableToolCallbacksFactory dataTableToolCallbacksFactory =
+                    dataTableToolCallbacksFactoryProvider.getIfAvailable();
 
-            for (ToolCallback toolCallback : dataTableToolCallbacksFactory.writeToolCallbacks()) {
-                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
-
-                if (VIEWER_TOOL_NAMES.contains(toolDefinition.name())) {
-                    continue;
+                if (dataTableToolCallbacksFactory == null) {
+                    return List.of();
                 }
 
-                toolCallbacks.add(new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade));
-            }
+                List<ToolCallback> toolCallbacks = new ArrayList<>();
 
-            return toolCallbacks;
+                for (ToolCallback toolCallback : dataTableToolCallbacksFactory.writeToolCallbacks()) {
+                    ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                    if (VIEWER_TOOL_NAMES.contains(toolDefinition.name())) {
+                        continue;
+                    }
+
+                    toolCallbacks.add(new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade));
+                }
+
+                return toolCallbacks;
+            }
         };
     }
 
@@ -84,6 +94,11 @@ public class DataTableMcpContributorConfiguration {
         ObjectProvider<WorkspaceFacade> workspaceFacadeProvider) {
 
         return new McpServerToolCallbackContributor() {
+
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.DATA_TABLES;
+            }
 
             @Override
             public List<ToolCallback> getToolCallbacks() {

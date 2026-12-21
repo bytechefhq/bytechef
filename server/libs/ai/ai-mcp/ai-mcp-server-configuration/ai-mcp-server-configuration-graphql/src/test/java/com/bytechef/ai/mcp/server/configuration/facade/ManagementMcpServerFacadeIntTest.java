@@ -18,7 +18,16 @@ package com.bytechef.ai.mcp.server.configuration.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.tuple;
 
+import com.bytechef.ai.mcp.server.configuration.dto.ManagementMcpToolAreaDTO;
+import com.bytechef.ai.mcp.server.configuration.dto.ManagementMcpToolDTO;
+import com.bytechef.ai.mcp.server.configuration.dto.ManagementMcpToolSectionDTO;
+import com.bytechef.ai.mcp.server.domain.ManagementMcpTool;
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolSection;
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolSettings;
+import com.bytechef.ai.mcp.server.service.ManagementMcpToolService;
 import com.bytechef.commons.data.jdbc.converter.EncryptedMapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.EncryptedStringToMapWrapperConverter;
 import com.bytechef.config.ApplicationProperties;
@@ -30,6 +39,7 @@ import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.repository.PropertyRepository;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.configuration.service.PropertyServiceImpl;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -38,12 +48,14 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import org.aopalliance.intercept.MethodInvocation;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -89,6 +101,9 @@ class ManagementMcpServerFacadeIntTest {
     private ManagementMcpServerFacade managementMcpServerFacade;
 
     @Autowired
+    private FakeManagementMcpToolService fakeManagementMcpToolService;
+
+    @Autowired
     private PropertyRepository propertyRepository;
 
     @Autowired
@@ -97,6 +112,9 @@ class ManagementMcpServerFacadeIntTest {
     @BeforeEach
     void beforeEach() {
         propertyRepository.deleteAll();
+
+        fakeManagementMcpToolService.settings = ManagementMcpToolSettings.empty();
+        fakeManagementMcpToolService.updateCount = 0;
     }
 
     @AfterEach
@@ -175,6 +193,219 @@ class ManagementMcpServerFacadeIntTest {
         assertThat(url).isEqualTo("http://localhost:8080/api/management/" + value.get("secretKey") + "/mcp");
     }
 
+    @Test
+    void testUpdateToolEnabledAddsAndRemovesToolName() {
+        managementMcpServerFacade.updateManagementMcpToolEnabled("createProject", false);
+
+        assertThat(fakeManagementMcpToolService.settings.disabledToolNames()).containsExactly("createProject");
+
+        managementMcpServerFacade.updateManagementMcpToolEnabled("createProject", true);
+
+        assertThat(fakeManagementMcpToolService.settings.disabledToolNames()).isEmpty();
+    }
+
+    @Test
+    void testUpdateReadToolEnabledAddsAndRemovesName() {
+        managementMcpServerFacade.updateManagementMcpToolEnabled("getProject", false);
+
+        assertThat(fakeManagementMcpToolService.settings.disabledToolNames()).containsExactly("getProject");
+        assertThat(managementMcpServerFacade.getManagementMcpToolSections()
+            .get(1)
+            .tools())
+                .filteredOn(tool -> tool.name()
+                    .equals("getProject"))
+                .extracting(ManagementMcpToolDTO::enabled)
+                .containsExactly(false);
+
+        managementMcpServerFacade.updateManagementMcpToolEnabled("getProject", true);
+
+        assertThat(fakeManagementMcpToolService.settings.disabledToolNames()).isEmpty();
+    }
+
+    @Test
+    void testGetManagementMcpToolSectionsListsSectionsWithTheirAreas() {
+        List<ManagementMcpToolSectionDTO> sections = managementMcpServerFacade.getManagementMcpToolSections();
+
+        assertThat(sections)
+            .extracting(ManagementMcpToolSectionDTO::id)
+            .containsExactly(
+                ManagementMcpToolSection.PLATFORM, ManagementMcpToolSection.AUTOMATION,
+                ManagementMcpToolSection.EMBEDDED);
+
+        ManagementMcpToolSectionDTO platformSection = sections.get(0);
+
+        assertThat(platformSection.alwaysOn()).isTrue();
+        assertThat(platformSection.title()).isEqualTo("Platform");
+        assertThat(platformSection.areas()).isEmpty();
+        assertThat(platformSection.tools())
+            .extracting(ManagementMcpToolDTO::name, ManagementMcpToolDTO::section)
+            .containsExactly(tuple("listComponents", ManagementMcpToolSection.PLATFORM));
+
+        ManagementMcpToolSectionDTO automationSection = sections.get(1);
+
+        assertThat(automationSection.alwaysOn()).isFalse();
+        assertThat(automationSection.enabled()).isTrue();
+        assertThat(automationSection.areas())
+            .extracting(ManagementMcpToolAreaDTO::id)
+            .containsExactly(ManagementMcpToolArea.CORE, ManagementMcpToolArea.DATA_TABLES);
+        assertThat(automationSection.areas()
+            .get(0)
+            .tools())
+                .extracting(ManagementMcpToolDTO::name)
+                .containsExactly("getProject", "createProject", "deleteProject");
+        assertThat(automationSection.tools())
+            .extracting(ManagementMcpToolDTO::name)
+            .containsExactly("getProject", "createProject", "deleteProject", "listDataTables", "deleteDataTable");
+
+        ManagementMcpToolSectionDTO embeddedSection = sections.get(2);
+
+        assertThat(embeddedSection.areas()).isEmpty();
+        assertThat(embeddedSection.tools())
+            .extracting(ManagementMcpToolDTO::name, ManagementMcpToolDTO::section)
+            .containsExactly(
+                tuple("getEmbeddedIntegration", ManagementMcpToolSection.EMBEDDED),
+                tuple("createIntegration", ManagementMcpToolSection.EMBEDDED));
+    }
+
+    @Test
+    void testUpdateSectionEnabledAddsAndRemovesSection() {
+        managementMcpServerFacade.updateManagementMcpToolSectionEnabled(ManagementMcpToolSection.EMBEDDED, false);
+
+        assertThat(fakeManagementMcpToolService.settings.disabledSections())
+            .containsExactly(ManagementMcpToolSection.EMBEDDED);
+        assertThat(managementMcpServerFacade.getManagementMcpToolSections()
+            .get(2)
+            .enabled()).isFalse();
+
+        managementMcpServerFacade.updateManagementMcpToolSectionEnabled(ManagementMcpToolSection.EMBEDDED, true);
+
+        assertThat(fakeManagementMcpToolService.settings.disabledSections()).isEmpty();
+    }
+
+    @Test
+    void testUpdateSectionEnabledKeepsAreasAndTools() {
+        fakeManagementMcpToolService.settings = new ManagementMcpToolSettings(
+            Set.of(), Set.of(ManagementMcpToolArea.DATA_TABLES), Set.of("createProject", "getProject"));
+
+        managementMcpServerFacade.updateManagementMcpToolSectionEnabled(ManagementMcpToolSection.AUTOMATION, false);
+        managementMcpServerFacade.updateManagementMcpToolSectionEnabled(ManagementMcpToolSection.AUTOMATION, true);
+
+        assertThat(fakeManagementMcpToolService.settings).isEqualTo(
+            new ManagementMcpToolSettings(
+                Set.of(), Set.of(ManagementMcpToolArea.DATA_TABLES), Set.of("createProject", "getProject")));
+    }
+
+    @Test
+    void testUpdateToolEnabledKeepsSectionsAndAreas() {
+        fakeManagementMcpToolService.settings = new ManagementMcpToolSettings(
+            Set.of(ManagementMcpToolSection.EMBEDDED), Set.of(ManagementMcpToolArea.DATA_TABLES),
+            Set.of("deleteProject"));
+
+        managementMcpServerFacade.updateManagementMcpToolEnabled("createProject", false);
+
+        assertThat(fakeManagementMcpToolService.settings).isEqualTo(
+            new ManagementMcpToolSettings(
+                Set.of(ManagementMcpToolSection.EMBEDDED), Set.of(ManagementMcpToolArea.DATA_TABLES),
+                Set.of("createProject", "deleteProject")));
+    }
+
+    @Test
+    void testUpdateAreaEnabledKeepsSectionsAndTools() {
+        fakeManagementMcpToolService.settings = new ManagementMcpToolSettings(
+            Set.of(ManagementMcpToolSection.EMBEDDED), Set.of(), Set.of("deleteProject"));
+
+        managementMcpServerFacade.updateManagementMcpToolAreaEnabled(ManagementMcpToolArea.DATA_TABLES, false);
+
+        assertThat(fakeManagementMcpToolService.settings).isEqualTo(
+            new ManagementMcpToolSettings(
+                Set.of(ManagementMcpToolSection.EMBEDDED), Set.of(ManagementMcpToolArea.DATA_TABLES),
+                Set.of("deleteProject")));
+    }
+
+    @Test
+    void testUpdatePlatformSectionIsRejected() {
+        assertThatExceptionOfType(IllegalArgumentException.class)
+            .isThrownBy(() -> managementMcpServerFacade.updateManagementMcpToolSectionEnabled(
+                ManagementMcpToolSection.PLATFORM, false))
+            .withMessage("The Platform section is always on");
+
+        assertThat(fakeManagementMcpToolService.updateCount).isZero();
+    }
+
+    @Test
+    void testUpdateAreaInOffAutomationIsRejected() {
+        fakeManagementMcpToolService.settings = new ManagementMcpToolSettings(
+            Set.of(ManagementMcpToolSection.AUTOMATION), Set.of(), Set.of());
+
+        assertThatExceptionOfType(IllegalArgumentException.class)
+            .isThrownBy(() -> managementMcpServerFacade.updateManagementMcpToolAreaEnabled(
+                ManagementMcpToolArea.DATA_TABLES, false))
+            .withMessage("Turn Automation on to choose areas");
+
+        assertThat(fakeManagementMcpToolService.updateCount).isZero();
+    }
+
+    @Test
+    void testUpdateToolInOffSectionIsRejected() {
+        fakeManagementMcpToolService.settings = new ManagementMcpToolSettings(
+            Set.of(ManagementMcpToolSection.EMBEDDED), Set.of(), Set.of());
+
+        assertThatExceptionOfType(IllegalArgumentException.class)
+            .isThrownBy(() -> managementMcpServerFacade.updateManagementMcpToolEnabled("createIntegration", false))
+            .withMessage("Turn Embedded on to choose single tools");
+
+        assertThat(fakeManagementMcpToolService.updateCount).isZero();
+    }
+
+    @Test
+    void testUpdateAreaEnabledAddsAndRemovesArea() {
+        fakeManagementMcpToolService.settings = new ManagementMcpToolSettings(
+            Set.of(), Set.of(), Set.of("deleteProject"));
+
+        managementMcpServerFacade.updateManagementMcpToolAreaEnabled(ManagementMcpToolArea.DATA_TABLES, false);
+
+        assertThat(fakeManagementMcpToolService.settings).isEqualTo(
+            new ManagementMcpToolSettings(
+                Set.of(), Set.of(ManagementMcpToolArea.DATA_TABLES),
+                Set.of("deleteProject")));
+
+        managementMcpServerFacade.updateManagementMcpToolAreaEnabled(ManagementMcpToolArea.DATA_TABLES, true);
+
+        assertThat(fakeManagementMcpToolService.settings).isEqualTo(
+            new ManagementMcpToolSettings(Set.of(), Set.of(),
+                Set.of("deleteProject")));
+    }
+
+    @Test
+    void testUpdateCoreAreaIsRejected() {
+        assertThatExceptionOfType(IllegalArgumentException.class)
+            .isThrownBy(() -> managementMcpServerFacade.updateManagementMcpToolAreaEnabled(
+                ManagementMcpToolArea.CORE, false))
+            .withMessage("The Projects and workflows area is always on");
+
+        assertThat(fakeManagementMcpToolService.updateCount).isZero();
+    }
+
+    @Test
+    void testUpdateToolInOffAreaIsRejected() {
+        fakeManagementMcpToolService.settings = new ManagementMcpToolSettings(
+            Set.of(), Set.of(ManagementMcpToolArea.DATA_TABLES), Set.of());
+
+        assertThatExceptionOfType(IllegalArgumentException.class)
+            .isThrownBy(() -> managementMcpServerFacade.updateManagementMcpToolEnabled("deleteDataTable", false))
+            .withMessage("Turn the Data tables area on to choose single tools");
+
+        assertThat(fakeManagementMcpToolService.updateCount).isZero();
+    }
+
+    @Test
+    void testUpdateUnknownToolIsRejected() {
+        assertThatExceptionOfType(IllegalArgumentException.class)
+            .isThrownBy(() -> managementMcpServerFacade.updateManagementMcpToolEnabled("gone", false));
+
+        assertThat(fakeManagementMcpToolService.updateCount).isZero();
+    }
+
     @Nested
     @TestPropertySource(properties = "bytechef.public-url=http://localhost:8080/")
     class TrailingSlashPublicUrlIntTest {
@@ -227,6 +458,27 @@ class ManagementMcpServerFacadeIntTest {
                 .isThrownBy(() -> securedManagementMcpServerFacade.updateManagementMcpServerUrl());
 
             assertThat(fetchMcpServerProperty()).isEmpty();
+        }
+
+        @Test
+        void testUpdateRequiresTenantAdmin() {
+            authenticate("ROLE_USER");
+
+            assertThat(securedManagementMcpServerFacade.getManagementMcpToolSections()).hasSize(3);
+
+            assertThatExceptionOfType(AccessDeniedException.class)
+                .isThrownBy(() -> securedManagementMcpServerFacade.updateManagementMcpToolSectionEnabled(
+                    ManagementMcpToolSection.EMBEDDED, false));
+
+            assertThatExceptionOfType(AccessDeniedException.class)
+                .isThrownBy(() -> securedManagementMcpServerFacade.updateManagementMcpToolAreaEnabled(
+                    ManagementMcpToolArea.DATA_TABLES, false));
+
+            assertThatExceptionOfType(AccessDeniedException.class)
+                .isThrownBy(() -> securedManagementMcpServerFacade.updateManagementMcpToolEnabled(
+                    "createProject", false));
+
+            assertThat(fakeManagementMcpToolService.updateCount).isZero();
         }
 
         @Test
@@ -355,6 +607,11 @@ class ManagementMcpServerFacadeIntTest {
             return () -> "tTB1/UBIbYLuCXVi4PPfzA==";
         }
 
+        @Bean
+        FakeManagementMcpToolService fakeManagementMcpToolService() {
+            return new FakeManagementMcpToolService();
+        }
+
         @Configuration
         @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")
         static class ManagementMcpServerFacadeIntTestJdbcConfiguration extends AbstractIntTestJdbcConfiguration {
@@ -374,6 +631,78 @@ class ManagementMcpServerFacadeIntTest {
                     new EncryptedMapWrapperToStringConverter(encryption, objectMapper),
                     new EncryptedStringToMapWrapperConverter(encryption, objectMapper));
             }
+        }
+    }
+
+    static class FakeManagementMcpToolService implements ManagementMcpToolService {
+
+        private static final List<ManagementMcpTool> TOOLS = List.of(
+            createTool("getProject"),
+            createTool("createProject"),
+            createTool("deleteProject"),
+            createTool("listDataTables", ManagementMcpToolArea.DATA_TABLES),
+            createTool("deleteDataTable", ManagementMcpToolArea.DATA_TABLES),
+            createTool("listComponents", PlatformType.AUTOMATION, PlatformType.EMBEDDED),
+            createTool("getEmbeddedIntegration", PlatformType.EMBEDDED),
+            createTool("createIntegration", PlatformType.EMBEDDED));
+
+        private ManagementMcpToolSettings settings = ManagementMcpToolSettings.empty();
+        private int updateCount;
+
+        @Override
+        public Set<String> getEnabledToolNames() {
+            return Set.of();
+        }
+
+        @Override
+        public ManagementMcpToolSettings getSettings() {
+            return settings;
+        }
+
+        @Override
+        public List<ManagementMcpTool> getTools() {
+            return TOOLS;
+        }
+
+        @Override
+        public boolean isEnabled(ManagementMcpTool tool, ManagementMcpToolSettings settings) {
+            ManagementMcpToolSection section = tool.section();
+
+            if (!section.isAlwaysOn() && settings.disabledSections()
+                .contains(section)) {
+
+                return false;
+            }
+
+            ManagementMcpToolArea area = tool.area();
+            Set<ManagementMcpToolArea> disabledAreas = settings.disabledAreas();
+
+            if (!area.isAlwaysOn() && disabledAreas.contains(area)) {
+                return false;
+            }
+
+            Set<String> disabledToolNames = settings.disabledToolNames();
+
+            return !disabledToolNames.contains(tool.name());
+        }
+
+        @Override
+        public void updateSettings(UnaryOperator<ManagementMcpToolSettings> settingsUpdater) {
+            settings = settingsUpdater.apply(settings);
+
+            updateCount++;
+        }
+
+        private static ManagementMcpTool createTool(String name) {
+            return createTool(name, ManagementMcpToolArea.CORE);
+        }
+
+        private static ManagementMcpTool createTool(String name, PlatformType... platformTypes) {
+            return new ManagementMcpTool(name, name, null, ManagementMcpToolArea.CORE, false, Set.of(platformTypes));
+        }
+
+        private static ManagementMcpTool createTool(String name, ManagementMcpToolArea area) {
+            return new ManagementMcpTool(name, name, null, area, false, Set.of(PlatformType.AUTOMATION));
         }
     }
 }

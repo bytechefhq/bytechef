@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.customcomponent.tool.config;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ee.platform.customcomponent.tool.CustomComponentTools;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -30,6 +31,11 @@ public class CustomComponentWriteMcpContributorConfiguration {
     @Bean
     McpServerToolCallbackContributor customComponentWriteMcpContributor(CustomComponentTools customComponentTools) {
         return new McpServerToolCallbackContributor() {
+
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.CUSTOM_COMPONENTS;
+            }
 
             @Override
             public List<ToolCallback> getToolCallbacks() {

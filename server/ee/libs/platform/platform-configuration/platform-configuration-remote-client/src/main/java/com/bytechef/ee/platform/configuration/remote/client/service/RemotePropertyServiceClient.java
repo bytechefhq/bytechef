@@ -12,6 +12,7 @@ import com.bytechef.platform.configuration.service.PropertyService;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -96,6 +97,13 @@ public class RemotePropertyServiceClient implements PropertyService {
     @Override
     public void update(
         String key, boolean enabled, Property.Scope scope, @Nullable Long scopeId, @Nullable Long environmentId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void updateValue(
+        String key, UnaryOperator<Map<String, ?>> valueUpdater, Property.Scope scope, @Nullable Long scopeId) {
+
         throw new UnsupportedOperationException();
     }
 }

@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.knowledgebase.tool.config;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
@@ -38,22 +39,31 @@ public class KnowledgeBaseMcpContributorConfiguration {
         ObjectProvider<KnowledgeBaseToolCallbacksFactory> knowledgeBaseToolCallbacksFactoryProvider,
         WorkspaceFacade workspaceFacade) {
 
-        return () -> {
-            KnowledgeBaseToolCallbacksFactory knowledgeBaseToolCallbacksFactory =
-                knowledgeBaseToolCallbacksFactoryProvider
-                    .getIfAvailable();
+        return new McpServerToolCallbackContributor() {
 
-            if (knowledgeBaseToolCallbacksFactory == null) {
-                return List.of();
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.KNOWLEDGE_BASES;
             }
 
-            List<ToolCallback> toolCallbacks = new ArrayList<>();
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                KnowledgeBaseToolCallbacksFactory knowledgeBaseToolCallbacksFactory =
+                    knowledgeBaseToolCallbacksFactoryProvider
+                        .getIfAvailable();
 
-            for (ToolCallback toolCallback : knowledgeBaseToolCallbacksFactory.writeToolCallbacks()) {
-                toolCallbacks.add(new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade));
+                if (knowledgeBaseToolCallbacksFactory == null) {
+                    return List.of();
+                }
+
+                List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+                for (ToolCallback toolCallback : knowledgeBaseToolCallbacksFactory.writeToolCallbacks()) {
+                    toolCallbacks.add(new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade));
+                }
+
+                return toolCallbacks;
             }
-
-            return toolCallbacks;
         };
     }
 }

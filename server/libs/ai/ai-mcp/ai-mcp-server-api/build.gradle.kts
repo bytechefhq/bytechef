@@ -4,4 +4,7 @@ dependencies {
     implementation("org.springframework:spring-context")
 
     implementation(project(":server:libs:platform:platform-api"))
+
+    testImplementation("org.assertj:assertj-core")
+    testImplementation("org.junit.jupiter:junit-jupiter")
 }

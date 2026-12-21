@@ -34,6 +34,7 @@ dependencies {
     testImplementation(project(":server:ee:libs:platform:platform-user:platform-user-api"))
     testImplementation(project(":server:ee:libs:platform:platform-user:platform-user-scim"))
     testImplementation(project(":server:ee:libs:platform:platform-user:platform-user-service"))
+    testImplementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-api"))
     testImplementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-configuration:ai-mcp-server-configuration-graphql"))
     testImplementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-api"))
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-auto-memory:automation-ai-auto-memory-service"))

@@ -43,27 +43,31 @@ public class DeploymentMcpContributorConfiguration {
         ObjectProvider<DeploymentToolCallbacksFactory> deploymentToolCallbacksFactoryProvider,
         WorkspaceFacade workspaceFacade) {
 
-        return () -> {
-            DeploymentToolCallbacksFactory deploymentToolCallbacksFactory = deploymentToolCallbacksFactoryProvider
-                .getIfAvailable();
+        return new McpServerToolCallbackContributor() {
 
-            if (deploymentToolCallbacksFactory == null) {
-                return List.of();
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                DeploymentToolCallbacksFactory deploymentToolCallbacksFactory = deploymentToolCallbacksFactoryProvider
+                    .getIfAvailable();
+
+                if (deploymentToolCallbacksFactory == null) {
+                    return List.of();
+                }
+
+                List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+                for (ToolCallback toolCallback : deploymentToolCallbacksFactory.environmentBoundWriteToolCallbacks()) {
+                    String name = toolCallback.getToolDefinition()
+                        .name();
+
+                    toolCallbacks.add(
+                        WORKSPACE_SCOPED_DEPLOYMENT_TOOL_NAMES.contains(name)
+                            ? new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade)
+                            : toolCallback);
+                }
+
+                return toolCallbacks;
             }
-
-            List<ToolCallback> toolCallbacks = new ArrayList<>();
-
-            for (ToolCallback toolCallback : deploymentToolCallbacksFactory.environmentBoundWriteToolCallbacks()) {
-                String name = toolCallback.getToolDefinition()
-                    .name();
-
-                toolCallbacks.add(
-                    WORKSPACE_SCOPED_DEPLOYMENT_TOOL_NAMES.contains(name)
-                        ? new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade)
-                        : toolCallback);
-            }
-
-            return toolCallbacks;
         };
     }
 }

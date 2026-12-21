@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.mcp.server.spi;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.platform.constant.PlatformType;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,14 @@ public interface McpServerToolCallbackContributor {
 
     default Set<PlatformType> getPlatformTypes(String toolName) {
         return Set.of(PlatformType.AUTOMATION);
+    }
+
+    default ManagementMcpToolArea getToolArea() {
+        return ManagementMcpToolArea.CORE;
+    }
+
+    default ManagementMcpToolArea getToolArea(String toolName) {
+        return getToolArea();
     }
 
     default boolean isAdminRequired(String toolName) {

@@ -24,6 +24,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
+import com.bytechef.ai.mcp.server.service.ManagementMcpToolServiceImpl;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
@@ -43,6 +45,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
@@ -59,6 +62,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -76,6 +80,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Hooks;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -94,6 +99,7 @@ class ManagementMcpServerConfigurationIntTest {
         .withBean(ApplicationProperties.class, ApplicationProperties::new)
         .withUserConfiguration(ManagementMcpServerConfiguration.class, JacksonConfiguration.class)
         .withBean(PropertyService.class, () -> mock(PropertyService.class))
+        .withBean(ManagementMcpToolServiceImpl.class)
         .withBean(ObjectMapper.class, () -> JsonMapper.builder()
             .build())
         .withBean(XmlMapper.class, () -> XmlMapper.builder()
@@ -470,6 +476,280 @@ class ManagementMcpServerConfigurationIntTest {
                     .doesNotContain("listProjects");
             assertThat(getToolNames(toolSpecificationsResolver.apply(null))).isEmpty();
         });
+    }
+
+    @Test
+    void testSwitchedOffToolIsMissingFromToolList() {
+        applicationContextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            mockToolSettings(
+                context.getBean(PropertyService.class), Map.of("disabledToolNames", List.of("createProject")));
+
+            Function<Authentication, List<McpServerFeatures.AsyncToolSpecification>> toolSpecificationsResolver =
+                context.getBean(ManagementMcpServerConfiguration.class)
+                    .toolSpecificationsResolver();
+
+            assertThat(getToolNames(toolSpecificationsResolver.apply(createSignedInAdmin())))
+                .contains("listProjects", "updateProject")
+                .doesNotContain("createProject");
+        });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testSwitchedOffToolIsFilteredOnBothServers() {
+        applicationContextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            mockToolSettings(
+                context.getBean(PropertyService.class),
+                Map.of("disabledToolNames", List.of("deleteProject", "deleteWorkflow")));
+
+            SecurityContextHolder.getContext()
+                .setAuthentication(createSignedInAdmin());
+
+            try {
+                for (String serverName : List.of("mcpAsyncServer", "canonicalMcpAsyncServer")) {
+                    FilterableMcpAsyncServer server = context.getBean(serverName, FilterableMcpAsyncServer.class);
+
+                    Function<McpAsyncServerExchange, List<McpServerFeatures.AsyncToolSpecification>> toolFilter =
+                        (Function<McpAsyncServerExchange, List<McpServerFeatures.AsyncToolSpecification>>) ReflectionTestUtils
+                            .getField(server, "toolFilter");
+
+                    assertThat(toolFilter).isNotNull();
+                    assertThat(getToolNames(toolFilter.apply(mock(McpAsyncServerExchange.class))))
+                        .as(serverName)
+                        .contains("listProjects")
+                        .doesNotContain("deleteProject", "deleteWorkflow");
+                }
+            } finally {
+                SecurityContextHolder.clearContext();
+            }
+        });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testSwitchedOffReadToolIsFilteredOnBothServers() {
+        applicationContextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            mockToolSettings(context.getBean(PropertyService.class),
+                Map.of("disabledToolNames", List.of("getProject")));
+
+            SecurityContextHolder.getContext()
+                .setAuthentication(createSignedInAdmin());
+
+            try {
+                for (String serverName : List.of("mcpAsyncServer", "canonicalMcpAsyncServer")) {
+                    FilterableMcpAsyncServer server = context.getBean(serverName, FilterableMcpAsyncServer.class);
+
+                    Function<McpAsyncServerExchange, List<McpServerFeatures.AsyncToolSpecification>> toolFilter =
+                        (Function<McpAsyncServerExchange, List<McpServerFeatures.AsyncToolSpecification>>) ReflectionTestUtils
+                            .getField(server, "toolFilter");
+
+                    assertThat(toolFilter).isNotNull();
+                    assertThat(getToolNames(toolFilter.apply(mock(McpAsyncServerExchange.class))))
+                        .as(serverName)
+                        .contains("listProjects", "deleteProject")
+                        .doesNotContain("getProject");
+                }
+            } finally {
+                SecurityContextHolder.clearContext();
+            }
+        });
+    }
+
+    @Test
+    void testStoredDisabledGroupsHideNothing() {
+        applicationContextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            PropertyService propertyService = context.getBean(PropertyService.class);
+
+            Function<Authentication, List<McpServerFeatures.AsyncToolSpecification>> toolSpecificationsResolver =
+                context.getBean(ManagementMcpServerConfiguration.class)
+                    .toolSpecificationsResolver();
+
+            mockToolSettings(propertyService, Map.of());
+
+            List<String> allToolNames = getToolNames(toolSpecificationsResolver.apply(createSignedInAdmin()));
+
+            mockToolSettings(propertyService, Map.of("disabledGroups", List.of("VIEW", "EDIT", "DELETE")));
+
+            assertThat(getToolNames(toolSpecificationsResolver.apply(createSignedInAdmin())))
+                .containsExactlyInAnyOrderElementsOf(allToolNames)
+                .contains("deleteProject", "getProject");
+        });
+    }
+
+    @Test
+    void testSettingsReadOnEveryRequest() {
+        applicationContextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            PropertyService propertyService = context.getBean(PropertyService.class);
+
+            Function<Authentication, List<McpServerFeatures.AsyncToolSpecification>> toolSpecificationsResolver =
+                context.getBean(ManagementMcpServerConfiguration.class)
+                    .toolSpecificationsResolver();
+
+            mockToolSettings(propertyService, Map.of("disabledToolNames", List.of("deleteProject")));
+
+            assertThat(getToolNames(toolSpecificationsResolver.apply(createSignedInAdmin())))
+                .doesNotContain("deleteProject");
+
+            mockToolSettings(propertyService, Map.of());
+
+            assertThat(getToolNames(toolSpecificationsResolver.apply(createSignedInAdmin())))
+                .contains("deleteProject");
+        });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testSwitchedOffAreaIsFilteredOnBothServers() {
+        ToolCallback dataTableToolCallback = mock(ToolCallback.class);
+
+        when(dataTableToolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name("listDataTables")
+                .description("d")
+                .inputSchema("{\"type\":\"object\"}")
+                .build());
+
+        McpServerToolCallbackContributor dataTableContributor = new McpServerToolCallbackContributor() {
+
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                return List.of(dataTableToolCallback);
+            }
+
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.DATA_TABLES;
+            }
+        };
+
+        applicationContextRunner
+            .withBean(McpServerToolCallbackContributor.class, () -> dataTableContributor)
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+
+                PropertyService propertyService = context.getBean(PropertyService.class);
+
+                SecurityContextHolder.getContext()
+                    .setAuthentication(createSignedInAdmin());
+
+                try {
+                    for (String serverName : List.of("mcpAsyncServer", "canonicalMcpAsyncServer")) {
+                        FilterableMcpAsyncServer server = context.getBean(serverName, FilterableMcpAsyncServer.class);
+
+                        Function<McpAsyncServerExchange, List<McpServerFeatures.AsyncToolSpecification>> toolFilter =
+                            (Function<McpAsyncServerExchange, List<McpServerFeatures.AsyncToolSpecification>>) ReflectionTestUtils
+                                .getField(server, "toolFilter");
+
+                        assertThat(toolFilter).isNotNull();
+
+                        mockToolSettings(propertyService, Map.of("disabledAreas", List.of("DATA_TABLES")));
+
+                        assertThat(getToolNames(toolFilter.apply(mock(McpAsyncServerExchange.class))))
+                            .as(serverName)
+                            .contains("listProjects")
+                            .doesNotContain("listDataTables");
+
+                        mockToolSettings(propertyService, Map.of());
+
+                        assertThat(getToolNames(toolFilter.apply(mock(McpAsyncServerExchange.class))))
+                            .as(serverName)
+                            .contains("listProjects", "listDataTables");
+                    }
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testSwitchedOffSectionIsFilteredOnBothServers() {
+        Map<String, Set<PlatformType>> platformTypesByToolName = Map.of(
+            "getAutomationSectionThing", Set.of(PlatformType.AUTOMATION),
+            "getEmbeddedSectionThing", Set.of(PlatformType.EMBEDDED),
+            "getPlatformSectionThing", Set.of(PlatformType.AUTOMATION, PlatformType.EMBEDDED));
+
+        McpServerToolCallbackContributor sectionContributor = new McpServerToolCallbackContributor() {
+
+            @Override
+            public Set<PlatformType> getPlatformTypes(String toolName) {
+                return platformTypesByToolName.get(toolName);
+            }
+
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                return platformTypesByToolName.keySet()
+                    .stream()
+                    .sorted()
+                    .map(ManagementMcpServerConfigurationIntTest::createToolCallback)
+                    .toList();
+            }
+        };
+
+        applicationContextRunner
+            .withBean(McpServerToolCallbackContributor.class, () -> sectionContributor)
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+
+                PropertyService propertyService = context.getBean(PropertyService.class);
+
+                try {
+                    for (String serverName : List.of("mcpAsyncServer", "canonicalMcpAsyncServer")) {
+                        FilterableMcpAsyncServer server = context.getBean(serverName, FilterableMcpAsyncServer.class);
+
+                        Function<McpAsyncServerExchange, List<McpServerFeatures.AsyncToolSpecification>> toolFilter =
+                            (Function<McpAsyncServerExchange, List<McpServerFeatures.AsyncToolSpecification>>) ReflectionTestUtils
+                                .getField(server, "toolFilter");
+
+                        assertThat(toolFilter).isNotNull();
+
+                        SecurityContextHolder.getContext()
+                            .setAuthentication(createSignedInAdmin());
+
+                        mockToolSettings(propertyService, Map.of("disabledSections", List.of("AUTOMATION")));
+
+                        assertThat(getToolNames(toolFilter.apply(mock(McpAsyncServerExchange.class))))
+                            .as(serverName)
+                            .contains("getEmbeddedSectionThing", "getPlatformSectionThing")
+                            .doesNotContain("getAutomationSectionThing", "listProjects");
+
+                        SecurityContextHolder.getContext()
+                            .setAuthentication(
+                                TestMcpApiKeyAuthentications.getEmbeddedApiKeyAuthentication(Environment.STAGING));
+
+                        mockToolSettings(propertyService, Map.of("disabledSections", List.of("EMBEDDED")));
+
+                        assertThat(getToolNames(toolFilter.apply(mock(McpAsyncServerExchange.class))))
+                            .as(serverName)
+                            .containsExactly("getPlatformSectionThing");
+                    }
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+    }
+
+    private static TestingAuthenticationToken createSignedInAdmin() {
+        return new TestingAuthenticationToken("admin@localhost.com", null, "ROLE_ADMIN");
+    }
+
+    private static void mockToolSettings(PropertyService propertyService, Map<String, ?> value) {
+        Property property = new Property();
+
+        property.setValue(value);
+
+        when(propertyService.fetchProperty("mcp.server.tools", Property.Scope.PLATFORM, null))
+            .thenReturn(Optional.of(property));
     }
 
     private static Authentication createAdminApiKeyAuthentication() {

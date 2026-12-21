@@ -21,6 +21,7 @@ import com.bytechef.platform.configuration.domain.Property.Scope;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -54,4 +55,7 @@ public interface PropertyService {
     void update(String key, boolean enabled, Scope scope, @Nullable Long scopeId);
 
     void update(String key, boolean enabled, Scope scope, @Nullable Long scopeId, @Nullable Long environmentId);
+
+    void updateValue(
+        String key, UnaryOperator<Map<String, ?>> valueUpdater, Scope scope, @Nullable Long scopeId);
 }

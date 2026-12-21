@@ -28,6 +28,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bytechef.ai.mcp.server.configuration.facade.ManagementMcpServerFacade;
+import com.bytechef.ai.mcp.server.domain.ManagementMcpTool;
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
+import com.bytechef.ai.mcp.server.service.ManagementMcpToolService;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.execution.domain.Context;
 import com.bytechef.atlas.execution.domain.Job;
@@ -89,6 +93,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
@@ -129,6 +134,12 @@ class ManagementMcpWorkflowAuthoringIntTest {
 
     @Autowired
     private ManagementMcpServerConfiguration managementMcpServerConfiguration;
+
+    @Autowired
+    private ManagementMcpServerFacade managementMcpServerFacade;
+
+    @Autowired
+    private ManagementMcpToolService managementMcpToolService;
 
     @Autowired
     private TaskExecutionRepository taskExecutionRepository;
@@ -220,6 +231,54 @@ class ManagementMcpWorkflowAuthoringIntTest {
         for (String agentToolName : AGENT_TOOL_NAMES) {
             assertThat(instructions).doesNotContain(agentToolName);
         }
+    }
+
+    @Test
+    void testEachAreaHoldsItsOwnTools() {
+        Map<String, ManagementMcpToolArea> toolAreas = managementMcpToolService.getTools()
+            .stream()
+            .collect(Collectors.toMap(ManagementMcpTool::name, ManagementMcpTool::area));
+
+        assertThat(toolAreas).containsAllEntriesOf(
+            Map.ofEntries(
+                Map.entry("listProjects", ManagementMcpToolArea.CORE),
+                Map.entry("createProjectWorkflow", ManagementMcpToolArea.CORE),
+                Map.entry("listAiAgents", ManagementMcpToolArea.AI_AGENTS),
+                Map.entry("listApiCollections", ManagementMcpToolArea.API_PLATFORM),
+                Map.entry("listAssetFiles", ManagementMcpToolArea.ASSET_FILES),
+                Map.entry("listDataTables", ManagementMcpToolArea.DATA_TABLES),
+                Map.entry("listDataSyncs", ManagementMcpToolArea.DATA_SYNCS),
+                Map.entry("listMcpServers", ManagementMcpToolArea.MCP_AND_A2A_SERVERS),
+                Map.entry("listA2aServers", ManagementMcpToolArea.MCP_AND_A2A_SERVERS),
+                Map.entry("listCustomComponents", ManagementMcpToolArea.CUSTOM_COMPONENTS)));
+    }
+
+    @Test
+    void testASwitchedOffToolAndAreaAreNotServedUntilSwitchedOn() {
+        try {
+            managementMcpServerFacade.updateManagementMcpToolEnabled("deleteProject", false);
+            managementMcpServerFacade.updateManagementMcpToolAreaEnabled(ManagementMcpToolArea.DATA_TABLES, false);
+
+            assertThat(getServedToolNames())
+                .contains("listProjects", "listAssetFiles")
+                .doesNotContain("deleteProject", "listDataTables", "queryDataTable");
+        } finally {
+            managementMcpServerFacade.updateManagementMcpToolAreaEnabled(ManagementMcpToolArea.DATA_TABLES, true);
+            managementMcpServerFacade.updateManagementMcpToolEnabled("deleteProject", true);
+        }
+
+        assertThat(getServedToolNames()).contains("deleteProject", "listDataTables", "queryDataTable");
+    }
+
+    private Set<String> getServedToolNames() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        return managementMcpServerConfiguration.toolSpecificationsResolver()
+            .apply(securityContext.getAuthentication())
+            .stream()
+            .map(McpServerFeatures.AsyncToolSpecification::tool)
+            .map(McpSchema.Tool::name)
+            .collect(Collectors.toSet());
     }
 
     @Test

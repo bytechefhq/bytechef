@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.datasync.tool.config;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.util.ToolInstructionsUtils;
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
@@ -70,6 +71,11 @@ public class DataSyncMcpContributorConfiguration {
         WorkspaceFacade workspaceFacade) {
 
         return new McpServerToolCallbackContributor() {
+
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.DATA_SYNCS;
+            }
 
             @Override
             public List<ToolCallback> getToolCallbacks() {

@@ -1,8 +1,59 @@
+type ManagementMcpToolArea {
+  alwaysOn: Boolean!
+  description: String!
+  enabled: Boolean!
+  id: ManagementMcpToolAreaId!
+  title: String!
+  tools: [ManagementMcpTool!]!
+}
+
+type ManagementMcpToolSection {
+  alwaysOn: Boolean!
+  areas: [ManagementMcpToolArea!]!
+  description: String!
+  enabled: Boolean!
+  id: ManagementMcpToolSectionId!
+  title: String!
+  tools: [ManagementMcpTool!]!
+}
+
+type ManagementMcpTool {
+  adminOnly: Boolean!
+  area: ManagementMcpToolAreaId!
+  description: String
+  enabled: Boolean!
+  name: String!
+  section: ManagementMcpToolSectionId!
+  title: String!
+}
+
+enum ManagementMcpToolAreaId {
+  CORE
+  AI_AGENTS
+  API_PLATFORM
+  ASSET_FILES
+  DATA_TABLES
+  KNOWLEDGE_BASES
+  DATA_SYNCS
+  MCP_AND_A2A_SERVERS
+  CUSTOM_COMPONENTS
+}
+
+enum ManagementMcpToolSectionId {
+  PLATFORM
+  AUTOMATION
+  EMBEDDED
+}
+
 extend type Query {
   managementMcpServerCanonicalUrl: String!
   managementMcpServerUrl: String
+  managementMcpToolSections: [ManagementMcpToolSection!]!
 }
 
 extend type Mutation {
   updateManagementMcpServerUrl: String!
+  updateManagementMcpToolAreaEnabled(area: ManagementMcpToolAreaId!, enabled: Boolean!): Boolean!
+  updateManagementMcpToolEnabled(toolName: String!, enabled: Boolean!): Boolean!
+  updateManagementMcpToolSectionEnabled(section: ManagementMcpToolSectionId!, enabled: Boolean!): Boolean!
 }

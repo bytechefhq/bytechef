@@ -45,6 +45,7 @@ dependencies {
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-a2a-server")) {
         isTransitive = false
     }
+    testImplementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-service"))
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-mcp-server")) {
         isTransitive = false
     }

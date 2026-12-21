@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.agent.tool.AgentType;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolCatalogImpl;
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
@@ -101,6 +102,18 @@ class CopilotAgentMcpContributorConfigurationTest {
                 .name())
             .containsExactlyInAnyOrder(
                 "getAiSkills", "getAiSkill", "getAiSkillFilePaths", "getAiSkillFileContent", "authorSkill");
+    }
+
+    @Test
+    void testSpecialistsThatBuildAgentsComponentsAndMcpServersBelongToTheirAreas() {
+        McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
+            emptyProvider(), mock(AgentToolCatalog.class), workspaceFacade);
+
+        assertThat(contributor.getToolArea("buildAiAgent")).isEqualTo(ManagementMcpToolArea.AI_AGENTS);
+        assertThat(contributor.getToolArea("buildCustomComponent")).isEqualTo(ManagementMcpToolArea.CUSTOM_COMPONENTS);
+        assertThat(contributor.getToolArea("configureMcpServer")).isEqualTo(ManagementMcpToolArea.MCP_AND_A2A_SERVERS);
+        assertThat(contributor.getToolArea("buildWorkflow")).isEqualTo(ManagementMcpToolArea.CORE);
+        assertThat(contributor.getToolArea("authorSkill")).isEqualTo(ManagementMcpToolArea.CORE);
     }
 
     @Test
