@@ -141,8 +141,40 @@ class WebhookBridgeAgentResumeTest {
         verify(subscriber, timeout(5000)).onRunFinalized(any());
 
         assertThat(errorCaptor.getValue()
-            .getError()).isEqualTo("Workflow resume failed: GONE");
+            .getError()).isEqualTo("This question has expired or was already answered.");
         assertThat(sessionMessages()).isEmpty();
+    }
+
+    @Test
+    void testResumeOfAJobThatIsNotSuspendedYetAsksToTryAgain() throws AGUIException {
+        givenResume(JobResumeOutcome.NOT_YET_SUSPENDED, null);
+
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
+
+        createAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
+
+        ArgumentCaptor<RunErrorEvent> errorCaptor = ArgumentCaptor.forClass(RunErrorEvent.class);
+
+        verify(subscriber, timeout(5000)).onRunErrorEvent(errorCaptor.capture());
+
+        assertThat(errorCaptor.getValue()
+            .getError()).isEqualTo("The workflow is not ready for an answer yet. Please try again.");
+    }
+
+    @Test
+    void testResumeOfAFailedJobSaysTheAnswerCouldNotBeSent() throws AGUIException {
+        givenResume(JobResumeOutcome.JOB_FAILED, null);
+
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
+
+        createAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
+
+        ArgumentCaptor<RunErrorEvent> errorCaptor = ArgumentCaptor.forClass(RunErrorEvent.class);
+
+        verify(subscriber, timeout(5000)).onRunErrorEvent(errorCaptor.capture());
+
+        assertThat(errorCaptor.getValue()
+            .getError()).isEqualTo("Could not send your answer to the workflow.");
     }
 
     @Test

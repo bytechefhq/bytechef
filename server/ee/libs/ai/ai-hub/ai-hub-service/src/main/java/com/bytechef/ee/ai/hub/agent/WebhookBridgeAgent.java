@@ -35,6 +35,7 @@ import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -63,6 +64,13 @@ public class WebhookBridgeAgent extends LocalAgent {
 
     private static final String APPROVAL_CLOSED_MESSAGE =
         "This approval has expired or was already resolved, and can no longer be submitted.";
+
+    private static final String ANSWER_CLOSED_MESSAGE = "This question has expired or was already answered.";
+
+    private static final String ANSWER_NOT_SENT_MESSAGE = "Could not send your answer to the workflow.";
+
+    private static final String ANSWER_TOO_EARLY_MESSAGE =
+        "The workflow is not ready for an answer yet. Please try again.";
 
     private static final String APPROVAL_NOT_SUBMITTED_MESSAGE =
         "Failed to submit your decision. Please try again.";
@@ -124,6 +132,13 @@ public class WebhookBridgeAgent extends LocalAgent {
         try {
             outcome = webhookWorkflowExecutor.resumeStreaming(
                 resumeIdOf(approvalRequest.resumeUrl()), data, deferredStreamBridge);
+        } catch (ApprovalInputException approvalInputException) {
+            if (log.isDebugEnabled()) {
+                log.debug("The approval decision has invalid form inputs: {}", approvalInputException.getMessage());
+            }
+
+            throw new ConflictException(
+                approvalInputException.getMessage(), AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED);
         } catch (RuntimeException exception) {
             throw decisionNotSubmitted(exception);
         }
@@ -486,7 +501,7 @@ public class WebhookBridgeAgent extends LocalAgent {
                 resumeIdOf(pendingResume.resumeUrl()), data, agUiStreamBridge);
 
             if (outcome != JobResumeOutcome.OK) {
-                agUiStreamBridge.onError(new IllegalStateException("Workflow resume failed: " + outcome));
+                agUiStreamBridge.onError(new IllegalStateException(toAnswerRefusalMessage(outcome)));
             }
         } catch (RuntimeException exception) {
             log.warn("Workflow resume failed for chat {}", aiHubChat.getId(), exception);
@@ -500,6 +515,14 @@ public class WebhookBridgeAgent extends LocalAgent {
 
         return new ConfigurationException(
             APPROVAL_NOT_SUBMITTED_MESSAGE, exception, AiHubChatErrorType.WORKFLOW_APPROVAL_NOT_SUBMITTED);
+    }
+
+    private static String toAnswerRefusalMessage(JobResumeOutcome outcome) {
+        return switch (outcome) {
+            case GONE, INVALID_ID -> ANSWER_CLOSED_MESSAGE;
+            case NOT_YET_SUSPENDED -> ANSWER_TOO_EARLY_MESSAGE;
+            default -> ANSWER_NOT_SENT_MESSAGE;
+        };
     }
 
     private static String toRefusalMessage(JobResumeOutcome outcome) {
