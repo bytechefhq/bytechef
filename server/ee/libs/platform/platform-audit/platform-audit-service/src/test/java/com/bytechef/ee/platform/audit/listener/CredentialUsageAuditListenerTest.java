@@ -270,15 +270,6 @@ class CredentialUsageAuditListenerTest {
     }
 
     @Test
-    void testDefaultIntervalIsOneHour() {
-        ApplicationProperties applicationProperties = new ApplicationProperties();
-
-        ApplicationProperties.Audit audit = applicationProperties.getAudit();
-
-        assertThat(audit.getCredentialUsageInterval()).isEqualTo(Duration.ofHours(1));
-    }
-
-    @Test
     void testFailedWriteDoesNotFailTheRequestAndIsRetried() {
         AtomicInteger remainingFailures = new AtomicInteger(1);
 

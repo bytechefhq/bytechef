@@ -38,7 +38,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Supplier;
@@ -3949,14 +3948,12 @@ public class ApplicationProperties {
      */
     public static class Audit {
 
-        private static final Duration DEFAULT_CREDENTIAL_USAGE_INTERVAL = Duration.ofHours(1);
-
         /**
          * Minimum interval between two CREDENTIAL_USED events for the same credential (per tenant, credential type,
          * principal, environment, API key and connected user) on each server instance; zero or a negative value records
          * every request
          */
-        private Duration credentialUsageInterval = DEFAULT_CREDENTIAL_USAGE_INTERVAL;
+        private Duration credentialUsageInterval;
 
         /**
          * Whether audit events are recorded; when disabled no audit event is written, while events recorded earlier
@@ -4011,8 +4008,7 @@ public class ApplicationProperties {
         }
 
         public void setCredentialUsageInterval(Duration credentialUsageInterval) {
-            this.credentialUsageInterval = Objects.requireNonNullElse(
-                credentialUsageInterval, DEFAULT_CREDENTIAL_USAGE_INTERVAL);
+            this.credentialUsageInterval = credentialUsageInterval;
         }
 
         public void setEnabled(boolean enabled) {
@@ -7127,7 +7123,7 @@ public class ApplicationProperties {
                  * Max parallel sub-workflow calls per model round; values below 1 count as 1. Keep 1 while older nodes
                  * run.
                  */
-                private int maxParallelAgentSubflows = 10;
+                private int maxParallelAgentSubflows;
 
                 public int getMaxParallelAgentSubflows() {
                     return maxParallelAgentSubflows;

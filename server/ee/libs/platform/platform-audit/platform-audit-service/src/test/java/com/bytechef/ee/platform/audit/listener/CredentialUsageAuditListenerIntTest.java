@@ -51,6 +51,9 @@ class CredentialUsageAuditListenerIntTest {
     private ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
+    private ApplicationProperties applicationProperties;
+
+    @Autowired
     private AuditEventRepository auditEventRepository;
 
     @Autowired
@@ -66,7 +69,7 @@ class CredentialUsageAuditListenerIntTest {
     @Test
     void testFirstUseRecordsTheCredentialWithItsContext() {
         CredentialUsageAuditListener credentialUsageAuditListener = new CredentialUsageAuditListener(
-            new ApplicationProperties(), auditEventRepository, fixedClock,
+            applicationProperties, auditEventRepository, fixedClock,
             CredentialUsageAuditListener.MAX_TRACKED_CREDENTIALS);
 
         credentialUsageAuditListener.onApplicationEvent(createEvent(LOGIN));

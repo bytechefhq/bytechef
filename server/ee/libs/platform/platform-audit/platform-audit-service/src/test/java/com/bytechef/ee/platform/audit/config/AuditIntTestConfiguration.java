@@ -13,6 +13,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
+import java.time.Duration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -38,7 +39,13 @@ public class AuditIntTestConfiguration {
 
     @Bean
     ApplicationProperties applicationProperties() {
-        return new ApplicationProperties();
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        ApplicationProperties.Audit audit = applicationProperties.getAudit();
+
+        audit.setCredentialUsageInterval(Duration.ofHours(1));
+
+        return applicationProperties;
     }
 
     @Bean
