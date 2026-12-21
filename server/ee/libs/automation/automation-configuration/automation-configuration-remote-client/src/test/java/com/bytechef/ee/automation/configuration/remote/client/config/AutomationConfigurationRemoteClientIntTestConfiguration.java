@@ -61,6 +61,7 @@ import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowServiceImpl;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
+import com.bytechef.automation.configuration.service.TemplateArchiveService;
 import com.bytechef.automation.configuration.util.ComponentDefinitionHelper;
 import com.bytechef.commons.data.jdbc.converter.EncryptedMapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.EncryptedStringToMapWrapperConverter;
@@ -302,7 +303,8 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
             Mockito.mock(ProjectWorkflowFacade.class),
             Mockito.mock(SharedTemplateFileStorage.class), Mockito.mock(SharedTemplateService.class),
             Mockito.mock(TagService.class), workflowService, Mockito.mock(WorkflowTestConfigurationService.class),
-            Mockito.mock(WorkflowNodeTestOutputService.class), List.of(), List.of(), List.of());
+            Mockito.mock(WorkflowNodeTestOutputService.class), List.of(), List.of(), List.of(),
+            Mockito.mock(TemplateArchiveService.class));
     }
 
     @Bean

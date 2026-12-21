@@ -1,0 +1,258 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.bytechef.automation.configuration.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.repository.WorkflowCrudRepository;
+import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
+import com.bytechef.automation.configuration.config.ProjectIntTestConfigurationSharedMocks;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.dto.TemplateArchiveDTO;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
+import com.bytechef.automation.configuration.repository.ProjectRepository;
+import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
+import com.bytechef.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.automation.configuration.util.ProjectDeploymentFacadeHelper;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.category.repository.CategoryRepository;
+import com.bytechef.platform.tag.repository.TagRepository;
+import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+/**
+ * @author Ivica Cardic
+ */
+@SpringBootTest(
+    classes = ProjectIntTestConfiguration.class,
+    properties = {
+        "bytechef.workflow.repository.jdbc.enabled=true"
+    })
+@Import(PostgreSQLContainerConfiguration.class)
+@ProjectIntTestConfigurationSharedMocks
+public class TemplateArchiveServiceIntTest {
+
+    private static final String CONTRIBUTED_ENTRY_NAME = "test-content/item.json";
+
+    private static final String FIRST_DEFINITION = """
+        {"label":"First","triggers":[{"name":"trigger_1","type":"webhook/v1/newEvent"}],\
+        "tasks":[{"name":"logger_1","type":"logger/v1/info"},{"name":"condition_1","type":"condition/v1"}]}""";
+
+    private static final String SECOND_DEFINITION = """
+        {"label":"Second","tasks":[{"name":"airtable_1","type":"airtable/v1/createRecord"},\
+        {"name":"logger_1","type":"logger/v1/info"}]}""";
+
+    @Autowired
+    private CategoryRepository categoryRepository;
+
+    @MockitoBean
+    private PreBuiltTemplateService preBuiltTemplateService;
+
+    @Autowired
+    private ProjectDeploymentFacadeHelper projectDeploymentFacadeHelper;
+
+    @Autowired
+    private ProjectFacade projectFacade;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private ProjectWorkflowFacade projectWorkflowFacade;
+
+    @Autowired
+    private ProjectWorkflowRepository projectWorkflowRepository;
+
+    @Autowired
+    private ProjectWorkflowService projectWorkflowService;
+
+    @Autowired
+    private TagRepository tagRepository;
+
+    @Autowired
+    private TemplateArchiveService templateArchiveService;
+
+    @Autowired
+    private WorkflowCrudRepository workflowRepository;
+
+    @Autowired
+    private WorkflowService workflowService;
+
+    @Autowired
+    private WorkspaceRepository workspaceRepository;
+
+    private long projectId;
+
+    @BeforeEach
+    void beforeEach() {
+        Workspace workspace = workspaceRepository.save(new Workspace("test"));
+
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        projectId = projectDTO.id();
+    }
+
+    @AfterEach
+    void afterEach() {
+        projectWorkflowRepository.deleteAll();
+        projectRepository.deleteAll();
+
+        for (Workflow workflow : workflowRepository.findAll()) {
+            workflowRepository.deleteById(workflow.getId());
+        }
+
+        workspaceRepository.deleteAll();
+        categoryRepository.deleteAll();
+        tagRepository.deleteAll();
+    }
+
+    @Test
+    void testCreateWorkflowArchiveUsesGivenVersion() throws IOException {
+        projectWorkflowFacade.addWorkflow(projectId, FIRST_DEFINITION);
+
+        projectFacade.publishProject(projectId, "v1", false);
+
+        ProjectWorkflow draftProjectWorkflow = projectWorkflowService.getProjectWorkflows(projectId, 2)
+            .getFirst();
+
+        Workflow draftWorkflow = workflowService.getWorkflow(draftProjectWorkflow.getWorkflowId());
+
+        workflowService.update(draftWorkflow.getId(), SECOND_DEFINITION, draftWorkflow.getVersion());
+
+        String workflowUuid = draftProjectWorkflow.getUuidAsString();
+
+        TemplateArchiveDTO templateArchiveDTO = templateArchiveService.createWorkflowArchive(
+            projectId, 1, workflowUuid, "d");
+
+        Map<String, String> entries = readEntries(templateArchiveDTO);
+
+        assertThat(entries).containsOnlyKeys("workflow-%s.json".formatted(workflowUuid), "template.json");
+        assertThat(entries.get("workflow-%s.json".formatted(workflowUuid))).isEqualTo(FIRST_DEFINITION);
+        assertThat(entries.get("template.json"))
+            .contains("\"projectVersion\":1", "\"description\":\"d\"")
+            .doesNotContain("featured");
+        assertThat(templateArchiveDTO.componentNames()).containsExactly("logger", "webhook");
+        assertThat(templateArchiveDTO.workflowCount()).isEqualTo(1);
+    }
+
+    @Test
+    void testCreateWorkflowArchiveMissingWorkflowThrows() {
+        String workflowUuid = String.valueOf(UUID.randomUUID());
+
+        assertThatThrownBy(() -> templateArchiveService.createWorkflowArchive(projectId, 1, workflowUuid, "d"))
+            .isInstanceOf(ConfigurationException.class);
+    }
+
+    @Test
+    void testCreateProjectArchiveEntries() throws IOException {
+        projectWorkflowFacade.addWorkflow(projectId, FIRST_DEFINITION);
+        projectWorkflowFacade.addWorkflow(projectId, SECOND_DEFINITION);
+
+        List<String> workflowEntryNames = projectWorkflowService.getProjectWorkflows(projectId, 1)
+            .stream()
+            .map(projectWorkflow -> "workflow-%s.json".formatted(projectWorkflow.getUuidAsString()))
+            .toList();
+
+        assertThat(workflowEntryNames).hasSize(2);
+
+        TemplateArchiveDTO templateArchiveDTO = templateArchiveService.createProjectArchive(projectId, 1, null);
+
+        Map<String, String> entries = readEntries(templateArchiveDTO);
+
+        assertThat(entries).containsOnlyKeys(
+            "project.json", workflowEntryNames.get(0), workflowEntryNames.get(1), CONTRIBUTED_ENTRY_NAME);
+        assertThat(entries.values()).contains(JsonUtils.write(FIRST_DEFINITION), JsonUtils.write(SECOND_DEFINITION));
+        assertThat(templateArchiveDTO.componentNames()).containsExactly("airtable", "logger", "webhook");
+        assertThat(templateArchiveDTO.workflowCount()).isEqualTo(2);
+
+        projectFacade.publishProject(projectId, "v1", false);
+
+        Map<String, String> describedEntries = readEntries(
+            templateArchiveService.createProjectArchive(projectId, 1, "d"));
+
+        assertThat(describedEntries).containsOnlyKeys(
+            "template.json", "project.json", workflowEntryNames.get(0), workflowEntryNames.get(1),
+            CONTRIBUTED_ENTRY_NAME);
+        assertThat(describedEntries.get("template.json"))
+            .contains("\"projectVersion\":1", "\"description\":\"d\"", "\"featured\":false");
+    }
+
+    @Test
+    void testCreateProjectArchiveUnknownVersionThrows() {
+        assertThatThrownBy(() -> templateArchiveService.createProjectArchive(projectId, 7, null))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("Project version v=7 not found");
+    }
+
+    @Test
+    void testCreateSharedProjectArchiveWithoutDescriptionKeepsTemplateEntry() throws IOException {
+        TemplateArchiveDTO templateArchiveDTO = templateArchiveService.createSharedProjectArchive(projectId, 1, null);
+
+        assertThat(readEntries(templateArchiveDTO)).containsOnlyKeys(
+            "template.json", "project.json", CONTRIBUTED_ENTRY_NAME);
+    }
+
+    @Test
+    void testCreateProjectArchiveExportsTheContributedContentOfTheGivenVersion() throws IOException {
+        projectFacade.publishProject(projectId, "v1", false);
+
+        assertThat(readEntries(templateArchiveService.createProjectArchive(projectId, 1, null)))
+            .containsEntry(CONTRIBUTED_ENTRY_NAME, "{\"projectVersion\":1}");
+        assertThat(readEntries(templateArchiveService.createProjectArchive(projectId, 2, null)))
+            .containsEntry(CONTRIBUTED_ENTRY_NAME, "{\"projectVersion\":2}");
+        assertThat(readEntries(templateArchiveService.createSharedProjectArchive(projectId, 1, null)))
+            .containsEntry(CONTRIBUTED_ENTRY_NAME, "{\"projectVersion\":1}");
+    }
+
+    private static Map<String, String> readEntries(TemplateArchiveDTO templateArchiveDTO) throws IOException {
+        Map<String, String> entries = new LinkedHashMap<>();
+
+        try (ZipInputStream zipInputStream = new ZipInputStream(
+            new ByteArrayInputStream(templateArchiveDTO.data()))) {
+
+            ZipEntry zipEntry;
+
+            while ((zipEntry = zipInputStream.getNextEntry()) != null) {
+                entries.put(zipEntry.getName(), new String(zipInputStream.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+
+        return entries;
+    }
+}

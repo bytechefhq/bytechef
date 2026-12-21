@@ -35,6 +35,7 @@ import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
+import com.bytechef.automation.configuration.service.TemplateArchiveService;
 import com.bytechef.automation.configuration.util.ComponentDefinitionHelper;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.exception.ConfigurationException;
@@ -88,7 +89,8 @@ class ProjectFacadeImportProjectTest {
             mock(ProjectDeploymentFacade.class), projectWorkflowFacade, mock(SharedTemplateFileStorage.class),
             mock(SharedTemplateService.class), mock(TagService.class), mock(WorkflowService.class),
             mock(WorkflowTestConfigurationService.class), mock(WorkflowNodeTestOutputService.class), List.of(),
-            List.of(), List.of());
+            List.of(), List.of(),
+            mock(TemplateArchiveService.class));
     }
 
     @Test
