@@ -278,6 +278,11 @@ bytechef:
     # Upper bound on concurrent @Async tasks on the default executor. There is no queue: a submitter waits for a
     # permit. Workflow task and trigger execution are bounded separately by bytechef.worker.task.*.
     concurrency-limit: 200
+  audit:
+    # Minimum interval between two CREDENTIAL_USED events for the same credential (per tenant, credential type,
+    # principal, environment, API key and connected user) on each server instance; zero or a negative value
+    # records every request (EE)
+    credential-usage-interval: 1h
   cache:
     # Cache provider (CAFFEINE) default: CAFFEINE
     provider: CAFFEINE
