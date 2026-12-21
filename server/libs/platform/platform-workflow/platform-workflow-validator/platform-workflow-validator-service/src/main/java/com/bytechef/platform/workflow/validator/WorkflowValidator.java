@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.validator;
 
 import com.bytechef.commons.util.StringUtils;
 import com.bytechef.platform.workflow.validator.model.PropertyInfo;
+import com.bytechef.platform.workflow.validator.outline.NestedTaskSlots;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -25,7 +26,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -35,10 +35,6 @@ import tools.jackson.databind.json.JsonMapper;
  * @author Marko Kriskovic
  */
 public class WorkflowValidator {
-
-    private static final String[] NESTED_TASK_ARRAY_PROPERTIES = new String[] {
-        "caseTrue", "caseFalse", "default", "main-branch", "nodes", "on-error-branch", "tasks"
-    };
 
     static final List<String> VALID_INPUT_TYPES = List.of(
         "boolean", "date", "date_time", "time", "integer", "number", "string");
@@ -266,7 +262,7 @@ public class WorkflowValidator {
         TaskOutputProvider taskOutputProvider, ClusterTypesProvider clusterTypesProvider, StringBuilder errors,
         StringBuilder warnings) {
 
-        forEachNestedTask(
+        NestedTaskSlots.forEachNestedTask(
             parametersJsonNode,
             nestedTaskJsonNode -> discoverNestedTask(
                 nestedTaskJsonNode, taskDefinitionMap, taskOutputMap, clusterTypesMap, taskJsonNodes,
@@ -1212,60 +1208,7 @@ public class WorkflowValidator {
      * parallel/on-error task arrays, loop/each/map iteratee (array or single object) and fork-join branches.
      */
     private static void collectNestedTaskNames(JsonNode parametersJsonNode, List<String> nodeNames) {
-        forEachNestedTask(parametersJsonNode, taskJsonNode -> collectTaskName(taskJsonNode, nodeNames));
-    }
-
-    /**
-     * Passes each task nested directly inside the given parameters to the consumer, covering the task-dispatcher
-     * nesting shapes: condition caseTrue/caseFalse, branch default/cases, parallel/on-error task arrays, loop/each/map
-     * iteratee (array or single object) and fork-join branches. Tasks nested deeper are left to the consumer.
-     */
-    static void forEachNestedTask(@Nullable JsonNode parametersJsonNode, Consumer<JsonNode> consumer) {
-        if (parametersJsonNode == null || !parametersJsonNode.isObject()) {
-            return;
-        }
-
-        for (String key : NESTED_TASK_ARRAY_PROPERTIES) {
-            acceptTasks(parametersJsonNode.get(key), consumer);
-        }
-
-        JsonNode iterateeJsonNode = parametersJsonNode.get("iteratee");
-
-        if (iterateeJsonNode != null) {
-            if (iterateeJsonNode.isArray()) {
-                acceptTasks(iterateeJsonNode, consumer);
-            } else if (iterateeJsonNode.isObject()) {
-                consumer.accept(iterateeJsonNode);
-            }
-        }
-
-        JsonNode casesJsonNode = parametersJsonNode.get("cases");
-
-        if (casesJsonNode != null && casesJsonNode.isArray()) {
-            for (JsonNode caseJsonNode : casesJsonNode) {
-                acceptTasks(caseJsonNode.get("tasks"), consumer);
-            }
-        }
-
-        JsonNode branchesJsonNode = parametersJsonNode.get("branches");
-
-        if (branchesJsonNode != null && branchesJsonNode.isArray()) {
-            for (JsonNode branchJsonNode : branchesJsonNode) {
-                acceptTasks(branchJsonNode, consumer);
-            }
-        }
-    }
-
-    private static void acceptTasks(@Nullable JsonNode tasksJsonNode, Consumer<JsonNode> consumer) {
-        if (tasksJsonNode == null || !tasksJsonNode.isArray()) {
-            return;
-        }
-
-        for (JsonNode taskJsonNode : tasksJsonNode) {
-            if (taskJsonNode.isObject()) {
-                consumer.accept(taskJsonNode);
-            }
-        }
+        NestedTaskSlots.forEachNestedTask(parametersJsonNode, taskJsonNode -> collectTaskName(taskJsonNode, nodeNames));
     }
 
     private static void collectNodeName(JsonNode nodeJsonNode, List<String> nodeNames) {
