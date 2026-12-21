@@ -24,6 +24,7 @@ import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,6 +55,10 @@ public class AiAgentMcpContributorConfiguration {
         "listAiAgents", "getAiAgent", "createAiAgent", "updateAiAgent", "addAiAgentElement", "updateAiAgentElement",
         "deleteAiAgentElement", "addAiAgentChannel", "deleteAiAgentChannel", "searchAiAgentTools",
         "searchAiAgentReferences");
+
+    private static final List<String> TOOL_PERMISSION_PARAMETER_NAMES = List.of(
+        McpToolPermissions.TOOL_FILTER_TYPE, McpToolPermissions.READ_ONLY_TOOLS_PERMISSION,
+        McpToolPermissions.WRITE_TOOLS_PERMISSION, McpToolPermissions.TOOL_PERMISSIONS);
 
     private static final Set<String> WORKSPACE_SCOPED_AI_AGENT_TOOL_NAMES = Set.of(
         "listAiAgents", "createAiAgent", "searchAiAgentReferences");
@@ -235,6 +240,32 @@ public class AiAgentMcpContributorConfiguration {
         tool.put("actionName", parameters.get("actionName"));
         tool.put("requiresApproval", Boolean.TRUE.equals(parameters.get("requiresApproval")));
 
+        Map<String, Object> toolPermissions = toToolPermissions(parameters.get("parameters"));
+
+        if (!toolPermissions.isEmpty()) {
+            tool.put("toolPermissions", toolPermissions);
+        }
+
         return tool;
+    }
+
+    private static Map<String, Object> toToolPermissions(@Nullable Object toolParameters) {
+        Map<String, Object> toolPermissions = new LinkedHashMap<>();
+
+        if (!(toolParameters instanceof Map<?, ?> toolParameterMap) ||
+            !McpToolPermissions.PERMISSIONS.equals(toolParameterMap.get(McpToolPermissions.TOOL_FILTER_TYPE))) {
+
+            return toolPermissions;
+        }
+
+        for (String name : TOOL_PERMISSION_PARAMETER_NAMES) {
+            Object value = toolParameterMap.get(name);
+
+            if (value != null) {
+                toolPermissions.put(name, value);
+            }
+        }
+
+        return toolPermissions;
     }
 }

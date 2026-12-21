@@ -34,7 +34,10 @@ edit it rather than creating a new one unless the user asks for a new agent. Fol
 5. If the user wants human approval before a tool runs, mark that TOOL's parameters with
    requiresApproval=true and add an APPROVAL_GATE element. The gate is the master switch: without it
    every tool runs ungated regardless of its own flag. The gate also carries approvalExpiresIn /
-   approvalExpiresInUnit. Add an APPROVAL_TOOL if the agent should be able to ask a human proactively.
+   approvalExpiresInUnit. For an MCP server (`mcpClient`/`mcpTools`) never use requiresApproval: set
+   "allow", "ask" or "block" for its tools, as `addAiAgentElement` describes. A person approves
+   each call of a tool on "ask", with or without an `APPROVAL_GATE`: do not add one for it.
+   Add an APPROVAL_TOOL if the agent should be able to ask a human proactively.
    Approvals are delivered over the agent's OWN channels; there is no separate approval-channel element
    to add. An agent with a schedule also lists each approval under Approval Tasks, because a scheduled
    run has no conversation to ask in: tell the user that an administrator decides those there. Any other
