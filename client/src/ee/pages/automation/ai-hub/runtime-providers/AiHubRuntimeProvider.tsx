@@ -142,8 +142,6 @@ export const EDIT_NOT_SENT_MESSAGE =
 
 export const AI_HUB_APPLIED_SKILLS_EVENT_NAME = 'ai-hub-applied-skills';
 
-const APPROVAL_NOT_SUBMITTED_EVENT_NAME = 'approval-decision-not-submitted';
-
 const APPROVAL_REQUEST_EVENT_NAME = 'approval_request';
 
 const ASK_WORKFLOW_QUESTION_EVENT_NAME = 'ask-workflow-question';
@@ -664,7 +662,6 @@ export const buildAiHubSubscriber = ({
     let currentAssistantMessageIndex = assistantMessageIndex;
     let currentAssistantMessageId = useAiHubStore.getState().messages[assistantMessageIndex]?.id;
     let currentAssistantMessageHasOutput = false;
-    let approvalReopened = false;
     let startsNewAssistantMessage = false;
 
     const subscriberTranscriptGeneration = useAiHubStore.getState().transcriptGeneration;
@@ -899,20 +896,6 @@ export const buildAiHubSubscriber = ({
         }
     };
 
-    const reopenApproval = (value: unknown) => {
-        const resumeId = (value as {resumeId?: unknown} | null | undefined)?.resumeId;
-
-        if (typeof resumeId !== 'string') {
-            console.warn('[AiHub] approval-decision-not-submitted without a resume id', value);
-
-            return;
-        }
-
-        approvalReopened = true;
-
-        useAiHubStore.getState().reopenWorkflowApproval(resumeId);
-    };
-
     const applySkills = (value: unknown) => {
         const appliedSkills = toAppliedSkills(value);
 
@@ -933,12 +916,6 @@ export const buildAiHubSubscriber = ({
 
             if (event.name === AI_HUB_APPLIED_SKILLS_EVENT_NAME) {
                 applySkills(event.value);
-
-                return;
-            }
-
-            if (event.name === APPROVAL_NOT_SUBMITTED_EVENT_NAME) {
-                reopenApproval(event.value);
 
                 return;
             }
@@ -988,9 +965,7 @@ export const buildAiHubSubscriber = ({
 
             terminateOrphanRunningToolCalls(subscriberChatId);
 
-            if (subscriberChatId != null && approvalReopened) {
-                aiHubChatsStore.getState().setActivityState(subscriberChatId, 'paused');
-            } else if (subscriberChatId != null) {
+            if (subscriberChatId != null) {
                 aiHubChatsStore.getState().clearActivityState(subscriberChatId);
             }
         },

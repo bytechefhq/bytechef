@@ -188,30 +188,6 @@ describe('AiHubRuntimeProvider deciding a workflow approval', () => {
         expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBe('paused');
     });
 
-    it('opens the approval again when the decision could not be submitted after all', async () => {
-        renderCard();
-
-        await clickButton('Approve');
-
-        expect(approvalParts()[0].data.approved).toBe(true);
-
-        act(() => {
-            const [eventSource] = FakeEventSource.instances;
-
-            eventSource.emit({...RUN, type: EventType.RUN_STARTED});
-            eventSource.emit({
-                name: 'approval-decision-not-submitted',
-                type: EventType.CUSTOM,
-                value: {resumeId: 'token'},
-            });
-            eventSource.emit({message: 'Failed to submit your decision. Please try again.', type: EventType.RUN_ERROR});
-        });
-
-        expect(approvalParts()[0].data.approved).toBeNull();
-        expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBe('paused');
-        expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-1')).toBe(false);
-    });
-
     it('keeps the approval open and shows why when the server refuses the decision', async () => {
         hoisted.decideMutateAsync.mockRejectedValue(
             new GraphQLResponseError('This approval has expired.', {classification: 'CONFLICT'})
