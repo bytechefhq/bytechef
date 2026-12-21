@@ -30,7 +30,8 @@ import org.springframework.context.annotation.Primary;
     basePackages = {
         "com.bytechef.automation.ai.a2a", "com.bytechef.automation.configuration",
         "com.bytechef.commons.util", "com.bytechef.ee.automation.ai.a2a.promotion",
-        "com.bytechef.ee.automation.configuration.promotion", "com.bytechef.encryption", "com.bytechef.jackson.config",
+        "com.bytechef.ee.automation.configuration.promotion", "com.bytechef.ee.automation.promotion.facade",
+        "com.bytechef.encryption", "com.bytechef.jackson.config",
         "com.bytechef.platform.category", "com.bytechef.platform.configuration.workflow.diff",
         "com.bytechef.platform.connection", "com.bytechef.platform.tag"
     },
