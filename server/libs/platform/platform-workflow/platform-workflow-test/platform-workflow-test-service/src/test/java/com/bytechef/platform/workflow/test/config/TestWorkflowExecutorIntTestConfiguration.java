@@ -38,6 +38,7 @@ import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.ComponentHandler;
+import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.component.definition.ActionDefinition.SseEmitterHandler;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.ComponentDsl;
@@ -48,6 +49,7 @@ import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.component.ComponentDefinitionRegistry;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
@@ -80,6 +82,7 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentData
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.task.dispatcher.condition.ConditionTaskDispatcherDefinitionFactory;
 import com.bytechef.task.dispatcher.loop.LoopTaskDispatcherDefinitionFactory;
+import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcherDefinitionFactory;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -119,7 +122,7 @@ import tools.jackson.databind.ObjectMapper;
 @Import({
     ConditionTaskDispatcherDefinitionFactory.class, ExecutionServiceFactoryImpl.class, JobFacadeFactoryImpl.class,
     LoopTaskDispatcherDefinitionFactory.class, JacksonConfiguration.class, LiquibaseConfiguration.class,
-    PostgreSQLContainerConfiguration.class,
+    ParallelTaskDispatcherDefinitionFactory.class, PostgreSQLContainerConfiguration.class,
     TestWorkflowExecutorIntTestConfiguration.TestWorkflowExecutorIntTestJdbcConfiguration.class,
     WorkflowTestConfiguration.class
 })
@@ -132,6 +135,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
     public static final String FAILED_TASK_MESSAGE = "Task failed on purpose";
     public static final String GATE = "gate";
     public static final String STREAMED_CHUNK = "streamed";
+    public static final String SUSPEND_TEST_COMPONENT_NAME = "suspendTest";
 
     static {
         DeferredEvaluationParameterKeys.register(CONDITION + "/", CASE_TRUE, CASE_FALSE);
@@ -237,6 +241,11 @@ public class TestWorkflowExecutorIntTestConfiguration {
     }
 
     @Bean
+    SuspendTestCalls suspendTestCalls() {
+        return new SuspendTestCalls();
+    }
+
+    @Bean
     TaskGates taskGates() {
         return new TaskGates();
     }
@@ -248,7 +257,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
     @Bean
     TaskHandlerRegistry taskHandlerRegistry(
-        TaskGates taskGates, WorkflowScopeDataStorage workflowScopeDataStorage) {
+        SuspendTestCalls suspendTestCalls, TaskGates taskGates, WorkflowScopeDataStorage workflowScopeDataStorage) {
 
         Map<String, TaskHandler<?>> taskHandlers = Map.of(
             "approval/v1/requestApproval", TestWorkflowExecutorIntTestConfiguration::getParameters,
@@ -276,6 +285,17 @@ public class TestWorkflowExecutorIntTestConfiguration {
             COMPONENT_NAME + "/v1/stream", taskExecution -> (SseEmitterHandler) sseEmitter -> {
                 sseEmitter.send(Map.of("chunk", STREAMED_CHUNK));
                 sseEmitter.complete();
+            },
+            SUSPEND_TEST_COMPONENT_NAME + "/v1/suspend", taskExecution -> {
+                suspendTestCalls.increment();
+
+                Map<String, ?> metadata = taskExecution.getMetadata();
+
+                if (metadata.containsKey(MetadataConstants.RESUME_DATA)) {
+                    return metadata.get(MetadataConstants.RESUME_DATA);
+                }
+
+                return new Suspend(new HashMap<>(taskExecution.getParameters()), null);
             });
 
         return type -> {
@@ -321,6 +341,15 @@ public class TestWorkflowExecutorIntTestConfiguration {
             .actions(
                 ComponentDsl.action("info")
                     .title("Info"));
+    }
+
+    @Bean
+    ComponentHandler suspendTestComponentHandler() {
+        return () -> ComponentDsl.component(SUSPEND_TEST_COMPONENT_NAME)
+            .title("Suspend Test")
+            .actions(
+                ComponentDsl.action("suspend")
+                    .title("Suspend"));
     }
 
     @Bean
@@ -470,6 +499,23 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
         private enum Mode {
             BLOCK_FIRST_CALL, PASS
+        }
+    }
+
+    public static final class SuspendTestCalls {
+
+        private final AtomicInteger calls = new AtomicInteger();
+
+        public int get() {
+            return calls.get();
+        }
+
+        public void reset() {
+            calls.set(0);
+        }
+
+        private void increment() {
+            calls.incrementAndGet();
         }
     }
 

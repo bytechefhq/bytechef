@@ -25,6 +25,7 @@ import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.execution.domain.Context;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.service.ContextService;
@@ -32,8 +33,10 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.CollectionUtils;
+import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.commons.util.RandomUtils;
+import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ActionDefinition.ResumePerformFunction.ResumeResponse;
 import com.bytechef.error.ExecutionError;
@@ -60,6 +63,8 @@ import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.AwaitedJob;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.SuspendingTasks;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution.Status;
@@ -73,8 +78,10 @@ import com.bytechef.platform.workflow.test.dto.TriggerDataSource;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
 import com.bytechef.platform.workflow.test.exception.WorkflowTestErrorType;
+import com.bytechef.platform.workflow.test.facade.PausedTestRuns.PausedTestRun;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
+import com.github.benmanes.caffeine.cache.Ticker;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
 import java.time.Instant;
@@ -109,6 +116,9 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
     private static final Logger log = LoggerFactory.getLogger(TestWorkflowExecutorImpl.class);
 
+    private static final Duration PAUSED_TEST_RUN_EXPIRE_AFTER_ACCESS = Duration.ofMinutes(10);
+    private static final int PAUSED_TEST_RUNS_MAXIMUM_SIZE = 100;
+
     private static final String PAUSING_STEP_WITHOUT_SAMPLE_OUTPUT_MESSAGE =
         "Steps %s pause the run and have no saved resumed sample output, so a test run would wait until its time " +
             "limit. Save a sample output for them in the workflow editor, or test the workflow there.";
@@ -118,10 +128,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     private final Evaluator evaluator;
     private final JobService jobService;
     private final JobSyncExecutor jobSyncExecutor;
+    private final PausedTestRuns pausedTestRuns;
     private final TaskDispatcherDefinitionService taskDispatcherDefinitionService;
     private final TaskExecutionService taskExecutionService;
     private final TaskFileStorage taskFileStorage;
-    @SuppressWarnings("PMD.UnusedPrivateField")
     private final TaskStateFacade taskStateFacade;
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
     private final WorkflowService workflowService;
@@ -141,6 +151,9 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         this.evaluator = evaluator;
         this.jobService = jobService;
         this.jobSyncExecutor = jobSyncExecutor;
+        this.pausedTestRuns = new PausedTestRuns(
+            PAUSED_TEST_RUNS_MAXIMUM_SIZE, PAUSED_TEST_RUN_EXPIRE_AFTER_ACCESS, Ticker.systemTicker(),
+            pausedTestRun -> deletePausedTestRun(jobService, jobSyncExecutor, taskStateFacade, pausedTestRun));
         this.taskDispatcherDefinitionService = taskDispatcherDefinitionService;
         this.taskExecutionService = taskExecutionService;
         this.taskFileStorage = taskFileStorage;
@@ -155,12 +168,22 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         String workflowId, Map<String, Object> inputs, @Nullable String triggerName, long environmentId,
         Consumer<String> afterStartCallback, Function<String, SseStreamBridge> sseStreamBridgeFactory,
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
-        Consumer<String> whenCompleteCallback) {
+        Consumer<String> whenCompleteCallback, boolean pausable) {
 
         WorkflowTestParameters workflowTestParameters = getWorkflowTestParameters(
             workflowId, inputs, triggerName, environmentId);
 
+        JobParametersDTO jobParametersDTO = workflowTestParameters.jobParametersDTO();
+
+        if (pausable) {
+            jobParametersDTO = withPausableTestRunMetadata(jobParametersDTO);
+        }
+
         String currentTenantId = TenantContext.getCurrentTenantId();
+
+        TestRunOwner testRunOwner = new TestRunOwner(
+            currentTenantId, workflowId, SecurityUtils.fetchCurrentUserLogin()
+                .orElse(null));
 
         AtomicReference<JobStream> jobStreamReference = new AtomicReference<>();
 
@@ -168,17 +191,14 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
         try {
             jobId = jobSyncExecutor.startJobWithJobCreatedCallback(
-                workflowTestParameters.jobParametersDTO(),
+                jobParametersDTO,
                 createdJobId -> jobStreamReference.set(
                     openJobStream(createdJobId, currentTenantId, afterStartCallback, sseStreamBridgeFactory)));
         } catch (RuntimeException runtimeException) {
             JobStream jobStream = jobStreamReference.get();
 
             if (jobStream != null) {
-                jobStream.jobProgressPublisher()
-                    .close();
-
-                unregisterListeners(jobStream.handles());
+                closeJobStream(jobStream);
             }
 
             throw runtimeException;
@@ -186,45 +206,76 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
         JobStream jobStream = Objects.requireNonNull(jobStreamReference.get(), "jobStream");
 
-        String key = jobStream.key();
-        SseStreamBridge sseStreamBridge = jobStream.sseStreamBridge();
-        JobProgressPublisher jobProgressPublisher = jobStream.jobProgressPublisher();
-        List<AutoCloseable> handles = jobStream.handles();
+        streamRun(
+            jobId, jobStream, testRunOwner, getStartPayload(jobId, workflowTestParameters.triggerName()),
+            afterFutureCallback, whenCompleteCallback);
+    }
 
-        CompletableFuture<WorkflowTestExecutionDTO> future = CompletableFuture.supplyAsync(
-            () -> TenantContext.callWithTenantId(currentTenantId, () -> {
-                sseStreamBridge.onEvent(
-                    Map.of("event", "start", "payload", getStartPayload(jobId, workflowTestParameters.triggerName())));
+    @Override
+    public TestRunResumeOutcome resumeAsync(
+        long jobId, Map<String, Object> resumeData, Function<String, SseStreamBridge> sseStreamBridgeFactory,
+        BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
+        Consumer<String> whenCompleteCallback) {
 
-                JobDTO jobDTO = await(jobId);
+        Optional<PausedTestRun> pausedTestRunOptional = pausedTestRuns.peek(jobId);
 
-                return new WorkflowTestExecutionDTO(jobDTO, null);
-            }));
+        if (pausedTestRunOptional.isEmpty()) {
+            return TestRunResumeOutcome.GONE;
+        }
 
-        afterFutureCallback.accept(key, future);
+        PausedTestRun pausedTestRun = pausedTestRunOptional.get();
 
-        future.whenComplete((result, throwable) -> {
-            try {
-                jobProgressPublisher.close();
+        String currentUserLogin = SecurityUtils.fetchCurrentUserLogin()
+            .orElse(null);
 
-                if (throwable != null) {
-                    if (throwable instanceof CancellationException) {
-                        stop(jobId);
-                    }
+        if (!Objects.equals(pausedTestRun.userLogin(), currentUserLogin)) {
+            return TestRunResumeOutcome.FORBIDDEN;
+        }
 
-                    sseStreamBridge.onEvent(
-                        Map.of(
-                            "event", "error",
-                            "payload", Objects.toString(throwable.getMessage(), "An error occurred")));
-                } else {
-                    sseStreamBridge.onEvent(Map.of("event", "result", "payload", result));
-                }
-            } finally {
-                whenCompleteCallback.accept(key);
+        if (!pausedTestRuns.remove(pausedTestRun)) {
+            return TestRunResumeOutcome.GONE;
+        }
 
-                unregisterListeners(handles);
+        Optional<Job> jobOptional = jobService.fetchJob(jobId);
+
+        if (jobOptional.isEmpty() || !SuspendedJobs.isSuspended(jobOptional.get())) {
+            deletePausedTestRun(jobService, jobSyncExecutor, taskStateFacade, pausedTestRun);
+
+            return TestRunResumeOutcome.GONE;
+        }
+
+        TestRunOwner testRunOwner = new TestRunOwner(
+            pausedTestRun.tenantId(), pausedTestRun.workflowId(), pausedTestRun.userLogin());
+
+        JobStream jobStream = openJobStream(jobId, testRunOwner.tenantId(), key -> {}, sseStreamBridgeFactory);
+
+        boolean resumed;
+
+        try {
+            resumed = jobSyncExecutor.resumeJob(jobId, resumeData);
+        } catch (RuntimeException runtimeException) {
+            closeJobStream(jobStream);
+
+            pausedTestRuns.put(pausedTestRun);
+
+            throw runtimeException;
+        }
+
+        if (!resumed) {
+            closeJobStream(jobStream);
+
+            if (log.isDebugEnabled()) {
+                log.debug("Job {} could not be claimed for a resume", jobId);
             }
-        });
+
+            return TestRunResumeOutcome.GONE;
+        }
+
+        streamRun(
+            jobId, jobStream, testRunOwner, Map.of("jobId", String.valueOf(jobId), "resumed", true),
+            afterFutureCallback, whenCompleteCallback);
+
+        return TestRunResumeOutcome.RESUMED;
     }
 
     @Override
@@ -263,15 +314,38 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
     @Override
     public void stop(long jobId) {
+        if (pausedTestRuns.peek(jobId)
+            .isPresent()) {
+
+            pausedTestRuns.discard(jobId);
+
+            return;
+        }
+
         jobSyncExecutor.stopJob(jobId);
     }
 
     private JobDTO await(long jobId) {
+        RunEnd runEnd = await(jobId, null);
+
+        return Objects.requireNonNull(runEnd.jobDTO(), "jobDTO");
+    }
+
+    /**
+     * Waits until the job finishes or, when the owner of a pausable run is given, pauses. A finished job is deleted. A
+     * paused job is kept in {@link #pausedTestRuns} before the events that announce the pause are returned, so a resume
+     * can only start after the wait that saw the pause has returned.
+     */
+    private RunEnd await(long jobId, @Nullable TestRunOwner testRunOwner) {
         AtomicReference<Object> collectedWebhookResponse = new AtomicReference<>();
 
         Job job = jobSyncExecutor.awaitJob(
             jobId, false,
             taskExecutionCompleteEvent -> collectWebhookResponse(taskExecutionCompleteEvent, collectedWebhookResponse));
+
+        if (testRunOwner != null && isPausedPausableRun(job)) {
+            return new RunEnd(null, pause(job, testRunOwner));
+        }
 
         Object webhookResponse = collectedWebhookResponse.get();
 
@@ -280,10 +354,201 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         }
 
         try {
-            return toJobDTO(job);
+            return new RunEnd(toJobDTO(job), null);
         } finally {
             jobSyncExecutor.deleteJob(Validate.notNull(job.getId(), "id"));
         }
+    }
+
+    private List<Map<String, Object>> pause(Job job, TestRunOwner testRunOwner) {
+        long jobId = Validate.notNull(job.getId(), "id");
+
+        Map<String, Object> interactionEvent = getInteractionEvent(job);
+
+        pausedTestRuns.put(
+            new PausedTestRun(
+                jobId, testRunOwner.tenantId(), testRunOwner.workflowId(), testRunOwner.userLogin(), Instant.now()));
+
+        List<Map<String, Object>> pauseEvents = new ArrayList<>();
+
+        if (interactionEvent != null) {
+            pauseEvents.add(interactionEvent);
+        }
+
+        pauseEvents.add(Map.of("event", "suspended", "payload", Map.of("jobId", String.valueOf(jobId))));
+
+        return pauseEvents;
+    }
+
+    private @Nullable Map<String, Object> getInteractionEvent(Job job) {
+        long jobId = Validate.notNull(job.getId(), "id");
+        Long suspendedTaskExecutionId = SuspendedJobs.getSuspendedTaskExecutionId(job);
+
+        if (suspendedTaskExecutionId == null) {
+            return null;
+        }
+
+        TaskExecution suspendedTaskExecution = taskExecutionService.getTaskExecution(suspendedTaskExecutionId);
+
+        Map<String, ?> metadata = suspendedTaskExecution.getMetadata();
+
+        Object suspendValue = metadata.get(MetadataConstants.SUSPEND);
+
+        if (suspendValue == null) {
+            return null;
+        }
+
+        Suspend suspend = ConvertUtils.convertValue(suspendValue, Suspend.class);
+
+        Map<String, ?> continueParameters = suspend.continueParameters();
+
+        if (continueParameters == null ||
+            !(continueParameters.get(MetadataConstants.TEST_RUN_INTERACTION) instanceof Map<?, ?> interaction)) {
+
+            return null;
+        }
+
+        if (!(interaction.get("type") instanceof String type) || type.isBlank()) {
+            log.warn("The interaction of the paused test run of job {} has no type, it is not sent", jobId);
+
+            return null;
+        }
+
+        Map<String, Object> payload = new HashMap<>();
+
+        interaction.forEach((key, value) -> payload.put(String.valueOf(key), value));
+
+        payload.put("jobId", String.valueOf(jobId));
+        payload.put("resumeId", job.getMetadata(MetadataConstants.JOB_RESUME_ID));
+
+        return Map.of("event", type, "payload", payload);
+    }
+
+    private static boolean isPausedPausableRun(Job job) {
+        return SuspendedJobs.isSuspended(job) &&
+            Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN));
+    }
+
+    private void streamRun(
+        long jobId, JobStream jobStream, TestRunOwner testRunOwner, Map<String, ?> startPayload,
+        BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
+        Consumer<String> whenCompleteCallback) {
+
+        String key = jobStream.key();
+        SseStreamBridge sseStreamBridge = jobStream.sseStreamBridge();
+        JobProgressPublisher jobProgressPublisher = jobStream.jobProgressPublisher();
+        List<AutoCloseable> handles = jobStream.handles();
+
+        AtomicReference<List<Map<String, Object>>> pauseEventsReference = new AtomicReference<>();
+
+        CompletableFuture<WorkflowTestExecutionDTO> future = CompletableFuture.supplyAsync(
+            () -> TenantContext.callWithTenantId(testRunOwner.tenantId(), () -> {
+                sseStreamBridge.onEvent(Map.of("event", "start", "payload", startPayload));
+
+                RunEnd runEnd = await(jobId, testRunOwner);
+
+                if (runEnd.pauseEvents() != null) {
+                    pauseEventsReference.set(runEnd.pauseEvents());
+
+                    return null;
+                }
+
+                return new WorkflowTestExecutionDTO(Objects.requireNonNull(runEnd.jobDTO(), "jobDTO"), null);
+            }));
+
+        afterFutureCallback.accept(key, future);
+
+        future.whenComplete((result, throwable) -> {
+            try {
+                jobProgressPublisher.close();
+
+                List<Map<String, Object>> pauseEvents = pauseEventsReference.get();
+
+                if (throwable != null) {
+                    if (throwable instanceof CancellationException) {
+                        stop(jobId);
+                    }
+
+                    sseStreamBridge.onEvent(
+                        Map.of(
+                            "event", "error",
+                            "payload", Objects.toString(throwable.getMessage(), "An error occurred")));
+                } else if (pauseEvents != null) {
+                    for (Map<String, Object> pauseEvent : pauseEvents) {
+                        sseStreamBridge.onEvent(pauseEvent);
+                    }
+                } else {
+                    sseStreamBridge.onEvent(Map.of("event", "result", "payload", result));
+                }
+            } finally {
+                whenCompleteCallback.accept(key);
+
+                unregisterListeners(handles);
+            }
+        });
+    }
+
+    private void closeJobStream(JobStream jobStream) {
+        JobProgressPublisher jobProgressPublisher = jobStream.jobProgressPublisher();
+
+        jobProgressPublisher.close();
+
+        unregisterListeners(jobStream.handles());
+    }
+
+    private static void deletePausedTestRun(
+        JobService jobService, JobSyncExecutor jobSyncExecutor, TaskStateFacade taskStateFacade,
+        PausedTestRun pausedTestRun) {
+
+        long jobId = pausedTestRun.jobId();
+
+        TenantContext.runWithTenantId(pausedTestRun.tenantId(), () -> {
+            try {
+                Optional<Job> jobOptional = jobService.fetchJob(jobId);
+
+                if (jobOptional.isEmpty()) {
+                    return;
+                }
+
+                for (String jobResumeId : getJobResumeIds(jobOptional.get())) {
+                    taskStateFacade.delete(JobResumeId.parse(jobResumeId));
+                }
+
+                jobSyncExecutor.deleteJob(jobId);
+            } catch (RuntimeException runtimeException) {
+                log.warn("Failed to delete the paused test run of job {}", jobId, runtimeException);
+            }
+        });
+    }
+
+    private static List<String> getJobResumeIds(Job job) {
+        List<String> jobResumeIds = new ArrayList<>();
+
+        if (job.getMetadata(MetadataConstants.JOB_RESUME_ID) instanceof String jobResumeId) {
+            jobResumeIds.add(jobResumeId);
+        }
+
+        if (job.getMetadata(MetadataConstants.QUEUED_SUSPENDS) instanceof List<?> queuedSuspends) {
+            for (Object queuedSuspend : queuedSuspends) {
+                if (queuedSuspend instanceof Map<?, ?> queuedSuspendMap &&
+                    queuedSuspendMap.get(MetadataConstants.JOB_RESUME_ID) instanceof String jobResumeId) {
+
+                    jobResumeIds.add(jobResumeId);
+                }
+            }
+        }
+
+        return jobResumeIds;
+    }
+
+    private static JobParametersDTO withPausableTestRunMetadata(JobParametersDTO jobParametersDTO) {
+        Map<String, Object> metadata = new HashMap<>(jobParametersDTO.getMetadata());
+
+        metadata.put(MetadataConstants.PAUSABLE_TEST_RUN, true);
+
+        return new JobParametersDTO(
+            jobParametersDTO.getWorkflowId(), jobParametersDTO.getParentTaskExecutionId(), jobParametersDTO.getInputs(),
+            jobParametersDTO.getLabel(), jobParametersDTO.getPriority(), jobParametersDTO.getWebhooks(), metadata);
     }
 
     private WorkflowTestRunDTO awaitTimeLimited(long jobId, WorkflowTestParameters workflowTestParameters) {
@@ -984,6 +1249,12 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 }
             }
         }
+    }
+
+    private record RunEnd(@Nullable JobDTO jobDTO, @Nullable List<Map<String, Object>> pauseEvents) {
+    }
+
+    private record TestRunOwner(String tenantId, String workflowId, @Nullable String userLogin) {
     }
 
     private record WorkflowTestParameters(

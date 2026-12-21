@@ -79,6 +79,8 @@ public class TestTaskDispatcherPreSendProcessor implements TaskDispatcherPreSend
 
         taskExecution.putMetadata(MetadataConstants.WORKFLOW_ID, job.getWorkflowId());
 
+        taskExecution.setHandled(false);
+
         return taskExecution;
     }
 

@@ -285,6 +285,23 @@ class TestTaskDispatcherPreSendProcessorTest {
     }
 
     @Test
+    void testResumedTaskIsNotHandledYet() {
+        Job job = mockJob(true);
+
+        when(jobService.getJob(JOB_ID)).thenReturn(job);
+        when(workflowTestConfigurationService.getWorkflowTestConfigurationConnections(WORKFLOW_ID, TASK_NAME, 0))
+            .thenReturn(List.of());
+
+        TaskExecution taskExecution = createTaskExecution();
+
+        taskExecution.setHandled(true);
+
+        TaskExecution result = processor.process(taskExecution);
+
+        assertThat(result.isHandled()).isFalse();
+    }
+
+    @Test
     void testRunWithoutPausableKeepsTheSampleOutputResume() {
         Job job = mockJob(false);
 
