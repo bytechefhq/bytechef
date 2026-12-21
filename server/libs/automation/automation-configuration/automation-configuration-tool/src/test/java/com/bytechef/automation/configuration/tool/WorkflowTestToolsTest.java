@@ -161,6 +161,58 @@ class WorkflowTestToolsTest {
     }
 
     @Test
+    void testTestWorkflowListsTasksInsideLoopsAndConditions() {
+        TaskExecutionDTO firstIterationTask = nestedTaskExecution(
+            "firstIterationTask", TaskExecution.Status.COMPLETED, List.of(), List.of());
+        TaskExecutionDTO secondIterationTask = nestedTaskExecution(
+            "secondIterationTask", TaskExecution.Status.COMPLETED, List.of(), List.of());
+        TaskExecutionDTO loopTask = nestedTaskExecution(
+            "loop", TaskExecution.Status.COMPLETED, List.of(),
+            List.of(List.of(firstIterationTask), List.of(secondIterationTask)));
+        TaskExecutionDTO branchTask = nestedTaskExecution(
+            "branchTask", TaskExecution.Status.COMPLETED, List.of(), List.of());
+        TaskExecutionDTO conditionTask = nestedTaskExecution(
+            "condition", TaskExecution.Status.COMPLETED, List.of(branchTask), List.of());
+
+        when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
+            .thenReturn(new WorkflowTestRunDTO(
+                1L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, List.of(loopTask, conditionTask)), null),
+                false, TriggerDataSource.NONE, null, 300));
+
+        WorkflowTestResult result = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext);
+
+        assertThat(result.taskExecutions()).extracting(WorkflowTestTaskInfo::name)
+            .containsExactly("loop", "firstIterationTask", "secondIterationTask", "condition", "branchTask");
+    }
+
+    @Test
+    void testTestWorkflowTimedOutListsOnlyFinishedNestedTasks() {
+        TaskExecutionDTO finishedIterationTask = nestedTaskExecution(
+            "finishedIterationTask", TaskExecution.Status.COMPLETED, List.of(), List.of());
+        TaskExecutionDTO startedIterationTask = nestedTaskExecution(
+            "startedIterationTask", TaskExecution.Status.STARTED, List.of(), List.of());
+        TaskExecutionDTO loopTask = nestedTaskExecution(
+            "loop", TaskExecution.Status.STARTED, List.of(),
+            List.of(List.of(finishedIterationTask), List.of(startedIterationTask)));
+        TaskExecutionDTO failedBranchTask = nestedTaskExecution(
+            "failedBranchTask", TaskExecution.Status.FAILED, List.of(), List.of());
+        TaskExecutionDTO cancelledBranchTask = nestedTaskExecution(
+            "cancelledBranchTask", TaskExecution.Status.CANCELLED, List.of(), List.of());
+        TaskExecutionDTO conditionTask = nestedTaskExecution(
+            "condition", TaskExecution.Status.STARTED, List.of(failedBranchTask, cancelledBranchTask), List.of());
+
+        when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
+            .thenReturn(new WorkflowTestRunDTO(
+                1L, new WorkflowTestExecutionDTO(job(Job.Status.STOPPED, List.of(loopTask, conditionTask)), null),
+                true, TriggerDataSource.NONE, null, 300));
+
+        WorkflowTestResult result = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext);
+
+        assertThat(result.taskExecutions()).extracting(WorkflowTestTaskInfo::name)
+            .containsExactly("finishedIterationTask", "failedBranchTask");
+    }
+
+    @Test
     void testTestWorkflowCapsLargeOutput() {
         String largeOutput = "x".repeat(3 * 1024 * 1024);
         TaskExecutionDTO taskExecutionDTO = taskExecution(
@@ -238,6 +290,15 @@ class WorkflowTestToolsTest {
                 ? new ExecutionError("boom", List.of()) : null,
             1L, Map.of(), null, null, null, Map.of(), Map.of(), null, 0, Instant.now(), status, taskExecutionDTOs, 0,
             List.of(), WORKFLOW_ID);
+    }
+
+    private static TaskExecutionDTO nestedTaskExecution(
+        String type, TaskExecution.Status status, List<TaskExecutionDTO> children,
+        List<List<TaskExecutionDTO>> iterations) {
+
+        return new TaskExecutionDTO(
+            null, null, null, null, 0L, null, 1L, null, 1L, null, null, 0, null, null, 0, 0, 0, null, 0, 0L, null,
+            status, 0, type, type, null, children, iterations, null, null, List.of(), List.of());
     }
 
     private static TaskExecutionDTO taskExecution(
