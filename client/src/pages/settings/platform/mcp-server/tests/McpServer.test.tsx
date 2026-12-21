@@ -10,15 +10,23 @@ import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import McpServer from '../McpServer';
+import {createSections} from '../components/tests/managementMcpToolGroupFixtures';
 
 const SECRET_URL = 'https://app.example.com/api/management/secret-key/mcp';
 
 const hoisted = vi.hoisted(() => ({
+    error: null as Error | null,
+    isLoading: false,
     mutate: vi.fn(),
+    sections: [] as unknown[],
+    setAreaEnabled: vi.fn(),
+    setSectionEnabled: vi.fn(),
+    setToolEnabled: vi.fn(),
     urlQueryOptions: [] as Array<{enabled?: boolean} | undefined>,
 }));
 
-vi.mock('@/shared/middleware/graphql', () => ({
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     useManagementMcpServerCanonicalUrlQuery: () => ({
         data: {managementMcpServerCanonicalUrl: 'https://app.example.com/api/management/mcp'},
     }),
@@ -28,6 +36,17 @@ vi.mock('@/shared/middleware/graphql', () => ({
         return {data: options?.enabled ? {managementMcpServerUrl: SECRET_URL} : undefined};
     },
     useUpdateManagementMcpServerUrlMutation: () => ({mutate: hoisted.mutate}),
+}));
+
+vi.mock('../hooks/useManagementMcpTools', () => ({
+    default: () => ({
+        error: hoisted.error,
+        isLoading: hoisted.isLoading,
+        sections: hoisted.sections,
+        setAreaEnabled: hoisted.setAreaEnabled,
+        setSectionEnabled: hoisted.setSectionEnabled,
+        setToolEnabled: hoisted.setToolEnabled,
+    }),
 }));
 
 vi.mock('@/shared/components/mcp-server/McpServerConfigurationCode', () => ({
@@ -88,6 +107,9 @@ const renderMcpServer = () =>
 
 const setAuthorities = (authorities: string[]) => authenticationStore.setState({account: {authorities} as UserI});
 
+const setEdition = (edition: 'CE' | 'EE') =>
+    applicationInfoStore.setState({application: {edition}} as Parameters<typeof applicationInfoStore.setState>[0]);
+
 const setExternalIssuer = (externalIssuer: boolean) =>
     applicationInfoStore.setState({
         oauth2: {authorizationServer: {enabled: true}, resourceServer: {externalIssuer}},
@@ -95,12 +117,169 @@ const setExternalIssuer = (externalIssuer: boolean) =>
 
 describe('McpServer', () => {
     beforeEach(() => {
+        hoisted.error = null;
+        hoisted.isLoading = false;
         hoisted.mutate.mockClear();
+        hoisted.sections = createSections();
+        hoisted.setAreaEnabled.mockClear();
+        hoisted.setSectionEnabled.mockClear();
+        hoisted.setToolEnabled.mockClear();
         hoisted.urlQueryOptions.length = 0;
 
         setAuthorities([AUTHORITIES.ADMIN]);
+        setEdition('EE');
         setExternalIssuer(false);
         usePlatformTypeStore.setState({currentType: PlatformType.AUTOMATION});
+    });
+
+    it('shows only Sections on the Tools tab', () => {
+        renderMcpServer();
+
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Tools'}));
+
+        const headings = screen.getAllByRole('heading').map((heading) => heading.textContent);
+
+        expect(headings).toEqual(['Sections']);
+        expect(screen.queryByRole('switch', {name: 'Turn Platform on or off'})).not.toBeInTheDocument();
+        expect(screen.getByRole('switch', {name: 'Turn Embedded on or off'})).toBeInTheDocument();
+        expect(screen.getByRole('switch', {name: 'Turn Data tables on or off'})).not.toBeDisabled();
+        expect(screen.queryByText('Only admins can change which tools are on.')).not.toBeInTheDocument();
+    });
+
+    it('shows Automation areas between the Automation and Embedded rows', () => {
+        renderMcpServer();
+
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Tools'}));
+
+        const automationSwitch = screen.getByRole('switch', {name: 'Turn Automation on or off'});
+        const dataTablesSwitch = screen.getByRole('switch', {name: 'Turn Data tables on or off'});
+        const embeddedSwitch = screen.getByRole('switch', {name: 'Turn Embedded on or off'});
+
+        expect(
+            automationSwitch.compareDocumentPosition(dataTablesSwitch) & Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
+        expect(
+            dataTablesSwitch.compareDocumentPosition(embeddedSwitch) & Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
+    });
+
+    it('disables the Automation areas while Automation is off', () => {
+        hoisted.sections = createSections({automationEnabled: false});
+
+        renderMcpServer();
+
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Tools'}));
+
+        expect(screen.getByRole('switch', {name: 'Turn Data tables on or off'})).toBeDisabled();
+        expect(screen.getByText('Turn Automation on to choose areas.')).toBeInTheDocument();
+    });
+
+    it('tells members once that only admins can change tools', () => {
+        setAuthorities([AUTHORITIES.USER]);
+
+        renderMcpServer();
+
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Tools'}));
+
+        expect(screen.getAllByText('Only admins can change which tools are on.')).toHaveLength(1);
+        expect(screen.getByRole('switch', {name: 'Turn Embedded on or off'})).toBeDisabled();
+        expect(screen.getByRole('switch', {name: 'Turn Data tables on or off'})).toBeDisabled();
+    });
+
+    it('sends each switch to its own setter', () => {
+        renderMcpServer();
+
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Tools'}));
+
+        fireEvent.click(screen.getByRole('switch', {name: 'Turn Data tables on or off'}));
+
+        expect(hoisted.setAreaEnabled).toHaveBeenCalledWith('DATA_TABLES', false);
+        expect(hoisted.setSectionEnabled).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('switch', {name: 'Turn Embedded on or off'}));
+
+        expect(hoisted.setSectionEnabled).toHaveBeenCalledWith('EMBEDDED', false);
+        expect(hoisted.setAreaEnabled).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the tools of an area from its row', () => {
+        renderMcpServer();
+
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Tools'}));
+
+        expect(screen.queryByText('deleteDataTable description')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', {name: /^Data tables/}));
+
+        expect(screen.getByText('deleteDataTable description')).toBeInTheDocument();
+    });
+
+    it('shows an error instead of an empty list when the tools cannot be loaded', () => {
+        hoisted.error = new Error('failed');
+        hoisted.sections = [];
+
+        renderMcpServer();
+
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Tools'}));
+
+        expect(screen.getByText('Some error occurred.')).toBeInTheDocument();
+        expect(screen.queryByRole('heading', {name: 'Sections'})).not.toBeInTheDocument();
+    });
+
+    it('keeps the loaded tools when a refresh fails', () => {
+        hoisted.error = new Error('failed');
+
+        renderMcpServer();
+
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Tools'}));
+
+        expect(screen.queryByText('Some error occurred.')).not.toBeInTheDocument();
+        expect(screen.getByRole('switch', {name: 'Turn Embedded on or off'})).toBeInTheDocument();
+    });
+
+    it('does not show an empty list while the tools load', () => {
+        hoisted.isLoading = true;
+        hoisted.sections = [];
+
+        renderMcpServer();
+
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Tools'}));
+
+        expect(screen.queryByRole('heading', {name: 'Sections'})).not.toBeInTheDocument();
+    });
+
+    it('shows the connect content on the Connect tab by default', () => {
+        renderMcpServer();
+
+        expect(screen.getByRole('tab', {name: 'Connect'})).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', {name: 'Tools'})).toHaveAttribute('aria-selected', 'false');
+        expect(screen.getByTestId('mcp-server-configuration')).toBeInTheDocument();
+    });
+
+    it('shows the Connections link only for admins on EE', () => {
+        const {unmount} = renderMcpServer();
+
+        expect(screen.getByRole('link', {name: /Connections/})).toHaveAttribute(
+            'href',
+            '/settings/registered-clients?scope=mcp:management'
+        );
+
+        unmount();
+
+        setAuthorities([AUTHORITIES.USER]);
+
+        const {unmount: unmountMember} = renderMcpServer();
+
+        expect(screen.queryByRole('link', {name: /Connections/})).not.toBeInTheDocument();
+
+        unmountMember();
+
+        setAuthorities([AUTHORITIES.ADMIN]);
+        setEdition('CE');
+
+        renderMcpServer();
+
+        expect(screen.queryByRole('link', {name: /Connections/})).not.toBeInTheDocument();
     });
 
     it('does not fetch the secret-key url without an external issuer', () => {
@@ -168,7 +347,7 @@ describe('McpServer', () => {
             'https://app.example.com/api/management/mcp'
         );
         expect(screen.queryByRole('heading')).not.toBeInTheDocument();
-        expect(screen.queryByRole('link')).not.toBeInTheDocument();
+        expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Connections']);
     });
 
     it("asks for the member's own workspace API key, or an admin key for scripts, in Automation mode", () => {
