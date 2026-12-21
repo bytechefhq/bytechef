@@ -1,6 +1,7 @@
 import PageLoader from '@/components/PageLoader';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import AgentChannelsCard from '@/pages/automation/agents/components/detail/AgentChannelsCard';
+import AgentDetailContentSkeleton from '@/pages/automation/agents/components/detail/AgentDetailContentSkeleton';
 import AgentInstructionsCard from '@/pages/automation/agents/components/detail/AgentInstructionsCard';
 import AgentKnowledgeBaseCard from '@/pages/automation/agents/components/detail/AgentKnowledgeBaseCard';
 import AgentModelCard from '@/pages/automation/agents/components/detail/AgentModelCard';
@@ -43,8 +44,12 @@ const AgentDetailContent = ({agentId, className}: AgentDetailContentPropsI) => {
         });
     }, [queryClient, registerPostTurn]);
 
+    if (agentIsLoading) {
+        return <AgentDetailContentSkeleton className={className} />;
+    }
+
     return (
-        <PageLoader errors={[agentError]} loading={agentIsLoading}>
+        <PageLoader errors={[agentError]} loading={false}>
             {agent && (
                 <Tabs
                     className={twMerge('mx-auto w-full max-w-(--breakpoint-md) self-start p-4', className)}

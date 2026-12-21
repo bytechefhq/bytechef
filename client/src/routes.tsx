@@ -32,6 +32,7 @@ import {AUTOMATION_GETTING_STARTED_ROUTE_PATH} from '@/pages/automation/getting-
 import KnowledgeBaseListSkeleton from '@/pages/automation/knowledge-bases2/components/KnowledgeBaseListSkeleton';
 import DevelopmentProjectDeploymentsRedirect from '@/pages/automation/project-deployments/DevelopmentProjectDeploymentsRedirect';
 import DeploymentListSkeleton from '@/pages/automation/project-deployments2/components/DeploymentListSkeleton';
+import ProjectAgentSkeleton from '@/pages/automation/project/components/ProjectAgentSkeleton';
 import loadProject from '@/pages/automation/project/loadProject';
 import ProjectListSkeleton from '@/pages/automation/projects2/components/ProjectListSkeleton';
 import ResumeForm from '@/pages/automation/resume-form/ResumeForm';
@@ -1110,7 +1111,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                 {
                                     element: (
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
+                                            <LazyLoadWrapper fallback={<ProjectAgentSkeleton />}>
                                                 <ProjectAgent />
                                             </LazyLoadWrapper>
                                         </PrivateRoute>

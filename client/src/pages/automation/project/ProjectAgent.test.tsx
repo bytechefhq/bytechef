@@ -10,8 +10,16 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import ProjectAgent from './ProjectAgent';
 
 const hoisted = vi.hoisted(() => ({
+    agentQueryRef: {current: {} as {data?: object; isLoading: boolean}},
     openCopilot: vi.fn(),
 }));
+
+const AGENT_QUERY = {
+    data: {
+        aiAgent: {draftWorkflowId: 'wf', id: '22', lastPublishedVersion: 0, projectId: '7', title: 'Support Bot'},
+    },
+    isLoading: false,
+};
 
 vi.mock('@/shared/components/copilot/hooks/useOpenCopilot', () => ({
     default: () => hoisted.openCopilot,
@@ -99,11 +107,7 @@ vi.mock('@/pages/automation/agents/components/detail/AgentTestChatPanel', () => 
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useAiAgentQuery: () => ({
-        data: {
-            aiAgent: {draftWorkflowId: 'wf', id: '22', lastPublishedVersion: 0, projectId: '7', title: 'Support Bot'},
-        },
-    }),
+    useAiAgentQuery: () => hoisted.agentQueryRef.current,
 }));
 
 const Wrapper = ({children}: {children: ReactNode}) => (
@@ -115,6 +119,35 @@ const Wrapper = ({children}: {children: ReactNode}) => (
 const renderProjectAgent = () => render(<ProjectAgent />, {wrapper: Wrapper});
 
 describe('ProjectAgent', () => {
+    beforeEach(() => {
+        hoisted.agentQueryRef.current = AGENT_QUERY;
+    });
+
+    it('holds the place of the header and the test panel while the agent loads', () => {
+        hoisted.agentQueryRef.current = {isLoading: true};
+
+        const {rerender} = renderProjectAgent();
+
+        expect(screen.getByTestId('agent-detail-header-skeleton')).toBeInTheDocument();
+        expect(screen.getByTestId('agent-test-chat-panel-skeleton').parentElement).toHaveStyle({width: '580px'});
+
+        hoisted.agentQueryRef.current = AGENT_QUERY;
+
+        rerender(<ProjectAgent />);
+
+        expect(screen.queryByTestId('agent-detail-header-skeleton')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('agent-test-chat-panel-skeleton')).not.toBeInTheDocument();
+    });
+
+    it('drops the skeletons when the agent cannot be loaded', () => {
+        hoisted.agentQueryRef.current = {isLoading: false};
+
+        renderProjectAgent();
+
+        expect(screen.queryByTestId('agent-detail-header-skeleton')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('agent-test-chat-panel-skeleton')).not.toBeInTheDocument();
+    });
+
     it('renders the agent inside the project layout', () => {
         renderProjectAgent();
 
