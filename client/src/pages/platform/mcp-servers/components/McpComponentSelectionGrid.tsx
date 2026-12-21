@@ -148,6 +148,7 @@ const McpComponentSelectionGrid = <T extends McpSelectableComponentI>({
                         <Button
                             label={`Show more (${hiddenComponentCount} more)`}
                             onClick={onShowMore}
+                            type="button"
                             variant="outline"
                         />
                     </div>

@@ -116,6 +116,21 @@ describe('McpComponentDialogServerSelectionStep', () => {
             expect(screen.queryByRole('button', {name: /Show more/})).not.toBeInTheDocument();
         });
 
+        it('pages the list inside a form without submitting the form', async () => {
+            const onSubmit = vi.fn((event) => event.preventDefault());
+
+            render(
+                <form onSubmit={onSubmit}>
+                    <McpComponentDialogServerSelectionStep onMcpServerSelect={vi.fn()} open />
+                </form>
+            );
+
+            await userEvent.click(screen.getByRole('button', {name: 'Show more (35 more)'}));
+
+            expect(screen.getByText('Server 60')).toBeInTheDocument();
+            expect(onSubmit).not.toHaveBeenCalled();
+        });
+
         it('starts from the first page again when the search term changes', async () => {
             render(<McpComponentDialogServerSelectionStep onMcpServerSelect={vi.fn()} open />);
 
