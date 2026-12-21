@@ -43,6 +43,7 @@ public class MetadataConstants {
     public static final String JOB_PRINCIPAL_WORKFLOW_ID = "jobPrincipalWorkflowId";
     public static final String JOB_RESUME_ID = "jobResumeId";
     public static final String LAST_RESUMED_TASK_EXECUTION_ID = "lastResumedTaskExecutionId";
+    public static final String PAUSABLE_TEST_RUN = "pausableTestRun";
     public static final String QUEUED_SUSPENDS = "queuedSuspends";
     public static final String RESTARTED_BY = "restartedBy";
     public static final String RESUME_DATA = "__resumeData";
@@ -60,6 +61,7 @@ public class MetadataConstants {
     public static final String SUSPEND = "suspend";
     public static final String SYNC_EXECUTION = "__BYTECHEF_SYNC_EXECUTION__";
     public static final String TASK_EXECUTION_RESUME_ID = "taskExecutionResumeId";
+    public static final String TEST_RUN_INTERACTION = "testRunInteraction";
     public static final String TYPE = "type";
     public static final String WORKFLOW_ID = "workflowId";
 }
