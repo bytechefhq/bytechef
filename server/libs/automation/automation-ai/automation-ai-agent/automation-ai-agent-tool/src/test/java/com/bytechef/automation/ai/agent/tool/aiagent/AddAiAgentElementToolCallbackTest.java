@@ -29,20 +29,35 @@ import com.bytechef.automation.ai.agent.domain.AiAgentElement;
 import com.bytechef.automation.ai.agent.exception.AiAgentErrorType;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class AddAiAgentElementToolCallbackTest {
 
     private final AiAgentFacade aiAgentFacade = mock(AiAgentFacade.class);
     private final AddAiAgentElementToolCallback addAiAgentElementToolCallback =
         new AddAiAgentElementToolCallback(aiAgentFacade);
     private final JsonMapper jsonMapper = new JsonMapper();
+
+    @Test
+    void testDescriptionExplainsTheToolPermissionsOfAnMcpServer() {
+        AddAiAgentElementToolCallback toolCallback = new AddAiAgentElementToolCallback(mock(AiAgentFacade.class));
+
+        String description = toolCallback.getToolDefinition()
+            .description();
+
+        assertThat(description.replaceAll("\\s+", " "))
+            .contains("never requiresApproval", "\"toolFilterType\": \"permissions\"", "knownReadOnlyTools",
+                "\"ask\" needs no APPROVAL_GATE element");
+    }
 
     @Test
     void testCallRejectsAModelWithoutAConnection() {

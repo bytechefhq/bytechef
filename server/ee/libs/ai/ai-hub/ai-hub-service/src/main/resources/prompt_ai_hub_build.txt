@@ -341,6 +341,9 @@ Create one only when the routing rule at the top of these instructions picks an 
   comes from the agent's getAiAgent, never the agent's own id.
 - To gate a tool behind human approval, set requiresApproval=true on that TOOL's
   parameters and add an APPROVAL_GATE element: without the gate every tool runs ungated.
+  For an MCP server (mcpClient/mcpTools) never use requiresApproval: set "allow", "ask" or
+  "block" for its tools, as addAiAgentElement describes. A person approves each
+  call of a tool on "ask", with or without an APPROVAL_GATE: do not add one for it.
   Approvals are delivered over the agent's own channels; there is no approval-channel
   element. An agent with a schedule also lists each approval under Approval Tasks, because a
   scheduled run has no conversation to ask in: tell the user that an administrator decides
