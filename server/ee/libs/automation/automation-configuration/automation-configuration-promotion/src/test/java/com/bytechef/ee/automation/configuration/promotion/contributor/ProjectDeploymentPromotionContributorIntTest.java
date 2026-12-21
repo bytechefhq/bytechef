@@ -37,6 +37,7 @@ import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionCandidate;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionMapping;
+import com.bytechef.ee.automation.promotion.dto.PromotionDependency;
 import com.bytechef.ee.automation.promotion.dto.PromotionLinkCandidate;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.test.config.PromotionIntTestSharedMocks;
@@ -436,6 +437,103 @@ class ProjectDeploymentPromotionContributorIntTest {
         stubKnowledgeBase(workspaceId + 1, Environment.DEVELOPMENT);
 
         assertThat(preview(sourceProjectDeploymentId).warnings()).containsExactly(CREATED_DISABLED_WARNING);
+    }
+
+    @Test
+    void testDependenciesListDataTablesAndKnowledgeBasesUsedByWorkflows() {
+        long sourceProjectDeploymentId = createAgentProjectDeployment();
+
+        stubDataTables(Environment.DEVELOPMENT, 11L, "orders");
+
+        KnowledgeBase knowledgeBase = stubKnowledgeBase(workspaceId, Environment.DEVELOPMENT);
+
+        when(knowledgeBaseService.fetchKnowledgeBase(workspaceId, "Handbook", Environment.DEVELOPMENT.ordinal()))
+            .thenReturn(Optional.of(knowledgeBase));
+
+        assertThat(dependencies(sourceProjectDeploymentId))
+            .containsExactly(
+                new PromotionDependency(
+                    "DATA_TABLE", 11L, "orders",
+                    "Data table \"orders\" does not exist in Staging; promote it before enabling this deployment."),
+                new PromotionDependency(
+                    "KNOWLEDGE_BASE", 7L, "Handbook",
+                    "Knowledge base \"Handbook\" does not exist in Staging; promote it before enabling this "
+                        + "deployment."));
+    }
+
+    @Test
+    void testDependenciesExistingInTargetHaveNoMissingWarning() {
+        long sourceProjectDeploymentId = createDataTableProjectDeployment("orders");
+
+        stubDataTables(Environment.DEVELOPMENT, 11L, "orders");
+        stubTargetDataTables("orders");
+
+        assertThat(dependencies(sourceProjectDeploymentId))
+            .containsExactly(new PromotionDependency("DATA_TABLE", 11L, "orders", null));
+    }
+
+    @Test
+    void testDependenciesIgnoreDataTableMissingInSource() {
+        long sourceProjectDeploymentId = createDataTableProjectDeployment("ghost");
+
+        assertThat(dependencies(sourceProjectDeploymentId)).isEmpty();
+        assertThat(preview(sourceProjectDeploymentId).warnings())
+            .contains("Data table \"ghost\" does not exist in Staging; promote it before enabling this deployment.");
+    }
+
+    @Test
+    void testDependenciesAreDeduplicated() {
+        long sourceProjectDeploymentId = createDataTableProjectDeployment("orders", "ORDERS");
+
+        stubDataTables(Environment.DEVELOPMENT, 11L, "orders");
+
+        assertThat(dependencies(sourceProjectDeploymentId)).hasSize(1);
+    }
+
+    @Test
+    void testDependenciesIgnoreKnowledgeBaseOfAnotherWorkspace() {
+        long sourceProjectDeploymentId = createAgentProjectDeployment();
+
+        KnowledgeBase knowledgeBase = stubKnowledgeBase(workspaceId + 1, Environment.DEVELOPMENT);
+
+        when(knowledgeBaseService.fetchKnowledgeBase(
+            workspaceId + 1, "Handbook", Environment.DEVELOPMENT.ordinal()))
+                .thenReturn(Optional.of(knowledgeBase));
+
+        assertThat(dependencies(sourceProjectDeploymentId))
+            .extracting(PromotionDependency::resourceType)
+            .doesNotContain("KNOWLEDGE_BASE");
+    }
+
+    @Test
+    void testDependenciesResolveKnowledgeBaseOfAnotherEnvironmentByName() {
+        long sourceProjectDeploymentId = createAgentProjectDeployment();
+
+        stubKnowledgeBase(workspaceId, Environment.STAGING);
+
+        KnowledgeBase developmentKnowledgeBase = new KnowledgeBase();
+
+        developmentKnowledgeBase.setEnvironment(Environment.DEVELOPMENT);
+        developmentKnowledgeBase.setId(70L);
+        developmentKnowledgeBase.setName("Handbook");
+        developmentKnowledgeBase.setWorkspaceId(workspaceId);
+
+        when(knowledgeBaseService.fetchKnowledgeBase(workspaceId, "Handbook", Environment.DEVELOPMENT.ordinal()))
+            .thenReturn(Optional.of(developmentKnowledgeBase));
+
+        assertThat(dependencies(sourceProjectDeploymentId))
+            .extracting(PromotionDependency::resourceType, PromotionDependency::sourceId)
+            .containsExactly(tuple("KNOWLEDGE_BASE", 70L));
+    }
+
+    @Test
+    void testPreviewDoesNotWarnAboutDependenciesItCanResolve() {
+        long sourceProjectDeploymentId = createDataTableProjectDeployment("orders");
+
+        stubDataTables(Environment.DEVELOPMENT, 11L, "orders");
+
+        assertThat(preview(sourceProjectDeploymentId).warnings())
+            .noneMatch(warning -> warning.startsWith("Data table \"orders\""));
     }
 
     @Test
@@ -1041,6 +1139,11 @@ class ProjectDeploymentPromotionContributorIntTest {
             sourceProjectDeploymentId, Environment.DEVELOPMENT, Environment.STAGING);
     }
 
+    private List<PromotionDependency> dependencies(long sourceProjectDeploymentId) {
+        return projectDeploymentPromotionContributor.dependencies(
+            sourceProjectDeploymentId, Environment.DEVELOPMENT, Environment.STAGING);
+    }
+
     private List<PromotionLinkCandidate> linkCandidates(long sourceProjectDeploymentId) {
         return projectDeploymentPromotionContributor.linkCandidates(
             sourceProjectDeploymentId, Environment.DEVELOPMENT, Environment.STAGING);
@@ -1062,6 +1165,18 @@ class ProjectDeploymentPromotionContributorIntTest {
         when(knowledgeBaseService.getKnowledgeBases(List.of(7L))).thenReturn(List.of(knowledgeBase));
 
         return knowledgeBase;
+    }
+
+    private void stubDataTables(Environment environment, long firstId, String... tableNames) {
+        List<DataTableInfo> dataTableInfos = new ArrayList<>();
+
+        for (int index = 0; index < tableNames.length; index++) {
+            dataTableInfos.add(
+                new DataTableInfo(firstId + index, tableNames[index], workspaceId, null, List.of(), Instant.EPOCH));
+        }
+
+        when(workspaceDataTableFacade.listTables(workspaceId, environment.ordinal()))
+            .thenReturn(dataTableInfos);
     }
 
     private void stubTargetDataTables(String... tableNames) {

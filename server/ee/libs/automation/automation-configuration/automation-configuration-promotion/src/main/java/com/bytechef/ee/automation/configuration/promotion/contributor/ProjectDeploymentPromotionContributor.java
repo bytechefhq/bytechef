@@ -27,6 +27,7 @@ import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange.Kind;
+import com.bytechef.ee.automation.promotion.dto.PromotionDependency;
 import com.bytechef.ee.automation.promotion.dto.PromotionLinkCandidate;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
@@ -42,7 +43,8 @@ import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -66,6 +68,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProjectDeploymentPromotionContributor implements EnvironmentPromotionContributor {
 
     public static final String RESOURCE_TYPE = "PROJECT_DEPLOYMENT";
+
+    private static final String DATA_TABLE_RESOURCE_TYPE = "DATA_TABLE";
+    private static final String KNOWLEDGE_BASE_RESOURCE_TYPE = "KNOWLEDGE_BASE";
 
     private final WorkspaceConnectionEnvironmentMapper workspaceConnectionEnvironmentMapper;
     private final ConnectionService connectionService;
@@ -107,6 +112,33 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
     @Override
     @PreAuthorize("hasPermission(@projectDeploymentPromotionAuthorizer.projectIdOfProjectDeployment(#sourceId), 'Project', 'DEPLOYMENT_PUSH')")
     @Transactional(readOnly = true)
+    public List<PromotionDependency> dependencies(
+        long sourceId, Environment sourceEnvironment, Environment targetEnvironment) {
+
+        ProjectDeployment source = loadSource(sourceId, sourceEnvironment, targetEnvironment);
+        Project project = projectService.getProject(getProjectId(source));
+        long workspaceId = project.getWorkspaceId();
+
+        Map<String, PromotionDependency> dependencies = new LinkedHashMap<>();
+
+        for (PromotionDependency dependency : dataTableDependencies(
+            source, workspaceId, sourceEnvironment, targetEnvironment)) {
+
+            dependencies.putIfAbsent(dependency.resourceType() + ":" + dependency.sourceId(), dependency);
+        }
+
+        for (PromotionDependency dependency : knowledgeBaseDependencies(
+            source, workspaceId, sourceEnvironment, targetEnvironment)) {
+
+            dependencies.putIfAbsent(dependency.resourceType() + ":" + dependency.sourceId(), dependency);
+        }
+
+        return List.copyOf(dependencies.values());
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(@projectDeploymentPromotionAuthorizer.projectIdOfProjectDeployment(#sourceId), 'Project', 'DEPLOYMENT_PUSH')")
+    @Transactional(readOnly = true)
     public EnvironmentPromotionPreview preview(
         long sourceId, Environment sourceEnvironment, Environment targetEnvironment) {
 
@@ -138,9 +170,9 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
             projectDeploymentPromoter.predictMissingConnectionWarnings(
                 source, existingTarget.orElse(null), existingTargetConnectionMap, suggestedMappings));
         warnings.addAll(
-            dataTableWarnings(source, project.getWorkspaceId(), targetEnvironment));
+            dataTableWarnings(source, project.getWorkspaceId(), sourceEnvironment, targetEnvironment));
         warnings.addAll(
-            knowledgeBaseWarnings(source, project.getWorkspaceId(), targetEnvironment));
+            knowledgeBaseWarnings(source, project.getWorkspaceId(), sourceEnvironment, targetEnvironment));
 
         return new EnvironmentPromotionPreview(
             RESOURCE_TYPE, sourceId, source.getEnvironment(), targetEnvironment,
@@ -276,44 +308,119 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
         return changes;
     }
 
-    private List<String> dataTableWarnings(ProjectDeployment source, long workspaceId, Environment targetEnvironment) {
+    private List<PromotionDependency> dataTableDependencies(
+        ProjectDeployment source, long workspaceId, Environment sourceEnvironment, Environment targetEnvironment) {
+
         List<String> dataTableNames = projectDeploymentPromoter.collectDataTableNames(source);
 
         if (dataTableNames.isEmpty()) {
             return List.of();
         }
 
-        Set<String> targetDataTableNames = new HashSet<>();
+        Map<String, DataTableInfo> sourceDataTables = dataTablesByLowerCaseName(workspaceId, sourceEnvironment);
+        Map<String, DataTableInfo> targetDataTables = dataTablesByLowerCaseName(workspaceId, targetEnvironment);
+        String environmentName = PromotionEnvironmentUtils.displayName(targetEnvironment);
+        List<PromotionDependency> dependencies = new ArrayList<>();
 
-        for (DataTableInfo dataTableInfo : workspaceDataTableFacade.listTables(workspaceId,
-            targetEnvironment.ordinal())) {
-            String targetDataTableName = dataTableInfo.name();
+        for (String dataTableName : dataTableNames) {
+            String lowerCaseName = dataTableName.toLowerCase(Locale.ROOT);
+            DataTableInfo sourceDataTable = sourceDataTables.get(lowerCaseName);
 
-            targetDataTableNames.add(targetDataTableName.toLowerCase(Locale.ROOT));
+            if (sourceDataTable == null) {
+                continue;
+            }
+
+            String missingInTargetWarning = null;
+
+            if (!targetDataTables.containsKey(lowerCaseName)) {
+                missingInTargetWarning = missingDataTableWarning(sourceDataTable.name(), environmentName);
+            }
+
+            dependencies.add(
+                new PromotionDependency(
+                    DATA_TABLE_RESOURCE_TYPE, sourceDataTable.id(), sourceDataTable.name(), missingInTargetWarning));
         }
 
+        return dependencies;
+    }
+
+    private Map<String, DataTableInfo> dataTablesByLowerCaseName(long workspaceId, Environment environment) {
+        Map<String, DataTableInfo> dataTables = new HashMap<>();
+
+        for (DataTableInfo dataTableInfo : workspaceDataTableFacade.listTables(workspaceId, environment.ordinal())) {
+            String dataTableName = dataTableInfo.name();
+
+            dataTables.putIfAbsent(dataTableName.toLowerCase(Locale.ROOT), dataTableInfo);
+        }
+
+        return dataTables;
+    }
+
+    private List<String> dataTableWarnings(
+        ProjectDeployment source, long workspaceId, Environment sourceEnvironment, Environment targetEnvironment) {
+
+        List<String> dataTableNames = projectDeploymentPromoter.collectDataTableNames(source);
+
+        if (dataTableNames.isEmpty()) {
+            return List.of();
+        }
+
+        Map<String, DataTableInfo> sourceDataTables = dataTablesByLowerCaseName(workspaceId, sourceEnvironment);
+        Map<String, DataTableInfo> targetDataTables = dataTablesByLowerCaseName(workspaceId, targetEnvironment);
         String environmentName = PromotionEnvironmentUtils.displayName(targetEnvironment);
         List<String> warnings = new ArrayList<>();
 
         for (String dataTableName : dataTableNames) {
-            if (!targetDataTableNames.contains(dataTableName.toLowerCase(Locale.ROOT))) {
-                warnings.add(
-                    "Data table \"%s\" does not exist in %s; promote it before enabling this deployment."
-                        .formatted(dataTableName, environmentName));
+            String lowerCaseName = dataTableName.toLowerCase(Locale.ROOT);
+
+            if (!sourceDataTables.containsKey(lowerCaseName) && !targetDataTables.containsKey(lowerCaseName)) {
+                warnings.add(missingDataTableWarning(dataTableName, environmentName));
             }
         }
 
         return warnings;
     }
 
-    private List<String> knowledgeBaseWarnings(
-        ProjectDeployment source, long workspaceId, Environment targetEnvironment) {
+    private List<PromotionDependency> knowledgeBaseDependencies(
+        ProjectDeployment source, long workspaceId, Environment sourceEnvironment, Environment targetEnvironment) {
 
         KnowledgeBaseService knowledgeBaseService = knowledgeBaseServiceProvider.getIfAvailable();
 
         if (knowledgeBaseService == null) {
             return List.of();
         }
+
+        String environmentName = PromotionEnvironmentUtils.displayName(targetEnvironment);
+        List<PromotionDependency> dependencies = new ArrayList<>();
+
+        for (String knowledgeBaseName : knowledgeBaseNames(knowledgeBaseService, source, workspaceId)) {
+            Optional<KnowledgeBase> sourceKnowledgeBase = knowledgeBaseService.fetchKnowledgeBase(
+                workspaceId, knowledgeBaseName, sourceEnvironment.ordinal());
+
+            if (sourceKnowledgeBase.isEmpty()) {
+                continue;
+            }
+
+            KnowledgeBase knowledgeBase = sourceKnowledgeBase.get();
+            Optional<KnowledgeBase> targetKnowledgeBase = knowledgeBaseService.fetchKnowledgeBase(
+                workspaceId, knowledgeBaseName, targetEnvironment.ordinal());
+            String missingInTargetWarning = null;
+
+            if (targetKnowledgeBase.isEmpty()) {
+                missingInTargetWarning = missingKnowledgeBaseWarning(knowledgeBaseName, environmentName);
+            }
+
+            dependencies.add(
+                new PromotionDependency(
+                    KNOWLEDGE_BASE_RESOURCE_TYPE, Objects.requireNonNull(knowledgeBase.getId(), "id"),
+                    knowledgeBaseName, missingInTargetWarning));
+        }
+
+        return dependencies;
+    }
+
+    private Set<String> knowledgeBaseNames(
+        KnowledgeBaseService knowledgeBaseService, ProjectDeployment source, long workspaceId) {
 
         Set<String> knowledgeBaseNames = new LinkedHashSet<>(
             projectDeploymentPromoter.collectKnowledgeBaseNames(source));
@@ -327,21 +434,48 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
             }
         }
 
+        return knowledgeBaseNames;
+    }
+
+    private List<String> knowledgeBaseWarnings(
+        ProjectDeployment source, long workspaceId, Environment sourceEnvironment, Environment targetEnvironment) {
+
+        KnowledgeBaseService knowledgeBaseService = knowledgeBaseServiceProvider.getIfAvailable();
+
+        if (knowledgeBaseService == null) {
+            return List.of();
+        }
+
         String environmentName = PromotionEnvironmentUtils.displayName(targetEnvironment);
         List<String> warnings = new ArrayList<>();
 
-        for (String knowledgeBaseName : knowledgeBaseNames) {
+        for (String knowledgeBaseName : knowledgeBaseNames(knowledgeBaseService, source, workspaceId)) {
+            Optional<KnowledgeBase> sourceKnowledgeBase = knowledgeBaseService.fetchKnowledgeBase(
+                workspaceId, knowledgeBaseName, sourceEnvironment.ordinal());
+
+            if (sourceKnowledgeBase.isPresent()) {
+                continue;
+            }
+
             Optional<KnowledgeBase> targetKnowledgeBase = knowledgeBaseService.fetchKnowledgeBase(
                 workspaceId, knowledgeBaseName, targetEnvironment.ordinal());
 
             if (targetKnowledgeBase.isEmpty()) {
-                warnings.add(
-                    "Knowledge base \"%s\" does not exist in %s; promote it before enabling this deployment."
-                        .formatted(knowledgeBaseName, environmentName));
+                warnings.add(missingKnowledgeBaseWarning(knowledgeBaseName, environmentName));
             }
         }
 
         return warnings;
+    }
+
+    private static String missingDataTableWarning(String dataTableName, String environmentName) {
+        return "Data table \"%s\" does not exist in %s; promote it before enabling this deployment."
+            .formatted(dataTableName, environmentName);
+    }
+
+    private static String missingKnowledgeBaseWarning(String knowledgeBaseName, String environmentName) {
+        return "Knowledge base \"%s\" does not exist in %s; promote it before enabling this deployment."
+            .formatted(knowledgeBaseName, environmentName);
     }
 
     private ProjectDeployment createTarget(ProjectDeployment source, long projectId, Environment targetEnvironment) {
