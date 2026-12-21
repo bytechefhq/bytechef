@@ -17,6 +17,7 @@
 package com.bytechef.platform.workflow.test.coordinator.task.dispatcher;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -261,5 +262,74 @@ class TestTaskDispatcherPreSendProcessorTest {
             .get(MetadataConstants.RESUME_DATA)).isEqualTo(resumeData);
         assertThat(result.getMetadata()
             .get(MetadataConstants.SUSPEND)).isInstanceOf(ActionContext.Suspend.class);
+    }
+
+    @Test
+    void testPausableRunSkipsTheSampleOutputResume() {
+        Job job = mockJob(true);
+
+        when(jobService.getJob(JOB_ID)).thenReturn(job);
+        when(workflowTestConfigurationService.getWorkflowTestConfigurationConnections(WORKFLOW_ID, TASK_NAME, 0))
+            .thenReturn(List.of());
+        lenient().when(workflowNodeOutputFacade.getWorkflowNodeOutput(
+            WORKFLOW_ID, TASK_NAME, Environment.DEVELOPMENT.ordinal()))
+            .thenReturn(createResumedWorkflowNodeOutputDTO(Map.of("key", "value")));
+
+        TaskExecution result = processor.process(createTaskExecution());
+
+        Map<String, ?> metadata = result.getMetadata();
+
+        assertThat(metadata.get(MetadataConstants.PAUSABLE_TEST_RUN)).isEqualTo(true);
+        assertThat(metadata.get(MetadataConstants.RESUME_DATA)).isNull();
+        assertThat(metadata.get(MetadataConstants.SUSPEND)).isNull();
+    }
+
+    @Test
+    void testRunWithoutPausableKeepsTheSampleOutputResume() {
+        Job job = mockJob(false);
+
+        when(jobService.getJob(JOB_ID)).thenReturn(job);
+        when(workflowTestConfigurationService.getWorkflowTestConfigurationConnections(WORKFLOW_ID, TASK_NAME, 0))
+            .thenReturn(List.of());
+
+        Map<String, Object> resumeData = Map.of("key", "value");
+
+        when(workflowNodeOutputFacade.getWorkflowNodeOutput(
+            WORKFLOW_ID, TASK_NAME, Environment.DEVELOPMENT.ordinal()))
+                .thenReturn(createResumedWorkflowNodeOutputDTO(resumeData));
+
+        TaskExecution result = processor.process(createTaskExecution());
+
+        Map<String, ?> metadata = result.getMetadata();
+
+        assertThat(metadata.get(MetadataConstants.PAUSABLE_TEST_RUN)).isNull();
+        assertThat(metadata.get(MetadataConstants.RESUME_DATA)).isEqualTo(resumeData);
+        assertThat(metadata.get(MetadataConstants.SUSPEND)).isInstanceOf(ActionContext.Suspend.class);
+    }
+
+    private static WorkflowNodeOutputDTO createResumedWorkflowNodeOutputDTO(Map<String, Object> resumeData) {
+        return new WorkflowNodeOutputDTO(
+            null, null, new OutputResponse(null, ResumeResponse.of(resumeData), null), false, null, false, null,
+            TASK_NAME);
+    }
+
+    private static TaskExecution createTaskExecution() {
+        WorkflowTask workflowTask = mock(WorkflowTask.class);
+
+        when(workflowTask.getName()).thenReturn(TASK_NAME);
+
+        return TaskExecution.builder()
+            .jobId(JOB_ID)
+            .workflowTask(workflowTask)
+            .build();
+    }
+
+    private static Job mockJob(boolean pausableTestRun) {
+        Job job = mock(Job.class);
+
+        when(job.getWorkflowId()).thenReturn(WORKFLOW_ID);
+        when(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN)).thenReturn(pausableTestRun);
+
+        return job;
     }
 }

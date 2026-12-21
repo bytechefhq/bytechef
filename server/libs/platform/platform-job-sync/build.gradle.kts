@@ -36,6 +36,8 @@ dependencies {
     testImplementation(project(":server:libs:core:commons:commons-data"))
     testImplementation(project(":server:libs:core:evaluator:evaluator-impl"))
     testImplementation(project(":server:libs:core:file-storage:file-storage-base64-impl"))
+    testImplementation(project(":server:libs:modules:task-dispatchers:condition"))
+    testImplementation(project(":server:libs:modules:task-dispatchers:suspend"))
     testImplementation(project(":server:libs:test:test-int-support"))
     testImplementation(project(":server:libs:test:test-support"))
 }

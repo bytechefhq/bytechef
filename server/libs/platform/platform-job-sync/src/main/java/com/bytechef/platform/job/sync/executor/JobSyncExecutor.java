@@ -24,6 +24,7 @@ import com.bytechef.atlas.coordinator.TaskCoordinator;
 import com.bytechef.atlas.coordinator.event.ApplicationEvent;
 import com.bytechef.atlas.coordinator.event.ErrorEvent;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
+import com.bytechef.atlas.coordinator.event.ResumeJobEvent;
 import com.bytechef.atlas.coordinator.event.StartJobEvent;
 import com.bytechef.atlas.coordinator.event.StopJobEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
@@ -256,6 +257,9 @@ public class JobSyncExecutor {
         receive(
             memoryMessageBroker, TaskCoordinatorMessageRoute.APPLICATION_EVENTS,
             event -> handleCoordinatorApplicationEvent(event, jobSyncAsyncTaskExecutor, taskCoordinator));
+        receive(
+            memoryMessageBroker, TaskCoordinatorMessageRoute.JOB_RESUME_EVENTS,
+            event -> taskCoordinator.onResumeJobEvent((ResumeJobEvent) event));
         receive(
             memoryMessageBroker, TaskCoordinatorMessageRoute.JOB_START_EVENTS,
             event -> taskCoordinator.onStartJobEvent((StartJobEvent) event));
@@ -587,6 +591,18 @@ public class JobSyncExecutor {
         return jobFacade.createJob(withSyncExecutionMetadata(jobParametersDTO));
     }
 
+    public boolean resumeJob(long jobId, Map<String, ?> data) {
+        Job job = jobService.getJob(jobId);
+
+        if (!jobService.tryClaimResume(job)) {
+            return false;
+        }
+
+        coordinatorEventPublisher.publishEvent(ResumeJobEvent.ofStartedJob(jobId, null, data));
+
+        return true;
+    }
+
     /**
      * Stops a running job identified by its unique job ID. This method publishes an event to notify the job
      * coordination system about the stop request for the specified job.
@@ -736,15 +752,15 @@ public class JobSyncExecutor {
             notifyJobStatusListeners(jobId, jobStatusEvent);
 
             if (isTerminal(status)) {
+                jobSyncAsyncTaskExecutor.clearCounter(jobId);
+
+                invalidateListeners(jobId);
+
                 CountDownLatch latch = jobCompletionLatches.get(getKey(jobId));
 
                 if (latch != null) {
                     latch.countDown();
                 }
-
-                jobSyncAsyncTaskExecutor.clearCounter(jobId);
-
-                invalidateListeners(jobId);
             }
         }
     }
@@ -1270,6 +1286,7 @@ public class JobSyncExecutor {
     private static @Nullable Long fetchJobId(Object event) {
         return switch (event) {
             case JobStatusApplicationEvent jobStatusApplicationEvent -> jobStatusApplicationEvent.getJobId();
+            case ResumeJobEvent resumeJobEvent -> resumeJobEvent.getJobId();
             case StartJobEvent startJobEvent -> startJobEvent.getJobId();
             case StopJobEvent stopJobEvent -> stopJobEvent.getJobId();
             case TaskExecutionCompleteEvent taskExecutionCompleteEvent -> getJobId(

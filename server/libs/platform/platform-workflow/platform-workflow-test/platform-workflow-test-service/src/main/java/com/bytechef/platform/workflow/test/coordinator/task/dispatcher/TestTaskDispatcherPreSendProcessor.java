@@ -59,9 +59,6 @@ public class TestTaskDispatcherPreSendProcessor implements TaskDispatcherPreSend
     }
 
     @Override
-    @SuppressWarnings({
-        "rawtypes", "unchecked"
-    })
     public TaskExecution process(TaskExecution taskExecution) {
         Job job = jobService.getJob(Validate.notNull(taskExecution.getJobId(), "jobId"));
 
@@ -74,11 +71,31 @@ public class TestTaskDispatcherPreSendProcessor implements TaskDispatcherPreSend
         taskExecution.putMetadata(MetadataConstants.ENVIRONMENT_ID, Environment.DEVELOPMENT.ordinal());
         taskExecution.putMetadata(MetadataConstants.EDITOR_ENVIRONMENT, true);
 
+        if (Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN))) {
+            taskExecution.putMetadata(MetadataConstants.PAUSABLE_TEST_RUN, true);
+        } else {
+            putSampleOutputResume(taskExecution, job.getWorkflowId());
+        }
+
+        taskExecution.putMetadata(MetadataConstants.WORKFLOW_ID, job.getWorkflowId());
+
+        return taskExecution;
+    }
+
+    @Override
+    public boolean canProcess(TaskExecution taskExecution) {
+        return true;
+    }
+
+    @SuppressWarnings({
+        "rawtypes", "unchecked"
+    })
+    private void putSampleOutputResume(TaskExecution taskExecution, String workflowId) {
         WorkflowNodeOutputDTO workflowNodeOutputDTO = null;
 
         try {
             workflowNodeOutputDTO = workflowNodeOutputFacade.getWorkflowNodeOutput(
-                job.getWorkflowId(), taskExecution.getName(), Environment.DEVELOPMENT.ordinal());
+                workflowId, taskExecution.getName(), Environment.DEVELOPMENT.ordinal());
         } catch (ExpressionEvaluationException expressionEvaluationException) {
             log.error(
                 "Couldn't evaluate the parameters of node {} with sample output, continuing without resume data",
@@ -91,15 +108,6 @@ public class TestTaskDispatcherPreSendProcessor implements TaskDispatcherPreSend
             taskExecution.putMetadata(MetadataConstants.RESUME_DATA, map.get(ResumeResponse.DATA));
             taskExecution.putMetadata(MetadataConstants.SUSPEND, new ActionContext.Suspend(Map.of(), null));
         }
-
-        taskExecution.putMetadata(MetadataConstants.WORKFLOW_ID, job.getWorkflowId());
-
-        return taskExecution;
-    }
-
-    @Override
-    public boolean canProcess(TaskExecution taskExecution) {
-        return true;
     }
 
     private Map<String, Long> getConnectionIdMap(String workflowId, String workflowNodeName) {

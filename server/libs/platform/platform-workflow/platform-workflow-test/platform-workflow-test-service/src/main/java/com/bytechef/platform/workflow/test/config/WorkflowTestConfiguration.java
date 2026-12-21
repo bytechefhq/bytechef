@@ -22,6 +22,7 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.event.listener.ApplicationEventListener;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
 import com.bytechef.atlas.coordinator.task.dispatcher.ControlTaskDispatcher;
+import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherPreSendProcessor;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
@@ -55,10 +56,13 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
+import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
+import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
+import com.bytechef.platform.workflow.test.coordinator.task.completion.PausableTestRunSuspendTaskCompletionHandler;
 import com.bytechef.platform.workflow.test.coordinator.task.dispatcher.TestTaskDispatcherPreSendProcessor;
 import com.bytechef.platform.workflow.test.facade.AiAgentTestFacade;
 import com.bytechef.platform.workflow.test.facade.AiAgentTestFacadeImpl;
@@ -87,6 +91,7 @@ import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcher;
 import com.bytechef.task.dispatcher.parallel.completion.ParallelTaskCompletionHandler;
 import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcher;
 import com.bytechef.task.dispatcher.subflow.event.listener.SubflowJobStatusEventListener;
+import com.bytechef.task.dispatcher.suspend.SuspendTaskDispatcherPreSendProcessor;
 import com.bytechef.task.dispatcher.terminate.TerminateTaskDispatcher;
 import com.bytechef.tenant.TenantContext;
 import java.util.List;
@@ -141,6 +146,7 @@ public class WorkflowTestConfiguration {
             new TaskFileStorageImpl(new Base64FileStorageService()));
 
         ApplicationEventPublisher coordinatorEventPublisher = createEventPublisher(asyncMessageBroker);
+        TaskStateFacade taskStateFacade = new InMemoryTaskStateFacade();
 
         return new TestWorkflowExecutorImpl(
             componentDefinitionService, contextService, evaluator, jobService,
@@ -149,20 +155,20 @@ public class WorkflowTestConfiguration {
                 getApplicationEventListeners(
                     evaluator, coordinatorEventPublisher, jobService, taskExecutionService, taskFileStorage),
                 getTaskCompletionHandlerFactories(
-                    contextService, counterService, evaluator, coordinatorEventPublisher, taskExecutionService,
-                    taskFileStorage),
+                    contextService, counterService, evaluator, coordinatorEventPublisher, jobService,
+                    taskExecutionService, taskFileStorage, taskStateFacade),
                 getTaskDispatcherAdapterFactories(
                     evaluator, executionServiceFactory),
-                List.of(
-                    new TestTaskDispatcherPreSendProcessor(
-                        jobService, workflowNodeOutputFacade, workflowTestConfigurationService)),
+                getTaskDispatcherPreSendProcessors(
+                    coordinatorEventPublisher, jobService, taskStateFacade, workflowNodeOutputFacade,
+                    workflowTestConfigurationService),
                 getTaskDispatcherResolverFactories(
                     subflowAiAgentDataSource, contextService, counterService, evaluator,
                     coordinatorEventPublisher, jobFacadeFactory, jobService, subflowResolver, taskExecutionService,
                     taskFileStorage, workflowService),
                 taskExecutionService, syncWorkerExecutor, taskHandlerRegistry, taskFileStorage, 300, workflowService),
             taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
-            workflowNodeOutputFacade, workflowTestConfigurationService);
+            workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade);
     }
 
     private static ApplicationEventPublisher createEventPublisher(MessageBroker messageBroker) {
@@ -177,10 +183,12 @@ public class WorkflowTestConfiguration {
 
     List<TaskCompletionHandlerFactory> getTaskCompletionHandlerFactories(
         ContextService contextService, CounterService counterService, Evaluator evaluator,
-        ApplicationEventPublisher eventPublisher, TaskExecutionService taskExecutionService,
-        TaskFileStorage taskFileStorage) {
+        ApplicationEventPublisher eventPublisher, JobService jobService, TaskExecutionService taskExecutionService,
+        TaskFileStorage taskFileStorage, TaskStateFacade taskStateFacade) {
 
         return List.of(
+            (taskCompletionHandler, taskDispatcher) -> new PausableTestRunSuspendTaskCompletionHandler(
+                contextService, eventPublisher, jobService, taskExecutionService, taskFileStorage, taskStateFacade),
             (taskCompletionHandler, taskDispatcher) -> new BranchTaskCompletionHandler(
                 contextService, evaluator, taskCompletionHandler, taskDispatcher, taskExecutionService,
                 taskFileStorage),
@@ -206,6 +214,17 @@ public class WorkflowTestConfiguration {
                 taskFileStorage),
             (taskCompletionHandler, taskDispatcher) -> new ParallelTaskCompletionHandler(
                 counterService, taskCompletionHandler, taskExecutionService));
+    }
+
+    List<TaskDispatcherPreSendProcessor> getTaskDispatcherPreSendProcessors(
+        ApplicationEventPublisher eventPublisher, JobService jobService, TaskStateFacade taskStateFacade,
+        WorkflowNodeOutputFacade workflowNodeOutputFacade,
+        WorkflowTestConfigurationService workflowTestConfigurationService) {
+
+        return List.of(
+            new SuspendTaskDispatcherPreSendProcessor(eventPublisher, jobService, taskStateFacade, null),
+            new TestTaskDispatcherPreSendProcessor(
+                jobService, workflowNodeOutputFacade, workflowTestConfigurationService));
     }
 
     private List<TaskDispatcherAdapterFactory> getTaskDispatcherAdapterFactories(

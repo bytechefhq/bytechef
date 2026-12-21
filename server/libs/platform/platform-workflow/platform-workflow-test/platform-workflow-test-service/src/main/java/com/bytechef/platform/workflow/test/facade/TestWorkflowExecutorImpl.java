@@ -66,6 +66,7 @@ import com.bytechef.platform.workflow.execution.domain.TriggerExecution.Status;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
 import com.bytechef.platform.workflow.execution.dto.TriggerExecutionDTO;
+import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.domain.TaskDispatcherDefinition;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import com.bytechef.platform.workflow.test.dto.TriggerDataSource;
@@ -120,6 +121,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     private final TaskDispatcherDefinitionService taskDispatcherDefinitionService;
     private final TaskExecutionService taskExecutionService;
     private final TaskFileStorage taskFileStorage;
+    @SuppressWarnings("PMD.UnusedPrivateField")
+    private final TaskStateFacade taskStateFacade;
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
@@ -131,7 +134,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         TaskDispatcherDefinitionService taskDispatcherDefinitionService,
         TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage, WorkflowService workflowService,
         WorkflowNodeOutputFacade workflowNodeOutputFacade,
-        WorkflowTestConfigurationService workflowTestConfigurationService) {
+        WorkflowTestConfigurationService workflowTestConfigurationService, TaskStateFacade taskStateFacade) {
 
         this.componentDefinitionService = componentDefinitionService;
         this.contextService = contextService;
@@ -141,6 +144,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         this.taskDispatcherDefinitionService = taskDispatcherDefinitionService;
         this.taskExecutionService = taskExecutionService;
         this.taskFileStorage = taskFileStorage;
+        this.taskStateFacade = taskStateFacade;
         this.workflowService = workflowService;
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
         this.workflowTestConfigurationService = workflowTestConfigurationService;

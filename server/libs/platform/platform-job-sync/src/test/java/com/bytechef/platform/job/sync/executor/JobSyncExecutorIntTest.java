@@ -42,6 +42,8 @@ import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.event.TaskStartedApplicationEvent;
 import com.bytechef.atlas.coordinator.message.route.TaskCoordinatorMessageRoute;
+import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
+import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
@@ -75,6 +77,11 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.config.JobSyncExecutorIntTestConfiguration;
 import com.bytechef.platform.workflow.execution.constant.TaskExecutionMetadataConstants;
+import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
+import com.bytechef.task.dispatcher.condition.ConditionTaskDispatcher;
+import com.bytechef.task.dispatcher.condition.completion.ConditionTaskCompletionHandler;
+import com.bytechef.task.dispatcher.suspend.SuspendTaskDispatcherPreSendProcessor;
+import com.bytechef.task.dispatcher.suspend.completion.SuspendTaskCompletionHandler;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -106,6 +113,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
@@ -123,16 +131,23 @@ import org.springframework.test.util.ReflectionTestUtils;
     properties = "bytechef.workflow.repository.classpath.enabled=true")
 class JobSyncExecutorIntTest {
 
+    private static final String CONDITION_SUSPEND_THEN_OUTPUT_WORKFLOW_ID = EncodingUtils.base64EncodeToString(
+        "condition-suspend-then-output");
     private static final long CONFIGURED_TIMEOUT_SECONDS = 2;
     private static final String EXECUTOR_CLOSED_MESSAGE = "SimpleAsyncTaskExecutor is not active";
     private static final Duration EVENT_TIMEOUT = Duration.ofSeconds(10);
     private static final String GATE_THEN_FAIL_WORKFLOW_ID = EncodingUtils.base64EncodeToString("gate-then-fail");
     private static final String GATE_THEN_OUTPUT_WORKFLOW_ID = EncodingUtils.base64EncodeToString("gate-then-output");
+    private static final String GATE_THEN_SUSPEND_THEN_OUTPUT_WORKFLOW_ID = EncodingUtils.base64EncodeToString(
+        "gate-then-suspend-then-output");
     private static final String GATE_WORKFLOW_ID = EncodingUtils.base64EncodeToString("gate");
     private static final String OUTPUT_WORKFLOW_ID = EncodingUtils.base64EncodeToString("output");
     private static final long SLOW_TASK_STARTED_DELAY_MILLIS = 500;
     private static final String STREAM_SUSPEND_WORKFLOW_ID = EncodingUtils.base64EncodeToString("stream-suspend");
     private static final String STREAMED_TOOL_NAME = "tool_1";
+    private static final String SUSPEND_THEN_GATE_WORKFLOW_ID = EncodingUtils.base64EncodeToString("suspend-then-gate");
+    private static final String SUSPEND_THEN_OUTPUT_WORKFLOW_ID = EncodingUtils.base64EncodeToString(
+        "suspend-then-output");
     private static final String TASK_STARTED_FAILURE_MESSAGE = "fetchTaskExecutionJob failed";
 
     @Autowired
@@ -179,13 +194,34 @@ class JobSyncExecutorIntTest {
             "test/v1/fail", this::handleFailTask,
             "test/v1/gate", this::handleGateTask,
             "test/v1/output", this::handleOutputTask,
-            "test/v1/streamSuspend", this::handleStreamSuspendTask);
+            "test/v1/streamSuspend", this::handleStreamSuspendTask,
+            "test/v1/suspend", this::handleSuspendTask);
+
+        ApplicationEventPublisher coordinatorEventPublisher = event -> send(
+            ((MessageEvent<?>) event).getRoute(), (MessageEvent<?>) event);
+        InMemoryTaskStateFacade taskStateFacade = new InMemoryTaskStateFacade();
+
+        List<TaskCompletionHandlerFactory> taskCompletionHandlerFactories = List.of(
+            (taskCompletionHandler, taskDispatcher) -> new PausableSuspendTaskCompletionHandler(
+                contextService, coordinatorEventPublisher, recordingJobService, recordingTaskExecutionService,
+                taskFileStorage, taskStateFacade),
+            (taskCompletionHandler, taskDispatcher) -> new ConditionTaskCompletionHandler(
+                contextService, evaluator, taskCompletionHandler, taskDispatcher, recordingTaskExecutionService,
+                taskFileStorage));
+
+        List<TaskDispatcherResolverFactory> taskDispatcherResolverFactories = List.of(
+            taskDispatcher -> new ConditionTaskDispatcher(
+                contextService, evaluator, coordinatorEventPublisher, taskDispatcher, recordingTaskExecutionService,
+                taskFileStorage));
 
         jobSyncExecutor = new JobSyncExecutor(
             contextService, evaluator, publishedApplicationEvents::add, new JobFacadeFactoryImpl(), recordingJobService,
-            -1, observedMessageBroker,
-            List.of(), List.of(), List.of(), List.of(), List.of(), recordingTaskExecutionService, workerTaskExecutor,
-            taskHandlers::get, taskFileStorage, CONFIGURED_TIMEOUT_SECONDS, workflowService);
+            -1, observedMessageBroker, List.of(), taskCompletionHandlerFactories, List.of(),
+            List.of(
+                new SuspendTaskDispatcherPreSendProcessor(
+                    coordinatorEventPublisher, recordingJobService, taskStateFacade, null)),
+            taskDispatcherResolverFactories, recordingTaskExecutionService, workerTaskExecutor, taskHandlers::get,
+            taskFileStorage, CONFIGURED_TIMEOUT_SECONDS, workflowService);
     }
 
     @AfterEach
@@ -1145,6 +1181,124 @@ class JobSyncExecutorIntTest {
             .isEqualTo("Job " + jobId + " failed: " + EXECUTOR_CLOSED_MESSAGE);
     }
 
+    @Test
+    void testRunWithoutPausableContinuesPastASuspend() {
+        long jobId = jobSyncExecutor.startJob(new JobParametersDTO(SUSPEND_THEN_OUTPUT_WORKFLOW_ID, Map.of()));
+
+        Job job = jobSyncExecutor.awaitJob(jobId, true);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(executedJobIds).containsExactly(jobId);
+    }
+
+    @Test
+    void testPausableRunStopsAtASuspend() {
+        long jobId = startPausableJob(SUSPEND_THEN_OUTPUT_WORKFLOW_ID);
+
+        Job job = jobSyncExecutor.awaitJob(jobId, true);
+
+        assertThat(SuspendedJobs.isSuspended(job)).isTrue();
+        assertThat(executedJobIds).isEmpty();
+    }
+
+    @Test
+    void testSuspendInsideAConditionPausesTheRun() {
+        long jobId = startPausableJob(CONDITION_SUSPEND_THEN_OUTPUT_WORKFLOW_ID);
+
+        Job job = jobSyncExecutor.awaitJob(jobId, true);
+
+        assertThat(SuspendedJobs.isSuspended(job)).isTrue();
+        assertThat(executedJobIds).isEmpty();
+    }
+
+    @Test
+    void testResumeJobClaimsTheJobBeforeReturning() {
+        long jobId = startPausableJob(SUSPEND_THEN_GATE_WORKFLOW_ID);
+
+        assertThat(SuspendedJobs.isSuspended(jobSyncExecutor.awaitJob(jobId, true))).isTrue();
+
+        Map<String, Object> resumeData = Map.of("approved", true);
+
+        assertThat(jobSyncExecutor.resumeJob(jobId, resumeData)).isTrue();
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STARTED);
+        assertThat(jobSyncExecutor.resumeJob(jobId, Map.of())).isFalse();
+
+        taskGates.awaitStarted(jobId);
+
+        taskGates.release(jobId);
+
+        Job job = jobSyncExecutor.awaitJob(jobId, true);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.COMPLETED);
+        Map<String, ?> metadata = getTaskExecutionMetadata(jobId, "suspend");
+
+        assertThat(metadata.get(MetadataConstants.RESUME_DATA)).isEqualTo(resumeData);
+    }
+
+    @Test
+    void testFailingResumeReleasesTheAwait() {
+        long jobId = startPausableJob(SUSPEND_THEN_OUTPUT_WORKFLOW_ID);
+
+        assertThat(SuspendedJobs.isSuspended(jobSyncExecutor.awaitJob(jobId, true))).isTrue();
+
+        long taskExecutionId = getTaskExecutionId(jobId, "suspend");
+
+        doThrow(new IllegalStateException("The suspended task execution was removed"))
+            .when(recordingTaskExecutionService)
+            .getTaskExecution(taskExecutionId);
+
+        assertThat(jobSyncExecutor.resumeJob(jobId, Map.of())).isTrue();
+
+        CompletableFuture<Job> awaitedJobFuture = CompletableFuture.supplyAsync(
+            () -> jobSyncExecutor.awaitJob(jobId, true));
+
+        assertThat(awaitedJobFuture)
+            .failsWithin(Duration.ofSeconds(1))
+            .withThrowableThat()
+            .havingCause()
+            .isInstanceOf(ExecutionException.class)
+            .withMessageContaining("The suspended task execution was removed");
+    }
+
+    @Test
+    void testListenersRegisteredRightAfterThePauseSurvive() {
+        long jobId = startPausableJob(GATE_THEN_SUSPEND_THEN_OUTPUT_WORKFLOW_ID);
+
+        taskGates.awaitStarted(jobId);
+
+        List<Job.Status> jobStatuses = new CopyOnWriteArrayList<>();
+
+        AtomicBoolean listenerRegistered = new AtomicBoolean();
+
+        @SuppressWarnings("unchecked")
+        Map<String, CountDownLatch> jobCompletionLatches = (Map<String, CountDownLatch>) Objects.requireNonNull(
+            ReflectionTestUtils.getField(jobSyncExecutor, "jobCompletionLatches"));
+
+        jobCompletionLatches.put(TenantCacheKeyUtils.getKey(jobId), new CountDownLatch(1) {
+
+            @Override
+            public void countDown() {
+                if (listenerRegistered.compareAndSet(false, true)) {
+                    jobSyncExecutor.addJobStatusListener(
+                        jobId, jobStatusApplicationEvent -> jobStatuses.add(jobStatusApplicationEvent.getStatus()));
+                }
+
+                super.countDown();
+            }
+        });
+
+        taskGates.release(jobId);
+
+        assertThat(SuspendedJobs.isSuspended(jobSyncExecutor.awaitJob(jobId, true))).isTrue();
+        assertThat(listenerRegistered).isTrue();
+        assertThat(jobSyncExecutor.resumeJob(jobId, Map.of())).isTrue();
+
+        Job job = jobSyncExecutor.awaitJob(jobId, true);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(jobStatuses).contains(Job.Status.COMPLETED);
+    }
+
     private static ConditionFactory awaitCondition() {
         return await()
             .dontCatchUncaughtExceptions()
@@ -1300,6 +1454,21 @@ class JobSyncExecutorIntTest {
             actionContext);
     }
 
+    private Object handleSuspendTask(TaskExecution taskExecution) {
+        Map<String, ?> metadata = taskExecution.getMetadata();
+
+        if (metadata.containsKey(MetadataConstants.SUSPEND)) {
+            return "resumed";
+        }
+
+        return new ActionContext.Suspend(Map.of(), null);
+    }
+
+    private long startPausableJob(String workflowId) {
+        return jobSyncExecutor.startJob(
+            new JobParametersDTO(workflowId, Map.of(), Map.of(MetadataConstants.PAUSABLE_TEST_RUN, true)));
+    }
+
     private long runJobToCompletion(String workflowId) {
         long jobId = jobSyncExecutor.startJob(new JobParametersDTO(workflowId, Map.of()));
 
@@ -1429,6 +1598,34 @@ class JobSyncExecutorIntTest {
                 case TaskStartedApplicationEvent taskStartedApplicationEvent -> taskStartedApplicationEvent.getJobId();
                 default -> null;
             };
+        }
+    }
+
+    private static final class PausableSuspendTaskCompletionHandler extends SuspendTaskCompletionHandler {
+
+        private final JobService jobService;
+
+        private PausableSuspendTaskCompletionHandler(
+            ContextService contextService, ApplicationEventPublisher eventPublisher, JobService jobService,
+            TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage,
+            InMemoryTaskStateFacade taskStateFacade) {
+
+            super(contextService, eventPublisher, jobService, taskExecutionService, taskFileStorage, taskStateFacade);
+
+            this.jobService = jobService;
+        }
+
+        @Override
+        public boolean canHandle(TaskExecution taskExecution) {
+            if (!super.canHandle(taskExecution)) {
+                return false;
+            }
+
+            Optional<Job> jobOptional = jobService.fetchJob(Objects.requireNonNull(taskExecution.getJobId()));
+
+            return jobOptional
+                .map(job -> Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN)))
+                .orElse(false);
         }
     }
 

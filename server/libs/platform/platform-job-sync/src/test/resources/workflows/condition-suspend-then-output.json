@@ -1,0 +1,22 @@
+{
+  "label": "Condition Suspend Then Output",
+  "tasks": [ {
+    "name": "condition_1",
+    "type": "condition/v1",
+    "parameters": {
+      "rawExpression": true,
+      "expression": "=1 == 1",
+      "caseTrue": [ {
+        "name": "suspend",
+        "type": "test/v1/suspend"
+      } ],
+      "caseFalse": [ ]
+    }
+  }, {
+    "name": "greeting",
+    "type": "test/v1/output",
+    "parameters": {
+      "value": "hello"
+    }
+  } ]
+}

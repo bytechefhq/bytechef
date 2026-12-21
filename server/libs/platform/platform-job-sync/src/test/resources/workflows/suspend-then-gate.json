@@ -1,0 +1,10 @@
+{
+  "label": "Suspend Then Gate",
+  "tasks": [ {
+    "name": "suspend",
+    "type": "test/v1/suspend"
+  }, {
+    "name": "gate",
+    "type": "test/v1/gate"
+  } ]
+}
