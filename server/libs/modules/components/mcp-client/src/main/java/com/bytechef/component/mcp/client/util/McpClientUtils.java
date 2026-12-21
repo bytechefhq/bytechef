@@ -49,6 +49,8 @@ import com.bytechef.component.definition.Property;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.component.mcp.client.constant.McpClientConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
@@ -68,6 +70,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.mcp.McpToolFilter;
 import org.springframework.ai.mcp.ToolContextToMcpMetaConverter;
@@ -260,8 +263,21 @@ public class McpClientUtils {
 
                 yield (connectionInfo, tool) -> !excludeSet.contains(tool.name());
             }
-            default -> (connectionInfo, tool) -> true;
+            case McpToolPermissions.PERMISSIONS -> {
+                McpToolPermissions mcpToolPermissions = McpToolPermissions.of(inputParameters);
+
+                yield (connectionInfo, tool) -> mcpToolPermissions.resolve(
+                    tool.name(), getReadOnlyHint(tool)) != McpToolPermission.BLOCK;
+            }
+            case ALL -> (connectionInfo, tool) -> true;
+            default -> (connectionInfo, tool) -> false;
         };
+    }
+
+    public static @Nullable Boolean getReadOnlyHint(McpSchema.Tool tool) {
+        McpSchema.ToolAnnotations toolAnnotations = tool.annotations();
+
+        return toolAnnotations == null ? null : toolAnnotations.readOnlyHint();
     }
 
     public static ToolContextToMcpMetaConverter createToolContextToMcpMetaConverter() {

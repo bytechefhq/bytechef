@@ -38,6 +38,7 @@ import com.sun.net.httpserver.HttpServer;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpRequestSnapshot;
 import io.modelcontextprotocol.client.transport.McpHttpClientTransportAuthorizationException;
+import io.modelcontextprotocol.spec.McpSchema;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpHeaders;
@@ -51,6 +52,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.mcp.McpConnectionInfo;
+import org.springframework.ai.mcp.McpToolFilter;
 import org.springframework.ai.mcp.McpToolUtils;
 import org.springframework.ai.mcp.ToolContextToMcpMetaConverter;
 
@@ -58,6 +61,19 @@ import org.springframework.ai.mcp.ToolContextToMcpMetaConverter;
  * @author Ivica Cardic
  */
 class McpClientUtilsTest {
+
+    @Test
+    void testUnknownFilterTypeExposesNothing() {
+        McpSchema.Tool tool = McpSchema.Tool.builder("notion-search", Map.of("type", "object"))
+            .build();
+
+        McpToolFilter unknownToolFilter = McpClientUtils.createToolFilter(
+            MockParametersFactory.create(Map.of(McpClientConstants.TOOL_FILTER_TYPE, "somethingElse")));
+        McpToolFilter absentToolFilter = McpClientUtils.createToolFilter(MockParametersFactory.create(Map.of()));
+
+        assertThat(unknownToolFilter.test(mock(McpConnectionInfo.class), tool)).isFalse();
+        assertThat(absentToolFilter.test(mock(McpConnectionInfo.class), tool)).isTrue();
+    }
 
     @Test
     void testToolContextToMcpMetaConverterDropsTheConversationId() {
