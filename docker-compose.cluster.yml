@@ -1,6 +1,6 @@
 x-bytechef-environment: &bytechef-environment
   BYTECHEF_CACHE_PROVIDER: ${BYTECHEF_CACHE_PROVIDER:-CAFFEINE}
-  BYTECHEF_DATASOURCE_PASSWORD: postgres
+  BYTECHEF_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
   BYTECHEF_DATASOURCE_URL: jdbc:postgresql://postgres:5432/bytechef
   BYTECHEF_DATASOURCE_USERNAME: postgres
   BYTECHEF_EDITION: ${BYTECHEF_EDITION:-CE}
@@ -10,7 +10,7 @@ x-bytechef-environment: &bytechef-environment
   BYTECHEF_MESSAGE_BROKER_PROVIDER: ${BYTECHEF_MESSAGE_BROKER_PROVIDER:-AMQP}
   BYTECHEF_PUBLIC_URL: ${BYTECHEF_PUBLIC_URL:-http://localhost:8080}
   BYTECHEF_RABBITMQ_HOST: rabbitmq
-  BYTECHEF_RABBITMQ_PASSWORD: bytechef
+  BYTECHEF_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-bytechef}
   BYTECHEF_RABBITMQ_PORT: 5672
   BYTECHEF_RABBITMQ_USERNAME: bytechef
   BYTECHEF_REDIS_HOST: redis
@@ -50,7 +50,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: bytechef
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_USER: postgres
     healthcheck:
       test: [ "CMD", "pg_isready", "-U", "postgres" ]
@@ -63,7 +63,7 @@ services:
   rabbitmq:
     image: rabbitmq:4-management-alpine
     environment:
-      RABBITMQ_DEFAULT_PASS: bytechef
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-bytechef}
       RABBITMQ_DEFAULT_USER: bytechef
     healthcheck:
       test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
