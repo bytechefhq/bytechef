@@ -68,6 +68,7 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.Adde
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.ChatWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedWorkflow;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.ProjectDeploymentLineage;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentWorkflowRepository;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
@@ -114,6 +115,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -1339,6 +1341,84 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     @Test
+    public void testDeployProjectKeepsTheGivenUuid() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1221L, Environment.DEVELOPMENT);
+        UUID uuid = UUID.randomUUID();
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectWorkflow.getProjectId(), 1, Environment.DEVELOPMENT, null, null, uuid);
+
+        assertThat(getUuid(deployedProject.projectDeploymentId())).isEqualTo(uuid);
+    }
+
+    @Test
+    public void testResolveProjectDeploymentLineageFindsTheDeploymentInTheTargetEnvironment() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1222L, Environment.DEVELOPMENT);
+        long projectId = projectWorkflow.getProjectId();
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectId, 1, Environment.DEVELOPMENT, null, null);
+        UUID uuid = getUuid(deployedProject.projectDeploymentId());
+
+        assertThat(projectDeploymentFacade.resolveProjectDeploymentLineage(projectId, null, Environment.DEVELOPMENT))
+            .isEqualTo(new ProjectDeploymentLineage(uuid, deployedProject.projectDeploymentId()));
+        assertThat(projectDeploymentFacade.resolveProjectDeploymentLineage(projectId, null, Environment.STAGING))
+            .isEqualTo(new ProjectDeploymentLineage(uuid, null));
+    }
+
+    @Test
+    public void testResolveProjectDeploymentLineageOfAProjectWithoutDeployments() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1223L, Environment.DEVELOPMENT);
+
+        assertThat(
+            projectDeploymentFacade.resolveProjectDeploymentLineage(
+                projectWorkflow.getProjectId(), null, Environment.STAGING))
+                    .isEqualTo(new ProjectDeploymentLineage(null, null));
+    }
+
+    @Test
+    public void testResolveProjectDeploymentLineageRejectsDeploymentsThatAreNotLinked() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1224L, Environment.DEVELOPMENT);
+        long projectId = projectWorkflow.getProjectId();
+
+        DeployedProject firstDeployedProject = projectDeploymentFacade.deployProject(
+            projectId, 1, Environment.DEVELOPMENT, "First", null);
+
+        projectDeploymentFacade.deployProject(projectId, 1, Environment.DEVELOPMENT, "Second", null);
+
+        assertThatThrownBy(
+            () -> projectDeploymentFacade.resolveProjectDeploymentLineage(projectId, null, Environment.STAGING))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("not linked to each other")
+                .hasMessageContaining("\"First\"")
+                .hasMessageContaining("\"Second\"");
+
+        long firstProjectDeploymentId = firstDeployedProject.projectDeploymentId();
+
+        assertThat(
+            projectDeploymentFacade.resolveProjectDeploymentLineage(
+                projectId, firstProjectDeploymentId, Environment.DEVELOPMENT))
+                    .isEqualTo(
+                        new ProjectDeploymentLineage(
+                            getUuid(firstProjectDeploymentId), firstProjectDeploymentId));
+    }
+
+    @Test
+    public void testResolveProjectDeploymentLineageRejectsADeploymentOfAnotherProject() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1225L, Environment.DEVELOPMENT);
+        ProjectWorkflow otherProjectWorkflow = publishScheduleProjectWorkflow(1226L, Environment.DEVELOPMENT);
+
+        DeployedProject otherDeployedProject = projectDeploymentFacade.deployProject(
+            otherProjectWorkflow.getProjectId(), 1, Environment.DEVELOPMENT, null, null);
+
+        assertThatThrownBy(
+            () -> projectDeploymentFacade.resolveProjectDeploymentLineage(
+                projectWorkflow.getProjectId(), otherDeployedProject.projectDeploymentId(), Environment.STAGING))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("does not belong to project");
+    }
+
+    @Test
     public void testDeployProjectIsNamedAfterTheProjectByDefault() {
         ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1205L, Environment.DEVELOPMENT);
 
@@ -2146,6 +2226,13 @@ public class ProjectDeploymentFacadeIntTest {
     private void stubOptionalScheduleConnection() {
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
             .thenReturn(List.of(new ComponentConnection("schedule", 1, "trigger_1", "connection", false)));
+    }
+
+    private UUID getUuid(long projectDeploymentId) {
+        ProjectDeployment projectDeployment = projectDeploymentRepository.findById(projectDeploymentId)
+            .orElseThrow();
+
+        return projectDeployment.getUuid();
     }
 
     private ProjectWorkflow publishScheduleProjectWorkflow(long connectionId, Environment connectionEnvironment) {
@@ -3875,6 +3962,14 @@ public class ProjectDeploymentFacadeIntTest {
                     PROJECT_ID, 1, Environment.DEVELOPMENT, null, null));
             assertRequiresScope(
                 PROJECT_ID, "Project", "DEPLOYMENT_PUSH",
+                () -> projectDeploymentFacade.deployProject(
+                    PROJECT_ID, 1, Environment.DEVELOPMENT, null, null, UUID.randomUUID()));
+            assertRequiresScope(
+                PROJECT_ID, "Project", "DEPLOYMENT_PUSH",
+                () -> projectDeploymentFacade.resolveProjectDeploymentLineage(
+                    PROJECT_ID, null, Environment.STAGING));
+            assertRequiresScope(
+                PROJECT_ID, "Project", "DEPLOYMENT_PUSH",
                 () -> projectDeploymentFacade.updateProjectDeployment(projectDeploymentDTO));
             assertRequiresScope(
                 PROJECT_ID, "Project", "DEPLOYMENT_PUSH",
@@ -3885,6 +3980,7 @@ public class ProjectDeploymentFacadeIntTest {
 
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "createProjectDeployment")).isEqualTo(3);
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "updateProjectDeployment")).isEqualTo(3);
+            assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "deployProject")).isEqualTo(2);
         }
 
         @Test

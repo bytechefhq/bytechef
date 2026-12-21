@@ -101,6 +101,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -283,7 +284,16 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     })
     @PreAuthorize("hasPermission(#projectDeploymentDTO.projectId(), 'Project', 'DEPLOYMENT_PUSH')")
     public long createProjectDeployment(ProjectDeploymentDTO projectDeploymentDTO) {
+        return createProjectDeploymentWithUuid(projectDeploymentDTO, null);
+    }
+
+    private long createProjectDeploymentWithUuid(ProjectDeploymentDTO projectDeploymentDTO, @Nullable UUID uuid) {
         ProjectDeployment projectDeployment = projectDeploymentDTO.toProjectDeployment();
+
+        if (uuid != null) {
+            projectDeployment.setUuid(uuid);
+        }
+
         List<ProjectDeploymentWorkflow> projectDeploymentWorkflows = CollectionUtils.map(
             projectDeploymentDTO.projectDeploymentWorkflows(),
             ProjectDeploymentWorkflowDTO::toProjectDeploymentWorkflow);
@@ -444,6 +454,20 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         long projectId, int projectVersion, Environment environment, @Nullable String name,
         @Nullable String description) {
 
+        return deployProject(projectId, projectVersion, environment, name, description, null);
+    }
+
+    @Override
+    @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_CREATED, data = {
+        @AuditData(key = "projectDeploymentId", value = "#result?.projectDeploymentId"),
+        @AuditData(key = "projectId", value = "#projectId"),
+        @AuditData(key = "name", value = "#name")
+    })
+    @PreAuthorize("hasPermission(#projectId, 'Project', 'DEPLOYMENT_PUSH')")
+    public DeployedProject deployProject(
+        long projectId, int projectVersion, Environment environment, @Nullable String name,
+        @Nullable String description, @Nullable UUID uuid) {
+
         Project project = projectService.getProject(projectId);
 
         List<ProjectWorkflow> projectWorkflows = getVersionProjectWorkflows(projectId, projectVersion);
@@ -465,7 +489,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             deployedWorkflows.add(DeployedWorkflow.of(preparedWorkflow.label(), missing));
         }
 
-        long projectDeploymentId = createProjectDeployment(
+        long projectDeploymentId = createProjectDeploymentWithUuid(
             ProjectDeploymentDTO.builder()
                 .projectId(projectId)
                 .projectVersion(projectVersion)
@@ -474,7 +498,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
                 .description(description)
                 .enabled(false)
                 .projectDeploymentWorkflows(projectDeploymentWorkflows)
-                .build());
+                .build(),
+            uuid);
 
         return new DeployedProject(projectDeploymentId, deployedWorkflows);
     }
@@ -804,6 +829,40 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#projectId, 'Project', 'DEPLOYMENT_PUSH')")
+    @Transactional(readOnly = true)
+    public ProjectDeploymentLineage resolveProjectDeploymentLineage(
+        long projectId, @Nullable Long projectDeploymentId, Environment targetEnvironment) {
+
+        UUID uuid;
+
+        if (projectDeploymentId == null) {
+            uuid = findProjectLineageUuid(projectId);
+        } else {
+            ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(projectDeploymentId);
+
+            if (!Objects.equals(projectDeployment.getProjectId(), projectId)) {
+                throw new ConfigurationException(
+                    "Project deployment id=%s does not belong to project id=%s".formatted(
+                        projectDeploymentId, projectId),
+                    ProjectDeploymentErrorType.DEPLOYMENT_OF_ANOTHER_PROJECT);
+            }
+
+            uuid = projectDeployment.getUuid();
+        }
+
+        if (uuid == null) {
+            return new ProjectDeploymentLineage(null, null);
+        }
+
+        Optional<ProjectDeployment> targetProjectDeployment = projectDeploymentService.fetchProjectDeployment(
+            uuid, targetEnvironment);
+
+        return new ProjectDeploymentLineage(uuid, targetProjectDeployment.map(ProjectDeployment::getId)
+            .orElse(null));
+    }
+
+    @Override
     @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_UPDATED, data = {
         @AuditData(key = "projectDeploymentId", value = "#projectDeploymentWorkflow.projectDeploymentId"),
         @AuditData(key = "workflowId", value = "#projectDeploymentWorkflow.workflowId"),
@@ -912,6 +971,52 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
                 throw exception;
             }
         }
+    }
+
+    private @Nullable UUID findProjectLineageUuid(long projectId) {
+        List<ProjectDeployment> projectDeployments = getUnownedProjectDeployments(projectId);
+        Set<UUID> uuids = new LinkedHashSet<>();
+
+        for (ProjectDeployment projectDeployment : projectDeployments) {
+            uuids.add(projectDeployment.getUuid());
+        }
+
+        if (uuids.isEmpty()) {
+            return null;
+        }
+
+        if (uuids.size() > 1) {
+            String deployments = projectDeployments.stream()
+                .map(projectDeployment -> "id=%s (%s, \"%s\")".formatted(
+                    projectDeployment.getId(), projectDeployment.getEnvironment(), projectDeployment.getName()))
+                .collect(Collectors.joining(", "));
+
+            throw new ConfigurationException(
+                ("Project id=%s has deployments that are not linked to each other: %s. Pass projectDeploymentId to " +
+                    "choose the deployment to promote.").formatted(projectId, deployments),
+                ProjectDeploymentErrorType.AMBIGUOUS_DEPLOYMENT_LINEAGE);
+        }
+
+        return uuids.iterator()
+            .next();
+    }
+
+    private List<ProjectDeployment> getUnownedProjectDeployments(long projectId) {
+        List<ProjectDeployment> projectDeployments = projectDeploymentService.getProjectDeployments(projectId);
+
+        List<Long> projectDeploymentIds = projectDeployments.stream()
+            .map(ProjectDeployment::getId)
+            .toList();
+        Set<Long> ownedProjectDeploymentIds = new HashSet<>();
+
+        for (ProjectDeploymentOwner projectDeploymentOwner : ProjectDeploymentOwner.values()) {
+            ownedProjectDeploymentIds.addAll(
+                projectOwnershipService.getOwnedProjectDeploymentIds(projectDeploymentIds, projectDeploymentOwner));
+        }
+
+        return projectDeployments.stream()
+            .filter(projectDeployment -> !ownedProjectDeploymentIds.contains(projectDeployment.getId()))
+            .toList();
     }
 
     private List<ChatWorkflow> listWorkspaceChatWorkflows(long workspaceId, @Nullable Long environmentId) {
