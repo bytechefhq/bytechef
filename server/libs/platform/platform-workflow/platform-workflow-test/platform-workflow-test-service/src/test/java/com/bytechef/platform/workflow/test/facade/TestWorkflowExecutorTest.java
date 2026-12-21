@@ -41,27 +41,39 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.AwaitedJob;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
+import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import com.bytechef.platform.workflow.test.dto.TriggerDataSource;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
+import com.bytechef.platform.workflow.test.facade.PausedTestRuns.PausedTestRun;
+import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * @author Ivica Cardic
@@ -73,6 +85,7 @@ class TestWorkflowExecutorTest {
 
     private static final long ENVIRONMENT_ID = 10L;
     private static final long JOB_ID = 7L;
+    private static final JobResumeId JOB_RESUME_ID = JobResumeId.of(JOB_ID);
     private static final String WORKFLOW_ID = "workflow1";
 
     @Mock
@@ -108,6 +121,8 @@ class TestWorkflowExecutorTest {
     @Mock
     private WorkflowTestConfigurationService workflowTestConfigurationService;
 
+    private final TaskStateFacade taskStateFacade = new InMemoryTaskStateFacade();
+
     private TestWorkflowExecutor testWorkflowExecutor;
 
     @BeforeEach
@@ -115,7 +130,96 @@ class TestWorkflowExecutorTest {
         testWorkflowExecutor = new TestWorkflowExecutorImpl(
             componentDefinitionService, contextService, evaluator, jobService, jobSyncExecutor,
             taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
-            workflowNodeOutputFacade, workflowTestConfigurationService, new InMemoryTaskStateFacade());
+            workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade);
+    }
+
+    @Test
+    void testResumeSendsTheStartEventBeforeTheJobIsResumed() {
+        putPausedTestRun();
+
+        List<Object> payloads = new ArrayList<>();
+        List<Object> payloadsBeforeResume = new ArrayList<>();
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()));
+        when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenAnswer(invocation -> {
+            payloadsBeforeResume.addAll(payloads);
+
+            return false;
+        });
+
+        resume(key -> payloads::add);
+
+        assertThat(payloadsBeforeResume).containsExactly(
+            Map.of("event", "start", "payload", Map.of("jobId", String.valueOf(JOB_ID), "resumed", true)));
+    }
+
+    @Test
+    void testFailedResumePutsTheRunBack() {
+        PausedTestRun pausedTestRun = putPausedTestRun();
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()));
+        when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenThrow(new IllegalStateException("Resume failed"));
+
+        assertThatThrownBy(() -> resume(key -> payload -> {}))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Resume failed");
+
+        assertThat(getPausedTestRuns().peek(JOB_ID)).contains(pausedTestRun);
+        verify(jobSyncExecutor, never()).deleteJob(anyLong());
+    }
+
+    @Test
+    void testResumeWhoseStreamCannotBeOpenedPutsTheRunBack() {
+        PausedTestRun pausedTestRun = putPausedTestRun();
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()));
+
+        assertThatThrownBy(() -> resume(key -> {
+            throw new IllegalStateException("No stream");
+        }))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("No stream");
+
+        assertThat(getPausedTestRuns().peek(JOB_ID)).contains(pausedTestRun);
+        verify(jobSyncExecutor, never()).resumeJob(anyLong(), any());
+    }
+
+    @Test
+    void testUnclaimedResumeDeletesAStillSuspendedJob() {
+        putPausedTestRun();
+
+        taskStateFacade.save(JOB_RESUME_ID, "state");
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()));
+        when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenReturn(false);
+
+        assertThat(resume(key -> payload -> {})).isEqualTo(TestRunResumeOutcome.GONE);
+
+        assertThat(taskStateFacade.fetchValue(JOB_RESUME_ID)).isEmpty();
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
+    }
+
+    @Test
+    void testUnclaimedResumeKeepsAJobAnotherPathStarted() {
+        putPausedTestRun();
+
+        Job startedJob = createSuspendedJob();
+
+        startedJob.setStatus(Job.Status.STARTED);
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()), Optional.of(startedJob));
+        when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenReturn(false);
+
+        assertThat(resume(key -> payload -> {})).isEqualTo(TestRunResumeOutcome.GONE);
+
+        verify(jobSyncExecutor, never()).deleteJob(anyLong());
+    }
+
+    @Test
+    void testStopOfARunThatIsNotPausedStopsTheJob() {
+        testWorkflowExecutor.stop(JOB_ID);
+
+        verify(jobSyncExecutor).stopJob(JOB_ID);
     }
 
     @Test
@@ -188,5 +292,34 @@ class TestWorkflowExecutorTest {
             .hasMessageContaining("'approve' (approval/v1/requestApproval)");
 
         verifyNoInteractions(jobSyncExecutor);
+    }
+
+    private Job createSuspendedJob() {
+        Job job = new Job();
+
+        job.setId(JOB_ID);
+        job.setMetadata(Map.of(MetadataConstants.JOB_RESUME_ID, JOB_RESUME_ID.toString()));
+        job.setStatus(Job.Status.STOPPED);
+
+        return job;
+    }
+
+    private PausedTestRuns getPausedTestRuns() {
+        return (PausedTestRuns) Objects.requireNonNull(
+            ReflectionTestUtils.getField(testWorkflowExecutor, "pausedTestRuns"));
+    }
+
+    private PausedTestRun putPausedTestRun() {
+        PausedTestRun pausedTestRun = new PausedTestRun(
+            JOB_ID, TenantContext.getCurrentTenantId(), WORKFLOW_ID, null, Instant.parse("2026-12-21T10:00:00Z"));
+
+        getPausedTestRuns().put(pausedTestRun);
+
+        return pausedTestRun;
+    }
+
+    private TestRunResumeOutcome resume(Function<String, SseStreamBridge> sseStreamBridgeFactory) {
+        return testWorkflowExecutor.resumeAsync(
+            JOB_ID, Map.of("approved", true), sseStreamBridgeFactory, (key, future) -> {}, key -> {});
     }
 }

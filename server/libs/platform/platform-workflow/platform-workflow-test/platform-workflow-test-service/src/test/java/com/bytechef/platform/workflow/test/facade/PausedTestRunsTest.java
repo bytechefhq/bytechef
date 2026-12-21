@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.platform.workflow.test.facade.PausedTestRuns.PausedTestRun;
 import com.bytechef.tenant.TenantContext;
+import com.github.benmanes.caffeine.cache.Scheduler;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -28,6 +29,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -47,7 +49,8 @@ class PausedTestRunsTest {
     @BeforeEach
     void beforeEach() {
         pausedTestRuns = new PausedTestRuns(
-            MAXIMUM_SIZE, EXPIRE_AFTER_ACCESS, tickerNanos::get, deletedPausedTestRuns::add);
+            MAXIMUM_SIZE, EXPIRE_AFTER_ACCESS, Scheduler.disabledScheduler(), tickerNanos::get,
+            deletedPausedTestRuns::add);
     }
 
     @Test
@@ -62,6 +65,34 @@ class PausedTestRunsTest {
 
         assertThat(deletedPausedTestRuns).containsExactly(pausedTestRun);
         assertThat(pausedTestRuns.peek(1L)).isEmpty();
+    }
+
+    @Test
+    void testExpiredRunIsDeletedByTheSchedulerWithoutACacheAccess() {
+        AtomicReference<Runnable> scheduledCleanUpReference = new AtomicReference<>();
+
+        Scheduler scheduler = (executor, command, delay, timeUnit) -> {
+            scheduledCleanUpReference.set(command);
+
+            return new CompletableFuture<>();
+        };
+
+        pausedTestRuns = new PausedTestRuns(
+            MAXIMUM_SIZE, EXPIRE_AFTER_ACCESS, scheduler, tickerNanos::get, deletedPausedTestRuns::add);
+
+        PausedTestRun pausedTestRun = createPausedTestRun(1L, Instant.parse("2026-12-21T10:00:00Z"));
+
+        pausedTestRuns.put(pausedTestRun);
+
+        tickerNanos.addAndGet(EXPIRE_AFTER_ACCESS.toNanos());
+
+        assertThat(deletedPausedTestRuns).isEmpty();
+
+        Runnable scheduledCleanUp = scheduledCleanUpReference.get();
+
+        scheduledCleanUp.run();
+
+        assertThat(deletedPausedTestRuns).containsExactly(pausedTestRun);
     }
 
     @Test
@@ -101,13 +132,11 @@ class PausedTestRunsTest {
 
         pausedTestRuns.put(pausedTestRun);
 
-        pausedTestRuns.discard(1L);
-
+        assertThat(pausedTestRuns.discard(1L)).isTrue();
         assertThat(deletedPausedTestRuns).containsExactly(pausedTestRun);
         assertThat(pausedTestRuns.peek(1L)).isEmpty();
 
-        pausedTestRuns.discard(1L);
-
+        assertThat(pausedTestRuns.discard(1L)).isFalse();
         assertThat(deletedPausedTestRuns).hasSize(1);
     }
 

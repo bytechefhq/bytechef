@@ -21,6 +21,7 @@ import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.RemovalCause;
+import com.github.benmanes.caffeine.cache.Scheduler;
 import com.github.benmanes.caffeine.cache.Ticker;
 import java.time.Duration;
 import java.time.Instant;
@@ -45,7 +46,10 @@ final class PausedTestRuns {
     private final Object lock = new Object();
     private final int maximumSize;
 
-    PausedTestRuns(int maximumSize, Duration expireAfterAccess, Ticker ticker, Consumer<PausedTestRun> deleter) {
+    PausedTestRuns(
+        int maximumSize, Duration expireAfterAccess, Scheduler scheduler, Ticker ticker,
+        Consumer<PausedTestRun> deleter) {
+
         this.cache = Caffeine.newBuilder()
             .executor(Runnable::run)
             .expireAfterAccess(expireAfterAccess)
@@ -54,6 +58,7 @@ final class PausedTestRuns {
                     deleter.accept(pausedTestRun);
                 }
             })
+            .scheduler(scheduler)
             .ticker(ticker)
             .build();
         this.deleter = deleter;
@@ -64,13 +69,17 @@ final class PausedTestRuns {
         cache.cleanUp();
     }
 
-    void discard(long jobId) {
+    boolean discard(long jobId) {
         PausedTestRun pausedTestRun = cache.asMap()
             .remove(TenantCacheKeyUtils.getKey(jobId));
 
-        if (pausedTestRun != null) {
-            deleter.accept(pausedTestRun);
+        if (pausedTestRun == null) {
+            return false;
         }
+
+        deleter.accept(pausedTestRun);
+
+        return true;
     }
 
     Optional<PausedTestRun> peek(long jobId) {

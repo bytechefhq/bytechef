@@ -81,6 +81,7 @@ import com.bytechef.platform.workflow.test.exception.WorkflowTestErrorType;
 import com.bytechef.platform.workflow.test.facade.PausedTestRuns.PausedTestRun;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
+import com.github.benmanes.caffeine.cache.Scheduler;
 import com.github.benmanes.caffeine.cache.Ticker;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
@@ -152,7 +153,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         this.jobService = jobService;
         this.jobSyncExecutor = jobSyncExecutor;
         this.pausedTestRuns = new PausedTestRuns(
-            PAUSED_TEST_RUNS_MAXIMUM_SIZE, PAUSED_TEST_RUN_EXPIRE_AFTER_ACCESS, Ticker.systemTicker(),
+            PAUSED_TEST_RUNS_MAXIMUM_SIZE, PAUSED_TEST_RUN_EXPIRE_AFTER_ACCESS, Scheduler.systemScheduler(),
+            Ticker.systemTicker(),
             pausedTestRun -> deletePausedTestRun(jobService, jobSyncExecutor, taskStateFacade, pausedTestRun));
         this.taskDispatcherDefinitionService = taskDispatcherDefinitionService;
         this.taskExecutionService = taskExecutionService;
@@ -247,14 +249,21 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         TestRunOwner testRunOwner = new TestRunOwner(
             pausedTestRun.tenantId(), pausedTestRun.workflowId(), pausedTestRun.userLogin());
 
-        JobStream jobStream = openJobStream(jobId, testRunOwner.tenantId(), key -> {}, sseStreamBridgeFactory);
+        JobStream jobStream = null;
 
         boolean resumed;
 
         try {
+            jobStream = openJobStream(jobId, testRunOwner.tenantId(), key -> {}, sseStreamBridgeFactory);
+
+            sendStartEvent(
+                jobStream.sseStreamBridge(), Map.of("jobId", String.valueOf(jobId), "resumed", true));
+
             resumed = jobSyncExecutor.resumeJob(jobId, resumeData);
         } catch (RuntimeException runtimeException) {
-            closeJobStream(jobStream);
+            if (jobStream != null) {
+                closeJobStream(jobStream);
+            }
 
             pausedTestRuns.put(pausedTestRun);
 
@@ -268,12 +277,18 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 log.debug("Job {} could not be claimed for a resume", jobId);
             }
 
+            boolean stillSuspended = jobService.fetchJob(jobId)
+                .map(SuspendedJobs::isSuspended)
+                .orElse(false);
+
+            if (stillSuspended) {
+                deletePausedTestRun(jobService, jobSyncExecutor, taskStateFacade, pausedTestRun);
+            }
+
             return TestRunResumeOutcome.GONE;
         }
 
-        streamRun(
-            jobId, jobStream, testRunOwner, Map.of("jobId", String.valueOf(jobId), "resumed", true),
-            afterFutureCallback, whenCompleteCallback);
+        streamRun(jobId, jobStream, testRunOwner, null, afterFutureCallback, whenCompleteCallback);
 
         return TestRunResumeOutcome.RESUMED;
     }
@@ -314,15 +329,9 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
     @Override
     public void stop(long jobId) {
-        if (pausedTestRuns.peek(jobId)
-            .isPresent()) {
-
-            pausedTestRuns.discard(jobId);
-
-            return;
+        if (!pausedTestRuns.discard(jobId)) {
+            jobSyncExecutor.stopJob(jobId);
         }
-
-        jobSyncExecutor.stopJob(jobId);
     }
 
     private JobDTO await(long jobId) {
@@ -429,8 +438,17 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN));
     }
 
+    private static void sendStartEvent(SseStreamBridge sseStreamBridge, Map<String, ?> startPayload) {
+        sseStreamBridge.onEvent(Map.of("event", "start", "payload", startPayload));
+    }
+
+    /**
+     * Streams the run until it finishes or pauses. A null start payload means that the start event was already sent. A
+     * cancelled run may still pause after its future completed, so the cancellation is recorded before the run is
+     * stopped and checked after the pause is stored: whichever comes last deletes the paused run.
+     */
     private void streamRun(
-        long jobId, JobStream jobStream, TestRunOwner testRunOwner, Map<String, ?> startPayload,
+        long jobId, JobStream jobStream, TestRunOwner testRunOwner, @Nullable Map<String, ?> startPayload,
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
         Consumer<String> whenCompleteCallback) {
 
@@ -439,16 +457,23 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         JobProgressPublisher jobProgressPublisher = jobStream.jobProgressPublisher();
         List<AutoCloseable> handles = jobStream.handles();
 
+        AtomicBoolean cancelled = new AtomicBoolean();
         AtomicReference<List<Map<String, Object>>> pauseEventsReference = new AtomicReference<>();
 
         CompletableFuture<WorkflowTestExecutionDTO> future = CompletableFuture.supplyAsync(
             () -> TenantContext.callWithTenantId(testRunOwner.tenantId(), () -> {
-                sseStreamBridge.onEvent(Map.of("event", "start", "payload", startPayload));
+                if (startPayload != null) {
+                    sendStartEvent(sseStreamBridge, startPayload);
+                }
 
                 RunEnd runEnd = await(jobId, testRunOwner);
 
                 if (runEnd.pauseEvents() != null) {
                     pauseEventsReference.set(runEnd.pauseEvents());
+
+                    if (cancelled.get()) {
+                        pausedTestRuns.discard(jobId);
+                    }
 
                     return null;
                 }
@@ -466,7 +491,9 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
                 if (throwable != null) {
                     if (throwable instanceof CancellationException) {
-                        stop(jobId);
+                        cancelled.set(true);
+
+                        TenantContext.runWithTenantId(testRunOwner.tenantId(), () -> stop(jobId));
                     }
 
                     sseStreamBridge.onEvent(
