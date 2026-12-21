@@ -1,5 +1,13 @@
 import Button from '@/components/Button/Button';
-import {Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogMain} from '@/components/Dialog';
+import {
+    Dialog,
+    DialogBody,
+    DialogContent,
+    type DialogContentSizeType,
+    DialogFooter,
+    DialogHeader,
+    DialogMain,
+} from '@/components/Dialog';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
@@ -8,6 +16,7 @@ import {ClusterElementProvider} from '@/pages/platform/workflow-editor/component
 import Properties from '@/pages/platform/workflow-editor/components/properties/Properties';
 import {WorkflowMockProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import ConnectionDialog from '@/shared/components/connection/ConnectionDialog';
+import {Connection} from '@/shared/middleware/automation/configuration';
 import {useClusterElementDefinitionQuery} from '@/shared/middleware/graphql';
 import {ComponentOperationType} from '@/shared/middleware/graphql-types';
 import {useCreateConnectionMutation} from '@/shared/mutations/automation/connections.mutations';
@@ -48,6 +57,9 @@ export interface ComponentConfigDialogValuesI {
 }
 
 interface ComponentConfigDialogPropsI {
+    connectionFilter?: (connection: Connection) => boolean;
+    connectionPrefillValue?: string;
+    connectionRequired?: boolean;
     onClose: () => void;
     onSubmit: (values: ComponentConfigDialogValuesI) => Promise<void> | void;
     open: boolean;
@@ -59,10 +71,15 @@ interface ComponentConfigDialogPropsI {
     title?: string;
     description?: string;
     initialValues?: ComponentConfigDialogInitialValuesI;
+    selectionKey?: string;
+    size?: DialogContentSizeType;
     workspaceId: number;
 }
 
 const ComponentConfigDialog = ({
+    connectionFilter,
+    connectionPrefillValue,
+    connectionRequired,
     description,
     excludedPropertyNames,
     initialValues,
@@ -71,6 +88,8 @@ const ComponentConfigDialog = ({
     open,
     pending,
     picker,
+    selectionKey,
+    size = 'md',
     submitLabel,
     target,
     title,
@@ -79,14 +98,23 @@ const ComponentConfigDialog = ({
     const [activeTab, setActiveTab] = useState<'connection' | 'properties'>('connection');
     const [showCreateConnection, setShowCreateConnection] = useState(false);
 
-    const {connections, connectionsLoading, form, handleFormSubmit, properties, propertiesLoading} =
-        useComponentConfigForm({
-            excludedPropertyNames,
-            initialValues,
-            onSubmit,
-            target,
-            workspaceId,
-        });
+    const {
+        connections,
+        connectionsLoading,
+        form,
+        handleConnectionCreate,
+        handleFormSubmit,
+        properties,
+        propertiesLoading,
+    } = useComponentConfigForm({
+        connectionFilter,
+        excludedPropertyNames,
+        initialValues,
+        onSubmit,
+        selectionKey,
+        target,
+        workspaceId,
+    });
 
     const {data: componentDefinitions} = useGetComponentDefinitionsQuery({connectionDefinitions: true});
 
@@ -115,7 +143,8 @@ const ComponentConfigDialog = ({
         parameters: formValues.parameters ?? {},
     });
 
-    const submitDisabled = pending || target == null || (connections.length > 1 && !formValues.connectionId);
+    const submitDisabled =
+        pending || target == null || ((connectionRequired || connections.length > 1) && !formValues.connectionId);
     const resolvedTitle = title ?? `Configure ${target?.title || target?.clusterElementName || 'tool'}`;
     const resolvedDescription =
         description ??
@@ -158,7 +187,7 @@ const ComponentConfigDialog = ({
     return (
         <WorkflowMockProvider>
             <Dialog onOpenChange={(nextOpen) => !nextOpen && onClose()} open={open}>
-                <DialogContent size="md">
+                <DialogContent size={size}>
                     <DialogMain>
                         <DialogHeader description={resolvedDescription} title={resolvedTitle} />
 
@@ -279,9 +308,10 @@ const ComponentConfigDialog = ({
                                                             componentDefinitions={componentDefinitions}
                                                             connectionTagsQueryKey={ConnectionKeys.connectionTags}
                                                             connectionsQueryKey={ConnectionKeys.connections}
+                                                            initialPrefillValue={connectionPrefillValue}
                                                             onClose={() => setShowCreateConnection(false)}
                                                             onConnectionCreate={(newId) => {
-                                                                form.setValue('connectionId', String(newId));
+                                                                handleConnectionCreate(newId);
 
                                                                 setShowCreateConnection(false);
                                                             }}
@@ -322,20 +352,26 @@ const ComponentConfigDialog = ({
 export default ComponentConfigDialog;
 
 interface UseComponentConfigFormPropsI {
+    connectionFilter?: (connection: Connection) => boolean;
     excludedPropertyNames?: string[];
     initialValues?: ComponentConfigDialogInitialValuesI;
     onSubmit: (values: ComponentConfigDialogValuesI) => Promise<void> | void;
+    selectionKey?: string;
     target: ComponentConfigDialogTargetI | null;
     workspaceId: number;
 }
 
 function useComponentConfigForm({
+    connectionFilter,
     excludedPropertyNames,
     initialValues,
     onSubmit,
+    selectionKey,
     target,
     workspaceId,
 }: UseComponentConfigFormPropsI) {
+    const [createdConnection, setCreatedConnection] = useState<{id: string; selectionKey?: string} | null>(null);
+
     const lastDefaultsRef = useRef<{connectionId?: string; parameters: Record<string, unknown>}>({parameters: {}});
     const lastResetKeyRef = useRef<string | undefined>(undefined);
     const lastTargetKeyRef = useRef<string | null>(null);
@@ -364,7 +400,7 @@ function useComponentConfigForm({
 
     const propertiesLoading = isTriggerTarget ? triggerLoading : clusterElementLoading;
 
-    const {data: connections, isLoading: connectionsLoading} = useGetWorkspaceConnectionsQuery(
+    const {data: componentConnections, isLoading: connectionsLoading} = useGetWorkspaceConnectionsQuery(
         {
             componentName: target?.componentName ?? '',
             environmentId: environmentId ?? undefined,
@@ -372,6 +408,19 @@ function useComponentConfigForm({
         },
         target != null
     );
+
+    const connections = useMemo(() => {
+        if (!connectionFilter) {
+            return componentConnections;
+        }
+
+        const createdConnectionId =
+            createdConnection?.selectionKey === selectionKey ? createdConnection?.id : undefined;
+
+        return componentConnections?.filter(
+            (connection) => connectionFilter(connection) || String(connection.id) === createdConnectionId
+        );
+    }, [componentConnections, connectionFilter, createdConnection, selectionKey]);
 
     const excludedPropertyNamesKey = (excludedPropertyNames ?? []).join(',');
 
@@ -456,6 +505,7 @@ function useComponentConfigForm({
         target?.componentVersion,
         target?.clusterElementName,
         propertiesLoading,
+        selectionKey,
     ]);
 
     const resetKey = JSON.stringify([targetKey, initialValues ?? null]);
@@ -496,6 +546,12 @@ function useComponentConfigForm({
         form.setValue('connectionId', defaultConnectionId);
     }, [defaultConnectionId, form]);
 
+    const handleConnectionCreate = (connectionId: number) => {
+        setCreatedConnection({id: String(connectionId), selectionKey});
+
+        form.setValue('connectionId', String(connectionId));
+    };
+
     const sanitize = (record: Record<string, unknown>): Record<string, unknown> =>
         Object.fromEntries(
             Object.entries(record).map(([key, value]) => {
@@ -526,6 +582,7 @@ function useComponentConfigForm({
         connections: connections ?? [],
         connectionsLoading,
         form,
+        handleConnectionCreate,
         handleFormSubmit,
         properties,
         propertiesLoading,

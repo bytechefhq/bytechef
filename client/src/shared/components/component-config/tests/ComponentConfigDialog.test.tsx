@@ -8,6 +8,8 @@ import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ComponentConfigDialog, {ComponentConfigDialogTargetI} from '../ComponentConfigDialog';
 
+type ComponentConfigDialogPropsType = Parameters<typeof ComponentConfigDialog>[0];
+
 beforeAll(() => {
     Element.prototype.hasPointerCapture = vi.fn(() => false);
     Element.prototype.setPointerCapture = vi.fn();
@@ -31,7 +33,10 @@ const {CLUSTER_ELEMENT_DEFINITION_RESULT, EMPTY_LIST_RESULT, EMPTY_RESULT, mutab
     mutable: {
         clusterElementContextValue: {} as Record<string, unknown>,
         componentDefinitionResult: {data: undefined, isLoading: false} as Record<string, unknown>,
-        connectionsResult: {data: [] as {id: number; name: string}[], isLoading: false},
+        connectionsResult: {
+            data: [] as {connectionParameters?: {url: string}; id: number; name: string}[],
+            isLoading: false,
+        },
     },
 }));
 
@@ -70,9 +75,19 @@ vi.mock('@/pages/platform/workflow-editor/providers/workflowEditorProvider', () 
 }));
 
 vi.mock('@/shared/components/connection/ConnectionDialog', () => ({
-    default: ({onClose, onConnectionCreate}: {onClose: () => void; onConnectionCreate: (id: number) => void}) => (
+    default: ({
+        initialPrefillValue,
+        onClose,
+        onConnectionCreate,
+    }: {
+        initialPrefillValue?: string;
+        onClose: () => void;
+        onConnectionCreate: (id: number) => void;
+    }) => (
         <div>
             <span>connection-dialog</span>
+
+            <span>{`prefill:${initialPrefillValue}`}</span>
 
             <button onClick={onClose} type="button">
                 Dismiss connection dialog
@@ -434,5 +449,165 @@ describe('ComponentConfigDialog', () => {
         fireEvent.submit(screen.getByRole('button', {name: 'Save'}).closest('form')!);
 
         expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    describe('connections of a chosen server', () => {
+        const NOTION_URL = 'https://mcp.notion.com/mcp';
+        const LINEAR_URL = 'https://mcp.linear.app/mcp';
+
+        const LINEAR_CONNECTION = {connectionParameters: {url: LINEAR_URL}, id: 3, name: 'Team Linear'};
+        const NOTION_CONNECTION = {connectionParameters: {url: NOTION_URL}, id: 4, name: 'Team Notion'};
+        const SECOND_NOTION_CONNECTION = {connectionParameters: {url: NOTION_URL}, id: 5, name: 'My Notion'};
+
+        const acceptUrl =
+            (url: string): ComponentConfigDialogPropsType['connectionFilter'] =>
+            (connection) =>
+                connection.connectionParameters?.url === url;
+
+        const acceptLinear = acceptUrl(LINEAR_URL);
+        const acceptNotion = acceptUrl(NOTION_URL);
+        const acceptNothing = acceptUrl('https://nothing.example.com');
+
+        const onSubmit = vi.fn();
+
+        const getDialog = (props: Partial<ComponentConfigDialogPropsType>) => (
+            <QueryClientProvider client={new QueryClient()}>
+                <TooltipProvider>
+                    <ComponentConfigDialog
+                        onClose={vi.fn()}
+                        onSubmit={onSubmit}
+                        open
+                        target={TARGET}
+                        workspaceId={7}
+                        {...props}
+                    />
+                </TooltipProvider>
+            </QueryClientProvider>
+        );
+
+        const save = async (user: ReturnType<typeof userEvent.setup>) =>
+            user.click(screen.getByRole('button', {name: 'Save'}));
+
+        const expectSubmittedConnection = async (connectionId: string) =>
+            waitFor(() => {
+                expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({connectionId}));
+            });
+
+        beforeEach(() => {
+            onSubmit.mockReset();
+
+            mutable.componentDefinitionResult = {data: {connection: {}, name: 'mcpClient'}, isLoading: false};
+        });
+
+        it('does not select or submit the only connection when the filter rejects it', () => {
+            mutable.connectionsResult = {data: [LINEAR_CONNECTION], isLoading: false};
+
+            render(getDialog({connectionFilter: acceptNotion, connectionRequired: true}));
+
+            expect(screen.getByRole('combobox')).toHaveTextContent('No connections available');
+            expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+        });
+
+        it('pre-selects the only connection the filter accepts', async () => {
+            mutable.connectionsResult = {data: [LINEAR_CONNECTION, NOTION_CONNECTION], isLoading: false};
+
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            render(getDialog({connectionFilter: acceptNotion, connectionRequired: true}));
+
+            await save(user);
+
+            await expectSubmittedConnection('4');
+        });
+
+        it('drops the picked connection when the selection key changes', async () => {
+            mutable.connectionsResult = {
+                data: [LINEAR_CONNECTION, NOTION_CONNECTION, SECOND_NOTION_CONNECTION],
+                isLoading: false,
+            };
+
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            const {rerender} = render(
+                getDialog({connectionFilter: acceptNotion, connectionRequired: true, selectionKey: 'notion'})
+            );
+
+            await user.click(screen.getByRole('combobox'));
+            await user.click(await screen.findByRole('option', {name: 'My Notion'}));
+
+            rerender(getDialog({connectionFilter: acceptLinear, connectionRequired: true, selectionKey: 'linear'}));
+
+            await save(user);
+
+            await expectSubmittedConnection('3');
+        });
+
+        it('selects nothing after the selection key changes when no connection fits', async () => {
+            mutable.connectionsResult = {data: [NOTION_CONNECTION], isLoading: false};
+
+            const {rerender} = render(
+                getDialog({connectionFilter: acceptNotion, connectionRequired: true, selectionKey: 'notion'})
+            );
+
+            expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+
+            rerender(getDialog({connectionFilter: acceptNothing, connectionRequired: true, selectionKey: 'other'}));
+
+            await waitFor(() => {
+                expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+            });
+        });
+
+        it('keeps a connection created here although the filter rejects it, until the selection key changes', async () => {
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            const notionProps = {connectionFilter: acceptNotion, connectionRequired: true, selectionKey: 'notion'};
+
+            const {rerender} = render(getDialog(notionProps));
+
+            await user.click(screen.getByRole('button', {name: 'Create new connection'}));
+            await user.click(screen.getByRole('button', {name: 'Finish connection'}));
+
+            mutable.connectionsResult = {
+                data: [{connectionParameters: {url: 'https://proxy.example.com'}, id: 9, name: 'Proxied Notion'}],
+                isLoading: false,
+            };
+
+            rerender(getDialog(notionProps));
+
+            expect(screen.getByRole('combobox')).toHaveTextContent('Proxied Notion');
+
+            await save(user);
+
+            await expectSubmittedConnection('9');
+
+            rerender(getDialog({connectionFilter: acceptLinear, connectionRequired: true, selectionKey: 'linear'}));
+
+            await waitFor(() => {
+                expect(screen.getByRole('combobox')).toHaveTextContent('No connections available');
+            });
+
+            expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+        });
+
+        it('requires a connection only when asked to', () => {
+            const {rerender} = render(getDialog({connectionRequired: true}));
+
+            expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+
+            rerender(getDialog({}));
+
+            expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+        });
+
+        it('passes the prefill value to the connection dialog', async () => {
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            render(getDialog({connectionPrefillValue: 'notion'}));
+
+            await user.click(screen.getByRole('button', {name: 'Create new connection'}));
+
+            expect(screen.getByText('prefill:notion')).toBeInTheDocument();
+        });
     });
 });
