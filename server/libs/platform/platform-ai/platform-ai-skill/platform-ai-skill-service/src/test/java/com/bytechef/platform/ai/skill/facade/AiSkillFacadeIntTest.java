@@ -359,6 +359,25 @@ class AiSkillFacadeIntTest {
     }
 
     @Test
+    void testUpdateAiSkillKeepsSingleSkillMdEntryWhenArchiveNamesItInLowercase() {
+        AiSkill aiSkill = saveSkill(
+            "lowercase-rename",
+            createZipBytes("skill.md", "---\nname: \"lowercase-rename\"\ndescription: \"d\"\n---\n\nDo X."));
+
+        AiSkill result = aiSkillFacade.updateAiSkill(aiSkill.getId(), "renamed-skill", "d");
+
+        Map<String, String> entries = readStoredZipEntries(findPersisted(result));
+
+        List<String> skillMdEntryNames = entries.keySet()
+            .stream()
+            .filter(entryName -> entryName.equalsIgnoreCase("SKILL.md"))
+            .toList();
+
+        assertThat(skillMdEntryNames).containsExactly("skill.md");
+        assertThat(entries.get("skill.md")).contains("name: \"renamed-skill\"");
+    }
+
+    @Test
     void testGetAiSkillFileContentWithPathTraversal() {
         assertThatThrownBy(() -> aiSkillFacade.getAiSkillFileContent(1L, "../etc/passwd"))
             .isInstanceOf(IllegalArgumentException.class)

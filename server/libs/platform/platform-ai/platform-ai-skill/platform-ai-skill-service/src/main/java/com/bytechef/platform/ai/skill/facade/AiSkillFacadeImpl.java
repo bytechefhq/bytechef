@@ -623,9 +623,23 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     private byte[] replaceZipEntry(byte[] existingZipBytes, String targetPath, byte[] newContentBytes) {
         Map<String, byte[]> entries = readZipEntries(existingZipBytes);
 
-        entries.put(targetPath, newContentBytes);
+        entries.put(resolveEntryName(entries, targetPath), newContentBytes);
 
         return writeZipEntries(entries);
+    }
+
+    private String resolveEntryName(Map<String, byte[]> entries, String targetPath) {
+        if (!SKILL_MD_FILENAME.equalsIgnoreCase(targetPath)) {
+            return targetPath;
+        }
+
+        for (String entryName : entries.keySet()) {
+            if (SKILL_MD_FILENAME.equalsIgnoreCase(entryName)) {
+                return entryName;
+            }
+        }
+
+        return targetPath;
     }
 
     private byte[] removeZipEntry(byte[] existingZipBytes, String targetPath) {
