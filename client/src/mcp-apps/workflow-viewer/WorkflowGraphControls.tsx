@@ -12,7 +12,7 @@ export default function WorkflowGraphControls({direction, onToggleDirection}: Wo
 
     return (
         <Panel position="bottom-left">
-            <div className="flex flex-col items-center justify-center rounded-md border border-stroke-neutral-secondary bg-white">
+            <div className="flex flex-col items-center justify-center rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary text-content-neutral-primary">
                 <button
                     aria-label={direction === 'LR' ? 'Switch to vertical layout' : 'Switch to horizontal layout'}
                     className="p-2 hover:bg-surface-neutral-primary-hover"
