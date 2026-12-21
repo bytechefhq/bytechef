@@ -24,6 +24,8 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.Depl
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.ProjectDeploymentLineage;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.promotion.ProjectDeploymentDependencyPromoter;
+import com.bytechef.automation.configuration.promotion.ProjectDeploymentDependencyPromoter.PromotedDependencies;
 import com.bytechef.automation.configuration.tool.RollbackProjectDeploymentToolCallback.AddedWorkflowOutput;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -39,6 +41,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.security.access.AccessDeniedException;
 import tools.jackson.core.JacksonException;
 
 /**
@@ -55,26 +58,31 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
         .map(Environment::name)
         .collect(Collectors.joining(", "));
 
-    private static final String DESCRIPTION = """
-        Promote a workflow to another environment. Use this when the user says "promote my customer-support
-        workflow to production" or "deploy v3 of my workflow to staging." Pass projectId (numeric, from
-        listWorkflows), projectVersion (a PUBLISHED version, not the current DRAFT), targetEnvironment (one of:
-        %s), and optionally enable (default false). A project's deployments in different environments are linked
-        by a shared identity. When the target environment already has the deployment linked to this project's
-        deployments, it is upgraded to projectVersion: it keeps its id, its enabled state and its connections,
-        and only workflows new in that version are added. Otherwise a new deployment is created and linked, every
-        workflow and agent of the version added with the connections selected for the target environment in the
-        current draft. When the project has deployments that are not linked to each other, the call fails with
-        their ids; pass projectDeploymentId (any of them, in any environment) to choose which one to promote.
-        Returns {projectDeploymentId, projectId, projectVersion, environment, upgraded, enabled, workflows,
-        addedWorkflows}. workflows (on create) lists {workflow, enabled, missing}; addedWorkflows (on upgrade)
-        lists {workflowId, workflow, enabled, missing, enableError}. One with a non-empty missing list is
-        switched off and does not run. Tell the user what is missing and why. Once you have it, call
-        getProjectDeployment for the ids and names, and updateProjectDeploymentWorkflow to set it and switch the
-        workflow on. When no workflow is ready, a new deployment stays disabled even with enable=true. When
-        enabling fails, the result has enableError: the deployment exists but is disabled, so do not promote
-        again, solve the reason and call toggleProjectDeployment.""".formatted(
-        SUPPORTED_ENVIRONMENTS);
+    private static final String DESCRIPTION =
+        """
+            Promote a workflow to another environment. Use this when the user says "promote my customer-support
+            workflow to production" or "deploy v3 of my workflow to staging." Pass projectId (numeric, from
+            listWorkflows), projectVersion (a PUBLISHED version, not the current DRAFT), targetEnvironment (one of:
+            %s), and optionally enable (default false). A project's deployments in different environments are linked
+            by a shared identity. When the target environment already has the deployment linked to this project's
+            deployments, it is upgraded to projectVersion: it keeps its id, its enabled state and its connections,
+            and only workflows new in that version are added. Otherwise a new deployment is created and linked, every
+            workflow and agent of the version added with the connections selected for the target environment in the
+            current draft. When the project has deployments that are not linked to each other, the call fails with
+            their ids; pass projectDeploymentId (any of them, in any environment) to choose which one to promote.
+            Returns {projectDeploymentId, projectId, projectVersion, environment, upgraded, enabled, workflows,
+            addedWorkflows, promotedDependencies, warnings}. workflows (on create) lists {workflow, enabled, missing}; addedWorkflows (on upgrade)
+            lists {workflowId, workflow, enabled, missing, enableError}. One with a non-empty missing list is
+            switched off and does not run. Tell the user what is missing and why. Once you have it, call
+            getProjectDeployment for the ids and names, and updateProjectDeploymentWorkflow to set it and switch the
+            workflow on. When no workflow is ready, a new deployment stays disabled even with enable=true. When
+            enabling fails, the result has enableError: the deployment exists but is disabled, so do not promote
+            again, solve the reason and call toggleProjectDeployment. The data tables and knowledge bases the version's
+            workflows use are first created or updated in the target environment from the environment below it (rows and
+            documents are not copied); the result lists them in promotedDependencies, and warnings says which ones could
+            not be promoted. Tell the user about every warning."""
+            .formatted(
+                SUPPORTED_ENVIRONMENTS);
 
     private static final String INPUT_SCHEMA =
         """
@@ -92,11 +100,20 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
                 "required": ["projectId", "projectVersion", "targetEnvironment"]
             }""";
 
+    private final @Nullable ProjectDeploymentDependencyPromoter projectDeploymentDependencyPromoter;
     private final ProjectDeploymentFacade projectDeploymentFacade;
     private final ProjectFacade projectFacade;
 
-    @SuppressFBWarnings("EI_EXPOSE_REP2")
     public PromoteWorkflowToolCallback(ProjectDeploymentFacade projectDeploymentFacade, ProjectFacade projectFacade) {
+        this(projectDeploymentFacade, projectFacade, null);
+    }
+
+    @SuppressFBWarnings("EI_EXPOSE_REP2")
+    public PromoteWorkflowToolCallback(
+        ProjectDeploymentFacade projectDeploymentFacade, ProjectFacade projectFacade,
+        @Nullable ProjectDeploymentDependencyPromoter projectDeploymentDependencyPromoter) {
+
+        this.projectDeploymentDependencyPromoter = projectDeploymentDependencyPromoter;
         this.projectDeploymentFacade = projectDeploymentFacade;
         this.projectFacade = projectFacade;
     }
@@ -184,8 +201,18 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
 
             Long targetProjectDeploymentId = projectDeploymentLineage.targetProjectDeploymentId();
 
+            PromotedDependencies promotedDependencies;
+
+            try {
+                promotedDependencies = promoteDependencies(projectId, input.projectVersion(), targetEnvironment);
+            } catch (AccessDeniedException accessDeniedException) {
+                return toolError(
+                    "You cannot promote the data tables or knowledge bases this version uses to " +
+                        targetEnvironment + "; nothing was promoted.");
+            }
+
             if (targetProjectDeploymentId != null) {
-                return upgrade(targetProjectDeploymentId, projectId, input, targetEnvironment);
+                return upgrade(targetProjectDeploymentId, projectId, input, targetEnvironment, promotedDependencies);
             }
 
             DeployedProject deployedProject = projectDeploymentFacade.deployProject(
@@ -202,7 +229,8 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
             return writeResult(
                 new PromoteWorkflowOutput(
                     deployedProjectDeploymentId, projectId, input.projectVersion(), targetEnvironment.name(), false,
-                    enable && enableError == null, enableError, deployedWorkflows, List.of()));
+                    enable && enableError == null, enableError, deployedWorkflows, List.of(),
+                    promotedDependencies.promotedDependencies(), promotedDependencies.warnings()));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (IllegalArgumentException | com.bytechef.exception.ConfigurationException exception) {
@@ -212,8 +240,19 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
         }
     }
 
+    private PromotedDependencies promoteDependencies(
+        long projectId, int projectVersion, Environment targetEnvironment) {
+
+        if (projectDeploymentDependencyPromoter == null) {
+            return PromotedDependencies.NONE;
+        }
+
+        return projectDeploymentDependencyPromoter.promoteDependencies(projectId, projectVersion, targetEnvironment);
+    }
+
     private String upgrade(
-        long projectDeploymentId, long projectId, PromoteWorkflowInput input, Environment targetEnvironment) {
+        long projectDeploymentId, long projectId, PromoteWorkflowInput input, Environment targetEnvironment,
+        PromotedDependencies promotedDependencies) {
 
         ProjectDeploymentDTO projectDeployment = projectDeploymentFacade.getProjectDeployment(projectDeploymentId);
 
@@ -240,7 +279,8 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
         return writeResult(
             new PromoteWorkflowOutput(
                 projectDeploymentId, projectId, input.projectVersion(), targetEnvironment.name(), true, enabled,
-                enableError, List.of(), addedWorkflowOutputs));
+                enableError, List.of(), addedWorkflowOutputs, promotedDependencies.promotedDependencies(),
+                promotedDependencies.warnings()));
     }
 
     private @Nullable String enableProjectDeployment(long projectDeploymentId) {
@@ -268,11 +308,15 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
         long projectDeploymentId, long projectId, int projectVersion, String environment, boolean upgraded,
         boolean enabled, @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String enableError,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<DeployedWorkflow> workflows,
-        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<AddedWorkflowOutput> addedWorkflows) {
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<AddedWorkflowOutput> addedWorkflows,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> promotedDependencies,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> warnings) {
 
         public PromoteWorkflowOutput {
             workflows = List.copyOf(workflows);
             addedWorkflows = List.copyOf(addedWorkflows);
+            promotedDependencies = List.copyOf(promotedDependencies);
+            warnings = List.copyOf(warnings);
         }
     }
 
