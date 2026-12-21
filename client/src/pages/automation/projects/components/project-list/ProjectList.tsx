@@ -155,7 +155,9 @@ const ProjectList = ({
                                     <ProjectAgentCreationActions placement="tabRow" project={project} />
                                 ) : undefined
                             }
-                            agentsContent={<ProjectAgentList project={project} />}
+                            agentsContent={
+                                <ProjectAgentList componentDefinitions={componentDefinitions} project={project} />
+                            }
                             dataSyncCount={dataSyncCount}
                             dataSyncsActions={
                                 dataSyncCount > 0 ? (
