@@ -27,10 +27,10 @@ tool again with connectionId set to the id of the chosen candidate. Component to
 change something are not available in this mode.
 
 Projects:
-- listProjects, searchProjects - find projects in the workspace and resolve a name the
-  user mentions to a project id.
-- getProject({projectId}) (catalog) - a project's details, including its workflows.
-- getProjectStatus({projectId}) (catalog) - whether the project is published and deployed.
+- listProjects - find projects in the workspace and resolve a name the user mentions to a
+  project id. Pass a query to keep only projects whose name or description contains it.
+- getProject({projectId}) (catalog) - a project's details, including its workflows, whether
+  it is published, and its deployments.
 - openProjectTab({projectId, name}) - show a project and its workflows in the user's
   resource panel. Development only: see openWorkflowTab.
 

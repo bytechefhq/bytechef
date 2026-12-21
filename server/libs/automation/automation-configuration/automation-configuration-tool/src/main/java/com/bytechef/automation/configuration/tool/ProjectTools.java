@@ -31,7 +31,6 @@ import com.bytechef.automation.configuration.tool.model.ProjectDeploymentStatusI
 import com.bytechef.automation.configuration.tool.model.ProjectDetailInfo;
 import com.bytechef.automation.configuration.tool.model.ProjectInfo;
 import com.bytechef.automation.configuration.tool.model.ProjectPublishInfo;
-import com.bytechef.automation.configuration.tool.model.ProjectStatusInfo;
 import com.bytechef.automation.configuration.tool.model.ProjectVersionInfo;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
@@ -149,64 +148,6 @@ public class ProjectTools {
             log.error("getProject({}): Failed to get project {}", projectId, projectId, e);
 
             throw ToolUtils.toToolExecutionException("get project", e, ProjectErrorType.GET_PROJECT);
-        }
-    }
-
-    @Tool(
-        description = "Full-text search across the projects of a workspace. Returns a list of projects matching the search query in name or description. In an embedded chat confined to one project, returns only that project and ignores workspaceId.")
-    public List<ProjectInfo> searchProjects(
-        @ToolParam(description = "The search query to match against project names and descriptions") String query,
-        @ToolParam(
-            required = false, description = AutomationToolInvocationContext.WORKSPACE_ID_DESCRIPTION) Long workspaceId,
-        ToolContext toolContext) {
-
-        Long scopedProjectId = scopedProjectGuard.fetchScopedProjectId(toolContext);
-        Long resolvedWorkspaceId = scopedProjectId == null
-            ? requireWorkspaceId(workspaceId, toolContext, ProjectErrorType.SEARCH_PROJECTS) : null;
-
-        try {
-            List<ProjectInfo> matchingProjects = getMatchingProjects(scopedProjectId, resolvedWorkspaceId, query);
-
-            if (log.isDebugEnabled()) {
-                log.debug(
-                    "searchProjects({}): Found {} projects matching query '{}'", query, matchingProjects.size(), query);
-            }
-
-            return matchingProjects;
-        } catch (Exception e) {
-            log.error("searchProjects({}): Failed to search projects with query '{}'", query, query, e);
-
-            throw ToolUtils.toToolExecutionException("search projects", e, ProjectErrorType.SEARCH_PROJECTS);
-        }
-    }
-
-    @Tool(
-        description = "Get project deployment and execution status. Returns detailed status information including deployment environments and their states.")
-    public ProjectStatusInfo getProjectStatus(
-        @ToolParam(description = "The ID of the project to get status for") long projectId, ToolContext toolContext) {
-
-        scopedProjectGuard.checkProject(projectId, ScopedProjectGuard.WORKFLOW_VIEW, toolContext,
-            ProjectErrorType.GET_PROJECT_STATUS);
-
-        try {
-            ProjectDTO projectDTO = projectFacade.getProject(projectId);
-
-            List<ProjectDeploymentStatusInfo> deploymentStatuses = getProjectDeploymentStatusInfos(projectDTO);
-
-            if (log.isDebugEnabled()) {
-                log.debug(
-                    "getProjectStatus({}): Retrieved status for project {} with {} deployments", projectId, projectId,
-                    deploymentStatuses.size());
-            }
-
-            return new ProjectStatusInfo(
-                projectDTO.id(), projectDTO.name(), getLastStatusName(projectDTO),
-                projectDTO.lastPublishedDate() != null,
-                projectDTO.lastProjectVersion(), projectDTO.lastPublishedDate(), deploymentStatuses);
-        } catch (Exception e) {
-            log.error("getProjectStatus({}): Failed to get status for project {}", projectId, projectId, e);
-
-            throw ToolUtils.toToolExecutionException("get project status", e, ProjectErrorType.GET_PROJECT_STATUS);
         }
     }
 

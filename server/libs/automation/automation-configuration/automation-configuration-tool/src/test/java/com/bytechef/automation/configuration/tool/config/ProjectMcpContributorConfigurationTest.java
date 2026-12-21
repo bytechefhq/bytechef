@@ -48,12 +48,11 @@ class ProjectMcpContributorConfigurationTest {
     private final ProjectMcpContributorConfiguration configuration = new ProjectMcpContributorConfiguration();
 
     @Test
-    void testOmitsTheExcludedProjectTools() {
+    void testServesTheProjectWorkflowAndWorkspaceTools() {
         List<String> toolNames = getToolNames(createContributor(true));
 
         assertThat(toolNames)
-            .contains("listProjects", "createProject", "getWorkflow", "updateWorkflow", "listWorkspaces")
-            .doesNotContain("getProjectStatus", "searchProjects");
+            .contains("listProjects", "createProject", "getWorkflow", "updateWorkflow", "listWorkspaces");
     }
 
     @Test

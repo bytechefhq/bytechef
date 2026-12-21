@@ -91,12 +91,10 @@ record CopilotToolCoverage(
     static final Map<String, String> MANAGEMENT_MCP_REPLACEMENTS = Map.ofEntries(
         Map.entry("createAdditionalFilesInSkill", "authorSkill"),
         Map.entry("createAiSkill", "authorSkill"),
-        Map.entry("getProjectStatus", "getProject"),
         Map.entry("listConnectionsForComponent", "listConnections"),
         Map.entry("lookupActionPropertyOptions", "lookupPropertyOptions"),
         Map.entry("lookupTriggerPropertyOptions", "lookupPropertyOptions"),
         Map.entry("removeFileInSkill", "authorSkill"),
-        Map.entry("searchProjects", "listProjects"),
         Map.entry("updateAiSkill", "authorSkill"),
         Map.entry("updateAiSkillContent", "authorSkill"),
         Map.entry("updateJsonSchema", "updateWorkflow"),

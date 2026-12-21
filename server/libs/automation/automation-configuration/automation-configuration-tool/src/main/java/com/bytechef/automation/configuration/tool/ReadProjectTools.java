@@ -19,7 +19,6 @@ package com.bytechef.automation.configuration.tool;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.tool.model.ProjectDetailInfo;
 import com.bytechef.automation.configuration.tool.model.ProjectInfo;
-import com.bytechef.automation.configuration.tool.model.ProjectStatusInfo;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -62,24 +61,5 @@ public class ReadProjectTools {
         @ToolParam(description = "The ID of the project to retrieve") long projectId, ToolContext toolContext) {
 
         return delegate.getProject(projectId, toolContext);
-    }
-
-    @Tool(
-        description = "Full-text search across the projects of a workspace. Returns a list of projects matching the search query in name or description. In an embedded chat confined to one project, returns only that project and ignores workspaceId.")
-    public List<ProjectInfo> searchProjects(
-        @ToolParam(description = "The search query to match against project names and descriptions") String query,
-        @ToolParam(
-            required = false, description = AutomationToolInvocationContext.WORKSPACE_ID_DESCRIPTION) Long workspaceId,
-        ToolContext toolContext) {
-
-        return delegate.searchProjects(query, workspaceId, toolContext);
-    }
-
-    @Tool(
-        description = "Get project deployment and execution status. Returns detailed status information including deployment environments and their states.")
-    public ProjectStatusInfo getProjectStatus(
-        @ToolParam(description = "The ID of the project to get status for") long projectId, ToolContext toolContext) {
-
-        return delegate.getProjectStatus(projectId, toolContext);
     }
 }
