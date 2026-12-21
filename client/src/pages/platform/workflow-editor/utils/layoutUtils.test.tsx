@@ -721,6 +721,24 @@ describe('getClusterElementsLayoutElements cross-subtree overlap', () => {
         expect(subagent!.position.y).toBe(childBaseY);
         expect(gatedTool!.position.y).toBe(childBaseY);
     });
+
+    it('puts the children of nested roots on the nested child row and keeps direct children on the main row', () => {
+        const result = getClusterElementsLayoutElements({
+            canvasHeight: 800,
+            canvasWidth,
+            childRowY: 100,
+            edges: [],
+            nestedChildRowY: 116,
+            nodes: buildTwoNestedRootsWithChildren(),
+        });
+
+        const positionYById = new Map(result.nodes.map((node) => [node.id, node.position.y] as const));
+
+        expect(positionYById.get('taskTool')).toBe(100);
+        expect(positionYById.get('approvalGateTool')).toBe(100);
+        expect(positionYById.get('subagentTool')).toBe(116);
+        expect(positionYById.get('gatedTool')).toBe(116);
+    });
 });
 
 describe('getClusterElementsLayoutElements sibling spacing after a cross-subtree shift', () => {

@@ -45,6 +45,7 @@ export function placeClusterMembers({
         childRowY: CLUSTER_FRAME_MEMBER_ROW_Y,
         currentRootPosition: {x: 0, y: 0},
         edges,
+        nestedChildRowY: CLUSTER_FRAME_MEMBER_ROW_Y + CLUSTER_FRAME_NESTED_ROOT_EXTRA_HEIGHT,
         nodes: [syntheticRootNode, ...memberNodes],
     });
 

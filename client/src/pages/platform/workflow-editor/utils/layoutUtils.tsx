@@ -338,6 +338,7 @@ export const getClusterElementsLayoutElements = ({
     childRowY,
     currentRootPosition,
     edges,
+    nestedChildRowY,
     nodes,
 }: {
     canvasHeight: number;
@@ -345,6 +346,7 @@ export const getClusterElementsLayoutElements = ({
     childRowY?: number;
     currentRootPosition?: {x: number; y: number};
     edges: Edge[];
+    nestedChildRowY?: number;
     nodes: Node[];
 }): {edges: Edge[]; nodes: Node[]} => {
     const mainRootNode = nodes.find((node) => node.data.clusterElements && !node.parentId);
@@ -379,7 +381,8 @@ export const getClusterElementsLayoutElements = ({
     });
 
     const placeholderY = 160;
-    const childBaseY = childRowY ?? placeholderY + PLACEHOLDER_NODE_HEIGHT + NODE_HEIGHT / 4;
+    const mainChildBaseY = childRowY ?? placeholderY + PLACEHOLDER_NODE_HEIGHT + NODE_HEIGHT / 4;
+    const nestedChildBaseY = nestedChildRowY ?? mainChildBaseY;
     const horizontalGap = CLUSTER_ELEMENT_NODE_WIDTH + CLUSTER_ELEMENT_GAP;
 
     const overlapPadding = CLUSTER_ELEMENT_OVERLAP_PADDING;
@@ -400,6 +403,7 @@ export const getClusterElementsLayoutElements = ({
         laidOutParentIds.add(parentId);
 
         const children = workflowNodes.filter((node) => node.parentId === parentId && node.id !== parentId);
+        const childBaseY = parentId === mainRootNode.id ? mainChildBaseY : nestedChildBaseY;
 
         if (children.length === 0) {
             return NODE_HEIGHT + labelOverhang;
