@@ -19,21 +19,19 @@ package com.bytechef.platform.webhook.web.rest;
 import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry.Registration;
+import com.bytechef.platform.webhook.executor.SuspendedJobResumer;
+import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Predicate;
-import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -62,19 +60,13 @@ public class JobResumeController {
 
     private static final long SSE_TIMEOUT = TimeUnit.MINUTES.toMillis(30);
 
-    private static final Duration NOT_YET_SUSPENDED_MAX_POLL_INTERVAL = Duration.ofSeconds(2);
-    private static final Duration NOT_YET_SUSPENDED_POLL_INTERVAL = Duration.ofMillis(200);
-    private static final Duration NOT_YET_SUSPENDED_WAIT = Duration.ofSeconds(10);
-
     private final JobResumeFacade jobResumeFacade;
-    private final Duration notYetSuspendedPollInterval;
-    private final Duration notYetSuspendedWait;
-    private final SseStreamBridgeRegistry sseStreamBridgeRegistry;
+    private final SuspendedJobResumer suspendedJobResumer;
 
     @Autowired
     @SuppressFBWarnings("EI")
     public JobResumeController(JobResumeFacade jobResumeFacade, SseStreamBridgeRegistry sseStreamBridgeRegistry) {
-        this(jobResumeFacade, sseStreamBridgeRegistry, NOT_YET_SUSPENDED_WAIT, NOT_YET_SUSPENDED_POLL_INTERVAL);
+        this(jobResumeFacade, new SuspendedJobResumer(jobResumeFacade, sseStreamBridgeRegistry));
     }
 
     @SuppressFBWarnings("EI")
@@ -82,10 +74,15 @@ public class JobResumeController {
         JobResumeFacade jobResumeFacade, SseStreamBridgeRegistry sseStreamBridgeRegistry, Duration notYetSuspendedWait,
         Duration notYetSuspendedPollInterval) {
 
+        this(
+            jobResumeFacade,
+            new SuspendedJobResumer(
+                jobResumeFacade, sseStreamBridgeRegistry, notYetSuspendedWait, notYetSuspendedPollInterval));
+    }
+
+    private JobResumeController(JobResumeFacade jobResumeFacade, SuspendedJobResumer suspendedJobResumer) {
         this.jobResumeFacade = jobResumeFacade;
-        this.notYetSuspendedPollInterval = notYetSuspendedPollInterval;
-        this.notYetSuspendedWait = notYetSuspendedWait;
-        this.sseStreamBridgeRegistry = sseStreamBridgeRegistry;
+        this.suspendedJobResumer = suspendedJobResumer;
     }
 
     /**
@@ -125,18 +122,9 @@ public class JobResumeController {
         JobResumeOutcome outcome;
 
         try {
-            outcome = retryWhileNotYetSuspended(
-                () -> jobResumeFacade.resumeJob(id, data), JobResumeOutcome.NOT_YET_SUSPENDED::equals);
+            outcome = suspendedJobResumer.resume(id, data);
         } catch (ApprovalInputException approvalInputException) {
             return invalidApprovalInput(approvalInputException);
-        } catch (RuntimeException exception) {
-            if (!isOptimisticLockingFailure(exception)) {
-                throw exception;
-            }
-
-            log.debug("A concurrent request resumed the job first", exception);
-
-            outcome = JobResumeOutcome.GONE;
         }
 
         if (outcome == JobResumeOutcome.OK) {
@@ -177,32 +165,10 @@ public class JobResumeController {
         JobResumeOutcome outcome;
 
         try {
-            outcome = retryWhileNotYetSuspended(
-                () -> jobResumeFacade.resumeJobStreaming(
-                    id, data == null ? Map.of() : data,
-                    jobId -> {
-                        Registration registration = sseStreamBridgeRegistry.registerForResume(jobId, bridge);
-
-                        registrationReference.set(registration);
-
-                        registration.completion()
-                            .whenComplete((unused, throwable) -> registration.close());
-                    }),
-                JobResumeOutcome.NOT_YET_SUSPENDED::equals);
+            outcome = suspendedJobResumer.resumeStreaming(
+                id, data == null ? Map.of() : data, bridge, registrationReference::set);
         } catch (ApprovalInputException approvalInputException) {
-            closeRegistrationIfPresent(registrationReference);
-
             return invalidApprovalInput(approvalInputException);
-        } catch (RuntimeException exception) {
-            closeRegistrationIfPresent(registrationReference);
-
-            if (!isOptimisticLockingFailure(exception)) {
-                throw exception;
-            }
-
-            log.debug("A concurrent request resumed the job first", exception);
-
-            outcome = JobResumeOutcome.GONE;
         }
 
         emitter.onCompletion(() -> closeRegistrationIfPresent(registrationReference));
@@ -252,9 +218,7 @@ public class JobResumeController {
 
     private static ResponseEntity<ProblemDetail> reviewerRequired() {
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-            HttpStatus.FORBIDDEN,
-            "This request needs an identified approver. It is still open: an administrator can approve it under " +
-                "Approval Tasks in ByteChef.");
+            HttpStatus.FORBIDDEN, WebhookWorkflowExecutor.REVIEWER_REQUIRED_MESSAGE);
 
         problemDetail.setTitle("Approver required");
 
@@ -279,48 +243,6 @@ public class JobResumeController {
             case STREAMING_NOT_ALLOWED -> HttpStatus.NOT_ACCEPTABLE;
             case OK -> throw new IllegalArgumentException("A successful resume has no error status");
         };
-    }
-
-    private static boolean isOptimisticLockingFailure(Throwable throwable) {
-        for (Throwable cause = throwable; cause != null; cause = cause.getCause()) {
-            if (cause instanceof OptimisticLockingFailureException) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private <T> T retryWhileNotYetSuspended(Supplier<T> resumeSupplier, Predicate<T> notYetSuspended) {
-        Instant deadline = Instant.now()
-            .plus(notYetSuspendedWait);
-
-        Duration pollInterval = notYetSuspendedPollInterval;
-        T outcome = resumeSupplier.get();
-
-        while (notYetSuspended.test(outcome) && Instant.now()
-            .isBefore(deadline)) {
-
-            try {
-                Thread.sleep(pollInterval);
-            } catch (InterruptedException interruptedException) {
-                Thread currentThread = Thread.currentThread();
-
-                currentThread.interrupt();
-
-                return outcome;
-            }
-
-            outcome = resumeSupplier.get();
-
-            pollInterval = min(pollInterval.multipliedBy(2), NOT_YET_SUSPENDED_MAX_POLL_INTERVAL);
-        }
-
-        return outcome;
-    }
-
-    private static Duration min(Duration duration, Duration otherDuration) {
-        return duration.compareTo(otherDuration) <= 0 ? duration : otherDuration;
     }
 
     private static void closeRegistrationIfPresent(AtomicReference<Registration> registrationReference) {

@@ -22,6 +22,8 @@ import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.LongConsumer;
@@ -35,6 +37,13 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public interface WebhookWorkflowExecutor {
+
+    /**
+     * The reason given when a resume answers {@link JobResumeOutcome#REVIEWER_REQUIRED}.
+     */
+    String REVIEWER_REQUIRED_MESSAGE =
+        "This request needs an identified approver. It is still open: an administrator can approve it under " +
+            "Approval Tasks in ByteChef.";
 
     /**
      * Executes a webhook workflow asynchronously based on the provided workflow execution identifier and webhook
@@ -103,6 +112,21 @@ public interface WebhookWorkflowExecutor {
      */
     CompletableFuture<Void> stream(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, SseStreamBridge sseStreamBridge);
+
+    /**
+     * Resumes a suspended job in this server and streams the resumed run's events to {@code sseStreamBridge}, as the
+     * {@code /job/resume/{id}} endpoint does for a client that accepts {@code text/event-stream}, without going through
+     * HTTP. While the job has not finished suspending yet the resume is retried, with a growing interval, for up to 10
+     * seconds. A resume that loses a race with a concurrent one answers {@link JobResumeOutcome#GONE}. The bridge stays
+     * registered until the resumed run finishes, suspends, stops or fails. An approval submitted without the form
+     * inputs it requires throws {@code ApprovalInputException}.
+     *
+     * @param resumeId        the possibly signed resume id of the suspended job
+     * @param data            the resume data, such as the approval decision or the answer to a question
+     * @param sseStreamBridge the bridge that receives the resumed run's events
+     * @return the outcome of the resume; only {@link JobResumeOutcome#OK} streams events to the bridge
+     */
+    JobResumeOutcome resumeStreaming(String resumeId, Map<String, Object> data, SseStreamBridge sseStreamBridge);
 
     /**
      * Returns the trigger flags associated with the workflow's webhook trigger. Cached lookup — the underlying

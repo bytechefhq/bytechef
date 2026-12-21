@@ -50,6 +50,7 @@ import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
 import com.bytechef.platform.workflow.execution.SuspendingTasks;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -94,6 +95,7 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     private final PendingWebhookEnables pendingWebhookEnables;
     private final PrincipalJobFacade principalJobFacade;
     private final SseStreamBridgeRegistry sseStreamBridgeRegistry;
+    private final @Nullable SuspendedJobResumer suspendedJobResumer;
     private final TaskFileStorage taskFileStorage;
     private final TriggerDefinitionService triggerDefinitionService;
     private final WebhookWorkflowSyncExecutor webhookWorkflowSyncExecutor;
@@ -104,8 +106,9 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
         CacheManager cacheManager, Evaluator evaluator, ApplicationEventPublisher eventPublisher,
         JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry,
         JobSyncExecutor jobSyncExecutor, PrincipalJobFacade principalJobFacade,
-        SseStreamBridgeRegistry sseStreamBridgeRegistry, WebhookWorkflowSyncExecutor webhookWorkflowSyncExecutor,
-        TaskFileStorage taskFileStorage, TriggerDefinitionService triggerDefinitionService,
+        SseStreamBridgeRegistry sseStreamBridgeRegistry, @Nullable SuspendedJobResumer suspendedJobResumer,
+        WebhookWorkflowSyncExecutor webhookWorkflowSyncExecutor, TaskFileStorage taskFileStorage,
+        TriggerDefinitionService triggerDefinitionService,
         WorkflowService workflowService) {
 
         this.evaluator = evaluator;
@@ -115,6 +118,7 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
         this.pendingWebhookEnables = new PendingWebhookEnables(cacheManager);
         this.principalJobFacade = principalJobFacade;
         this.sseStreamBridgeRegistry = sseStreamBridgeRegistry;
+        this.suspendedJobResumer = suspendedJobResumer;
         this.taskFileStorage = taskFileStorage;
         this.triggerDefinitionService = triggerDefinitionService;
         this.webhookWorkflowSyncExecutor = webhookWorkflowSyncExecutor;
@@ -263,6 +267,17 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
         });
 
         return future;
+    }
+
+    @Override
+    public JobResumeOutcome resumeStreaming(
+        String resumeId, Map<String, Object> data, SseStreamBridge sseStreamBridge) {
+
+        if (suspendedJobResumer == null) {
+            throw new IllegalStateException("Resuming a suspended job is not available in this server");
+        }
+
+        return suspendedJobResumer.resumeStreaming(resumeId, data, sseStreamBridge, registration -> {});
     }
 
     @Override
