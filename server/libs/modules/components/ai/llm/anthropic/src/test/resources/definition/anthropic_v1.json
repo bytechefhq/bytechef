@@ -53,6 +53,10 @@
         "value": "claude-haiku-4-5-20251001"
       }, {
         "description": null,
+        "label": "claude-haiku-5-5",
+        "value": "claude-haiku-5-5"
+      }, {
+        "description": null,
         "label": "claude-mythos-5",
         "value": "claude-mythos-5"
       }, {
@@ -840,6 +844,10 @@
         "value": "claude-haiku-4-5-20251001"
       }, {
         "description": null,
+        "label": "claude-haiku-5-5",
+        "value": "claude-haiku-5-5"
+      }, {
+        "description": null,
         "label": "claude-mythos-5",
         "value": "claude-mythos-5"
       }, {
@@ -1612,6 +1620,10 @@
         "description": null,
         "label": "claude-haiku-4-5-20251001",
         "value": "claude-haiku-4-5-20251001"
+      }, {
+        "description": null,
+        "label": "claude-haiku-5-5",
+        "value": "claude-haiku-5-5"
       }, {
         "description": null,
         "label": "claude-mythos-5",

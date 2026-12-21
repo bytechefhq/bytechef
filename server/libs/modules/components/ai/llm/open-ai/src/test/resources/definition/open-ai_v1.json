@@ -301,6 +301,14 @@
         "value": "gpt-5.4-nano-2026-03-17"
       }, {
         "description": null,
+        "label": "gpt-5.5",
+        "value": "gpt-5.5"
+      }, {
+        "description": null,
+        "label": "gpt-5.5-2026-04-23",
+        "value": "gpt-5.5-2026-04-23"
+      }, {
+        "description": null,
         "label": "gpt-5.6-luna",
         "value": "gpt-5.6-luna"
       }, {
@@ -311,6 +319,34 @@
         "description": null,
         "label": "gpt-5.6-terra",
         "value": "gpt-5.6-terra"
+      }, {
+        "description": null,
+        "label": "gpt-6-astra",
+        "value": "gpt-6-astra"
+      }, {
+        "description": null,
+        "label": "gpt-6-luna",
+        "value": "gpt-6-luna"
+      }, {
+        "description": null,
+        "label": "gpt-6-sol",
+        "value": "gpt-6-sol"
+      }, {
+        "description": null,
+        "label": "gpt-6.1-sol",
+        "value": "gpt-6.1-sol"
+      }, {
+        "description": null,
+        "label": "gpt-6.1-terra",
+        "value": "gpt-6.1-terra"
+      }, {
+        "description": null,
+        "label": "gpt-audio-mini",
+        "value": "gpt-audio-mini"
+      }, {
+        "description": null,
+        "label": "gpt-audio-mini-2025-12-15",
+        "value": "gpt-audio-mini-2025-12-15"
       }, {
         "description": null,
         "label": "o1",
@@ -1521,6 +1557,14 @@
         "value": "gpt-5.4-nano-2026-03-17"
       }, {
         "description": null,
+        "label": "gpt-5.5",
+        "value": "gpt-5.5"
+      }, {
+        "description": null,
+        "label": "gpt-5.5-2026-04-23",
+        "value": "gpt-5.5-2026-04-23"
+      }, {
+        "description": null,
         "label": "gpt-5.6-luna",
         "value": "gpt-5.6-luna"
       }, {
@@ -1531,6 +1575,34 @@
         "description": null,
         "label": "gpt-5.6-terra",
         "value": "gpt-5.6-terra"
+      }, {
+        "description": null,
+        "label": "gpt-6-astra",
+        "value": "gpt-6-astra"
+      }, {
+        "description": null,
+        "label": "gpt-6-luna",
+        "value": "gpt-6-luna"
+      }, {
+        "description": null,
+        "label": "gpt-6-sol",
+        "value": "gpt-6-sol"
+      }, {
+        "description": null,
+        "label": "gpt-6.1-sol",
+        "value": "gpt-6.1-sol"
+      }, {
+        "description": null,
+        "label": "gpt-6.1-terra",
+        "value": "gpt-6.1-terra"
+      }, {
+        "description": null,
+        "label": "gpt-audio-mini",
+        "value": "gpt-audio-mini"
+      }, {
+        "description": null,
+        "label": "gpt-audio-mini-2025-12-15",
+        "value": "gpt-audio-mini-2025-12-15"
       }, {
         "description": null,
         "label": "o1",
@@ -2639,6 +2711,30 @@
         "description": null,
         "label": "gpt-image-2-2026-04-21",
         "value": "gpt-image-2-2026-04-21"
+      }, {
+        "description": null,
+        "label": "gpt-image-2-5-flare",
+        "value": "gpt-image-2-5-flare"
+      }, {
+        "description": null,
+        "label": "gpt-image-2-5-flare-2026-09-08",
+        "value": "gpt-image-2-5-flare-2026-09-08"
+      }, {
+        "description": null,
+        "label": "gpt-image-2-5-sunburst",
+        "value": "gpt-image-2-5-sunburst"
+      }, {
+        "description": null,
+        "label": "gpt-image-2-5-sunburst-2026-09-08",
+        "value": "gpt-image-2-5-sunburst-2026-09-08"
+      }, {
+        "description": null,
+        "label": "gpt-image-2-6-flare",
+        "value": "gpt-image-2-6-flare"
+      }, {
+        "description": null,
+        "label": "gpt-image-2-6-sunburst",
+        "value": "gpt-image-2-6-sunburst"
       } ],
       "optionsDataSource": null,
       "optionsLoadedDynamically": false,
@@ -4190,6 +4286,14 @@
         "value": "gpt-5.4-nano-2026-03-17"
       }, {
         "description": null,
+        "label": "gpt-5.5",
+        "value": "gpt-5.5"
+      }, {
+        "description": null,
+        "label": "gpt-5.5-2026-04-23",
+        "value": "gpt-5.5-2026-04-23"
+      }, {
+        "description": null,
         "label": "gpt-5.6-luna",
         "value": "gpt-5.6-luna"
       }, {
@@ -4200,6 +4304,34 @@
         "description": null,
         "label": "gpt-5.6-terra",
         "value": "gpt-5.6-terra"
+      }, {
+        "description": null,
+        "label": "gpt-6-astra",
+        "value": "gpt-6-astra"
+      }, {
+        "description": null,
+        "label": "gpt-6-luna",
+        "value": "gpt-6-luna"
+      }, {
+        "description": null,
+        "label": "gpt-6-sol",
+        "value": "gpt-6-sol"
+      }, {
+        "description": null,
+        "label": "gpt-6.1-sol",
+        "value": "gpt-6.1-sol"
+      }, {
+        "description": null,
+        "label": "gpt-6.1-terra",
+        "value": "gpt-6.1-terra"
+      }, {
+        "description": null,
+        "label": "gpt-audio-mini",
+        "value": "gpt-audio-mini"
+      }, {
+        "description": null,
+        "label": "gpt-audio-mini-2025-12-15",
+        "value": "gpt-audio-mini-2025-12-15"
       }, {
         "description": null,
         "label": "o1",
