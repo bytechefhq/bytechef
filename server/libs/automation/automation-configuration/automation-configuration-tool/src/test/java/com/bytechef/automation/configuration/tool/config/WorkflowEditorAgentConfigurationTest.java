@@ -104,7 +104,8 @@ class WorkflowEditorAgentConfigurationTest {
             WorkflowEditorAgentConfiguration.WORKFLOW_EDITOR_BUILD_WORKFLOW_TOOL_NAMES);
 
         assertThat(toolNames(toolCallbacks))
-            .containsExactlyInAnyOrder("getWorkflow", "saveWorkflowTestConnection", "updateWorkflow")
+            .containsExactlyInAnyOrder(
+                "getWorkflow", "saveWorkflowNodeSampleOutput", "saveWorkflowTestConnection", "updateWorkflow")
             .doesNotContain("createProjectWorkflow", "deleteWorkflow", "listWorkflows", "searchWorkflows");
     }
 

@@ -54,6 +54,8 @@ import com.bytechef.platform.configuration.dto.VersionWorkflowChanges;
 import com.bytechef.platform.configuration.dto.WorkflowDTO;
 import com.bytechef.platform.configuration.facade.WorkflowFacade;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveStatus;
 import com.bytechef.platform.configuration.facade.WorkflowTestConfigurationFacade;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
@@ -121,6 +123,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     private final WorkflowFacade workflowFacade;
     private final List<WorkflowPreDeleteListener> workflowPreDeleteListeners;
     private final WorkflowService workflowService;
+    private final ObjectProvider<WorkflowNodeTestOutputFacade> workflowNodeTestOutputFacadeProvider;
     private final ObjectProvider<WorkflowTestConfigurationFacade> workflowTestConfigurationFacadeProvider;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
     private final List<WorkflowUpdateGuard> workflowUpdateGuards;
@@ -137,6 +140,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         SharedTemplateService sharedTemplateService, WorkflowCacheManager workflowCacheManager,
         WorkflowFacade workflowFacade, List<WorkflowPreDeleteListener> workflowPreDeleteListeners,
         WorkflowService workflowService,
+        ObjectProvider<WorkflowNodeTestOutputFacade> workflowNodeTestOutputFacadeProvider,
         ObjectProvider<WorkflowTestConfigurationFacade> workflowTestConfigurationFacadeProvider,
         WorkflowTestConfigurationService workflowTestConfigurationService,
         WorkflowValidatorFacade workflowValidatorFacade, List<ProjectContentContributor> projectContentContributors,
@@ -158,6 +162,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         this.workflowFacade = workflowFacade;
         this.workflowPreDeleteListeners = workflowPreDeleteListeners;
         this.workflowService = workflowService;
+        this.workflowNodeTestOutputFacadeProvider = workflowNodeTestOutputFacadeProvider;
         this.workflowTestConfigurationFacadeProvider = workflowTestConfigurationFacadeProvider;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
         this.workflowUpdateGuards = workflowUpdateGuards;
@@ -574,6 +579,17 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
             categories, componentDefinitions, template.description, id, template.lastModifiedDate,
             template.projectVersion, publicUrl,
             ComponentDefinitionHelper.toWorkflowDTO(workflow, componentDefinitions));
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_EDIT')")
+    public SampleOutputSaveStatus saveWorkflowNodeSampleOutput(
+        String workflowId, String workflowNodeName, Object sampleOutput, long environmentId) {
+
+        WorkflowNodeTestOutputFacade workflowNodeTestOutputFacade = workflowNodeTestOutputFacadeProvider.getObject();
+
+        return workflowNodeTestOutputFacade.saveWorkflowNodeSampleOutputIfSupported(
+            workflowId, workflowNodeName, sampleOutput, environmentId);
     }
 
     @Override

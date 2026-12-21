@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -37,6 +38,7 @@ import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.domain.ActionDefinition;
 import com.bytechef.platform.component.domain.ArrayProperty;
 import com.bytechef.platform.component.domain.FileEntryProperty;
 import com.bytechef.platform.component.domain.Property;
@@ -45,6 +47,7 @@ import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.script.ScriptCodeEditorInputProvider;
+import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.trigger.TriggerOutput;
@@ -59,6 +62,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.domain.OutputResponse;
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -88,9 +92,13 @@ class WorkflowNodeTestOutputFacadeIntTest {
 
     private static final long ENVIRONMENT_ID = 0L;
     private static final int MAX_SAMPLE_ITEMS = 5;
+    private static final String WEBHOOK_TRIGGER_NAME = "autoRespondWithHTTP200";
 
     @Autowired
     private ActionDefinitionFacade actionDefinitionFacade;
+
+    @Autowired
+    private ActionDefinitionService actionDefinitionService;
 
     @Autowired
     private ClusterElementDefinitionService clusterElementDefinitionService;
@@ -424,12 +432,254 @@ class WorkflowNodeTestOutputFacadeIntTest {
         assertThat(workflowNodeTestOutput.getSampleOutput()).isEqualTo(rows);
     }
 
+    @Test
+    void testSaveWorkflowNodeSampleOutputIfSupportedSaves() {
+        Workflow workflow = createWebhookWorkflow();
+
+        stubTriggerDefinition(WEBHOOK_TRIGGER_NAME, false, false);
+
+        Map<String, Object> sampleOutput = Map.of("body", Map.of("name", "Ann"));
+
+        WorkflowNodeTestOutputFacade.SampleOutputSaveStatus sampleOutputSaveStatus =
+            workflowNodeTestOutputFacade.saveWorkflowNodeSampleOutputIfSupported(
+                workflow.getId(), "trigger_1", sampleOutput, ENVIRONMENT_ID);
+
+        assertThat(sampleOutputSaveStatus).isEqualTo(WorkflowNodeTestOutputFacade.SampleOutputSaveStatus.SAVED);
+
+        WorkflowNodeTestOutput workflowNodeTestOutput = getTestOutput(workflow.getId(), "trigger_1");
+
+        assertThat(workflowNodeTestOutput.getSampleOutput()).isEqualTo(sampleOutput);
+        assertThat(workflowNodeTestOutput.getTypeName()).isEqualTo("webhook");
+        assertThat(workflowNodeTestOutput.getTypeOperationName()).isEqualTo(WEBHOOK_TRIGGER_NAME);
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputIfSupportedReplacesExistingOutput() {
+        Workflow workflow = createWebhookWorkflow();
+
+        stubTriggerDefinition(WEBHOOK_TRIGGER_NAME, false, false);
+
+        Map<String, Object> existingSampleOutput = Map.of("body", Map.of("email", "ann@example.com"));
+
+        workflowNodeTestOutputFacade.saveWorkflowNodeSampleOutput(
+            workflow.getId(), "trigger_1", existingSampleOutput, ENVIRONMENT_ID);
+
+        Map<String, Object> sampleOutput = Map.of("body", Map.of("name", "Ann"));
+
+        WorkflowNodeTestOutputFacade.SampleOutputSaveStatus sampleOutputSaveStatus =
+            workflowNodeTestOutputFacade.saveWorkflowNodeSampleOutputIfSupported(
+                workflow.getId(), "trigger_1", sampleOutput, ENVIRONMENT_ID);
+
+        assertThat(sampleOutputSaveStatus)
+            .isEqualTo(WorkflowNodeTestOutputFacade.SampleOutputSaveStatus.REPLACED_EXISTING_OUTPUT);
+        assertThat(getTestOutput(workflow.getId(), "trigger_1").getSampleOutput()).isEqualTo(sampleOutput);
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputIfSupportedReplacesOutputOfAnotherType() {
+        Workflow workflow = createWebhookWorkflow();
+
+        stubTriggerDefinition(WEBHOOK_TRIGGER_NAME, false, false);
+
+        workflowNodeTestOutputService.save(
+            workflow.getId(), "trigger_1", WorkflowNodeType.ofType("schedule/v1/everyDay"),
+            new OutputResponse(new ArrayProperty(ComponentDsl.array("rows")), List.of()), false, ENVIRONMENT_ID);
+
+        Map<String, Object> sampleOutput = Map.of("body", Map.of("name", "Ann"));
+
+        WorkflowNodeTestOutputFacade.SampleOutputSaveStatus sampleOutputSaveStatus =
+            workflowNodeTestOutputFacade.saveWorkflowNodeSampleOutputIfSupported(
+                workflow.getId(), "trigger_1", sampleOutput, ENVIRONMENT_ID);
+
+        assertThat(sampleOutputSaveStatus)
+            .isEqualTo(WorkflowNodeTestOutputFacade.SampleOutputSaveStatus.REPLACED_EXISTING_OUTPUT);
+
+        WorkflowNodeTestOutput workflowNodeTestOutput = getTestOutput(workflow.getId(), "trigger_1");
+
+        assertThat(workflowNodeTestOutput.getTypeName()).isEqualTo("webhook");
+        assertThat(workflowNodeTestOutput.getSampleOutput()).isEqualTo(sampleOutput);
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputIfSupportedRefusesStaticOutputSchema() {
+        Workflow workflow = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {"name": "oracle_1", "type": "oracle/v1/query", "parameters": {}}
+                    ]
+                }
+                """);
+
+        stubActionDefinition("oracle", "query", true, false);
+
+        WorkflowNodeTestOutputFacade.SampleOutputSaveStatus sampleOutputSaveStatus =
+            workflowNodeTestOutputFacade.saveWorkflowNodeSampleOutputIfSupported(
+                workflow.getId(), "oracle_1", Map.of("id", 1), ENVIRONMENT_ID);
+
+        assertThat(sampleOutputSaveStatus)
+            .isEqualTo(WorkflowNodeTestOutputFacade.SampleOutputSaveStatus.OUTPUT_SCHEMA_DEFINED);
+        assertThat(workflowNodeTestOutputService.fetchWorkflowTestNodeOutput(
+            workflow.getId(), "oracle_1", ENVIRONMENT_ID)).isEmpty();
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputIfSupportedRefusesOutputFunction() {
+        Workflow workflow = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {"name": "googleSheets_1", "type": "googleSheets/v1/getRow", "parameters": {}}
+                    ]
+                }
+                """);
+
+        stubActionDefinition("googleSheets", "getRow", false, true);
+
+        WorkflowNodeTestOutputFacade.SampleOutputSaveStatus sampleOutputSaveStatus =
+            workflowNodeTestOutputFacade.saveWorkflowNodeSampleOutputIfSupported(
+                workflow.getId(), "googleSheets_1", Map.of("name", "Ann"), ENVIRONMENT_ID);
+
+        assertThat(sampleOutputSaveStatus)
+            .isEqualTo(WorkflowNodeTestOutputFacade.SampleOutputSaveStatus.OUTPUT_FUNCTION_DEFINED);
+        assertThat(workflowNodeTestOutputService.fetchWorkflowTestNodeOutput(
+            workflow.getId(), "googleSheets_1", ENVIRONMENT_ID)).isEmpty();
+
+        verify(actionDefinitionFacade, never()).executeOutput(
+            anyString(), anyInt(), anyString(), anyMap(), anyMap(), any());
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputIfSupportedRefusesTaskDispatcher() {
+        Workflow workflow = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {"name": "loop_1", "type": "loop/v1", "parameters": {"items": [], "iteratee": []}}
+                    ]
+                }
+                """);
+
+        WorkflowNodeTestOutputFacade.SampleOutputSaveStatus sampleOutputSaveStatus =
+            workflowNodeTestOutputFacade.saveWorkflowNodeSampleOutputIfSupported(
+                workflow.getId(), "loop_1", Map.of("item", 1), ENVIRONMENT_ID);
+
+        assertThat(sampleOutputSaveStatus)
+            .isEqualTo(WorkflowNodeTestOutputFacade.SampleOutputSaveStatus.UNSUPPORTED_NODE);
+        assertThat(workflowNodeTestOutputService.fetchWorkflowTestNodeOutput(
+            workflow.getId(), "loop_1", ENVIRONMENT_ID)).isEmpty();
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputIfSupportedAcceptsNestedTask() {
+        Workflow workflow = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {
+                            "name": "loop_1",
+                            "type": "loop/v1",
+                            "parameters": {
+                                "items": [1, 2],
+                                "iteratee": [
+                                    {"name": "script_1", "type": "script/v1/javascript", "parameters": {}}
+                                ]
+                            }
+                        }
+                    ]
+                }
+                """);
+
+        stubActionDefinition("script", "javascript", false, false);
+
+        WorkflowNodeTestOutputFacade.SampleOutputSaveStatus sampleOutputSaveStatus =
+            workflowNodeTestOutputFacade.saveWorkflowNodeSampleOutputIfSupported(
+                workflow.getId(), "script_1", List.of(Map.of("total", 3)), ENVIRONMENT_ID);
+
+        assertThat(sampleOutputSaveStatus).isEqualTo(WorkflowNodeTestOutputFacade.SampleOutputSaveStatus.SAVED);
+        assertThat(getTestOutput(workflow.getId(), "script_1").getSampleOutput())
+            .isEqualTo(List.of(Map.of("total", 3)));
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputIfSupportedRefusesActionWithoutOutput() {
+        Workflow workflow = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {"name": "slack_1", "type": "slack/v1/sendMessage", "parameters": {}}
+                    ]
+                }
+                """);
+
+        ActionDefinition actionDefinition = mock(ActionDefinition.class);
+
+        when(actionDefinition.isOutputDefined()).thenReturn(false);
+        when(actionDefinitionService.getActionDefinition("slack", 1, "sendMessage")).thenReturn(actionDefinition);
+
+        WorkflowNodeTestOutputFacade.SampleOutputSaveStatus sampleOutputSaveStatus =
+            workflowNodeTestOutputFacade.saveWorkflowNodeSampleOutputIfSupported(
+                workflow.getId(), "slack_1", Map.of("ok", true), ENVIRONMENT_ID);
+
+        assertThat(sampleOutputSaveStatus)
+            .isEqualTo(WorkflowNodeTestOutputFacade.SampleOutputSaveStatus.OUTPUT_NOT_DEFINED);
+        assertThat(workflowNodeTestOutputRepository.findByWorkflowIdAndWorkflowNodeNameAndEnvironmentId(
+            workflow.getId(), "slack_1", ENVIRONMENT_ID)).isEmpty();
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputIfSupportedReportsUnknownNode() {
+        Workflow workflow = createWebhookWorkflow();
+
+        WorkflowNodeTestOutputFacade.SampleOutputSaveStatus sampleOutputSaveStatus =
+            workflowNodeTestOutputFacade.saveWorkflowNodeSampleOutputIfSupported(
+                workflow.getId(), "model_1", Map.of("text", "hi"), ENVIRONMENT_ID);
+
+        assertThat(sampleOutputSaveStatus)
+            .isEqualTo(WorkflowNodeTestOutputFacade.SampleOutputSaveStatus.NODE_NOT_FOUND);
+    }
+
+    private Workflow createWebhookWorkflow() {
+        return createWorkflow(
+            """
+                {
+                    "triggers": [
+                        {"name": "trigger_1", "type": "webhook/v1/autoRespondWithHTTP200", "parameters": {}}
+                    ],
+                    "tasks": []
+                }
+                """);
+    }
+
+    private void stubActionDefinition(
+        String componentName, String actionName, boolean outputSchemaDefined, boolean outputFunctionDefined) {
+
+        ActionDefinition actionDefinition = mock(ActionDefinition.class);
+
+        when(actionDefinition.isOutputDefined()).thenReturn(true);
+        when(actionDefinition.isOutputSchemaDefined()).thenReturn(outputSchemaDefined);
+        when(actionDefinition.isOutputFunctionDefined()).thenReturn(outputFunctionDefined);
+        when(actionDefinitionService.getActionDefinition(componentName, 1, actionName)).thenReturn(actionDefinition);
+    }
+
+    private void stubTriggerDefinition(
+        String triggerName, boolean outputSchemaDefined, boolean outputFunctionDefined) {
+
+        TriggerDefinition triggerDefinition = mock(TriggerDefinition.class);
+
+        when(triggerDefinition.isOutputDefined()).thenReturn(true);
+        when(triggerDefinition.isOutputSchemaDefined()).thenReturn(outputSchemaDefined);
+        when(triggerDefinition.isOutputFunctionDefined()).thenReturn(outputFunctionDefined);
+        when(triggerDefinitionService.getTriggerDefinition("webhook", 1, triggerName)).thenReturn(triggerDefinition);
+    }
+
     private Workflow createWorkflow(String definition) {
         return workflowService.create(definition, Format.JSON, Workflow.SourceType.JDBC);
     }
 
     private WorkflowNodeTestOutput getTestOutput(String workflowId, String workflowNodeName) {
-        return workflowNodeTestOutputService.fetchWorkflowTestNodeOutput(workflowId, workflowNodeName, ENVIRONMENT_ID)
+        return workflowNodeTestOutputRepository
+            .findByWorkflowIdAndWorkflowNodeNameAndEnvironmentId(workflowId, workflowNodeName, ENVIRONMENT_ID)
             .orElseThrow();
     }
 }

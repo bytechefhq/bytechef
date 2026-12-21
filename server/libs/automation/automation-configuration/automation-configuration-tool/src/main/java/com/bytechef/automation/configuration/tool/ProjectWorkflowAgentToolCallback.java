@@ -313,8 +313,9 @@ public class ProjectWorkflowAgentToolCallback implements ToolCallback {
         }
 
         return "\nThe editor also shows these warnings. Name each one to the user instead of saying the workflow " +
-            "is fully configured; a reference into a task whose output is only known after it runs, such as a " +
-            "script task, is expected, so say a test run will confirm it:\n" + formatIssues(warnings);
+            "is fully configured; a reference into a node whose output is only known after it runs, such as a " +
+            "webhook trigger or a script task, is expected: save a sample output with saveWorkflowNodeSampleOutput " +
+            "if you have that tool, otherwise say a test run will confirm it:\n" + formatIssues(warnings);
     }
 
     private static String formatIssues(List<PersistedWorkflowChecker.Issue> issues) {

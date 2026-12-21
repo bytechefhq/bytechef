@@ -23,6 +23,7 @@ import static com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacad
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.atlas.configuration.util.WorkflowTaskUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.config.ApplicationProperties;
@@ -31,11 +32,15 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.PropertyFactory;
 import com.bytechef.platform.component.definition.ScriptComponentDefinition;
+import com.bytechef.platform.component.domain.ActionDefinition;
 import com.bytechef.platform.component.domain.Property;
+import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.script.ScriptCodeEditorInputProvider;
+import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.trigger.TriggerOutput;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.configuration.annotation.WorkflowCacheEvict;
@@ -85,6 +90,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
     private static final Logger log = LoggerFactory.getLogger(WorkflowNodeTestOutputFacadeImpl.class);
 
     private final ActionDefinitionFacade actionDefinitionFacade;
+    private final ActionDefinitionService actionDefinitionService;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final List<ScriptCodeEditorInputProvider> scriptCodeEditorInputProviders;
     private final ConnectionService connectionService;
@@ -93,6 +99,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
     private final JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry;
     private final int maxSampleItems;
     private final TriggerDefinitionFacade triggerDefinitionFacade;
+    private final TriggerDefinitionService triggerDefinitionService;
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
     private final WorkflowNodeTestOutputService workflowNodeTestOutputService;
     private final WebhookTriggerTestFacade webhookTriggerTestFacade;
@@ -101,16 +108,18 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
 
     @SuppressFBWarnings("EI")
     public WorkflowNodeTestOutputFacadeImpl(
-        ActionDefinitionFacade actionDefinitionFacade, ApplicationProperties applicationProperties,
-        ClusterElementDefinitionService clusterElementDefinitionService,
+        ActionDefinitionFacade actionDefinitionFacade, ActionDefinitionService actionDefinitionService,
+        ApplicationProperties applicationProperties, ClusterElementDefinitionService clusterElementDefinitionService,
         List<ScriptCodeEditorInputProvider> scriptCodeEditorInputProviders, ConnectionService connectionService,
         EditorTempFileStorage editorTempFileStorage, Evaluator evaluator,
         JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry,
-        TriggerDefinitionFacade triggerDefinitionFacade, WorkflowNodeTestOutputService workflowNodeTestOutputService,
+        TriggerDefinitionFacade triggerDefinitionFacade, TriggerDefinitionService triggerDefinitionService,
+        WorkflowNodeTestOutputService workflowNodeTestOutputService,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, WebhookTriggerTestFacade webhookTriggerTestFacade,
         WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         this.actionDefinitionFacade = actionDefinitionFacade;
+        this.actionDefinitionService = actionDefinitionService;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.scriptCodeEditorInputProviders = scriptCodeEditorInputProviders;
         this.connectionService = connectionService;
@@ -125,6 +134,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
         this.maxSampleItems = testOutput.getMaxSampleItems();
 
         this.triggerDefinitionFacade = triggerDefinitionFacade;
+        this.triggerDefinitionService = triggerDefinitionService;
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
         this.workflowNodeTestOutputService = workflowNodeTestOutputService;
         this.webhookTriggerTestFacade = webhookTriggerTestFacade;
@@ -229,26 +239,88 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
 
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
-        String type = WorkflowTrigger.fetch(workflow, workflowNodeName)
-            .map(WorkflowTrigger::getType)
-            .orElseGet(() -> {
-                WorkflowTask workflowTask = workflow.getTask(workflowNodeName);
-
-                return workflowTask.getType();
-            });
-
-        WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(type);
+        WorkflowNodeType workflowNodeType = getWorkflowNodeType(workflow, workflowNodeName);
 
         SampleOutput truncatedSampleOutput = truncateSampleOutput(sampleOutput);
 
-        Property outputSchema = Property.toProperty(
-            (com.bytechef.component.definition.Property) SchemaUtils.getOutputSchema(
-                truncatedSampleOutput.value(), PropertyFactory.PROPERTY_FACTORY));
-
         return workflowNodeTestOutputService.save(
-            workflowId, workflowNodeName, workflowNodeType,
-            new OutputResponse(outputSchema, truncatedSampleOutput.value()), truncatedSampleOutput.truncated(),
-            environmentId);
+            workflowId, workflowNodeName, workflowNodeType, toSampleOutputResponse(truncatedSampleOutput),
+            truncatedSampleOutput.truncated(), environmentId);
+    }
+
+    @Override
+    @WorkflowCacheEvict(cacheNames = {
+        PREVIOUS_WORKFLOW_NODE_OUTPUTS_CACHE, PREVIOUS_WORKFLOW_NODE_SAMPLE_OUTPUTS_CACHE
+    })
+    public SampleOutputSaveStatus saveWorkflowNodeSampleOutputIfSupported(
+        @WorkflowIdParam String workflowId, String workflowNodeName, Object sampleOutput,
+        @EnvironmentIdParam long environmentId) {
+
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        Optional<WorkflowTrigger> workflowTrigger = WorkflowTrigger.fetch(workflow, workflowNodeName);
+
+        String type = workflowTrigger.map(WorkflowTrigger::getType)
+            .orElseGet(() -> fetchWorkflowTaskType(workflow, workflowNodeName));
+
+        if (type == null) {
+            return SampleOutputSaveStatus.NODE_NOT_FOUND;
+        }
+
+        WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(type);
+
+        String operation = workflowNodeType.operation();
+
+        if (operation == null) {
+            return SampleOutputSaveStatus.UNSUPPORTED_NODE;
+        }
+
+        boolean outputDefined;
+        boolean outputSchemaDefined;
+        boolean outputFunctionDefined;
+
+        if (workflowTrigger.isPresent()) {
+            TriggerDefinition triggerDefinition = triggerDefinitionService.getTriggerDefinition(
+                workflowNodeType.name(), workflowNodeType.version(), operation);
+
+            outputDefined = triggerDefinition.isOutputDefined();
+            outputSchemaDefined = triggerDefinition.isOutputSchemaDefined();
+            outputFunctionDefined = triggerDefinition.isOutputFunctionDefined();
+        } else {
+            ActionDefinition actionDefinition = actionDefinitionService.getActionDefinition(
+                workflowNodeType.name(), workflowNodeType.version(), operation);
+
+            outputDefined = actionDefinition.isOutputDefined();
+            outputSchemaDefined = actionDefinition.isOutputSchemaDefined();
+            outputFunctionDefined = actionDefinition.isOutputFunctionDefined();
+        }
+
+        if (!outputDefined) {
+            return SampleOutputSaveStatus.OUTPUT_NOT_DEFINED;
+        }
+
+        if (outputSchemaDefined) {
+            return SampleOutputSaveStatus.OUTPUT_SCHEMA_DEFINED;
+        }
+
+        if (outputFunctionDefined) {
+            return SampleOutputSaveStatus.OUTPUT_FUNCTION_DEFINED;
+        }
+
+        Optional<WorkflowNodeTestOutput> existingWorkflowNodeTestOutput =
+            workflowNodeTestOutputService.fetchWorkflowTestNodeOutput(workflowId, workflowNodeName, environmentId);
+
+        SampleOutput truncatedSampleOutput = truncateSampleOutput(sampleOutput);
+
+        workflowNodeTestOutputService.save(
+            workflowId, workflowNodeName, workflowNodeType, toSampleOutputResponse(truncatedSampleOutput),
+            truncatedSampleOutput.truncated(), environmentId);
+
+        if (existingWorkflowNodeTestOutput.isPresent()) {
+            return SampleOutputSaveStatus.REPLACED_EXISTING_OUTPUT;
+        }
+
+        return SampleOutputSaveStatus.SAVED;
     }
 
     @Override
@@ -644,6 +716,36 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
         return actionDefinitionFacade.executeOutput(
             workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation(), inputParameters,
             connectionIds, workflowId);
+    }
+
+    private static @Nullable String fetchWorkflowTaskType(Workflow workflow, String workflowNodeName) {
+        for (WorkflowTask workflowTask : WorkflowTaskUtils.getTasks(workflow.getTasks(), null)) {
+            if (Objects.equals(workflowTask.getName(), workflowNodeName)) {
+                return workflowTask.getType();
+            }
+        }
+
+        return null;
+    }
+
+    private static WorkflowNodeType getWorkflowNodeType(Workflow workflow, String workflowNodeName) {
+        String type = WorkflowTrigger.fetch(workflow, workflowNodeName)
+            .map(WorkflowTrigger::getType)
+            .orElseGet(() -> {
+                WorkflowTask workflowTask = workflow.getTask(workflowNodeName);
+
+                return workflowTask.getType();
+            });
+
+        return WorkflowNodeType.ofType(type);
+    }
+
+    private static OutputResponse toSampleOutputResponse(SampleOutput sampleOutput) {
+        Property outputSchema = Property.toProperty(
+            (com.bytechef.component.definition.Property) SchemaUtils.getOutputSchema(
+                sampleOutput.value(), PropertyFactory.PROPERTY_FACTORY));
+
+        return new OutputResponse(outputSchema, sampleOutput.value());
     }
 
     private SampleOutput truncateSampleOutput(Object value) {

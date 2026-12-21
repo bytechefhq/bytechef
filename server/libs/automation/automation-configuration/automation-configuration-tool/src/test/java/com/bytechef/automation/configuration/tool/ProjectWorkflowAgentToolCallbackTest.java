@@ -342,7 +342,7 @@ class ProjectWorkflowAgentToolCallbackTest {
         verify(chatClient, times(1)).prompt(anyString());
 
         assertThat(result).contains(
-            "[WORKFLOW CHECK] The saved workflow has no errors.", "say a test run will confirm it",
+            "[WORKFLOW CHECK] The saved workflow has no errors.", "saveWorkflowNodeSampleOutput",
             "- send_1: Property 'javascript_1.quote' might not exist in the output of 'script/v1/javascript'")
             .doesNotContain("passed the editor's validation");
     }

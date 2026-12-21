@@ -60,8 +60,9 @@ public class ProjectWorkflowLifecycleTools {
             "parameters. An empty issues list means the editor shows no errors. Issues with userAction true need " +
             "the user, such as a connection to create. Warnings are the editor's warnings: name each one to the user, "
             +
-            "and for a reference into a task whose output is only known after it runs, such as a script task, say a " +
-            "test run will confirm it. Call it before describing an existing workflow as working, complete or ready.")
+            "and for a reference into a node whose output is only known after it runs, such as a webhook trigger or " +
+            "a script task, save a sample output with saveWorkflowNodeSampleOutput. Call it before describing an " +
+            "existing workflow as working, complete or ready.")
     public WorkflowCheck checkWorkflow(
         @ToolParam(description = "The id of the workflow to check") String workflowId, ToolContext toolContext) {
 
@@ -130,6 +131,21 @@ public class ProjectWorkflowLifecycleTools {
         ToolContext toolContext) {
 
         return delegate.deleteWorkflow(workflowId, toolContext);
+    }
+
+    @Tool(
+        description = ProjectWorkflowTools.SAVE_WORKFLOW_NODE_SAMPLE_OUTPUT_DESCRIPTION)
+    public String saveWorkflowNodeSampleOutput(
+        @ToolParam(description = "The id of the workflow the node belongs to") String workflowId,
+        @ToolParam(
+            description = "The name of the trigger or task, e.g. 'trigger_1' or 'script_1'. Not a cluster element " +
+                "inside an AI Agent") String workflowNodeName,
+        @ToolParam(
+            description = "The sample output as JSON, e.g. {\"body\": {\"name\": \"Ann\", \"email\": " +
+                "\"ann@example.com\"}} for a webhook trigger") String sampleOutput,
+        ToolContext toolContext) {
+
+        return delegate.saveWorkflowNodeSampleOutput(workflowId, workflowNodeName, sampleOutput, toolContext);
     }
 
     @Tool(

@@ -41,6 +41,7 @@ import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
 import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveStatus;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -92,6 +93,16 @@ public class ProjectWorkflowTools {
             "and required. A Component property input, whose value the user picks from a component's own input " +
             "such as a Slack channel, has no type and sets componentName, componentVersion and groupName (one of " +
             "that component's input groups) instead.";
+
+    static final String SAVE_WORKFLOW_NODE_SAMPLE_OUTPUT_DESCRIPTION =
+        "Save a sample output for a workflow trigger or task whose output is only known after it runs, such as a " +
+            "webhook trigger, a script task or an HTTP client request, so the editor knows its fields before the " +
+            "first test run. Call this after createProjectWorkflow or updateWorkflow, once for each such node that " +
+            "later steps reference. The sample must contain every field your references use, with the value " +
+            "types and realistic values the user's request implies. It replaces any output the node already has, " +
+            "including one from a test run, so call it only for a node with no output yet or whose fields must " +
+            "change. A node whose definition already describes its output is refused. The sample is saved in the " +
+            "environment of this call. Returns what was done and the workflow's remaining validation issues.";
 
     private static final String AGENT_TOOL_ENVIRONMENT_ID_KEY = "bytechef.agentTool.environmentId";
     private static final String PERSISTED_WORKFLOW_CAPTURE_KEY = "bytechef.workflowEditor.persistedWorkflows";
@@ -260,7 +271,7 @@ public class ProjectWorkflowTools {
     }
 
     @Tool(
-        description = "Create a new workflow in a ByteChef project. The definition is validated first: if it has errors, nothing is saved and the errors are returned, so fix them and call this again with the complete definition. Returns the created workflow information including id, project id, workflow id, reference code and the validation warnings of the saved definition; fix every warning with updateWorkflow before you tell the user the workflow is ready, except a reference into a task whose output is only known after it runs, such as a script task, which you keep and tell the user a test run will confirm.")
+        description = "Create a new workflow in a ByteChef project. The definition is validated first: if it has errors, nothing is saved and the errors are returned, so fix them and call this again with the complete definition. Returns the created workflow information including id, project id, workflow id, reference code and the validation warnings of the saved definition; fix every warning with updateWorkflow before you tell the user the workflow is ready. A property that might not exist in the output of a node whose output is only known after it runs, such as a webhook trigger, a script task or an HTTP client request, means that node has no sample output yet: keep the reference and save one with saveWorkflowNodeSampleOutput if you have that tool, otherwise tell the user a test run will confirm it.")
     public ProjectWorkflowInfo createProjectWorkflow(
         @ToolParam(description = "The ID of the project to add the workflow to") long projectId,
         @ToolParam(
@@ -423,7 +434,7 @@ public class ProjectWorkflowTools {
     }
 
     @Tool(
-        description = "Update the workflow definition. Pass the version returned by the getWorkflow or updateWorkflow call the new definition is based on; if the workflow changed since then the update is rejected and the workflow must be re-read with getWorkflow. The definition is validated first: if it has errors, nothing is saved and the errors are returned, so fix them and call this again with the same version. Returns the updated workflow id, name, new version and any validation warnings; the saved definition is the one you sent. Fix every warning with another updateWorkflow call before you tell the user the workflow is ready, except a reference into a task whose output is only known after it runs, such as a script task, which you keep and tell the user a test run will confirm.")
+        description = "Update the workflow definition. Pass the version returned by the getWorkflow or updateWorkflow call the new definition is based on; if the workflow changed since then the update is rejected and the workflow must be re-read with getWorkflow. The definition is validated first: if it has errors, nothing is saved and the errors are returned, so fix them and call this again with the same version. Returns the updated workflow id, name, new version and any validation warnings; the saved definition is the one you sent. Fix every warning with another updateWorkflow call before you tell the user the workflow is ready. A property that might not exist in the output of a node whose output is only known after it runs, such as a webhook trigger, a script task or an HTTP client request, means that node has no sample output yet: keep the reference and save one with saveWorkflowNodeSampleOutput if you have that tool, otherwise tell the user a test run will confirm it.")
     public WorkflowSaveInfo updateWorkflow(
         @ToolParam(description = "The ID of the workflow to update") String workflowId,
         @ToolParam(
@@ -550,6 +561,82 @@ public class ProjectWorkflowTools {
                         .formatted(connectionId, workflowNodeName, connectionKey, ToolErrors.toUserFacingDetail(e)),
                 e, ProjectWorkflowErrorType.SAVE_TEST_CONNECTION);
         }
+    }
+
+    @Tool(
+        description = SAVE_WORKFLOW_NODE_SAMPLE_OUTPUT_DESCRIPTION)
+    public String saveWorkflowNodeSampleOutput(
+        @ToolParam(description = "The id of the workflow the node belongs to") String workflowId,
+        @ToolParam(
+            description = "The name of the trigger or task, e.g. 'trigger_1' or 'script_1'. Not a cluster element " +
+                "inside an AI Agent") String workflowNodeName,
+        @ToolParam(
+            description = "The sample output as JSON, e.g. {\"body\": {\"name\": \"Ann\", \"email\": " +
+                "\"ann@example.com\"}} for a webhook trigger") String sampleOutput,
+        ToolContext toolContext) {
+
+        scopedProjectGuard.checkWorkflow(
+            workflowId, ScopedProjectGuard.WORKFLOW_EDIT, toolContext, ProjectWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
+
+        Long environmentId = resolveEnvironmentId(toolContext);
+
+        if (environmentId == null) {
+            log.warn(
+                "saveWorkflowNodeSampleOutput({}, {}): no environment in the tool context", workflowId,
+                workflowNodeName);
+
+            throw new ExecutionException(
+                ("Could not determine which environment to save the sample output of node '%s' in, so nothing was " +
+                    "written. Tell the user a test run of the node will fill in its output.")
+                        .formatted(workflowNodeName),
+                ProjectWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
+        }
+
+        Object parsedSampleOutput = parseSampleOutput(workflowNodeName, sampleOutput);
+
+        SampleOutputSaveStatus sampleOutputSaveStatus = saveSampleOutput(
+            workflowId, workflowNodeName, parsedSampleOutput, environmentId, toolContext);
+
+        if (log.isDebugEnabled()) {
+            log.debug(
+                "saveWorkflowNodeSampleOutput({}, {}): {} in environment {}", workflowId, workflowNodeName,
+                sampleOutputSaveStatus, environmentId);
+        }
+
+        return switch (sampleOutputSaveStatus) {
+            case SAVED -> ("Saved a sample output for node '%s'. It is a guess: tell the user so, and that the first " +
+                "test run of the node replaces it.").formatted(workflowNodeName) +
+                getRemainingValidationIssues(workflowId, environmentId);
+            case REPLACED_EXISTING_OUTPUT -> ("Saved a sample output for node '%s' in place of the output it " +
+                "already had, which may have come from a test run or an uploaded sample. Tell the user it was " +
+                "replaced and that the new sample is a guess the first test run replaces.")
+                    .formatted(workflowNodeName)
+                +
+                getRemainingValidationIssues(workflowId, environmentId);
+            case NODE_NOT_FOUND -> throw new ExecutionException(
+                ("Workflow %s has no trigger or task named '%s', so nothing was written. Use the name of a trigger " +
+                    "or task, not of a cluster element inside an AI Agent.").formatted(workflowId, workflowNodeName),
+                ProjectWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
+            case OUTPUT_NOT_DEFINED -> throw new ExecutionException(
+                ("Node '%s' returns no output, so nothing was written. A reference into its output is wrong: " +
+                    "remove it or point it at another node.").formatted(workflowNodeName),
+                ProjectWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
+            case OUTPUT_SCHEMA_DEFINED -> throw new ExecutionException(
+                ("Node '%s' has a fixed output schema in its definition, so nothing was written: a sample would " +
+                    "replace it. If a reference into it is reported as possibly missing, read the node's output " +
+                    "with getOutputProperty and fix the reference.").formatted(workflowNodeName),
+                ProjectWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
+            case OUTPUT_FUNCTION_DEFINED -> throw new ExecutionException(
+                ("Node '%s' computes its output from its settings and connection, so nothing was written. Do not " +
+                    "guess a sample: the editor resolves this output once a connection is bound, so bind one with " +
+                    "saveWorkflowTestConnection, or tell the user a test run will confirm it.")
+                        .formatted(workflowNodeName),
+                ProjectWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
+            case UNSUPPORTED_NODE -> throw new ExecutionException(
+                ("Node '%s' is a flow control task such as a loop or condition, whose output the editor works out " +
+                    "itself, so nothing was written.").formatted(workflowNodeName),
+                ProjectWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
+        };
     }
 
     private void checkAllowedComponents(
@@ -714,6 +801,96 @@ public class ProjectWorkflowTools {
 
             return DEFAULT_WORKFLOW_NAME;
         }
+    }
+
+    private static Object parseSampleOutput(String workflowNodeName, String sampleOutput) {
+        Object parsedSampleOutput;
+
+        try {
+            parsedSampleOutput = JsonUtils.read(sampleOutput);
+        } catch (RuntimeException exception) {
+            throw new ExecutionException(
+                "The sample output of node '%s' is not valid JSON, so nothing was written. Send it as JSON, e.g. {\"body\": {\"name\": \"Ann\"}}."
+                    .formatted(workflowNodeName),
+                exception, ProjectWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
+        }
+
+        if (isEmptySampleOutput(parsedSampleOutput)) {
+            throw new ExecutionException(
+                ("The sample output of node '%s' is empty, so nothing was written. Include every field later steps " +
+                    "reference.").formatted(workflowNodeName),
+                ProjectWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
+        }
+
+        return parsedSampleOutput;
+    }
+
+    private static boolean isEmptySampleOutput(@Nullable Object sampleOutput) {
+        return switch (sampleOutput) {
+            case null -> true;
+            case Map<?, ?> map -> map.isEmpty();
+            case List<?> list -> list.isEmpty();
+            case String string -> string.isBlank();
+            default -> false;
+        };
+    }
+
+    private SampleOutputSaveStatus saveSampleOutput(
+        String workflowId, String workflowNodeName, Object sampleOutput, long environmentId,
+        ToolContext toolContext) {
+
+        try {
+            if (scopedProjectGuard.fetchScopedProjectId(toolContext) == null) {
+                return projectWorkflowFacade.saveWorkflowNodeSampleOutput(
+                    workflowId, workflowNodeName, sampleOutput, environmentId);
+            }
+
+            return AutomationAuthorizationContext.callSkippingChecks(
+                () -> projectWorkflowFacade.saveWorkflowNodeSampleOutput(
+                    workflowId, workflowNodeName, sampleOutput, environmentId));
+        } catch (Exception exception) {
+            log.error(
+                "saveWorkflowNodeSampleOutput({}, {}): Failed to save the sample output", workflowId, workflowNodeName,
+                exception);
+
+            throw ToolUtils.toToolExecutionException(
+                "save the sample output", exception, ProjectWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
+        } catch (Error error) {
+            throw error;
+        } catch (Throwable throwable) {
+            throw new IllegalStateException(throwable);
+        }
+    }
+
+    private String getRemainingValidationIssues(String workflowId, long environmentId) {
+        WorkflowValidatorFacade workflowValidatorFacade = workflowValidatorFacadeProvider.getIfAvailable();
+
+        if (workflowValidatorFacade == null) {
+            return "";
+        }
+
+        WorkflowValidatorFacade.WorkflowValidationResult workflowValidationResult;
+
+        try {
+            workflowValidationResult = workflowValidatorFacade.validateWorkflowById(workflowId, environmentId);
+        } catch (RuntimeException runtimeException) {
+            log.warn(
+                "saveWorkflowNodeSampleOutput({}): The sample output was saved, but validating the workflow failed",
+                workflowId, runtimeException);
+
+            return "\nThe sample output was saved, but the workflow could not be validated afterwards. Call " +
+                "checkWorkflow to see its remaining issues; do not save the sample again.";
+        }
+
+        List<String> issues = new ArrayList<>(workflowValidationResult.errors());
+
+        issues.addAll(workflowValidationResult.warnings());
+
+        if (issues.isEmpty()) {
+            return "\nThe workflow has no remaining validation issues.";
+        }
+
+        return "\nRemaining validation issues of the workflow:\n- " + String.join("\n- ", issues);
     }
 
     private void saveWorkflowTestConnectionSkippingAutomationChecks(

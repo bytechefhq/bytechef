@@ -73,7 +73,8 @@ class ProjectMcpContributorConfigurationTest {
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .containsExactlyInAnyOrder(
-                "checkWorkflow", "createProjectWorkflow", "saveWorkflowTestConnection", "updateWorkflow");
+                "checkWorkflow", "createProjectWorkflow", "saveWorkflowNodeSampleOutput", "saveWorkflowTestConnection",
+                "updateWorkflow");
     }
 
     @Test
