@@ -11,10 +11,9 @@ import com.bytechef.ai.agent.tool.ToolFailures;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
-import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier.CodeWorkflowInfo;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.automation.configuration.tool.exception.CodeWorkflowToolErrorType;
+import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -38,16 +37,13 @@ public class ReadCodeWorkflowTools {
     private static final Logger log = LoggerFactory.getLogger(ReadCodeWorkflowTools.class);
 
     private final ProjectCodeWorkflowFacade projectCodeWorkflowFacade;
-    private final ProjectCodeWorkflowInfoSupplier projectCodeWorkflowInfoSupplier;
     private final WorkspaceFacade workspaceFacade;
 
     @SuppressFBWarnings("EI")
     public ReadCodeWorkflowTools(
-        ProjectCodeWorkflowFacade projectCodeWorkflowFacade,
-        ProjectCodeWorkflowInfoSupplier projectCodeWorkflowInfoSupplier, WorkspaceFacade workspaceFacade) {
+        ProjectCodeWorkflowFacade projectCodeWorkflowFacade, WorkspaceFacade workspaceFacade) {
 
         this.projectCodeWorkflowFacade = projectCodeWorkflowFacade;
-        this.projectCodeWorkflowInfoSupplier = projectCodeWorkflowInfoSupplier;
         this.workspaceFacade = workspaceFacade;
     }
 
@@ -110,10 +106,9 @@ public class ReadCodeWorkflowTools {
     }
 
     private String resolveLanguage(Long projectId) {
-        Optional<CodeWorkflowInfo> codeWorkflowInfo = projectCodeWorkflowInfoSupplier.fetchCodeWorkflowInfo(
-            projectId);
+        Optional<Language> language = projectCodeWorkflowFacade.fetchCodeWorkflowLanguage(projectId);
 
-        return codeWorkflowInfo.map(CodeWorkflowInfo::language)
+        return language.map(Language::name)
             .orElse(null);
     }
 

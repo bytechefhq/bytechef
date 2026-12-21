@@ -15,7 +15,6 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.automation.configuration.tool.exception.CodeWorkflowToolErrorType;
 import com.bytechef.exception.ExecutionException;
@@ -38,9 +37,6 @@ class CodeWorkflowToolsTest {
 
     @Mock
     private ProjectCodeWorkflowFacade projectCodeWorkflowFacade;
-
-    @Mock
-    private ProjectCodeWorkflowInfoSupplier projectCodeWorkflowInfoSupplier;
 
     @Mock
     private WorkspaceFacade workspaceFacade;
@@ -84,7 +80,7 @@ class CodeWorkflowToolsTest {
     @Test
     void testListCodeWorkflowsReturnsNullLanguageWhenInfoUnavailable() {
         ReadCodeWorkflowTools tools = new ReadCodeWorkflowTools(
-            projectCodeWorkflowFacade, projectCodeWorkflowInfoSupplier, workspaceFacade);
+            projectCodeWorkflowFacade, workspaceFacade);
 
         Project project = new Project();
 
@@ -93,7 +89,7 @@ class CodeWorkflowToolsTest {
         project.setWorkspaceId(1L);
 
         when(projectCodeWorkflowFacade.getCodeWorkflowProjects()).thenReturn(List.of(project));
-        when(projectCodeWorkflowInfoSupplier.fetchCodeWorkflowInfo(1L)).thenReturn(Optional.empty());
+        when(projectCodeWorkflowFacade.fetchCodeWorkflowLanguage(1L)).thenReturn(Optional.empty());
 
         List<ReadCodeWorkflowTools.CodeWorkflowProjectInfo> result =
             tools.listCodeWorkflows(null, workspaceToolContext(1L));

@@ -13,7 +13,6 @@ import static org.mockito.Mockito.mock;
 import com.agui.core.exception.AGUIException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.automation.configuration.tool.CodeWorkflowAgentType;
 import com.bytechef.ee.automation.configuration.tool.CodeWorkflowTools;
@@ -41,7 +40,7 @@ class CodeWorkflowAgentConfigurationTest {
         new CodeWorkflowAgentConfiguration(PROMPT_RESOURCE, PROMPT_RESOURCE);
     private final ProjectCodeWorkflowFacade projectCodeWorkflowFacade = mock(ProjectCodeWorkflowFacade.class);
     private final ReadCodeWorkflowTools readCodeWorkflowTools = new ReadCodeWorkflowTools(
-        projectCodeWorkflowFacade, mock(ProjectCodeWorkflowInfoSupplier.class), mock(WorkspaceFacade.class));
+        projectCodeWorkflowFacade, mock(WorkspaceFacade.class));
 
     @Test
     void testCodeWorkflowAgentsUseTheOverrideChatClientResolver() throws AGUIException {

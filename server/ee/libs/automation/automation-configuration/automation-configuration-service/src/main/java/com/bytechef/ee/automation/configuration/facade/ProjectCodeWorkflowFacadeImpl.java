@@ -195,6 +195,25 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
     @Transactional(readOnly = true)
     @Override
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public Optional<Language> fetchCodeWorkflowLanguage(long projectId) {
+        Optional<ProjectCodeWorkflow> projectCodeWorkflowOptional =
+            projectCodeWorkflowService.fetchProjectCodeWorkflow(projectId);
+
+        if (projectCodeWorkflowOptional.isEmpty()) {
+            return Optional.empty();
+        }
+
+        ProjectCodeWorkflow projectCodeWorkflow = projectCodeWorkflowOptional.get();
+
+        CodeWorkflowContainer codeWorkflowContainer = codeWorkflowContainerService.getCodeWorkflowContainer(
+            projectCodeWorkflow.getCodeWorkflowContainerId());
+
+        return Optional.of(codeWorkflowContainer.getLanguage());
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public List<Project> getCodeWorkflowProjects() {
         List<Long> projectIds = projectCodeWorkflowService.getCodeWorkflowProjectIds();
 
