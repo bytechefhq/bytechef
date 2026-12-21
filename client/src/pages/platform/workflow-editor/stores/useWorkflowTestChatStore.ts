@@ -1,5 +1,7 @@
 import {
     appendToLastAssistantMessage as appendHelper,
+    placeAssistantContent as placeContentHelper,
+    removeLastAssistantMessage as removeMessageHelper,
     setLastAssistantMessageContent as setContentHelper,
 } from '@/shared/util/assistant-message-utils';
 import {generateRandomId} from '@/shared/util/random-utils';
@@ -20,7 +22,9 @@ interface WorkflowTestChatStateI {
     messages: ThreadMessageLike[];
     setMessage: (message: ThreadMessageLike) => void;
     appendToLastAssistantMessage: (delta: string) => void;
-    setLastAssistantMessageContent: (content: string) => void;
+    placeAssistantContent: (content: ThreadMessageLike['content']) => void;
+    removeLastAssistantMessage: () => void;
+    setLastAssistantMessageContent: (content: ThreadMessageLike['content']) => void;
     resetMessages: () => void;
 
     workflowTestChatPanelOpen: boolean;
@@ -53,7 +57,17 @@ const useWorkflowTestChatStore = create<WorkflowTestChatStateI>()(
                     ...state,
                     messages: appendHelper(state.messages, delta),
                 })),
-            setLastAssistantMessageContent: (content: string) =>
+            placeAssistantContent: (content) =>
+                set((state) => ({
+                    ...state,
+                    messages: placeContentHelper(state.messages, content),
+                })),
+            removeLastAssistantMessage: () =>
+                set((state) => ({
+                    ...state,
+                    messages: removeMessageHelper(state.messages),
+                })),
+            setLastAssistantMessageContent: (content) =>
                 set((state) => ({
                     ...state,
                     messages: setContentHelper(state.messages, content),

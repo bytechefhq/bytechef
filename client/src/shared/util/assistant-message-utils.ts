@@ -14,16 +14,25 @@ export interface AskUserQuestionI {
 }
 
 export interface AskUserQuestionEventI {
+    jobId?: string;
     questions: AskUserQuestionI[];
     resumeUrl?: string;
 }
 
+export interface ApprovalChannelI {
+    clusterElementName: string;
+    componentName: string;
+    label: string;
+}
+
 export interface ApprovalRequestEventI {
+    channels?: ApprovalChannelI[];
     expiresAt?: string;
     formDescription?: string;
     formTitle?: string;
     formUrl?: string;
     inputs?: unknown[];
+    jobId?: string;
     resumeId: string;
 }
 
@@ -143,7 +152,10 @@ export function appendToLastAssistantMessage(messages: ThreadMessageLike[], delt
  * If no assistant message exists, creates a new one with the content.
  * Supports both string content and content array formats.
  */
-export function setLastAssistantMessageContent(messages: ThreadMessageLike[], content: string): ThreadMessageLike[] {
+export function setLastAssistantMessageContent(
+    messages: ThreadMessageLike[],
+    content: ThreadMessageLike['content']
+): ThreadMessageLike[] {
     const updatedMessages = [...messages];
 
     for (let i = updatedMessages.length - 1; i >= 0; i--) {
@@ -153,7 +165,7 @@ export function setLastAssistantMessageContent(messages: ThreadMessageLike[], co
             continue;
         }
 
-        if (Array.isArray(message.content)) {
+        if (typeof content === 'string' && Array.isArray(message.content)) {
             const contentArray = [...message.content] as ContentPartType[];
             const textIndex = contentArray.findLastIndex((part) => part.type === 'text');
 
@@ -172,6 +184,28 @@ export function setLastAssistantMessageContent(messages: ThreadMessageLike[], co
     }
 
     return [...updatedMessages, {content, role: 'assistant'} as ThreadMessageLike];
+}
+
+const isBlankContent = (content: ThreadMessageLike['content']): boolean =>
+    typeof content === 'string' ? !content.trim() : content.every((part) => part.type === 'text' && !part.text.trim());
+
+export function placeAssistantContent(
+    messages: ThreadMessageLike[],
+    content: ThreadMessageLike['content']
+): ThreadMessageLike[] {
+    const lastAssistantMessage = messages.findLast((message) => message.role === 'assistant');
+
+    if (lastAssistantMessage && isBlankContent(lastAssistantMessage.content)) {
+        return setLastAssistantMessageContent(messages, content);
+    }
+
+    return [...messages, {content, role: 'assistant'}];
+}
+
+export function removeLastAssistantMessage(messages: ThreadMessageLike[]): ThreadMessageLike[] {
+    const lastAssistantMessageIndex = messages.findLastIndex((message) => message.role === 'assistant');
+
+    return messages.filter((_, index) => index !== lastAssistantMessageIndex);
 }
 
 export function setLastAssistantMessageError(messages: ThreadMessageLike[], errorMessage: string): ThreadMessageLike[] {

@@ -4,6 +4,7 @@ import {BASE_PATH} from '@/shared/middleware/platform/workflow/test';
 
 export interface TestWorkflowRequestProps {
     inputs?: {[key: string]: object};
+    pausable?: boolean;
     triggerName?: string;
 }
 
@@ -127,4 +128,32 @@ export function getTestWorkflowStreamPostRequest(requestParameters: GetTestWorkf
     };
 
     return {init, url};
+}
+
+export function getTestRunResumeRequest(
+    jobId: string,
+    payload: Record<string, unknown>
+): {
+    url: string;
+    init: RequestInit;
+} {
+    const headers: Record<string, string> = {
+        Accept: 'text/event-stream',
+        'Content-Type': 'application/json',
+    };
+
+    const xsrf = getCookie('XSRF-TOKEN');
+
+    if (xsrf) {
+        headers['X-XSRF-TOKEN'] = xsrf;
+    }
+
+    const init: RequestInit = {
+        body: JSON.stringify(payload),
+        credentials: 'include',
+        headers,
+        method: 'POST',
+    };
+
+    return {init, url: `${BASE_PATH}/workflow-tests/${encodeURIComponent(jobId)}/resume`};
 }

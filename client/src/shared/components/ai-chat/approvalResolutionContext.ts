@@ -3,6 +3,8 @@ import {createContext, useContext} from 'react';
 export const REVIEWER_REQUIRED_MESSAGE =
     'This request needs an identified approver. It is still open: an administrator can approve it under Approval Tasks in ByteChef.';
 
+export const TEST_RUN_ENDED_MESSAGE = 'This test run ended. Send the message again.';
+
 const getResumeErrorMessage = (status: number | null) => {
     if (status === 403) {
         return REVIEWER_REQUIRED_MESSAGE;
@@ -27,6 +29,7 @@ export class ResumeError extends Error {
 }
 
 export interface ApprovalResolutionContextI {
+    isTestRunActive?: (resumeId: string) => boolean;
     resolveApproval?: (resumeId: string, payload: Record<string, unknown>) => Promise<void>;
 }
 
