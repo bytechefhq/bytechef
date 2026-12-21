@@ -40,9 +40,12 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRec
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallScope;
+import com.bytechef.platform.component.definition.ai.agent.McpToolMetadata;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
+import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -133,6 +136,36 @@ class AiAgentUtilsTaskToolTest {
         assertThat(events).extracting(event -> event.record()
             .componentName())
             .containsOnly("httpClient");
+    }
+
+    @Test
+    void testAnAskFirstToolIsNotOfferedToASubagent() {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ToolCallback toolCallback = mock(ToolCallback.class);
+
+        when(toolCallback.getToolMetadata()).thenReturn(new McpToolMetadata(McpToolPermission.ASK, false));
+
+        ToolCallbackProviderFunction toolCallbackProviderFunction =
+            (inputParameters, connectionParameters, context) -> ToolCallbackProvider.from(toolCallback);
+
+        when(
+            clusterElementDefinitionService.<ToolCallbackProviderFunction>getClusterElement("mcpClient", 1, "mcpTools"))
+                .thenReturn(toolCallbackProviderFunction);
+
+        ClusterElement subagentClusterElement = new ClusterElement(
+            null, null,
+            Map.of(
+                "clusterElements",
+                Map.of(
+                    "tools",
+                    List.of(Map.of("name", "mcpClient_1", "type", "mcpClient/v1/mcpTools", "parameters", Map.of())))),
+            null, "aiAgentUtils/v1/subagentTool", Map.of("subagentName", "Analyst"), "subagent_1");
+
+        List<ToolCallback> toolCallbacks = new AiAgentUtilsTaskTool(
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService, List.of())
+                .buildSubagentToolCallbacks(subagentClusterElement, Map.of(), mock(ActionContextAware.class));
+
+        assertThat(toolCallbacks).isEmpty();
     }
 
     @Test

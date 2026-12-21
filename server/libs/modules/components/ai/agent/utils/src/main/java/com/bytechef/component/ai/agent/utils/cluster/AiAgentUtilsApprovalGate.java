@@ -22,6 +22,7 @@ import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.APPROVAL_CHANNELS;
 
+import com.bytechef.component.ai.llm.tool.AttributedToolCallback;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
@@ -30,6 +31,8 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.ai.tool.constant.ToolConstants;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ai.agent.McpToolMetadata;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
@@ -138,10 +141,16 @@ public class AiAgentUtilsApprovalGate {
         for (ClusterElement toolClusterElement : clusterElementMap.getClusterElements(TOOLS)) {
             checkGatableChild(toolClusterElement.getComponentName(), toolClusterElement.getClusterElementName());
 
-            List<ToolCallback> elementToolCallbacks = clusterElementToolCallbacks.build(
+            List<ToolCallback> elementToolCallbacks = clusterElementToolCallbacks.buildForApprovalGate(
                 toolClusterElement, componentConnections, context);
 
             for (ToolCallback toolCallback : elementToolCallbacks) {
+                if (McpToolMetadata.getPermission(toolCallback.getToolMetadata()) == McpToolPermission.ALLOW) {
+                    toolCallbacks.add(new AttributedToolCallback(toolCallback, toolClusterElement));
+
+                    continue;
+                }
+
                 toolCallbacks.add(
                     new ApprovalGateToolCallback(
                         toolCallback, toolClusterElement, gateName, approvalChannelClusterElements,

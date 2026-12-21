@@ -22,11 +22,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.component.ai.llm.tool.AttributedToolCallback;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.Property;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ai.agent.McpToolMetadata;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -97,7 +100,7 @@ class AiAgentUtilsApprovalGateTest {
 
     @Test
     void testWrapsEveryCallbackOfEveryGatedElementExactlyOnce() {
-        when(clusterElementToolCallbacks.build(any(), any(), any(ActionContext.class)))
+        when(clusterElementToolCallbacks.buildForApprovalGate(any(), any(), any(ActionContext.class)))
             .thenReturn(List.of(mock(ToolCallback.class), mock(ToolCallback.class)));
 
         List<ToolCallback> toolCallbacks = approvalGate.buildGatedToolCallbacks(
@@ -105,6 +108,37 @@ class AiAgentUtilsApprovalGateTest {
 
         assertThat(toolCallbacks).hasSize(2);
         assertThat(toolCallbacks).allMatch(ApprovalGateToolCallback.class::isInstance);
+    }
+
+    @Test
+    void testAllowedToolIsNotWrappedInAnApproval() {
+        assertThat(buildMarkedToolCallbacks())
+            .extracting(ToolCallback::getClass)
+            .containsExactly(
+                AttributedToolCallback.class, ApprovalGateToolCallback.class, ApprovalGateToolCallback.class);
+    }
+
+    @Test
+    void testGateReturnsNoAskFirstMark() {
+        assertThat(buildMarkedToolCallbacks())
+            .extracting(toolCallback -> McpToolMetadata.getPermission(toolCallback.getToolMetadata()))
+            .doesNotContain(McpToolPermission.ASK);
+    }
+
+    private List<ToolCallback> buildMarkedToolCallbacks() {
+        ToolCallback allowedToolCallback = mock(ToolCallback.class);
+        ToolCallback askFirstToolCallback = mock(ToolCallback.class);
+        ToolCallback unmarkedToolCallback = mock(ToolCallback.class);
+
+        when(allowedToolCallback.getToolMetadata())
+            .thenReturn(new McpToolMetadata(McpToolPermission.ALLOW, false));
+        when(askFirstToolCallback.getToolMetadata())
+            .thenReturn(new McpToolMetadata(McpToolPermission.ASK, false));
+        when(clusterElementToolCallbacks.buildForApprovalGate(any(), any(), any(ActionContext.class)))
+            .thenReturn(List.of(allowedToolCallback, askFirstToolCallback, unmarkedToolCallback));
+
+        return approvalGate.buildGatedToolCallbacks(
+            "gate", gateClusterElementMap(), Map.of(), actionContext(), null);
     }
 
     @Test
