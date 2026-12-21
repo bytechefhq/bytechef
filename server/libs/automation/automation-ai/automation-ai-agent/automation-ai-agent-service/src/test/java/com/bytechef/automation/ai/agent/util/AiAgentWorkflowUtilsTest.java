@@ -37,6 +37,7 @@ import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.SubAgentResolv
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ToolResolver;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.jackson.config.JacksonConfiguration;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import com.bytechef.test.jsonasssert.JsonFileAssert;
@@ -63,6 +64,7 @@ class AiAgentWorkflowUtilsTest {
 
     private static final ChannelResolver CHANNEL_RESOLVER = TestAgentChannels.resolver();
 
+    private static final String MCP_TOOLS_TYPE = "mcpClient/v1/mcpTools";
     private static final UUID AGENT_UUID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final String STORED_SCHEDULE_PROMPT = "Summarize today's news";
 
@@ -1136,6 +1138,216 @@ class AiAgentWorkflowUtilsTest {
         assertThat(tools).extracting(tool -> tool.get("type"))
             .doesNotContain("aiAgentUtils/v1/approvalGate")
             .contains("stripe/v1/createRefund");
+    }
+
+    @Test
+    void testAskFirstMcpElementIsGatedWhenToolApprovalIsOff() {
+        List<Map<String, Object>> tools = tools(
+            generateClusterElements(
+                List.of(
+                    createMcpElement(1L, createPermissions("allow", "ask"), false),
+                    createRefundElement(2L))));
+
+        assertThat(tools).extracting(tool -> tool.get("type"))
+            .contains("aiAgentUtils/v1/approvalGate", "stripe/v1/createRefund")
+            .doesNotContain(MCP_TOOLS_TYPE);
+
+        Map<String, Object> gate = findTool(tools, "aiAgentUtils/v1/approvalGate");
+
+        assertThat(parameters(gate)).containsOnlyKeys("name");
+        assertThat(tools(nestedClusterElements(gate))).extracting(tool -> tool.get("type"))
+            .containsExactly(MCP_TOOLS_TYPE);
+    }
+
+    @Test
+    void testAskFirstMcpElementJoinsTheExistingGate() {
+        List<Map<String, Object>> tools = tools(
+            generateClusterElements(
+                List.of(
+                    createMcpElement(1L, createPermissions("allow", "ask"), false), createRefundElement(2L),
+                    createApprovalGateElement(3L))));
+
+        assertThat(tools).extracting(tool -> tool.get("type"))
+            .containsOnlyOnce("aiAgentUtils/v1/approvalGate")
+            .doesNotContain(MCP_TOOLS_TYPE, "stripe/v1/createRefund");
+
+        Map<String, Object> gate = findTool(tools, "aiAgentUtils/v1/approvalGate");
+
+        assertThat(parameters(gate)).containsEntry("approvalExpiresIn", 4);
+        assertThat(tools(nestedClusterElements(gate))).extracting(tool -> tool.get("type"))
+            .containsExactly(MCP_TOOLS_TYPE, "stripe/v1/createRefund");
+    }
+
+    @Test
+    void testMcpElementWithoutAskFirstStaysUngated() {
+        List<Map<String, Object>> tools = tools(
+            generateClusterElements(
+                List.of(
+                    createMcpElement(1L, createPermissions("allow", "block"), false), createApprovalGateElement(3L))));
+
+        assertThat(tools).extracting(tool -> tool.get("type"))
+            .contains(MCP_TOOLS_TYPE)
+            .doesNotContain("aiAgentUtils/v1/approvalGate");
+    }
+
+    @Test
+    void testHalfWrittenPermissionsAreGated() {
+        List<Map<String, Object>> tools = tools(
+            generateClusterElements(
+                List.of(createMcpElement(1L, Map.of("toolFilterType", "permissions"), false))));
+
+        assertThat(tools).extracting(tool -> tool.get("type"))
+            .contains("aiAgentUtils/v1/approvalGate")
+            .doesNotContain(MCP_TOOLS_TYPE);
+    }
+
+    @Test
+    void testRequiresApprovalWithPermissionsAsksForEveryAllowedTool() {
+        Map<String, Object> permissions = createPermissions("allow", "block");
+        AiAgentElement mcpElement = createMcpElement(1L, permissions, true);
+
+        Map<String, Object> gate = findTool(
+            tools(generateClusterElements(List.of(mcpElement))), "aiAgentUtils/v1/approvalGate");
+
+        Map<String, Object> compiledMcpElement = findTool(tools(nestedClusterElements(gate)), MCP_TOOLS_TYPE);
+
+        assertThat(parameters(compiledMcpElement)).isEqualTo(McpToolPermissions.askInsteadOfAllow(permissions));
+        assertThat(mcpElement.getParameters()
+            .get("parameters")).isEqualTo(permissions);
+    }
+
+    @Test
+    void testGateOfAnAgentWithoutChannelsGetsChatAndApprovalTask() {
+        List<AiAgentElement> mcpElements = List.of(createMcpElement(1L, createPermissions("allow", "ask"), false));
+
+        assertThat(getGateChannels(List.of(), mcpElements))
+            .extracting(
+                approvalChannel -> approvalChannel.get("type"), approvalChannel -> approvalChannel.get("parameters"),
+                approvalChannel -> approvalChannel.containsKey("connections"))
+            .containsExactly(
+                tuple("chat/v1/chat", Map.of(), false),
+                tuple("approvalTask/v1/approvalTask", Map.of("fallback", true), false));
+        assertThat(buildConnectionRefs(createAgent(), List.of(), mcpElements, CHANNEL_RESOLVER))
+            .extracting(AiAgentWorkflowUtils.ConnectionRef::workflowConnectionKey)
+            .containsExactly("mcpClient_1");
+        assertThat(
+            getGateChannels(List.of(), List.of(createRefundElement(2L), createApprovalGateElement(3L)))).isNull();
+    }
+
+    @Test
+    void testConnectionRefsMatchTheCompiledGate() {
+        AiAgentElement mcpElement = createMcpElement(1L, createPermissions("allow", "ask"), false);
+
+        for (List<AiAgentElement> elements : List.of(
+            List.of(mcpElement, createRefundElement(2L)),
+            List.of(mcpElement, createRefundElement(2L), createApprovalGateElement(3L)))) {
+
+            String definition = generate(
+                createAgent(), twoChannelFixtureChannels(), elements, NO_SUB_AGENTS, null, CHANNEL_RESOLVER);
+
+            List<String> connectionKeys = buildConnectionRefs(
+                createAgent(), twoChannelFixtureChannels(), elements, CHANNEL_RESOLVER)
+                    .stream()
+                    .filter(connectionRef -> "aiAgent_1".equals(connectionRef.workflowNodeName()))
+                    .map(AiAgentWorkflowUtils.ConnectionRef::workflowConnectionKey)
+                    .toList();
+
+            assertThat(connectionKeys).contains("mcpClient_1", "stripe_1", "telegram_1_approvalGate");
+            assertThat(connectionKeys)
+                .allSatisfy(connectionKey -> assertThat(definition).contains("\"" + connectionKey + "\""));
+        }
+    }
+
+    @Test
+    void testExistingAgentsCompileUnchanged() {
+        for (Map<String, Object> parameters : List.<Map<String, Object>>of(
+            Map.of(), Map.of("toolFilterType", "all"),
+            Map.of("toolFilterType", "include", "toolsToInclude", List.of("search")),
+            Map.of("toolFilterType", "exclude", "toolsToExclude", List.of("search")))) {
+
+            List<Map<String, Object>> ungatedTools = tools(
+                generateClusterElements(List.of(createMcpElement(1L, parameters, true))));
+
+            assertThat(parameters(findTool(ungatedTools, MCP_TOOLS_TYPE))).isEqualTo(parameters);
+
+            Map<String, Object> gate = findTool(
+                tools(
+                    generateClusterElements(
+                        List.of(createMcpElement(1L, parameters, true), createApprovalGateElement(3L)))),
+                "aiAgentUtils/v1/approvalGate");
+
+            assertThat(parameters(findTool(tools(nestedClusterElements(gate)), MCP_TOOLS_TYPE))).isEqualTo(parameters);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> getGateChannels(
+        List<AiAgentChannel> channels, List<AiAgentElement> elements) {
+
+        String definition = generate(createAgent(), channels, elements, NO_SUB_AGENTS, null, CHANNEL_RESOLVER);
+
+        Map<String, Object> parsed = JsonUtils.read(definition, new TypeReference<>() {});
+
+        Map<String, Object> aiAgentNode = tasks(parsed).stream()
+            .filter(task -> "aiAgent_1".equals(task.get("name")))
+            .findFirst()
+            .orElseThrow();
+
+        Map<String, Object> gate = findTool(
+            tools(nestedClusterElements(aiAgentNode)), "aiAgentUtils/v1/approvalGate");
+
+        return (List<Map<String, Object>>) nestedClusterElements(gate).get("approvalChannels");
+    }
+
+    private static Map<String, Object> findTool(List<Map<String, Object>> tools, String type) {
+        return tools.stream()
+            .filter(tool -> type.equals(tool.get("type")))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("No tool with type " + type));
+    }
+
+    private static Map<String, Object> createPermissions(String readOnlyPermission, String writePermission) {
+        return Map.of(
+            "toolFilterType", "permissions", "readOnlyToolsPermission", readOnlyPermission, "writeToolsPermission",
+            writePermission, "knownReadOnlyTools", List.of("search"));
+    }
+
+    private static AiAgentElement createMcpElement(
+        long id, Map<String, Object> parameters, boolean requiresApproval) {
+
+        AiAgentElement mcpElement = new AiAgentElement(1L, AiAgentElement.KIND_TOOL);
+
+        mcpElement.setId(id);
+        mcpElement.setPosition((int) id);
+        mcpElement.setParameters(
+            Map.of(
+                "componentName", "mcpClient", "componentVersion", 1, "actionName", "mcpTools", "parameters",
+                parameters, "requiresApproval", requiresApproval));
+
+        return mcpElement;
+    }
+
+    private static AiAgentElement createRefundElement(long id) {
+        AiAgentElement refundElement = new AiAgentElement(1L, AiAgentElement.KIND_TOOL);
+
+        refundElement.setId(id);
+        refundElement.setPosition((int) id);
+        refundElement.setParameters(
+            Map.of(
+                "componentName", "stripe", "componentVersion", 1, "actionName", "createRefund", "parameters",
+                Map.of("amount", 100), "requiresApproval", true));
+
+        return refundElement;
+    }
+
+    private static AiAgentElement createApprovalGateElement(long id) {
+        AiAgentElement approvalGateElement = new AiAgentElement(1L, AiAgentElement.KIND_APPROVAL_GATE);
+
+        approvalGateElement.setId(id);
+        approvalGateElement.setPosition((int) id);
+        approvalGateElement.setParameters(Map.of("approvalExpiresIn", 4, "approvalExpiresInUnit", "HOURS"));
+
+        return approvalGateElement;
     }
 
     @Test
