@@ -11,7 +11,9 @@ import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.ai.tool.util.ToolInstructionsUtils;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
+import com.bytechef.automation.configuration.tool.WorkflowViewerShaper;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationCodeWorkflowTools;
@@ -99,9 +101,12 @@ class EmbeddedMcpContributorConfiguration {
         ObjectProvider<IntegrationCodeWorkflowTools> integrationCodeWorkflowToolsProvider,
         ObjectProvider<IntegrationTools> integrationToolsProvider,
         ObjectProvider<IntegrationWorkflowTools> integrationWorkflowToolsProvider,
+        ObjectProvider<ProjectWorkflowFacade> projectWorkflowFacadeProvider,
         ObjectProvider<ProjectWorkflowTools> projectWorkflowToolsProvider,
         ObjectProvider<ReadEmbeddedAutomationCodeWorkflowTools> readEmbeddedAutomationCodeWorkflowToolsProvider,
         ObjectProvider<ReadIntegrationCodeWorkflowTools> readIntegrationCodeWorkflowToolsProvider) {
+
+        WorkflowViewerShaper workflowViewerShaper = new WorkflowViewerShaper(projectWorkflowFacadeProvider);
 
         return new McpServerToolCallbackContributor() {
 
@@ -144,7 +149,7 @@ class EmbeddedMcpContributorConfiguration {
                         "Read-only workflow canvas rendered while workflows are built via MCP tools",
                         "getEmbeddedAutomationWorkflow shows the canvas of an Embedded automation workflow (find its " +
                             "id by name with listEmbeddedAutomationWorkflows)",
-                        EmbeddedMcpContributorConfiguration::shapeWorkflow),
+                        workflowViewerShaper::shape),
                     "getIntegrationCodeWorkflowSource",
                     new McpAppUiDescriptor(
                         CODE_WORKFLOW_VIEWER_URI, "ByteChef Code Workflow Viewer",
