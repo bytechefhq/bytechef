@@ -285,7 +285,8 @@ public class WebhookBridgeAgent extends LocalAgent {
 
         WebhookRequest webhookRequest = buildWebhookRequest(userMessage, aiHubChat);
 
-        boolean streamingPath = hasStreamingTask(workflowExecutionId) || !webhookTriggerFlags.workflowSyncExecution();
+        boolean streamingPath = hasStreamingOrSuspendingTask(workflowExecutionId) ||
+            !webhookTriggerFlags.workflowSyncExecution();
 
         WorkflowChatTurnStopper workflowChatTurnStopper = streamingPath
             ? streamedJobStopper
@@ -345,14 +346,15 @@ public class WebhookBridgeAgent extends LocalAgent {
         return currentJobFacade::stopJob;
     }
 
-    private boolean hasStreamingTask(WorkflowExecutionId workflowExecutionId) {
+    private boolean hasStreamingOrSuspendingTask(WorkflowExecutionId workflowExecutionId) {
         try {
-            return webhookWorkflowExecutor.hasStreamingTask(workflowExecutionId);
+            return webhookWorkflowExecutor.hasStreamingTask(workflowExecutionId) ||
+                webhookWorkflowExecutor.hasSuspendingTask(workflowExecutionId);
         } catch (RuntimeException exception) {
             if (log.isDebugEnabled()) {
                 log.debug(
-                    "hasStreamingTask lookup failed for {}; falling back to trigger flag", workflowExecutionId,
-                    exception);
+                    "Streaming or suspending task lookup failed for {}; falling back to trigger flag",
+                    workflowExecutionId, exception);
             }
 
             return false;

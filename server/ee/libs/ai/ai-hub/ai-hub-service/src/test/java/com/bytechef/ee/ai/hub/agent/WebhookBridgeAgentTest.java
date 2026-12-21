@@ -389,6 +389,19 @@ class WebhookBridgeAgentTest {
     }
 
     @Test
+    void testWorkflowThatCanPauseTakesTheStreamingPathWithoutAStreamingTask() throws AGUIException {
+        givenSyncChat();
+
+        when(executor.hasSuspendingTask(any(WorkflowExecutionId.class))).thenReturn(true);
+        when(executor.stream(any(), any(), any())).thenReturn(new CompletableFuture<>());
+
+        createAgent().runAgent(parametersOf(buildInput("send the email")), subscriber);
+
+        verify(executor, timeout(2000)).stream(any(), any(), any());
+        verify(executor, never()).executeSync(any(), any(), any());
+    }
+
+    @Test
     void testStreamingPathPersistsTheAccumulatedReplyOnFinalize() throws AGUIException {
         givenStreamingChat();
 
