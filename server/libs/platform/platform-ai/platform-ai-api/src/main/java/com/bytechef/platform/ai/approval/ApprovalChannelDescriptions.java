@@ -41,7 +41,11 @@ public final class ApprovalChannelDescriptions {
     public static List<Map<String, String>> describeChannels(
         List<ApprovalChannel> approvalChannels, ClusterElementDefinitionService clusterElementDefinitionService) {
 
+        boolean onlyFallbackChannels = approvalChannels.stream()
+            .allMatch(ApprovalChannel::fallback);
+
         return approvalChannels.stream()
+            .filter(approvalChannel -> onlyFallbackChannels || !approvalChannel.fallback())
             .map(approvalChannel -> Map.of(
                 CLUSTER_ELEMENT_NAME, approvalChannel.clusterElementName(),
                 COMPONENT_NAME, approvalChannel.componentName(),
