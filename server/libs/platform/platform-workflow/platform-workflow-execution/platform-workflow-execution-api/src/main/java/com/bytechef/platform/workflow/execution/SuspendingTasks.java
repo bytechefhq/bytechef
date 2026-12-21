@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.job.sync.executor;
+package com.bytechef.platform.workflow.execution;
 
 import com.bytechef.atlas.configuration.constant.WorkflowConstants;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
