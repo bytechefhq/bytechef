@@ -1,7 +1,12 @@
-import {render, resetAll, screen, userEvent, waitFor, windowResizeObserver} from '@/shared/util/test-utils';
+import {render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
+import {ReactNode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import McpComponentSelectionGrid from '../McpComponentSelectionGrid';
+
+vi.mock('react-inlinesvg', () => ({
+    default: ({children}: {children?: ReactNode}) => children,
+}));
 
 const defaultProps = {
     components: [],
@@ -77,17 +82,27 @@ describe('McpComponentSelectionGrid', () => {
         expect(onComponentSelect).toHaveBeenCalledWith(slack);
     });
 
-    it('should show the package icon when a component icon cannot be loaded', async () => {
+    it('should show the package icon when a component icon cannot be loaded', () => {
         const {container} = render(
             <McpComponentSelectionGrid
                 {...defaultProps}
-                components={[{icon: 'not an svg', name: 'acme', title: 'Acme', version: 1}]}
+                components={[{icon: '/broken.svg', name: 'acme', title: 'Acme', version: 1}]}
             />
         );
 
-        await waitFor(() => {
-            expect(container.querySelector('.lucide-package')).toBeInTheDocument();
-        });
+        expect(container.querySelector('.lucide-package')).toBeInTheDocument();
+    });
+
+    it('should offer the full description of a row', () => {
+        render(
+            <McpComponentSelectionGrid
+                {...defaultProps}
+                components={[{description: 'Team chat', name: 'slack', title: 'Slack', version: 1}]}
+            />
+        );
+
+        expect(screen.getByRole('button', {name: 'Slack'})).toHaveAccessibleDescription('Team chat');
+        expect(screen.getByRole('button', {name: 'Slack'})).toHaveAttribute('title', 'Team chat');
     });
 
     it('should count a single tool in the singular', () => {

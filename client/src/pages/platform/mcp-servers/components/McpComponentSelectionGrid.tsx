@@ -115,7 +115,7 @@ const McpComponentSelectionGrid = <T extends McpSelectableComponentI>({
                                 title={
                                     added
                                         ? 'Already added to this server. Edit its tools from the component menu.'
-                                        : undefined
+                                        : component.description || undefined
                                 }
                             >
                                 {component.icon ? (
