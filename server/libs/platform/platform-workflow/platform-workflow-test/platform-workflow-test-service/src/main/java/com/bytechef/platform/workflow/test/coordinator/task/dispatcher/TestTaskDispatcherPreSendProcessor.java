@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.workflow.test.coordinator.task.dispatcher;
 
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherPreSendProcessor;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
@@ -71,9 +72,13 @@ public class TestTaskDispatcherPreSendProcessor implements TaskDispatcherPreSend
         taskExecution.putMetadata(MetadataConstants.ENVIRONMENT_ID, Environment.DEVELOPMENT.ordinal());
         taskExecution.putMetadata(MetadataConstants.EDITOR_ENVIRONMENT, true);
 
-        if (Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN))) {
+        boolean pausableTestRun = Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN));
+
+        if (pausableTestRun) {
             taskExecution.putMetadata(MetadataConstants.PAUSABLE_TEST_RUN, true);
-        } else {
+        }
+
+        if (!pausableTestRun || acceptsSampleOutputResume(taskExecution)) {
             putSampleOutputResume(taskExecution, job.getWorkflowId());
         }
 
@@ -87,6 +92,20 @@ public class TestTaskDispatcherPreSendProcessor implements TaskDispatcherPreSend
     @Override
     public boolean canProcess(TaskExecution taskExecution) {
         return true;
+    }
+
+    private static boolean acceptsSampleOutputResume(TaskExecution taskExecution) {
+        Map<String, ?> metadata = taskExecution.getMetadata();
+
+        if (metadata.containsKey(MetadataConstants.SUSPEND)) {
+            return false;
+        }
+
+        WorkflowTask workflowTask = taskExecution.getWorkflowTask();
+
+        String type = workflowTask.getType();
+
+        return type == null || !type.startsWith("approval/") && !type.startsWith("aiAgent/");
     }
 
     @SuppressWarnings({
