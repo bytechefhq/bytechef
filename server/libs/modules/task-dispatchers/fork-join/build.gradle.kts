@@ -12,5 +12,4 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-component:platform-component-api"))
     testImplementation(project(":server:libs:platform:platform-worker"))
     testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-api"))
-    testImplementation(testFixtures(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-api")))
 }
