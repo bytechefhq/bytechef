@@ -34,6 +34,7 @@ import com.bytechef.ee.automation.promotion.dto.PromotionChange.Kind;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
+import com.bytechef.ee.automation.promotion.util.PromotionEnvironmentUtils;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -134,6 +135,14 @@ public class ApiCollectionPromotionContributor implements EnvironmentPromotionCo
 
             addOverwriteWarnings(warnings, source, targetApiCollection);
         } else {
+            if (apiCollectionService.existsByNameAndEnvironment(
+                source.name(), project.getWorkspaceId(), targetEnvironment, null)) {
+
+                warnings.add(
+                    "An API collection named \"%s\" already exists in %s; rename one of them before promoting."
+                        .formatted(source.name(), PromotionEnvironmentUtils.displayName(targetEnvironment)));
+            }
+
             warnings.add("The promoted collection is created disabled; enable it after reviewing its connections.");
         }
 
@@ -299,7 +308,8 @@ public class ApiCollectionPromotionContributor implements EnvironmentPromotionCo
 
         if (apiCollectionService.existsByNameAndEnvironment(source.name(), workspaceId, targetEnvironment, null)) {
             throw new ConfigurationException(
-                "An API collection named '%s' already exists in %s".formatted(source.name(), targetEnvironment),
+                "An API collection named '%s' already exists in %s".formatted(
+                    source.name(), PromotionEnvironmentUtils.displayName(targetEnvironment)),
                 EnvironmentPromotionErrorType.TARGET_NAME_CONFLICT);
         }
 

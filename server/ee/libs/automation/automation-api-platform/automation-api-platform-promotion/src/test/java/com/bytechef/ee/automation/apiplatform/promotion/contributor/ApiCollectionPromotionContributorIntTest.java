@@ -657,6 +657,20 @@ class ApiCollectionPromotionContributorIntTest {
     }
 
     @Test
+    void testPreviewWarnsWhenTargetNameIsTaken() {
+        ApiCollectionDTO sourceApiCollection = createApiCollection("billing", "billing", 1);
+
+        createApiCollection("billing", "billing-staging", 1, Environment.STAGING, List.of());
+
+        EnvironmentPromotionPreview preview = apiCollectionPromotionContributor.preview(
+            Objects.requireNonNull(sourceApiCollection.id(), "id"), Environment.DEVELOPMENT, Environment.STAGING);
+
+        assertThat(preview.warnings())
+            .contains(
+                "An API collection named \"billing\" already exists in Staging; rename one of them before promoting.");
+    }
+
+    @Test
     void testPromoteRejectsTargetNameConflictBeforeCreating() {
         ApiCollectionDTO sourceApiCollection = createApiCollection("billing", "billing", 1);
 
