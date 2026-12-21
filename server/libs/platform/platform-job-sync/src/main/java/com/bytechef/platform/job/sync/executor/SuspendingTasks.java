@@ -28,8 +28,10 @@ import org.jspecify.annotations.Nullable;
  */
 public final class SuspendingTasks {
 
+    private static final String APPROVAL_COMPONENT_NAME = "approval";
     private static final String APPROVAL_GATE = "approvalGate";
     private static final String CLUSTER_ELEMENTS = "clusterElements";
+    private static final String REQUEST_APPROVAL = "requestApproval";
     private static final List<String> SUSPENDING_TASK_TYPE_PREFIXES = List.of("approval/", "wait/", "waitForApproval/");
 
     private SuspendingTasks() {
@@ -48,28 +50,33 @@ public final class SuspendingTasks {
 
         Map<String, ?> extensions = workflowTask.getExtensions();
 
-        return containsApprovalGate(extensions.get(CLUSTER_ELEMENTS));
+        return containsSuspendingElement(extensions.get(CLUSTER_ELEMENTS));
     }
 
-    private static boolean containsApprovalGate(@Nullable Object clusterElements) {
+    private static boolean containsSuspendingElement(@Nullable Object clusterElements) {
         if (clusterElements instanceof Collection<?> clusterElementCollection) {
             return clusterElementCollection.stream()
-                .anyMatch(SuspendingTasks::containsApprovalGate);
+                .anyMatch(SuspendingTasks::containsSuspendingElement);
         }
 
         if (clusterElements instanceof Map<?, ?> clusterElementMap) {
             if (clusterElementMap.get(WorkflowConstants.TYPE) instanceof String type) {
                 String[] typeParts = type.split("/");
 
-                return (typeParts.length == 3 && APPROVAL_GATE.equals(typeParts[2])) ||
-                    containsApprovalGate(clusterElementMap.get(CLUSTER_ELEMENTS));
+                return (typeParts.length == 3 && isSuspendingElement(typeParts)) ||
+                    containsSuspendingElement(clusterElementMap.get(CLUSTER_ELEMENTS));
             }
 
             return clusterElementMap.values()
                 .stream()
-                .anyMatch(SuspendingTasks::containsApprovalGate);
+                .anyMatch(SuspendingTasks::containsSuspendingElement);
         }
 
         return false;
+    }
+
+    private static boolean isSuspendingElement(String[] typeParts) {
+        return APPROVAL_GATE.equals(typeParts[2]) ||
+            (APPROVAL_COMPONENT_NAME.equals(typeParts[0]) && REQUEST_APPROVAL.equals(typeParts[2]));
     }
 }
