@@ -1,6 +1,8 @@
 import AgentDetailContent from '@/pages/automation/agents/AgentDetailContent';
 import AgentDetailHeader from '@/pages/automation/agents/components/detail/AgentDetailHeader';
+import AgentDetailHeaderSkeleton from '@/pages/automation/agents/components/detail/AgentDetailHeaderSkeleton';
 import AgentTestChatPanel from '@/pages/automation/agents/components/detail/AgentTestChatPanel';
+import AgentTestChatPanelSkeleton from '@/pages/automation/agents/components/detail/AgentTestChatPanelSkeleton';
 import ProjectBreadcrumb from '@/pages/automation/project/components/project-header/components/ProjectBreadcrumb';
 import ProjectItemSelect from '@/pages/automation/project/components/project-header/components/ProjectItemSelect';
 import ProjectsLeftSidebar from '@/pages/automation/project/components/projects-sidebar/ProjectsLeftSidebar';
@@ -67,7 +69,7 @@ const ProjectAgent = () => {
     const navigate = useNavigate();
     const {agentId, projectId} = useParams<{agentId: string; projectId: string}>();
 
-    const {data, dataUpdatedAt} = useAiAgentQuery({id: agentId ?? ''}, {enabled: !!agentId});
+    const {data, dataUpdatedAt, isLoading: agentIsLoading} = useAiAgentQuery({id: agentId ?? ''}, {enabled: !!agentId});
 
     const agent = data?.aiAgent;
 
@@ -94,6 +96,8 @@ const ProjectAgent = () => {
             </div>
 
             <div className="flex min-w-0 flex-1 flex-col">
+                {agentIsLoading && <AgentDetailHeaderSkeleton />}
+
                 {agent && (
                     <AgentDetailHeader
                         description={agent.description}
@@ -146,12 +150,16 @@ const ProjectAgent = () => {
                         {agentId && <AgentDetailContent agentId={agentId} />}
                     </div>
 
-                    {agent && testPanelVisible && (
+                    {(agent || agentIsLoading) && testPanelVisible && (
                         <div
                             className="m-3 shrink-0 overflow-hidden rounded-lg border border-stroke-neutral-secondary bg-background"
                             style={{width: testPanelWidth}}
                         >
-                            <AgentTestChatPanel key={agent.id} workflowId={agent.draftWorkflowId} />
+                            {agent ? (
+                                <AgentTestChatPanel key={agent.id} workflowId={agent.draftWorkflowId} />
+                            ) : (
+                                <AgentTestChatPanelSkeleton />
+                            )}
                         </div>
                     )}
                 </div>
