@@ -12,6 +12,7 @@ export const REFERENCED_RESOURCE_KIND_LABELS: Record<string, string> = {
     codeWorkflow: 'Code Workflow',
     customComponent: 'Custom Component',
     dataTable: 'Data Table',
+    skill: 'Skill',
     workflow: 'Workflow',
 };
 

@@ -14,7 +14,15 @@ import {
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {projectToolApprovalParts} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
 import {toApprovalRequestData, toApprovalRequestPart} from '@/ee/pages/automation/ai-hub/chats/workflowApproval';
+import {
+    type AiHubSelectedSkillI,
+    aiHubComposerStore,
+} from '@/ee/pages/automation/ai-hub/composer/stores/useAiHubComposerStore';
 import {AI_HUB_SUGGESTIONS} from '@/ee/pages/automation/ai-hub/messages/aiHubSuggestions';
+import {
+    type AiHubReferencedResourceI,
+    toReferencedResources,
+} from '@/ee/pages/automation/ai-hub/messages/referencedResources';
 import {
     AI_HUB_RESOURCES,
     DATA_TABLE_QUERY_KEYS,
@@ -132,11 +140,15 @@ const WORKSPACE_NOT_READY_MESSAGE = 'The workspace is still loading. Send again 
 export const EDIT_NOT_SENT_MESSAGE =
     'The chat changed while your edit was being saved, so the edited message was not sent. Open the chat to send it again.';
 
+export const AI_HUB_APPLIED_SKILLS_EVENT_NAME = 'ai-hub-applied-skills';
+
 const APPROVAL_NOT_SUBMITTED_EVENT_NAME = 'approval-decision-not-submitted';
 
 const APPROVAL_REQUEST_EVENT_NAME = 'approval_request';
 
 const ASK_WORKFLOW_QUESTION_EVENT_NAME = 'ask-workflow-question';
+
+const SKILL_RESOURCE_KIND = 'skill';
 
 const RUN_HELD_ELSEWHERE_MAX_WAIT_MS = 30 * 60 * 1000;
 
@@ -151,6 +163,60 @@ function removeMessage(messageId: string) {
     useAiHubStore.setState((state) => ({
         messages: state.messages.filter((message) => message.id !== messageId),
     }));
+}
+
+const toSkillResources = (skills: AiHubSelectedSkillI[]): AiHubReferencedResourceI[] =>
+    skills.map((skill) => ({id: skill.id, kind: SKILL_RESOURCE_KIND, name: skill.name}));
+
+const getMessageReferencedResources = (message: ThreadMessageLike): AiHubReferencedResourceI[] =>
+    toReferencedResources(message.metadata?.custom?.referencedResources);
+
+const getMessageSkills = (message: ThreadMessageLike): AiHubSelectedSkillI[] =>
+    getMessageReferencedResources(message)
+        .filter((resource) => resource.kind === SKILL_RESOURCE_KIND)
+        .map((resource) => ({id: resource.id, name: resource.name}));
+
+const toAppliedSkills = (value: unknown): AiHubSelectedSkillI[] | null => {
+    const skills = (value as {skills?: unknown} | null | undefined)?.skills;
+
+    if (!Array.isArray(skills)) {
+        return null;
+    }
+
+    return skills
+        .filter(
+            (skill): skill is AiHubSelectedSkillI =>
+                skill != null && typeof skill.id === 'string' && typeof skill.name === 'string'
+        )
+        .map((skill) => ({id: skill.id, name: skill.name}));
+};
+
+function replaceLastUserMessageSkills(skills: AiHubSelectedSkillI[]) {
+    useAiHubStore.setState((state) => {
+        const userMessageIndex = state.messages.findLastIndex((message) => message.role === 'user');
+
+        if (userMessageIndex < 0) {
+            return state;
+        }
+
+        const userMessage = state.messages[userMessageIndex];
+        const referencedResources = [
+            ...getMessageReferencedResources(userMessage).filter((resource) => resource.kind !== SKILL_RESOURCE_KIND),
+            ...toSkillResources(skills),
+        ];
+
+        const messages = [...state.messages];
+
+        messages[userMessageIndex] = {
+            ...userMessage,
+            metadata: {
+                ...userMessage.metadata,
+                custom: {...userMessage.metadata?.custom, referencedResources},
+            },
+        };
+
+        return {messages};
+    });
 }
 
 type OpenChatTabResultType =
@@ -847,9 +913,27 @@ export const buildAiHubSubscriber = ({
         useAiHubStore.getState().reopenWorkflowApproval(resumeId);
     };
 
+    const applySkills = (value: unknown) => {
+        const appliedSkills = toAppliedSkills(value);
+
+        if (appliedSkills === null) {
+            console.warn('[AiHub] ai-hub-applied-skills without a skill list', value);
+
+            return;
+        }
+
+        replaceLastUserMessageSkills(appliedSkills);
+    };
+
     return {
         onCustomEvent: ({event}) => {
             if (isStaleChat()) {
+                return;
+            }
+
+            if (event.name === AI_HUB_APPLIED_SKILLS_EVENT_NAME) {
+                applySkills(event.value);
+
                 return;
             }
 
@@ -1059,6 +1143,7 @@ interface AiHubStateToSendI {
     environmentId: string;
     mode: string;
     parameters: Record<string, unknown>;
+    selectedSkillIds: string[];
     source: string;
     userSelectedLlmModel?: string;
     userSelectedLlmProvider?: string;
@@ -1075,10 +1160,12 @@ export const buildContextResources = (): Array<{id: string; kind: AiHubTabKindTy
 export const buildStateToSend = ({
     mode,
     providerCatalog,
+    selectedSkillIds = [],
     workspaceId,
 }: {
     mode: MODE;
     providerCatalog: AiProviderCatalogQuery['aiProviderCatalog'] | undefined;
+    selectedSkillIds?: string[];
     workspaceId: number | undefined;
 }) => {
     const tabsState = aiHubTabsStore.getState();
@@ -1103,6 +1190,7 @@ export const buildStateToSend = ({
         environmentId: String(environmentStore.getState().currentEnvironmentId ?? 0),
         mode,
         parameters: {},
+        selectedSkillIds,
         source: AI_HUB_AGENT_ID,
         workspaceId: String(workspaceId ?? ''),
     };
@@ -1637,7 +1725,17 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         }
     };
 
-    const createTurnInFlightHandler = (optimisticTurnMarker: string, composerTextOnRollback: string | undefined) => {
+    const restoreComposer = (composerTextOnRollback: string, selectedSkillsOnRollback: AiHubSelectedSkillI[]) => {
+        runtime.thread.composer.setText(composerTextOnRollback);
+
+        aiHubComposerStore.getState().setSelectedSkills(selectedSkillsOnRollback);
+    };
+
+    const createTurnInFlightHandler = (
+        optimisticTurnMarker: string,
+        composerTextOnRollback: string | undefined,
+        selectedSkillsOnRollback: AiHubSelectedSkillI[]
+    ) => {
         let handled = false;
 
         const handleTurnInFlight = () => {
@@ -1658,7 +1756,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             removeOptimisticTurnMessages(optimisticTurnMarker);
 
             if (composerTextOnRollback !== undefined) {
-                runtime.thread.composer.setText(composerTextOnRollback);
+                restoreComposer(composerTextOnRollback, selectedSkillsOnRollback);
             }
         };
 
@@ -1671,24 +1769,28 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         onFailure,
         optimisticTurnMarker,
         runId,
+        selectedSkills,
     }: {
         composerTextOnRollback?: string;
         input: string;
         onFailure: (errorMessage: string) => void;
         optimisticTurnMarker: string;
         runId: string;
+        selectedSkills: AiHubSelectedSkillI[];
     }): Promise<{turnForbidden: boolean; turnInFlight: boolean}> => {
         const turnTranscriptGeneration = useAiHubStore.getState().transcriptGeneration;
         const turnController = startTurnController();
         const {handleTurnInFlight, wasHandled} = createTurnInFlightHandler(
             optimisticTurnMarker,
-            composerTextOnRollback
+            composerTextOnRollback,
+            selectedSkills
         );
 
         agent!.setState(
             buildStateToSend({
                 mode,
                 providerCatalog: providerCatalogData?.aiProviderCatalog,
+                selectedSkillIds: selectedSkills.map((skill) => skill.id),
                 workspaceId: currentWorkspaceId,
             })
         );
@@ -1772,7 +1874,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                     });
 
                     if (composerTextOnRollback !== undefined) {
-                        runtime.thread.composer.setText(composerTextOnRollback);
+                        restoreComposer(composerTextOnRollback, selectedSkills);
                     }
                 }
             } else if (!isAbortError(error, turnController.signal)) {
@@ -1810,11 +1912,12 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         }
 
         const input = message.content[0].text;
+        const selectedSkills = aiHubComposerStore.getState().selectedSkills;
 
         if (!isWorkspaceIdKnown(currentWorkspaceId)) {
             toast.info(WORKSPACE_NOT_READY_MESSAGE);
 
-            runtime.thread.composer.setText(input);
+            restoreComposer(input, selectedSkills);
 
             return;
         }
@@ -1833,7 +1936,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         const optimisticTurnMarker = getRandomId();
         const userMessageId = generateMessageId();
 
-        const referencedResources = buildContextResources();
+        const referencedResources = [...buildContextResources(), ...toSkillResources(selectedSkills)];
 
         addMessage(
             stampOptimisticTurnMarker(
@@ -1848,6 +1951,8 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         );
 
         markChatRunning(runId);
+
+        aiHubComposerStore.getState().setSelectedSkills([]);
 
         if (aiHubChatsStore.getState().currentChatId == null) {
             let newChatId: number;
@@ -1879,7 +1984,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                     useAiHubStore.getState().generateChatId();
                 }
 
-                runtime.thread.composer.setText(input);
+                restoreComposer(input, selectedSkills);
 
                 return;
             }
@@ -1914,6 +2019,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                     .setError({errorMessage, lastUserMessage: input, toolName: 'aiHub'}),
             optimisticTurnMarker,
             runId,
+            selectedSkills,
         });
 
         const stillOnTurnChat = useAiHubStore.getState().chatId === chatId;
@@ -1931,7 +2037,11 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         }
     };
 
-    const reRunAgentTurn = async (userMessage: {content: string; id: string}) => {
+    const reRunAgentTurn = async (userMessage: {
+        content: string;
+        id: string;
+        selectedSkills: AiHubSelectedSkillI[];
+    }) => {
         if (!agent) {
             return;
         }
@@ -1949,6 +2059,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             onFailure: (errorMessage) => toast.error(`AI Hub failed: ${errorMessage}`),
             optimisticTurnMarker: getRandomId(),
             runId,
+            selectedSkills: userMessage.selectedSkills,
         });
     };
 
@@ -2049,7 +2160,11 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
         editUserMessage(editedIndex, input, editedMessageId);
 
-        await reRunAgentTurn({content: input, id: editedMessageId});
+        await reRunAgentTurn({
+            content: input,
+            id: editedMessageId,
+            selectedSkills: getMessageSkills(currentMessages[editedIndex]),
+        });
     };
 
     const onReload = async (parentId: string | null) => {
@@ -2086,7 +2201,11 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
         useAiHubStore.setState({messages: currentMessages.slice(0, userMessageIndex + 1)});
 
-        await reRunAgentTurn({content: getMessageText(userMessage), id: userMessage.id!});
+        await reRunAgentTurn({
+            content: getMessageText(userMessage),
+            id: userMessage.id!,
+            selectedSkills: getMessageSkills(userMessage),
+        });
     };
 
     const onCancel = () => {
@@ -2163,6 +2282,16 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             runId,
         });
     }, [addMessage, attachToContinuation, chatId, messagesLoading, transcriptGeneration]);
+
+    useEffect(
+        () =>
+            aiHubChatsStore.subscribe((state, previousState) => {
+                if (state.currentChatId !== previousState.currentChatId) {
+                    aiHubComposerStore.getState().setSelectedSkills([]);
+                }
+            }),
+        []
+    );
 
     useEffect(() => {
         return () => {

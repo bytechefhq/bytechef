@@ -88,6 +88,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ) => ({
         data: options.enabled ? options.select({aiHubChatArtifactsByAiHubChat: chatArtifactsRef.current}) : undefined,
     }),
+    useAiSkillsQuery: () => ({data: undefined, isLoading: false}),
 }));
 
 vi.mock('@/ee/pages/automation/ai-hub/composer/hooks/usePushToTalk', () => ({
