@@ -4,7 +4,11 @@ import {BASE_PATH} from '@/shared/middleware/platform/workflow/test';
 import {NodeDataType} from '@/shared/types';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {getTestWorkflowAttachRequest, getTestWorkflowStreamPostRequest} from '../testWorkflow-utils';
+import {
+    getTestRunResumeRequest,
+    getTestWorkflowAttachRequest,
+    getTestWorkflowStreamPostRequest,
+} from '../testWorkflow-utils';
 
 describe('testWorkflow-utils', () => {
     beforeEach(() => {
@@ -112,6 +116,16 @@ describe('testWorkflow-utils', () => {
             expect(result.init.body).toBe(JSON.stringify(testWorkflowRequest));
         });
 
+        it('should send pausable when asked', () => {
+            const result = getTestWorkflowStreamPostRequest({
+                environmentId: 456,
+                id: '123',
+                testWorkflowRequest: {pausable: true},
+            });
+
+            expect(JSON.parse(result.init.body as string)).toEqual({pausable: true});
+        });
+
         describe('for the workflow open in the editor', () => {
             const editorWorkflow = useWorkflowDataStore.getState().workflow;
 
@@ -163,6 +177,33 @@ describe('testWorkflow-utils', () => {
 
             const result = getTestWorkflowStreamPostRequest({environmentId: 456, id: '123'});
             expect(result.init.headers).toHaveProperty('X-XSRF-TOKEN', 'secret-post-token');
+        });
+    });
+
+    describe('getTestRunResumeRequest', () => {
+        it('should post the payload to the resume URL of the job', () => {
+            const result = getTestRunResumeRequest('9007199254740993', {approved: true, comment: 'Fine'});
+
+            expect(result.url).toBe(`${BASE_PATH}/workflow-tests/9007199254740993/resume`);
+            expect(result.init).toEqual({
+                body: JSON.stringify({approved: true, comment: 'Fine'}),
+                credentials: 'include',
+                headers: {
+                    Accept: 'text/event-stream',
+                    'Content-Type': 'application/json',
+                },
+                method: 'POST',
+            });
+        });
+
+        it('should include X-XSRF-TOKEN header if XSRF-TOKEN cookie exists', () => {
+            vi.stubGlobal('document', {
+                cookie: 'XSRF-TOKEN=secret-resume-token',
+            });
+
+            const result = getTestRunResumeRequest('123', {answer: 'Blue'});
+
+            expect(result.init.headers).toHaveProperty('X-XSRF-TOKEN', 'secret-resume-token');
         });
     });
 

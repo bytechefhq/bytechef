@@ -146,6 +146,27 @@ describe('useWorkflowTestChatStore', () => {
         expect(result.current.messages[1]).toEqual({content: 'Assistant content', role: 'assistant'});
     });
 
+    it('places content in the empty assistant message and removes the last assistant message', () => {
+        const {result} = renderHook(() => useWorkflowTestChatStore());
+
+        act(() => {
+            result.current.setMessage({content: 'User message', role: 'user'});
+            result.current.setMessage({content: '', role: 'assistant'});
+            result.current.placeAssistantContent([{text: 'Placed', type: 'text'}]);
+        });
+
+        expect(result.current.messages).toEqual([
+            {content: 'User message', role: 'user'},
+            {content: [{text: 'Placed', type: 'text'}], role: 'assistant'},
+        ]);
+
+        act(() => {
+            result.current.removeLastAssistantMessage();
+        });
+
+        expect(result.current.messages).toEqual([{content: 'User message', role: 'user'}]);
+    });
+
     it('resets messages to empty array', () => {
         const {result} = renderHook(() => useWorkflowTestChatStore());
 

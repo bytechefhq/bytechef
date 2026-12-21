@@ -7,9 +7,13 @@ import {
     getResumeFailure,
     getResumeStreamRequest,
     hasLastAssistantMessageText,
+    placeAssistantContent,
+    removeLastAssistantMessage,
     setLastAssistantMessageContent,
     setLastAssistantMessageError,
 } from '../assistant-message-utils';
+
+const CARD_CONTENT: ThreadMessageLike['content'] = [{data: {resumeId: 'abc'}, type: 'data-approval-request'}];
 
 describe('assistant-message-utils', () => {
     describe('setLastAssistantMessageError', () => {
@@ -231,6 +235,94 @@ describe('assistant-message-utils', () => {
                 id: 'msg-123',
                 role: 'assistant',
             });
+        });
+    });
+
+    describe('setLastAssistantMessageContent with content parts', () => {
+        it('replaces the whole content of the last assistant message', () => {
+            const messages: ThreadMessageLike[] = [
+                {content: [{text: 'old content', type: 'text'}], id: 'msg-123', role: 'assistant'},
+            ];
+
+            const result = setLastAssistantMessageContent(messages, CARD_CONTENT);
+
+            expect(result).toEqual([{content: CARD_CONTENT, id: 'msg-123', role: 'assistant'}]);
+        });
+    });
+
+    describe('placeAssistantContent', () => {
+        it.each([
+            ['an empty string', ''],
+            ['a blank string', '  '],
+            ['no parts', []],
+            ['a blank text part', [{text: '', type: 'text' as const}]],
+        ])('replaces the last assistant message when its content is %s', (_, content) => {
+            const messages: ThreadMessageLike[] = [
+                {content: 'Hi', role: 'user'},
+                {content, role: 'assistant'},
+            ];
+
+            const result = placeAssistantContent(messages, CARD_CONTENT);
+
+            expect(result).toEqual([
+                {content: 'Hi', role: 'user'},
+                {content: CARD_CONTENT, role: 'assistant'},
+            ]);
+        });
+
+        it('appends a new assistant message after streamed text', () => {
+            const messages: ThreadMessageLike[] = [{content: 'Partial', role: 'assistant'}];
+
+            const result = placeAssistantContent(messages, CARD_CONTENT);
+
+            expect(result).toEqual([
+                {content: 'Partial', role: 'assistant'},
+                {content: CARD_CONTENT, role: 'assistant'},
+            ]);
+        });
+
+        it('appends a new assistant message after a card without text', () => {
+            const messages: ThreadMessageLike[] = [{content: CARD_CONTENT, role: 'assistant'}];
+
+            const result = placeAssistantContent(messages, 'Which color?');
+
+            expect(result).toEqual([
+                {content: CARD_CONTENT, role: 'assistant'},
+                {content: 'Which color?', role: 'assistant'},
+            ]);
+        });
+
+        it('appends an assistant message when there is none', () => {
+            const result = placeAssistantContent([{content: 'Hi', role: 'user'}], CARD_CONTENT);
+
+            expect(result).toEqual([
+                {content: 'Hi', role: 'user'},
+                {content: CARD_CONTENT, role: 'assistant'},
+            ]);
+        });
+    });
+
+    describe('removeLastAssistantMessage', () => {
+        it('removes only the last assistant message and does not mutate the original messages array', () => {
+            const messages: ThreadMessageLike[] = [
+                {content: 'First', role: 'assistant'},
+                {content: '', role: 'assistant'},
+                {content: 'Hi', role: 'user'},
+            ];
+
+            const result = removeLastAssistantMessage(messages);
+
+            expect(result).toEqual([
+                {content: 'First', role: 'assistant'},
+                {content: 'Hi', role: 'user'},
+            ]);
+            expect(messages).toHaveLength(3);
+        });
+
+        it('returns the messages when there is no assistant message', () => {
+            const messages: ThreadMessageLike[] = [{content: 'Hi', role: 'user'}];
+
+            expect(removeLastAssistantMessage(messages)).toEqual(messages);
         });
     });
 
