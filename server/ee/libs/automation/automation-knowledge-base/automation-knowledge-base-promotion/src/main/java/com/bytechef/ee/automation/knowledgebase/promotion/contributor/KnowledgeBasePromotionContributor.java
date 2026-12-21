@@ -75,6 +75,14 @@ public class KnowledgeBasePromotionContributor implements EnvironmentPromotionCo
         return PlatformType.AUTOMATION;
     }
 
+    /**
+     * Knowledge bases are promoted after data tables among the dependencies of a resource.
+     */
+    @Override
+    public int dependencyOrder() {
+        return 1;
+    }
+
     @Override
     @PreAuthorize("hasPermission(#sourceId, 'KnowledgeBase', 'KNOWLEDGE_BASE_EDIT')")
     @Transactional(readOnly = true)

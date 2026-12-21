@@ -13,6 +13,7 @@ import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwnerContributor;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
+import com.bytechef.ee.automation.promotion.facade.EnvironmentPromotionFacade;
 import com.bytechef.ee.automation.promotion.test.config.PromotionIntTestConfiguration;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -55,6 +56,11 @@ public class ProjectDeploymentPromotionIntTestConfiguration {
         ProjectDeploymentOwnershipStub projectDeploymentOwnershipStub) {
 
         return ownerContributor(ProjectDeploymentOwner.API_COLLECTION, projectDeploymentOwnershipStub);
+    }
+
+    @Bean
+    EnvironmentPromotionFacade environmentPromotionFacade() {
+        return mock(EnvironmentPromotionFacade.class);
     }
 
     @Bean
