@@ -16,7 +16,6 @@
 
 package com.bytechef.platform.ai.usage;
 
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,8 +30,6 @@ import org.springframework.ai.chat.model.ChatResponse;
 class AiUsageTokens {
 
     private static final Logger log = LoggerFactory.getLogger(AiUsageTokens.class);
-
-    private static final Set<String> CACHE_EXCLUDED_PROVIDERS = Set.of("amazonBedrock", "anthropic");
 
     private @Nullable Long cacheReadTokens;
     private @Nullable Long cacheWriteTokens;
@@ -87,18 +84,8 @@ class AiUsageTokens {
     }
 
     @Nullable
-    Long getInputTokens(@Nullable String provider) {
-        if (!isReported()) {
-            return null;
-        }
-
-        long inputTokens = orZero(promptTokens);
-
-        if (provider != null && CACHE_EXCLUDED_PROVIDERS.contains(provider)) {
-            inputTokens += orZero(cacheReadTokens) + orZero(cacheWriteTokens);
-        }
-
-        return inputTokens;
+    Long getInputTokens() {
+        return isReported() ? orZero(promptTokens) : null;
     }
 
     @Nullable
