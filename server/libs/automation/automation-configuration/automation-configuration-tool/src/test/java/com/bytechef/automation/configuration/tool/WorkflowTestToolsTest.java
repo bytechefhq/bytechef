@@ -125,6 +125,34 @@ class WorkflowTestToolsTest {
     }
 
     @Test
+    void testTestWorkflowReportsTaskTypeAndDates() {
+        Instant startDate = Instant.parse("2026-12-21T10:00:00Z");
+        Instant endDate = Instant.parse("2026-12-21T10:00:02Z");
+
+        TaskExecutionDTO taskExecutionDTO = new TaskExecutionDTO(
+            null, null, endDate, null, 2000L, null, 1L, Map.of(), 1L, null, null, 0, "out", null, 0, 0, 0, null, 0,
+            0L, startDate, TaskExecution.Status.COMPLETED, 0, "Echo", "testComponent/v1/echo", null, List.of(),
+            List.of(), null, null, List.of(), List.of());
+
+        when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
+            .thenReturn(new WorkflowTestRunDTO(
+                1L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, List.of(taskExecutionDTO)), null), false,
+                TriggerDataSource.NONE, null, 300));
+
+        WorkflowTestTaskInfo taskInfo = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext)
+            .taskExecutions()
+            .getFirst();
+
+        assertThat(taskInfo.type()).isEqualTo("testComponent/v1/echo");
+        assertThat(taskInfo.startDate()).isEqualTo(startDate);
+        assertThat(taskInfo.endDate()).isEqualTo(endDate);
+        assertThat(JsonUtils.write(taskInfo))
+            .contains("\"startDate\":\"2026-12-21T10:00:00Z\"")
+            .contains("\"endDate\":\"2026-12-21T10:00:02Z\"")
+            .contains("\"type\":\"testComponent/v1/echo\"");
+    }
+
+    @Test
     void testTestWorkflowReportsTimedOut() {
         when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
             .thenReturn(new WorkflowTestRunDTO(

@@ -16,12 +16,13 @@
 
 package com.bytechef.automation.configuration.tool.model;
 
+import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
  */
 public record WorkflowTestTaskInfo(
-    String name, @Nullable String title, @Nullable String status, @Nullable Object input, @Nullable Object output,
-    @Nullable String error) {
+    String name, @Nullable String title, @Nullable String type, @Nullable String status, @Nullable Instant startDate,
+    @Nullable Instant endDate, @Nullable Object input, @Nullable Object output, @Nullable String error) {
 }

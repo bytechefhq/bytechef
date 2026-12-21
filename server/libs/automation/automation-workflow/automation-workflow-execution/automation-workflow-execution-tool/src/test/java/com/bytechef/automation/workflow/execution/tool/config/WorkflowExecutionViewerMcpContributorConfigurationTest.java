@@ -173,6 +173,23 @@ class WorkflowExecutionViewerMcpContributorConfigurationTest {
     }
 
     @Test
+    void testTestWorkflowShaperKeepsTaskTimelineKeys() {
+        Map<String, Object> structuredContent = WorkflowExecutionViewerMcpContributorConfiguration
+            .shapeWorkflowTestResult(
+                "{\"testJobId\":7,\"outcome\":\"COMPLETED\",\"taskExecutions\":[{\"name\":\"task_1\"," +
+                    "\"type\":\"testComponent/v1/echo\",\"status\":\"COMPLETED\"," +
+                    "\"startDate\":\"2026-12-21T10:00:00Z\",\"endDate\":\"2026-12-21T10:00:02Z\"}]}");
+
+        assertThat(structuredContent).isNotNull();
+        assertThat(structuredContent.get("taskExecutions"))
+            .isEqualTo(
+                List.of(
+                    Map.of(
+                        "name", "task_1", "type", "testComponent/v1/echo", "status", "COMPLETED", "startDate",
+                        "2026-12-21T10:00:00Z", "endDate", "2026-12-21T10:00:02Z")));
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void testGetWorkflowExecutionReturnsTheTimelineOfAnExecutionInTheWorkspace() {
         when(projectWorkflowExecutionFacade.getWorkflowExecution(7L)).thenReturn(workflowExecution(42L));
