@@ -247,6 +247,76 @@ class WorkflowFacadeIntTest {
         assertThat(persistedWorkflow.getVersion()).isGreaterThan(version);
     }
 
+    @Test
+    void testWorkflowThatCanPauseHasSseStreamResponse() {
+        Workflow workflow = createWorkflow(
+            """
+                {
+                    "label": "Agent With Approval Gate",
+                    "tasks": [
+                        {
+                            "name": "agent",
+                            "type": "aiAgent/v1/chat",
+                            "clusterElements": {
+                                "tools": [
+                                    {
+                                        "name": "gate",
+                                        "type": "aiAgentUtils/v1/approvalGate",
+                                        "clusterElements": {
+                                            "tools": [
+                                                {
+                                                    "name": "send",
+                                                    "type": "gmail/v1/sendEmail"
+                                                }
+                                            ]
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+                """);
+
+        assertThat(workflowFacade.hasSseStreamResponse(workflow.getId())).isTrue();
+    }
+
+    @Test
+    void testWorkflowWithARequestApprovalStepHasSseStreamResponse() {
+        Workflow workflow = createWorkflow(
+            """
+                {
+                    "label": "Request Approval",
+                    "tasks": [
+                        {
+                            "name": "approval",
+                            "type": "approval/v1/requestApproval"
+                        }
+                    ]
+                }
+                """);
+
+        assertThat(workflowFacade.hasSseStreamResponse(workflow.getId())).isTrue();
+    }
+
+    @Test
+    void testWorkflowThatNeitherStreamsNorPausesHasNoSseStreamResponse() {
+        Workflow workflow = createWorkflow(
+            """
+                {
+                    "label": "Agent",
+                    "tasks": [
+                        {
+                            "name": "agent",
+                            "type": "aiAgent/v1/chat"
+                        }
+                    ]
+                }
+                """);
+
+        assertThat(workflowFacade.hasSseStreamResponse(workflow.getId())).isFalse();
+    }
+
     private Workflow createWorkflow(String definition) {
         return workflowService.create(definition, Workflow.Format.JSON, Workflow.SourceType.JDBC);
     }
