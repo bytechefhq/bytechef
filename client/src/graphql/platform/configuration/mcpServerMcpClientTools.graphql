@@ -1,0 +1,8 @@
+query mcpServerMcpClientTools($mcpServerId: ID!, $connectionId: ID!) {
+    mcpServerMcpClientTools(mcpServerId: $mcpServerId, connectionId: $connectionId) {
+        name
+        title
+        description
+        readOnly
+    }
+}

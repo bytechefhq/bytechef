@@ -1,0 +1,8 @@
+query aiAgentMcpClientTools($agentId: ID!, $connectionId: ID!) {
+    aiAgentMcpClientTools(agentId: $agentId, connectionId: $connectionId) {
+        name
+        title
+        description
+        readOnly
+    }
+}
