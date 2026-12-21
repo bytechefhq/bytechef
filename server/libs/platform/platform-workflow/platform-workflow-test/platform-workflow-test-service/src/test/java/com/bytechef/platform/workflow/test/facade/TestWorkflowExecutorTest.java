@@ -67,6 +67,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -86,6 +88,7 @@ class TestWorkflowExecutorTest {
     private static final long ENVIRONMENT_ID = 10L;
     private static final long JOB_ID = 7L;
     private static final JobResumeId JOB_RESUME_ID = JobResumeId.of(JOB_ID);
+    private static final long TASK_EXECUTION_ID = 11L;
     private static final String WORKFLOW_ID = "workflow1";
 
     @Mock
@@ -195,6 +198,61 @@ class TestWorkflowExecutorTest {
 
         assertThat(resume(key -> payload -> {})).isEqualTo(TestRunResumeOutcome.GONE);
 
+        assertThat(taskStateFacade.fetchValue(JOB_RESUME_ID)).isEmpty();
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
+    }
+
+    @Test
+    void testUnclaimedResumeDeletesAFailedJob() {
+        putPausedTestRun();
+
+        taskStateFacade.save(JOB_RESUME_ID, "state");
+
+        Job failedJob = createSuspendedJob();
+
+        failedJob.setStatus(Job.Status.FAILED);
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()), Optional.of(failedJob));
+        when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenReturn(false);
+
+        assertThat(resume(key -> payload -> {})).isEqualTo(TestRunResumeOutcome.GONE);
+
+        assertThat(taskStateFacade.fetchValue(JOB_RESUME_ID)).isEmpty();
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
+    }
+
+    @Test
+    void testFailureWhileBuildingThePauseDeletesTheRun() {
+        putPausedTestRun();
+
+        taskStateFacade.save(JOB_RESUME_ID, "state");
+
+        Job pausedJob = createSuspendedJob();
+
+        pausedJob.setMetadata(
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, JOB_RESUME_ID.toString(), MetadataConstants.PAUSABLE_TEST_RUN, true,
+                MetadataConstants.TASK_EXECUTION_RESUME_ID, TASK_EXECUTION_ID));
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(pausedJob));
+        when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenReturn(true);
+        when(jobSyncExecutor.awaitJob(eq(JOB_ID), eq(false), any())).thenReturn(pausedJob);
+        when(taskExecutionService.getTaskExecution(TASK_EXECUTION_ID))
+            .thenThrow(new IllegalStateException("The suspended task execution was removed"));
+
+        AtomicReference<CompletableFuture<WorkflowTestExecutionDTO>> futureReference = new AtomicReference<>();
+
+        testWorkflowExecutor.resumeAsync(
+            JOB_ID, Map.of("approved", true), key -> payload -> {}, (key, future) -> futureReference.set(future),
+            key -> {});
+
+        assertThat(futureReference.get())
+            .failsWithin(Duration.ofSeconds(10))
+            .withThrowableThat()
+            .havingRootCause()
+            .withMessage("The suspended task execution was removed");
+
+        assertThat(getPausedTestRuns().peek(JOB_ID)).isEmpty();
         assertThat(taskStateFacade.fetchValue(JOB_RESUME_ID)).isEmpty();
         verify(jobSyncExecutor).deleteJob(JOB_ID);
     }

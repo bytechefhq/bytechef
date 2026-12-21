@@ -1339,7 +1339,7 @@ class TestWorkflowExecutorIntTest {
     }
 
     @Test
-    void testPauseWithoutAnInteractionSendsOnlySuspended() throws InterruptedException {
+    void testPausableRunContinuesPastASuspendWithoutAnInteraction() throws InterruptedException {
         String workflowId = createWorkflow(getSuspendThenEchoWorkflowDefinition(false));
 
         RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
@@ -1348,9 +1348,15 @@ class TestWorkflowExecutorIntTest {
 
         List<String> eventNames = sseStreamBridge.getEventNames();
 
-        assertThat(eventNames.getLast()).isEqualTo("suspended");
-        assertThat(eventNames).doesNotContain("approval_request", "result", "error");
-        assertThat(getJobService().fetchJob(jobId)).isPresent();
+        assertThat(eventNames.getLast()).isEqualTo("result");
+        assertThat(eventNames).doesNotContain("approval_request", "suspended", "error");
+
+        JobDTO jobDTO = getResult(sseStreamBridge).job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getTaskOutputs(jobDTO)).containsEntry("echo", Map.of("value", "echoed"));
+        assertThat(getPausedTestRuns().peek(jobId)).isEmpty();
+        assertThat(getJobService().fetchJob(jobId)).isEmpty();
     }
 
     @Test

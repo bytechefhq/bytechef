@@ -62,10 +62,11 @@ public interface TestWorkflowExecutor {
     /**
      * Executes a workflow asynchronously like
      * {@link #executeAsync(String, Map, String, long, Consumer, Function, BiConsumer, Consumer)}. A pausable run stops
-     * at a step that suspends it instead of running past it: the job is kept in memory, the stream sends the step's
-     * interaction, if it has one, and then a {@code suspended} event, and {@link #resumeAsync} continues it.
+     * at a step whose suspend asks for an interaction, such as an approval or a question: the job is kept in memory,
+     * the stream sends the interaction and then a {@code suspended} event, and {@link #resumeAsync} continues it. It
+     * runs past any other suspend, like a run that is not pausable.
      *
-     * @param pausable {@code true} to let a step that suspends the run pause it until it is resumed.
+     * @param pausable {@code true} to let a step that asks for an interaction pause the run until it is resumed.
      */
     void executeAsync(
         String workflowId, Map<String, Object> inputs, @Nullable String triggerName, long environmentId,

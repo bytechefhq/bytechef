@@ -1164,9 +1164,6 @@ class WorkflowTestApiControllerIntTest {
             .andExpect(status().isOk());
     }
 
-    /**
-     * Resumes the run like the executor does: the start event is sent before the future is registered.
-     */
     private TestStream resumeRun(long jobId) throws Exception {
         String key = TenantCacheKeyUtils.getKey(jobId);
         CompletableFuture<WorkflowTestExecutionDTO> future = new CompletableFuture<>();

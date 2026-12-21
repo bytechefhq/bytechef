@@ -30,7 +30,9 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -1192,6 +1194,20 @@ class JobSyncExecutorIntTest {
     }
 
     @Test
+    void testAwaitOfARunWithoutPausableReadsTheJobOnlyTwice() {
+        long jobId = runJobToCompletion(OUTPUT_WORKFLOW_ID);
+
+        observedMessageBroker.awaitQuiescence();
+
+        clearInvocations(recordingJobService);
+
+        jobSyncExecutor.awaitJob(jobId, true);
+
+        verify(recordingJobService, times(2)).getJob(jobId);
+        verifyNoMoreInteractions(recordingJobService);
+    }
+
+    @Test
     void testPausableRunStopsAtASuspend() {
         long jobId = startPausableJob(SUSPEND_THEN_OUTPUT_WORKFLOW_ID);
 
@@ -1230,6 +1246,7 @@ class JobSyncExecutorIntTest {
         Job job = jobSyncExecutor.awaitJob(jobId, true);
 
         assertThat(job.getStatus()).isEqualTo(Job.Status.COMPLETED);
+
         Map<String, ?> metadata = getTaskExecutionMetadata(jobId, "suspend");
 
         assertThat(metadata.get(MetadataConstants.RESUME_DATA)).isEqualTo(resumeData);
@@ -1519,7 +1536,8 @@ class JobSyncExecutorIntTest {
             return "resumed";
         }
 
-        return new ActionContext.Suspend(Map.of(), null);
+        return new ActionContext.Suspend(
+            Map.of(MetadataConstants.TEST_RUN_INTERACTION, Map.of("type", "approval_request")), null);
     }
 
     private long startPausableJob(String workflowId) {
