@@ -50,6 +50,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class WorkflowTestTools {
 
+    static final int MAX_TASK_EXECUTIONS_BYTES = 32 * 1024;
     static final int MAX_VALUE_BYTES = 8 * 1024;
 
     private static final String TIMED_OUT = "TIMED_OUT";
@@ -66,7 +67,7 @@ public class WorkflowTestTools {
     }
 
     @Tool(
-        description = "Run a project workflow once the way the workflow editor's Test button does and return the result: outcome (COMPLETED, FAILED, STOPPED or TIMED_OUT), each task's input, output and error, and the trigger output. It calls real systems with the workflow's DEVELOPMENT test connections (bind them with saveWorkflowTestConnection, environment DEVELOPMENT). Trigger data comes from inputs keyed by the trigger name, else from the trigger's saved sample output (triggerDataSource says which); passing inputs replaces the saved test inputs. Steps that pause a run need a saved resumed sample output, or the test is refused. Large values are cut to 8 KB. testJobId cannot be read again with getWorkflowExecution.")
+        description = "Run a project workflow once the way the workflow editor's Test button does and return the result: outcome (COMPLETED, FAILED, STOPPED or TIMED_OUT), each task's input, output and error, and the trigger output. It calls real systems with the workflow's DEVELOPMENT test connections (bind them with saveWorkflowTestConnection, environment DEVELOPMENT). Trigger data comes from inputs keyed by the trigger name, else from the trigger's saved sample output (triggerDataSource says which); passing inputs replaces the saved test inputs. Steps that pause a run need a saved resumed sample output, or the test is refused. Large values are cut to 8 KB. When the tasks add up to more than 32 KB, the first and last ones are listed and omittedTaskCount says how many in between were left out. testJobId cannot be read again with getWorkflowExecution.")
     public WorkflowTestResult testWorkflow(
         @ToolParam(description = "The id of the workflow to test") String workflowId,
         @ToolParam(
@@ -134,9 +135,48 @@ public class WorkflowTestTools {
         Object triggerOutput = capValue(workflowTestRunDTO.triggerOutput());
         TriggerDataSource triggerDataSource = workflowTestRunDTO.triggerDataSource();
 
+        List<WorkflowTestTaskInfo> listedTaskInfos = capTaskInfos(taskInfos);
+
         return new WorkflowTestResult(
             workflowTestRunDTO.jobId(), outcome, jobDTO.startDate(), jobDTO.endDate(), error,
-            triggerDataSource.name(), triggerOutput, taskInfos);
+            triggerDataSource.name(), triggerOutput, listedTaskInfos, taskInfos.size() - listedTaskInfos.size());
+    }
+
+    private static List<WorkflowTestTaskInfo> capTaskInfos(List<WorkflowTestTaskInfo> taskInfos) {
+        int[] sizes = new int[taskInfos.size()];
+        int totalBytes = 2;
+
+        for (int index = 0; index < sizes.length; index++) {
+            sizes[index] = getUtf8Length(JsonUtils.write(taskInfos.get(index))) + 1;
+            totalBytes += sizes[index];
+        }
+
+        if (totalBytes <= MAX_TASK_EXECUTIONS_BYTES) {
+            return taskInfos;
+        }
+
+        int budgetBytes = MAX_TASK_EXECUTIONS_BYTES - 2;
+        int headBytes = 0;
+        int headCount = 0;
+
+        while (headCount < sizes.length && headBytes + sizes[headCount] <= budgetBytes / 2) {
+            headBytes += sizes[headCount];
+            headCount++;
+        }
+
+        int tailBytes = 0;
+        int tailStart = sizes.length;
+
+        while (tailStart > headCount && headBytes + tailBytes + sizes[tailStart - 1] <= budgetBytes) {
+            tailBytes += sizes[tailStart - 1];
+            tailStart--;
+        }
+
+        List<WorkflowTestTaskInfo> listedTaskInfos = new ArrayList<>(taskInfos.subList(0, headCount));
+
+        listedTaskInfos.addAll(taskInfos.subList(tailStart, sizes.length));
+
+        return listedTaskInfos;
     }
 
     private static void collectTaskInfos(
@@ -207,7 +247,7 @@ public class WorkflowTestTools {
         }
 
         String json = JsonUtils.write(value);
-        int sizeBytes = json.getBytes(StandardCharsets.UTF_8).length;
+        int sizeBytes = getUtf8Length(json);
 
         if (sizeBytes <= MAX_VALUE_BYTES) {
             return value;
@@ -215,6 +255,10 @@ public class WorkflowTestTools {
 
         return Map.of(
             "truncated", true, "originalSizeBytes", sizeBytes, "preview", getUtf8Prefix(json, MAX_VALUE_BYTES));
+    }
+
+    private static int getUtf8Length(String text) {
+        return text.getBytes(StandardCharsets.UTF_8).length;
     }
 
     private static String getUtf8Prefix(String text, int maxBytes) {

@@ -45,6 +45,7 @@ import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -288,6 +289,49 @@ class WorkflowTestToolsTest {
     }
 
     @Test
+    void testTestWorkflowKeepsTheFirstAndLastTasksWhenTheyExceedTheTotalCap() {
+        List<TaskExecutionDTO> taskExecutionDTOs = new ArrayList<>();
+
+        for (int index = 0; index < 300; index++) {
+            taskExecutionDTOs.add(
+                taskExecution("task" + index, TaskExecution.Status.COMPLETED, null, "x".repeat(1000)));
+        }
+
+        when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
+            .thenReturn(new WorkflowTestRunDTO(
+                1L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, taskExecutionDTOs), null), false,
+                TriggerDataSource.NONE, null, 300));
+
+        WorkflowTestResult result = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext);
+
+        List<WorkflowTestTaskInfo> taskInfos = result.taskExecutions();
+
+        assertThat(JsonUtils.write(taskInfos)
+            .getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(WorkflowTestTools.MAX_TASK_EXECUTIONS_BYTES);
+        assertThat(taskInfos.getFirst()
+            .name()).isEqualTo("task0");
+        assertThat(taskInfos.getLast()
+            .name()).isEqualTo("task299");
+        assertThat(result.omittedTaskCount()).isPositive();
+        assertThat(taskInfos.size() + result.omittedTaskCount()).isEqualTo(300);
+    }
+
+    @Test
+    void testTestWorkflowOmitsNoTaskUnderTheTotalCap() {
+        TaskExecutionDTO taskExecutionDTO = taskExecution("only", TaskExecution.Status.COMPLETED, null, "x");
+
+        when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
+            .thenReturn(new WorkflowTestRunDTO(
+                1L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, List.of(taskExecutionDTO)), null), false,
+                TriggerDataSource.NONE, null, 300));
+
+        WorkflowTestResult result = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext);
+
+        assertThat(result.taskExecutions()).hasSize(1);
+        assertThat(result.omittedTaskCount()).isZero();
+    }
+
+    @Test
     void testTestWorkflowScopedChatOtherProjectRefused() {
         when(scopedProjectGuard.fetchScopedProjectId(toolContext)).thenReturn(5L);
 
@@ -326,7 +370,7 @@ class WorkflowTestToolsTest {
     @Test
     void testWorkflowTestResultJsonNamesTestJobId() {
         WorkflowTestResult result = new WorkflowTestResult(
-            7L, "COMPLETED", null, null, null, "NONE", null, List.of());
+            7L, "COMPLETED", null, null, null, "NONE", null, List.of(), 0);
 
         String json = JsonUtils.write(result);
 
