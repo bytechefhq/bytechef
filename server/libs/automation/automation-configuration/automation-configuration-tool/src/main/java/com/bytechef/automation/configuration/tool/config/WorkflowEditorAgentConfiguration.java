@@ -89,7 +89,7 @@ public class WorkflowEditorAgentConfiguration {
     static final Set<String> WORKFLOW_EDITOR_ASK_WORKFLOW_TOOL_NAMES = Set.of("getWorkflow");
 
     static final Set<String> WORKFLOW_EDITOR_BUILD_WORKFLOW_TOOL_NAMES = Set.of(
-        "getWorkflow", "saveWorkflowTestConnection", "updateWorkflow");
+        "getWorkflow", "saveWorkflowNodeSampleOutput", "saveWorkflowTestConnection", "updateWorkflow");
 
     private static final String BUILD_WORKFLOW_SUBAGENT_ASK_SECTION = """
 

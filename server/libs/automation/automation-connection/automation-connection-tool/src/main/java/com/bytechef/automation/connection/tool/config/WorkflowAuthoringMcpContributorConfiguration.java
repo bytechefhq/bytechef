@@ -228,6 +228,12 @@ public class WorkflowAuthoringMcpContributorConfiguration {
             "updateWorkflow to save a changed definition, with the same checks; warnings such as a missing "
                 + "connection are fixed after saving");
 
+        if (names.contains("saveWorkflowNodeSampleOutput")) {
+            steps.add(
+                "saveWorkflowNodeSampleOutput for a webhook trigger, script or HTTP client node whose fields are "
+                    + "reported as possibly missing, so the editor knows its output before a test run");
+        }
+
         if (names.contains("listConnections") && names.contains("saveWorkflowTestConnection")) {
             steps.add("listConnections and saveWorkflowTestConnection to bind a connection to the workflow");
         }

@@ -41,6 +41,9 @@ public interface WorkflowNodeTestOutputFacade {
     WorkflowNodeTestOutput saveWorkflowNodeSampleOutput(
         String workflowId, String workflowNodeName, Object sampleOutput, long environmentId);
 
+    SampleOutputSaveStatus saveWorkflowNodeSampleOutputIfSupported(
+        String workflowId, String workflowNodeName, Object sampleOutput, long environmentId);
+
     WorkflowNodeTestOutput saveWorkflowNodeTestOutput(String workflowId, String workflowNodeName, long environmentId);
 
     WorkflowNodeTestOutput saveWorkflowNodeTestOutput(
@@ -48,4 +51,9 @@ public interface WorkflowNodeTestOutputFacade {
 
     void saveWorkflowNodeTestOutput(
         WorkflowExecutionId workflowExecutionId, long environmentId, WebhookRequest webhookRequest);
+
+    enum SampleOutputSaveStatus {
+        SAVED, REPLACED_EXISTING_OUTPUT, NODE_NOT_FOUND, OUTPUT_NOT_DEFINED, OUTPUT_SCHEMA_DEFINED,
+        OUTPUT_FUNCTION_DEFINED, UNSUPPORTED_NODE
+    }
 }

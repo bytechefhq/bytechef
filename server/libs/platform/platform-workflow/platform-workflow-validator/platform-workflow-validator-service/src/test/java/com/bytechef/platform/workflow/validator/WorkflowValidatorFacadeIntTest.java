@@ -34,6 +34,7 @@ import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.domain.ActionDefinition;
 import com.bytechef.platform.component.domain.Property;
+import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.ActionDefinitionService;
@@ -77,6 +78,21 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @ExtendWith(ObjectMapperSetupExtension.class)
 @SpringBootTest(classes = WorkflowValidatorFacadeIntTest.WorkflowValidatorIntTestConfiguration.class)
 class WorkflowValidatorFacadeIntTest {
+
+    private static final String WEBHOOK_WORKFLOW_DEFINITION = """
+        {
+            "label": "workflow1",
+            "description": "",
+            "triggers": [{"name": "trigger_1", "type": "webhook/v1/autoRespondWithHTTP200", "parameters": {}}],
+            "tasks": [
+                {
+                    "name": "var_1",
+                    "type": "var/v1/set",
+                    "parameters": {"type": "STRING", "value": "${trigger_1.body.name}"}
+                }
+            ]
+        }
+        """;
 
     @MockitoBean
     private ActionDefinitionFacade actionDefinitionFacade;
@@ -627,6 +643,81 @@ class WorkflowValidatorFacadeIntTest {
 
         assertThat(workflowValidationResult.errors()).isEmpty();
         assertThat(workflowValidationResult.warnings()).isEmpty();
+    }
+
+    @Test
+    void testValidateWorkflowWarnsOnWebhookBodyWithoutSampleOutput() {
+        stubWebhookWorkflowDefinitions();
+
+        when(workflowNodeTestOutputService.fetchWorkflowTestNodeOutput("wf-1", "trigger_1", 3L))
+            .thenReturn(Optional.empty());
+
+        WorkflowValidatorFacade.WorkflowValidationResult workflowValidationResult =
+            workflowValidatorFacade.validateWorkflow(WEBHOOK_WORKFLOW_DEFINITION, "wf-1", 3L);
+
+        assertThat(workflowValidationResult.errors()).isEmpty();
+        assertThat(workflowValidationResult.warnings()).anySatisfy(warning -> assertThat(warning)
+            .contains("'trigger_1.body.name' might not exist in the output of 'webhook/v1/autoRespondWithHTTP200'"));
+    }
+
+    @Test
+    void testValidateWorkflowAcceptsWebhookBodyFromSampleOutput() {
+        stubWebhookWorkflowDefinitions();
+        stubWebhookSampleOutput();
+
+        WorkflowValidatorFacade.WorkflowValidationResult workflowValidationResult =
+            workflowValidatorFacade.validateWorkflow(WEBHOOK_WORKFLOW_DEFINITION, "wf-1", 3L);
+
+        assertThat(workflowValidationResult.errors()).isEmpty();
+        assertThat(workflowValidationResult.warnings()).isEmpty();
+    }
+
+    @Test
+    void testValidateWorkflowRejectsFieldMissingFromSampleOutput() {
+        stubWebhookWorkflowDefinitions();
+        stubWebhookSampleOutput();
+
+        WorkflowValidatorFacade.WorkflowValidationResult workflowValidationResult =
+            workflowValidatorFacade.validateWorkflow(
+                WEBHOOK_WORKFLOW_DEFINITION.replace("trigger_1.body.name", "trigger_1.body.email"), "wf-1", 3L);
+
+        assertThat(workflowValidationResult.errors()).anySatisfy(error -> assertThat(error)
+            .contains("'trigger_1.body.email' does not exist in the output of 'webhook/v1/autoRespondWithHTTP200'"));
+        assertThat(workflowValidationResult.warnings()).isEmpty();
+    }
+
+    private void stubWebhookWorkflowDefinitions() {
+        ActionDefinition varActionDefinition = mock(ActionDefinition.class);
+
+        doReturn(
+            List.of(Property.toProperty(ComponentDsl.string("type")),
+                Property.toProperty(ComponentDsl.string("value"))))
+                    .when(varActionDefinition)
+                    .getProperties();
+
+        when(componentDefinitionService.hasComponentDefinition(any(), any())).thenReturn(true);
+        when(actionDefinitionService.getActionDefinition("var", 1, "set")).thenReturn(varActionDefinition);
+        when(triggerDefinitionService.getTriggerDefinition("webhook", 1, "autoRespondWithHTTP200"))
+            .thenReturn(mock(TriggerDefinition.class));
+    }
+
+    private void stubWebhookSampleOutput() {
+        WorkflowNodeTestOutput workflowNodeTestOutput = mock(WorkflowNodeTestOutput.class);
+
+        when(workflowNodeTestOutput.getTypeName()).thenReturn("webhook");
+        when(workflowNodeTestOutput.getTypeVersion()).thenReturn(1);
+        when(workflowNodeTestOutput.getTypeOperationName()).thenReturn("autoRespondWithHTTP200");
+        when(workflowNodeTestOutput.getOutput(any())).thenReturn(
+            new OutputResponse(
+                Property.toProperty(
+                    ComponentDsl.object("trigger_1")
+                        .properties(
+                            ComponentDsl.object("body")
+                                .properties(ComponentDsl.string("name")))),
+                Map.of("body", Map.of("name", "Ann"))));
+        when(workflowNodeTestOutput.getSampleOutput()).thenReturn(Map.of("body", Map.of("name", "Ann")));
+        when(workflowNodeTestOutputService.fetchWorkflowTestNodeOutput("wf-1", "trigger_1", 3L))
+            .thenReturn(Optional.of(workflowNodeTestOutput));
     }
 
     @Configuration

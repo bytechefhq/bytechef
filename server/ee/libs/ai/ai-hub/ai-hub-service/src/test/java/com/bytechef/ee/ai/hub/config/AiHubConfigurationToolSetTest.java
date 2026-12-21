@@ -169,7 +169,8 @@ class AiHubConfigurationToolSetTest {
 
         assertThat(toolNames(buildToolCallbacks.unpinned())).contains(
             "getProject", "updateProject", "publishProject", "deleteProject", "deleteWorkflow",
-            "listWorkflowExecutions", "getWorkflowExecution", "getAction", "getTrigger", "getClusterElement",
+            "saveWorkflowNodeSampleOutput", "listWorkflowExecutions", "getWorkflowExecution", "getAction", "getTrigger",
+            "getClusterElement",
             "reportProblem", "searchDocs", "listProjectDeployments", "createProjectDeployment",
             "updateProjectDeployment",
             "deleteProjectDeployment", "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow",

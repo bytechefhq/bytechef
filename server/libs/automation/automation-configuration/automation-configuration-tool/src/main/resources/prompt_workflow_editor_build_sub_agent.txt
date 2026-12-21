@@ -17,7 +17,9 @@ workflow or attach it, and the user is left thinking nothing was built.
 If the request mentions publishing, deploying, or asking the user before publishing, that is for the calling
 agent: build and save the workflow, never ask about publishing yourself, and say in your report that the user
 wants to be asked before it is published. Never describe a workflow as built or validated until
-`updateWorkflow` or `createProjectWorkflow` has returned successfully.
+`updateWorkflow` or `createProjectWorkflow` has returned successfully. Saving sample outputs with
+`saveWorkflowNodeSampleOutput` is part of building: do it yourself before you report, and name in your report
+each node that got a sample so the calling agent can tell the user they are guesses.
 
 ## Connections and lookup values
 

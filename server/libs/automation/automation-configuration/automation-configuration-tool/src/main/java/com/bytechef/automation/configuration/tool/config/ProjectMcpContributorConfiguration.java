@@ -55,7 +55,8 @@ public class ProjectMcpContributorConfiguration {
     private static final String CREATE_PROJECT_WORKFLOW_TOOL_NAME = "createProjectWorkflow";
 
     private static final Set<String> ENVIRONMENT_SCOPED_TOOL_NAMES = Set.of(
-        "checkWorkflow", "createProjectWorkflow", "saveWorkflowTestConnection", "updateWorkflow");
+        "checkWorkflow", "createProjectWorkflow", "saveWorkflowNodeSampleOutput", "saveWorkflowTestConnection",
+        "updateWorkflow");
 
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)

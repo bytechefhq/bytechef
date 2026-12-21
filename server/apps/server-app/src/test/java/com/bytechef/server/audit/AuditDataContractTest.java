@@ -96,6 +96,7 @@ class AuditDataContractTest {
     private static final String CONNECTIVITY_CHECK = "connectivity check that saves nothing";
     private static final String EXPORT_READ = "reads data for an export";
     private static final String TAGS = "tag assignment";
+    private static final String TEST_OUTPUT = "editor test or sample output of a workflow node";
     private static final String PROMOTION_PREVIEW = "read-only promotion preview";
     private static final String RECORDED_BY_CALLER = "called only from audited methods";
     private static final String ROW_DATA = "data table rows are data and are not recorded";
@@ -236,6 +237,7 @@ class AuditDataContractTest {
         Map.entry("ProjectDeploymentPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("ProjectDeploymentPromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry("ProjectTagFacadeImpl.updateProjectTags", TAGS),
+        Map.entry("ProjectWorkflowFacadeImpl.saveWorkflowNodeSampleOutput", TEST_OUTPUT),
         Map.entry("ProjectWorkflowFacadeImpl.saveWorkflowTestConnection", WORKFLOW_INPUTS),
         Map.entry("PropertyCopilotFacadeImpl.explainPropertyValue", SUGGESTION),
         Map.entry("PropertyCopilotFacadeImpl.generatePropertyValue", SUGGESTION),

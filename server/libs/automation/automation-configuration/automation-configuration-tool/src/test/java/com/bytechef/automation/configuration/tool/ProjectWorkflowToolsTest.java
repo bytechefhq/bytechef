@@ -66,6 +66,7 @@ import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveStatus;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -768,6 +769,27 @@ class ProjectWorkflowToolsTest {
         }
 
         @Test
+        void testScopedRunSavesTheSampleOutputPastTheAutomationPermissionCheck() {
+            stubWorkflowProject(OWN_WORKFLOW_ID, OWN_PROJECT_ID);
+
+            List<Boolean> skipChecksDuringSave = new ArrayList<>();
+
+            when(projectWorkflowFacade.saveWorkflowNodeSampleOutput(
+                OWN_WORKFLOW_ID, "trigger_1", Map.of("name", "Ann"), 0L))
+                    .thenAnswer(invocation -> {
+                        skipChecksDuringSave.add(AutomationAuthorizationContext.isSkipChecks());
+
+                        return SampleOutputSaveStatus.SAVED;
+                    });
+
+            newTools().saveWorkflowNodeSampleOutput(
+                OWN_WORKFLOW_ID, "trigger_1", "{\"name\": \"Ann\"}", scopedToolContext());
+
+            assertThat(skipChecksDuringSave).containsExactly(true);
+            assertThat(AutomationAuthorizationContext.isSkipChecks()).isFalse();
+        }
+
+        @Test
         void testUnscopedRunIsNotRestrictedByTheGuard() {
             when(projectWorkflowFacade.getProjectWorkflow(VENDOR_WORKFLOW_ID))
                 .thenReturn(buildDto(VENDOR_WORKFLOW_ID, 501L, 1));
@@ -1246,6 +1268,192 @@ class ProjectWorkflowToolsTest {
 
             verify(projectWorkflowFacade, never())
                 .saveWorkflowTestConnection(any(), any(), any(), anyLong(), anyLong());
+        }
+    }
+
+    @Nested
+    class SaveWorkflowNodeSampleOutputTest {
+
+        private static final String SAMPLE_OUTPUT = "{\"body\": {\"name\": \"Ann\"}}";
+
+        @Mock
+        private WorkflowValidatorFacade workflowValidatorFacade;
+
+        @Test
+        void testSaveWorkflowNodeSampleOutputRefusesWithoutEnvironment() {
+            when(toolContext.getContext()).thenReturn(Map.of());
+
+            ProjectWorkflowTools tools = newTools();
+
+            assertThatCode(
+                () -> tools.saveWorkflowNodeSampleOutput("wf-uuid-1", "trigger_1", SAMPLE_OUTPUT, toolContext))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasMessageContaining("nothing was written");
+
+            verify(projectWorkflowFacade, never()).saveWorkflowNodeSampleOutput(any(), any(), any(), anyLong());
+        }
+
+        @Test
+        void testSaveWorkflowNodeSampleOutputRefusesInvalidJson() {
+            mockEnvironment(2L);
+
+            ProjectWorkflowTools tools = newTools();
+
+            assertThatCode(() -> tools.saveWorkflowNodeSampleOutput("wf-uuid-1", "trigger_1", "{name", toolContext))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("not valid JSON");
+
+            verify(projectWorkflowFacade, never()).saveWorkflowNodeSampleOutput(any(), any(), any(), anyLong());
+        }
+
+        @Test
+        void testSaveWorkflowNodeSampleOutputRefusesEmptySample() {
+            mockEnvironment(2L);
+
+            ProjectWorkflowTools tools = newTools();
+
+            for (String emptySampleOutput : List.of("{}", "[]", "null", "\"\"")) {
+                assertThatCode(
+                    () -> tools.saveWorkflowNodeSampleOutput("wf-uuid-1", "trigger_1", emptySampleOutput, toolContext))
+                        .isInstanceOf(ExecutionException.class)
+                        .hasMessageContaining("is empty");
+            }
+
+            verify(projectWorkflowFacade, never()).saveWorkflowNodeSampleOutput(any(), any(), any(), anyLong());
+        }
+
+        @Test
+        void testSaveWorkflowNodeSampleOutputAcceptsJsonArray() {
+            mockEnvironment(2L);
+
+            when(projectWorkflowFacade.saveWorkflowNodeSampleOutput("wf-uuid-1", "script_1", List.of(1, 2), 2L))
+                .thenReturn(SampleOutputSaveStatus.SAVED);
+
+            newTools().saveWorkflowNodeSampleOutput("wf-uuid-1", "script_1", "[1, 2]", toolContext);
+
+            verify(projectWorkflowFacade).saveWorkflowNodeSampleOutput("wf-uuid-1", "script_1", List.of(1, 2), 2L);
+        }
+
+        @Test
+        void testSaveWorkflowNodeSampleOutputSaved() {
+            mockEnvironment(2L);
+
+            when(projectWorkflowFacade.saveWorkflowNodeSampleOutput(
+                "wf-uuid-1", "trigger_1", Map.of("body", Map.of("name", "Ann")), 2L))
+                    .thenReturn(SampleOutputSaveStatus.SAVED);
+            when(workflowValidatorFacade.validateWorkflowById("wf-uuid-1", 2L))
+                .thenReturn(new WorkflowValidatorFacade.WorkflowValidationResult(List.of("e1"), List.of("w1")));
+
+            String result = newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
+                .saveWorkflowNodeSampleOutput("wf-uuid-1", "trigger_1", SAMPLE_OUTPUT, toolContext);
+
+            assertThat(result).contains("trigger_1", "first test run", "- e1", "- w1");
+
+            verify(workflowValidatorFacade).validateWorkflowById("wf-uuid-1", 2L);
+        }
+
+        @Test
+        void testSaveWorkflowNodeSampleOutputReportsNoRemainingIssues() {
+            mockEnvironment(2L);
+
+            when(projectWorkflowFacade.saveWorkflowNodeSampleOutput(any(), any(), any(), anyLong()))
+                .thenReturn(SampleOutputSaveStatus.SAVED);
+            when(workflowValidatorFacade.validateWorkflowById("wf-uuid-1", 2L))
+                .thenReturn(new WorkflowValidatorFacade.WorkflowValidationResult(List.of(), List.of()));
+
+            String result = newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
+                .saveWorkflowNodeSampleOutput("wf-uuid-1", "trigger_1", SAMPLE_OUTPUT, toolContext);
+
+            assertThat(result).contains("no remaining validation issues");
+        }
+
+        @Test
+        void testSaveWorkflowNodeSampleOutputReportsReplacedOutput() {
+            mockEnvironment(2L);
+
+            when(projectWorkflowFacade.saveWorkflowNodeSampleOutput(any(), any(), any(), anyLong()))
+                .thenReturn(SampleOutputSaveStatus.REPLACED_EXISTING_OUTPUT);
+
+            String result = newTools().saveWorkflowNodeSampleOutput(
+                "wf-uuid-1", "trigger_1", SAMPLE_OUTPUT, toolContext);
+
+            assertThat(result).contains("in place of the output it already had", "was replaced");
+        }
+
+        @Test
+        void testSaveWorkflowNodeSampleOutputRefusesStaticSchema() {
+            assertRefused(SampleOutputSaveStatus.OUTPUT_SCHEMA_DEFINED, "getOutputProperty");
+        }
+
+        @Test
+        void testSaveWorkflowNodeSampleOutputRefusesOutputFunction() {
+            assertRefused(SampleOutputSaveStatus.OUTPUT_FUNCTION_DEFINED, "saveWorkflowTestConnection");
+        }
+
+        @Test
+        void testSaveWorkflowNodeSampleOutputRefusesUnsupportedNode() {
+            assertRefused(SampleOutputSaveStatus.UNSUPPORTED_NODE, "flow control task");
+        }
+
+        @Test
+        void testSaveWorkflowNodeSampleOutputRefusesUnknownNode() {
+            assertRefused(SampleOutputSaveStatus.NODE_NOT_FOUND, "not of a cluster element");
+        }
+
+        @Test
+        void testSaveWorkflowNodeSampleOutputRefusesNodeWithoutOutput() {
+            assertRefused(SampleOutputSaveStatus.OUTPUT_NOT_DEFINED, "returns no output");
+        }
+
+        @Test
+        void testSaveWorkflowNodeSampleOutputReportsAFailedOperationLookup() {
+            mockEnvironment(2L);
+
+            when(projectWorkflowFacade.saveWorkflowNodeSampleOutput(any(), any(), any(), anyLong()))
+                .thenThrow(
+                    new IllegalArgumentException("The component 'httpClient' does not contain the 'gett' action."));
+
+            ProjectWorkflowTools tools = newTools();
+
+            assertThatCode(() -> tools.saveWorkflowNodeSampleOutput("wf-uuid-1", "http_1", SAMPLE_OUTPUT, toolContext))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Failed to save the sample output")
+                .hasMessageNotContaining("cluster element");
+        }
+
+        @Test
+        void testSaveWorkflowNodeSampleOutputReportsTheSaveWhenValidationFails() {
+            mockEnvironment(2L);
+
+            when(projectWorkflowFacade.saveWorkflowNodeSampleOutput(any(), any(), any(), anyLong()))
+                .thenReturn(SampleOutputSaveStatus.SAVED);
+            when(workflowValidatorFacade.validateWorkflowById("wf-uuid-1", 2L))
+                .thenThrow(new IllegalStateException("validator down"));
+
+            String result = newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
+                .saveWorkflowNodeSampleOutput("wf-uuid-1", "trigger_1", SAMPLE_OUTPUT, toolContext);
+
+            assertThat(result).contains("Saved a sample output", "could not be validated afterwards");
+        }
+
+        private void assertRefused(SampleOutputSaveStatus sampleOutputSaveStatus, String expectedMessagePart) {
+            mockEnvironment(2L);
+
+            when(projectWorkflowFacade.saveWorkflowNodeSampleOutput(any(), any(), any(), anyLong()))
+                .thenReturn(sampleOutputSaveStatus);
+
+            ProjectWorkflowTools tools = newTools();
+
+            assertThatCode(
+                () -> tools.saveWorkflowNodeSampleOutput("wf-uuid-1", "trigger_1", SAMPLE_OUTPUT, toolContext))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasMessageContaining("nothing was written")
+                    .hasMessageContaining(expectedMessagePart);
+        }
+
+        private void mockEnvironment(long environmentId) {
+            when(toolContext.getContext())
+                .thenReturn(Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, environmentId));
         }
     }
 

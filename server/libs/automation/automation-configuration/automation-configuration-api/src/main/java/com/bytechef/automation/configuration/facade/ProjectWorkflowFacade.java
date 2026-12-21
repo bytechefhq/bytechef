@@ -23,6 +23,7 @@ import com.bytechef.automation.configuration.dto.SharedWorkflowDTO;
 import com.bytechef.automation.configuration.dto.WorkflowTemplateDTO;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChange;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChanges;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveStatus;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -64,6 +65,9 @@ public interface ProjectWorkflowFacade {
     long getWorkflowProjectId(String workflowId);
 
     WorkflowTemplateDTO getWorkflowTemplate(String id, boolean sharedWorkflow);
+
+    SampleOutputSaveStatus saveWorkflowNodeSampleOutput(
+        String workflowId, String workflowNodeName, Object sampleOutput, long environmentId);
 
     void saveWorkflowTestConnection(
         String workflowId, String workflowNodeName, String connectionKey, long connectionId, long environmentId);

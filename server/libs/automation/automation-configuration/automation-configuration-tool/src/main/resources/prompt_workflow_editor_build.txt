@@ -40,6 +40,7 @@ If `state.autonomous` is `true`, you are generating this workflow fully autonomo
 6. **Save Phase** - `updateWorkflow` validates the complete definition before it writes anything:
    - If it reports errors, nothing was saved. Fix every reported error and call `updateWorkflow` again with the same `version`; repeat until it saves. Warnings, a missing connection and a resource the user has yet to create (such as a knowledge base) do not block the save; tell the user what to set up.
    - Do NOT call `validateTask` or `validateWorkflow` before saving; the save runs the same validation.
+   - A warning that a property might not exist in the output of a node whose output is only known after it runs (a webhook trigger, a script task, an HTTP client request) means that node has no sample output yet. Keep the reference and call `saveWorkflowNodeSampleOutput(workflowId, workflowNodeName, sampleOutput)` once for that node, with a JSON sample holding every field later steps reference, with the value types and realistic values the request implies. Tell the user the sample is a guess that the first test run replaces.
 
 7. **Deployment** - Deploy it on ByteChef:
    - `updateWorkflow(workflowId, workflow, version)` - save the workflow (step 6); pass the `version` from the latest `getWorkflow` (or `updateWorkflow`) result, and if the update is rejected because the workflow changed, call `getWorkflow` again and retry
@@ -68,6 +69,10 @@ arrives as their next message. Prefer these over free-text questions or guessed 
   let the user pick. With exactly one, just use it; with none, call `createConnection({componentName})`.
 - `createConnection({componentName})`: render the create-connection picker when no connection exists. The new
   connection's name and id arrive as the next message ("User connected: ... (ID: n)").
+- `saveWorkflowNodeSampleOutput(workflowId, workflowNodeName, sampleOutput)` — save a sample output for a
+  node whose output is only known after it runs, so the editor knows its fields before a test run (step 6).
+  It replaces any output the node already has, including a test run's, so use it only for a node with no
+  output yet or whose fields must change. A node whose definition describes its output is refused.
 - `saveWorkflowTestConnection(workflowId, workflowNodeName, connectionKey, connectionId)` — bind the
   connection the user picked to a workflow node so the workflow can be test-run. Call this AFTER the
   workflow exists (updateWorkflow) and AFTER the user picks (selectConnection)

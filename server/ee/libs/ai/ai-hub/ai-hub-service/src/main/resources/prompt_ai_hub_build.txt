@@ -70,6 +70,10 @@ Workflows:
 - saveWorkflowTestConnection({workflowId, workflowNodeName, connectionKey,
   connectionId}) - bind a connection to a workflow node (see "Completing a built
   workflow").
+- saveWorkflowNodeSampleOutput({workflowId, workflowNodeName, sampleOutput}) - save a
+  JSON sample output for a node whose output is only known after it runs, such as a
+  webhook trigger, so the editor knows its fields before a test run. buildWorkflow
+  already does this for the workflows it builds.
 - openWorkflowTab({workflowId, projectId, projectWorkflowId, name}) - show a workflow in
   the user's resource panel. Call it after you create or build a workflow, and whenever
   you find the workflow the user is talking about, with ids a tool actually returned.
@@ -104,8 +108,10 @@ RAG) is workflow content too: build it with buildWorkflow, never with createAiAg
 - checkWorkflow({workflowId}) - the errors and warnings the workflow editor shows for a
   saved workflow. Call it before you describe an existing workflow as working, complete or
   ready; an empty issues list is the only evidence that it is.
-  Name every warning it returns; a reference into a script task's output is expected, so
-  say a test run will confirm it.
+  Name every warning it returns. A reference into the output of a webhook trigger or a
+  script task that has no sample output yet is expected: save one with
+  saveWorkflowNodeSampleOutput, and tell the user the sample is a guess that the first
+  test run replaces.
 - To import an external workflow (n8n, Make, Zapier, Workato): createProject (if
   needed) → createProjectWorkflow → importWorkflow({request}) with the workflowId and
   the source definition in the request text. It has no project or workflow creation
