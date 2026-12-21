@@ -23,7 +23,12 @@ import com.bytechef.config.ApplicationProperties.Ai.Memory.Redis;
 import com.bytechef.config.ApplicationProperties.Oauth2;
 import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer;
 import com.bytechef.platform.ai.llm.Provider;
+import java.lang.reflect.Array;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +49,7 @@ import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.util.ReflectionUtils;
 
 /**
  * @author Ivica Cardic
@@ -507,6 +513,19 @@ class ApplicationPropertiesTest {
                 .hasMessageContaining("bytechef.session.store");
     }
 
+    @Test
+    void testFieldsDeclareNoDefaultValues() {
+        List<String> fieldsWithDefaultValues = new ArrayList<>();
+
+        collectFieldsWithDefaultValues(new ApplicationProperties(), "bytechef", fieldsWithDefaultValues);
+
+        assertThat(fieldsWithDefaultValues)
+            .as(
+                "Defaults of bytechef.* properties belong in application-bytechef.yml (and the EE app configs), " +
+                    "not in ApplicationProperties field initializers")
+            .isEmpty();
+    }
+
     private static ApplicationProperties bind(PropertySource<?> propertySource) {
         MutablePropertySources propertySources = new MutablePropertySources();
 
@@ -532,5 +551,57 @@ class ApplicationPropertiesTest {
         ApplicationProperties.Ai.Provider provider = ai.getProvider();
 
         return provider.getChat();
+    }
+
+    private static void collectFieldsWithDefaultValues(
+        Object propertyHolder, String path, List<String> fieldsWithDefaultValues) {
+
+        for (Field field : propertyHolder.getClass()
+            .getDeclaredFields()) {
+
+            int modifiers = field.getModifiers();
+
+            if (Modifier.isStatic(modifiers) || Modifier.isFinal(modifiers) || field.isSynthetic()) {
+                continue;
+            }
+
+            ReflectionUtils.makeAccessible(field);
+
+            Object value = ReflectionUtils.getField(field, propertyHolder);
+            String fieldPath = path + "." + field.getName();
+            Class<?> fieldType = field.getType();
+
+            if (isPropertyHolder(fieldType)) {
+                if (value != null) {
+                    collectFieldsWithDefaultValues(value, fieldPath, fieldsWithDefaultValues);
+                }
+
+                continue;
+            }
+
+            if (!isUnsetValue(fieldType, value)) {
+                fieldsWithDefaultValues.add(fieldPath + " = " + value);
+            }
+        }
+    }
+
+    private static boolean isPropertyHolder(Class<?> type) {
+        return !type.isEnum() && type.getNestHost() == ApplicationProperties.class;
+    }
+
+    private static boolean isUnsetValue(Class<?> fieldType, Object value) {
+        if (value == null) {
+            return true;
+        }
+
+        if (fieldType.isPrimitive()) {
+            return value.equals(Array.get(Array.newInstance(fieldType, 1), 0));
+        }
+
+        if (value instanceof Collection<?> collection) {
+            return collection.isEmpty();
+        }
+
+        return value instanceof Map<?, ?> map && map.isEmpty();
     }
 }
