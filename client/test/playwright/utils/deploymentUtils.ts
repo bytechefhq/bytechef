@@ -7,7 +7,7 @@ import getRandomString from './getRandomString';
 export type WorkflowDefinitionType = Record<string, unknown> & {label: string};
 
 export type ConnectionComponentNameType =
-    'discord' | 'email' | 'mattermost' | 'ollama' | 'openAi' | 'slack' | 'telegram' | 'whatsApp';
+    'discord' | 'email' | 'mattermost' | 'mcpClient' | 'ollama' | 'openAi' | 'slack' | 'telegram' | 'whatsApp';
 
 interface ConnectionTemplateI {
     authorizationType?: string;
@@ -25,6 +25,9 @@ const CONNECTION_TEMPLATES: Record<ConnectionComponentNameType, ConnectionTempla
     mattermost: {
         authorizationType: 'BEARER_TOKEN',
         parameters: () => ({domain: '127.0.0.1:1', token: 'playwright-fake-mattermost-token'}),
+    },
+    mcpClient: {
+        parameters: () => ({transportType: 'httpStreamable', url: 'https://mcp.example.com/mcp'}),
     },
     ollama: {
         authorizationType: 'BEARER_TOKEN',
@@ -93,7 +96,8 @@ export async function createConnection(
     page: Page,
     workspaceId: number,
     componentName: ConnectionComponentNameType,
-    parameterOverrides: Record<string, unknown> = {}
+    parameterOverrides: Record<string, unknown> = {},
+    name = `playwright-${componentName}-${getRandomString()}`
 ): Promise<number> {
     const connectionTemplate = CONNECTION_TEMPLATES[componentName];
 
@@ -103,7 +107,7 @@ export async function createConnection(
             componentName,
             connectionVersion: 1,
             environmentId: DEVELOPMENT_ENVIRONMENT_ID,
-            name: `playwright-${componentName}-${getRandomString()}`,
+            name,
             parameters: {...connectionTemplate.parameters(), ...parameterOverrides},
             workspaceId,
         },

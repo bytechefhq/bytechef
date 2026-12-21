@@ -124,6 +124,16 @@ export class AiAgentPage {
         await expect(dialog).toBeHidden();
     }
 
+    async openMcpServers(): Promise<Locator> {
+        await this.addToolButton.click();
+
+        const dialog = this.page.getByRole('dialog', {name: 'Add Tool'});
+
+        await dialog.getByRole('tab', {name: 'MCP servers'}).click();
+
+        return dialog;
+    }
+
     async addDailySchedule({name, prompt, time}: {name: string; prompt: string; time: string}): Promise<void> {
         await this.addScheduleButton.click();
 
