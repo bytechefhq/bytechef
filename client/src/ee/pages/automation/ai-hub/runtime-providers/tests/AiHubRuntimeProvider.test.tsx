@@ -644,7 +644,7 @@ describe('buildAiHubSubscriber', () => {
             expect(onWorkflowMutated).toHaveBeenCalledTimes(2);
         });
 
-        it.each(['updateScriptComponentCode', 'updateWorkflow'])(
+        it.each(['saveWorkflowNodeSampleOutput', 'updateScriptComponentCode', 'updateWorkflow'])(
             'notifies onWorkflowMutated after %s saves the workflow',
             (toolName) => {
                 const onWorkflowMutated = vi.fn();

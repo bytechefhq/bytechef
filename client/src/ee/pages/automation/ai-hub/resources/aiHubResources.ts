@@ -177,6 +177,7 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
             'importWorkflow',
             'promoteWorkflow',
             'publishProject',
+            'saveWorkflowNodeSampleOutput',
             'saveWorkflowTestConnection',
             'updateProject',
             'updateScriptComponentCode',
