@@ -5,5 +5,8 @@ dependencies {
     api("com.github.spotbugs:spotbugs-annotations")
     api("tools.jackson.core:jackson-databind")
 
+    implementation(project(":server:libs:core:commons:commons-util"))
     implementation(project(":server:libs:platform:platform-api"))
+
+    testImplementation(project(":server:libs:test:test-support"))
 }
