@@ -126,6 +126,14 @@ class NestedTaskSlotsTest {
         assertThat(visitedNames).containsExactly(
             "t_caseTrue", "t_caseFalse", "t_default", "t_main", "t_nodes", "t_onError", "t_tasks", "t_iteratee",
             "t_case", "t_branch");
+
+        List<String> singleIterateeNames = new ArrayList<>();
+
+        NestedTaskSlots.forEachNestedTask(
+            readTree("{\"iteratee\": {\"name\": \"t_single\"}}"),
+            taskJsonNode -> singleIterateeNames.add(name(taskJsonNode)));
+
+        assertThat(singleIterateeNames).containsExactly("t_single");
     }
 
     private static List<String> names(NestedTaskGroup nestedTaskGroup) {

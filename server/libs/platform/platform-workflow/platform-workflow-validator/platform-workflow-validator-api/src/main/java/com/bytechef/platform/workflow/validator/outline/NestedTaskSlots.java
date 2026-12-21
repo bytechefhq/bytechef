@@ -97,47 +97,51 @@ public final class NestedTaskSlots {
                 continue;
             }
 
-            switch (nestedTaskSlot.shape()) {
-                case TASK_ARRAY -> addGroup(nestedTaskGroups, nestedTaskSlot.name(), tasks(slotJsonNode));
-                case TASK_OR_TASK_ARRAY -> addGroup(
-                    nestedTaskGroups, nestedTaskSlot.name(),
-                    slotJsonNode.isObject() ? List.of(slotJsonNode) : tasks(slotJsonNode));
-                case CASE_TASK_ARRAYS -> addCaseGroups(nestedTaskGroups, nestedTaskSlot.name(), slotJsonNode);
-                case BRANCH_TASK_ARRAYS -> addBranchGroups(nestedTaskGroups, nestedTaskSlot.name(), slotJsonNode);
-            }
+            List<NestedTaskGroup> slotGroups = switch (nestedTaskSlot.shape()) {
+                case TASK_ARRAY -> List.of(new NestedTaskGroup(nestedTaskSlot.name(), tasks(slotJsonNode)));
+                case TASK_OR_TASK_ARRAY -> List.of(
+                    new NestedTaskGroup(
+                        nestedTaskSlot.name(), slotJsonNode.isObject() ? List.of(slotJsonNode) : tasks(slotJsonNode)));
+                case CASE_TASK_ARRAYS -> caseGroups(nestedTaskSlot.name(), slotJsonNode);
+                case BRANCH_TASK_ARRAYS -> branchGroups(nestedTaskSlot.name(), slotJsonNode);
+            };
+
+            nestedTaskGroups.addAll(slotGroups);
         }
 
         return nestedTaskGroups;
     }
 
-    private static void addCaseGroups(List<NestedTaskGroup> nestedTaskGroups, String slotName, JsonNode casesJsonNode) {
+    private static List<NestedTaskGroup> caseGroups(String slotName, JsonNode casesJsonNode) {
         if (!casesJsonNode.isArray()) {
-            return;
+            return List.of();
         }
+
+        List<NestedTaskGroup> caseGroups = new ArrayList<>();
 
         for (JsonNode caseJsonNode : casesJsonNode) {
             JsonNode keyJsonNode = caseJsonNode.get("key");
 
             String key = keyJsonNode == null ? "" : keyJsonNode.asString();
 
-            addGroup(nestedTaskGroups, slotName + "[" + key + "]", tasks(caseJsonNode.get("tasks")));
+            caseGroups.add(new NestedTaskGroup(slotName + "[" + key + "]", tasks(caseJsonNode.get("tasks"))));
         }
+
+        return caseGroups;
     }
 
-    private static void addBranchGroups(
-        List<NestedTaskGroup> nestedTaskGroups, String slotName, JsonNode branchesJsonNode) {
-
+    private static List<NestedTaskGroup> branchGroups(String slotName, JsonNode branchesJsonNode) {
         if (!branchesJsonNode.isArray()) {
-            return;
+            return List.of();
         }
+
+        List<NestedTaskGroup> branchGroups = new ArrayList<>();
 
         for (int index = 0; index < branchesJsonNode.size(); index++) {
-            addGroup(nestedTaskGroups, slotName + "[" + index + "]", tasks(branchesJsonNode.get(index)));
+            branchGroups.add(new NestedTaskGroup(slotName + "[" + index + "]", tasks(branchesJsonNode.get(index))));
         }
-    }
 
-    private static void addGroup(List<NestedTaskGroup> nestedTaskGroups, String label, List<JsonNode> tasks) {
-        nestedTaskGroups.add(new NestedTaskGroup(label, tasks));
+        return branchGroups;
     }
 
     private static List<JsonNode> tasks(@Nullable JsonNode tasksJsonNode) {

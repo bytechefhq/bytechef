@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.workflow.validator.model.PropertyInfo;
-import com.bytechef.platform.workflow.validator.outline.NestedTaskSlots;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -60,46 +59,6 @@ class WorkflowValidatorTest {
         JsonUtils.setObjectMapper(
             JsonMapper.builder()
                 .build());
-    }
-
-    @Test
-    void testNestedTaskVisitOrderIsUnchanged() {
-        JsonNode parametersJsonNode = JsonUtils.readTree(
-            """
-                {
-                    "branches": [[{"name": "t_branch"}]],
-                    "cases": [{"key": "a", "tasks": [{"name": "t_case"}]}],
-                    "iteratee": [{"name": "t_iteratee"}],
-                    "tasks": [{"name": "t_tasks"}],
-                    "on-error-branch": [{"name": "t_onError"}, "not a task"],
-                    "nodes": [{"name": "t_nodes"}],
-                    "main-branch": [{"name": "t_main"}],
-                    "default": [{"name": "t_default"}],
-                    "caseFalse": [{"name": "t_caseFalse"}],
-                    "caseTrue": [{"name": "t_caseTrue"}]
-                }
-                """);
-
-        List<String> visitedNames = new ArrayList<>();
-
-        NestedTaskSlots.forEachNestedTask(
-            parametersJsonNode, taskJsonNode -> visitedNames.add(taskJsonNode.get("name")
-                .asString()));
-
-        assertEquals(
-            List.of(
-                "t_caseTrue", "t_caseFalse", "t_default", "t_main", "t_nodes", "t_onError", "t_tasks", "t_iteratee",
-                "t_case", "t_branch"),
-            visitedNames);
-
-        List<String> singleIterateeNames = new ArrayList<>();
-
-        NestedTaskSlots.forEachNestedTask(
-            JsonUtils.readTree("{\"iteratee\": {\"name\": \"t_single\"}}"),
-            taskJsonNode -> singleIterateeNames.add(taskJsonNode.get("name")
-                .asString()));
-
-        assertEquals(List.of("t_single"), singleIterateeNames);
     }
 
     @Test
