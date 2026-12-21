@@ -20,6 +20,7 @@ import static com.bytechef.automation.configuration.exception.ProjectWorkflowErr
 
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
+import com.bytechef.ai.tool.exception.UnknownEnvironmentException;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.ai.tool.WorkspaceNotAccessibleException;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
@@ -36,6 +37,7 @@ import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSummaryInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowView;
 import com.bytechef.automation.configuration.tool.util.WorkflowNodeSampleOutputToolUtils;
 import com.bytechef.automation.configuration.tool.util.WorkflowPersistCaptureUtils;
 import com.bytechef.commons.util.JsonUtils;
@@ -46,9 +48,12 @@ import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
+import com.bytechef.platform.workflow.validator.outline.WorkflowNodes;
+import com.bytechef.platform.workflow.validator.outline.WorkflowOutline;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,6 +66,7 @@ import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The ProjectWorkflowTools class provides utility methods and components to facilitate the management and execution of
@@ -104,6 +110,19 @@ public class ProjectWorkflowTools {
     private static final String PERSISTED_WORKFLOW_CAPTURE_KEY = "bytechef.workflowEditor.persistedWorkflows";
     private static final String DEFAULT_WORKFLOW_NAME = "Workflow";
 
+    static final String GET_WORKFLOW_DESCRIPTION =
+        "Get a workflow: id, name, description, version, project workflow id, dates and, by default, its whole " +
+            "definition. Pass view OUTLINE for a short outline instead of the definition, or nodeNames to read only " +
+            "the nodes you need.";
+    static final String GET_WORKFLOW_NODE_NAMES_DESCRIPTION =
+        "Names of the nodes to return in full, with the outline. Use this to read the nodes you are about to change.";
+    static final String GET_WORKFLOW_VIEW_DESCRIPTION =
+        "FULL (default) returns the whole definition. OUTLINE returns a short outline instead: one line per node " +
+            "with its name, type and validation errors, nested by slot.";
+
+    private static final String OUTLINE_NOT_CHECKED =
+        "not checked for errors: no environment is set, call checkWorkflow with an environment";
+
     private final ComponentDefinitionFacade componentDefinitionFacade;
     private final ProjectFacade projectFacade;
     private final ProjectWorkflowFacade projectWorkflowFacade;
@@ -134,10 +153,17 @@ public class ProjectWorkflowTools {
         this.workspaceFacade = workspaceFacade;
     }
 
-    @Tool(
-        description = "Get comprehensive information about a specific workflow. Returns detailed workflow information including id, name, description, version, definition, project workflow id, created date, last modified date.")
+    public WorkflowInfo getWorkflow(String workflowId, ToolContext toolContext) {
+        return getWorkflow(workflowId, null, null, toolContext);
+    }
+
+    @Tool(description = GET_WORKFLOW_DESCRIPTION)
     public WorkflowInfo getWorkflow(
-        @ToolParam(description = "The ID of the workflow to retrieve") String workflowId, ToolContext toolContext) {
+        @ToolParam(description = "The ID of the workflow to retrieve") String workflowId,
+        @ToolParam(required = false, description = GET_WORKFLOW_VIEW_DESCRIPTION) @Nullable WorkflowView view,
+        @ToolParam(
+            required = false, description = GET_WORKFLOW_NODE_NAMES_DESCRIPTION) @Nullable List<String> nodeNames,
+        ToolContext toolContext) {
 
         scopedProjectGuard.checkWorkflow(workflowId, ScopedProjectGuard.WORKFLOW_VIEW, toolContext, GET_WORKFLOW);
 
@@ -149,17 +175,77 @@ public class ProjectWorkflowTools {
                     "getWorkflow({}): Retrieved workflow {}", workflowId, projectWorkflowDTO.getProjectWorkflowId());
             }
 
+            boolean readsNodes = nodeNames != null && !nodeNames.isEmpty();
+
+            if (!readsNodes && view != WorkflowView.OUTLINE) {
+                return new WorkflowInfo(
+                    projectWorkflowDTO.getId(), projectWorkflowDTO.getProjectWorkflowId(),
+                    projectWorkflowDTO.getWorkflowUuid(), projectWorkflowDTO.getLabel(),
+                    projectWorkflowDTO.getDescription(), projectWorkflowDTO.getDefinition(),
+                    projectWorkflowDTO.getVersion(), projectWorkflowDTO.getCreatedDate(),
+                    projectWorkflowDTO.getLastModifiedDate());
+            }
+
+            String definition = projectWorkflowDTO.getDefinition();
+
+            Map<String, Object> nodes = readsNodes ? readNodes(definition, nodeNames) : null;
+
             return new WorkflowInfo(
                 projectWorkflowDTO.getId(), projectWorkflowDTO.getProjectWorkflowId(),
                 projectWorkflowDTO.getWorkflowUuid(), projectWorkflowDTO.getLabel(),
-                projectWorkflowDTO.getDescription(), projectWorkflowDTO.getDefinition(),
-                projectWorkflowDTO.getVersion(), projectWorkflowDTO.getCreatedDate(),
-                projectWorkflowDTO.getLastModifiedDate());
+                projectWorkflowDTO.getDescription(), null, projectWorkflowDTO.getVersion(),
+                projectWorkflowDTO.getCreatedDate(), projectWorkflowDTO.getLastModifiedDate(),
+                outline(workflowId, definition, projectWorkflowDTO.getVersion()), nodes);
         } catch (Exception e) {
             log.error("getWorkflow({}): Failed to get workflow {}", workflowId, workflowId, e);
 
             throw ToolUtils.toToolExecutionException("get workflow", e, GET_WORKFLOW);
         }
+    }
+
+    private String outline(String workflowId, String definition, int version) {
+        PersistedWorkflowChecker persistedWorkflowChecker = persistedWorkflowCheckerProvider.getIfAvailable();
+
+        if (persistedWorkflowChecker == null) {
+            return WorkflowOutline.render(definition, version, Map.of(), Map.of());
+        }
+
+        try {
+            return WorkflowOutline.render(
+                definition, version, messagesByNode(persistedWorkflowChecker.check(workflowId)),
+                messagesByNode(persistedWorkflowChecker.checkWarnings(workflowId)));
+        } catch (UnknownEnvironmentException exception) {
+            log.debug("The outline of workflow {} is not checked: no environment is set", workflowId, exception);
+
+            return WorkflowOutline.render(definition, version, Map.of(), Map.of()) + "\n" + OUTLINE_NOT_CHECKED;
+        }
+    }
+
+    private static Map<String, List<String>> messagesByNode(List<PersistedWorkflowChecker.Issue> issues) {
+        Map<String, List<String>> messagesByNode = new HashMap<>();
+
+        for (PersistedWorkflowChecker.Issue issue : issues) {
+            String nodeName = issue.nodeName();
+
+            if (nodeName != null) {
+                messagesByNode.computeIfAbsent(nodeName, key -> new ArrayList<>())
+                    .add(issue.message());
+            }
+        }
+
+        return messagesByNode;
+    }
+
+    private static Map<String, Object> readNodes(String definition, List<String> nodeNames) {
+        Map<String, Object> nodes = new LinkedHashMap<>();
+
+        for (Map.Entry<String, JsonNode> entry : WorkflowNodes.find(definition, nodeNames)
+            .entrySet()) {
+
+            nodes.put(entry.getKey(), JsonUtils.readMap(String.valueOf(entry.getValue())));
+        }
+
+        return nodes;
     }
 
     public WorkflowCheck checkWorkflow(String workflowId, ToolContext toolContext) {

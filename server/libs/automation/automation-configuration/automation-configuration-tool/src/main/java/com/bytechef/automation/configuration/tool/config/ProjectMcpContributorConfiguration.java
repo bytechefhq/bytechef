@@ -19,6 +19,8 @@ package com.bytechef.automation.configuration.tool.config;
 import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
+import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowMcpTools;
@@ -29,8 +31,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -45,6 +50,8 @@ import org.springframework.core.annotation.Order;
  */
 @Configuration
 public class ProjectMcpContributorConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(ProjectMcpContributorConfiguration.class);
 
     static final String WORKFLOW_VIEWER_URI = "ui://bytechef/workflow-viewer";
 
@@ -65,7 +72,8 @@ public class ProjectMcpContributorConfiguration {
         ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider,
         ObjectProvider<ProjectWorkflowMcpTools> projectWorkflowMcpToolsProvider,
         ObjectProvider<WorkspaceTools> workspaceToolsProvider,
-        ObjectProvider<WorkflowTestTools> workflowTestToolsProvider) {
+        ObjectProvider<WorkflowTestTools> workflowTestToolsProvider,
+        ObjectProvider<ProjectWorkflowFacade> projectWorkflowFacadeProvider) {
 
         return new McpServerToolCallbackContributor() {
 
@@ -119,21 +127,50 @@ public class ProjectMcpContributorConfiguration {
                         "Read-only workflow canvas rendered while workflows are built via MCP tools",
                         "getWorkflow shows a workflow's canvas (find its id by name with listWorkflows or " +
                             "searchWorkflows)",
-                        ProjectMcpContributorConfiguration::shapeWorkflow));
+                        resultText -> shapeWorkflow(
+                            workflowId -> loadDefinition(projectWorkflowFacadeProvider, workflowId), resultText)));
             }
         };
     }
 
-    static @Nullable Map<String, Object> shapeWorkflow(String resultText) {
+    static @Nullable Map<String, Object> shapeWorkflow(
+        Function<String, @Nullable String> definitionLoader, String resultText) {
+
         Map<String, ?> result = JsonUtils.readMap(resultText);
 
-        Map<String, ?> definition = toDefinition(result.get(DEFINITION));
+        Object definitionValue = result.get(DEFINITION);
+
+        if (definitionValue == null && result.get("id") instanceof String workflowId) {
+            definitionValue = definitionLoader.apply(workflowId);
+        }
+
+        Map<String, ?> definition = toDefinition(definitionValue);
 
         if (definition == null) {
             return null;
         }
 
         return Map.of(DEFINITION, definition);
+    }
+
+    private static @Nullable String loadDefinition(
+        ObjectProvider<ProjectWorkflowFacade> projectWorkflowFacadeProvider, String workflowId) {
+
+        ProjectWorkflowFacade projectWorkflowFacade = projectWorkflowFacadeProvider.getIfAvailable();
+
+        if (projectWorkflowFacade == null) {
+            return null;
+        }
+
+        try {
+            ProjectWorkflowDTO projectWorkflowDTO = projectWorkflowFacade.getProjectWorkflow(workflowId);
+
+            return projectWorkflowDTO.getDefinition();
+        } catch (RuntimeException exception) {
+            log.debug("Could not load the definition of workflow {} for the workflow viewer", workflowId, exception);
+
+            return null;
+        }
     }
 
     @SuppressWarnings("unchecked")

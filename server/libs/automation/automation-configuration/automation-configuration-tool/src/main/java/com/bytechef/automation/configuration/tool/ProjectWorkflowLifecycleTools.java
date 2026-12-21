@@ -22,6 +22,7 @@ import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSummaryInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowView;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
@@ -46,13 +47,18 @@ public class ProjectWorkflowLifecycleTools {
         this.delegate = projectWorkflowTools;
     }
 
-    @Tool(
-        description = "Get comprehensive information about a specific workflow. Returns detailed project information including id, name, description, version, definition, project workflow id, created date, last modified date.")
+    @Tool(description = ProjectWorkflowTools.GET_WORKFLOW_DESCRIPTION)
     public WorkflowInfo getWorkflow(
         @ToolParam(description = "The ID of the workflow to retrieve") String workflowId,
+        @ToolParam(
+            required = false,
+            description = ProjectWorkflowTools.GET_WORKFLOW_VIEW_DESCRIPTION) @Nullable WorkflowView view,
+        @ToolParam(
+            required = false,
+            description = ProjectWorkflowTools.GET_WORKFLOW_NODE_NAMES_DESCRIPTION) @Nullable List<String> nodeNames,
         ToolContext toolContext) {
 
-        return delegate.getWorkflow(workflowId, toolContext);
+        return delegate.getWorkflow(workflowId, view, nodeNames, toolContext);
     }
 
     @Tool(

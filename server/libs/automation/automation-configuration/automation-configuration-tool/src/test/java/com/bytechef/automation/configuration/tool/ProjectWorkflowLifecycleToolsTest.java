@@ -23,6 +23,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowView;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Arrays;
@@ -80,6 +81,38 @@ class ProjectWorkflowLifecycleToolsTest {
         new ProjectWorkflowLifecycleTools(projectWorkflowTools).listWorkflows(7L, "email", toolContext);
 
         verify(projectWorkflowTools).listWorkflows(7L, "email", toolContext);
+    }
+
+    @Test
+    void testGetWorkflowTakesOptionalViewAndNodeNames() {
+        String getWorkflowInputSchema =
+            Arrays.stream(ToolCallbacks.from(new ProjectWorkflowLifecycleTools(mock(ProjectWorkflowTools.class))))
+                .filter(toolCallback -> "getWorkflow".equals(toolCallback.getToolDefinition()
+                    .name()))
+                .findFirst()
+                .orElseThrow()
+                .getToolDefinition()
+                .inputSchema();
+
+        Map<String, ?> inputSchema = JsonUtils.readMap(getWorkflowInputSchema);
+
+        assertThat(inputSchema).extractingByKey("properties")
+            .asInstanceOf(InstanceOfAssertFactories.MAP)
+            .containsKeys("workflowId", "view", "nodeNames");
+        assertThat(inputSchema).extractingByKey("required")
+            .asInstanceOf(InstanceOfAssertFactories.LIST)
+            .containsExactly("workflowId");
+    }
+
+    @Test
+    void testGetWorkflowPassesViewAndNodeNames() {
+        ProjectWorkflowTools projectWorkflowTools = mock(ProjectWorkflowTools.class);
+        ToolContext toolContext = new ToolContext(Map.of());
+
+        new ProjectWorkflowLifecycleTools(projectWorkflowTools).getWorkflow(
+            "wf-1", WorkflowView.OUTLINE, List.of("slack_1"), toolContext);
+
+        verify(projectWorkflowTools).getWorkflow("wf-1", WorkflowView.OUTLINE, List.of("slack_1"), toolContext);
     }
 
     @Test

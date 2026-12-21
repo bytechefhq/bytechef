@@ -22,6 +22,7 @@ import static org.mockito.Mockito.mock;
 import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowTestFacade;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
@@ -33,7 +34,9 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.tool.ToolCallback;
@@ -47,6 +50,8 @@ class ProjectMcpContributorConfigurationTest {
 
     private static final String DEFINITION_JSON =
         "{\"label\":\"Test\",\"triggers\":[{\"name\":\"trigger_1\",\"type\":\"manual/v1/manual\"}],\"tasks\":[]}";
+
+    private static final Function<String, @Nullable String> NO_LOADER = workflowId -> null;
 
     private final ProjectMcpContributorConfiguration configuration = new ProjectMcpContributorConfiguration();
 
@@ -116,7 +121,7 @@ class ProjectMcpContributorConfigurationTest {
     @Test
     void testWorkflowShaperReadsTheDefinitionStringOfAGetWorkflowResult() {
         Map<String, Object> structuredContent = ProjectMcpContributorConfiguration.shapeWorkflow(
-            "{\"id\":\"abc\",\"name\":\"Test\",\"definition\":" + JsonUtils.write(DEFINITION_JSON) + "}");
+            NO_LOADER, "{\"id\":\"abc\",\"name\":\"Test\",\"definition\":" + JsonUtils.write(DEFINITION_JSON) + "}");
 
         assertDefinition(structuredContent);
     }
@@ -124,17 +129,27 @@ class ProjectMcpContributorConfigurationTest {
     @Test
     void testWorkflowShaperReadsADefinitionObject() {
         Map<String, Object> structuredContent = ProjectMcpContributorConfiguration.shapeWorkflow(
-            "{\"id\":\"abc\",\"definition\":" + DEFINITION_JSON + "}");
+            NO_LOADER, "{\"id\":\"abc\",\"definition\":" + DEFINITION_JSON + "}");
+
+        assertDefinition(structuredContent);
+    }
+
+    @Test
+    void testShapeWorkflowLoadsTheDefinitionById() {
+        Map<String, Object> structuredContent = ProjectMcpContributorConfiguration.shapeWorkflow(
+            workflowId -> "abc".equals(workflowId) ? DEFINITION_JSON : null,
+            "{\"id\":\"abc\",\"outline\":\"version 1\\ntrigger  trigger_1  manual/v1/manual\"}");
 
         assertDefinition(structuredContent);
     }
 
     @Test
     void testWorkflowShaperReturnsNullWithoutADefinition() {
-        assertThat(ProjectMcpContributorConfiguration.shapeWorkflow("{\"error\":\"Workflow not found\"}"))
+        assertThat(ProjectMcpContributorConfiguration.shapeWorkflow(NO_LOADER, "{\"error\":\"Workflow not found\"}"))
             .isNull();
-        assertThat(ProjectMcpContributorConfiguration.shapeWorkflow("{\"id\":\"abc\",\"definition\":\" \"}"))
-            .isNull();
+        assertThat(ProjectMcpContributorConfiguration.shapeWorkflow(
+            workflowId -> " ", "{\"id\":\"abc\",\"definition\":\" \"}"))
+                .isNull();
     }
 
     @SuppressWarnings("unchecked")
@@ -173,7 +188,8 @@ class ProjectMcpContributorConfigurationTest {
             beanFactory.getBeanProvider(ProjectWorkflowLifecycleTools.class),
             beanFactory.getBeanProvider(ProjectWorkflowMcpTools.class),
             beanFactory.getBeanProvider(WorkspaceTools.class),
-            beanFactory.getBeanProvider(WorkflowTestTools.class));
+            beanFactory.getBeanProvider(WorkflowTestTools.class),
+            beanFactory.getBeanProvider(ProjectWorkflowFacade.class));
     }
 
     private static List<String> getToolNames(McpServerToolCallbackContributor contributor) {
