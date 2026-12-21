@@ -40,8 +40,11 @@ import com.bytechef.component.ai.llm.util.ModelUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.Parameters;
+import java.util.List;
 import org.springframework.ai.bedrock.converse.BedrockChatOptions;
 import org.springframework.ai.bedrock.converse.BedrockProxyChatModel;
+import org.springframework.ai.bedrock.converse.api.BedrockCacheOptions;
+import org.springframework.ai.bedrock.converse.api.BedrockCacheStrategy;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
@@ -70,8 +73,27 @@ public class AmazonBedrockChatAction {
         .help("", "https://docs.bytechef.io/reference/components/amazon-bedrock_v1#ask")
         .perform(AmazonBedrockChatAction::perform);
 
-    public static final ChatModel CHAT_MODEL =
-        (inputParameters, connectionParameters, responseFormatRequired) -> BedrockProxyChatModel.builder()
+    private static final List<String> CLAUDE_MODELS_WITHOUT_PROMPT_CACHING = List.of(
+        "anthropic.claude-3-5-sonnet", "anthropic.claude-3-haiku", "anthropic.claude-3-opus",
+        "anthropic.claude-3-sonnet", "anthropic.claude-instant", "anthropic.claude-v2");
+
+    public static final ChatModel CHAT_MODEL = (inputParameters, connectionParameters, responseFormatRequired) -> {
+        String model = inputParameters.getRequiredString(MODEL);
+
+        BedrockChatOptions.Builder optionsBuilder = BedrockChatOptions.builder()
+            .model(model)
+            .maxTokens(inputParameters.getInteger(MAX_TOKENS))
+            .temperature(inputParameters.getDouble(TEMPERATURE))
+            .topP(inputParameters.getDouble(TOP_P));
+
+        if (supportsPromptCaching(model)) {
+            optionsBuilder.cacheOptions(
+                BedrockCacheOptions.builder()
+                    .strategy(BedrockCacheStrategy.CONVERSATION_HISTORY)
+                    .build());
+        }
+
+        return BedrockProxyChatModel.builder()
             .bedrockRuntimeClient(
                 BedrockRuntimeClient.builder()
                     .credentialsProvider(
@@ -81,19 +103,27 @@ public class AmazonBedrockChatAction {
                                 connectionParameters.getRequiredString(SECRET_ACCESS_KEY))))
                     .region(Region.of(connectionParameters.getRequiredString(REGION)))
                     .build())
-            .options(
-                BedrockChatOptions.builder()
-                    .model(inputParameters.getRequiredString(MODEL))
-                    .maxTokens(inputParameters.getInteger(MAX_TOKENS))
-                    .temperature(inputParameters.getDouble(TEMPERATURE))
-                    .topP(inputParameters.getDouble(TOP_P))
-                    .build())
+            .options(optionsBuilder.build())
             .build();
+    };
 
     private AmazonBedrockChatAction() {
     }
 
     public static Object perform(Parameters inputParameters, Parameters connectionParameters, ActionContext context) {
         return CHAT_MODEL.getResponse(inputParameters, connectionParameters, context);
+    }
+
+    static boolean supportsPromptCaching(String model) {
+        if (model.contains("amazon.nova-")) {
+            return true;
+        }
+
+        if (!model.contains("anthropic.claude")) {
+            return false;
+        }
+
+        return CLAUDE_MODELS_WITHOUT_PROMPT_CACHING.stream()
+            .noneMatch(model::contains);
     }
 }
