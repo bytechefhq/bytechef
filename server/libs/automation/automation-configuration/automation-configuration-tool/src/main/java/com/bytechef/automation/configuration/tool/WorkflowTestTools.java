@@ -212,7 +212,42 @@ public class WorkflowTestTools {
         }
 
         return Map.of(
-            "truncated", true, "originalSizeBytes", sizeBytes, "preview",
-            json.substring(0, Math.min(json.length(), MAX_VALUE_BYTES)));
+            "truncated", true, "originalSizeBytes", sizeBytes, "preview", getUtf8Prefix(json, MAX_VALUE_BYTES));
+    }
+
+    private static String getUtf8Prefix(String text, int maxBytes) {
+        int byteCount = 0;
+        int index = 0;
+
+        while (index < text.length()) {
+            int codePoint = text.codePointAt(index);
+
+            int codePointBytes = getUtf8Length(codePoint);
+
+            if (byteCount + codePointBytes > maxBytes) {
+                break;
+            }
+
+            byteCount += codePointBytes;
+            index += Character.charCount(codePoint);
+        }
+
+        return text.substring(0, index);
+    }
+
+    private static int getUtf8Length(int codePoint) {
+        if (codePoint < 0x80) {
+            return 1;
+        }
+
+        if (codePoint < 0x800) {
+            return 2;
+        }
+
+        if (codePoint < 0x10000) {
+            return 3;
+        }
+
+        return 4;
     }
 }

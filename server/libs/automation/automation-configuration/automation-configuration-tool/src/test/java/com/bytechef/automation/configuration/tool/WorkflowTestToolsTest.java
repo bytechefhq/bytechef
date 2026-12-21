@@ -43,6 +43,7 @@ import com.bytechef.platform.workflow.test.dto.TriggerDataSource;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -238,6 +239,27 @@ class WorkflowTestToolsTest {
     }
 
     @Test
+    void testTestWorkflowCapsMultibyteOutputByUtf8Bytes() {
+        Map<?, ?> output = getCappedOutput("\u00e9".repeat(10_000));
+
+        String preview = (String) output.get("preview");
+
+        assertThat(preview.getBytes(StandardCharsets.UTF_8).length).isEqualTo(8191);
+        assertThat(preview).hasSize(4096);
+    }
+
+    @Test
+    void testTestWorkflowCapsOutputWithoutSplittingASurrogatePair() {
+        Map<?, ?> output = getCappedOutput("\uD83D\uDE00".repeat(5_000));
+
+        String preview = (String) output.get("preview");
+
+        assertThat(preview.getBytes(StandardCharsets.UTF_8).length).isEqualTo(8189);
+        assertThat(Character.isHighSurrogate(preview.charAt(preview.length() - 1))).isFalse();
+        assertThat(preview).hasSize(4095);
+    }
+
+    @Test
     void testTestWorkflowScopedChatOtherProjectRefused() {
         when(scopedProjectGuard.fetchScopedProjectId(toolContext)).thenReturn(5L);
 
@@ -282,6 +304,21 @@ class WorkflowTestToolsTest {
 
         assertThat(json).contains("\"testJobId\"");
         assertThat(json).doesNotContain("\"id\"");
+    }
+
+    private Map<?, ?> getCappedOutput(String output) {
+        TaskExecutionDTO taskExecutionDTO = taskExecution("big", TaskExecution.Status.COMPLETED, null, output);
+
+        when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
+            .thenReturn(new WorkflowTestRunDTO(
+                1L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, List.of(taskExecutionDTO)), null), false,
+                TriggerDataSource.NONE, null, 300));
+
+        WorkflowTestTaskInfo taskInfo = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext)
+            .taskExecutions()
+            .getFirst();
+
+        return (Map<?, ?>) taskInfo.output();
     }
 
     private static JobDTO job(Job.Status status, List<TaskExecutionDTO> taskExecutionDTOs) {
