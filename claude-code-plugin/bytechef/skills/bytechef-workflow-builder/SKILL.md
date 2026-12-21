@@ -74,7 +74,10 @@ it in the ByteChef UI. Never invent ids.
 
 ## Create and save the workflow
 
-<!-- transport: mcp uses: createProjectWorkflow, getWorkflow, updateWorkflow -->
+<!-- transport: mcp uses: createProjectWorkflow, getWorkflow, updateWorkflow, listWorkflows, searchWorkflows -->
+To change an existing workflow, find its id with `listWorkflows` or `searchWorkflows`; they return ids and
+names only, so read the definition with `getWorkflow`.
+
 Create an empty workflow in the project with `createProjectWorkflow`. Keep the `workflow_id` string
 from its result, not the numeric `id`; it is the workflow id every later workflow call takes. Then
 call `getWorkflow` with it to read the current definition and `version`.
