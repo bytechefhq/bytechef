@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.promotion.contributor;
 
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
+import com.bytechef.ee.automation.promotion.dto.PromotionDependency;
 import com.bytechef.ee.automation.promotion.dto.PromotionLinkCandidate;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.exception.ConfigurationException;
@@ -34,6 +35,17 @@ public interface EnvironmentPromotionContributor {
     EnvironmentPromotionResult promote(
         long sourceId, Environment sourceEnvironment, Environment targetEnvironment,
         Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash);
+
+    /**
+     * Returns the resources the source uses that are promoted together with it, such as the data tables and knowledge
+     * bases a deployment's workflows use. The facade promotes them before the source, in the same transaction. Empty
+     * for resource types without dependencies.
+     */
+    default List<PromotionDependency> dependencies(
+        long sourceId, Environment sourceEnvironment, Environment targetEnvironment) {
+
+        return List.of();
+    }
 
     /**
      * Returns the resources in the target environment that the source could be linked to, so that promoting it updates
