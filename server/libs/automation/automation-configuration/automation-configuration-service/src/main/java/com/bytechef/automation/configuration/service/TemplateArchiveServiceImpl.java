@@ -170,9 +170,9 @@ public class TemplateArchiveServiceImpl implements TemplateArchiveService {
 
         for (Workflow workflow : workflows) {
             for (WorkflowTask workflowTask : workflow.getTasks()) {
-                for (WorkflowTask flattenedWorkflowTask : getFlattenedTasks(workflowTask)) {
-                    addComponentName(componentNames, flattenedWorkflowTask.getType());
-                }
+                addComponentName(componentNames, workflowTask.getType());
+
+                addNestedComponentNames(componentNames, workflowTask.getParameters());
             }
 
             for (String triggerType : getTriggerTypes(workflow)) {
@@ -183,13 +183,49 @@ public class TemplateArchiveServiceImpl implements TemplateArchiveService {
         return List.copyOf(componentNames);
     }
 
-    private static List<WorkflowTask> getFlattenedTasks(WorkflowTask workflowTask) {
-        try {
-            return WorkflowTaskUtils.getTasks(List.of(workflowTask), null);
-        } catch (IllegalArgumentException | ClassCastException e) {
-            log.warn("Skipping the nested tasks of '{}', they cannot be parsed", workflowTask.getName(), e);
+    private static void addNestedComponentNames(Set<String> componentNames, Map<?, ?> parameters) {
+        for (Object value : parameters.values()) {
+            if (value instanceof List<?> list && !list.isEmpty()) {
+                addNestedComponentNamesOfList(componentNames, list);
+            } else if (value instanceof Map<?, ?> map && WorkflowTaskUtils.isWorkflowTaskMap(map)) {
+                addNestedTaskComponentNames(componentNames, map);
+            }
+        }
+    }
 
-            return List.of(workflowTask);
+    private static void addNestedComponentNamesOfList(Set<String> componentNames, List<?> list) {
+        Object firstItem = list.getFirst();
+
+        if (firstItem instanceof Map<?, ?> map && WorkflowTaskUtils.isWorkflowTaskMap(map)) {
+            list.forEach(item -> addNestedTaskComponentNames(componentNames, item));
+        } else if (firstItem instanceof Map<?, ?> map && map.containsKey(WorkflowConstants.TASKS)) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> caseMap &&
+                    caseMap.get(WorkflowConstants.TASKS) instanceof List<?> caseTasks) {
+
+                    caseTasks.forEach(caseTask -> addNestedTaskComponentNames(componentNames, caseTask));
+                }
+            }
+        } else if (firstItem instanceof List<?> firstBranch && !firstBranch.isEmpty() &&
+            firstBranch.getFirst() instanceof Map<?, ?> map && WorkflowTaskUtils.isWorkflowTaskMap(map)) {
+
+            for (Object item : list) {
+                if (item instanceof List<?> branch) {
+                    branch.forEach(branchTask -> addNestedTaskComponentNames(componentNames, branchTask));
+                }
+            }
+        }
+    }
+
+    private static void addNestedTaskComponentNames(Set<String> componentNames, @Nullable Object task) {
+        if (task instanceof Map<?, ?> taskMap && taskMap.get(WorkflowConstants.NAME) != null &&
+            taskMap.get(WorkflowConstants.TYPE) instanceof String type) {
+
+            addComponentName(componentNames, type);
+
+            if (taskMap.get(WorkflowConstants.PARAMETERS) instanceof Map<?, ?> parameters) {
+                addNestedComponentNames(componentNames, parameters);
+            }
         }
     }
 
