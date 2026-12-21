@@ -72,6 +72,13 @@ const renderContent = (
 };
 
 describe('VariablesContent', () => {
+    it('titles the page with a Beta badge', () => {
+        renderContent();
+
+        expect(screen.getByText('Variables')).toBeInTheDocument();
+        expect(screen.getByText('Beta')).toBeInTheDocument();
+    });
+
     it('lists variables with their reference expression', () => {
         renderContent();
 
