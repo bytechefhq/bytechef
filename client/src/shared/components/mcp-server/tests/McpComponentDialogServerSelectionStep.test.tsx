@@ -131,6 +131,30 @@ describe('McpComponentDialogServerSelectionStep', () => {
             expect(onSubmit).not.toHaveBeenCalled();
         });
 
+        it.each(['{Enter}', ' '])('selects a server from the keyboard with "%s"', async (key) => {
+            const onMcpServerSelect = vi.fn();
+
+            render(<McpComponentDialogServerSelectionStep onMcpServerSelect={onMcpServerSelect} open />);
+
+            await userEvent.click(screen.getByRole('textbox', {name: 'Search MCP servers'}));
+
+            const serverCard = screen.getByRole('button', {name: 'Server 1'});
+
+            while (document.activeElement !== serverCard && document.activeElement !== document.body) {
+                await userEvent.tab();
+            }
+
+            expect(serverCard).toHaveFocus();
+
+            await userEvent.keyboard(key);
+
+            expect(onMcpServerSelect).toHaveBeenCalledExactlyOnceWith(
+                expect.objectContaining({name: 'mcpClient'}),
+                expect.any(String),
+                'Server 1'
+            );
+        });
+
         it('starts from the first page again when the search term changes', async () => {
             render(<McpComponentDialogServerSelectionStep onMcpServerSelect={vi.fn()} open />);
 
