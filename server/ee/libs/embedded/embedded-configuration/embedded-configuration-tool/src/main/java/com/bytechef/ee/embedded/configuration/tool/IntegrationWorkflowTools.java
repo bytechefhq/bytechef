@@ -9,6 +9,7 @@ package com.bytechef.ee.embedded.configuration.tool;
 
 import com.bytechef.ai.agent.tool.ToolFailures;
 import com.bytechef.ai.tool.context.ToolEnvironmentContext;
+import com.bytechef.automation.configuration.tool.util.WorkflowNodeSampleOutputToolUtils;
 import com.bytechef.ee.embedded.configuration.dto.IntegrationWorkflowDTO;
 import com.bytechef.ee.embedded.configuration.exception.IntegrationWorkflowErrorType;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
@@ -17,6 +18,7 @@ import com.bytechef.ee.embedded.configuration.tool.model.IntegrationWorkflowInfo
 import com.bytechef.ee.embedded.configuration.tool.model.IntegrationWorkflowSaveInfo;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -24,6 +26,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.ObjectProvider;
@@ -56,6 +59,10 @@ public class IntegrationWorkflowTools {
             "tasks": []
         }
         """;
+
+    static final String SAVE_WORKFLOW_NODE_SAMPLE_OUTPUT_DESCRIPTION =
+        WorkflowNodeSampleOutputToolUtils.DESCRIPTION_PREFIX + "createIntegrationWorkflow or updateWorkflow" +
+            WorkflowNodeSampleOutputToolUtils.DESCRIPTION_SUFFIX;
 
     private final IntegrationWorkflowFacade integrationWorkflowFacade;
     private final ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider;
@@ -215,6 +222,54 @@ public class IntegrationWorkflowTools {
                 log, "deleteWorkflow(" + workflowId + ")", "Failed to delete workflow", exception,
                 IntegrationWorkflowErrorType.DELETE_WORKFLOW);
         }
+    }
+
+    @Tool(
+        description = SAVE_WORKFLOW_NODE_SAMPLE_OUTPUT_DESCRIPTION)
+    public String saveWorkflowNodeSampleOutput(
+        @ToolParam(description = "The id of the workflow the node belongs to") String workflowId,
+        @ToolParam(
+            description = WorkflowNodeSampleOutputToolUtils.WORKFLOW_NODE_NAME_PARAMETER_DESCRIPTION) String workflowNodeName,
+        @ToolParam(
+            description = WorkflowNodeSampleOutputToolUtils.SAMPLE_OUTPUT_PARAMETER_DESCRIPTION) String sampleOutput,
+        @Nullable ToolContext toolContext) {
+
+        long environmentId;
+
+        try {
+            environmentId = ToolEnvironmentContext.resolveEnvironmentId(null, toolContext);
+        } catch (RuntimeException exception) {
+            throw new ExecutionException(
+                ("Could not determine which environment to save the sample output of node '%s' in, so nothing was " +
+                    "written. Tell the user a test run of the node will fill in its output.")
+                        .formatted(workflowNodeName),
+                exception, IntegrationWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
+        }
+
+        Object parsedSampleOutput = WorkflowNodeSampleOutputToolUtils.parseSampleOutput(
+            workflowNodeName, sampleOutput, IntegrationWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
+
+        SampleOutputSaveResult sampleOutputSaveResult;
+
+        try {
+            sampleOutputSaveResult = integrationWorkflowFacade.saveWorkflowNodeSampleOutput(
+                workflowId, workflowNodeName, parsedSampleOutput, environmentId);
+        } catch (RuntimeException exception) {
+            throw ToolFailures.toExecutionException(
+                log, "saveWorkflowNodeSampleOutput(" + workflowId + ", " + workflowNodeName + ")",
+                "Failed to save the sample output", exception, IntegrationWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
+        }
+
+        if (log.isDebugEnabled()) {
+            log.debug(
+                "saveWorkflowNodeSampleOutput({}, {}): {} in environment {}", workflowId, workflowNodeName,
+                sampleOutputSaveResult.status(), environmentId);
+        }
+
+        return WorkflowNodeSampleOutputToolUtils.toResultMessage(
+            sampleOutputSaveResult, workflowId, workflowNodeName, null, null,
+            workflowValidatorFacadeProvider.getIfAvailable(), environmentId,
+            IntegrationWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
     }
 
     @Tool(

@@ -9,6 +9,7 @@ package com.bytechef.ee.embedded.configuration.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -27,9 +28,12 @@ import com.bytechef.ee.embedded.configuration.tool.model.IntegrationWorkflowSave
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveStatus;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -235,6 +239,58 @@ class IntegrationWorkflowToolsTest {
             .isInstanceOf(ExecutionException.class)
             .hasMessageContaining("was modified after version 3 was read")
             .hasCauseInstanceOf(OptimisticLockingFailureException.class);
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputSavesInTheCurrentEnvironment() {
+        when(integrationWorkflowFacade.saveWorkflowNodeSampleOutput(
+            "wf-1", "trigger_1", Map.of("body", Map.of("name", "Ann")), Environment.DEVELOPMENT.ordinal()))
+                .thenReturn(new SampleOutputSaveResult(SampleOutputSaveStatus.SAVED));
+        when(workflowValidatorFacade.validateWorkflowById("wf-1", Environment.DEVELOPMENT.ordinal()))
+            .thenReturn(new WorkflowValidatorFacade.WorkflowValidationResult(List.of(), List.of()));
+
+        String result = createTools(workflowValidatorFacade).saveWorkflowNodeSampleOutput(
+            "wf-1", "trigger_1", "{\"body\": {\"name\": \"Ann\"}}", null);
+
+        assertThat(result).contains("Saved a sample output for node 'trigger_1'")
+            .contains("no remaining validation issues");
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputRefusesInvalidJson() {
+        assertThatThrownBy(() -> createTools().saveWorkflowNodeSampleOutput("wf-1", "trigger_1", "{body", null))
+            .isInstanceOf(ExecutionException.class)
+            .hasMessageContaining("is not valid JSON");
+
+        verify(integrationWorkflowFacade, never()).saveWorkflowNodeSampleOutput(
+            eq("wf-1"), eq("trigger_1"), any(), anyLong());
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputListsSchemaMismatches() {
+        when(integrationWorkflowFacade.saveWorkflowNodeSampleOutput(eq("wf-1"), eq("oracle_1"), any(), anyLong()))
+            .thenReturn(
+                new SampleOutputSaveResult(
+                    SampleOutputSaveStatus.SAMPLE_DOES_NOT_MATCH_OUTPUT_SCHEMA,
+                    List.of("required field '[0].id' is missing")));
+
+        assertThatThrownBy(
+            () -> createTools().saveWorkflowNodeSampleOutput("wf-1", "oracle_1", "[{\"name\": \"Ann\"}]", null))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("nothing was written")
+                .hasMessageContaining("- required field '[0].id' is missing");
+    }
+
+    @Test
+    void testSaveWorkflowNodeSampleOutputNamesNoToolTheIntegrationAgentLacks() {
+        when(integrationWorkflowFacade.saveWorkflowNodeSampleOutput(eq("wf-1"), eq("query_1"), any(), anyLong()))
+            .thenReturn(new SampleOutputSaveResult(SampleOutputSaveStatus.OUTPUT_FUNCTION_DEFINED));
+
+        assertThatThrownBy(
+            () -> createTools().saveWorkflowNodeSampleOutput("wf-1", "query_1", "{\"id\": 1}", null))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("a test run will confirm it")
+                .hasMessageNotContaining("saveWorkflowTestConnection");
     }
 
     private IntegrationWorkflowTools createTools() {

@@ -3,4 +3,6 @@ listIntegrations, searchIntegrations, listIntegrationWorkflows and searchIntegra
 integration workflow yourself: createIntegration (if needed) → createIntegrationWorkflow →
 getWorkflowBuildInstructions and the component and task tools → updateIntegrationWorkflow with the whole
 definition and the version getIntegrationWorkflow returned. createIntegrationWorkflow and
-updateIntegrationWorkflow validate in an environment; publishIntegration releases a version.
+updateIntegrationWorkflow validate in an environment; publishIntegration releases a version. When they
+warn that a property might not exist in the output of a webhook trigger, script task or HTTP client request,
+save a sample output for that node with saveIntegrationWorkflowNodeSampleOutput.

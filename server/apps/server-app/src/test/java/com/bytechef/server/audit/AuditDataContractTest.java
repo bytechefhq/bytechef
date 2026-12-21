@@ -199,6 +199,7 @@ class AuditDataContractTest {
         Map.entry("IntegrationInstanceFacadeImpl.updateIntegrationInstanceCredentials", DELEGATES),
         Map.entry("IntegrationInstanceFacadeImpl.updateIntegrationInstanceWorkflow", WORKFLOW_INPUTS),
         Map.entry("IntegrationTagFacadeImpl.updateIntegrationTags", TAGS),
+        Map.entry("IntegrationWorkflowFacadeImpl.saveWorkflowNodeSampleOutput", TEST_OUTPUT),
         Map.entry("IntegrationWorkflowFacadeImpl.updateWorkflow", DEFINITION_EDIT),
         Map.entry("KnowledgeBasePromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("KnowledgeBasePromotionContributor.promote", RECORDED_BY_CALLER),
