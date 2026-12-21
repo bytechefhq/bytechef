@@ -41,8 +41,7 @@ interface ProjectDeploymentWorkflowListItemProps {
     projectId?: number;
     projectName?: string;
     projectVersion?: number;
-    showRunSlot?: boolean;
-    showTriggerUrlSlot?: boolean;
+    showActionSlot?: boolean;
     workflow: Workflow;
     workflowComponentDefinitions: {
         [key: string]: ComponentDefinitionBasic | undefined;
@@ -62,8 +61,7 @@ const ProjectDeploymentWorkflowListItem = ({
     projectId,
     projectName,
     projectVersion,
-    showRunSlot = true,
-    showTriggerUrlSlot = true,
+    showActionSlot = true,
     workflow,
     workflowComponentDefinitions,
     workflowTaskDispatcherDefinitions,
@@ -258,94 +256,90 @@ const ProjectDeploymentWorkflowListItem = ({
                 </div>
 
                 <div className="flex items-center gap-x-4">
-                    <div className="flex items-center gap-x-1">
-                        {showRunSlot && (
-                            <div className="size-9 shrink-0">
-                                {canRunWorkflowManually(workflow) && (
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <Button
-                                                aria-label="Run workflow manually"
-                                                disabled={!projectDeploymentEnabled || !enabled}
-                                                icon={<PlayIcon className="text-success" />}
-                                                onClick={handleRunWorkflowClick}
-                                                size="icon"
-                                                variant="ghost"
-                                            />
-                                        </TooltipTrigger>
+                    {showActionSlot && (
+                        <div className="size-9 shrink-0">
+                            {canRunWorkflowManually(workflow) ? (
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <Button
+                                            aria-label="Run workflow manually"
+                                            disabled={!projectDeploymentEnabled || !enabled}
+                                            icon={<PlayIcon className="text-success" />}
+                                            onClick={handleRunWorkflowClick}
+                                            size="icon"
+                                            variant="ghost"
+                                        />
+                                    </TooltipTrigger>
 
-                                        <TooltipContent>Run workflow manually</TooltipContent>
-                                    </Tooltip>
-                                )}
-                            </div>
-                        )}
+                                    <TooltipContent>Run workflow manually</TooltipContent>
+                                </Tooltip>
+                            ) : (
+                                <>
+                                    {!hostedChatTrigger && !formTrigger && staticWebhookUrl && (
+                                        <CopyButton
+                                            copiedMessage="Webhook URL copied to clipboard"
+                                            disabled={!enabled}
+                                            tooltip="Copy static workflow webhook trigger url"
+                                            value={staticWebhookUrl + (workflow.sseStreamResponse ? '/sse' : '')}
+                                            variant="ghost"
+                                        />
+                                    )}
 
-                        {showTriggerUrlSlot && (
-                            <div className="size-9 shrink-0">
-                                {!hostedChatTrigger && !formTrigger && staticWebhookUrl && (
-                                    <CopyButton
-                                        copiedMessage="Webhook URL copied to clipboard"
-                                        disabled={!enabled}
-                                        tooltip="Copy static workflow webhook trigger url"
-                                        value={staticWebhookUrl + (workflow.sseStreamResponse ? '/sse' : '')}
-                                        variant="ghost"
-                                    />
-                                )}
+                                    {formTrigger && staticWebhookUrl && (
+                                        <Tooltip>
+                                            <TooltipTrigger asChild>
+                                                {enabled ? (
+                                                    <Link
+                                                        aria-label="Open form"
+                                                        className={TRIGGER_PAGE_LINK_CLASS_NAME}
+                                                        to={formTriggerPageUrl}
+                                                    >
+                                                        <FormIcon />
+                                                    </Link>
+                                                ) : (
+                                                    <Button
+                                                        aria-label="Open form"
+                                                        disabled
+                                                        icon={<FormIcon />}
+                                                        size="icon"
+                                                        variant="ghost"
+                                                    />
+                                                )}
+                                            </TooltipTrigger>
 
-                                {formTrigger && staticWebhookUrl && (
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            {enabled ? (
-                                                <Link
-                                                    aria-label="Open form"
-                                                    className={TRIGGER_PAGE_LINK_CLASS_NAME}
-                                                    to={formTriggerPageUrl}
-                                                >
-                                                    <FormIcon />
-                                                </Link>
-                                            ) : (
-                                                <Button
-                                                    aria-label="Open form"
-                                                    disabled
-                                                    icon={<FormIcon />}
-                                                    size="icon"
-                                                    variant="ghost"
-                                                />
-                                            )}
-                                        </TooltipTrigger>
+                                            <TooltipContent>Click to open a form</TooltipContent>
+                                        </Tooltip>
+                                    )}
 
-                                        <TooltipContent>Click to open a form</TooltipContent>
-                                    </Tooltip>
-                                )}
+                                    {hostedChatTrigger && staticWebhookUrl && (
+                                        <Tooltip>
+                                            <TooltipTrigger asChild>
+                                                {enabled ? (
+                                                    <Link
+                                                        aria-label="Open hosted chat"
+                                                        className={TRIGGER_PAGE_LINK_CLASS_NAME}
+                                                        to={hostedChatTriggerPageUrl}
+                                                    >
+                                                        <MessageCircleMoreIcon />
+                                                    </Link>
+                                                ) : (
+                                                    <Button
+                                                        aria-label="Open hosted chat"
+                                                        disabled
+                                                        icon={<MessageCircleMoreIcon />}
+                                                        size="icon"
+                                                        variant="ghost"
+                                                    />
+                                                )}
+                                            </TooltipTrigger>
 
-                                {hostedChatTrigger && staticWebhookUrl && (
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            {enabled ? (
-                                                <Link
-                                                    aria-label="Open hosted chat"
-                                                    className={TRIGGER_PAGE_LINK_CLASS_NAME}
-                                                    to={hostedChatTriggerPageUrl}
-                                                >
-                                                    <MessageCircleMoreIcon />
-                                                </Link>
-                                            ) : (
-                                                <Button
-                                                    aria-label="Open hosted chat"
-                                                    disabled
-                                                    icon={<MessageCircleMoreIcon />}
-                                                    size="icon"
-                                                    variant="ghost"
-                                                />
-                                            )}
-                                        </TooltipTrigger>
-
-                                        <TooltipContent>Open hosted chat (URL is not copied)</TooltipContent>
-                                    </Tooltip>
-                                )}
-                            </div>
-                        )}
-                    </div>
+                                            <TooltipContent>Open hosted chat (URL is not copied)</TooltipContent>
+                                        </Tooltip>
+                                    )}
+                                </>
+                            )}
+                        </div>
+                    )}
 
                     <div className="relative flex items-center">
                         {enableProjectDeploymentWorkflowMutation.isPending && (
