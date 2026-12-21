@@ -261,15 +261,15 @@ class WebhookBridgeAgentApprovalTest {
     }
 
     @Test
-    void testAnApprovalWithInvalidInputsSaysItWasNotSubmittedAndIsNotKept() {
+    void testAnApprovalWithInvalidInputsIsRefusedWithTheProblemsAndIsNotKept() {
         when(webhookWorkflowExecutor.resumeStreaming(anyString(), anyMap(), any(SseStreamBridge.class)))
             .thenThrow(new ApprovalInputException(List.of("'Reason' is required")));
 
         AiHubChat aiHubChat = createChat();
 
         assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, true, Map.of()))
-            .isInstanceOf(ConfigurationException.class)
-            .hasMessage("Failed to submit your decision. Please try again.");
+            .isInstanceOf(ConflictException.class)
+            .hasMessage("The approval form is incomplete: 'Reason' is required.");
 
         assertThat(sessionMessages()).hasSize(3);
     }

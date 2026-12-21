@@ -28,11 +28,11 @@ final class DeferredStreamBridge implements SseStreamBridge {
     private @Nullable SseStreamBridge targetBridge;
 
     synchronized void attach(SseStreamBridge sseStreamBridge) {
-        for (Consumer<SseStreamBridge> heldSignal : heldSignals) {
+        while (!heldSignals.isEmpty()) {
+            Consumer<SseStreamBridge> heldSignal = heldSignals.removeFirst();
+
             heldSignal.accept(sseStreamBridge);
         }
-
-        heldSignals.clear();
 
         targetBridge = sseStreamBridge;
     }
