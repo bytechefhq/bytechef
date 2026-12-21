@@ -4,7 +4,7 @@ import TemplateLayoutContainer from '@/pages/automation/template/components/Temp
 import WorkflowTemplatePreview from '@/pages/automation/template/components/WorkflowTemplatePreview';
 import {useProjectTemplateImport} from '@/pages/automation/template/project-template/hooks/useProjectTemplateImport';
 import {toPreviewWorkflow} from '@/pages/automation/template/utils/toPreviewWorkflow';
-import {useProjectTemplateQuery} from '@/shared/middleware/graphql';
+import {TemplateSource, useProjectTemplateQuery} from '@/shared/middleware/graphql';
 import {Loader2Icon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 import {useParams} from 'react-router-dom';
@@ -16,16 +16,18 @@ const ProjectTemplate = ({sharedProject = false}: {sharedProject?: boolean}) => 
 
     const {id} = useParams();
 
+    const source = sharedProject ? TemplateSource.Shared : TemplateSource.Prebuilt;
+
     const {data: {projectTemplate} = {}} = useProjectTemplateQuery({
         id: id!,
-        sharedProject,
+        source,
     });
 
     const projectName = projectTemplate?.project?.name;
 
     const {currentWorkspaceName, importPending, importProjectTemplate} = useProjectTemplateImport({
         projectName,
-        sharedProject,
+        source,
         templateId: id!,
         workflowCount: projectTemplate?.workflows.length ?? 0,
     });

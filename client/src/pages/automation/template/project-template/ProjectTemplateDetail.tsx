@@ -13,7 +13,7 @@ import ProjectTemplateWorkflowList, {
 } from '@/pages/automation/template/project-template/components/ProjectTemplateWorkflowList';
 import {useProjectTemplateImport} from '@/pages/automation/template/project-template/hooks/useProjectTemplateImport';
 import {toPreviewWorkflow} from '@/pages/automation/template/utils/toPreviewWorkflow';
-import {useProjectTemplateQuery} from '@/shared/middleware/graphql';
+import {TemplateSource, useProjectTemplateQuery} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
@@ -45,13 +45,13 @@ const ProjectTemplateDetail = () => {
         isFetching,
         isLoading,
         refetch,
-    } = useProjectTemplateQuery({id: id!, sharedProject: false}, {retry: 1});
+    } = useProjectTemplateQuery({id: id!, source: TemplateSource.Prebuilt}, {retry: 1});
 
     const projectName = projectTemplate?.project?.name;
 
     const {currentWorkspaceName, importPending, importProjectTemplate} = useProjectTemplateImport({
         projectName,
-        sharedProject: false,
+        source: TemplateSource.Prebuilt,
         templateId: id!,
         workflowCount: projectTemplate?.workflows.length ?? 0,
     });

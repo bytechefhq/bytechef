@@ -1,5 +1,5 @@
-query workflowTemplate($id: String!, $sharedWorkflow: Boolean!) {
-    workflowTemplate(id: $id, sharedWorkflow: $sharedWorkflow) {
+query workflowTemplate($id: String!, $source: TemplateSource!) {
+    workflowTemplate(id: $id, source: $source) {
         description
         projectVersion
         publicUrl

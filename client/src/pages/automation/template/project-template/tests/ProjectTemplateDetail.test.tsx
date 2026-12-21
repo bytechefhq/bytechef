@@ -18,7 +18,8 @@ const hoisted = vi.hoisted(() => ({
     refetch: vi.fn(),
 }));
 
-vi.mock('@/shared/middleware/graphql', () => ({
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
     useProjectTemplateQuery: () => ({
         data: hoisted.projectTemplate ? {projectTemplate: hoisted.projectTemplate} : undefined,
         error: hoisted.error,
