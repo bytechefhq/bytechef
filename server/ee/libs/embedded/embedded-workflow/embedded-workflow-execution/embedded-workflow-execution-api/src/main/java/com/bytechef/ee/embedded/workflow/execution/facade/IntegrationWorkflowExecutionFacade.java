@@ -9,6 +9,7 @@ package com.bytechef.ee.embedded.workflow.execution.facade;
 
 import com.bytechef.atlas.execution.domain.Job.Status;
 import com.bytechef.ee.embedded.workflow.execution.dto.WorkflowExecutionDTO;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionChildrenPageDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
 import com.bytechef.platform.workflow.execution.dto.WorkflowExecutionScopeDTO;
@@ -38,6 +39,9 @@ public interface IntegrationWorkflowExecutionFacade {
      *             {@link #getWorkflowExecutionTaskExecutionChildren(long, long, int, int)}
      */
     WorkflowExecutionDTO getWorkflowExecution(long id, boolean lazy);
+
+    @Nullable
+    Environment getWorkflowExecutionEnvironment(long id);
 
     TaskExecutionChildrenPageDTO getWorkflowExecutionTaskExecutionChildren(
         long id, long taskExecutionId, int pageNumber, int pageSize);

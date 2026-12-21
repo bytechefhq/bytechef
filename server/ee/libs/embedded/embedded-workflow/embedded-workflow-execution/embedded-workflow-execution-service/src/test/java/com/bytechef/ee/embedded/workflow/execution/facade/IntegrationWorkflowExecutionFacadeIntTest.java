@@ -151,6 +151,8 @@ class IntegrationWorkflowExecutionFacadeIntTest {
                 .isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> integrationWorkflowExecutionFacade.getWorkflowExecution(1L, true))
                 .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> integrationWorkflowExecutionFacade.getWorkflowExecutionEnvironment(1L))
+                .isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> integrationWorkflowExecutionFacade.getWorkflowExecutionTaskExecution(1L, 2L))
                 .isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(
@@ -885,6 +887,36 @@ class IntegrationWorkflowExecutionFacadeIntTest {
                     "user-1", Environment.DEVELOPMENT.ordinal(), null, null, null, null, 0);
 
             assertThat(workflowExecutionPage.getContent()).isEmpty();
+        }
+
+        @Test
+        void testGetWorkflowExecutionEnvironmentReturnsTheEnvironmentOfTheConfiguration() {
+            Integration integration = createIntegration();
+
+            IntegrationInstance integrationInstance = createIntegrationInstance(
+                "user-1", createIntegrationInstanceConfiguration(integration));
+
+            Job job = createPrincipalJob(createWorkflowId(), integrationInstance);
+
+            assertThat(integrationWorkflowExecutionFacade.getWorkflowExecutionEnvironment(getJobId(job)))
+                .isEqualTo(Environment.DEVELOPMENT);
+        }
+
+        @Test
+        void testGetWorkflowExecutionEnvironmentOfASubflowReturnsTheEnvironmentOfTheRootJob() {
+            Integration integration = createIntegration();
+
+            IntegrationInstance integrationInstance = createIntegrationInstance(
+                "user-1", createIntegrationInstanceConfiguration(integration));
+
+            Job rootJob = createPrincipalJob(createWorkflowId(), integrationInstance);
+
+            TaskExecution parentTaskExecution = createTaskExecution(rootJob, null);
+
+            Job childJob = createJob("subflow-workflow", parentTaskExecution.getId());
+
+            assertThat(integrationWorkflowExecutionFacade.getWorkflowExecutionEnvironment(getJobId(childJob)))
+                .isEqualTo(Environment.DEVELOPMENT);
         }
 
         private Job createConnectedUserJob(String externalUserId) {
