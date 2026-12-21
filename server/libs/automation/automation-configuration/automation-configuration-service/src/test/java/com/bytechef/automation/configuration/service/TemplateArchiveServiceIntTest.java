@@ -51,6 +51,8 @@ import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -227,8 +229,69 @@ public class TemplateArchiveServiceIntTest {
         TemplateArchiveDTO templateArchiveDTO = templateArchiveService.createProjectArchive(projectId, 1, null);
 
         assertThat(readEntries(templateArchiveDTO).values()).contains(JsonUtils.write(MALFORMED_DEFINITION));
+        assertThat(templateArchiveDTO.componentNames()).containsExactly("logger", "slack", "var");
+        assertThat(templateArchiveDTO.workflowCount()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"items\":[{\"tasks\":\"Buy milk\"}]}",
+        "{\"items\":[{\"tasks\":[]},null]}",
+        "{\"items\":[{\"tasks\":[\"Buy milk\",null]}]}",
+        "{\"columns\":[{\"name\":\"ime\",\"type\":\"STRING\"}]}",
+        "{\"branches\":[[],null]}"
+    })
+    void testCreateProjectArchiveIgnoresUserData(String parameters) throws IOException {
+        TemplateArchiveDTO templateArchiveDTO = createArchiveOfTaskWithParameters(parameters);
+
+        assertThat(templateArchiveDTO.componentNames()).containsExactly("var");
+        assertThat(templateArchiveDTO.workflowCount()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"caseTrue\":[{\"name\":\"a\",\"type\":\"logger/v1/info\",\"disabled\":\"${trigger_1.x}\"}]}",
+        "{\"caseTrue\":[{\"name\":\"a\",\"type\":\"logger/v1/info\",\"maxRetries\":\"abc\"}]}",
+        "{\"branches\":[[{\"name\":\"a\",\"type\":\"logger/v1/info\"}],null]}",
+        "{\"iteratee\":[{\"name\":\"a\",\"type\":\"logger/v1/info\"},null,\"text\"]}",
+        "{\"cases\":[{\"tasks\":[{\"name\":\"b\"},null,{\"name\":\"a\",\"type\":\"logger/v1/info\"}]},null]}"
+    })
+    void testCreateProjectArchiveKeepsNamesBesideMalformedContent(String parameters) throws IOException {
+        TemplateArchiveDTO templateArchiveDTO = createArchiveOfTaskWithParameters(parameters);
+
         assertThat(templateArchiveDTO.componentNames()).containsExactly("logger", "var");
         assertThat(templateArchiveDTO.workflowCount()).isEqualTo(1);
+    }
+
+    @Test
+    void testCreateProjectArchiveKeepsValidSiblingsOfMalformedNestedTask() throws IOException {
+        TemplateArchiveDTO templateArchiveDTO = createArchiveOfTaskWithParameters("""
+            {"iteratee":[{"name":"a","type":"logger/v1/info"},{"name":"b","type":"broken"},\
+            {"name":"c"},{"name":"d","type":"slack/v1/send"}]}""");
+
+        assertThat(templateArchiveDTO.componentNames()).containsExactly("logger", "slack", "var");
+    }
+
+    @Test
+    void testCreateProjectArchiveCollectsNestedComponentNames() throws IOException {
+        TemplateArchiveDTO templateArchiveDTO = createArchiveOfTaskWithParameters("""
+            {"caseTrue":[{"name":"a","type":"condition/v1","parameters":{"caseFalse":\
+            [{"name":"b","type":"airtable/v1/createRecord"}]}}],\
+            "cases":[{"key":"x","tasks":[{"name":"c","type":"discord/v1/send"}]}],\
+            "branches":[[{"name":"d","type":"github/v1/createIssue"}],[{"name":"e","type":"hubspot/v1/get"}]],\
+            "iteratee":{"name":"f","type":"loop/v1","parameters":{"iteratee":\
+            [{"name":"g","type":"jira/v1/createIssue"}]}}}""");
+
+        assertThat(templateArchiveDTO.componentNames())
+            .containsExactly("airtable", "discord", "github", "hubspot", "jira", "var");
+    }
+
+    private TemplateArchiveDTO createArchiveOfTaskWithParameters(String parameters) {
+        projectWorkflowFacade.addWorkflow(projectId, """
+            {"label":"Nested","tasks":[{"name":"var_1","type":"var/v1/set","parameters":%s}]}"""
+            .formatted(parameters));
+
+        return templateArchiveService.createProjectArchive(projectId, 1, null);
     }
 
     @Test
