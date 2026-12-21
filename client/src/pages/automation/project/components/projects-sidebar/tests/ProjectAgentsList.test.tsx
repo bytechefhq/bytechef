@@ -1,8 +1,4 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
-import {
-    AI_AGENT_CHANNEL_DEFINITIONS,
-    aiAgentChannelDefinitionsQueryResult,
-} from '@/pages/automation/agents/hooks/aiAgentChannelDefinitions.fixture';
 import {render, screen} from '@testing-library/react';
 import {ComponentProps} from 'react';
 import {MemoryRouter} from 'react-router-dom';
@@ -44,10 +40,6 @@ vi.mock('@/pages/automation/agents/hooks/useAgents', () => ({
         agents: mockAgents,
         agentsIsLoading: false,
     }),
-}));
-
-vi.mock('@/shared/middleware/graphql', () => ({
-    useAiAgentChannelDefinitionsQuery: () => aiAgentChannelDefinitionsQueryResult(AI_AGENT_CHANNEL_DEFINITIONS),
 }));
 
 const calculateTimeDifference = vi.fn().mockReturnValue('3 days ago');
@@ -98,17 +90,10 @@ describe('ProjectAgentsList', () => {
         expect(screen.getByText('Other Project Bot')).toBeInTheDocument();
     });
 
-    it('shows the first non-hidden channel as a badge and "+N" for the rest', () => {
+    it('renders no channel badge on the row', () => {
         renderList({projectId: 7});
 
-        expect(screen.getByText('Slack')).toBeInTheDocument();
-        expect(screen.getByText('+1')).toBeInTheDocument();
-        expect(screen.queryByText('Workflow Call')).not.toBeInTheDocument();
-    });
-
-    it('renders no channel badge for an agent with no channels', () => {
-        renderList({projectId: 8});
-
+        expect(screen.queryByText('Slack')).not.toBeInTheDocument();
         expect(screen.queryByText('+1')).not.toBeInTheDocument();
     });
 
@@ -140,11 +125,11 @@ describe('ProjectAgentsList', () => {
         );
     });
 
-    it("renders the Edited date from the agent's lastModifiedDate using the shared date formatting", () => {
+    it("renders the Modified date from the agent's lastModifiedDate using the shared date formatting", () => {
         renderList({projectId: 7});
 
         expect(calculateTimeDifference).toHaveBeenCalledWith('2024-01-15T10:00:00');
-        expect(screen.getByText('Edited')).toBeInTheDocument();
+        expect(screen.getByText('Modified')).toBeInTheDocument();
         expect(screen.getByText('3 days ago')).toBeInTheDocument();
     });
 });
