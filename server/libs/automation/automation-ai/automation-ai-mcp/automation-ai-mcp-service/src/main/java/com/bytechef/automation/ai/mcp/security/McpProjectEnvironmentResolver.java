@@ -21,7 +21,7 @@ import com.bytechef.automation.ai.mcp.repository.McpProjectRepository;
 import com.bytechef.automation.configuration.security.ResourceEnvironmentResolver;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.service.McpServerService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import java.util.Optional;
@@ -36,14 +36,14 @@ import org.springframework.stereotype.Component;
 public class McpProjectEnvironmentResolver implements ResourceEnvironmentResolver {
 
     private final McpProjectRepository mcpProjectRepository;
-    private final McpServerRepository mcpServerRepository;
+    private final McpServerService mcpServerService;
 
     @SuppressFBWarnings("EI")
     public McpProjectEnvironmentResolver(
-        McpProjectRepository mcpProjectRepository, McpServerRepository mcpServerRepository) {
+        McpProjectRepository mcpProjectRepository, McpServerService mcpServerService) {
 
         this.mcpProjectRepository = mcpProjectRepository;
-        this.mcpServerRepository = mcpServerRepository;
+        this.mcpServerService = mcpServerService;
     }
 
     @Override
@@ -59,7 +59,7 @@ public class McpProjectEnvironmentResolver implements ResourceEnvironmentResolve
 
         return mcpProjectRepository.findById(number.longValue())
             .map(McpProject::getMcpServerId)
-            .flatMap(mcpServerRepository::findById)
+            .flatMap(mcpServerService::fetchMcpServer)
             .map(McpServer::getEnvironment);
     }
 }

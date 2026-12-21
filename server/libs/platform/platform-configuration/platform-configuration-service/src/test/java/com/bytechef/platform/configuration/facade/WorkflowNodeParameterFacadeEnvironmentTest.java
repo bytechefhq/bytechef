@@ -108,7 +108,8 @@ class WorkflowNodeParameterFacadeEnvironmentTest {
     void setUp() {
         workflowNodeParameterFacade = new WorkflowNodeParameterFacadeImpl(
             actionDefinitionService, clusterElementDefinitionService, evaluator, taskDispatcherDefinitionService,
-            triggerDefinitionService, workflowNodeOutputFacade, workflowService, workflowTestConfigurationService);
+            triggerDefinitionService, workflowNodeOutputFacade, workflowService, workflowTestConfigurationService,
+            List.of());
     }
 
     @AfterEach

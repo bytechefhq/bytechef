@@ -14,12 +14,10 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver.ResourceOwner;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
-import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.domain.McpTool;
-import com.bytechef.platform.mcp.repository.McpComponentRepository;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
-import com.bytechef.platform.mcp.repository.McpToolRepository;
+import com.bytechef.platform.mcp.service.McpComponentService;
+import com.bytechef.platform.mcp.service.McpServerService;
+import com.bytechef.platform.mcp.service.McpToolService;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -30,15 +28,15 @@ import org.junit.jupiter.api.Test;
  */
 class EmbeddedMcpOwnershipResolversTest {
 
-    private final McpComponentRepository mcpComponentRepository = mock(McpComponentRepository.class);
-    private final McpServerRepository mcpServerRepository = mock(McpServerRepository.class);
-    private final McpToolRepository mcpToolRepository = mock(McpToolRepository.class);
+    private final McpComponentService mcpComponentService = mock(McpComponentService.class);
+    private final McpServerService mcpServerService = mock(McpServerService.class);
+    private final McpToolService mcpToolService = mock(McpToolService.class);
     private final EmbeddedMcpServerOwnershipResolver serverResolver =
-        new EmbeddedMcpServerOwnershipResolver(mcpServerRepository);
+        new EmbeddedMcpServerOwnershipResolver(mcpServerService);
     private final EmbeddedMcpComponentOwnershipResolver componentResolver =
-        new EmbeddedMcpComponentOwnershipResolver(mcpComponentRepository, mcpServerRepository);
+        new EmbeddedMcpComponentOwnershipResolver(mcpComponentService, mcpServerService);
     private final EmbeddedMcpToolOwnershipResolver toolResolver =
-        new EmbeddedMcpToolOwnershipResolver(mcpComponentRepository, mcpServerRepository, mcpToolRepository);
+        new EmbeddedMcpToolOwnershipResolver(mcpComponentService, mcpServerService, mcpToolService);
 
     @Test
     void testResourceTypesMatchTheGateTokens() {
@@ -70,9 +68,9 @@ class EmbeddedMcpOwnershipResolversTest {
 
     @Test
     void testMissingRowsAreUnknown() {
-        when(mcpServerRepository.findById(1L)).thenReturn(Optional.empty());
-        when(mcpComponentRepository.findById(2L)).thenReturn(Optional.empty());
-        when(mcpToolRepository.findById(3L)).thenReturn(Optional.empty());
+        when(mcpServerService.fetchMcpServer(1L)).thenReturn(Optional.empty());
+        when(mcpComponentService.fetchMcpComponentMcpServerId(2L)).thenReturn(Optional.empty());
+        when(mcpToolService.fetchMcpToolMcpComponentId(3L)).thenReturn(Optional.empty());
 
         assertThat(serverResolver.resolveOwner(1L)).isEqualTo(ResourceOwner.unknown());
         assertThat(componentResolver.resolveOwner(2L)).isEqualTo(ResourceOwner.unknown());
@@ -88,13 +86,9 @@ class EmbeddedMcpOwnershipResolversTest {
 
     private void givenChain(PlatformType type) {
         McpServer mcpServer = new McpServer("server", type, Environment.PRODUCTION);
-        McpComponent mcpComponent = mock(McpComponent.class);
-        McpTool mcpTool = mock(McpTool.class);
 
-        when(mcpComponent.getMcpServerId()).thenReturn(1L);
-        when(mcpTool.getMcpComponentId()).thenReturn(2L);
-        when(mcpServerRepository.findById(1L)).thenReturn(Optional.of(mcpServer));
-        when(mcpComponentRepository.findById(2L)).thenReturn(Optional.of(mcpComponent));
-        when(mcpToolRepository.findById(3L)).thenReturn(Optional.of(mcpTool));
+        when(mcpServerService.fetchMcpServer(1L)).thenReturn(Optional.of(mcpServer));
+        when(mcpComponentService.fetchMcpComponentMcpServerId(2L)).thenReturn(Optional.of(1L));
+        when(mcpToolService.fetchMcpToolMcpComponentId(3L)).thenReturn(Optional.of(2L));
     }
 }

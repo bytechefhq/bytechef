@@ -132,7 +132,7 @@ const Projects2 = () => {
             }),
         }) > 0;
 
-    const {data: tags, error: tagsError, isLoading: tagsIsLoading} = useGetProjectTagsQuery();
+    const {data: tags, error: tagsError, isLoading: tagsIsLoading} = useGetProjectTagsQuery(currentWorkspaceId!);
 
     const {agents, agentsError, agentsIsLoading} = useAgents();
 

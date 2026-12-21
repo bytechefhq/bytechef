@@ -24,7 +24,7 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.service.McpServerService;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -36,7 +36,7 @@ import org.junit.jupiter.api.Test;
  */
 class McpIntegrationInstanceEnvironmentResolversTest {
 
-    private final McpServerRepository mcpServerRepository = mock(McpServerRepository.class);
+    private final McpServerService mcpServerService = mock(McpServerService.class);
     private final McpIntegrationInstanceConfigurationRepository configurationRepository =
         mock(McpIntegrationInstanceConfigurationRepository.class);
     private final McpIntegrationInstanceConfigurationWorkflowRepository workflowRepository =
@@ -44,10 +44,10 @@ class McpIntegrationInstanceEnvironmentResolversTest {
     private final McpIntegrationInstanceToolRepository toolRepository =
         mock(McpIntegrationInstanceToolRepository.class);
     private final McpIntegrationInstanceConfigurationEnvironmentResolver configurationResolver =
-        new McpIntegrationInstanceConfigurationEnvironmentResolver(configurationRepository, mcpServerRepository);
+        new McpIntegrationInstanceConfigurationEnvironmentResolver(configurationRepository, mcpServerService);
     private final McpIntegrationInstanceConfigurationWorkflowEnvironmentResolver workflowResolver =
         new McpIntegrationInstanceConfigurationWorkflowEnvironmentResolver(
-            configurationRepository, workflowRepository, mcpServerRepository);
+            configurationRepository, workflowRepository, mcpServerService);
     private final IntegrationInstanceConfigurationService integrationInstanceConfigurationService =
         mock(IntegrationInstanceConfigurationService.class);
     private final IntegrationInstanceService integrationInstanceService = mock(IntegrationInstanceService.class);
@@ -68,7 +68,7 @@ class McpIntegrationInstanceEnvironmentResolversTest {
         McpIntegrationInstanceConfiguration configuration = new McpIntegrationInstanceConfiguration(1L, 11L);
         McpIntegrationInstanceConfigurationWorkflow workflow = new McpIntegrationInstanceConfigurationWorkflow(1L, 5L);
 
-        when(mcpServerRepository.findById(11L)).thenReturn(Optional.of(mcpServer));
+        when(mcpServerService.fetchMcpServer(11L)).thenReturn(Optional.of(mcpServer));
         when(configurationRepository.findById(1L)).thenReturn(Optional.of(configuration));
         when(workflowRepository.findById(2L)).thenReturn(Optional.of(workflow));
 

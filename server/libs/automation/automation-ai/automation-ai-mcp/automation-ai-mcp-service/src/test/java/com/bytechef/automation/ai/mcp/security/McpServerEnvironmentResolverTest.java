@@ -17,21 +17,26 @@
 package com.bytechef.automation.ai.mcp.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
 import com.bytechef.platform.mcp.service.McpServerService;
-import java.lang.reflect.Constructor;
-import java.util.Arrays;
+import com.bytechef.platform.mcp.service.McpServerServiceImpl;
+import java.lang.reflect.Method;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.prepost.PostAuthorize;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
- * The resolver takes only the repository: reading through {@code McpServerService.getMcpServer}, which is itself
- * guarded by a check on the same server, recursed until the stack overflowed for every non-admin.
+ * The resolver reads through the ungated {@code McpServerService.fetchMcpServer(long)}: reading through
+ * {@code McpServerService.getMcpServer}, which is itself guarded by a check on the same server, recursed until the
+ * stack overflowed for every non-admin.
  *
  * @author Ivica Cardic
  */
@@ -39,8 +44,8 @@ class McpServerEnvironmentResolverTest {
 
     private static final long MCP_SERVER_ID = 9L;
 
-    private final McpServerRepository mcpServerRepository = mock(McpServerRepository.class);
-    private final McpServerEnvironmentResolver resolver = new McpServerEnvironmentResolver(mcpServerRepository);
+    private final McpServerService mcpServerService = mock(McpServerService.class);
+    private final McpServerEnvironmentResolver resolver = new McpServerEnvironmentResolver(mcpServerService);
 
     @Test
     void testReportsTheEnvironmentOfTheServer() {
@@ -48,28 +53,32 @@ class McpServerEnvironmentResolverTest {
 
         mcpServer.setEnvironment(Environment.STAGING);
 
-        when(mcpServerRepository.findById(MCP_SERVER_ID)).thenReturn(Optional.of(mcpServer));
+        when(mcpServerService.fetchMcpServer(MCP_SERVER_ID)).thenReturn(Optional.of(mcpServer));
 
         assertThat(resolver.fetchEnvironment(MCP_SERVER_ID)).contains(Environment.STAGING);
     }
 
     @Test
     void testAnUnknownServerHasNoEnvironment() {
-        when(mcpServerRepository.findById(MCP_SERVER_ID)).thenReturn(Optional.empty());
+        when(mcpServerService.fetchMcpServer(MCP_SERVER_ID)).thenReturn(Optional.empty());
 
         assertThat(resolver.fetchEnvironment(MCP_SERVER_ID)).isEmpty();
     }
 
     @Test
-    void testTheResolverDependsOnlyOnTheRepositoryAndNeverOnTheGuardedService() {
-        Constructor<?>[] constructors = McpServerEnvironmentResolver.class.getConstructors();
+    void testTheResolverNeverCallsTheGuardedLookup() {
+        when(mcpServerService.fetchMcpServer(MCP_SERVER_ID)).thenReturn(Optional.empty());
 
-        assertThat(constructors).hasSize(1);
+        resolver.fetchEnvironment(MCP_SERVER_ID);
 
-        Class<?>[] parameterTypes = constructors[0].getParameterTypes();
+        verify(mcpServerService, never()).getMcpServer(anyLong());
+    }
 
-        assertThat(parameterTypes).containsExactly(McpServerRepository.class);
-        assertThat(Arrays.stream(parameterTypes))
-            .noneMatch(parameterType -> McpServerService.class.isAssignableFrom(parameterType));
+    @Test
+    void testTheLookupTheResolverUsesIsUngated() throws NoSuchMethodException {
+        Method method = McpServerServiceImpl.class.getMethod("fetchMcpServer", long.class);
+
+        assertThat(method.isAnnotationPresent(PreAuthorize.class)).isFalse();
+        assertThat(method.isAnnotationPresent(PostAuthorize.class)).isFalse();
     }
 }

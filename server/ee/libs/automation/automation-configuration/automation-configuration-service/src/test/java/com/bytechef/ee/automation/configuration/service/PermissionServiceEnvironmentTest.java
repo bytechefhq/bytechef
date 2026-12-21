@@ -14,12 +14,12 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.Project;
-import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.security.ConnectedUserAccessDecider;
 import com.bytechef.automation.configuration.security.EmbeddedResourceResolver;
 import com.bytechef.automation.configuration.security.ResourceEnvironmentResolver;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
-import com.bytechef.automation.configuration.service.CurrentUserResolver;
+import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.configuration.repository.EmbeddedUserRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -55,11 +55,12 @@ class PermissionServiceEnvironmentTest {
     private static final long WORKSPACE_ID = 7L;
 
     private PermissionServiceImpl permissionService;
-    private ProjectRepository projectRepository;
     private UserService userService;
     private WorkspaceScopeCache workspaceScopeCache;
 
     private MockedStatic<SecurityUtils> securityUtilsMock;
+
+    private final ProjectService projectService = mock(ProjectService.class);
 
     @BeforeEach
     void setUp() {
@@ -67,12 +68,10 @@ class PermissionServiceEnvironmentTest {
         WorkspaceUserRepository workspaceUserRepository = mock(WorkspaceUserRepository.class);
 
         userService = mock(UserService.class);
-
-        projectRepository = mock(ProjectRepository.class);
         workspaceScopeCache = mock(WorkspaceScopeCache.class);
 
         permissionService = new PermissionServiceImpl(
-            new CurrentUserResolver(userService), permissionScopeRegistry, projectRepository,
+            new CurrentUserResolverImpl(userService), permissionScopeRegistry, projectService,
             workspaceScopeCache, workspaceUserRepository, List.of(), List.of(),
             new StaticListableBeanFactory().getBeanProvider(ConnectedUserAccessDecider.class),
             mock(EmbeddedScopeCacheService.class), mock(EmbeddedUserRepository.class),
@@ -171,7 +170,7 @@ class PermissionServiceEnvironmentTest {
 
         project.setWorkspaceId(WORKSPACE_ID);
 
-        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(projectService.fetchProject(PROJECT_ID)).thenReturn(Optional.of(project));
         when(workspaceScopeCache.getWorkspaceScopes(USER_ID, WORKSPACE_ID, Environment.PRODUCTION))
             .thenReturn(Set.of("WORKFLOW_VIEW"));
 
@@ -183,7 +182,7 @@ class PermissionServiceEnvironmentTest {
 
     @Test
     void testDeniesWhenTheProjectIsUnknown() {
-        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
+        when(projectService.fetchProject(PROJECT_ID)).thenReturn(Optional.empty());
 
         assertThat(permissionService.hasWorkspaceScopeForProject(PROJECT_ID, "WORKFLOW_EDIT", Environment.PRODUCTION))
             .isFalse();
@@ -225,7 +224,7 @@ class PermissionServiceEnvironmentTest {
     @Test
     void testByIdCheckUsesTheResourcesOwnEnvironment() {
         PermissionServiceImpl permissionServiceWithResolvers = new PermissionServiceImpl(
-            new CurrentUserResolver(userService), mock(PermissionScopeRegistry.class), projectRepository,
+            new CurrentUserResolverImpl(userService), mock(PermissionScopeRegistry.class), projectService,
             workspaceScopeCache, mock(WorkspaceUserRepository.class),
             List.of(deploymentOwnershipResolver()),
             List.of(deploymentEnvironmentResolver(Environment.PRODUCTION)),
@@ -249,7 +248,7 @@ class PermissionServiceEnvironmentTest {
     @Test
     void testByIdCheckFallsBackWhenNoEnvironmentCanBeResolved() {
         PermissionServiceImpl permissionServiceWithResolvers = new PermissionServiceImpl(
-            new CurrentUserResolver(userService), mock(PermissionScopeRegistry.class), projectRepository,
+            new CurrentUserResolverImpl(userService), mock(PermissionScopeRegistry.class), projectService,
             workspaceScopeCache, mock(WorkspaceUserRepository.class),
             List.of(deploymentOwnershipResolver()),
             List.of(deploymentEnvironmentResolver(null)),
@@ -282,7 +281,7 @@ class PermissionServiceEnvironmentTest {
         };
 
         PermissionServiceImpl permissionServiceWithResolvers = new PermissionServiceImpl(
-            new CurrentUserResolver(userService), mock(PermissionScopeRegistry.class), projectRepository,
+            new CurrentUserResolverImpl(userService), mock(PermissionScopeRegistry.class), projectService,
             workspaceScopeCache, mock(WorkspaceUserRepository.class),
             List.of(deploymentOwnershipResolver()), List.of(failingEnvironmentResolver),
             new StaticListableBeanFactory().getBeanProvider(ConnectedUserAccessDecider.class),

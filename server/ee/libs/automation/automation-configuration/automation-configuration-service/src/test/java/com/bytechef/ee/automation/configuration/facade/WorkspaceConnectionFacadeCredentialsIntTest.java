@@ -15,6 +15,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.WorkspaceConnection;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacadeImpl;
@@ -24,7 +25,10 @@ import com.bytechef.automation.configuration.security.ConnectionEnvironmentResol
 import com.bytechef.automation.configuration.security.ConnectionOwnershipResolver;
 import com.bytechef.automation.configuration.service.CurrentUserResolver;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
+import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.ee.automation.configuration.config.EeAutomationConfigurationIntTestConfiguration;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
@@ -415,8 +419,9 @@ class WorkspaceConnectionFacadeCredentialsIntTest {
 
             return new WorkspaceConnectionFacadeImpl(
                 connectionFacade, mock(ConnectionLifecycleFacade.class), connectionService, permissionService,
-                mock(ProjectDeploymentWorkflowService.class), mock(WorkflowTestConfigurationService.class),
-                workspaceConnectionService);
+                mock(ProjectDeploymentService.class), mock(ProjectDeploymentWorkflowService.class),
+                mock(ProjectService.class), mock(ProjectWorkflowService.class), mock(WorkflowService.class),
+                mock(WorkflowTestConfigurationService.class), workspaceConnectionService);
         }
 
         @Bean

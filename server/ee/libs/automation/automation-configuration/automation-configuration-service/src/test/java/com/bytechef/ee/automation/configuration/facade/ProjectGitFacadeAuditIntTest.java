@@ -11,7 +11,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
@@ -136,8 +138,9 @@ class ProjectGitFacadeAuditIntTest {
 
         when(projectService.getProject(PROJECT_ID)).thenReturn(new Project());
         when(projectWorkflowService.getProjectWorkflows(anyLong(), anyInt())).thenReturn(List.of());
-        when(projectGitService.save(any(), anyString(), anyString(), anyString(), anyString(), anyString()))
-            .thenReturn(COMMIT_HASH);
+        when(projectGitService.save(any(), anyMap(), anyList(), anyString(), anyString(), anyString(), anyString(),
+            anyString()))
+                .thenReturn(COMMIT_HASH);
 
         projectGitFacade.pushProjectToGit(PROJECT_ID, "confidential message");
 
@@ -154,8 +157,8 @@ class ProjectGitFacadeAuditIntTest {
     void testPullRecordsTheProject() {
         stubRepository();
 
-        when(projectGitService.getWorkflows(anyString(), anyString(), anyString(), anyString()))
-            .thenReturn(new GitWorkflows(List.of(), null));
+        when(projectGitService.getWorkflows(anyString(), anyString(), anyString(), anyString(), anyList()))
+            .thenReturn(new GitWorkflows(List.of(), null, Map.of()));
         when(projectService.getProject(PROJECT_ID)).thenReturn(new Project());
         when(projectWorkflowService.getProjectWorkflows(anyLong(), anyInt())).thenReturn(List.of());
 
@@ -247,7 +250,8 @@ class ProjectGitFacadeAuditIntTest {
 
             return new ProjectGitFacadeImpl(
                 gitConfigurationFacade, projectFacade, projectGitConfigurationService, projectGitService,
-                projectService, projectWorkflowFacade, projectWorkflowService, workflowService, workspaceService);
+                projectService, projectWorkflowFacade, projectWorkflowService, workflowService, workspaceService,
+                List.of());
         }
     }
 }

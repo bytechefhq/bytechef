@@ -12,7 +12,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -92,10 +91,10 @@ class ConnectedUserProjectFacadeConnectionOwnershipTest {
     @BeforeEach
     void setUp() {
         connectedUserProjectFacade = new ConnectedUserProjectFacadeImpl(
-            null, null, null, null, connectedUserConnectionMembership, null, null, null,
-            connectedUserProjectWorkflowManager, null, connectedUserProjectWorkflowService, null, null, null, null,
-            null, null, null, null, null, null, null, null, projectDeploymentFacade, null, null, projectFacade, null,
-            null, projectWorkflowService, null, null, null, workflowTestConfigurationFacade,
+            null, null, null, null, null, connectedUserConnectionMembership, null, null, null,
+            connectedUserProjectWorkflowManager, connectedUserProjectWorkflowService, null, null, null, null, null,
+            null, null, null, null, null, null, null, projectDeploymentFacade, null, null, projectFacade, null, null,
+            projectWorkflowService, null, null, null, workflowTestConfigurationFacade,
             workflowTestConfigurationService);
     }
 
@@ -163,7 +162,8 @@ class ConnectedUserProjectFacadeConnectionOwnershipTest {
             ArgumentCaptor.forClass(List.class);
 
         verify(projectDeploymentFacade).updateProjectDeployment(
-            eq(PROJECT_ID), eq(2), eq(WORKFLOW_UUID), connectionsCaptor.capture(), isNull());
+            eq(PROJECT_ID), eq(2), eq(WORKFLOW_UUID), connectionsCaptor.capture(),
+            eq((long) Environment.PRODUCTION.ordinal()));
 
         assertThat(connectionsCaptor.getValue())
             .extracting(ProjectDeploymentWorkflowConnection::getConnectionId)

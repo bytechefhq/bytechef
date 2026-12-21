@@ -14,11 +14,15 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.audit.WorkspaceConnectionAuditEvents;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacadeImpl;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
+import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.ee.platform.audit.config.AuditIntTestConfiguration;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
@@ -201,7 +205,9 @@ class WorkspaceConnectionChangeAuditIntTest {
 
             return new WorkspaceConnectionFacadeImpl(
                 connectionFacade, mock(ConnectionLifecycleFacade.class), connectionService,
-                mock(PermissionService.class), mock(ProjectDeploymentWorkflowService.class),
+                mock(PermissionService.class), mock(ProjectDeploymentService.class),
+                mock(ProjectDeploymentWorkflowService.class), mock(ProjectService.class),
+                mock(ProjectWorkflowService.class), mock(WorkflowService.class),
                 mock(WorkflowTestConfigurationService.class), mock(WorkspaceConnectionService.class));
         }
     }

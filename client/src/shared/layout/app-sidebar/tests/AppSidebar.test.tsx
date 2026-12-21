@@ -33,14 +33,6 @@ vi.mock('@/shared/hooks/useAccessibleEmbeddedEnvironmentIds', () => ({
     },
 }));
 
-vi.mock('@/shared/hooks/useAccessibleEmbeddedEnvironmentIds', () => ({
-    useAccessibleEmbeddedEnvironmentIds: (active?: boolean) => {
-        hoisted.embeddedHookActiveArguments.push(active ?? true);
-
-        return hoisted.accessibleEmbeddedEnvironmentIds;
-    },
-}));
-
 vi.mock('@/shared/hooks/useAccessibleEnvironmentIds', () => ({
     useAccessibleEnvironmentIds: () => hoisted.accessibleEnvironmentIds,
 }));

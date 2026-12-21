@@ -29,11 +29,15 @@ import static org.mockito.Mockito.when;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.repository.McpComponentRepository;
 import com.bytechef.platform.mcp.repository.McpToolRepository;
+import com.bytechef.platform.mcp.security.McpServerConnectionAccessResolver;
 import com.bytechef.platform.security.web.authentication.TestNonPlatformUserAuthentication;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -51,7 +55,8 @@ class McpComponentServiceTest {
     private final McpComponentRepository mcpComponentRepository = mock(McpComponentRepository.class);
 
     private final McpComponentServiceImpl mcpComponentService = new McpComponentServiceImpl(
-        mcpComponentRepository, List.of(mcpComponentConnectionUsageChecker), mock(McpToolRepository.class));
+        mcpComponentRepository, List.of(mcpComponentConnectionUsageChecker),
+        createGrantingMcpServerConnectionAccessResolvers(), mock(McpToolRepository.class));
 
     @AfterEach
     void clearSecurityContext() {
@@ -129,5 +134,15 @@ class McpComponentServiceTest {
             .isInstanceOf(AccessDeniedException.class);
 
         verify(mcpComponentRepository, never()).save(any());
+    }
+
+    private static ObjectProvider<McpServerConnectionAccessResolver>
+        createGrantingMcpServerConnectionAccessResolvers() {
+        McpServerConnectionAccessResolver mcpServerConnectionAccessResolver = (mcpServerId, connectionId) -> true;
+
+        StaticListableBeanFactory staticListableBeanFactory = new StaticListableBeanFactory(
+            Map.of("mcpServerConnectionAccessResolver", mcpServerConnectionAccessResolver));
+
+        return staticListableBeanFactory.getBeanProvider(McpServerConnectionAccessResolver.class);
     }
 }

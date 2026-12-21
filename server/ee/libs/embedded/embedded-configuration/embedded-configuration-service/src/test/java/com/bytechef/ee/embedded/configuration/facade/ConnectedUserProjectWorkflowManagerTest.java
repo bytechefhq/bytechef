@@ -25,7 +25,9 @@ import com.bytechef.ee.embedded.configuration.security.ConnectedUserConnectionMe
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectWorkflowService;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.configuration.facade.WorkflowTestConfigurationFacade;
+import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
@@ -73,10 +75,11 @@ class ConnectedUserProjectWorkflowManagerTest {
     @BeforeEach
     void beforeEach() {
         connectedUserProjectWorkflowManager = new ConnectedUserProjectWorkflowManager(
-            connectedUserConnectionMembership, connectedUserProjectService,
+            mock(ComponentConnectionFacade.class), connectedUserConnectionMembership, connectedUserProjectService,
             mock(ConnectedUserProjectWorkflowService.class), connectionService, mock(ProjectService.class),
             projectWorkflowFacade, mock(ProjectWorkflowService.class), mock(WorkflowService.class),
-            workflowTestConfigurationFacade, mock(WorkflowValidatorFacade.class));
+            workflowTestConfigurationFacade, mock(WorkflowTestConfigurationService.class),
+            mock(WorkflowValidatorFacade.class));
 
         when(connectedUserProjectService.fetchConnectUserProject("external-user-1", Environment.DEVELOPMENT))
             .thenReturn(Optional.of(new ConnectedUserProject(1L, 3L, 4L, 0)));

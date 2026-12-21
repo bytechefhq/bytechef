@@ -262,6 +262,7 @@ class ConnectedUserIntegrationFacadeTest {
             mock(McpIntegrationInstanceRowFacade.class),
             mcpIntegrationInstanceToolService, mock(McpIntegrationInstanceWorkflowService.class), mcpServerService,
             mcpToolService, mock(OAuth2ParametersFacade.class), mock(OAuth2Service.class),
-            integrationInstanceWorkflowService, mock(IntegrationWorkflowService.class), mock(WorkflowService.class));
+            integrationInstanceWorkflowService, mock(IntegrationWorkflowService.class),
+            mock(TriggerSubscriptionManager.class), mock(WorkflowService.class));
     }
 }

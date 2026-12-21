@@ -24,7 +24,7 @@ import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.repository.McpProjectRepository;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.service.McpServerService;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,7 +38,7 @@ class McpProjectEnvironmentResolverTest {
     private static final long MCP_SERVER_ID = 9L;
 
     private final McpProjectRepository mcpProjectRepository = mock(McpProjectRepository.class);
-    private final McpServerRepository mcpServerRepository = mock(McpServerRepository.class);
+    private final McpServerService mcpServerService = mock(McpServerService.class);
 
     @BeforeEach
     void setUp() {
@@ -46,7 +46,7 @@ class McpProjectEnvironmentResolverTest {
 
         mcpServer.setEnvironment(Environment.PRODUCTION);
 
-        when(mcpServerRepository.findById(MCP_SERVER_ID)).thenReturn(Optional.of(mcpServer));
+        when(mcpServerService.fetchMcpServer(MCP_SERVER_ID)).thenReturn(Optional.of(mcpServer));
         when(mcpProjectRepository.findById(MCP_PROJECT_ID))
             .thenReturn(Optional.of(new McpProject(MCP_PROJECT_ID, 1L, MCP_SERVER_ID)));
     }
@@ -54,7 +54,7 @@ class McpProjectEnvironmentResolverTest {
     @Test
     void testMcpProjectReportsTheEnvironmentOfItsServer() {
         McpProjectEnvironmentResolver resolver =
-            new McpProjectEnvironmentResolver(mcpProjectRepository, mcpServerRepository);
+            new McpProjectEnvironmentResolver(mcpProjectRepository, mcpServerService);
 
         assertThat(resolver.resourceType()).isEqualTo("McpProject");
         assertThat(resolver.fetchEnvironment(MCP_PROJECT_ID)).contains(Environment.PRODUCTION);

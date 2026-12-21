@@ -304,7 +304,7 @@ class EmbeddedMcpToolFacadeIntTest {
 
         assertThat(
             embeddedMcpToolFacade.getFunctionToolCallback(
-                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant"))
+                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant", null))
                     .isNull();
     }
 

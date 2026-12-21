@@ -24,23 +24,23 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.service.McpServerService;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class McpServerOwnershipResolverTest {
 
     private final WorkspaceMcpServerService workspaceMcpServerService = mock(WorkspaceMcpServerService.class);
-    private final McpServerRepository mcpServerRepository = mock(McpServerRepository.class);
+    private final McpServerService mcpServerService = mock(McpServerService.class);
     private final McpServerOwnershipResolver resolver =
-        new McpServerOwnershipResolver(mcpServerRepository, workspaceMcpServerService);
+        new McpServerOwnershipResolver(mcpServerService, workspaceMcpServerService);
 
     private void stubMcpServer(long id, PlatformType type) {
         McpServer mcpServer = new McpServer();
 
         mcpServer.setType(type);
 
-        when(mcpServerRepository.findById(id)).thenReturn(Optional.of(mcpServer));
+        when(mcpServerService.fetchMcpServer(id)).thenReturn(Optional.of(mcpServer));
     }
 
     @Test
@@ -78,7 +78,7 @@ class McpServerOwnershipResolverTest {
 
     @Test
     void testAMissingServerIsUnknown() {
-        when(mcpServerRepository.findById(5L)).thenReturn(Optional.empty());
+        when(mcpServerService.fetchMcpServer(5L)).thenReturn(Optional.empty());
 
         assertThat(resolver.resolveOwner(5L)
             .isUnknown()).isTrue();

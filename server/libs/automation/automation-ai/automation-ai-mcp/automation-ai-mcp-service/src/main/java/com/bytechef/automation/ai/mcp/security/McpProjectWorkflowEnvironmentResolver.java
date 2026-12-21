@@ -23,7 +23,7 @@ import com.bytechef.automation.ai.mcp.repository.McpProjectWorkflowRepository;
 import com.bytechef.automation.configuration.security.ResourceEnvironmentResolver;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.service.McpServerService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import java.util.Optional;
@@ -39,16 +39,16 @@ public class McpProjectWorkflowEnvironmentResolver implements ResourceEnvironmen
 
     private final McpProjectRepository mcpProjectRepository;
     private final McpProjectWorkflowRepository mcpProjectWorkflowRepository;
-    private final McpServerRepository mcpServerRepository;
+    private final McpServerService mcpServerService;
 
     @SuppressFBWarnings("EI")
     public McpProjectWorkflowEnvironmentResolver(
         McpProjectRepository mcpProjectRepository, McpProjectWorkflowRepository mcpProjectWorkflowRepository,
-        McpServerRepository mcpServerRepository) {
+        McpServerService mcpServerService) {
 
         this.mcpProjectRepository = mcpProjectRepository;
         this.mcpProjectWorkflowRepository = mcpProjectWorkflowRepository;
-        this.mcpServerRepository = mcpServerRepository;
+        this.mcpServerService = mcpServerService;
     }
 
     @Override
@@ -66,7 +66,7 @@ public class McpProjectWorkflowEnvironmentResolver implements ResourceEnvironmen
             .map(McpProjectWorkflow::getMcpProjectId)
             .flatMap(mcpProjectRepository::findById)
             .map(McpProject::getMcpServerId)
-            .flatMap(mcpServerRepository::findById)
+            .flatMap(mcpServerService::fetchMcpServer)
             .map(McpServer::getEnvironment);
     }
 }

@@ -28,6 +28,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.Workflow.Format;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
+import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -80,7 +82,9 @@ class WorkflowTestConfigurationFacadeEnvironmentTest {
     @BeforeEach
     void setUp() {
         workflowTestConfigurationFacade = new WorkflowTestConfigurationFacadeImpl(
-            connectionService, componentConnectionFacade, List.of(), workflowService, workflowTestConfigurationService);
+            connectionService, componentConnectionFacade,
+            new StaticListableBeanFactory().getBeanProvider(WorkflowConnectionAccessResolver.class), List.of(),
+            workflowService, workflowTestConfigurationService);
     }
 
     @AfterEach

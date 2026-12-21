@@ -219,7 +219,7 @@ class PermissionServiceIntTest {
     @Test
     void testCePermissionServiceAcceptsTwoResolversForOneType() {
         PermissionService twoResolverPermissionService = new PermissionServiceImpl(
-            new CurrentUserResolver(userService),
+            new CurrentUserResolverImpl(userService),
             List.of(resolver("Connection", ResourceOwner.unknown()),
                 resolver("Connection", ResourceOwner.ofWorkspace(42L))));
 

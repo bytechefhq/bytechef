@@ -13,7 +13,7 @@ import com.bytechef.ee.embedded.ai.mcp.repository.McpIntegrationInstanceConfigur
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.service.McpServerService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import java.util.Optional;
@@ -29,15 +29,15 @@ import org.springframework.stereotype.Component;
 public class McpIntegrationInstanceConfigurationEnvironmentResolver implements ResourceEnvironmentResolver {
 
     private final McpIntegrationInstanceConfigurationRepository mcpIntegrationInstanceConfigurationRepository;
-    private final McpServerRepository mcpServerRepository;
+    private final McpServerService mcpServerService;
 
     @SuppressFBWarnings("EI")
     public McpIntegrationInstanceConfigurationEnvironmentResolver(
         McpIntegrationInstanceConfigurationRepository mcpIntegrationInstanceConfigurationRepository,
-        McpServerRepository mcpServerRepository) {
+        McpServerService mcpServerService) {
 
         this.mcpIntegrationInstanceConfigurationRepository = mcpIntegrationInstanceConfigurationRepository;
-        this.mcpServerRepository = mcpServerRepository;
+        this.mcpServerService = mcpServerService;
     }
 
     @Override
@@ -53,7 +53,7 @@ public class McpIntegrationInstanceConfigurationEnvironmentResolver implements R
 
         return mcpIntegrationInstanceConfigurationRepository.findById(number.longValue())
             .map(McpIntegrationInstanceConfiguration::getMcpServerId)
-            .flatMap(mcpServerRepository::findById)
+            .flatMap(mcpServerService::fetchMcpServer)
             .map(McpServer::getEnvironment);
     }
 }

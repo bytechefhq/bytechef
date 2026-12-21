@@ -15,7 +15,7 @@ import com.bytechef.ee.embedded.ai.mcp.repository.McpIntegrationInstanceConfigur
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.service.McpServerService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import java.util.Optional;
@@ -32,18 +32,18 @@ public class McpIntegrationInstanceConfigurationWorkflowEnvironmentResolver impl
 
     private final McpIntegrationInstanceConfigurationRepository mcpIntegrationInstanceConfigurationRepository;
     private final McpIntegrationInstanceConfigurationWorkflowRepository mcpIntegrationInstanceConfigurationWorkflowRepository;
-    private final McpServerRepository mcpServerRepository;
+    private final McpServerService mcpServerService;
 
     @SuppressFBWarnings("EI")
     public McpIntegrationInstanceConfigurationWorkflowEnvironmentResolver(
         McpIntegrationInstanceConfigurationRepository mcpIntegrationInstanceConfigurationRepository,
         McpIntegrationInstanceConfigurationWorkflowRepository mcpIntegrationInstanceConfigurationWorkflowRepository,
-        McpServerRepository mcpServerRepository) {
+        McpServerService mcpServerService) {
 
         this.mcpIntegrationInstanceConfigurationRepository = mcpIntegrationInstanceConfigurationRepository;
         this.mcpIntegrationInstanceConfigurationWorkflowRepository =
             mcpIntegrationInstanceConfigurationWorkflowRepository;
-        this.mcpServerRepository = mcpServerRepository;
+        this.mcpServerService = mcpServerService;
     }
 
     @Override
@@ -61,7 +61,7 @@ public class McpIntegrationInstanceConfigurationWorkflowEnvironmentResolver impl
             .map(McpIntegrationInstanceConfigurationWorkflow::getMcpIntegrationInstanceConfigurationId)
             .flatMap(mcpIntegrationInstanceConfigurationRepository::findById)
             .map(McpIntegrationInstanceConfiguration::getMcpServerId)
-            .flatMap(mcpServerRepository::findById)
+            .flatMap(mcpServerService::fetchMcpServer)
             .map(McpServer::getEnvironment);
     }
 }

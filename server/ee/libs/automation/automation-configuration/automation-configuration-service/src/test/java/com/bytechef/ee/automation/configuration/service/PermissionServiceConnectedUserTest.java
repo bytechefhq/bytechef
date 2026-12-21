@@ -18,12 +18,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.security.ConnectedUserAccessDecider;
 import com.bytechef.automation.configuration.security.ConnectedUserAccessDecider.Decision;
 import com.bytechef.automation.configuration.security.EmbeddedResourceResolver;
 import com.bytechef.automation.configuration.service.CurrentUserResolver;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.configuration.repository.EmbeddedUserRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -55,7 +55,7 @@ class PermissionServiceConnectedUserTest {
     private CurrentUserResolver currentUserResolver;
     private ConnectedUserAccessDecider decider;
     private PermissionServiceImpl permissionService;
-    private ProjectRepository projectRepository;
+    private final ProjectService projectService = mock(ProjectService.class);
     private WorkspaceScopeCache workspaceScopeCache;
     private WorkspaceUserRepository workspaceUserRepository;
 
@@ -63,7 +63,6 @@ class PermissionServiceConnectedUserTest {
     void setUp() {
         currentUserResolver = mock(CurrentUserResolver.class);
         decider = mock(ConnectedUserAccessDecider.class);
-        projectRepository = mock(ProjectRepository.class);
         workspaceScopeCache = mock(WorkspaceScopeCache.class);
         workspaceUserRepository = mock(WorkspaceUserRepository.class);
 
@@ -71,7 +70,7 @@ class PermissionServiceConnectedUserTest {
             Map.of("connectedUserAccessDecider", decider));
 
         permissionService = new PermissionServiceImpl(
-            currentUserResolver, mock(PermissionScopeRegistry.class), projectRepository, workspaceScopeCache,
+            currentUserResolver, mock(PermissionScopeRegistry.class), projectService, workspaceScopeCache,
             workspaceUserRepository, List.of(), List.of(),
             beanFactory.getBeanProvider(ConnectedUserAccessDecider.class),
             mock(EmbeddedScopeCacheService.class), mock(EmbeddedUserRepository.class),
@@ -143,7 +142,7 @@ class PermissionServiceConnectedUserTest {
     @Test
     void testIsAuthorizationSkippedFollowsSkipWithoutADecider() throws Throwable {
         PermissionServiceImpl permissionServiceWithoutDecider = new PermissionServiceImpl(
-            currentUserResolver, mock(PermissionScopeRegistry.class), projectRepository, workspaceScopeCache,
+            currentUserResolver, mock(PermissionScopeRegistry.class), projectService, workspaceScopeCache,
             workspaceUserRepository, List.of(), List.of(),
             new StaticListableBeanFactory().getBeanProvider(ConnectedUserAccessDecider.class),
             mock(EmbeddedScopeCacheService.class), mock(EmbeddedUserRepository.class),
@@ -200,7 +199,7 @@ class PermissionServiceConnectedUserTest {
         assertThat(permissionService.hasWorkflowScope(WORKFLOW_ID, "WORKFLOW_EDIT", Environment.DEVELOPMENT))
             .isTrue();
         assertThat(permissionService.hasWorkflowScope(WORKFLOW_ID, "WORKFLOW_EDIT")).isTrue();
-        verifyNoInteractions(projectRepository, currentUserResolver, workspaceScopeCache);
+        verifyNoInteractions(projectService, currentUserResolver, workspaceScopeCache);
     }
 
     @Test
@@ -230,7 +229,7 @@ class PermissionServiceConnectedUserTest {
         verify(decider).decideWorkspace(1L, "CONNECTION_VIEW");
         verify(decider).decide(3L, "Connection", "CONNECTION_VIEW");
         verify(decider).decideWorkflow(WORKFLOW_ID, "WORKFLOW_EDIT");
-        verifyNoInteractions(projectRepository, currentUserResolver, workspaceScopeCache);
+        verifyNoInteractions(projectService, currentUserResolver, workspaceScopeCache);
     }
 
     @Test
@@ -241,7 +240,7 @@ class PermissionServiceConnectedUserTest {
 
         assertThat(permissionService.hasWorkspaceScopeForProject(9L, "DEPLOYMENT_CREATE", Environment.DEVELOPMENT))
             .isFalse();
-        verifyNoInteractions(projectRepository, currentUserResolver, workspaceScopeCache);
+        verifyNoInteractions(projectService, currentUserResolver, workspaceScopeCache);
     }
 
     @Test
@@ -253,7 +252,7 @@ class PermissionServiceConnectedUserTest {
 
         assertThat(permissionService.canUseConnectionInWorkflow(3L, WORKFLOW_ID, Environment.PRODUCTION)).isFalse();
         assertThat(permissionService.canUseConnectionInWorkflow(4L, "workflow-2", Environment.PRODUCTION)).isFalse();
-        verifyNoInteractions(projectRepository, currentUserResolver, workspaceScopeCache);
+        verifyNoInteractions(projectService, currentUserResolver, workspaceScopeCache);
     }
 
     private void givenAdminAuthentication() {

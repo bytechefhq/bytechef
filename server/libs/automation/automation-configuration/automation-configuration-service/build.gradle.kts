@@ -19,6 +19,7 @@ dependencies {
     implementation(project(":server:libs:core:error:error-api"))
     implementation(project(":server:libs:core:tenant:tenant-api"))
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
+    implementation(project(":server:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-api"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-billing:platform-billing-api"))
     implementation(project(":server:libs:platform:platform-connection:platform-connection-api"))

@@ -306,7 +306,7 @@ describe('usePropertyScriptCodeEditorDialogRightPanelConnectionsSelect', () => {
         const renderSelectHook = (readOnly: boolean) =>
             renderHook(
                 () =>
-                    usePropertyCodeEditorDialogRightPanelConnectionsSelect({
+                    usePropertyScriptCodeEditorDialogRightPanelConnectionsSelect({
                         componentConnection: {
                             componentName: 'slack',
                             componentVersion: 1,

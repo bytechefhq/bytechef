@@ -10,6 +10,8 @@ import {
 } from '@/components/DropdownMenu/DropdownMenu';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import ProjectListItemPublishMenuItem from '@/pages/automation/projects/components/project-list/ProjectListItemPublishMenuItem';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import {UNION_ENVIRONMENT_ID, useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {
     AutomationProjectsQuery,
     useDeleteAutomationProjectMutation,
@@ -62,6 +64,19 @@ export const useAutomationProjectListItemActions = ({
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showUsageSheet, setShowUsageSheet] = useState(false);
 
+    const canCreateConfiguration = useHasEmbeddedScope(
+        'INTEGRATION_INSTANCE_CONFIGURATION_CREATE',
+        DEVELOPMENT_ENVIRONMENT
+    );
+    const canCreateProject = useHasEmbeddedScope('INTEGRATION_CREATE', UNION_ENVIRONMENT_ID);
+    const canCreateWorkflow = useHasEmbeddedScope('WORKFLOW_CREATE', DEVELOPMENT_ENVIRONMENT);
+    const canDeleteProject = useHasEmbeddedScope('INTEGRATION_DELETE', UNION_ENVIRONMENT_ID);
+    const canEditWorkflowOnUnion = useHasEmbeddedScope('WORKFLOW_EDIT', UNION_ENVIRONMENT_ID);
+    const canManageSettings = useHasEmbeddedScope('INTEGRATION_SETTINGS', UNION_ENVIRONMENT_ID);
+    const canPublishScope = useHasEmbeddedScope('INTEGRATION_PUBLISH', UNION_ENVIRONMENT_ID);
+
+    const canPublishProject = canEditWorkflowOnUnion && canPublishScope;
+
     const queryClient = useQueryClient();
 
     const deleteProjectMutation = useDeleteAutomationProjectMutation({
@@ -96,34 +111,39 @@ export const useAutomationProjectListItemActions = ({
 
             <DropdownMenuContent align="end">
                 <DropdownMenuGroup aria-label="Project Actions">
-                    <DropdownMenuItem
-                        aria-label="Edit Project"
-                        icon={<EditIcon />}
-                        label="Edit"
-                        onClick={() => onEditProject(project)}
-                    />
-
-                    {project.codeWorkflowProject ? (
+                    {canManageSettings && (
                         <DropdownMenuItem
-                            aria-label="Publish Project"
-                            disabled={!project.codeWorkflowDraftPublishable}
-                            icon={<SendIcon />}
-                            label="Publish"
-                            onClick={() => onPublishProject(project.id)}
-                        />
-                    ) : (
-                        <ProjectListItemPublishMenuItem
-                            hasWorkflows={project.workflowTemplates.length > 0}
-                            onClick={() => onPublishProject(project.id)}
+                            aria-label="Edit Project"
+                            icon={<EditIcon />}
+                            label="Edit"
+                            onClick={() => onEditProject(project)}
                         />
                     )}
 
-                    <DropdownMenuItem
-                        aria-label="Duplicate Project"
-                        icon={<CopyPlusIcon />}
-                        label="Duplicate"
-                        onClick={() => duplicateProjectMutation.mutate({id: project.id})}
-                    />
+                    {canPublishProject &&
+                        (project.codeWorkflowProject ? (
+                            <DropdownMenuItem
+                                aria-label="Publish Project"
+                                disabled={!project.codeWorkflowDraftPublishable}
+                                icon={<SendIcon />}
+                                label="Publish"
+                                onClick={() => onPublishProject(project.id)}
+                            />
+                        ) : (
+                            <ProjectListItemPublishMenuItem
+                                hasWorkflows={project.workflowTemplates.length > 0}
+                                onClick={() => onPublishProject(project.id)}
+                            />
+                        ))}
+
+                    {canCreateProject && (
+                        <DropdownMenuItem
+                            aria-label="Duplicate Project"
+                            icon={<CopyPlusIcon />}
+                            label="Duplicate"
+                            onClick={() => duplicateProjectMutation.mutate({id: project.id})}
+                        />
+                    )}
 
                     <DropdownMenuItem
                         aria-label="Export Project"
@@ -154,7 +174,7 @@ export const useAutomationProjectListItemActions = ({
                 <DropdownMenuSeparator />
 
                 <DropdownMenuGroup aria-label="Workflow Actions">
-                    {!project.codeWorkflowProject && (
+                    {!project.codeWorkflowProject && canCreateWorkflow && (
                         <>
                             <DropdownMenuItem
                                 aria-label="New Workflow"
@@ -182,41 +202,49 @@ export const useAutomationProjectListItemActions = ({
                     )}
                 </DropdownMenuGroup>
 
-                <DropdownMenuSeparator />
+                {canCreateConfiguration && (
+                    <>
+                        <DropdownMenuSeparator />
 
-                <DropdownMenuGroup aria-label="Configuration Actions">
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <span className="block">
-                                <DropdownMenuItem
-                                    aria-label="New Configuration"
-                                    disabled={!project.published}
-                                    icon={<Settings2Icon />}
-                                    label="New Configuration"
-                                    onClick={() => onCreateConfiguration(project)}
-                                />
-                            </span>
-                        </TooltipTrigger>
+                        <DropdownMenuGroup aria-label="Configuration Actions">
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <span className="block">
+                                        <DropdownMenuItem
+                                            aria-label="New Configuration"
+                                            disabled={!project.published}
+                                            icon={<Settings2Icon />}
+                                            label="New Configuration"
+                                            onClick={() => onCreateConfiguration(project)}
+                                        />
+                                    </span>
+                                </TooltipTrigger>
 
-                        {!project.published && (
-                            <TooltipContent>Publish the project before configuring it.</TooltipContent>
-                        )}
-                    </Tooltip>
-                </DropdownMenuGroup>
+                                {!project.published && (
+                                    <TooltipContent>Publish the project before configuring it.</TooltipContent>
+                                )}
+                            </Tooltip>
+                        </DropdownMenuGroup>
+                    </>
+                )}
 
-                <DropdownMenuSeparator />
+                {canDeleteProject && (
+                    <>
+                        <DropdownMenuSeparator />
 
-                <DropdownMenuItem
-                    aria-label="Delete Project"
-                    icon={<Trash2Icon />}
-                    label="Delete"
-                    onClick={(event: MouseEvent) => {
-                        setShowDeleteDialog(true);
+                        <DropdownMenuItem
+                            aria-label="Delete Project"
+                            icon={<Trash2Icon />}
+                            label="Delete"
+                            onClick={(event: MouseEvent) => {
+                                setShowDeleteDialog(true);
 
-                        event.stopPropagation();
-                    }}
-                    variant="destructive"
-                />
+                                event.stopPropagation();
+                            }}
+                            variant="destructive"
+                        />
+                    </>
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -243,5 +271,5 @@ export const useAutomationProjectListItemActions = ({
         </>
     );
 
-    return {dialogs, menu};
+    return {canManageSettings, dialogs, menu};
 };

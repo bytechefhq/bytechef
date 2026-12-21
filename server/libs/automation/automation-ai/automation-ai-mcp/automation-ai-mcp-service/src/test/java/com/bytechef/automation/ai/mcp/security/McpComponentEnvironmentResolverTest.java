@@ -21,10 +21,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.repository.McpComponentRepository;
-import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.service.McpComponentService;
+import com.bytechef.platform.mcp.service.McpServerService;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,8 +36,8 @@ class McpComponentEnvironmentResolverTest {
     private static final long MCP_COMPONENT_ID = 3L;
     private static final long MCP_SERVER_ID = 9L;
 
-    private final McpComponentRepository mcpComponentRepository = mock(McpComponentRepository.class);
-    private final McpServerRepository mcpServerRepository = mock(McpServerRepository.class);
+    private final McpComponentService mcpComponentService = mock(McpComponentService.class);
+    private final McpServerService mcpServerService = mock(McpServerService.class);
 
     @BeforeEach
     void setUp() {
@@ -46,15 +45,14 @@ class McpComponentEnvironmentResolverTest {
 
         mcpServer.setEnvironment(Environment.PRODUCTION);
 
-        when(mcpServerRepository.findById(MCP_SERVER_ID)).thenReturn(Optional.of(mcpServer));
-        when(mcpComponentRepository.findById(MCP_COMPONENT_ID))
-            .thenReturn(Optional.of(new McpComponent("component", 1, MCP_SERVER_ID, null)));
+        when(mcpServerService.fetchMcpServer(MCP_SERVER_ID)).thenReturn(Optional.of(mcpServer));
+        when(mcpComponentService.fetchMcpComponentMcpServerId(MCP_COMPONENT_ID)).thenReturn(Optional.of(MCP_SERVER_ID));
     }
 
     @Test
     void testMcpComponentReportsTheEnvironmentOfItsServer() {
         McpComponentEnvironmentResolver resolver =
-            new McpComponentEnvironmentResolver(mcpComponentRepository, mcpServerRepository);
+            new McpComponentEnvironmentResolver(mcpComponentService, mcpServerService);
 
         assertThat(resolver.resourceType()).isEqualTo("McpComponent");
         assertThat(resolver.fetchEnvironment(MCP_COMPONENT_ID)).contains(Environment.PRODUCTION);
