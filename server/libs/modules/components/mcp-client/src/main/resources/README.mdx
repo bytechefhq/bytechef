@@ -1,0 +1,21 @@
+### Tool permissions
+
+When you add an MCP server to an agent or to an MCP server of your own, you choose what happens when one of its tools is called:
+
+| Permission | What it does |
+|:--|:--|
+| **Allow** | The tool runs without asking. |
+| **Ask first** | A person approves each call before the tool runs. |
+| **Block** | The tool is not offered to the model and cannot be called. |
+
+Set a permission for **Read-only tools** and one for **Write and delete tools**, then change it for any single tool. A tool's own permission always wins over its group.
+
+- **Read-only is the server's own claim.** ByteChef cannot check it. For a server you do not fully trust, set the permission of each tool yourself.
+- **New tools follow Write and delete.** A tool the server adds later counts as a write tool, even when the server marks it as read-only. **Update groups** moves it to its group.
+- **Ask first works where a run can wait for a person.** In a standalone agent it works right away. On the workflow canvas the MCP Client must sit in an approval gate: press **Add approval gate** next to the message in the panel. Under a sub-agent, and in an MCP server you publish, it is not available.
+- **An agent with Ask first tools cannot be called synchronously**, because its run may have to wait.
+- **You can try Ask first in a test chat.** The test chats of the workflow editor and of an agent show an approval card, and the tool runs once you approve it. Any other test run does not run the tool.
+
+An MCP Client added before these permissions existed keeps its **All**, **Include** or **Exclude** choice until you press **Set permissions per tool**.
+
+If you run ByteChef on several nodes, upgrade every node before anyone uses these permissions. An older node does not know them.

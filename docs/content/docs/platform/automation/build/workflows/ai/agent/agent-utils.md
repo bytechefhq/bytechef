@@ -36,6 +36,8 @@ The **Approval Gate Tool** requires a human approval before the agent calls spec
 
 Each call to a gated tool pauses the run and shows the reviewer the tool name, the arguments the model chose, and the inputs set in the tool's configuration. Passwords, code and nested values are listed by name only. **Approve** runs the call with those arguments. **Discard** returns a denial to the agent, which can choose another approach.
 
+An [MCP Client](/reference/components/mcp-client_v1) in a gate asks only for its tools set to **Ask first**. Its tools set to **Allow** run without asking.
+
 | Property | Type | Default | Description |
 |---|---|---|---|
 | **Name** | STRING | | Shown in the approval request and used to group the gated tools in the editor. Required. |

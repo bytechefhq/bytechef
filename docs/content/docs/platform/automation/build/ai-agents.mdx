@@ -31,6 +31,25 @@ runs.
 | **Knowledge base** | Documents the agent searches before it answers, from your [knowledge bases](/platform/automation/data/knowledge-base). **Top K** sets how many passages it retrieves. |
 | **Sub-agents** | Other agents this agent can call for part of the work, such as a fact checker. |
 
+## Decide what an MCP server's tools may do
+
+A tool that comes from an MCP server, such as Notion or Linear, brings many tools at once. In place of **Requires
+approval**, such an entry has a permission for each of its tools:
+
+- **Allow** runs the tool without asking, **Ask first** waits for a person to approve each call, and **Block** hides the
+  tool from the agent.
+- **Read-only tools** start on **Allow** and **Write and delete tools** on **Ask first**. Change a whole group, or a
+  single tool in it.
+- **Ask first** asks even when **Tool approval** is off in Settings. That switch only covers tools marked **Requires
+  approval**.
+- Which tools are read-only is the server's own claim. Set a tool's permission yourself when you do not want to rely on
+  it. Tools the server adds later count as **Write and delete** until you update the groups.
+- An agent with a tool on **Ask first** may have to wait for a person, so it cannot be called synchronously.
+
+An MCP server added before these permissions existed keeps its old choice of tools and its **Requires approval** switch
+until you press **Set permissions per tool** in its settings. For an MCP Client in a workflow, see
+[MCP Client](/reference/components/mcp-client_v1).
+
 ## Tune it on the Settings tab
 
 - **Stream response** sends the reply word by word instead of all at once.
