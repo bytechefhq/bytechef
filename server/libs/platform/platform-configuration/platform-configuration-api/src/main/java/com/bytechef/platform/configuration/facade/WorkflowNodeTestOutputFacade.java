@@ -20,6 +20,7 @@ import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.configuration.domain.WorkflowNodeTestOutput;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import java.io.InputStream;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -41,7 +42,7 @@ public interface WorkflowNodeTestOutputFacade {
     WorkflowNodeTestOutput saveWorkflowNodeSampleOutput(
         String workflowId, String workflowNodeName, Object sampleOutput, long environmentId);
 
-    SampleOutputSaveStatus saveWorkflowNodeSampleOutputIfSupported(
+    SampleOutputSaveResult saveWorkflowNodeSampleOutputIfSupported(
         String workflowId, String workflowNodeName, Object sampleOutput, long environmentId);
 
     WorkflowNodeTestOutput saveWorkflowNodeTestOutput(String workflowId, String workflowNodeName, long environmentId);
@@ -52,8 +53,19 @@ public interface WorkflowNodeTestOutputFacade {
     void saveWorkflowNodeTestOutput(
         WorkflowExecutionId workflowExecutionId, long environmentId, WebhookRequest webhookRequest);
 
+    record SampleOutputSaveResult(SampleOutputSaveStatus status, List<String> mismatches) {
+
+        public SampleOutputSaveResult {
+            mismatches = List.copyOf(mismatches);
+        }
+
+        public SampleOutputSaveResult(SampleOutputSaveStatus status) {
+            this(status, List.of());
+        }
+    }
+
     enum SampleOutputSaveStatus {
-        SAVED, REPLACED_EXISTING_OUTPUT, NODE_NOT_FOUND, OUTPUT_NOT_DEFINED, OUTPUT_SCHEMA_DEFINED,
-        OUTPUT_FUNCTION_DEFINED, UNSUPPORTED_NODE
+        SAVED, REPLACED_EXISTING_OUTPUT, NODE_NOT_FOUND, OUTPUT_NOT_DEFINED, OUTPUT_FUNCTION_DEFINED,
+        SAMPLE_DOES_NOT_MATCH_OUTPUT_SCHEMA, UNSUPPORTED_NODE
     }
 }

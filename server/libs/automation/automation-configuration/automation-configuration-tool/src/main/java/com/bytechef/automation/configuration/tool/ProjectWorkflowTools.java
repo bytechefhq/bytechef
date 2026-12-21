@@ -41,7 +41,7 @@ import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
 import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
-import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveStatus;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -95,14 +95,15 @@ public class ProjectWorkflowTools {
             "that component's input groups) instead.";
 
     static final String SAVE_WORKFLOW_NODE_SAMPLE_OUTPUT_DESCRIPTION =
-        "Save a sample output for a workflow trigger or task whose output is only known after it runs, such as a " +
-            "webhook trigger, a script task or an HTTP client request, so the editor knows its fields before the " +
-            "first test run. Call this after createProjectWorkflow or updateWorkflow, once for each such node that " +
-            "later steps reference. The sample must contain every field your references use, with the value " +
-            "types and realistic values the user's request implies. It replaces any output the node already has, " +
-            "including one from a test run, so call it only for a node with no output yet or whose fields must " +
-            "change. A node whose definition already describes its output is refused. The sample is saved in the " +
-            "environment of this call. Returns what was done and the workflow's remaining validation issues.";
+        "Save a sample output for a workflow trigger or task, so the editor knows its fields and example values " +
+            "before the first test run. Call it after createProjectWorkflow or updateWorkflow for each node whose " +
+            "output is only known after it runs, such as a webhook trigger, a script task or an HTTP client " +
+            "request, when later steps reference it. For a node whose definition has an output schema the sample " +
+            "only adds example values: it must match that schema, which stays as it is. The sample must contain " +
+            "every field your references use, with the value types and realistic values the user's request " +
+            "implies. It replaces any output the node already has, including one from a test run, so call it only " +
+            "for a node with no output yet or whose fields must change. The sample is saved in the environment of " +
+            "this call. Returns what was done and the workflow's remaining validation issues.";
 
     private static final String AGENT_TOOL_ENVIRONMENT_ID_KEY = "bytechef.agentTool.environmentId";
     private static final String PERSISTED_WORKFLOW_CAPTURE_KEY = "bytechef.workflowEditor.persistedWorkflows";
@@ -594,16 +595,16 @@ public class ProjectWorkflowTools {
 
         Object parsedSampleOutput = parseSampleOutput(workflowNodeName, sampleOutput);
 
-        SampleOutputSaveStatus sampleOutputSaveStatus = saveSampleOutput(
+        SampleOutputSaveResult sampleOutputSaveResult = saveSampleOutput(
             workflowId, workflowNodeName, parsedSampleOutput, environmentId, toolContext);
 
         if (log.isDebugEnabled()) {
             log.debug(
                 "saveWorkflowNodeSampleOutput({}, {}): {} in environment {}", workflowId, workflowNodeName,
-                sampleOutputSaveStatus, environmentId);
+                sampleOutputSaveResult.status(), environmentId);
         }
 
-        return switch (sampleOutputSaveStatus) {
+        return switch (sampleOutputSaveResult.status()) {
             case SAVED -> ("Saved a sample output for node '%s'. It is a guess: tell the user so, and that the first " +
                 "test run of the node replaces it.").formatted(workflowNodeName) +
                 getRemainingValidationIssues(workflowId, environmentId);
@@ -621,10 +622,11 @@ public class ProjectWorkflowTools {
                 ("Node '%s' returns no output, so nothing was written. A reference into its output is wrong: " +
                     "remove it or point it at another node.").formatted(workflowNodeName),
                 ProjectWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
-            case OUTPUT_SCHEMA_DEFINED -> throw new ExecutionException(
-                ("Node '%s' has a fixed output schema in its definition, so nothing was written: a sample would " +
-                    "replace it. If a reference into it is reported as possibly missing, read the node's output " +
-                    "with getOutputProperty and fix the reference.").formatted(workflowNodeName),
+            case SAMPLE_DOES_NOT_MATCH_OUTPUT_SCHEMA -> throw new ExecutionException(
+                ("The sample output of node '%s' does not match the output schema in its definition, so nothing " +
+                    "was written. Read that schema with getOutputProperty, fix the sample and call this again:")
+                        .formatted(workflowNodeName)
+                    + toMismatchList(sampleOutputSaveResult.mismatches()),
                 ProjectWorkflowErrorType.SAVE_SAMPLE_OUTPUT);
             case OUTPUT_FUNCTION_DEFINED -> throw new ExecutionException(
                 ("Node '%s' computes its output from its settings and connection, so nothing was written. Do not " +
@@ -835,7 +837,18 @@ public class ProjectWorkflowTools {
         };
     }
 
-    private SampleOutputSaveStatus saveSampleOutput(
+    private static String toMismatchList(List<String> mismatches) {
+        StringBuilder sb = new StringBuilder();
+
+        for (String mismatch : mismatches) {
+            sb.append("\n- ")
+                .append(mismatch);
+        }
+
+        return sb.toString();
+    }
+
+    private SampleOutputSaveResult saveSampleOutput(
         String workflowId, String workflowNodeName, Object sampleOutput, long environmentId,
         ToolContext toolContext) {
 
