@@ -1,4 +1,3 @@
-import {useUserGuidingStore} from '@/shared/stores/useUserGuidingStore';
 import {fireEvent, render, screen, userEvent} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
@@ -96,8 +95,6 @@ describe('AppSidebarFooter', () => {
         hoisted.docs = {...DOCS};
         hoisted.edition = 'CE';
         hoisted.userGuidingEnabled = false;
-
-        useUserGuidingStore.setState({launcherHidden: false});
     });
 
     it('renders the user menu trigger with the signed-in email', () => {
@@ -247,6 +244,31 @@ describe('AppSidebarFooter', () => {
         openSpy.mockRestore();
     });
 
+    it('opens the bytechef.io changelog when running on the cloud host', async () => {
+        const locationSpy = vi.spyOn(window, 'location', 'get').mockReturnValue({
+            ...window.location,
+            hostname: 'app.bytechef.io',
+        });
+        const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+        const user = userEvent.setup();
+
+        render(
+            <MemoryRouter>
+                <AppSidebarFooter />
+            </MemoryRouter>
+        );
+
+        await user.click(screen.getByRole('button', {name: 'User menu'}));
+        await user.click(screen.getByText('Help & Feedback'));
+        fireEvent.click(await screen.findByText('Changelog'));
+
+        expect(openSpy).toHaveBeenLastCalledWith('https://www.bytechef.io/changelog', '_blank', 'noopener,noreferrer');
+
+        openSpy.mockRestore();
+        locationSpy.mockRestore();
+    });
+
     it('hides the links whose URLs are not configured', async () => {
         hoisted.docs = {documentationUrl: DOCS.documentationUrl};
 
@@ -349,7 +371,9 @@ describe('AppSidebarFooter', () => {
         expect(screen.queryByText('Getting started')).not.toBeInTheDocument();
     });
 
-    it('does not offer the guide toggle when UserGuiding is disabled', async () => {
+    it('does not offer a guide toggle even when UserGuiding is enabled', async () => {
+        hoisted.userGuidingEnabled = true;
+
         const user = userEvent.setup();
 
         render(
@@ -364,48 +388,6 @@ describe('AppSidebarFooter', () => {
         expect(await screen.findByText('Report a Bug')).toBeInTheDocument();
         expect(screen.queryByText('Hide Guide')).not.toBeInTheDocument();
         expect(screen.queryByText('Show Guide')).not.toBeInTheDocument();
-    });
-
-    it('hides the guide launcher and offers to show it again', async () => {
-        hoisted.userGuidingEnabled = true;
-
-        const hideChecklist = vi.fn();
-        const hideResourceCenter = vi.fn();
-        const launchResourceCenter = vi.fn();
-
-        window.userGuiding = {
-            getAppState: () => ({api: {resourceCenters: [{id: 42}]}}),
-            hideChecklist,
-            hideResourceCenter,
-            launchResourceCenter,
-        } as unknown as Window['userGuiding'];
-
-        const user = userEvent.setup();
-
-        render(
-            <MemoryRouter>
-                <AppSidebarFooter />
-            </MemoryRouter>
-        );
-
-        await user.click(screen.getByRole('button', {name: 'User menu'}));
-        await user.click(screen.getByText('Help & Feedback'));
-
-        fireEvent.click(await screen.findByText('Hide Guide'));
-
-        expect(hideResourceCenter).toHaveBeenCalled();
-        expect(hideChecklist).toHaveBeenCalled();
-        expect(useUserGuidingStore.getState().launcherHidden).toBe(true);
-
-        await user.click(screen.getByRole('button', {name: 'User menu'}));
-        await user.click(screen.getByText('Help & Feedback'));
-
-        fireEvent.click(await screen.findByText('Show Guide'));
-
-        expect(launchResourceCenter).toHaveBeenCalledWith(42);
-        expect(useUserGuidingStore.getState().launcherHidden).toBe(false);
-
-        window.userGuiding = undefined;
     });
 
     it('drops the query cache on log out without refetching anything', async () => {
