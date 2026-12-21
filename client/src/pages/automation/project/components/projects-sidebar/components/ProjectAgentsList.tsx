@@ -1,19 +1,12 @@
-import Badge from '@/components/Badge/Badge';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import AgentsLeftSidebarDropdownMenu from '@/pages/automation/agents/components/AgentsLeftSidebarDropdownMenu';
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
-import {useAiAgentChannelDefinitions} from '@/pages/automation/agents/hooks/useAiAgentChannelDefinitions';
 import getAgentPath from '@/pages/automation/agents/utils/getAgentPath';
-import {ComponentIcon} from 'lucide-react';
 import {useMemo} from 'react';
-import InlineSVG from 'react-inlinesvg';
 import {Link} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
-const HIDDEN_CHANNEL_TYPES = ['workflowCall'];
-
 interface ProjectAgentsListAgentI {
-    channels?: ({channelType?: string | null; id?: string | null} | null)[] | null;
     createdDate?: string | null;
     id: string;
     lastModifiedDate?: string | null;
@@ -36,97 +29,38 @@ interface ProjectAgentsListItemProps {
     current: boolean;
 }
 
-const ProjectAgentsListItem = ({agent, calculateTimeDifference, current}: ProjectAgentsListItemProps) => {
-    const {definitionsByType} = useAiAgentChannelDefinitions();
-
-    const visibleChannels = useMemo(
-        () =>
-            (agent.channels ?? []).filter(
-                (channel): channel is {channelType: string; id?: string | null} =>
-                    !!channel?.channelType && !HIDDEN_CHANNEL_TYPES.includes(channel.channelType)
-            ),
-        [agent.channels]
-    );
-
-    const [firstChannel, ...remainingChannels] = visibleChannels;
-
-    return (
-        <li
-            className={twMerge(
-                'group flex w-full items-center rounded-md border border-transparent pr-1 hover:bg-background',
-                current && 'border-stroke-brand-primary bg-background'
-            )}
+const ProjectAgentsListItem = ({agent, calculateTimeDifference, current}: ProjectAgentsListItemProps) => (
+    <li
+        className={twMerge(
+            'flex w-full items-center justify-between gap-2 rounded-md border border-transparent pr-1 hover:bg-background',
+            current && 'border-stroke-brand-primary bg-background'
+        )}
+    >
+        <Link
+            aria-current={current || undefined}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden rounded-md py-2 pl-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            to={getAgentPath(agent)}
         >
-            <Link
-                className="flex min-w-0 flex-1 cursor-pointer flex-col gap-3 overflow-hidden py-3 pl-3"
-                to={getAgentPath(agent)}
-            >
-                {firstChannel && (
-                    <div className="flex shrink-0 items-center gap-1">
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <div className="flex shrink-0 items-center justify-center rounded-full border border-stroke-neutral-primary bg-surface-neutral-primary p-1">
-                                    {definitionsByType[firstChannel.channelType]?.icon ? (
-                                        <InlineSVG
-                                            className="size-5"
-                                            loader={<ComponentIcon className="size-5 flex-none" />}
-                                            src={definitionsByType[firstChannel.channelType]!.icon!}
-                                            title={null}
-                                        />
-                                    ) : (
-                                        <ComponentIcon className="size-3 flex-none text-content-neutral-primary" />
-                                    )}
-                                </div>
-                            </TooltipTrigger>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <div className="flex min-w-0 flex-col gap-1 text-start">
+                        <span className="truncate overflow-hidden text-sm font-medium">{agent.title}</span>
 
-                            <TooltipContent>
-                                {definitionsByType[firstChannel.channelType]?.title || firstChannel.channelType}
-                            </TooltipContent>
-                        </Tooltip>
+                        <div className="flex gap-1 text-xs text-content-neutral-secondary">
+                            <span>Modified</span>
 
-                        <Badge
-                            label={definitionsByType[firstChannel.channelType]?.title || firstChannel.channelType}
-                            styleType="outline-outline"
-                            weight="semibold"
-                        />
-
-                        {remainingChannels.length > 0 && (
-                            <Tooltip>
-                                <TooltipTrigger asChild>
-                                    <div className="flex size-7 items-center justify-center self-center rounded-full border border-stroke-neutral-secondary bg-background p-1">
-                                        <span className="self-center text-xs font-medium text-content-neutral-secondary">
-                                            +{remainingChannels.length}
-                                        </span>
-                                    </div>
-                                </TooltipTrigger>
-
-                                <TooltipContent className="mt-1 text-pretty" side="bottom">
-                                    {remainingChannels.map((channel, index) => (
-                                        <div className="py-0.5" key={channel.id ?? `${channel.channelType}-${index}`}>
-                                            {definitionsByType[channel.channelType]?.title || channel.channelType}
-                                        </div>
-                                    ))}
-                                </TooltipContent>
-                            </Tooltip>
-                        )}
+                            <span>{calculateTimeDifference(agent.lastModifiedDate ?? undefined)}</span>
+                        </div>
                     </div>
-                )}
+                </TooltipTrigger>
 
-                <div className="flex min-w-0 flex-col gap-1 text-start">
-                    <span className="truncate text-sm font-medium">{agent.title}</span>
+                {agent.title.length > 40 && <TooltipContent className="max-w-96">{agent.title}</TooltipContent>}
+            </Tooltip>
+        </Link>
 
-                    <div className="flex gap-1 text-xs text-content-neutral-secondary">
-                        <span>Edited</span>
-
-                        {calculateTimeDifference(agent.lastModifiedDate ?? undefined)}
-                    </div>
-                </div>
-            </Link>
-
-            <AgentsLeftSidebarDropdownMenu agent={agent} current={current} />
-        </li>
-    );
-};
+        <AgentsLeftSidebarDropdownMenu agent={agent} current={current} />
+    </li>
+);
 
 const getTime = (date?: string | null) => (date ? new Date(date).getTime() : 0);
 
