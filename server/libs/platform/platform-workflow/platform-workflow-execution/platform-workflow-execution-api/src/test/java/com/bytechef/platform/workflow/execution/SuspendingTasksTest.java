@@ -55,6 +55,30 @@ class SuspendingTasksTest {
     }
 
     @Test
+    void testAgentWithARequestApprovalToolIsSuspending() {
+        WorkflowTask workflowTask = new WorkflowTask(
+            Map.of(
+                "name", "agent", "type", "aiAgent/v1/chat",
+                "clusterElements", Map.of(
+                    "tools", List.of(Map.of("name", "approve", "type", "approval/v1/requestApproval")))));
+
+        assertThat(SuspendingTasks.isSuspending(workflowTask)).isTrue();
+    }
+
+    @Test
+    void testAgentWithToolsThatAnswerSynchronouslyIsNotSuspending() {
+        WorkflowTask workflowTask = new WorkflowTask(
+            Map.of(
+                "name", "agent", "type", "aiAgent/v1/chat",
+                "clusterElements", Map.of(
+                    "tools", List.of(
+                        Map.of("name", "ask", "type", "aiAgentUtils/v1/askUserQuestionTool"),
+                        Map.of("name", "subflow", "type", "workflow/v1/callWorkflow")))));
+
+        assertThat(SuspendingTasks.isSuspending(workflowTask)).isFalse();
+    }
+
+    @Test
     void testAgentWithoutAnApprovalGateIsNotSuspending() {
         WorkflowTask workflowTask = new WorkflowTask(
             Map.of(
