@@ -17,6 +17,7 @@
 package com.bytechef.automation.configuration.security;
 
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import java.util.function.Supplier;
 import org.aopalliance.intercept.MethodInvocation;
@@ -106,6 +107,11 @@ public final class AutomationMethodSecurityExpressionRoot
         }
 
         return permissionService.isResourceOwner(resourceType, id);
+    }
+
+    public boolean isApiKeyBound() {
+        return ApiKeyBoundPrincipal.fetchCurrent()
+            .isPresent();
     }
 
     @Override
