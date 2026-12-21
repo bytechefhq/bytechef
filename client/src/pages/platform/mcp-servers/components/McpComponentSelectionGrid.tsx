@@ -1,7 +1,7 @@
 import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {Input} from '@/components/Input/Input';
-import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '@/components/ui/card';
+import {Card, CardDescription, CardTitle} from '@/components/ui/card';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {Skeleton} from '@/components/ui/skeleton';
 import {PackageIcon} from 'lucide-react';
@@ -57,28 +57,22 @@ const McpComponentSelectionGrid = <T extends McpSelectableComponentI>({
         </div>
 
         <ScrollArea className="min-h-0 flex-1">
-            <div
-                aria-busy={isLoading}
-                className="grid min-h-96 grid-cols-1 content-start gap-4 md:grid-cols-2 lg:grid-cols-3"
-            >
+            <div aria-busy={isLoading} className="grid min-h-96 grid-cols-1 content-start gap-2">
                 {isLoading ? (
                     Array.from({length: 6}, (_, index) => (
-                        <Card aria-hidden="true" data-testid="mcp-component-card-skeleton" key={index}>
-                            <CardHeader className="justify-items-center pb-2">
-                                <Skeleton className="mb-2 size-12 rounded-md" />
+                        <Card
+                            aria-hidden="true"
+                            className="flex flex-row items-center gap-3 px-3 py-2"
+                            data-testid="mcp-component-card-skeleton"
+                            key={index}
+                        >
+                            <Skeleton className="size-8 shrink-0 rounded-md" />
 
+                            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                                 <Skeleton className="h-4 w-24" />
-                            </CardHeader>
-
-                            <CardContent className="flex flex-col items-center gap-1.5 pt-0">
-                                <Skeleton className="h-3 w-full" />
-
-                                <Skeleton className="h-3 w-4/5" />
 
                                 <Skeleton className="h-3 w-3/5" />
-
-                                <Skeleton className="mt-2 h-3 w-12" />
-                            </CardContent>
+                            </div>
                         </Card>
                     ))
                 ) : components.length === 0 ? (
@@ -102,7 +96,7 @@ const McpComponentSelectionGrid = <T extends McpSelectableComponentI>({
                                 aria-disabled={added || undefined}
                                 aria-label={component.title || component.name}
                                 className={twMerge(
-                                    'transition-shadow',
+                                    'flex flex-row items-center gap-3 px-3 py-2 transition-shadow',
                                     added ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:shadow-md'
                                 )}
                                 key={component.id ?? `${component.name}-${component.version}`}
@@ -122,33 +116,31 @@ const McpComponentSelectionGrid = <T extends McpSelectableComponentI>({
                                         : undefined
                                 }
                             >
-                                <CardHeader className="pb-2 text-center">
-                                    <div className="mx-auto mb-2">
-                                        {component.icon ? (
-                                            <InlineSVG className="size-12" src={component.icon} />
-                                        ) : (
-                                            <PackageIcon className="size-12 text-content-neutral-tertiary" />
-                                        )}
-                                    </div>
+                                {component.icon ? (
+                                    <InlineSVG className="size-8 shrink-0" src={component.icon} />
+                                ) : (
+                                    <PackageIcon className="size-8 shrink-0 text-content-neutral-tertiary" />
+                                )}
 
-                                    <CardTitle className="text-sm">{component.title || component.name}</CardTitle>
-                                </CardHeader>
+                                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                    <CardTitle className="truncate text-sm">
+                                        {component.title || component.name}
+                                    </CardTitle>
 
-                                <CardContent className="pt-0">
-                                    <CardDescription className="line-clamp-3 text-center text-xs">
+                                    <CardDescription className="truncate text-xs">
                                         {component.description || 'No description available'}
                                     </CardDescription>
+                                </div>
 
-                                    <div className="mt-2 text-center text-xs text-muted-foreground">
-                                        {added ? (
-                                            <Badge label="Already added" styleType="secondary-filled" />
-                                        ) : (
-                                            component.clusterElementsCount?.TOOLS && (
-                                                <span>{component.clusterElementsCount.TOOLS} tools</span>
-                                            )
-                                        )}
-                                    </div>
-                                </CardContent>
+                                {added ? (
+                                    <Badge label="Already added" styleType="secondary-filled" />
+                                ) : (
+                                    !!component.clusterElementsCount?.TOOLS && (
+                                        <span className="shrink-0 text-xs text-muted-foreground">
+                                            {component.clusterElementsCount.TOOLS} tools
+                                        </span>
+                                    )
+                                )}
                             </Card>
                         );
                     })
