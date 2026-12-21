@@ -448,9 +448,12 @@ public class JobSyncExecutor {
 
     /**
      * Waits for the completion of a job like {@link #awaitJob(long, boolean, Consumer, Duration)}, but stops the job
-     * when the time limit passes, so none of its tasks keeps running after this method returns. A job that is still
-     * {@link Job.Status#STARTED} at the time limit is sent a stop request and given a grace period to reach a terminal
-     * status; a job that is still not terminal after it is marked as failed.
+     * when the time limit passes, so that no further task of the job starts after this method returns. A job that is
+     * still {@link Job.Status#STARTED} at the time limit is sent a stop request and given a grace period to reach a
+     * terminal status. The stop request interrupts a task that is running at that moment asynchronously, so that task
+     * may still be finishing when this method returns. A job that has not reached a terminal status when the grace
+     * period ends, or that was not {@link Job.Status#STARTED} at the time limit, is marked as failed. A job that
+     * completed on its own, even after the time limit passed, is returned with {@code timedOut} set to {@code false}.
      *
      * @param jobId                         the unique identifier of the job to wait for completion
      * @param taskExecutionCompleteCallback a callback invoked for each completed task execution during the job's
@@ -1112,7 +1115,11 @@ public class JobSyncExecutor {
                     failUnfinishedJob(jobId,
                         "Job %d did not finish within %d milliseconds".formatted(jobId, timeoutMillis));
 
-                    return new JobWaitOutcome(false, true);
+                    if (stopOnTimeout && isCompleted(jobId)) {
+                        timedOut = false;
+                    }
+
+                    return new JobWaitOutcome(false, timedOut);
                 }
             }
 
@@ -1140,6 +1147,12 @@ public class JobSyncExecutor {
         if (!latch.await(STOP_GRACE.toMillis(), TimeUnit.MILLISECONDS)) {
             log.warn("Job {} did not stop within {} after its time limit passed", jobId, STOP_GRACE);
         }
+    }
+
+    private boolean isCompleted(long jobId) {
+        Job job = jobService.getJob(jobId);
+
+        return job.getStatus() == Job.Status.COMPLETED;
     }
 
     private void failUnfinishedJob(long jobId, String errorMessage) {
