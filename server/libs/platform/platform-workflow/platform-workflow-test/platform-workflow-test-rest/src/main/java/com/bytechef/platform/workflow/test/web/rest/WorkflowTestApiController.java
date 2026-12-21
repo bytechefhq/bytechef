@@ -176,15 +176,6 @@ public class WorkflowTestApiController implements WorkflowTestApi {
         return emitter;
     }
 
-    /**
-     * Resumes a paused workflow test and streams the rest of its events. The resumed run streams under its own key, so
-     * the stream that paused can still end after this one is registered without closing it.
-     *
-     * @param jobId      the unique identifier of the paused workflow test job
-     * @param resumeData the data the paused step resumes with
-     * @return the stream of the resumed run, 410 when the run is not paused, 403 when the current user did not start
-     *         it, or 400 when the job identifier is not a number
-     */
     @PostMapping(
         value = "/workflow-tests/{jobId}/resume", consumes = MediaType.APPLICATION_JSON_VALUE,
         produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -270,8 +261,7 @@ public class WorkflowTestApiController implements WorkflowTestApi {
      * @param environmentId       the identifier of the environment in which the test is to be run
      * @param testWorkflowRequest an optional request object containing inputs for the test execution and the name of
      *                            the trigger to start from; if null or missing inputs, defaults will be applied, and
-     *                            without a trigger name the first trigger is used. With {@code pausable} set to true, a
-     *                            step that asks for an approval or an answer pauses the run until it is resumed
+     *                            without a trigger name the first trigger is used.
      * @return an {@code SseEmitter} to stream events related to the workflow testing process
      */
     @PostMapping(

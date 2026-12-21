@@ -59,36 +59,12 @@ public interface TestWorkflowExecutor {
             afterFutureCallback, whenCompleteCallback, false);
     }
 
-    /**
-     * Executes a workflow asynchronously like
-     * {@link #executeAsync(String, Map, String, long, Consumer, Function, BiConsumer, Consumer)}. A pausable run stops
-     * at a step whose suspend asks for an interaction, such as an approval or a question: the job is kept in memory,
-     * the stream sends the interaction and then a {@code suspended} event, and {@link #resumeAsync} continues it. It
-     * runs past any other suspend, like a run that is not pausable.
-     *
-     * @param pausable {@code true} to let a step that asks for an interaction pause the run until it is resumed.
-     */
     void executeAsync(
         String workflowId, Map<String, Object> inputs, @Nullable String triggerName, long environmentId,
         Consumer<String> afterStartCallback, Function<String, SseStreamBridge> sseStreamBridgeFactory,
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
         Consumer<String> whenCompleteCallback, boolean pausable);
 
-    /**
-     * Resumes a paused pausable test run with the given data, and streams the rest of the run like
-     * {@link #executeAsync}. Only the user who started the run, in the same tenant, can resume it, and only once per
-     * pause.
-     *
-     * @param jobId                  The ID of the paused job.
-     * @param resumeData             The data the paused step resumes with.
-     * @param sseStreamBridgeFactory A function that creates the stream bridge of the resumed run from its key.
-     * @param afterFutureCallback    A bi-consumer called with the key and a CompletableFuture representing the rest of
-     *                               the execution.
-     * @param whenCompleteCallback   A consumer that is called with the key when the resumed run ends or pauses again.
-     * @return {@link TestRunResumeOutcome#RESUMED} when the run was resumed, {@link TestRunResumeOutcome#GONE} when it
-     *         is not paused in this tenant or another request resumed it first, and
-     *         {@link TestRunResumeOutcome#FORBIDDEN} when the current user did not start it.
-     */
     TestRunResumeOutcome resumeAsync(
         long jobId, Map<String, Object> resumeData, Function<String, SseStreamBridge> sseStreamBridgeFactory,
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
@@ -128,7 +104,7 @@ public interface TestWorkflowExecutor {
         boolean timeLimited);
 
     /**
-     * Stops the execution of a workflow associated with the specified job ID. A paused run is deleted.
+     * Stops the execution of a workflow associated with the specified job ID.
      *
      * @param jobId The unique identifier of the job whose workflow execution is to be stopped.
      */

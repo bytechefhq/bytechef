@@ -441,8 +441,6 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         sseStreamBridge.onEvent(Map.of("event", "start", "payload", startPayload));
     }
 
-    // A cancelled run can still pause after its future completed. Whichever comes last, the cancellation or the
-    // stored pause, deletes the run.
     private void streamRun(
         long jobId, JobStream jobStream, TestRunOwner testRunOwner, @Nullable Map<String, ?> startPayload,
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,

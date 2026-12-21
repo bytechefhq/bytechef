@@ -17,8 +17,6 @@
 package com.bytechef.platform.workflow.test.facade;
 
 /**
- * How a request to resume a paused test run ended.
- *
  * @author Ivica Cardic
  */
 public enum TestRunResumeOutcome {
