@@ -24,9 +24,5 @@ import java.util.Optional;
  */
 public interface UserRegistrationFacade {
 
-    /**
-     * Activates the self-registered account that holds {@code key}. In multi-tenant mode a sign-up gets its own tenant,
-     * created before the sign-up is marked activated, so a failure leaves the key valid for another attempt.
-     */
     Optional<User> activateRegistration(String key);
 }
