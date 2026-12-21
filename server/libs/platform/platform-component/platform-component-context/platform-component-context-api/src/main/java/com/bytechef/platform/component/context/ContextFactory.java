@@ -36,6 +36,18 @@ public interface ContextFactory {
         @Nullable String workflowId, @Nullable ComponentConnection componentConnection,
         @Nullable Long environmentId, @Nullable PlatformType type, boolean editorEnvironment);
 
+    default ActionContext createActionContext(
+        String componentName, int componentVersion, String actionName, @Nullable Long jobPrincipalId,
+        @Nullable Long jobPrincipalWorkflowId, @Nullable Long jobId, @Nullable Long taskExecutionId,
+        @Nullable String workflowId, @Nullable ComponentConnection componentConnection,
+        @Nullable Long environmentId, @Nullable PlatformType type, boolean editorEnvironment,
+        boolean pausableTestRun) {
+
+        return createActionContext(
+            componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
+            taskExecutionId, workflowId, componentConnection, environmentId, type, editorEnvironment);
+    }
+
     Context createContext(String componentName, @Nullable ComponentConnection componentConnection);
 
     ClusterElementContext createClusterElementContext(

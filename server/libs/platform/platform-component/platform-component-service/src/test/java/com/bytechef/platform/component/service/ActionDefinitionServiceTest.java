@@ -94,7 +94,8 @@ public class ActionDefinitionServiceTest {
         when(actionDefinition.getResumePerform()).thenReturn(Optional.empty());
         when(
             contextFactory.createActionContext(
-                any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
+                any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(),
+                anyBoolean()))
                     .thenReturn(actionContext);
     }
 
@@ -108,6 +109,22 @@ public class ActionDefinitionServiceTest {
     @Test
     public void testGetComponentActionDefinitions() {
         // TODO
+    }
+
+    @Test
+    void testExecutePerformPassesThePausableTestRunFlagToTheActionContext() {
+        MultipleConnectionsPerformFunction performFunction =
+            (inputParameters, componentConnections, extensions, context) -> "ok";
+
+        doReturn(Optional.of(performFunction)).when(actionDefinition)
+            .getPerform();
+
+        actionDefinitionService.executePerform(
+            "example", 1, "perform", null, null, 1L, 10L, "workflow1", Map.of(), Map.of(), Map.of(), null, true,
+            null, null, null, null, true);
+
+        verify(contextFactory).createActionContext(
+            "example", 1, "perform", null, null, 1L, 10L, "workflow1", null, null, null, true, true);
     }
 
     @Test
@@ -186,7 +203,8 @@ public class ActionDefinitionServiceTest {
         when(actionContextAware.getSuspend()).thenAnswer(invocation -> suspendReference.get());
         when(
             contextFactory.createActionContext(
-                any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
+                any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(),
+                anyBoolean()))
                     .thenReturn(actionContextAware);
 
         MultipleConnectionsResumePerformFunction resumePerformFunction =
@@ -339,7 +357,8 @@ public class ActionDefinitionServiceTest {
         when(actionContextAware.getSuspend()).thenAnswer(invocation -> suspendReference.get());
         when(
             contextFactory.createActionContext(
-                any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
+                any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(),
+                anyBoolean()))
                     .thenReturn(actionContextAware);
 
         return actionContextAware;

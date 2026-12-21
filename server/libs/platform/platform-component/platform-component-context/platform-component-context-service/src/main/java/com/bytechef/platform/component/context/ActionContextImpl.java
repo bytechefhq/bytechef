@@ -69,6 +69,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     private final @Nullable Long jobPrincipalWorkflowId;
     private final @Nullable Long jobId;
     private final @Nullable LogFileStorageWriter logFileStorageWriter;
+    private final boolean pausableTestRun;
     private volatile @Nullable String jobResumeId;
     private volatile @Nullable Suspend suspend;
     private final @Nullable ActionContextAware suspendTarget;
@@ -96,6 +97,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         this.eventPublisher = builder.eventPublisher;
         this.httpClientExecutor = builder.httpClientExecutor;
         this.logFileStorageWriter = builder.logFileStorageWriter;
+        this.pausableTestRun = builder.pausableTestRun;
         this.taskExecutionId = builder.taskExecutionId;
         this.tempFileStorage = builder.tempFileStorage;
         this.tenantId = TenantContext.getCurrentTenantId();
@@ -197,6 +199,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         private @Nullable Long jobPrincipalId;
         private @Nullable Long jobPrincipalWorkflowId;
         private @Nullable LogFileStorageWriter logFileStorageWriter;
+        private boolean pausableTestRun;
         private @Nullable String publicUrl;
         private @Nullable ActionContextAware suspendTarget;
         private long taskExecutionId;
@@ -261,6 +264,12 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
 
         Builder logFileStorageWriter(@Nullable LogFileStorageWriter logFileStorageWriter) {
             this.logFileStorageWriter = logFileStorageWriter;
+
+            return this;
+        }
+
+        Builder pausableTestRun(boolean pausableTestRun) {
+            this.pausableTestRun = pausableTestRun;
 
             return this;
         }
@@ -494,6 +503,15 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     @Override
     public boolean isEditorEnvironment() {
         return editorEnvironment;
+    }
+
+    @Override
+    public boolean isPausableTestRun() {
+        if (suspendTarget != null) {
+            return suspendTarget.isPausableTestRun();
+        }
+
+        return pausableTestRun;
     }
 
     @Override

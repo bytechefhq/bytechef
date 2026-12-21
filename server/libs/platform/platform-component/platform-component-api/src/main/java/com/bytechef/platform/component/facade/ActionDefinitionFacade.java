@@ -83,4 +83,18 @@ public interface ActionDefinitionFacade {
         Map<String, ?> extensions, @Nullable Long environmentId, @Nullable PlatformType type,
         boolean editorEnvironment, @Nullable Map<String, ?> continueParameters,
         @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt);
+
+    default Object executePerform(
+        String componentName, int componentVersion, String actionName, @Nullable Long jobPrincipalId,
+        @Nullable Long jobPrincipalWorkflowId, @Nullable Long jobId, @Nullable Long taskExecutionId,
+        @Nullable String workflowId, Map<String, ?> inputParameters, Map<String, Long> connectionIds,
+        Map<String, ?> extensions, @Nullable Long environmentId, @Nullable PlatformType type,
+        boolean editorEnvironment, @Nullable Map<String, ?> continueParameters,
+        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt, boolean pausableTestRun) {
+
+        return executePerform(
+            componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
+            taskExecutionId, workflowId, inputParameters, connectionIds, extensions, environmentId, type,
+            editorEnvironment, continueParameters, resumeData, suspendExpiresAt);
+    }
 }
