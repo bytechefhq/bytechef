@@ -270,6 +270,16 @@ Tasks inbox section). Load-bearing pieces:
     `GatedToolSuspension` and `GateDecision` (`platform-ai-api`).
 - **Deferred gated calls.** A gated call that `DeferredToolCallReplay` re-issues on resume raises its own approval in
   turn.
+- **MCP Client permissions decide per tool.** `McpToolPermissions` (`platform-component`) resolves Allow, Ask first or
+  Block for each remote tool of an `mcpClient/v1/mcpTools` element whose `toolFilterType` is `permissions`.
+  `McpClientToolsProvider` drops blocked tools and marks the others through their `ToolMetadata`.
+  - `ClusterElementToolCallbacks.build` withholds a callback marked Ask first by default. Only the gate asks for them, so
+    a caller that cannot raise an approval (no gate, a subagent, the workspace MCP server) never offers such a tool.
+  - The gate wraps Ask first callbacks and returns Allow callbacks unwrapped. Callbacks without a mark, from the older
+    All / Include / Exclude modes, are all wrapped as before.
+  - A standalone agent puts an element with an Ask first tool in its generated gate, even with Tool approval off.
+  - `WorkflowValidator.validateMcpToolPermissions` warns when Ask first has no gate, or when a gate has nothing to ask.
+  - A tool is read-only only when the server says so and its name is in `knownReadOnlyTools`, stored when a person saves.
 - **Placement rules, enforced twice.** `WorkflowValidator.validateApprovalGatePlacement` reports these as save-time
   errors, attributed to a node. `AiAgentUtilsApprovalGate.checkGatableChild` and `AiAgentUtilsTaskTool.checkSubagentTools`
   reject the same cases at run time, before the agent runs. The rules apply recursively through nested task tools:
