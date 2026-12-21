@@ -11,7 +11,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -21,6 +24,7 @@ import static org.mockito.Mockito.when;
 
 import com.agui.core.agent.AgentSubscriber;
 import com.agui.core.agent.RunAgentParameters;
+import com.agui.core.event.CustomEvent;
 import com.agui.core.event.RunErrorEvent;
 import com.agui.core.event.TextMessageContentEvent;
 import com.agui.core.exception.AGUIException;
@@ -35,23 +39,15 @@ import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Collectors;
-import org.junit.jupiter.api.AfterEach;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -74,8 +70,10 @@ class WebhookBridgeAgentResumeTest {
 
     private static final String THREAD_ID = "00000000-0000-0000-0000-00000000004e";
     private static final long CHAT_ID = 11L;
+    private static final String RESUME_ID = "answer-token";
+    private static final String RESUME_URL = "https://bytechef.example.com/job/resume/" + RESUME_ID;
 
-    private WebhookWorkflowExecutor webhookFacade;
+    private WebhookWorkflowExecutor webhookWorkflowExecutor;
     private AiHubChatService aiHubChatService;
     private WebhookResumeRegistry webhookResumeRegistry;
     private JsonMapper jsonMapper;
@@ -84,12 +82,9 @@ class WebhookBridgeAgentResumeTest {
     private JobFacade jobFacade;
     private InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
 
-    private HttpServer httpServer;
-    private String baseUrl;
-
     @BeforeEach
-    void setUp() throws IOException {
-        webhookFacade = mock(WebhookWorkflowExecutor.class);
+    void setUp() {
+        webhookWorkflowExecutor = mock(WebhookWorkflowExecutor.class);
         aiHubChatService = mock(AiHubChatService.class);
         webhookResumeRegistry = new WebhookResumeRegistry(
             new ConcurrentMapCacheManager(WebhookResumeRegistry.CACHE_NAME));
@@ -101,147 +96,84 @@ class WebhookBridgeAgentResumeTest {
         jobFacade = mock(JobFacade.class);
         inFlightAiHubRunRegistry = new InFlightAiHubRunRegistry();
 
-        InetAddress loopback = InetAddress.getLoopbackAddress();
-
-        httpServer = HttpServer.create(new InetSocketAddress(loopback, 0), 0);
-
-        httpServer.start();
-
-        baseUrl = "http://" + loopback.getHostAddress() + ":" + httpServer.getAddress()
-            .getPort();
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (httpServer != null) {
-            httpServer.stop(0);
-        }
+        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(createWorkflowChat()));
     }
 
     @Test
-    void testResumeWithSuccessfulJsonResponseStreamsAssistantMessage() throws AGUIException {
-        AtomicReference<String> capturedRequestBody = new AtomicReference<>();
-
-        httpServer.createContext("/resume", exchange -> {
-            capturedRequestBody.set(readBody(exchange));
-
-            byte[] response = "{\"message\": \"Got your answer.\"}".getBytes(StandardCharsets.UTF_8);
-
-            exchange.getResponseHeaders()
-                .set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody()
-                .write(response);
-            exchange.close();
+    void testResumeSendsTheAnswerToTheSuspendedJobInThisServer() throws AGUIException {
+        givenResume(JobResumeOutcome.OK, sseStreamBridge -> {
+            sseStreamBridge.onEvent("Got your answer.");
+            sseStreamBridge.onComplete();
         });
 
-        AiHubChat aiHubChat = createWorkflowChat();
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
 
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
-
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
-
-        WebhookBridgeAgent webhookBridgeAgent = createAgent();
-
-        webhookBridgeAgent.runAgent(parametersOf(buildInput("My answer is 42")), subscriber);
+        createAgent().runAgent(parametersOf(buildInput("My answer is 42")), subscriber);
 
         ArgumentCaptor<TextMessageContentEvent> contentCaptor = ArgumentCaptor.forClass(TextMessageContentEvent.class);
 
         verify(subscriber, timeout(5000)).onTextMessageContentEvent(contentCaptor.capture());
+        verify(subscriber, timeout(5000)).onRunFinishedEvent(any());
 
         assertThat(contentCaptor.getValue()
             .getDelta()).isEqualTo("Got your answer.");
-        assertThat(capturedRequestBody.get())
-            .as("Resume body must include the user's message, the chat's threadId and its conversation id")
-            .contains("My answer is 42")
-            .contains("\"chatId\":\"" + THREAD_ID + "\"")
-            .contains("\"conversationId\":\"workflow-chat:" + THREAD_ID + "\"");
+
+        verify(webhookWorkflowExecutor).resumeStreaming(
+            eq(RESUME_ID),
+            eq(
+                Map.of(
+                    "message", "My answer is 42", "chatId", THREAD_ID, "conversationId", "workflow-chat:" + THREAD_ID,
+                    "attachments", List.of())),
+            any(SseStreamBridge.class));
     }
 
     @Test
-    void testResumeWithNon2xxStatusEmitsRunError() throws AGUIException {
-        httpServer.createContext("/resume", exchange -> {
-            byte[] response = "internal error".getBytes(StandardCharsets.UTF_8);
+    void testResumeOfASuspendThatIsGoneEndsWithARunError() throws AGUIException {
+        givenResume(JobResumeOutcome.GONE, null);
 
-            exchange.sendResponseHeaders(500, response.length);
-            exchange.getResponseBody()
-                .write(response);
-            exchange.close();
-        });
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
 
-        AiHubChat aiHubChat = createWorkflowChat();
-
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
-
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
-
-        WebhookBridgeAgent webhookBridgeAgent = createAgent();
-
-        webhookBridgeAgent.runAgent(parametersOf(buildInput("ping")), subscriber);
+        createAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
 
         ArgumentCaptor<RunErrorEvent> errorCaptor = ArgumentCaptor.forClass(RunErrorEvent.class);
 
         verify(subscriber, timeout(5000)).onRunErrorEvent(errorCaptor.capture());
+        verify(subscriber, timeout(5000)).onRunFinalized(any());
 
         assertThat(errorCaptor.getValue()
-            .getError())
-                .contains("Workflow resume failed")
-                .contains("500");
+            .getError()).isEqualTo("Workflow resume failed: GONE");
+        assertThat(sessionMessages()).isEmpty();
     }
 
     @Test
-    void testResumeWithNonJsonBodyFallsBackToRawText() throws AGUIException {
-        httpServer.createContext("/resume", exchange -> {
-            byte[] response = "plain text reply".getBytes(StandardCharsets.UTF_8);
+    void testResumeThatThrowsEndsWithARunError() throws AGUIException {
+        when(webhookWorkflowExecutor.resumeStreaming(anyString(), anyMap(), any(SseStreamBridge.class)))
+            .thenThrow(new IllegalStateException("Resume failed"));
 
-            exchange.getResponseHeaders()
-                .set("Content-Type", "text/plain");
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody()
-                .write(response);
-            exchange.close();
-        });
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
 
-        AiHubChat aiHubChat = createWorkflowChat();
+        createAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
 
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
+        ArgumentCaptor<RunErrorEvent> errorCaptor = ArgumentCaptor.forClass(RunErrorEvent.class);
 
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
+        verify(subscriber, timeout(5000)).onRunErrorEvent(errorCaptor.capture());
+        verify(subscriber, timeout(5000)).onRunFinalized(any());
 
-        WebhookBridgeAgent webhookBridgeAgent = createAgent();
-
-        webhookBridgeAgent.runAgent(parametersOf(buildInput("ping")), subscriber);
-
-        ArgumentCaptor<TextMessageContentEvent> contentCaptor = ArgumentCaptor.forClass(TextMessageContentEvent.class);
-
-        verify(subscriber, timeout(5000)).onTextMessageContentEvent(contentCaptor.capture());
-
-        assertThat(contentCaptor.getValue()
-            .getDelta()).isEqualTo("plain text reply");
+        assertThat(errorCaptor.getValue()
+            .getError()).isEqualTo("Resume failed");
     }
 
     @Test
     void testStreamingResumeEmitsTextChunksAsTheyArrive() throws AGUIException {
-        httpServer.createContext("/resume", exchange -> {
-            byte[] response = "data: First chunk\n\ndata: Second chunk\n\n".getBytes(StandardCharsets.UTF_8);
-
-            exchange.getResponseHeaders()
-                .set("Content-Type", "text/event-stream");
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody()
-                .write(response);
-            exchange.close();
+        givenResume(JobResumeOutcome.OK, sseStreamBridge -> {
+            sseStreamBridge.onEvent("First chunk");
+            sseStreamBridge.onEvent("Second chunk");
+            sseStreamBridge.onComplete();
         });
 
-        AiHubChat aiHubChat = createWorkflowChat();
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
 
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
-
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
-
-        WebhookBridgeAgent webhookBridgeAgent = createAgent();
-
-        webhookBridgeAgent.runAgent(parametersOf(buildInput("ping")), subscriber);
+        createAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
 
         ArgumentCaptor<TextMessageContentEvent> contentCaptor = ArgumentCaptor.forClass(TextMessageContentEvent.class);
 
@@ -256,107 +188,64 @@ class WebhookBridgeAgentResumeTest {
     }
 
     @Test
-    void testStreamingResumeDecodesJsonEncodedTextChunks() throws AGUIException {
-        httpServer.createContext("/resume", exchange -> {
-            byte[] response = "data:\"Great\"\n\ndata:\" choice, Lis\"\n\ndata:\"bon\"\n\ndata:42\n\n"
-                .getBytes(StandardCharsets.UTF_8);
-
-            exchange.getResponseHeaders()
-                .set("Content-Type", "text/event-stream");
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody()
-                .write(response);
-            exchange.close();
-        });
-
-        AiHubChat aiHubChat = createWorkflowChat();
-
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
-
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
-
-        WebhookBridgeAgent webhookBridgeAgent = createAgent();
-
-        webhookBridgeAgent.runAgent(parametersOf(buildInput("Lisbon")), subscriber);
-
-        ArgumentCaptor<TextMessageContentEvent> contentCaptor = ArgumentCaptor.forClass(TextMessageContentEvent.class);
-
-        verify(subscriber, timeout(5000).times(4)).onTextMessageContentEvent(contentCaptor.capture());
-
-        String text = contentCaptor.getAllValues()
-            .stream()
-            .map(TextMessageContentEvent::getDelta)
-            .collect(Collectors.joining());
-
-        assertThat(text).isEqualTo("Great choice, Lisbon42");
-    }
-
-    @Test
     void testStreamingResumeReplyIsPersistedWithTheUserMessage() throws AGUIException {
-        httpServer.createContext("/resume", exchange -> {
-            byte[] response = "data: First chunk\n\ndata: Second chunk\n\n".getBytes(StandardCharsets.UTF_8);
-
-            exchange.getResponseHeaders()
-                .set("Content-Type", "text/event-stream");
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody()
-                .write(response);
-            exchange.close();
+        givenResume(JobResumeOutcome.OK, sseStreamBridge -> {
+            sseStreamBridge.onEvent("First chunk");
+            sseStreamBridge.onEvent("Second chunk");
+            sseStreamBridge.onComplete();
         });
 
-        AiHubChat aiHubChat = createWorkflowChat();
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
 
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
-
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
-
-        WebhookBridgeAgent webhookBridgeAgent = createAgent();
-
-        webhookBridgeAgent.runAgent(parametersOf(buildInput("My answer is 42")), subscriber);
+        createAgent().runAgent(parametersOf(buildInput("My answer is 42")), subscriber);
 
         verify(subscriber, timeout(5000)).onRunFinalized(any());
 
-        List<Message> sessionMessages = sessionRepository.findEvents(THREAD_ID, EventFilter.all())
-            .stream()
-            .map(SessionEvent::getMessage)
-            .toList();
-
-        assertThat(sessionMessages)
+        assertThat(sessionMessages())
             .extracting(Message::getMessageType, Message::getText)
             .containsExactly(
                 tuple(MessageType.USER, "My answer is 42"), tuple(MessageType.ASSISTANT, "First chunkSecond chunk"));
     }
 
     @Test
+    void testStreamingResumeReplyThatArrivesAfterTheTurnStartedIsPersisted() throws AGUIException {
+        AtomicReference<SseStreamBridge> sseStreamBridgeReference = new AtomicReference<>();
+
+        givenResume(JobResumeOutcome.OK, sseStreamBridgeReference::set);
+
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
+
+        createAgent().runAgent(parametersOf(buildInput("My answer is 42")), subscriber);
+
+        verify(webhookWorkflowExecutor, timeout(5000)).resumeStreaming(
+            eq(RESUME_ID), anyMap(), any(SseStreamBridge.class));
+        verify(subscriber, never()).onRunFinalized(any());
+
+        SseStreamBridge sseStreamBridge = sseStreamBridgeReference.get();
+
+        sseStreamBridge.onEvent("Later reply");
+        sseStreamBridge.onComplete();
+
+        verify(subscriber, timeout(5000)).onRunFinalized(any());
+
+        assertThat(sessionMessages())
+            .extracting(Message::getMessageType, Message::getText)
+            .containsExactly(
+                tuple(MessageType.USER, "My answer is 42"), tuple(MessageType.ASSISTANT, "Later reply"));
+    }
+
+    @Test
     void testStreamingResumeThatPausesAgainWithoutAReplyShowsAndPersistsTheWaitingMessage() throws AGUIException {
-        httpServer.createContext("/resume", exchange -> {
-            byte[] response = "event: suspended\ndata: \"\"\n\n".getBytes(StandardCharsets.UTF_8);
+        givenResume(JobResumeOutcome.OK, SseStreamBridge::onSuspend);
 
-            exchange.getResponseHeaders()
-                .set("Content-Type", "text/event-stream");
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody()
-                .write(response);
-            exchange.close();
-        });
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
 
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(createWorkflowChat()));
-
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
-
-        WebhookBridgeAgent webhookBridgeAgent = createAgent();
-
-        webhookBridgeAgent.runAgent(parametersOf(buildInput("Yes")), subscriber);
+        createAgent().runAgent(parametersOf(buildInput("Yes")), subscriber);
 
         verify(subscriber, timeout(5000)).onRunFinalized(any());
         verify(subscriber).onTextMessageContentEvent(any(TextMessageContentEvent.class));
 
-        List<Message> sessionMessages = sessionRepository.findEvents(THREAD_ID, EventFilter.all())
-            .stream()
-            .map(SessionEvent::getMessage)
-            .toList();
-
-        assertThat(sessionMessages)
+        assertThat(sessionMessages())
             .extracting(Message::getMessageType, Message::getText)
             .containsExactly(
                 tuple(MessageType.USER, "Yes"),
@@ -365,125 +254,62 @@ class WebhookBridgeAgentResumeTest {
 
     @Test
     void testStreamingResumeResultEventIsShownAndPersistedAsTheReply() throws AGUIException {
-        httpServer.createContext("/resume", exchange -> {
-            byte[] response = "event: result\ndata: {\"message\":\"Final answer\"}\n\n"
-                .getBytes(StandardCharsets.UTF_8);
-
-            exchange.getResponseHeaders()
-                .set("Content-Type", "text/event-stream");
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody()
-                .write(response);
-            exchange.close();
+        givenResume(JobResumeOutcome.OK, sseStreamBridge -> {
+            sseStreamBridge.onEvent(Map.of("event", "result", "result", Map.of("message", "Final answer")));
+            sseStreamBridge.onComplete();
         });
 
-        AiHubChat aiHubChat = createWorkflowChat();
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
 
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
-
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
-
-        WebhookBridgeAgent webhookBridgeAgent = createAgent();
-
-        webhookBridgeAgent.runAgent(parametersOf(buildInput("My answer is 42")), subscriber);
+        createAgent().runAgent(parametersOf(buildInput("My answer is 42")), subscriber);
 
         verify(subscriber, timeout(5000)).onRunFinalized(any());
 
-        List<Message> sessionMessages = sessionRepository.findEvents(THREAD_ID, EventFilter.all())
-            .stream()
-            .map(SessionEvent::getMessage)
-            .toList();
-
-        assertThat(sessionMessages)
+        assertThat(sessionMessages())
             .extracting(Message::getMessageType, Message::getText)
             .containsExactly(
                 tuple(MessageType.USER, "My answer is 42"), tuple(MessageType.ASSISTANT, "Final answer"));
     }
 
     @Test
-    void testStreamingResumeWithJsonDataParsesAsMapEvent() throws AGUIException {
-        httpServer.createContext("/resume", exchange -> {
-            byte[] response = "data: {\"event-type\":\"thinking\",\"text\":\"hmm\"}\n\n"
-                .getBytes(StandardCharsets.UTF_8);
-
-            exchange.getResponseHeaders()
-                .set("Content-Type", "text/event-stream");
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody()
-                .write(response);
-            exchange.close();
+    void testStreamingResumeMapEventIsEmittedAsACustomEvent() throws AGUIException {
+        givenResume(JobResumeOutcome.OK, sseStreamBridge -> {
+            sseStreamBridge.onEvent(Map.of("event-type", "thinking", "text", "hmm"));
+            sseStreamBridge.onComplete();
         });
 
-        AiHubChat aiHubChat = createWorkflowChat();
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
 
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
+        createAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
 
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
-
-        WebhookBridgeAgent webhookBridgeAgent = createAgent();
-
-        webhookBridgeAgent.runAgent(parametersOf(buildInput("ping")), subscriber);
-
-        verify(subscriber, timeout(5000)).onCustomEvent(any(com.agui.core.event.CustomEvent.class));
+        verify(subscriber, timeout(5000)).onCustomEvent(any(CustomEvent.class));
     }
 
     @Test
-    void testResumeUrlIsConsumedBeforeHttpCall() throws AGUIException {
-        httpServer.createContext("/resume", exchange -> {
-            byte[] response = "{\"message\": \"ok\"}".getBytes(StandardCharsets.UTF_8);
+    void testResumeUrlIsConsumedBeforeTheResume() throws AGUIException {
+        AtomicReference<String> pendingResumeUrlReference = new AtomicReference<>("not checked");
 
-            exchange.getResponseHeaders()
-                .set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody()
-                .write(response);
-            exchange.close();
-        });
+        doAnswer(invocation -> {
+            pendingResumeUrlReference.set(webhookResumeRegistry.consume(THREAD_ID));
 
-        AiHubChat aiHubChat = createWorkflowChat();
+            SseStreamBridge sseStreamBridge = invocation.getArgument(2);
 
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
+            sseStreamBridge.onComplete();
 
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
+            return JobResumeOutcome.OK;
+        })
+            .when(webhookWorkflowExecutor)
+            .resumeStreaming(eq(RESUME_ID), anyMap(), any(SseStreamBridge.class));
 
-        WebhookBridgeAgent webhookBridgeAgent = createAgent();
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
 
-        webhookBridgeAgent.runAgent(parametersOf(buildInput("ping")), subscriber);
-
-        verify(subscriber, timeout(5000)).onTextMessageContentEvent(any(TextMessageContentEvent.class));
-
-        assertThat(webhookResumeRegistry.consume(THREAD_ID))
-            .as("Resume URL must be consumed before the HTTP call so duplicates start fresh executions")
-            .isNull();
-    }
-
-    @Test
-    void testResumeRequestIsSentOverHttp11WithoutAnUpgradeHeader() throws AGUIException {
-        AtomicReference<String> upgradeHeader = new AtomicReference<>();
-
-        httpServer.createContext("/resume", exchange -> {
-            upgradeHeader.set(
-                exchange.getRequestHeaders()
-                    .getFirst("Upgrade"));
-
-            byte[] response = "{\"message\":\"done\"}".getBytes(StandardCharsets.UTF_8);
-
-            exchange.getResponseHeaders()
-                .set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody()
-                .write(response);
-            exchange.close();
-        });
-
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(createWorkflowChat()));
-
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
-
-        createAgent().runAgent(parametersOf(buildInput("hello")), subscriber);
+        createAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
 
         verify(subscriber, timeout(5000)).onRunFinalized(any());
-        assertThat(upgradeHeader.get()).isNull();
+
+        assertThat(pendingResumeUrlReference.get())
+            .as("Resume URL must be consumed before the resume so duplicates start fresh executions")
+            .isNull();
     }
 
     @Test
@@ -492,15 +318,13 @@ class WebhookBridgeAgentResumeTest {
 
         stopSink.tryEmitEmpty();
 
-        CountDownLatch streamReleaseLatch = new CountDownLatch(1);
+        givenResume(JobResumeOutcome.OK, sseStreamBridge -> {
+            sseStreamBridge.onEvent(Map.of("event", "start", "payload", Map.of("jobId", "77")));
+            sseStreamBridge.onEvent("First chunk");
+            sseStreamBridge.onComplete();
+        });
 
-        createStreamingResumeContext(streamReleaseLatch);
-
-        streamReleaseLatch.countDown();
-
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(createWorkflowChat()));
-
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
 
         createAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
 
@@ -511,13 +335,16 @@ class WebhookBridgeAgentResumeTest {
     @Test
     void testStopAfterTheResumedJobIdArrivedStopsTheJobOnce() throws AGUIException {
         Sinks.Empty<Void> stopSink = givenStopSink();
-        CountDownLatch streamReleaseLatch = new CountDownLatch(1);
+        AtomicReference<SseStreamBridge> sseStreamBridgeReference = new AtomicReference<>();
 
-        createStreamingResumeContext(streamReleaseLatch);
+        givenResume(JobResumeOutcome.OK, sseStreamBridge -> {
+            sseStreamBridgeReference.set(sseStreamBridge);
 
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(createWorkflowChat()));
+            sseStreamBridge.onEvent(Map.of("event", "start", "payload", Map.of("jobId", "77")));
+            sseStreamBridge.onEvent("First chunk");
+        });
 
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
 
         createAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
 
@@ -528,7 +355,9 @@ class WebhookBridgeAgentResumeTest {
 
         verify(jobFacade).stopJob(77L);
 
-        streamReleaseLatch.countDown();
+        SseStreamBridge sseStreamBridge = sseStreamBridgeReference.get();
+
+        sseStreamBridge.onSuspend();
 
         verify(subscriber, timeout(5000)).onRunFinalized(any());
         verify(jobFacade, times(1)).stopJob(77L);
@@ -537,13 +366,15 @@ class WebhookBridgeAgentResumeTest {
     @Test
     void testStopOnAResumedTurnStopsTheJobTheEarlierTurnReported() throws AGUIException {
         Sinks.Empty<Void> stopSink = givenStopSink();
-        CountDownLatch streamReleaseLatch = new CountDownLatch(1);
+        AtomicReference<SseStreamBridge> sseStreamBridgeReference = new AtomicReference<>();
 
-        createStreamingResumeContext(streamReleaseLatch, "data: First chunk\n\n");
+        givenResume(JobResumeOutcome.OK, sseStreamBridge -> {
+            sseStreamBridgeReference.set(sseStreamBridge);
 
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(createWorkflowChat()));
+            sseStreamBridge.onEvent("First chunk");
+        });
 
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume", 81L);
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL, 81L);
 
         createAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
 
@@ -553,54 +384,27 @@ class WebhookBridgeAgentResumeTest {
 
         verify(jobFacade).stopJob(81L);
 
-        streamReleaseLatch.countDown();
+        SseStreamBridge sseStreamBridge = sseStreamBridgeReference.get();
+
+        sseStreamBridge.onSuspend();
 
         verify(subscriber, timeout(5000)).onRunFinalized(any());
         verify(jobFacade, times(1)).stopJob(81L);
     }
 
     @Test
-    void testStopOnAResumedTurnStopsTheJobOfAStartFrame() throws AGUIException {
-        Sinks.Empty<Void> stopSink = givenStopSink();
-        CountDownLatch streamReleaseLatch = new CountDownLatch(1);
-
-        createStreamingResumeContext(streamReleaseLatch, "event: start\ndata: {\"jobId\":82}\n\ndata: First chunk\n\n");
-
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(createWorkflowChat()));
-
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
-
-        createAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
-
-        verify(subscriber, timeout(5000)).onTextMessageContentEvent(any(TextMessageContentEvent.class));
-
-        stopSink.tryEmitEmpty();
-
-        verify(jobFacade).stopJob(82L);
-
-        streamReleaseLatch.countDown();
-
-        verify(subscriber, timeout(5000)).onRunFinalized(any());
-    }
-
-    @Test
     void testAQuestionAskedOnAResumedTurnKeepsTheJobForTheNextResume() throws AGUIException {
-        httpServer.createContext("/resume", exchange -> {
-            byte[] response = ("data: {\"ask_user_question\":true,\"questions\":[{\"question\":\"Which account?\"}],"
-                + "\"resumeUrl\":\"" + baseUrl + "/resume-again\"}\n\nevent: suspended\ndata: \"\"\n\n")
-                    .getBytes(StandardCharsets.UTF_8);
+        String nextResumeUrl = "https://bytechef.example.com/job/resume/next-token";
 
-            exchange.getResponseHeaders()
-                .set("Content-Type", "text/event-stream");
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody()
-                .write(response);
-            exchange.close();
+        givenResume(JobResumeOutcome.OK, sseStreamBridge -> {
+            sseStreamBridge.onEvent(
+                Map.of(
+                    "ask_user_question", true, "questions", List.of(Map.of("question", "Which account?")),
+                    "resumeUrl", nextResumeUrl));
+            sseStreamBridge.onSuspend();
         });
 
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(createWorkflowChat()));
-
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume", 83L);
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL, 83L);
 
         createAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
 
@@ -608,26 +412,18 @@ class WebhookBridgeAgentResumeTest {
         verify(subscriber, never()).onTextMessageContentEvent(any(TextMessageContentEvent.class));
 
         assertThat(webhookResumeRegistry.consumePending(THREAD_ID))
-            .isEqualTo(new WebhookResumeRegistry.PendingResume(baseUrl + "/resume-again", 83L));
+            .isEqualTo(new WebhookResumeRegistry.PendingResume(nextResumeUrl, 83L));
     }
 
     @Test
     void testResumedJobFailureEmitsRunErrorAndPersistsNoReply() throws AGUIException {
-        httpServer.createContext("/resume", exchange -> {
-            byte[] response = "data: Partial\n\nevent: error\ndata: \"Job failed: boom\"\n\ndata: After\n\n"
-                .getBytes(StandardCharsets.UTF_8);
-
-            exchange.getResponseHeaders()
-                .set("Content-Type", "text/event-stream");
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody()
-                .write(response);
-            exchange.close();
+        givenResume(JobResumeOutcome.OK, sseStreamBridge -> {
+            sseStreamBridge.onEvent("Partial");
+            sseStreamBridge.onError(new RuntimeException("Job failed: boom"));
+            sseStreamBridge.onEvent("After");
         });
 
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(createWorkflowChat()));
-
-        webhookResumeRegistry.register(THREAD_ID, baseUrl + "/resume");
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
 
         createAgent().runAgent(parametersOf(buildInput("My answer is 42")), subscriber);
 
@@ -641,13 +437,31 @@ class WebhookBridgeAgentResumeTest {
 
         verify(subscriber, never()).onRunFinishedEvent(any());
 
-        List<Message> sessionMessages = sessionRepository.findEvents(THREAD_ID, EventFilter.all())
-            .stream()
-            .map(SessionEvent::getMessage)
-            .toList();
-
-        assertThat(sessionMessages).extracting(Message::getMessageType)
+        assertThat(sessionMessages()).extracting(Message::getMessageType)
             .doesNotContain(MessageType.ASSISTANT);
+    }
+
+    @Test
+    void testResumeIdIsTheLastPathSegmentOfTheResumeUrl() {
+        assertThat(WebhookBridgeAgent.resumeIdOf("https://bytechef.example.com/job/resume/abc.def")).isEqualTo(
+            "abc.def");
+        assertThat(WebhookBridgeAgent.resumeIdOf("https://bytechef.example.com/job/resume/abc/")).isEqualTo("abc");
+        assertThat(WebhookBridgeAgent.resumeIdOf("https://bytechef.example.com/job/resume/abc?x=1#y")).isEqualTo(
+            "abc");
+    }
+
+    private void givenResume(JobResumeOutcome outcome, Consumer<SseStreamBridge> resumedRun) {
+        doAnswer(invocation -> {
+            SseStreamBridge sseStreamBridge = invocation.getArgument(2);
+
+            if (outcome == JobResumeOutcome.OK && resumedRun != null) {
+                resumedRun.accept(sseStreamBridge);
+            }
+
+            return outcome;
+        })
+            .when(webhookWorkflowExecutor)
+            .resumeStreaming(eq(RESUME_ID), anyMap(), any(SseStreamBridge.class));
     }
 
     private Sinks.Empty<Void> givenStopSink() {
@@ -660,38 +474,11 @@ class WebhookBridgeAgentResumeTest {
         return stopSink;
     }
 
-    private void createStreamingResumeContext(CountDownLatch streamReleaseLatch) {
-        createStreamingResumeContext(
-            streamReleaseLatch, "data: {\"event\":\"start\",\"payload\":{\"jobId\":77}}\n\ndata: First chunk\n\n");
-    }
-
-    private void createStreamingResumeContext(CountDownLatch streamReleaseLatch, String firstFrames) {
-        httpServer.createContext("/resume", exchange -> {
-            exchange.getResponseHeaders()
-                .set("Content-Type", "text/event-stream");
-            exchange.sendResponseHeaders(200, 0);
-
-            try (OutputStream outputStream = exchange.getResponseBody()) {
-                outputStream.write(firstFrames.getBytes(StandardCharsets.UTF_8));
-                outputStream.flush();
-
-                if (!streamReleaseLatch.await(5, TimeUnit.SECONDS)) {
-                    throw new IOException("Stream release latch timed out");
-                }
-
-                outputStream.write("data: Last chunk\n\n".getBytes(StandardCharsets.UTF_8));
-            } catch (InterruptedException interruptedException) {
-                Thread currentThread = Thread.currentThread();
-
-                currentThread.interrupt();
-            }
-        });
-    }
-
-    private static String readBody(HttpExchange exchange) throws IOException {
-        try (InputStream inputStream = exchange.getRequestBody()) {
-            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
-        }
+    private List<Message> sessionMessages() {
+        return sessionRepository.findEvents(THREAD_ID, EventFilter.all())
+            .stream()
+            .map(SessionEvent::getMessage)
+            .toList();
     }
 
     private WebhookBridgeAgent createAgent() throws AGUIException {
@@ -700,7 +487,7 @@ class WebhookBridgeAgentResumeTest {
         when(workflowChatGuard.tryAdmit(anyString())).thenReturn(WorkflowChatGuard.AdmissionResult.admit());
 
         return new WebhookBridgeAgent(
-            webhookFacade, aiHubChatService, webhookResumeRegistry, jsonMapper,
+            webhookWorkflowExecutor, aiHubChatService, webhookResumeRegistry, jsonMapper,
             new AiHubSessionMemory(sessionRepository, null),
             workflowChatGuard, jobFacade, inFlightAiHubRunRegistry);
     }
