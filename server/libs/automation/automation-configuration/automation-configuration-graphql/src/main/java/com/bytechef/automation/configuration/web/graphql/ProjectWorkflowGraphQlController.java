@@ -21,6 +21,7 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.TemplateSource;
 import com.bytechef.automation.configuration.dto.SharedWorkflowDTO;
 import com.bytechef.automation.configuration.dto.WorkflowTemplateDTO;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
@@ -78,9 +79,9 @@ public class ProjectWorkflowGraphQlController {
 
     @MutationMapping
     public Long importWorkflowTemplate(
-        @Argument String id, @Argument Long projectId, @Argument boolean sharedWorkflow) {
+        @Argument String id, @Argument Long projectId, @Argument TemplateSource source) {
 
-        return projectWorkflowFacade.importWorkflowTemplate(projectId, id, sharedWorkflow);
+        return projectWorkflowFacade.importWorkflowTemplate(projectId, id, source);
     }
 
     @QueryMapping(name = "preBuiltWorkflowTemplates")
@@ -127,7 +128,7 @@ public class ProjectWorkflowGraphQlController {
     }
 
     @QueryMapping(name = "workflowTemplate")
-    public WorkflowTemplateDTO workflowTemplate(@Argument String id, @Argument boolean sharedWorkflow) {
-        return projectWorkflowFacade.getWorkflowTemplate(id, sharedWorkflow);
+    public WorkflowTemplateDTO workflowTemplate(@Argument String id, @Argument TemplateSource source) {
+        return projectWorkflowFacade.getWorkflowTemplate(id, source);
     }
 }

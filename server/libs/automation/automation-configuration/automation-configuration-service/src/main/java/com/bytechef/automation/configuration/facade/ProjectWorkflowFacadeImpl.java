@@ -27,6 +27,9 @@ import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.SharedTemplate;
+import com.bytechef.automation.configuration.domain.TemplateSource;
+import com.bytechef.automation.configuration.domain.TemplateType;
+import com.bytechef.automation.configuration.dto.OrganizationTemplateContentDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedWorkflowDTO;
 import com.bytechef.automation.configuration.dto.TemplateArchiveDTO;
@@ -108,6 +111,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
 
     private final ComponentDefinitionHelper componentDefinitionHelper;
     private final EnvironmentService environmentService;
+    private final ObjectProvider<OrganizationTemplateReader> organizationTemplateReaderProvider;
     private final PreBuiltTemplateService preBuiltTemplateService;
     private final List<ProjectContentContributor> projectContentContributors;
     private final ProjectDeploymentService projectDeploymentService;
@@ -145,7 +149,8 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         WorkflowTestConfigurationService workflowTestConfigurationService,
         WorkflowValidatorFacade workflowValidatorFacade, List<ProjectContentContributor> projectContentContributors,
         List<WorkflowUpdateGuard> workflowUpdateGuards,
-        TemplateArchiveService templateArchiveService) {
+        TemplateArchiveService templateArchiveService,
+        ObjectProvider<OrganizationTemplateReader> organizationTemplateReaderProvider) {
 
         this.componentDefinitionHelper = componentDefinitionHelper;
         this.preBuiltTemplateService = preBuiltTemplateService;
@@ -169,6 +174,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         this.workflowUpdateGuards = workflowUpdateGuards;
         this.workflowValidatorFacade = workflowValidatorFacade;
         this.templateArchiveService = templateArchiveService;
+        this.organizationTemplateReaderProvider = organizationTemplateReaderProvider;
     }
 
     @Override
@@ -519,43 +525,12 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
 
     @Override
     @Transactional(readOnly = true)
-    public WorkflowTemplateDTO getWorkflowTemplate(String id, boolean sharedWorkflow) {
-        if (!sharedWorkflow) {
-            return toWorkflowTemplateDTO(preBuiltTemplateService.getWorkflowTemplate(id));
-        }
-
-        SharedTemplate sharedTemplate = sharedTemplateService.getSharedTemplate(UUID.fromString(id));
-
-        if (sharedTemplate.getTemplate() == null) {
-            throw new IllegalStateException("Shared template is not available");
-        }
-
-        byte[] data;
-
-        try (InputStream inputStream = sharedTemplateFileStorage.getInputStream(sharedTemplate.getTemplate())) {
-            data = inputStream.readAllBytes();
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to import shared project", e);
-        }
-
-        TemplateFiles templateFiles = readTemplate(data);
-
-        WorkflowTemplateFile template = JsonUtils.read(templateFiles.templateJson, WorkflowTemplateFile.class);
-
-        Workflow workflow = new Workflow(templateFiles.workflowJson, Workflow.Format.JSON);
-
-        List<ComponentDefinition> componentDefinitions = componentDefinitionHelper.getComponentDefinitions(
-            workflow);
-
-        List<String> categories = template.categories() == null || template.categories()
-            .isEmpty()
-                ? List.of("other") : template.categories();
-
-        return new WorkflowTemplateDTO(
-            template.authorName(), template.authorEmail(), template.authorRole(), template.authorSocialLinks(),
-            categories, componentDefinitions, template.description(), id, template.lastModifiedDate(),
-            template.projectVersion(), publicUrl,
-            ComponentDefinitionHelper.toWorkflowDTO(workflow, componentDefinitions));
+    public WorkflowTemplateDTO getWorkflowTemplate(String id, TemplateSource source) {
+        return switch (source) {
+            case ORGANIZATION -> getOrganizationWorkflowTemplate(id);
+            case PREBUILT -> toWorkflowTemplateDTO(preBuiltTemplateService.getWorkflowTemplate(id));
+            case SHARED -> getSharedWorkflowTemplate(id);
+        };
     }
 
     @Override
@@ -582,30 +557,31 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     @Override
-    public long importWorkflowTemplate(long projectId, String id, boolean sharedWorkflow) {
-        if (!sharedWorkflow) {
-            WorkflowTemplate workflowTemplate = preBuiltTemplateService.getWorkflowTemplate(id);
+    @Audited(event = ProjectWorkflowAuditEvents.WORKFLOW_TEMPLATE_IMPORTED, data = {
+        @AuditData(key = "templateId", value = "#id"),
+        @AuditData(key = "source", value = "#source"),
+        @AuditData(key = "projectId", value = "#projectId"),
+        @AuditData(key = "workflowId", value = "#result")
+    })
+    @PreAuthorize("hasPermission(#projectId, 'Project', 'WORKFLOW_CREATE')")
+    public long importWorkflowTemplate(long projectId, String id, TemplateSource source) {
+        String definition = switch (source) {
+            case ORGANIZATION -> getLabeledDefinition(getOrganizationTemplateContent(id));
+            case PREBUILT -> {
+                WorkflowTemplate workflowTemplate = preBuiltTemplateService.getWorkflowTemplate(id);
 
-            ProjectWorkflow projectWorkflow = addWorkflow(
-                projectId, workflowTemplate.workflowDefinition()
-                    .toString());
+                yield String.valueOf(workflowTemplate.workflowDefinition());
+            }
+            case SHARED -> {
+                SharedTemplate sharedTemplate = sharedTemplateService.getSharedTemplate(UUID.fromString(id));
 
-            return projectWorkflow.getId();
-        }
+                TemplateFiles templateFiles = readTemplate(readSharedTemplateData(sharedTemplate));
 
-        SharedTemplate sharedTemplate = sharedTemplateService.getSharedTemplate(UUID.fromString(id));
+                yield templateFiles.workflowJson;
+            }
+        };
 
-        byte[] data;
-
-        try (InputStream inputStream = sharedTemplateFileStorage.getInputStream(sharedTemplate.getTemplate())) {
-            data = inputStream.readAllBytes();
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to import shared project", e);
-        }
-
-        TemplateFiles templateFiles = readTemplate(data);
-
-        ProjectWorkflow projectWorkflow = addWorkflow(projectId, templateFiles.workflowJson);
+        ProjectWorkflow projectWorkflow = addWorkflow(projectId, definition);
 
         return projectWorkflow.getId();
     }
@@ -689,6 +665,72 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         }
 
         return getProjectWorkflow(workflowId);
+    }
+
+    private OrganizationTemplateContentDTO getOrganizationTemplateContent(String id) {
+        return OrganizationTemplateHelper.getOrganizationTemplateContent(
+            organizationTemplateReaderProvider, id, TemplateType.WORKFLOW);
+    }
+
+    private WorkflowTemplateDTO getOrganizationWorkflowTemplate(String id) {
+        OrganizationTemplateContentDTO organizationTemplateContentDTO = getOrganizationTemplateContent(id);
+
+        WorkflowTemplateFile workflowTemplateFile = new WorkflowTemplateFile(
+            null, null, null, null, organizationTemplateContentDTO.categories(),
+            organizationTemplateContentDTO.description(), organizationTemplateContentDTO.snapshotDate(),
+            organizationTemplateContentDTO.sourceProjectVersion());
+
+        return toWorkflowTemplateDTO(id, getLabeledDefinition(organizationTemplateContentDTO), workflowTemplateFile);
+    }
+
+    private String getLabeledDefinition(OrganizationTemplateContentDTO organizationTemplateContentDTO) {
+        TemplateFiles templateFiles = readTemplate(organizationTemplateContentDTO.data());
+
+        Map<String, Object> definitionMap = JsonUtils.read(
+            toJsonDefinition(templateFiles.workflowJson), new TypeReference<>() {});
+
+        definitionMap.put("label", organizationTemplateContentDTO.name());
+
+        return JsonUtils.writeWithDefaultPrettyPrinter(definitionMap);
+    }
+
+    private WorkflowTemplateDTO getSharedWorkflowTemplate(String id) {
+        SharedTemplate sharedTemplate = sharedTemplateService.getSharedTemplate(UUID.fromString(id));
+
+        if (sharedTemplate.getTemplate() == null) {
+            throw new IllegalStateException("Shared template is not available");
+        }
+
+        TemplateFiles templateFiles = readTemplate(readSharedTemplateData(sharedTemplate));
+
+        return toWorkflowTemplateDTO(
+            id, templateFiles.workflowJson, JsonUtils.read(templateFiles.templateJson, WorkflowTemplateFile.class));
+    }
+
+    private byte[] readSharedTemplateData(SharedTemplate sharedTemplate) {
+        try (InputStream inputStream = sharedTemplateFileStorage.getInputStream(sharedTemplate.getTemplate())) {
+            return inputStream.readAllBytes();
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to import shared project", e);
+        }
+    }
+
+    private WorkflowTemplateDTO toWorkflowTemplateDTO(
+        String id, String definition, WorkflowTemplateFile workflowTemplateFile) {
+
+        Workflow workflow = new Workflow(definition, Workflow.Format.JSON);
+
+        List<ComponentDefinition> componentDefinitions = componentDefinitionHelper.getComponentDefinitions(workflow);
+
+        List<String> categories = CollectionUtils.isEmpty(workflowTemplateFile.categories())
+            ? List.of("other") : workflowTemplateFile.categories();
+
+        return new WorkflowTemplateDTO(
+            workflowTemplateFile.authorName(), workflowTemplateFile.authorEmail(), workflowTemplateFile.authorRole(),
+            workflowTemplateFile.authorSocialLinks(), categories, componentDefinitions,
+            workflowTemplateFile.description(), id, workflowTemplateFile.lastModifiedDate(),
+            workflowTemplateFile.projectVersion(), publicUrl,
+            ComponentDefinitionHelper.toWorkflowDTO(workflow, componentDefinitions));
     }
 
     private WorkflowTemplateDTO toWorkflowTemplateDTO(WorkflowTemplate workflowTemplate) {

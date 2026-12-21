@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -38,10 +39,15 @@ import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.SharedTemplate;
+import com.bytechef.automation.configuration.domain.TemplateSource;
+import com.bytechef.automation.configuration.domain.TemplateType;
 import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.dto.OrganizationTemplateContentDTO;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
+import com.bytechef.automation.configuration.dto.TemplateArchiveDTO;
+import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.automation.configuration.listener.ProjectDeleteEventListener;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
@@ -50,8 +56,10 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowServiceImpl;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
+import com.bytechef.automation.configuration.service.TemplateArchiveService;
 import com.bytechef.automation.configuration.util.ProjectDeploymentFacadeHelper;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.NotFoundException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.category.repository.CategoryRepository;
@@ -160,6 +168,9 @@ public class ProjectFacadeIntTest {
 
     @MockitoBean
     private PreBuiltTemplateService preBuiltTemplateService;
+
+    @Autowired
+    private TemplateArchiveService templateArchiveService;
 
     private Workspace workspace;
 
@@ -866,7 +877,7 @@ public class ProjectFacadeIntTest {
         when(preBuiltTemplateService.getPrebuiltTemplateData(any(String.class)))
             .thenReturn(projectZip);
 
-        ProjectTemplateDTO projectTemplateDTO = projectFacade.getProjectTemplate("any-id", false);
+        ProjectTemplateDTO projectTemplateDTO = projectFacade.getProjectTemplate("any-id", TemplateSource.PREBUILT);
 
         assertThat(projectTemplateDTO).isNotNull();
         assertThat(projectTemplateDTO.description()).isEqualTo("PB description");
@@ -909,9 +920,9 @@ public class ProjectFacadeIntTest {
             .thenReturn(projectZip);
 
         ProjectTemplateDTO firstProjectTemplateDTO = Objects.requireNonNull(
-            projectFacade.getProjectTemplate("stable-id", false));
+            projectFacade.getProjectTemplate("stable-id", TemplateSource.PREBUILT));
         ProjectTemplateDTO secondProjectTemplateDTO = Objects.requireNonNull(
-            projectFacade.getProjectTemplate("stable-id", false));
+            projectFacade.getProjectTemplate("stable-id", TemplateSource.PREBUILT));
 
         List<String> firstIds = firstProjectTemplateDTO.workflows()
             .stream()
@@ -933,7 +944,7 @@ public class ProjectFacadeIntTest {
             .thenThrow(
                 HttpClientErrorException.create(HttpStatus.NOT_FOUND, "Not Found", HttpHeaders.EMPTY, null, null));
 
-        assertThat(projectFacade.getProjectTemplate("missing-id", false)).isNull();
+        assertThat(projectFacade.getProjectTemplate("missing-id", TemplateSource.PREBUILT)).isNull();
     }
 
     @Test
@@ -988,7 +999,7 @@ public class ProjectFacadeIntTest {
         when(sharedTemplateService.getSharedTemplate(UUID.fromString(projectUuid)))
             .thenReturn(sharedTemplate);
 
-        ProjectTemplateDTO projectTemplateDTO = projectFacade.getProjectTemplate(projectUuid, true);
+        ProjectTemplateDTO projectTemplateDTO = projectFacade.getProjectTemplate(projectUuid, TemplateSource.SHARED);
 
         assertThat(projectTemplateDTO).isNotNull();
         assertThat(projectTemplateDTO.description()).isEqualTo("Shared description");
@@ -1315,7 +1326,8 @@ public class ProjectFacadeIntTest {
         when(preBuiltTemplateService.getPrebuiltTemplateData(any(String.class)))
             .thenReturn(projectZip);
 
-        long importedProjectId = projectFacade.importProjectTemplate("any-id", workspace.getId(), false);
+        long importedProjectId =
+            projectFacade.importProjectTemplate("any-id", workspace.getId(), TemplateSource.PREBUILT);
 
         assertThat(importedProjectId).isGreaterThan(0);
 
@@ -1374,7 +1386,8 @@ public class ProjectFacadeIntTest {
         when(sharedTemplateService.getSharedTemplate(UUID.fromString(projectUuid)))
             .thenReturn(sharedTemplate);
 
-        long importedProjectId = projectFacade.importProjectTemplate(projectUuid, workspace.getId(), true);
+        long importedProjectId =
+            projectFacade.importProjectTemplate(projectUuid, workspace.getId(), TemplateSource.SHARED);
 
         assertThat(importedProjectId).isGreaterThan(0);
 
@@ -1420,9 +1433,32 @@ public class ProjectFacadeIntTest {
             .thenReturn(sharedTemplate);
 
         RuntimeException exception = Assertions.assertThrows(
-            RuntimeException.class, () -> projectFacade.getProjectTemplate(projectUuid, true));
+            RuntimeException.class, () -> projectFacade.getProjectTemplate(projectUuid, TemplateSource.SHARED));
 
         assertThat(exception.getMessage()).contains("The template.json entry is missing");
+    }
+
+    @Test
+    public void testGetProjectTemplateOrganizationRefusedWithoutReader() {
+        String templateId = String.valueOf(UUID.randomUUID());
+
+        assertThatThrownBy(() -> projectFacade.getProjectTemplate(templateId, TemplateSource.ORGANIZATION))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("Organization templates are not available");
+
+        verifyNoInteractions(preBuiltTemplateService);
+    }
+
+    @Test
+    public void testImportProjectTemplateOrganizationRefusedWithoutReader() {
+        String templateId = String.valueOf(UUID.randomUUID());
+
+        assertThatThrownBy(
+            () -> projectFacade.importProjectTemplate(templateId, workspace.getId(), TemplateSource.ORGANIZATION))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage("Organization templates are not available");
+
+        verifyNoInteractions(preBuiltTemplateService);
     }
 
     @Test
@@ -1803,6 +1839,104 @@ public class ProjectFacadeIntTest {
     }
 
     @Nested
+    class OrganizationTemplates {
+
+        private static final Instant SNAPSHOT_DATE = Instant.parse("2026-03-04T05:06:07Z");
+        private static final UUID TEMPLATE_UUID = UUID.fromString("6f0a7c0e-5f3c-4c0e-9f0d-0d6f1c2b3a41");
+        private static final String TEMPLATE_ID = String.valueOf(TEMPLATE_UUID);
+
+        @MockitoBean
+        private OrganizationTemplateReader organizationTemplateReader;
+
+        @BeforeEach
+        void beforeEach() {
+            when(preBuiltTemplateService.getPrebuiltTemplateData(any())).thenThrow(
+                new IllegalStateException("The template catalog is turned off"));
+        }
+
+        @Test
+        void testGetProjectTemplateOrganizationDoesNotTouchCatalog() {
+            stubTemplateContent("Organization Template", List.of("sales"));
+
+            ProjectTemplateDTO projectTemplateDTO = Objects.requireNonNull(
+                projectFacade.getProjectTemplate(TEMPLATE_ID, TemplateSource.ORGANIZATION));
+
+            ProjectTemplateDTO.ProjectInfo projectInfo = projectTemplateDTO.project();
+
+            assertThat(projectTemplateDTO.id()).isEqualTo(TEMPLATE_ID);
+            assertThat(projectTemplateDTO.description()).isEqualTo("Content description");
+            assertThat(projectTemplateDTO.categories()).containsExactly("sales");
+            assertThat(projectTemplateDTO.lastModifiedDate()).isEqualTo(SNAPSHOT_DATE);
+            assertThat(projectTemplateDTO.projectVersion()).isEqualTo(7);
+            assertThat(projectTemplateDTO.featured()).isFalse();
+            assertThat(projectInfo.name()).isEqualTo("Organization Template");
+            assertThat(projectTemplateDTO.workflows()).hasSize(1);
+
+            verifyNoInteractions(preBuiltTemplateService);
+        }
+
+        @Test
+        void testGetProjectTemplateOrganizationWithoutCategoriesFallsBackToOther() {
+            stubTemplateContent("Organization Template", List.of());
+
+            ProjectTemplateDTO projectTemplateDTO = Objects.requireNonNull(
+                projectFacade.getProjectTemplate(TEMPLATE_ID, TemplateSource.ORGANIZATION));
+
+            assertThat(projectTemplateDTO.categories()).containsExactly("other");
+        }
+
+        @Test
+        void testImportProjectTemplateOrganizationUsesTemplateNameAsProjectName() {
+            stubTemplateContent("Organization Template", List.of());
+
+            long projectId = projectFacade.importProjectTemplate(
+                TEMPLATE_ID, workspace.getId(), TemplateSource.ORGANIZATION);
+
+            Project project = projectRepository.findById(projectId)
+                .orElseThrow();
+
+            assertThat(project.getName()).isEqualTo("Organization Template");
+            assertThat(projectWorkflowRepository.findAllByProjectIdAndProjectVersion(projectId, 1)).hasSize(1);
+
+            verifyNoInteractions(preBuiltTemplateService);
+        }
+
+        @Test
+        void testOrganizationTemplateNotFound() {
+            when(organizationTemplateReader.fetchOrganizationTemplateContent(any(), any()))
+                .thenReturn(Optional.empty());
+
+            for (String templateId : List.of(TEMPLATE_ID, "not-a-uuid")) {
+                assertThatThrownBy(() -> projectFacade.getProjectTemplate(templateId, TemplateSource.ORGANIZATION))
+                    .isInstanceOfSatisfying(
+                        NotFoundException.class, exception -> assertThat(exception.getErrorKey())
+                            .isEqualTo(ProjectErrorType.ORGANIZATION_TEMPLATE_NOT_FOUND.getErrorKey()));
+                assertThatThrownBy(
+                    () -> projectFacade.importProjectTemplate(
+                        templateId, workspace.getId(), TemplateSource.ORGANIZATION))
+                            .isInstanceOfSatisfying(
+                                NotFoundException.class, exception -> assertThat(exception.getErrorKey())
+                                    .isEqualTo(ProjectErrorType.ORGANIZATION_TEMPLATE_NOT_FOUND.getErrorKey()));
+            }
+        }
+
+        private void stubTemplateContent(String name, List<String> categories) {
+            ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+            projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+            TemplateArchiveDTO templateArchiveDTO = templateArchiveService.createProjectArchive(
+                projectDTO.id(), 1, null);
+
+            when(organizationTemplateReader.fetchOrganizationTemplateContent(TEMPLATE_UUID, TemplateType.PROJECT))
+                .thenReturn(
+                    Optional.of(
+                        new OrganizationTemplateContentDTO(
+                            name, "Content description", categories, templateArchiveDTO.data(), SNAPSHOT_DATE, 7)));
+        }
+    }
+
+    @Nested
     @ContextConfiguration(classes = PreAuthorizeEnforcement.MethodSecurityConfiguration.class)
     class PreAuthorizeEnforcement {
 
@@ -1838,7 +1972,7 @@ public class ProjectFacadeIntTest {
                 () -> projectFacade.importProject(new byte[0], WORKSPACE_ID));
             assertRequiresScope(
                 WORKSPACE_ID, "Workspace", "PROJECT_CREATE",
-                () -> projectFacade.importProjectTemplate("template", WORKSPACE_ID, false));
+                () -> projectFacade.importProjectTemplate("template", WORKSPACE_ID, TemplateSource.PREBUILT));
         }
 
         @Test

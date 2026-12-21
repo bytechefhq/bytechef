@@ -12,14 +12,38 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.configuration.domain.TemplateSource;
+import com.bytechef.automation.configuration.facade.ProjectVersionWorkflowChangeFacade;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacadeImpl;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
+import com.bytechef.automation.configuration.service.ProjectDeploymentService;
+import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
+import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.configuration.service.SharedTemplateService;
+import com.bytechef.automation.configuration.service.TemplateArchiveService;
+import com.bytechef.automation.configuration.util.ComponentDefinitionHelper;
+import com.bytechef.config.ApplicationProperties;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.configuration.cache.WorkflowCacheManager;
+import com.bytechef.platform.configuration.facade.WorkflowFacade;
+import com.bytechef.platform.configuration.service.EnvironmentService;
+import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.file.storage.SharedTemplateFileStorage;
+import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
@@ -34,6 +58,8 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * @version ee
@@ -112,6 +138,47 @@ class PreAuthorizeProxyEnforcementIntTest {
         when(permissionService.hasResourceScope(1L, "Project", "WORKFLOW_VIEW")).thenReturn(true);
 
         guardedProjectMutations.getProject(1L);
+    }
+
+    @Nested
+    @ContextConfiguration(classes = ProjectWorkflowFacadeImpl.class)
+    @MockitoBean(types = {
+        ApplicationProperties.class, ComponentDefinitionHelper.class, EnvironmentService.class,
+        PreBuiltTemplateService.class, ProjectDeploymentService.class, ProjectDeploymentWorkflowService.class,
+        ProjectService.class, ProjectVersionWorkflowChangeFacade.class, ProjectWorkflowService.class,
+        SharedTemplateFileStorage.class, SharedTemplateService.class, TemplateArchiveService.class,
+        WorkflowCacheManager.class, WorkflowFacade.class, WorkflowService.class,
+        WorkflowTestConfigurationService.class, WorkflowValidatorFacade.class
+    })
+    class ProjectWorkflowFacadeEnforcement {
+
+        private static final long PROJECT_ID = 11L;
+
+        @Autowired
+        private ProjectWorkflowFacade projectWorkflowFacade;
+
+        @Autowired
+        private ProjectWorkflowService projectWorkflowService;
+
+        @Test
+        void testImportWorkflowTemplateRequiresWorkflowCreate() {
+            when(permissionService.hasResourceScope(PROJECT_ID, "Project", "WORKFLOW_VIEW")).thenReturn(true);
+
+            String templateId = String.valueOf(UUID.randomUUID());
+
+            assertThatThrownBy(
+                () -> projectWorkflowFacade.importWorkflowTemplate(PROJECT_ID, templateId, TemplateSource.ORGANIZATION))
+                    .isInstanceOf(AccessDeniedException.class);
+
+            verifyNoInteractions(projectWorkflowService);
+
+            when(permissionService.hasResourceScope(PROJECT_ID, "Project", "WORKFLOW_CREATE")).thenReturn(true);
+
+            assertThatThrownBy(
+                () -> projectWorkflowFacade.importWorkflowTemplate(PROJECT_ID, templateId, TemplateSource.ORGANIZATION))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("Organization templates are not available");
+        }
     }
 
     // @SpringBootConfiguration (not @TestConfiguration) because @SpringBootTest(classes = Config.class) requires a

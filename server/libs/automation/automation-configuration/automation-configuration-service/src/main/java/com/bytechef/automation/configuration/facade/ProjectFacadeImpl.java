@@ -25,6 +25,9 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.SharedTemplate;
+import com.bytechef.automation.configuration.domain.TemplateSource;
+import com.bytechef.automation.configuration.domain.TemplateType;
+import com.bytechef.automation.configuration.dto.OrganizationTemplateContentDTO;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO.ComponentDefinitionTuple;
@@ -110,6 +113,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
     private final CategoryService categoryService;
     private final ComponentDefinitionHelper componentDefinitionHelper;
+    private final ObjectProvider<OrganizationTemplateReader> organizationTemplateReaderProvider;
     private final PreBuiltTemplateService preBuiltTemplateService;
     private final ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider;
     private final ProjectOwnershipService projectOwnershipService;
@@ -147,7 +151,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
         List<WorkflowPreDeleteListener> workflowPreDeleteListeners,
         List<ProjectDeleteEventListener> projectDeleteEventListeners,
         List<ProjectContentContributor> projectContentContributors,
-        TemplateArchiveService templateArchiveService) {
+        TemplateArchiveService templateArchiveService,
+        ObjectProvider<OrganizationTemplateReader> organizationTemplateReaderProvider) {
 
         this.categoryService = categoryService;
         this.componentDefinitionHelper = componentDefinitionHelper;
@@ -171,6 +176,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
         this.projectDeleteEventListeners = projectDeleteEventListeners;
         this.projectContentContributors = projectContentContributors;
         this.templateArchiveService = templateArchiveService;
+        this.organizationTemplateReaderProvider = organizationTemplateReaderProvider;
     }
 
     @Override
@@ -392,52 +398,12 @@ public class ProjectFacadeImpl implements ProjectFacade {
     @Override
     @Transactional(readOnly = true)
     @Nullable
-    public ProjectTemplateDTO getProjectTemplate(String id, boolean sharedProject) {
-        byte[] data;
-
-        if (sharedProject) {
-            SharedTemplate sharedTemplate = sharedTemplateService.getSharedTemplate(UUID.fromString(id));
-
-            if (sharedTemplate.getTemplate() == null) {
-                throw new IllegalStateException("Shared template is not available");
-            }
-
-            try (InputStream inputStream = sharedTemplateFileStorage.getInputStream(sharedTemplate.getTemplate())) {
-                data = inputStream.readAllBytes();
-            } catch (IOException e) {
-                throw new RuntimeException("Failed to import shared project", e);
-            }
-        } else {
-            try {
-                data = preBuiltTemplateService.getPrebuiltTemplateData(id);
-            } catch (HttpClientErrorException.NotFound notFound) {
-                return null;
-            }
-        }
-
-        TemplateFiles templateFiles = readTemplate(data, true);
-
-        ProjectFile projectFile = JsonUtils.read(templateFiles.projectJson, ProjectFile.class);
-        ProjectTemplateFile template = JsonUtils.read(templateFiles.templateJson, ProjectTemplateFile.class);
-
-        List<Workflow> workflows = getWorkflows(templateFiles);
-
-        List<ComponentDefinitionTuple> componentDefinitions = getComponentDefinitions(workflows);
-
-        ProjectTemplateDTO.ProjectInfo newProjectInfo = new ProjectTemplateDTO.ProjectInfo(
-            projectFile.name(), projectFile.description());
-        List<WorkflowInfo> workflowInfos = workflows.stream()
-            .map(workflow -> toWorkflowInfo(workflow, componentDefinitions))
-            .toList();
-
-        List<String> categories = template.categories() == null || template.categories()
-            .isEmpty()
-                ? List.of("other") : template.categories();
-
-        return new ProjectTemplateDTO(
-            template.authorName(), template.authorEmail(), template.authorRole(), template.authorSocialLinks(),
-            categories, componentDefinitions, template.description(), Boolean.TRUE.equals(template.featured()), id,
-            template.lastModifiedDate(), newProjectInfo, template.projectVersion(), publicUrl, workflowInfos);
+    public ProjectTemplateDTO getProjectTemplate(String id, TemplateSource source) {
+        return switch (source) {
+            case ORGANIZATION -> getOrganizationProjectTemplate(id);
+            case PREBUILT -> getPreBuiltProjectTemplate(id);
+            case SHARED -> getSharedProjectTemplate(id);
+        };
     }
 
     @Override
@@ -448,7 +414,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
             .map(fileItem -> {
                 try {
                     ProjectTemplateDTO projectTemplateDTO = getProjectTemplate(
-                        EncodingUtils.base64EncodeToString(fileItem.path()), false);
+                        EncodingUtils.base64EncodeToString(fileItem.path()), TemplateSource.PREBUILT);
 
                     if (projectTemplateDTO == null) {
                         return null;
@@ -556,32 +522,33 @@ public class ProjectFacadeImpl implements ProjectFacade {
     })
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'PROJECT_CREATE')")
     public long importProject(byte[] projectData, long workspaceId) {
-        return importProjectTemplate(projectData, workspaceId);
+        return importProjectTemplate(projectData, null, workspaceId);
     }
 
     @Override
     @Audited(event = ProjectAuditEvents.PROJECT_TEMPLATE_IMPORTED, data = {
         @AuditData(key = "templateId", value = "#id"),
+        @AuditData(key = "source", value = "#source"),
         @AuditData(key = "projectId", value = "#result"),
         @AuditData(key = "workspaceId", value = "#workspaceId")
     })
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'PROJECT_CREATE')")
-    public long importProjectTemplate(String id, long workspaceId, boolean sharedProject) {
-        byte[] data;
+    public long importProjectTemplate(String id, long workspaceId, TemplateSource source) {
+        return switch (source) {
+            case ORGANIZATION -> {
+                OrganizationTemplateContentDTO organizationTemplateContentDTO = getOrganizationTemplateContent(id);
 
-        if (sharedProject) {
-            SharedTemplate sharedTemplate = sharedTemplateService.getSharedTemplate(UUID.fromString(id));
-
-            try (InputStream inputStream = sharedTemplateFileStorage.getInputStream(sharedTemplate.getTemplate())) {
-                data = inputStream.readAllBytes();
-            } catch (IOException e) {
-                throw new RuntimeException("Failed to import shared project", e);
+                yield importProjectTemplate(
+                    organizationTemplateContentDTO.data(), organizationTemplateContentDTO.name(), workspaceId);
             }
-        } else {
-            data = preBuiltTemplateService.getPrebuiltTemplateData(id);
-        }
+            case PREBUILT -> importProjectTemplate(
+                preBuiltTemplateService.getPrebuiltTemplateData(id), null, workspaceId);
+            case SHARED -> {
+                SharedTemplate sharedTemplate = sharedTemplateService.getSharedTemplate(UUID.fromString(id));
 
-        return importProjectTemplate(data, workspaceId);
+                yield importProjectTemplate(readSharedTemplateData(sharedTemplate), null, workspaceId);
+            }
+        };
     }
 
     @Override
@@ -934,7 +901,92 @@ public class ProjectFacadeImpl implements ProjectFacade {
         return componentDefinitions;
     }
 
-    private long importProjectTemplate(byte[] projectData, long workspaceId) {
+    private OrganizationTemplateContentDTO getOrganizationTemplateContent(String id) {
+        return OrganizationTemplateHelper.getOrganizationTemplateContent(
+            organizationTemplateReaderProvider, id, TemplateType.PROJECT);
+    }
+
+    private ProjectTemplateDTO getOrganizationProjectTemplate(String id) {
+        OrganizationTemplateContentDTO organizationTemplateContentDTO = getOrganizationTemplateContent(id);
+
+        TemplateFiles templateFiles = readTemplate(organizationTemplateContentDTO.data(), false);
+
+        ProjectFile projectFile = JsonUtils.read(templateFiles.projectJson, ProjectFile.class);
+
+        ProjectTemplateFile projectTemplateFile = new ProjectTemplateFile(
+            null, null, null, null, organizationTemplateContentDTO.categories(),
+            organizationTemplateContentDTO.description(), false, organizationTemplateContentDTO.snapshotDate(),
+            organizationTemplateContentDTO.sourceProjectVersion());
+
+        return toProjectTemplateDTO(
+            id, organizationTemplateContentDTO.name(), projectFile.description(), templateFiles, projectTemplateFile);
+    }
+
+    private @Nullable ProjectTemplateDTO getPreBuiltProjectTemplate(String id) {
+        byte[] data;
+
+        try {
+            data = preBuiltTemplateService.getPrebuiltTemplateData(id);
+        } catch (HttpClientErrorException.NotFound notFound) {
+            return null;
+        }
+
+        return toProjectTemplateDTO(id, data);
+    }
+
+    private ProjectTemplateDTO getSharedProjectTemplate(String id) {
+        SharedTemplate sharedTemplate = sharedTemplateService.getSharedTemplate(UUID.fromString(id));
+
+        if (sharedTemplate.getTemplate() == null) {
+            throw new IllegalStateException("Shared template is not available");
+        }
+
+        return toProjectTemplateDTO(id, readSharedTemplateData(sharedTemplate));
+    }
+
+    private byte[] readSharedTemplateData(SharedTemplate sharedTemplate) {
+        try (InputStream inputStream = sharedTemplateFileStorage.getInputStream(sharedTemplate.getTemplate())) {
+            return inputStream.readAllBytes();
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to import shared project", e);
+        }
+    }
+
+    private ProjectTemplateDTO toProjectTemplateDTO(String id, byte[] data) {
+        TemplateFiles templateFiles = readTemplate(data, true);
+
+        ProjectFile projectFile = JsonUtils.read(templateFiles.projectJson, ProjectFile.class);
+
+        return toProjectTemplateDTO(
+            id, projectFile.name(), projectFile.description(), templateFiles,
+            JsonUtils.read(templateFiles.templateJson, ProjectTemplateFile.class));
+    }
+
+    private ProjectTemplateDTO toProjectTemplateDTO(
+        String id, String projectName, String projectDescription, TemplateFiles templateFiles,
+        ProjectTemplateFile projectTemplateFile) {
+
+        List<Workflow> workflows = getWorkflows(templateFiles);
+
+        List<ComponentDefinitionTuple> componentDefinitions = getComponentDefinitions(workflows);
+
+        List<WorkflowInfo> workflowInfos = workflows.stream()
+            .map(workflow -> toWorkflowInfo(workflow, componentDefinitions))
+            .toList();
+
+        List<String> categories = CollectionUtils.isEmpty(projectTemplateFile.categories())
+            ? List.of("other") : projectTemplateFile.categories();
+
+        return new ProjectTemplateDTO(
+            projectTemplateFile.authorName(), projectTemplateFile.authorEmail(), projectTemplateFile.authorRole(),
+            projectTemplateFile.authorSocialLinks(), categories, componentDefinitions,
+            projectTemplateFile.description(), Boolean.TRUE.equals(projectTemplateFile.featured()), id,
+            projectTemplateFile.lastModifiedDate(),
+            new ProjectTemplateDTO.ProjectInfo(projectName, projectDescription), projectTemplateFile.projectVersion(),
+            publicUrl, workflowInfos);
+    }
+
+    private long importProjectTemplate(byte[] projectData, @Nullable String projectName, long workspaceId) {
         TemplateFiles templateFiles = readTemplate(projectData, false);
 
         ProjectFile projectFile = readProjectFileEntry(templateFiles.projectJson, ProjectFile.class, "project.json");
@@ -945,9 +997,11 @@ public class ProjectFacadeImpl implements ProjectFacade {
                 ProjectErrorType.INVALID_PROJECT_FILE);
         }
 
+        boolean projectFileNameUsed = projectName == null || templateFiles.codeWorkflowLanguage != null;
+
         Project project = new Project();
 
-        project.setName(projectFile.name());
+        project.setName(projectFileNameUsed ? projectFile.name() : projectName);
         project.setDescription(projectFile.description());
         project.setWorkspaceId(workspaceId);
 

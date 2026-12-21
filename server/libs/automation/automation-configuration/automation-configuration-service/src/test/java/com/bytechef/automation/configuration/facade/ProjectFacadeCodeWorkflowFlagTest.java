@@ -108,7 +108,7 @@ class ProjectFacadeCodeWorkflowFlagTest {
             mock(SharedTemplateFileStorage.class), mock(SharedTemplateService.class), tagService,
             mock(WorkflowService.class), mock(WorkflowTestConfigurationService.class),
             mock(WorkflowNodeTestOutputService.class), List.of(), List.of(), List.of(),
-            mock(TemplateArchiveService.class));
+            mock(TemplateArchiveService.class), mock(ObjectProvider.class));
 
         when(project.getId()).thenReturn(PROJECT_ID);
         when(projectService.getProject(PROJECT_ID)).thenReturn(project);

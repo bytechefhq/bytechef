@@ -1,7 +1,7 @@
 extend type Query {
     preBuiltProjectTemplates(query: String, category: String): [ProjectTemplate!]!
     project(id: ID): Project
-    projectTemplate(id: String!, sharedProject: Boolean!): ProjectTemplate
+    projectTemplate(id: String!, source: TemplateSource!): ProjectTemplate
     projects: [Project]
     sharedProject(projectUuid: String!): SharedProject
 }
@@ -9,7 +9,7 @@ extend type Query {
 extend type Mutation {
     deleteSharedProject(id: ID!): Boolean!
     exportSharedProject(id: ID!, description: String): Boolean
-    importProjectTemplate(id: String!, workspaceId: ID!, sharedProject: Boolean!): ID!
+    importProjectTemplate(id: String!, workspaceId: ID!, source: TemplateSource!): ID!
 }
 
 type Project {
@@ -58,4 +58,10 @@ type WorkflowInfo {
     label: String!
     id: String!
     workflow: Workflow!
+}
+
+enum TemplateSource {
+    ORGANIZATION
+    PREBUILT
+    SHARED
 }

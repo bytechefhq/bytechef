@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.configuration.remote.client.facade;
 
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
+import com.bytechef.automation.configuration.domain.TemplateSource;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
@@ -65,7 +66,7 @@ public class RemoteProjectFacadeClient implements ProjectFacade {
     }
 
     @Override
-    public ProjectTemplateDTO getProjectTemplate(String id, boolean sharedProject) {
+    public ProjectTemplateDTO getProjectTemplate(String id, TemplateSource source) {
         throw new UnsupportedOperationException();
     }
 
@@ -108,7 +109,7 @@ public class RemoteProjectFacadeClient implements ProjectFacade {
     }
 
     @Override
-    public long importProjectTemplate(String id, long workspaceId, boolean sharedProject) {
+    public long importProjectTemplate(String id, long workspaceId, TemplateSource source) {
         throw new UnsupportedOperationException();
     }
 
