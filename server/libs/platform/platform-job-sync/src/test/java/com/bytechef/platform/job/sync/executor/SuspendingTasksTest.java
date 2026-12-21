@@ -65,6 +65,44 @@ class SuspendingTasksTest {
         assertThat(SuspendingTasks.isSuspending(workflowTask)).isFalse();
     }
 
+    @Test
+    void testIsSuspendingForRequestApprovalToolElement() {
+        WorkflowTask workflowTask = new WorkflowTask(
+            Map.of(
+                "name", "agent", "type", "aiAgent/v1/chat",
+                "clusterElements", Map.of(
+                    "tools", List.of(Map.of("name", "requestApproval_1", "type", "approval/v1/requestApproval")))));
+
+        assertThat(SuspendingTasks.isSuspending(workflowTask)).isTrue();
+    }
+
+    @Test
+    void testIsSuspendingForNestedRequestApprovalToolElement() {
+        WorkflowTask workflowTask = new WorkflowTask(
+            Map.of(
+                "name", "agent", "type", "aiAgent/v1/chat",
+                "clusterElements", Map.of(
+                    "tools", List.of(
+                        Map.of(
+                            "name", "subagent", "type", "aiAgentUtils/v1/subagent",
+                            "clusterElements", Map.of(
+                                "tools", List.of(
+                                    Map.of("name", "requestApproval_1", "type", "approval/v1/requestApproval"))))))));
+
+        assertThat(SuspendingTasks.isSuspending(workflowTask)).isTrue();
+    }
+
+    @Test
+    void testIsNotSuspendingForOtherApprovalComponentElement() {
+        WorkflowTask workflowTask = new WorkflowTask(
+            Map.of(
+                "name", "agent", "type", "aiAgent/v1/chat",
+                "clusterElements", Map.of(
+                    "tools", List.of(Map.of("name", "other", "type", "approval/v1/somethingElse")))));
+
+        assertThat(SuspendingTasks.isSuspending(workflowTask)).isFalse();
+    }
+
     private static WorkflowTask workflowTask(String type) {
         return new WorkflowTask(Map.of("name", "step", "type", type));
     }
