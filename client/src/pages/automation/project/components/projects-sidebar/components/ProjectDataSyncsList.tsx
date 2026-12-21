@@ -1,20 +1,13 @@
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import DataSyncsLeftSidebarDropdownMenu from '@/pages/automation/data-syncs/components/DataSyncsLeftSidebarDropdownMenu';
 import useDataSyncs from '@/pages/automation/data-syncs/hooks/useDataSyncs';
-import {findElement} from '@/pages/automation/data-syncs/utils/dataSyncElements';
 import getDataSyncPath from '@/pages/automation/data-syncs/utils/getDataSyncPath';
-import WorkflowComponentsIcon, {
-    WorkflowComponentIconDefinitionType,
-} from '@/pages/automation/project/components/projects-sidebar/components/WorkflowComponentsIcon';
-import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
-import {DataSyncElementKind} from '@/shared/middleware/graphql';
 import {useMemo} from 'react';
 import {Link} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
-import {useShallow} from 'zustand/react/shallow';
 
 interface ProjectDataSyncsListDataSyncI {
     description?: string | null;
-    elements?: ({componentName: string; kind: DataSyncElementKind} | null)[] | null;
     id: string;
     lastModifiedDate?: string | null;
     projectId: string;
@@ -34,71 +27,38 @@ interface ProjectDataSyncsListItemProps {
     dataSync: ProjectDataSyncsListDataSyncI;
 }
 
-const ProjectDataSyncsListItem = ({calculateTimeDifference, current, dataSync}: ProjectDataSyncsListItemProps) => {
-    const {componentDefinitions} = useWorkflowDataStore(
-        useShallow((state) => ({componentDefinitions: state.componentDefinitions}))
-    );
-
-    const source = findElement(dataSync, DataSyncElementKind.Source);
-    const destination = findElement(dataSync, DataSyncElementKind.Destination);
-
-    const workflowComponentDefinitions = useMemo(() => {
-        const definitions: Record<string, WorkflowComponentIconDefinitionType | undefined> = {};
-
-        [source, destination].forEach((element) => {
-            if (element) {
-                definitions[element.componentName] = componentDefinitions?.find(
-                    (definition) => definition.name === element.componentName
-                );
-            }
-        });
-
-        return definitions;
-    }, [componentDefinitions, source, destination]);
-
-    const componentNames = [source?.componentName, destination?.componentName].filter(
-        (componentName): componentName is string => !!componentName
-    );
-
-    return (
-        <li
-            className={twMerge(
-                'group flex w-full items-center rounded-md border border-transparent pr-1 hover:bg-background',
-                current && 'border-stroke-brand-primary bg-background'
-            )}
+const ProjectDataSyncsListItem = ({calculateTimeDifference, current, dataSync}: ProjectDataSyncsListItemProps) => (
+    <li
+        className={twMerge(
+            'flex w-full items-center justify-between gap-2 rounded-md border border-transparent pr-1 hover:bg-background',
+            current && 'border-stroke-brand-primary bg-background'
+        )}
+    >
+        <Link
+            aria-current={current || undefined}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden rounded-md py-2 pl-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            to={getDataSyncPath(dataSync)}
         >
-            <Link
-                className="flex min-w-0 flex-1 cursor-pointer flex-col gap-3 overflow-hidden py-3 pl-3"
-                to={getDataSyncPath(dataSync)}
-            >
-                {componentNames.length > 0 && (
-                    <div className="flex shrink-0 items-center">
-                        {componentNames.map((componentName) => (
-                            <WorkflowComponentsIcon
-                                key={componentName}
-                                name={componentName}
-                                workflowComponentDefinitions={workflowComponentDefinitions}
-                                workflowTaskDispatcherDefinitions={{}}
-                            />
-                        ))}
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <div className="flex min-w-0 flex-col gap-1 text-start">
+                        <span className="truncate overflow-hidden text-sm font-medium">{dataSync.title}</span>
+
+                        <div className="flex gap-1 text-xs text-content-neutral-secondary">
+                            <span>Modified</span>
+
+                            <span>{calculateTimeDifference(dataSync.lastModifiedDate ?? undefined)}</span>
+                        </div>
                     </div>
-                )}
+                </TooltipTrigger>
 
-                <div className="flex min-w-0 flex-col gap-1 text-start">
-                    <span className="truncate text-sm font-medium">{dataSync.title}</span>
+                {dataSync.title.length > 40 && <TooltipContent className="max-w-96">{dataSync.title}</TooltipContent>}
+            </Tooltip>
+        </Link>
 
-                    <div className="flex gap-1 text-xs text-content-neutral-secondary">
-                        <span>Edited</span>
-
-                        {calculateTimeDifference(dataSync.lastModifiedDate ?? undefined)}
-                    </div>
-                </div>
-            </Link>
-
-            <DataSyncsLeftSidebarDropdownMenu current={current} dataSync={dataSync} />
-        </li>
-    );
-};
+        <DataSyncsLeftSidebarDropdownMenu current={current} dataSync={dataSync} />
+    </li>
+);
 
 const ProjectDataSyncsList = ({
     calculateTimeDifference,
