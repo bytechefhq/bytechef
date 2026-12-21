@@ -24,8 +24,10 @@ import static com.bytechef.component.ai.llm.constant.LLMConstants.MODEL;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.TEMPERATURE;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.TOP_P;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -36,9 +38,14 @@ import com.bytechef.component.test.definition.MockParametersFactory;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.springframework.ai.bedrock.converse.BedrockChatOptions;
 import org.springframework.ai.bedrock.converse.BedrockProxyChatModel;
+import org.springframework.ai.bedrock.converse.api.BedrockCacheOptions;
+import org.springframework.ai.bedrock.converse.api.BedrockCacheStrategy;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -113,6 +120,32 @@ class AmazonBedrockChatActionTest {
             assertEquals(1000, bedrockChatOptions.getMaxTokens());
             assertEquals(0.7, bedrockChatOptions.getTemperature(), 0.0001);
             assertEquals(0.9, bedrockChatOptions.getTopP(), 0.0001);
+
+            BedrockCacheOptions bedrockCacheOptions = ((BedrockChatOptions) bedrockChatOptions).getCacheOptions();
+
+            assertNotNull(bedrockCacheOptions);
+            assertEquals(BedrockCacheStrategy.CONVERSATION_HISTORY, bedrockCacheOptions.getStrategy());
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "amazon.nova-pro-v1:0", "us.amazon.nova-lite-v1:0", "anthropic.claude-sonnet-4-5-20250929-v1:0",
+        "us.anthropic.claude-opus-4-1-20250805-v1:0", "anthropic.claude-3-7-sonnet-20250219-v1:0",
+        "anthropic.claude-3-5-haiku-20241022-v1:0", "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
+    })
+    void testSupportsPromptCaching(String model) {
+        assertTrue(AmazonBedrockChatAction.supportsPromptCaching(model));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "anthropic.claude-3-5-sonnet-20241022-v2:0", "anthropic.claude-3-haiku-20240307-v1:0",
+        "anthropic.claude-3-opus-20240229-v1:0", "anthropic.claude-3-sonnet-20240229-v1:0",
+        "anthropic.claude-instant-v1", "anthropic.claude-v2:1", "meta.llama3-70b-instruct-v1:0",
+        "mistral.mistral-large-2402-v1:0", "cohere.command-r-plus-v1:0"
+    })
+    void testDoesNotSupportPromptCaching(String model) {
+        assertFalse(AmazonBedrockChatAction.supportsPromptCaching(model));
     }
 }
