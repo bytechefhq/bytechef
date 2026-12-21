@@ -46,6 +46,10 @@ import org.springframework.security.access.AccessDeniedException;
  */
 class EnvironmentPromotionFacadeTest {
 
+    private static final PromotionDependency EXISTING_TABLE_DEPENDENCY = new PromotionDependency(
+        "DATA_TABLE", 11L, "orders", null);
+    private static final String INACCESSIBLE_EXISTING_TABLE_WARNING =
+        "You cannot edit data table \"orders\"; it is left as it is in the target environment.";
     private static final PromotionChange KNOWLEDGE_BASE_CHANGE = new PromotionChange(
         Kind.CREATE, "KNOWLEDGE_BASE", "Handbook", null, "Handbook", null, false);
     private static final PromotionDependency KNOWLEDGE_BASE_DEPENDENCY = new PromotionDependency(
@@ -265,6 +269,53 @@ class EnvironmentPromotionFacadeTest {
     }
 
     @Test
+    void testPromoteSkipsAnUnchangedDependency() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of(EXISTING_TABLE_DEPENDENCY));
+        EnvironmentPromotionContributor dataTableContributor = mockContributor("DATA_TABLE");
+
+        stubUnchangedPreview(dataTableContributor, 11L);
+        stubPromote(rootContributor, 1L, Map.of(), List.of());
+
+        EnvironmentPromotionResult result = newFacade(List.of(rootContributor, dataTableContributor))
+            .promote("PROJECT_DEPLOYMENT", 1L, 0L, 1L, Map.of(), null);
+
+        verify(dataTableContributor, never()).promote(anyLong(), any(), any(), anyMap(), any());
+        assertThat(result.promotedDependencies()).isEmpty();
+    }
+
+    @Test
+    void testPromoteLeavesAnInaccessibleDependencyThatExistsInTheTarget() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of(EXISTING_TABLE_DEPENDENCY));
+        EnvironmentPromotionContributor dataTableContributor = mockContributor("DATA_TABLE");
+
+        when(dataTableContributor.preview(11L, Environment.DEVELOPMENT, Environment.STAGING))
+            .thenThrow(new AccessDeniedException("Access Denied"));
+
+        stubPromote(rootContributor, 1L, Map.of(), List.of());
+
+        EnvironmentPromotionResult result = newFacade(List.of(rootContributor, dataTableContributor))
+            .promote("PROJECT_DEPLOYMENT", 1L, 0L, 1L, Map.of(), null);
+
+        verify(dataTableContributor, never()).promote(anyLong(), any(), any(), anyMap(), any());
+        assertThat(result.targetId()).isEqualTo(1001L);
+        assertThat(result.warnings()).containsExactly(INACCESSIBLE_EXISTING_TABLE_WARNING);
+    }
+
+    @Test
+    void testPreviewDoesNotFailAnInaccessibleDependencyThatExistsInTheTarget() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of(EXISTING_TABLE_DEPENDENCY));
+        EnvironmentPromotionContributor dataTableContributor = mockContributor("DATA_TABLE");
+
+        when(dataTableContributor.preview(11L, Environment.DEVELOPMENT, Environment.STAGING))
+            .thenThrow(new AccessDeniedException("Access Denied"));
+
+        EnvironmentPromotionPreview preview = newFacade(List.of(rootContributor, dataTableContributor))
+            .preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L);
+
+        assertThat(preview.warnings()).containsExactly("root", INACCESSIBLE_EXISTING_TABLE_WARNING);
+    }
+
+    @Test
     void testDuplicateResourceTypeFailsConstruction() {
         List<EnvironmentPromotionContributor> contributors = List.of(
             new FirstDataTableContributor(), new SecondDataTableContributor());
@@ -442,6 +493,14 @@ class EnvironmentPromotionFacadeTest {
         when(contributor.dependencies(1L, Environment.DEVELOPMENT, Environment.STAGING)).thenReturn(dependencies);
 
         return contributor;
+    }
+
+    private static void stubUnchangedPreview(EnvironmentPromotionContributor contributor, long sourceId) {
+        when(contributor.preview(sourceId, Environment.DEVELOPMENT, Environment.STAGING))
+            .thenReturn(
+                new EnvironmentPromotionPreview(
+                    "DATA_TABLE", sourceId, Environment.DEVELOPMENT, Environment.STAGING, sourceId, "orders",
+                    List.of(), List.of(), List.of(), PromotionChangeHashes.destructiveChangesHash(List.of())));
     }
 
     private static void stubPromote(
