@@ -11,7 +11,19 @@ import static com.bytechef.ee.automation.promotion.test.assertion.PromotionContr
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.ee.automation.data.table.promotion.config.DataTablePromotionIntTestConfiguration;
 import com.bytechef.ee.automation.data.table.promotion.exception.DataTablePromotionErrorType;
@@ -20,6 +32,7 @@ import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
+import com.bytechef.ee.automation.promotion.facade.EnvironmentPromotionFacade;
 import com.bytechef.ee.automation.promotion.test.config.PromotionIntTestSharedMocks;
 import com.bytechef.ee.automation.promotion.test.config.RecordingPermissionService;
 import com.bytechef.ee.automation.promotion.test.config.RecordingPermissionService.ResourceScopeCheck;
@@ -33,8 +46,10 @@ import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -46,6 +61,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 
@@ -61,6 +77,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 @WithMockUser(username = "admin@localhost.com", authorities = AuthorityConstants.ADMIN)
 class DataTablePromotionContributorIntTest {
 
+    private static final String PROJECT_DEPLOYMENT = "PROJECT_DEPLOYMENT";
     private static final String PERMISSION_EXPRESSION = "hasPermission(#sourceId, 'DataTable', 'DATA_TABLE_EDIT')";
     private static final long SOURCE_ENVIRONMENT_ID = Environment.DEVELOPMENT.ordinal();
     private static final long TARGET_ENVIRONMENT_ID = Environment.STAGING.ordinal();
@@ -70,7 +87,25 @@ class DataTablePromotionContributorIntTest {
     private EnvironmentPromotionContributor dataTablePromotionContributor;
 
     @Autowired
+    private EnvironmentPromotionFacade environmentPromotionFacade;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PrincipalJobService principalJobService;
+
+    @Autowired
+    private ProjectDeploymentFacade projectDeploymentFacade;
+
+    @Autowired
+    private ProjectFacade projectFacade;
+
+    @Autowired
+    private ProjectService projectService;
+
+    @Autowired
+    private ProjectWorkflowFacade projectWorkflowFacade;
 
     @Autowired
     private RecordingPermissionService permissionService;
@@ -82,6 +117,7 @@ class DataTablePromotionContributorIntTest {
     void beforeEach() {
         permissionService.reset();
 
+        deleteTestProjects();
         deleteTestTables();
 
         jdbcTemplate.update("DELETE FROM workspace WHERE id = ?", WORKSPACE_ID);
@@ -93,11 +129,79 @@ class DataTablePromotionContributorIntTest {
 
     @AfterEach
     void afterEach() {
+        deleteTestProjects();
         deleteTestTables();
 
         jdbcTemplate.update("DELETE FROM workspace WHERE id = ?", WORKSPACE_ID);
 
         permissionService.reset();
+    }
+
+    @Test
+    void testPromoteCreatesMissingDataTableWithTheDeployment() {
+        long dataTableId = createTable("orders", SOURCE_ENVIRONMENT_ID, new ColumnSpec("title", ColumnType.STRING));
+        long projectDeploymentId = createDataTableProjectDeployment("orders");
+
+        EnvironmentPromotionPreview preview = environmentPromotionFacade.preview(
+            PROJECT_DEPLOYMENT, projectDeploymentId, SOURCE_ENVIRONMENT_ID, TARGET_ENVIRONMENT_ID);
+
+        assertThat(preview.changes())
+            .extracting(PromotionChange::assetType)
+            .contains("DATA_TABLE");
+
+        EnvironmentPromotionResult result = environmentPromotionFacade.promote(
+            PROJECT_DEPLOYMENT, projectDeploymentId, SOURCE_ENVIRONMENT_ID, TARGET_ENVIRONMENT_ID, Map.of(),
+            preview.destructiveChangesHash());
+
+        assertThat(tableExists(dataTableId, TARGET_ENVIRONMENT_ID)).isTrue();
+        assertThat(targetColumns(dataTableId)).containsExactly(new ColumnSpec("title", ColumnType.STRING));
+        assertThat(result.promotedDependencies()).containsExactly("DATA_TABLE:" + dataTableId);
+        assertThat(countProjectDeployments(TARGET_ENVIRONMENT_ID)).isEqualTo(1);
+    }
+
+    @Test
+    void testPromoteAddsNewColumnToExistingDataTable() {
+        long dataTableId = createTable(
+            "orders", SOURCE_ENVIRONMENT_ID, new ColumnSpec("title", ColumnType.STRING),
+            new ColumnSpec("total", ColumnType.NUMBER));
+
+        createTable("orders", TARGET_ENVIRONMENT_ID, new ColumnSpec("title", ColumnType.STRING));
+
+        long projectDeploymentId = createDataTableProjectDeployment("orders");
+
+        EnvironmentPromotionPreview preview = environmentPromotionFacade.preview(
+            PROJECT_DEPLOYMENT, projectDeploymentId, SOURCE_ENVIRONMENT_ID, TARGET_ENVIRONMENT_ID);
+
+        environmentPromotionFacade.promote(
+            PROJECT_DEPLOYMENT, projectDeploymentId, SOURCE_ENVIRONMENT_ID, TARGET_ENVIRONMENT_ID, Map.of(),
+            preview.destructiveChangesHash());
+
+        assertThat(targetColumns(dataTableId)).containsExactly(
+            new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("total", ColumnType.NUMBER));
+    }
+
+    @Test
+    void testPromoteRollsBackWhenADependencyFails() {
+        long ordersId = createTable("orders", SOURCE_ENVIRONMENT_ID, new ColumnSpec("title", ColumnType.STRING));
+
+        createTable("parcels", SOURCE_ENVIRONMENT_ID, new ColumnSpec("sent", ColumnType.BOOLEAN));
+        createTable("parcels", TARGET_ENVIRONMENT_ID, new ColumnSpec("sent", ColumnType.DATE));
+
+        long projectDeploymentId = createDataTableProjectDeployment("orders", "parcels");
+
+        EnvironmentPromotionPreview preview = environmentPromotionFacade.preview(
+            PROJECT_DEPLOYMENT, projectDeploymentId, SOURCE_ENVIRONMENT_ID, TARGET_ENVIRONMENT_ID);
+
+        assertThat(preview.warnings()).noneMatch(warning -> warning.contains("cannot be promoted"));
+
+        assertThatThrownBy(
+            () -> environmentPromotionFacade.promote(
+                PROJECT_DEPLOYMENT, projectDeploymentId, SOURCE_ENVIRONMENT_ID, TARGET_ENVIRONMENT_ID, Map.of(),
+                preview.destructiveChangesHash()))
+                    .isInstanceOf(ConfigurationException.class);
+
+        assertThat(tableExists(ordersId, TARGET_ENVIRONMENT_ID)).isFalse();
+        assertThat(countProjectDeployments(TARGET_ENVIRONMENT_ID)).isZero();
     }
 
     @Test
@@ -774,6 +878,66 @@ class DataTablePromotionContributorIntTest {
             dataTableId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), previewedHash);
 
         assertThat(targetColumns(dataTableId)).containsExactly(new ColumnSpec("title", ColumnType.STRING));
+    }
+
+    private int countProjectDeployments(long environmentId) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM project_deployment pd JOIN project p ON p.id = pd.project_id " +
+                "WHERE p.workspace_id = ? AND pd.environment = ?",
+            Integer.class, WORKSPACE_ID, environmentId);
+
+        return Objects.requireNonNull(count);
+    }
+
+    private long createDataTableProjectDeployment(String... tableNames) {
+        when(principalJobService.getJobIds(any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt()))
+            .thenReturn(Page.empty());
+
+        Project project = projectService.create(
+            Project.builder()
+                .description("data table project")
+                .name("Data Table Project")
+                .workspaceId(WORKSPACE_ID)
+                .build());
+
+        long projectId = Objects.requireNonNull(project.getId(), "id");
+
+        List<String> tasks = new ArrayList<>();
+
+        for (int index = 0; index < tableNames.length; index++) {
+            tasks.add(
+                ("{\"name\": \"findRecords_%s\", \"type\": \"dataTable/v1/findRecords\", " +
+                    "\"parameters\": {\"table\": \"%s\"}}").formatted(index + 1, tableNames[index]));
+        }
+
+        ProjectWorkflow projectWorkflow = projectWorkflowFacade.addWorkflow(
+            projectId,
+            ("{\"label\": \"Data Table Workflow\", \"description\": \"Data Table Workflow\", \"inputs\": [], " +
+                "\"triggers\": [{\"name\": \"trigger_1\", \"type\": \"workflow/v1/newWorkflowCall\"}], " +
+                "\"tasks\": [%s]}").formatted(String.join(", ", tasks)));
+
+        projectFacade.publishProject(projectId, "v1", false);
+
+        ProjectDeployment projectDeployment = new ProjectDeployment();
+
+        projectDeployment.setEnvironment(Environment.DEVELOPMENT);
+        projectDeployment.setName("data-table-deployment");
+        projectDeployment.setProjectId(projectId);
+        projectDeployment.setProjectVersion(1);
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
+
+        projectDeploymentWorkflow.setConnections(List.of());
+        projectDeploymentWorkflow.setEnabled(false);
+        projectDeploymentWorkflow.setInputs(Map.of());
+        projectDeploymentWorkflow.setWorkflowId(projectWorkflow.getWorkflowId());
+
+        return projectDeploymentFacade.createProjectDeployment(
+            projectDeployment, List.of(projectDeploymentWorkflow), List.of());
+    }
+
+    private void deleteTestProjects() {
+        jdbcTemplate.execute("TRUNCATE TABLE project, project_deployment, project_workflow, workflow CASCADE");
     }
 
     private int countRows(long dataTableId, long environmentId) {
