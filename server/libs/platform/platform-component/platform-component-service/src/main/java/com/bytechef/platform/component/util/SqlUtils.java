@@ -48,6 +48,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.SqlParameterValue;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.jdbc.support.JdbcUtils;
 import org.springframework.jdbc.support.MetaDataAccessException;
 
@@ -102,9 +103,9 @@ public class SqlUtils {
     public static void checkColumnTypes(
         String schema, String table, List<Map<String, Object>> rows, DataSource dataSource) {
 
-        try (Connection connection = dataSource.getConnection();
-            ResultSet resultSet = connection.getMetaData()
-                .getColumns(null, schema, table, null)) {
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+
+        try (ResultSet resultSet = getColumns(connection, schema, table)) {
 
             while (resultSet.next()) {
                 if (!isColumnOfTable(resultSet, schema, table)) {
@@ -150,6 +151,8 @@ public class SqlUtils {
             }
         } catch (SQLException e) {
             throw new RuntimeException(e);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
 
@@ -161,6 +164,12 @@ public class SqlUtils {
         return types.stream()
             .map(type -> option(type.name(), type.name()))
             .collect(Collectors.toList());
+    }
+
+    private static ResultSet getColumns(Connection connection, String schema, String table) throws SQLException {
+        DatabaseMetaData databaseMetaData = connection.getMetaData();
+
+        return databaseMetaData.getColumns(null, schema, table, null);
     }
 
     private static boolean isColumnOfTable(ResultSet resultSet, String schema, String table) throws SQLException {
