@@ -28,6 +28,7 @@ import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.AiAgentToolContext.SseTransport;
+import com.bytechef.platform.ai.tool.TestRunInteractions;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -50,24 +51,6 @@ import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
 
 /**
- * Provides a tool that enables the AI agent to ask the user clarifying questions during execution. When invoked, the
- * tool sends an {@code ask_user_question} SSE event to the chat client.
- *
- * <p>
- * When the action context has a resume URL, the event carries it and the tool suspends the agent's workflow task. The
- * tool call then returns the suspended tool result (see {@link ToolSuspension}), which halts the agent's tool-calling
- * loop; when the client POSTs the user's answers to the resume URL, the agent re-enters the loop with those answers as
- * the tool call's result. The suspend allows a streaming resume, so the client can stream the agent's continued answer
- * from that request.
- *
- * <p>
- * Without a resume URL (for example, the AI agent testing panel, which runs the action without a job) or in a workflow
- * editor test run (whose in-memory job cannot be resumed through the resume URL), the questions are still shown, but
- * nothing can carry the answers back to this tool call, so the model is told to end its turn and read the answers from
- * the user's next message. When the questions cannot be delivered, or no SSE transport is present in the
- * {@link ToolContext} (for example, the non-streaming chat action), the tool does not suspend and tells the model to
- * proceed without asking.
- *
  * @author Ivica Cardic
  */
 public class AiAgentUtilsAskUserQuestionTool {
@@ -140,6 +123,12 @@ public class AiAgentUtilsAskUserQuestionTool {
             throw new IllegalStateException("ActionContext not available in ToolContext");
         }
 
+        if (actionContextAware.isPausableTestRun()) {
+            suspendTestRun(actionContextAware, questions);
+
+            return Map.of();
+        }
+
         String resumeUrl = actionContextAware.isEditorEnvironment() ? null : actionContextAware.getResumeUrl();
 
         SseTransport sseTransport = aiAgentToolContext.sseTransport();
@@ -171,6 +160,18 @@ public class AiAgentUtilsAskUserQuestionTool {
         actionContextAware.suspend(new Suspend(continueParameters, expiresAt));
 
         return Map.of();
+    }
+
+    private static void suspendTestRun(
+        ActionContextAware actionContextAware, List<AskUserQuestionTool.Question> questions) {
+
+        Map<String, Object> continueParameters = Map.of(
+            MetadataConstants.TEST_RUN_INTERACTION, TestRunInteractions.question(toQuestionList(questions)));
+
+        Instant expiresAt = Instant.now()
+            .plus(SUSPEND_TIMEOUT);
+
+        actionContextAware.suspend(new Suspend(continueParameters, expiresAt));
     }
 
     private static boolean isStartedOutsideChat(ActionContextAware actionContextAware, JobService jobService) {
@@ -214,7 +215,21 @@ public class AiAgentUtilsAskUserQuestionTool {
             eventData.put("resumeUrl", resumeUrl);
         }
 
-        List<Map<String, Object>> questionList = questions.stream()
+        eventData.put(QUESTIONS, toQuestionList(questions));
+
+        try {
+            sseTransport.send(eventData);
+
+            return true;
+        } catch (Exception exception) {
+            log.error("Failed to send the ask_user_question event", exception);
+
+            return false;
+        }
+    }
+
+    private static List<Map<String, Object>> toQuestionList(List<AskUserQuestionTool.Question> questions) {
+        return questions.stream()
             .map(question -> {
                 Map<String, Object> questionMap = new LinkedHashMap<>();
 
@@ -232,18 +247,6 @@ public class AiAgentUtilsAskUserQuestionTool {
                 return questionMap;
             })
             .toList();
-
-        eventData.put(QUESTIONS, questionList);
-
-        try {
-            sseTransport.send(eventData);
-
-            return true;
-        } catch (Exception exception) {
-            log.error("Failed to send the ask_user_question event", exception);
-
-            return false;
-        }
     }
 
     private static final class ToolInvocation {
@@ -278,11 +281,18 @@ public class AiAgentUtilsAskUserQuestionTool {
 
         @Override
         public String call(String toolInput, @Nullable ToolContext toolContext) {
-            if (toolContext == null || !hasEventTransport(toolContext)) {
+            if (toolContext == null) {
                 return NO_EVENT_TRANSPORT_RESULT;
             }
 
             ActionContextAware actionContextAware = getActionContextAware(toolContext);
+
+            boolean pausableTestRun = actionContextAware != null && actionContextAware.isPausableTestRun();
+
+            if (!pausableTestRun && !hasEventTransport(toolContext)) {
+                return NO_EVENT_TRANSPORT_RESULT;
+            }
+
             Suspend suspendBefore = actionContextAware == null ? null : actionContextAware.getSuspend();
 
             if (ToolSuspension.isSubflowBatch(suspendBefore)) {

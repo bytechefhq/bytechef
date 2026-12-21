@@ -40,6 +40,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.agent.action.event.ToolExecutionEvent;
 import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListener;
@@ -47,6 +48,7 @@ import com.bytechef.component.ai.agent.tool.AgentToolSuspension;
 import com.bytechef.component.ai.agent.tool.ConversationState;
 import com.bytechef.component.ai.agent.tool.PendingToolCall;
 import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsApprovalGate;
+import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsAskUserQuestionTool;
 import com.bytechef.component.ai.llm.advisor.CodeFenceStrippingAdvisor;
 import com.bytechef.component.ai.llm.advisor.JsonSchemaValidationAdvisor;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
@@ -58,6 +60,7 @@ import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
+import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.GateDecision;
 import com.bytechef.platform.ai.tool.GatedToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspension;
@@ -79,6 +82,7 @@ import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.definition.ai.agent.SessionConversationHistoryReader;
+import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
@@ -2724,6 +2728,21 @@ class AbstractAiAgentChatActionTest {
 
         private static final String GATED_TOOL_INPUT = "{\"channel\": \"#general\", \"text\": \"hi\"}";
         private static final String GATED_TOOL_NAME = "SLACK_SEND_MESSAGE";
+        private static final String QUESTION_TOOL_INPUT = """
+            {
+              "questions": [
+                {
+                  "question": "Which library should we use?",
+                  "header": "Library",
+                  "options": [
+                    {"label": "Alpha", "description": "Use alpha"},
+                    {"label": "Beta", "description": "Use beta"}
+                  ],
+                  "multiSelect": false
+                }
+              ]
+            }
+            """;
         private static final String SECOND_GATED_TOOL_NAME = "EMAIL_SEND";
 
         private static final Map<String, ComponentConnection> TEST_RUN_CONNECTIONS = Map.of(
@@ -3583,15 +3602,49 @@ class AbstractAiAgentChatActionTest {
             verify(secondToolCallback, never()).call(anyString(), any());
         }
 
-        private ScriptedToolCallChatModel stubGatedTestRun(AssistantMessage.ToolCall... toolCalls) throws Exception {
-            stubApprovalGate();
+        @Test
+        void testAnswerResumesTheTool() throws Exception {
+            ClusterElementDefinition<ToolCallbackProviderFunction> askUserQuestionToolDefinition =
+                AiAgentUtilsAskUserQuestionTool.of(mock(JobService.class));
 
+            when(clusterElementDefinitionService.getClusterElement("aiAgentUtils", 1, "askUserQuestionTool"))
+                .thenReturn(askUserQuestionToolDefinition.getElement());
+
+            ScriptedToolCallChatModel chatModel = stubTestRunModel(
+                new AssistantMessage.ToolCall("call-1", "function", "AskUserQuestionTool", QUESTION_TOOL_INPUT));
+
+            ActionContext.Suspend suspend = pauseTestRun(createQuestionExtensions());
+
+            assertThat(getInteraction(suspend))
+                .containsEntry("type", "ask_user_question")
+                .containsKey("questions");
+
+            AtomicReference<ActionContext.@Nullable Suspend> suspendReference = new AtomicReference<>();
+
+            ChatResponse chatResponse = resumeTestRun(
+                createQuestionExtensions(), suspend, Map.of("answer", "Alpha"), suspendReference);
+
+            assertThat(getText(chatResponse)).isEqualTo("done");
+            assertThat(suspendReference.get()).isNull();
+            assertThat(getLastToolResult(chatModel)).isEqualTo("{\"answer\":\"Alpha\"}");
+        }
+
+        private ScriptedToolCallChatModel stubTestRunModel(AssistantMessage.ToolCall... toolCalls) throws Exception {
             ScriptedToolCallChatModel chatModel = new ScriptedToolCallChatModel(List.of(toolCalls));
             ModelFunction modelFunction = mock(ModelFunction.class);
 
             when(clusterElementDefinitionService.<ModelFunction>getClusterElement("testComponent", 1, "testModel"))
                 .thenReturn(modelFunction);
             when(modelFunction.apply(any(), any(), anyBoolean())).thenAnswer(invocation -> chatModel);
+
+            return chatModel;
+        }
+
+        private ScriptedToolCallChatModel stubGatedTestRun(AssistantMessage.ToolCall... toolCalls) throws Exception {
+            stubApprovalGate();
+
+            ScriptedToolCallChatModel chatModel = stubTestRunModel(toolCalls);
+
             when(clusterElementDefinitionService.getClusterElement("email", 1, "send"))
                 .thenReturn(mock(MultipleConnectionsToolFunction.class));
             when(clusterElementDefinitionService.getClusterElementDefinition(anyString(), eq(1), anyString()))
@@ -3613,11 +3666,18 @@ class AbstractAiAgentChatActionTest {
         }
 
         private ActionContext.Suspend pauseTestRun() throws Exception {
+            return pauseTestRun(createTestRunExtensions());
+        }
+
+        private ActionContext.Suspend pauseTestRun(Parameters extensions) throws Exception {
             AtomicReference<ActionContext.@Nullable Suspend> suspendReference = new AtomicReference<>();
+            ActionContextAware actionContext = createPausableTestRunContext(suspendReference);
 
             ChatClient.ChatClientRequestSpec chatClientRequestSpec = createTestRunAction().getChatClientRequestSpec(
-                NO_SIMULATION_INPUT, TEST_RUN_CONNECTIONS, createTestRunExtensions(), null,
-                createPausableTestRunContext(suspendReference), List.of(new UserMessage("send the message")), false);
+                NO_SIMULATION_INPUT, TEST_RUN_CONNECTIONS, extensions, null, actionContext,
+                List.of(new UserMessage("send the message")), false);
+
+            chatClientRequestSpec.toolContext(new AiAgentToolContext(actionContext).toMap());
 
             chatClientRequestSpec.call()
                 .chatResponse();
@@ -3629,10 +3689,17 @@ class AbstractAiAgentChatActionTest {
             ActionContext.Suspend suspend, Map<String, Object> data,
             AtomicReference<ActionContext.@Nullable Suspend> suspendReference) throws Exception {
 
+            return resumeTestRun(createTestRunExtensions(), suspend, data, suspendReference);
+        }
+
+        private ChatResponse resumeTestRun(
+            Parameters extensions, ActionContext.Suspend suspend, Map<String, Object> data,
+            AtomicReference<ActionContext.@Nullable Suspend> suspendReference) throws Exception {
+
             Map<String, ?> continueParameters = JsonUtils.readMap(JsonUtils.write(suspend.continueParameters()));
 
             ChatClient.ChatClientRequestSpec chatClientRequestSpec = createTestRunAction().buildResumedRequestSpec(
-                NO_SIMULATION_INPUT, TEST_RUN_CONNECTIONS, createTestRunExtensions(),
+                NO_SIMULATION_INPUT, TEST_RUN_CONNECTIONS, extensions,
                 ParametersFactory.create(continueParameters), ParametersFactory.create(data), null,
                 createPausableTestRunContext(suspendReference));
 
@@ -3657,7 +3724,8 @@ class AbstractAiAgentChatActionTest {
                 .thenReturn(true);
             lenient().when(actionContext.isPausableTestRun())
                 .thenReturn(true);
-            when(actionContext.getSuspend()).thenAnswer(invocation -> suspendReference.get());
+            lenient().when(actionContext.getSuspend())
+                .thenAnswer(invocation -> suspendReference.get());
 
             lenient().doAnswer(invocation -> {
                 suspendReference.set(invocation.getArgument(0));
@@ -3668,6 +3736,20 @@ class AbstractAiAgentChatActionTest {
                 .suspend(any());
 
             return actionContext;
+        }
+
+        private static Parameters createQuestionExtensions() {
+            return ParametersFactory.create(
+                Map.of(
+                    "clusterElements",
+                    Map.of(
+                        "model", buildModelClusterElement(),
+                        "tools",
+                        List.of(
+                            Map.of(
+                                "name", "askUserQuestionTool_1",
+                                "type", "aiAgentUtils/v1/askUserQuestionTool",
+                                "parameters", Map.of())))));
         }
 
         private static Parameters createTestRunExtensions() {

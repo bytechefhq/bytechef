@@ -60,16 +60,18 @@ public class RequestApprovalApprovalTool {
             .type(TOOLS)
             .properties(actionDefinition.getProperties())
             .object(() -> (inputParameters, connectionParameters, extensions, componentConnections, context) -> {
-                if (context.isEditorEnvironment()) {
-                    return EDITOR_ENVIRONMENT_RESULT;
-                }
-
                 ClusterElementContextAware clusterElementContextAware = (ClusterElementContextAware) context;
 
                 ActionContext actionContext = clusterElementContextAware.toActionContext(
                     APPROVAL, 1, "requestApproval", null);
 
-                if (ToolSuspension.isSubflowBatch(((ActionContextAware) actionContext).getSuspend())) {
+                ActionContextAware actionContextAware = (ActionContextAware) actionContext;
+
+                if (context.isEditorEnvironment() && !actionContextAware.isPausableTestRun()) {
+                    return EDITOR_ENVIRONMENT_RESULT;
+                }
+
+                if (ToolSuspension.isSubflowBatch(actionContextAware.getSuspend())) {
                     return ToolSuspension.deferredToolResult();
                 }
 
@@ -80,7 +82,7 @@ public class RequestApprovalApprovalTool {
                         "The approval request could not be sent: " + exception.getMessage(), exception);
                 }
 
-                Suspend suspend = ((ActionContextAware) actionContext).getSuspend();
+                Suspend suspend = actionContextAware.getSuspend();
 
                 if (suspend != null) {
                     Map<String, Object> continueParameters = new HashMap<>(suspend.continueParameters());
