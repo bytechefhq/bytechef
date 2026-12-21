@@ -16,7 +16,7 @@ import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChange;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChanges;
-import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveStatus;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
@@ -124,7 +124,7 @@ public class RemoteProjectWorkflowFacadeClient implements ProjectWorkflowFacade 
     }
 
     @Override
-    public SampleOutputSaveStatus saveWorkflowNodeSampleOutput(
+    public SampleOutputSaveResult saveWorkflowNodeSampleOutput(
         String workflowId, String workflowNodeName, Object sampleOutput, long environmentId) {
 
         throw new UnsupportedOperationException();

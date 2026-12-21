@@ -66,6 +66,7 @@ import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
 import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveStatus;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
@@ -779,7 +780,7 @@ class ProjectWorkflowToolsTest {
                     .thenAnswer(invocation -> {
                         skipChecksDuringSave.add(AutomationAuthorizationContext.isSkipChecks());
 
-                        return SampleOutputSaveStatus.SAVED;
+                        return new SampleOutputSaveResult(SampleOutputSaveStatus.SAVED);
                     });
 
             newTools().saveWorkflowNodeSampleOutput(
@@ -1327,7 +1328,7 @@ class ProjectWorkflowToolsTest {
             mockEnvironment(2L);
 
             when(projectWorkflowFacade.saveWorkflowNodeSampleOutput("wf-uuid-1", "script_1", List.of(1, 2), 2L))
-                .thenReturn(SampleOutputSaveStatus.SAVED);
+                .thenReturn(new SampleOutputSaveResult(SampleOutputSaveStatus.SAVED));
 
             newTools().saveWorkflowNodeSampleOutput("wf-uuid-1", "script_1", "[1, 2]", toolContext);
 
@@ -1340,7 +1341,7 @@ class ProjectWorkflowToolsTest {
 
             when(projectWorkflowFacade.saveWorkflowNodeSampleOutput(
                 "wf-uuid-1", "trigger_1", Map.of("body", Map.of("name", "Ann")), 2L))
-                    .thenReturn(SampleOutputSaveStatus.SAVED);
+                    .thenReturn(new SampleOutputSaveResult(SampleOutputSaveStatus.SAVED));
             when(workflowValidatorFacade.validateWorkflowById("wf-uuid-1", 2L))
                 .thenReturn(new WorkflowValidatorFacade.WorkflowValidationResult(List.of("e1"), List.of("w1")));
 
@@ -1357,7 +1358,7 @@ class ProjectWorkflowToolsTest {
             mockEnvironment(2L);
 
             when(projectWorkflowFacade.saveWorkflowNodeSampleOutput(any(), any(), any(), anyLong()))
-                .thenReturn(SampleOutputSaveStatus.SAVED);
+                .thenReturn(new SampleOutputSaveResult(SampleOutputSaveStatus.SAVED));
             when(workflowValidatorFacade.validateWorkflowById("wf-uuid-1", 2L))
                 .thenReturn(new WorkflowValidatorFacade.WorkflowValidationResult(List.of(), List.of()));
 
@@ -1372,7 +1373,7 @@ class ProjectWorkflowToolsTest {
             mockEnvironment(2L);
 
             when(projectWorkflowFacade.saveWorkflowNodeSampleOutput(any(), any(), any(), anyLong()))
-                .thenReturn(SampleOutputSaveStatus.REPLACED_EXISTING_OUTPUT);
+                .thenReturn(new SampleOutputSaveResult(SampleOutputSaveStatus.REPLACED_EXISTING_OUTPUT));
 
             String result = newTools().saveWorkflowNodeSampleOutput(
                 "wf-uuid-1", "trigger_1", SAMPLE_OUTPUT, toolContext);
@@ -1381,8 +1382,23 @@ class ProjectWorkflowToolsTest {
         }
 
         @Test
-        void testSaveWorkflowNodeSampleOutputRefusesStaticSchema() {
-            assertRefused(SampleOutputSaveStatus.OUTPUT_SCHEMA_DEFINED, "getOutputProperty");
+        void testSaveWorkflowNodeSampleOutputListsSchemaMismatches() {
+            mockEnvironment(2L);
+
+            when(projectWorkflowFacade.saveWorkflowNodeSampleOutput(any(), any(), any(), anyLong()))
+                .thenReturn(
+                    new SampleOutputSaveResult(
+                        SampleOutputSaveStatus.SAMPLE_DOES_NOT_MATCH_OUTPUT_SCHEMA,
+                        List.of("field 'rows' is not in the output schema", "required field 'id' is missing")));
+
+            ProjectWorkflowTools tools = newTools();
+
+            assertThatCode(
+                () -> tools.saveWorkflowNodeSampleOutput("wf-uuid-1", "oracle_1", SAMPLE_OUTPUT, toolContext))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasMessageContaining("nothing was written")
+                    .hasMessageContaining("- field 'rows' is not in the output schema")
+                    .hasMessageContaining("- required field 'id' is missing");
         }
 
         @Test
@@ -1426,7 +1442,7 @@ class ProjectWorkflowToolsTest {
             mockEnvironment(2L);
 
             when(projectWorkflowFacade.saveWorkflowNodeSampleOutput(any(), any(), any(), anyLong()))
-                .thenReturn(SampleOutputSaveStatus.SAVED);
+                .thenReturn(new SampleOutputSaveResult(SampleOutputSaveStatus.SAVED));
             when(workflowValidatorFacade.validateWorkflowById("wf-uuid-1", 2L))
                 .thenThrow(new IllegalStateException("validator down"));
 
@@ -1440,7 +1456,7 @@ class ProjectWorkflowToolsTest {
             mockEnvironment(2L);
 
             when(projectWorkflowFacade.saveWorkflowNodeSampleOutput(any(), any(), any(), anyLong()))
-                .thenReturn(sampleOutputSaveStatus);
+                .thenReturn(new SampleOutputSaveResult(sampleOutputSaveStatus));
 
             ProjectWorkflowTools tools = newTools();
 

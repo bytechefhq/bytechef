@@ -72,7 +72,7 @@ arrives as their next message. Prefer these over free-text questions or guessed 
 - `saveWorkflowNodeSampleOutput(workflowId, workflowNodeName, sampleOutput)` — save a sample output for a
   node whose output is only known after it runs, so the editor knows its fields before a test run (step 6).
   It replaces any output the node already has, including a test run's, so use it only for a node with no
-  output yet or whose fields must change. A node whose definition describes its output is refused.
+  output yet or whose fields must change. For a node whose definition has an output schema, the sample must match that schema, which stays as it is.
 - `saveWorkflowTestConnection(workflowId, workflowNodeName, connectionKey, connectionId)` — bind the
   connection the user picked to a workflow node so the workflow can be test-run. Call this AFTER the
   workflow exists (updateWorkflow) and AFTER the user picks (selectConnection)

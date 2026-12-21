@@ -51,6 +51,7 @@ import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.platform.configuration.domain.WorkflowNodeTestOutput;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.configuration.output.SampleOutputSchemaMatcher;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.connection.domain.Connection;
@@ -252,7 +253,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
     @WorkflowCacheEvict(cacheNames = {
         PREVIOUS_WORKFLOW_NODE_OUTPUTS_CACHE, PREVIOUS_WORKFLOW_NODE_SAMPLE_OUTPUTS_CACHE
     })
-    public SampleOutputSaveStatus saveWorkflowNodeSampleOutputIfSupported(
+    public SampleOutputSaveResult saveWorkflowNodeSampleOutputIfSupported(
         @WorkflowIdParam String workflowId, String workflowNodeName, Object sampleOutput,
         @EnvironmentIdParam long environmentId) {
 
@@ -264,7 +265,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
             .orElseGet(() -> fetchWorkflowTaskType(workflow, workflowNodeName));
 
         if (type == null) {
-            return SampleOutputSaveStatus.NODE_NOT_FOUND;
+            return new SampleOutputSaveResult(SampleOutputSaveStatus.NODE_NOT_FOUND);
         }
 
         WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(type);
@@ -272,12 +273,13 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
         String operation = workflowNodeType.operation();
 
         if (operation == null) {
-            return SampleOutputSaveStatus.UNSUPPORTED_NODE;
+            return new SampleOutputSaveResult(SampleOutputSaveStatus.UNSUPPORTED_NODE);
         }
 
         boolean outputDefined;
         boolean outputSchemaDefined;
         boolean outputFunctionDefined;
+        OutputResponse definitionOutputResponse;
 
         if (workflowTrigger.isPresent()) {
             TriggerDefinition triggerDefinition = triggerDefinitionService.getTriggerDefinition(
@@ -286,6 +288,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
             outputDefined = triggerDefinition.isOutputDefined();
             outputSchemaDefined = triggerDefinition.isOutputSchemaDefined();
             outputFunctionDefined = triggerDefinition.isOutputFunctionDefined();
+            definitionOutputResponse = triggerDefinition.getOutputResponse();
         } else {
             ActionDefinition actionDefinition = actionDefinitionService.getActionDefinition(
                 workflowNodeType.name(), workflowNodeType.version(), operation);
@@ -293,34 +296,47 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
             outputDefined = actionDefinition.isOutputDefined();
             outputSchemaDefined = actionDefinition.isOutputSchemaDefined();
             outputFunctionDefined = actionDefinition.isOutputFunctionDefined();
+            definitionOutputResponse = actionDefinition.getOutputResponse();
         }
 
         if (!outputDefined) {
-            return SampleOutputSaveStatus.OUTPUT_NOT_DEFINED;
-        }
-
-        if (outputSchemaDefined) {
-            return SampleOutputSaveStatus.OUTPUT_SCHEMA_DEFINED;
+            return new SampleOutputSaveResult(SampleOutputSaveStatus.OUTPUT_NOT_DEFINED);
         }
 
         if (outputFunctionDefined) {
-            return SampleOutputSaveStatus.OUTPUT_FUNCTION_DEFINED;
+            return new SampleOutputSaveResult(SampleOutputSaveStatus.OUTPUT_FUNCTION_DEFINED);
+        }
+
+        SampleOutput truncatedSampleOutput = truncateSampleOutput(sampleOutput);
+
+        OutputResponse sampleOutputResponse = toSampleOutputResponse(truncatedSampleOutput);
+
+        if (outputSchemaDefined && definitionOutputResponse != null &&
+            definitionOutputResponse.outputSchema() instanceof Property definitionOutputSchema) {
+
+            List<String> mismatches = SampleOutputSchemaMatcher.findMismatches(
+                definitionOutputSchema, truncatedSampleOutput.value());
+
+            if (!mismatches.isEmpty()) {
+                return new SampleOutputSaveResult(
+                    SampleOutputSaveStatus.SAMPLE_DOES_NOT_MATCH_OUTPUT_SCHEMA, mismatches);
+            }
+
+            sampleOutputResponse = new OutputResponse(definitionOutputSchema, truncatedSampleOutput.value());
         }
 
         Optional<WorkflowNodeTestOutput> existingWorkflowNodeTestOutput =
             workflowNodeTestOutputService.fetchWorkflowTestNodeOutput(workflowId, workflowNodeName, environmentId);
 
-        SampleOutput truncatedSampleOutput = truncateSampleOutput(sampleOutput);
-
         workflowNodeTestOutputService.save(
-            workflowId, workflowNodeName, workflowNodeType, toSampleOutputResponse(truncatedSampleOutput),
-            truncatedSampleOutput.truncated(), environmentId);
+            workflowId, workflowNodeName, workflowNodeType, sampleOutputResponse, truncatedSampleOutput.truncated(),
+            environmentId);
 
         if (existingWorkflowNodeTestOutput.isPresent()) {
-            return SampleOutputSaveStatus.REPLACED_EXISTING_OUTPUT;
+            return new SampleOutputSaveResult(SampleOutputSaveStatus.REPLACED_EXISTING_OUTPUT);
         }
 
-        return SampleOutputSaveStatus.SAVED;
+        return new SampleOutputSaveResult(SampleOutputSaveStatus.SAVED);
     }
 
     @Override

@@ -296,7 +296,7 @@ To put it live, call `createProjectDeployment`, then `toggleProjectDeployment` t
 | `getWorkflow` | Get workflow details |
 | `listWorkflows` | List the workflows of a project; pass an optional `query` to keep only workflows whose name or description contains it |
 | `searchWorkflows` | Search the workflows of one project, or of every project in a workspace, by keyword |
-| `saveWorkflowNodeSampleOutput` | Save a sample output for a webhook trigger, script or HTTP client node so the editor knows its fields before a test run; it replaces the node's current output |
+| `saveWorkflowNodeSampleOutput` | Save a sample output for a node so the editor knows its fields and example values before a test run, such as a webhook trigger, script or HTTP client node; a sample for a node with an output schema must match that schema. It replaces the node's current output |
 | `saveWorkflowTestConnection` | Select or create the connection a workflow uses when it is tested, in the current environment |
 | `listWorkflowExecutions` | List the recent workflow runs of a workspace, newest first, optionally of one workflow or with one status |
 | `getWorkflowExecution` | Get one workflow run with the input, output and error of its trigger and tasks |
