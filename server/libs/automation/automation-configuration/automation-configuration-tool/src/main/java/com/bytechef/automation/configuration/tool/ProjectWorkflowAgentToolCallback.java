@@ -64,9 +64,9 @@ public class ProjectWorkflowAgentToolCallback implements ToolCallback {
             The workflow you saved (workflowId=%s) still fails the workflow editor's validation with these errors:
             %s
 
-            Load it with getWorkflow, fix every error with updateWorkflow, then run validateWorkflow again. Use only \
-            output properties the tasks really produce and resources that exist. If an error can only be fixed by \
-            the user, leave it and say so.""";
+            Load it with getWorkflow, fix every error with updateWorkflow, then call checkWorkflow with the \
+            workflow id to confirm no error is left. Use only output properties the tasks really produce and \
+            resources that exist. If an error can only be fixed by the user, leave it and say so.""";
 
     private static final String INPUT_SCHEMA =
         """
