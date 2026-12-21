@@ -2,6 +2,7 @@ import {Edge, Node} from '@xyflow/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {
+    CLUSTER_FRAME_CIRCLE_BESIDE_CARD_OFFSET_Y,
     CLUSTER_FRAME_MEMBER_ROW_Y,
     CLUSTER_FRAME_NESTED_ROOT_EXTRA_HEIGHT,
     CLUSTER_FRAME_PLACEHOLDER_Y,
@@ -56,6 +57,7 @@ describe('placeClusterMembers', () => {
             canvasHeight: 0,
             canvasWidth: 0,
             childRowY: CLUSTER_FRAME_MEMBER_ROW_Y,
+            circleBesideCardOffsetY: CLUSTER_FRAME_CIRCLE_BESIDE_CARD_OFFSET_Y,
             currentRootPosition: {x: 0, y: 0},
             edges,
             nestedChildRowY: CLUSTER_FRAME_MEMBER_ROW_Y + CLUSTER_FRAME_NESTED_ROOT_EXTRA_HEIGHT,

@@ -741,6 +741,72 @@ describe('getClusterElementsLayoutElements cross-subtree overlap', () => {
     });
 });
 
+describe('getClusterElementsLayoutElements circles beside cards', () => {
+    const regularChild = (nodeId: string, parentId: string, typeIndex: number): Node => ({
+        data: {
+            clusterElementType: typeIndex === 0 ? 'model' : 'tools',
+            clusterElementTypeIndex: typeIndex,
+            isNestedClusterRoot: false,
+            metadata: {},
+            parentClusterRootElementsTypeCount: 2,
+        },
+        id: nodeId,
+        parentId,
+        position: {x: 0, y: 0},
+        type: 'workflow',
+    });
+
+    const nestedRootChild = (nodeId: string): Node => ({
+        data: {
+            clusterElementType: 'tools',
+            clusterElementTypeIndex: 1,
+            clusterElementTypesCount: 1,
+            isNestedClusterRoot: true,
+            metadata: {},
+            parentClusterRootElementsTypeCount: 2,
+        },
+        id: nodeId,
+        parentId: 'root',
+        position: {x: 0, y: 0},
+        type: 'workflow',
+    });
+
+    const rootNode: Node = {
+        data: {clusterElementTypesCount: 2, clusterElements: {}},
+        id: 'root',
+        position: {x: 0, y: 0},
+        type: 'clusterRoot',
+    };
+
+    function layOut(nodes: Node[]): Map<string, number> {
+        const result = getClusterElementsLayoutElements({
+            canvasHeight: 800,
+            canvasWidth: 1200,
+            childRowY: 100,
+            circleBesideCardOffsetY: 10,
+            edges: [],
+            nestedChildRowY: 116,
+            nodes,
+        });
+
+        return new Map(result.nodes.map((node) => [node.id, node.position.y] as const));
+    }
+
+    it('moves a circle down by the offset when a card shares its row', () => {
+        const positionYById = layOut([rootNode, regularChild('model_1', 'root', 0), nestedRootChild('gate_1')]);
+
+        expect(positionYById.get('model_1')).toBe(110);
+        expect(positionYById.get('gate_1')).toBe(100);
+    });
+
+    it('keeps circles on the row when no card shares it', () => {
+        const positionYById = layOut([rootNode, regularChild('model_1', 'root', 0), regularChild('tool_1', 'root', 1)]);
+
+        expect(positionYById.get('model_1')).toBe(100);
+        expect(positionYById.get('tool_1')).toBe(100);
+    });
+});
+
 describe('getClusterElementsLayoutElements sibling spacing after a cross-subtree shift', () => {
     function buildAgentWithNeighbouringSubtrees(): Node[] {
         const element = (

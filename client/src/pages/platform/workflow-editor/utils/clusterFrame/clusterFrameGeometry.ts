@@ -44,6 +44,11 @@ export const CLUSTER_FRAME_PLACEHOLDER_Y =
 
 export const CLUSTER_FRAME_NESTED_ROOT_EXTRA_HEIGHT = 16;
 
+export const CLUSTER_FRAME_NESTED_ROOT_CARD_HEIGHT = 92;
+
+export const CLUSTER_FRAME_CIRCLE_BESIDE_CARD_OFFSET_Y =
+    (CLUSTER_FRAME_NESTED_ROOT_CARD_HEIGHT - CLUSTER_ELEMENT_NODE_WIDTH) / 2;
+
 interface ClusterMemberNodeDataI {
     clusterElementType?: string;
     clusterElementTypesCount?: number;
