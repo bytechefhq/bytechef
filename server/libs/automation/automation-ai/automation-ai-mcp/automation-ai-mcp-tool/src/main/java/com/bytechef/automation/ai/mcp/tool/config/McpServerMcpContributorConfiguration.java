@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.ai.mcp.tool.config;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.util.ToolInstructionsUtils;
 import com.bytechef.automation.ai.mcp.tool.McpServerToolCallbacksFactory;
@@ -54,6 +55,11 @@ public class McpServerMcpContributorConfiguration {
         WorkspaceFacade workspaceFacade) {
 
         return new McpServerToolCallbackContributor() {
+
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.MCP_AND_A2A_SERVERS;
+            }
 
             @Override
             public List<String> getInstructions(Set<String> toolNames) {

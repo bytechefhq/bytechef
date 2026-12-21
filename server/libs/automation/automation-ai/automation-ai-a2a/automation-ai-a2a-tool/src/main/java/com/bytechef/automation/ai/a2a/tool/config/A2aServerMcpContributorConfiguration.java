@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.ai.a2a.tool.config;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.ai.a2a.tool.A2aServerToolCallbacksFactory;
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
@@ -38,22 +39,31 @@ public class A2aServerMcpContributorConfiguration {
         ObjectProvider<A2aServerToolCallbacksFactory> a2aServerToolCallbacksFactoryProvider,
         ObjectProvider<WorkspaceFacade> workspaceFacadeProvider) {
 
-        return () -> {
-            A2aServerToolCallbacksFactory a2aServerToolCallbacksFactory =
-                a2aServerToolCallbacksFactoryProvider.getIfAvailable();
-            WorkspaceFacade workspaceFacade = workspaceFacadeProvider.getIfAvailable();
+        return new McpServerToolCallbackContributor() {
 
-            if (a2aServerToolCallbacksFactory == null || workspaceFacade == null) {
-                return List.of();
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.MCP_AND_A2A_SERVERS;
             }
 
-            List<ToolCallback> toolCallbacks = new ArrayList<>();
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                A2aServerToolCallbacksFactory a2aServerToolCallbacksFactory =
+                    a2aServerToolCallbacksFactoryProvider.getIfAvailable();
+                WorkspaceFacade workspaceFacade = workspaceFacadeProvider.getIfAvailable();
 
-            for (ToolCallback toolCallback : a2aServerToolCallbacksFactory.writeToolCallbacks()) {
-                toolCallbacks.add(new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade));
+                if (a2aServerToolCallbacksFactory == null || workspaceFacade == null) {
+                    return List.of();
+                }
+
+                List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+                for (ToolCallback toolCallback : a2aServerToolCallbacksFactory.writeToolCallbacks()) {
+                    toolCallbacks.add(new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade));
+                }
+
+                return toolCallbacks;
             }
-
-            return toolCallbacks;
         };
     }
 }

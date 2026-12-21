@@ -7,10 +7,12 @@
 
 package com.bytechef.ee.platform.ai.agent.eval.tool.config;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ee.platform.ai.agent.eval.tool.AiAgentEvalToolCallbacksFactory;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.List;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,12 +30,21 @@ public class AiAgentEvalMcpContributorConfiguration {
     McpServerToolCallbackContributor aiAgentEvalMcpContributor(
         ObjectProvider<AiAgentEvalToolCallbacksFactory> aiAgentEvalToolCallbacksFactoryProvider) {
 
-        return () -> {
-            AiAgentEvalToolCallbacksFactory aiAgentEvalToolCallbacksFactory =
-                aiAgentEvalToolCallbacksFactoryProvider.getIfAvailable();
+        return new McpServerToolCallbackContributor() {
 
-            return aiAgentEvalToolCallbacksFactory == null
-                ? List.of() : aiAgentEvalToolCallbacksFactory.writeToolCallbacks();
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.AI_AGENTS;
+            }
+
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                AiAgentEvalToolCallbacksFactory aiAgentEvalToolCallbacksFactory =
+                    aiAgentEvalToolCallbacksFactoryProvider.getIfAvailable();
+
+                return aiAgentEvalToolCallbacksFactory == null
+                    ? List.of() : aiAgentEvalToolCallbacksFactory.writeToolCallbacks();
+            }
         };
     }
 }

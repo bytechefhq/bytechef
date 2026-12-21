@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.apiplatform.configuration.tool.config;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionToolCallbacksFactory;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -34,27 +35,36 @@ public class ApiCollectionMcpContributorConfiguration {
     McpServerToolCallbackContributor apiCollectionFlatCrudMcpContributor(
         ObjectProvider<ApiCollectionToolCallbacksFactory> apiCollectionToolCallbacksFactoryProvider) {
 
-        return () -> {
-            ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory =
-                apiCollectionToolCallbacksFactoryProvider.getIfAvailable();
+        return new McpServerToolCallbackContributor() {
 
-            if (apiCollectionToolCallbacksFactory == null) {
-                return List.of();
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.API_PLATFORM;
             }
 
-            List<ToolCallback> toolCallbacks = new ArrayList<>();
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory =
+                    apiCollectionToolCallbacksFactoryProvider.getIfAvailable();
 
-            for (ToolCallback toolCallback : apiCollectionToolCallbacksFactory.writeToolCallbacks()) {
-                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
-
-                if (VIEWER_TOOL_NAMES.contains(toolDefinition.name())) {
-                    continue;
+                if (apiCollectionToolCallbacksFactory == null) {
+                    return List.of();
                 }
 
-                toolCallbacks.add(toolCallback);
-            }
+                List<ToolCallback> toolCallbacks = new ArrayList<>();
 
-            return toolCallbacks;
+                for (ToolCallback toolCallback : apiCollectionToolCallbacksFactory.writeToolCallbacks()) {
+                    ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                    if (VIEWER_TOOL_NAMES.contains(toolDefinition.name())) {
+                        continue;
+                    }
+
+                    toolCallbacks.add(toolCallback);
+                }
+
+                return toolCallbacks;
+            }
         };
     }
 }

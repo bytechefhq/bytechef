@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.apiplatform.configuration.tool.config;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
@@ -44,6 +45,11 @@ public class ApiCollectionViewerMcpContributorConfiguration {
         WorkspaceFacade workspaceFacade) {
 
         return new McpServerToolCallbackContributor() {
+
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.API_PLATFORM;
+            }
 
             @Override
             public List<ToolCallback> getToolCallbacks() {

@@ -65,4 +65,11 @@ class ManagementMcpInstructionsTest {
         assertThat(ManagementMcpInstructions.build(List.of(), List.of("getWorkflow shows a workflow's canvas")))
             .doesNotContain("—");
     }
+
+    @Test
+    void testInstructionsSayThatAnAdminMaySwitchToolsOff() {
+        String instructions = ManagementMcpInstructions.build(List.of(), List.of());
+
+        assertThat(instructions).contains("An admin can switch tools off", "Settings → MCP Server → Tools");
+    }
 }

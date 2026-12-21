@@ -60,6 +60,7 @@ include("server:libs:ai:ai-copilot:ai-copilot-tool-api")
 include("server:libs:ai:ai-mcp:ai-mcp-server")
 include("server:libs:ai:ai-mcp:ai-mcp-server-configuration:ai-mcp-server-configuration-graphql")
 include("server:libs:ai:ai-mcp:ai-mcp-server-api")
+include("server:libs:ai:ai-mcp:ai-mcp-server-service")
 
 include("server:libs:atlas:atlas-configuration:atlas-configuration-api")
 include("server:libs:atlas:atlas-configuration:atlas-configuration-converter")

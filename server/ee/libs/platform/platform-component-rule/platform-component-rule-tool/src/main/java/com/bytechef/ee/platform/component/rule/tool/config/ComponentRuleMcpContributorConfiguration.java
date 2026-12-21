@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.component.rule.tool.config;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.WorkspaceScopedFlatToolCallbackFactory;
 import com.bytechef.ai.tool.util.ToolInstructionsUtils;
@@ -41,6 +42,11 @@ public class ComponentRuleMcpContributorConfiguration {
         ObjectProvider<WorkspaceScopedFlatToolCallbackFactory> workspaceScopedFlatToolCallbackFactoryProvider) {
 
         return new McpServerToolCallbackContributor() {
+
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.AI_AGENTS;
+            }
 
             @Override
             public List<String> getInstructions(Set<String> toolNames) {

@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
@@ -64,6 +65,14 @@ class KnowledgeBaseMcpContributorConfigurationTest {
             absentKnowledgeBaseFactory(), workspaceFacade);
 
         assertThat(contributor.getToolCallbacks()).isEmpty();
+    }
+
+    @Test
+    void knowledgeBaseToolsBelongToTheKnowledgeBasesArea() {
+        McpServerToolCallbackContributor contributor = configuration.knowledgeBaseFlatCrudMcpContributor(
+            absentKnowledgeBaseFactory(), workspaceFacade);
+
+        assertThat(contributor.getToolArea("listKnowledgeBases")).isEqualTo(ManagementMcpToolArea.KNOWLEDGE_BASES);
     }
 
     @Test

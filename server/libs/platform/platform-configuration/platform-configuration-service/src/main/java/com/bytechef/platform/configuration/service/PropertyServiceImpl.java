@@ -22,8 +22,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -34,6 +38,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 public class PropertyServiceImpl implements PropertyService {
+
+    private static final int MAX_UPDATE_ATTEMPTS = 20;
+
+    private static final Logger log = LoggerFactory.getLogger(PropertyServiceImpl.class);
 
     private final TransactionTemplate nestedTransactionTemplate;
     private final PropertyRepository propertyRepository;
@@ -148,6 +156,23 @@ public class PropertyServiceImpl implements PropertyService {
         saveProperty(key, scope, scopeId, environmentId, property -> property.setEnabled(enabled));
     }
 
+    @Override
+    public void updateValue(
+        String key, UnaryOperator<Map<String, ?>> valueUpdater, Property.Scope scope, @Nullable Long scopeId) {
+
+        for (int attempt = 1; attempt < MAX_UPDATE_ATTEMPTS; attempt++) {
+            try {
+                saveUpdatedValue(key, valueUpdater, scope, scopeId);
+
+                return;
+            } catch (OptimisticLockingFailureException optimisticLockingFailureException) {
+                log.debug("Property {} changed while it was being updated, retrying", key);
+            }
+        }
+
+        saveUpdatedValue(key, valueUpdater, scope, scopeId);
+    }
+
     private static Property createProperty(
         String key, Property.Scope scope, @Nullable Long scopeId, @Nullable Long environmentId) {
 
@@ -176,6 +201,13 @@ public class PropertyServiceImpl implements PropertyService {
         } catch (DuplicateKeyException duplicateKeyException) {
             return Optional.empty();
         }
+    }
+
+    private void saveUpdatedValue(
+        String key, UnaryOperator<Map<String, ?>> valueUpdater, Property.Scope scope, @Nullable Long scopeId) {
+
+        saveProperty(
+            key, scope, scopeId, null, property -> property.setValue(valueUpdater.apply(property.getValue())));
     }
 
     private void saveProperty(

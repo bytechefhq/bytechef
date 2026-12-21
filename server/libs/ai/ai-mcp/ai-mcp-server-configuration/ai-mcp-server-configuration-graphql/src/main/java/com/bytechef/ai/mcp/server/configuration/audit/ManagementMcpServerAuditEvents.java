@@ -21,6 +21,8 @@ package com.bytechef.ai.mcp.server.configuration.audit;
  */
 public final class ManagementMcpServerAuditEvents {
 
+    public static final String MANAGEMENT_MCP_SERVER_TOOLS_UPDATED = "MANAGEMENT_MCP_SERVER_TOOLS_UPDATED";
+
     public static final String MANAGEMENT_MCP_SERVER_SECRET_KEY_ROTATED = "MANAGEMENT_MCP_SERVER_SECRET_KEY_ROTATED";
 
     private ManagementMcpServerAuditEvents() {

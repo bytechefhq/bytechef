@@ -16,6 +16,11 @@
 
 package com.bytechef.ai.mcp.server.configuration.facade;
 
+import com.bytechef.ai.mcp.server.configuration.dto.ManagementMcpToolSectionDTO;
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolSection;
+import java.util.List;
+
 /**
  * @author Ivica Cardic
  */
@@ -25,5 +30,14 @@ public interface ManagementMcpServerFacade {
 
     String getManagementMcpServerUrl();
 
+    List<ManagementMcpToolSectionDTO> getManagementMcpToolSections();
+
     String updateManagementMcpServerUrl();
+
+    void updateManagementMcpToolAreaEnabled(ManagementMcpToolArea area, boolean enabled);
+
+    void updateManagementMcpToolSectionEnabled(ManagementMcpToolSection section, boolean enabled);
+
+    void updateManagementMcpToolEnabled(String toolName, boolean enabled);
+
 }

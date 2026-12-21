@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.customcomponent.tool.config;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.commons.util.JsonUtils;
@@ -42,6 +43,11 @@ public class CustomComponentViewerMcpContributorConfiguration {
         CustomComponentFacade customComponentFacade) {
 
         return new McpServerToolCallbackContributor() {
+
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.CUSTOM_COMPONENTS;
+            }
 
             @Override
             public List<ToolCallback> getToolCallbacks() {

@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.mcp.server.config;
 
+import com.bytechef.ai.mcp.server.service.ManagementMcpToolService;
 import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.mcp.server.tool.PlatformTypeGatedToolCallback;
@@ -73,6 +74,7 @@ public class ManagementMcpServerConfiguration {
     private static final Duration REQUEST_TIMEOUT = Duration.ofHours(10);
 
     private final ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider;
+    private final ManagementMcpToolService managementMcpToolService;
     private final AutomationGettingStartedSignalRecorder mcpUsedSignalRecorder;
     private final List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors;
 
@@ -80,9 +82,10 @@ public class ManagementMcpServerConfiguration {
     public ManagementMcpServerConfiguration(
         List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors,
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
-        PropertyService propertyService) {
+        ManagementMcpToolService managementMcpToolService, PropertyService propertyService) {
 
         this.agentToolCallbackContributorProvider = agentToolCallbackContributorProvider;
+        this.managementMcpToolService = managementMcpToolService;
         this.mcpServerToolCallbackContributors = mcpServerToolCallbackContributors;
         this.mcpUsedSignalRecorder = new AutomationGettingStartedSignalRecorder(
             AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY, propertyService);
@@ -225,17 +228,21 @@ public class ManagementMcpServerConfiguration {
         List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = toolSpecifications(
             List.copyOf(platformTypeGatedToolCallbacks));
 
-        return authentication -> toolSpecifications.stream()
-            .filter(toolSpecification -> {
-                McpSchema.Tool tool = toolSpecification.tool();
+        return authentication -> {
+            Set<String> enabledToolNames = managementMcpToolService.getEnabledToolNames();
 
-                PlatformTypeGatedToolCallback platformTypeGatedToolCallback = platformTypeGatedToolCallbackMap.get(
-                    tool.name());
+            return toolSpecifications.stream()
+                .filter(toolSpecification -> {
+                    McpSchema.Tool tool = toolSpecification.tool();
 
-                return platformTypeGatedToolCallback != null &&
-                    platformTypeGatedToolCallback.isAvailableTo(authentication);
-            })
-            .toList();
+                    PlatformTypeGatedToolCallback platformTypeGatedToolCallback =
+                        platformTypeGatedToolCallbackMap.get(tool.name());
+
+                    return platformTypeGatedToolCallback != null && enabledToolNames.contains(tool.name()) &&
+                        platformTypeGatedToolCallback.isAvailableTo(authentication);
+                })
+                .toList();
+        };
     }
 
     private List<PlatformTypeGatedToolCallback> getPlatformTypeGatedToolCallbacks() {

@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.ai.tool.config;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
@@ -30,6 +31,7 @@ import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
 import com.bytechef.platform.constant.PlatformType;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -45,6 +47,11 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class CopilotAgentMcpContributorConfiguration {
 
+    private static final Map<String, ManagementMcpToolArea> TOOL_AREAS = Map.ofEntries(
+        Map.entry("buildAiAgent", ManagementMcpToolArea.AI_AGENTS),
+        Map.entry("buildCustomComponent", ManagementMcpToolArea.CUSTOM_COMPONENTS),
+        Map.entry("configureMcpServer", ManagementMcpToolArea.MCP_AND_A2A_SERVERS));
+
     private static final String AGENT_TOOLS_INSTRUCTIONS =
         ToolInstructionsUtils.read("instructions_agent_tools_mcp.txt");
 
@@ -54,6 +61,11 @@ public class CopilotAgentMcpContributorConfiguration {
         WorkspaceFacade workspaceFacade) {
 
         return new McpServerToolCallbackContributor() {
+
+            @Override
+            public ManagementMcpToolArea getToolArea(String toolName) {
+                return TOOL_AREAS.getOrDefault(toolName, ManagementMcpToolArea.CORE);
+            }
 
             @Override
             public Set<PlatformType> getPlatformTypes(String toolName) {

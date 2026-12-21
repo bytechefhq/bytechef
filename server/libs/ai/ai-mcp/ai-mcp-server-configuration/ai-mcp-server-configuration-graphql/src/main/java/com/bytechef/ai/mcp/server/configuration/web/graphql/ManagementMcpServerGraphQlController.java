@@ -16,8 +16,13 @@
 
 package com.bytechef.ai.mcp.server.configuration.web.graphql;
 
+import com.bytechef.ai.mcp.server.configuration.dto.ManagementMcpToolSectionDTO;
 import com.bytechef.ai.mcp.server.configuration.facade.ManagementMcpServerFacade;
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolSection;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
+import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
@@ -48,8 +53,36 @@ class ManagementMcpServerGraphQlController {
         return managementMcpServerFacade.getManagementMcpServerUrl();
     }
 
+    @QueryMapping
+    List<ManagementMcpToolSectionDTO> managementMcpToolSections() {
+        return managementMcpServerFacade.getManagementMcpToolSections();
+    }
+
     @MutationMapping
     String updateManagementMcpServerUrl() {
         return managementMcpServerFacade.updateManagementMcpServerUrl();
+    }
+
+    @MutationMapping
+    boolean updateManagementMcpToolAreaEnabled(@Argument ManagementMcpToolArea area, @Argument boolean enabled) {
+        managementMcpServerFacade.updateManagementMcpToolAreaEnabled(area, enabled);
+
+        return true;
+    }
+
+    @MutationMapping
+    boolean updateManagementMcpToolSectionEnabled(
+        @Argument ManagementMcpToolSection section, @Argument boolean enabled) {
+
+        managementMcpServerFacade.updateManagementMcpToolSectionEnabled(section, enabled);
+
+        return true;
+    }
+
+    @MutationMapping
+    boolean updateManagementMcpToolEnabled(@Argument String toolName, @Argument boolean enabled) {
+        managementMcpServerFacade.updateManagementMcpToolEnabled(toolName, enabled);
+
+        return true;
     }
 }

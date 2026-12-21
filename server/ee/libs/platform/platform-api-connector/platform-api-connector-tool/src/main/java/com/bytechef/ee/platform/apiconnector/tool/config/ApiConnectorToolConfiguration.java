@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.apiconnector.tool.config;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorFacade;
 import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorGenerationJobFacade;
@@ -34,6 +35,11 @@ public class ApiConnectorToolConfiguration {
         ApiConnectorToolCallbacksFactory apiConnectorToolCallbacksFactory) {
 
         return new McpServerToolCallbackContributor() {
+
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.API_PLATFORM;
+            }
 
             @Override
             public List<ToolCallback> getToolCallbacks() {
