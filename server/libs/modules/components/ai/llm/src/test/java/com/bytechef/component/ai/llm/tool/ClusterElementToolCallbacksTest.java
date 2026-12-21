@@ -34,6 +34,8 @@ import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.FromAiResult;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ai.agent.McpToolMetadata;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
@@ -55,6 +57,7 @@ import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.ToolExecutionException;
+import org.springframework.ai.tool.metadata.ToolMetadata;
 
 /**
  * @author Ivica Cardic
@@ -257,6 +260,157 @@ class ClusterElementToolCallbacksTest {
             .call("{}")).isEqualTo("search result for {}");
         assertThat(closeableToolCallbackProvider.openCount).hasValue(2);
         assertThat(closeableToolCallbackProvider.closeCount).hasValue(2);
+    }
+
+    @Test
+    void testBuildWithholdsAskFirstTools() {
+        for (ClusterElementToolCallbacks currentToolCallbacks : createWithAndWithoutEnforcers()) {
+            mockMarkedToolCallbacks();
+
+            assertThat(
+                currentToolCallbacks.build(
+                    clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContextAware.class)))
+                        .extracting(ClusterElementToolCallbacksTest::getToolName)
+                        .containsExactly("allowed", "unmarked");
+        }
+    }
+
+    @Test
+    void testBuildNonSuspendingWithholdsAskFirstTools() {
+        for (ClusterElementToolCallbacks currentToolCallbacks : createWithAndWithoutEnforcers()) {
+            mockMarkedToolCallbacks();
+
+            assertThat(
+                currentToolCallbacks.buildNonSuspending(
+                    clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContextAware.class)))
+                        .extracting(ClusterElementToolCallbacksTest::getToolName)
+                        .containsExactly("allowed", "unmarked");
+        }
+    }
+
+    @Test
+    void testBuildForApprovalGateKeepsAskFirstTools() {
+        for (ClusterElementToolCallbacks currentToolCallbacks : createWithAndWithoutEnforcers()) {
+            mockMarkedToolCallbacks();
+
+            assertThat(
+                currentToolCallbacks.buildForApprovalGate(
+                    clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContextAware.class)))
+                        .extracting(ClusterElementToolCallbacksTest::getToolName)
+                        .containsExactly("allowed", "asked", "unmarked");
+        }
+    }
+
+    @Test
+    void testMarkSurvivesSessionPerCallAndRuleEnforcement() {
+        CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider("search");
+
+        closeableToolCallbackProvider.toolMetadata = new McpToolMetadata(McpToolPermission.ASK, false);
+
+        mockProvider(closeableToolCallbackProvider);
+
+        ClusterElementToolCallbacks enforcedToolCallbacks = createWithAndWithoutEnforcers().getLast();
+
+        ToolCallback toolCallback = enforcedToolCallbacks
+            .buildForApprovalGate(
+                clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContextAware.class))
+            .getFirst();
+
+        assertThat(toolCallback).isInstanceOf(RuleEnforcingToolCallback.class);
+        assertThat(McpToolMetadata.getPermission(toolCallback.getToolMetadata())).isEqualTo(McpToolPermission.ASK);
+    }
+
+    @Test
+    void testCallFailsWhenThePermissionBecameStricter() {
+        CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider("search");
+
+        closeableToolCallbackProvider.toolMetadata = new McpToolMetadata(McpToolPermission.ALLOW, false);
+
+        mockProvider(closeableToolCallbackProvider);
+
+        ToolCallback toolCallback = clusterElementToolCallbacks
+            .build(clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContextAware.class))
+            .getFirst();
+
+        closeableToolCallbackProvider.toolMetadata = new McpToolMetadata(McpToolPermission.ASK, false);
+
+        assertThatThrownBy(() -> toolCallback.call("{}"))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasMessageContaining("search");
+        assertThat(closeableToolCallbackProvider.callCount).hasValue(0);
+    }
+
+    @Test
+    void testCallFailsWhenAnAskFirstToolIsBlockedLater() {
+        CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider("search");
+
+        closeableToolCallbackProvider.toolMetadata = new McpToolMetadata(McpToolPermission.ASK, false);
+
+        mockProvider(closeableToolCallbackProvider);
+
+        ToolCallback toolCallback = clusterElementToolCallbacks
+            .buildForApprovalGate(
+                clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContextAware.class))
+            .getFirst();
+
+        closeableToolCallbackProvider.toolNames = List.of();
+
+        assertThatThrownBy(() -> toolCallback.call("{}")).isInstanceOf(ToolExecutionException.class);
+        assertThat(closeableToolCallbackProvider.callCount).hasValue(0);
+    }
+
+    @Test
+    void testCallRunsWhenThePermissionBecameLooser() {
+        CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider("search");
+
+        closeableToolCallbackProvider.toolMetadata = new McpToolMetadata(McpToolPermission.ASK, false);
+
+        mockProvider(closeableToolCallbackProvider);
+
+        ToolCallback toolCallback = clusterElementToolCallbacks
+            .buildForApprovalGate(
+                clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContextAware.class))
+            .getFirst();
+
+        closeableToolCallbackProvider.toolMetadata = new McpToolMetadata(McpToolPermission.ALLOW, false);
+
+        assertThat(toolCallback.call("{}")).isEqualTo("search result for {}");
+    }
+
+    private List<ClusterElementToolCallbacks> createWithAndWithoutEnforcers() {
+        return List.of(
+            clusterElementToolCallbacks,
+            new ClusterElementToolCallbacks(
+                aiAgentToolFacade, clusterElementDefinitionService, List.of(mock(ComponentRuleEnforcer.class))));
+    }
+
+    private void mockMarkedToolCallbacks() {
+        ToolCallbackProvider toolCallbackProvider = ToolCallbackProvider.from(
+            CloseableToolCallbackProvider.remoteToolCallback(
+                "allowed", new McpToolMetadata(McpToolPermission.ALLOW, false), new AtomicInteger()),
+            CloseableToolCallbackProvider.remoteToolCallback(
+                "asked", new McpToolMetadata(McpToolPermission.ASK, false), new AtomicInteger()),
+            CloseableToolCallbackProvider.remoteToolCallback(
+                "unmarked", ToolMetadata.builder()
+                    .build(),
+                new AtomicInteger()));
+
+        ToolCallbackProviderFunction toolCallbackProviderFunction =
+            (inputParameters, connectionParameters, context) -> toolCallbackProvider;
+
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(toolCallbackProviderFunction);
+    }
+
+    private void mockProvider(CloseableToolCallbackProvider closeableToolCallbackProvider) {
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(closeableToolCallbackProvider.toolCallbackProviderFunction());
+    }
+
+    private static String getToolName(ToolCallback toolCallback) {
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        return toolDefinition.name();
     }
 
     @Test
@@ -478,9 +632,12 @@ class ClusterElementToolCallbacksTest {
 
     private static final class CloseableToolCallbackProvider {
 
+        private final AtomicInteger callCount = new AtomicInteger();
         private final AtomicInteger closeCount = new AtomicInteger();
         private final AtomicInteger openCount = new AtomicInteger();
         private RuntimeException openFailure;
+        private ToolMetadata toolMetadata = ToolMetadata.builder()
+            .build();
         private List<String> toolNames;
 
         private CloseableToolCallbackProvider(String... toolNames) {
@@ -499,13 +656,15 @@ class ClusterElementToolCallbacksTest {
             openCount.incrementAndGet();
 
             List<ToolCallback> toolCallbacks = toolNames.stream()
-                .map(CloseableToolCallbackProvider::remoteToolCallback)
+                .map(toolName -> remoteToolCallback(toolName, toolMetadata, callCount))
                 .toList();
 
             return new ClosingToolCallbackProvider(toolCallbacks, closeCount);
         }
 
-        private static ToolCallback remoteToolCallback(String toolName) {
+        private static ToolCallback remoteToolCallback(
+            String toolName, ToolMetadata toolMetadata, AtomicInteger callCount) {
+
             ToolDefinition toolDefinition = ToolDefinition.builder()
                 .name(toolName)
                 .description(toolName + " description")
@@ -520,7 +679,14 @@ class ClusterElementToolCallbacksTest {
                 }
 
                 @Override
+                public ToolMetadata getToolMetadata() {
+                    return toolMetadata;
+                }
+
+                @Override
                 public String call(String toolInput) {
+                    callCount.incrementAndGet();
+
                     if ("fail".equals(toolInput)) {
                         throw new IllegalStateException("remote failure");
                     }

@@ -21,6 +21,8 @@ import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ParametersFactory;
+import com.bytechef.platform.component.definition.ai.agent.McpToolMetadata;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
@@ -72,18 +74,19 @@ public class ClusterElementToolCallbacks {
         ClusterElement clusterElement, Map<String, ComponentConnection> componentConnections,
         @Nullable String subagentConversationId, ActionContext context) {
 
-        return build(clusterElement, componentConnections, subagentConversationId, context, true);
+        return build(clusterElement, componentConnections, subagentConversationId, context, true, false);
     }
 
     public List<ToolCallback> buildNonSuspending(
         ClusterElement clusterElement, Map<String, ComponentConnection> componentConnections, ActionContext context) {
 
-        return build(clusterElement, componentConnections, null, context, false);
+        return build(clusterElement, componentConnections, null, context, false, false);
     }
 
     private List<ToolCallback> build(
         ClusterElement clusterElement, Map<String, ComponentConnection> componentConnections,
-        @Nullable String subagentConversationId, ActionContext context, boolean suspendable) {
+        @Nullable String subagentConversationId, ActionContext context, boolean suspendable,
+        boolean askFirstToolsIncluded) {
 
         Object clusterElementFunction = clusterElementDefinitionService.getClusterElement(
             clusterElement.getComponentName(), clusterElement.getComponentVersion(),
@@ -91,6 +94,13 @@ public class ClusterElementToolCallbacks {
 
         List<ToolCallback> toolCallbacks = doBuild(
             clusterElementFunction, clusterElement, componentConnections, subagentConversationId, context);
+
+        if (!askFirstToolsIncluded) {
+            toolCallbacks = toolCallbacks.stream()
+                .filter(toolCallback -> McpToolMetadata.getPermission(
+                    toolCallback.getToolMetadata()) != McpToolPermission.ASK)
+                .toList();
+        }
 
         if (componentRuleEnforcers.isEmpty()) {
             return toolCallbacks;
@@ -119,6 +129,12 @@ public class ClusterElementToolCallbacks {
         }
 
         return ruleEnforcingToolCallbacks;
+    }
+
+    public List<ToolCallback> buildForApprovalGate(
+        ClusterElement clusterElement, Map<String, ComponentConnection> componentConnections, ActionContext context) {
+
+        return build(clusterElement, componentConnections, null, context, true, true);
     }
 
     public void recordRuleApprovalResolution(
@@ -303,7 +319,7 @@ public class ClusterElementToolCallbacks {
         private ToolCallback findToolCallback(ToolCallbackProvider toolCallbackProvider) {
             String toolName = toolDefinition.name();
 
-            return Arrays.stream(toolCallbackProvider.getToolCallbacks())
+            ToolCallback currentToolCallback = Arrays.stream(toolCallbackProvider.getToolCallbacks())
                 .filter(toolCallback -> {
                     ToolDefinition currentToolDefinition = toolCallback.getToolDefinition();
 
@@ -313,6 +329,21 @@ public class ClusterElementToolCallbacks {
                 .orElseThrow(() -> new ToolExecutionException(
                     toolDefinition,
                     new IllegalStateException("The tool '" + toolName + "' is no longer offered by its provider.")));
+
+            McpToolPermission mcpToolPermission = McpToolMetadata.getPermission(toolMetadata);
+            McpToolPermission currentMcpToolPermission = McpToolMetadata.getPermission(
+                currentToolCallback.getToolMetadata());
+
+            if (mcpToolPermission != null && currentMcpToolPermission != null &&
+                currentMcpToolPermission.isStricterThan(mcpToolPermission)) {
+
+                throw new ToolExecutionException(
+                    toolDefinition,
+                    new IllegalStateException(
+                        "The permission of the tool '" + toolName + "' became stricter since it was offered."));
+            }
+
+            return currentToolCallback;
         }
     }
 }
