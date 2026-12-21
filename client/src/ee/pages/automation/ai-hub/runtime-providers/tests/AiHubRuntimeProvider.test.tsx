@@ -10,6 +10,7 @@ import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatT
 import {readLastUsedModel, writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
 import {AiHubChatKind, AiHubChatStatus} from '@/shared/middleware/graphql';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
+import {WorkflowNodeOutputKeys} from '@/shared/queries/platform/workflowNodeOutputs.queries';
 import {WorkflowTestConfigurationKeys} from '@/shared/queries/platform/workflowTestConfigurations.queries';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {EventType} from '@ag-ui/core';
@@ -737,7 +738,7 @@ describe('buildAiHubSubscriber', () => {
             });
         });
 
-        it('refreshes the projects and the test configurations once after a built workflow', () => {
+        it('refreshes the projects, the test configurations and the node outputs once after a built workflow', () => {
             const queryClient = new QueryClient();
             const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
@@ -750,6 +751,7 @@ describe('buildAiHubSubscriber', () => {
 
             expect(invalidateQueriesSpy.mock.calls).toEqual([
                 [{queryKey: WorkflowTestConfigurationKeys.workflowTestConfigurations}],
+                [{queryKey: WorkflowNodeOutputKeys.workflowNodeOutputs}],
                 [{queryKey: ProjectKeys.projects}],
             ]);
         });
@@ -792,6 +794,25 @@ describe('buildAiHubSubscriber', () => {
                 queryKey: WorkflowTestConfigurationKeys.workflowTestConfigurations,
             });
             expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ProjectKeys.projects});
+        });
+
+        it('refreshes the node outputs after saveWorkflowNodeSampleOutput so the data pills show the fields', () => {
+            const queryClient = new QueryClient();
+            const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+            const subscriber = createSubscriber({
+                onResourceMutated: (toolName) => invalidateAiHubResourceQueries(queryClient, toolName),
+                onWorkflowMutated: () => invalidateAiHubWorkflowQueries(queryClient),
+            });
+
+            deliverToolResult(
+                subscriber,
+                'call-save-sample',
+                'saveWorkflowNodeSampleOutput',
+                "Saved a sample output for node 'trigger_1'."
+            );
+
+            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: WorkflowNodeOutputKeys.workflowNodeOutputs});
         });
 
         it('does not invalidate anything when saveWorkflowTestConnection returns an error envelope', () => {

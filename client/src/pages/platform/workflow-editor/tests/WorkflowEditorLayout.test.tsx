@@ -62,7 +62,7 @@ describe('WorkflowEditorLayout post-turn invalidation', () => {
         invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries');
     });
 
-    it('invalidates workflow test configurations after a Copilot turn in the project editor', () => {
+    it('invalidates workflow test configurations and node outputs after a Copilot turn in the project editor', () => {
         routeParams.current = {projectId: '1', projectWorkflowId: '2'};
 
         renderLayout();
@@ -70,9 +70,10 @@ describe('WorkflowEditorLayout post-turn invalidation', () => {
         useCopilotPostTurnRegistry.getState().runFor(Source.WORKFLOW_EDITOR);
 
         expect(invalidateQueries).toHaveBeenCalledWith({queryKey: ['workflowTestConfigurations']});
+        expect(invalidateQueries).toHaveBeenCalledWith({queryKey: ['workflowNodeOutputs']});
     });
 
-    it('invalidates workflow test configurations after a Copilot turn in the embedded editor', () => {
+    it('invalidates workflow test configurations and node outputs after a Copilot turn in the embedded editor', () => {
         routeParams.current = {integrationId: '1', integrationWorkflowId: '2'};
 
         renderLayout();
@@ -80,6 +81,7 @@ describe('WorkflowEditorLayout post-turn invalidation', () => {
         useCopilotPostTurnRegistry.getState().runFor(Source.WORKFLOW_EDITOR_EMBEDDED);
 
         expect(invalidateQueries).toHaveBeenCalledWith({queryKey: ['workflowTestConfigurations']});
+        expect(invalidateQueries).toHaveBeenCalledWith({queryKey: ['workflowNodeOutputs']});
     });
 });
 
