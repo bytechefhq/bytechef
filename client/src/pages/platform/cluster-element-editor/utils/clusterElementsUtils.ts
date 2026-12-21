@@ -287,6 +287,8 @@ export function getClusterElementByName(clusterElements: ClusterElementsType, el
     return matchingElement;
 }
 
+const CANVAS_HIDDEN_CLUSTER_ELEMENT_TYPE_NAMES = ['TYPING_INDICATORS'];
+
 interface GetFilteredClusterElementTypesProps {
     clusterRootComponentDefinition: ComponentDefinition | NestedClusterRootComponentDefinitionType;
     currentClusterElementsType?: string;
@@ -304,8 +306,12 @@ export function getFilteredClusterElementTypes({
         return [];
     }
 
+    const canvasClusterElementTypes = clusterRootComponentDefinition.clusterElementTypes.filter(
+        (elementType) => !CANVAS_HIDDEN_CLUSTER_ELEMENT_TYPE_NAMES.includes(elementType.name || '')
+    );
+
     if (isNestedClusterRoot) {
-        return clusterRootComponentDefinition.clusterElementTypes.filter((elementType) => {
+        return canvasClusterElementTypes.filter((elementType) => {
             if (!currentClusterElementsType) {
                 return true;
             }
@@ -325,7 +331,7 @@ export function getFilteredClusterElementTypes({
             return nestedClusterRootElementTypes.includes(elementType.name || '');
         });
     } else if (operationName) {
-        return clusterRootComponentDefinition.clusterElementTypes.filter((elementType) => {
+        return canvasClusterElementTypes.filter((elementType) => {
             const actionTypes = clusterRootComponentDefinition.actionClusterElementTypes;
 
             if (!actionTypes || Object.keys(actionTypes).length === 0) {
@@ -342,7 +348,7 @@ export function getFilteredClusterElementTypes({
         });
     }
 
-    return clusterRootComponentDefinition.clusterElementTypes;
+    return canvasClusterElementTypes;
 }
 
 export function calculateNodeWidth(handleCount: number): number {
