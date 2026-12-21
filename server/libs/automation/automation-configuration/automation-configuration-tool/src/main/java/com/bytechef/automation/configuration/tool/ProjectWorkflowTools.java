@@ -35,6 +35,7 @@ import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowSummaryInfo;
 import com.bytechef.automation.configuration.tool.util.WorkflowNodeSampleOutputToolUtils;
 import com.bytechef.automation.configuration.tool.util.WorkflowPersistCaptureUtils;
 import com.bytechef.commons.util.JsonUtils;
@@ -175,8 +176,8 @@ public class ProjectWorkflowTools {
     }
 
     @Tool(
-        description = "List all workflows in a project. Returns a list of workflows with their basic information including id, name and description. Pass a query to return only the workflows whose name or description contains it.")
-    public List<WorkflowInfo> listWorkflows(
+        description = "List all workflows in a project. Returns a list of workflows with their basic information including id, name and description. Pass a query to return only the workflows whose name or description contains it. Definitions are not included: call getWorkflow with a workflow id to read one.")
+    public List<WorkflowSummaryInfo> listWorkflows(
         @ToolParam(description = "The ID of the project") long projectId,
         @ToolParam(
             required = false,
@@ -187,14 +188,14 @@ public class ProjectWorkflowTools {
             ProjectWorkflowErrorType.LIST_WORKFLOWS);
 
         try {
-            List<WorkflowInfo> workflowInfos = getMatchingWorkflows(
+            List<WorkflowSummaryInfo> workflowSummaryInfos = getMatchingWorkflows(
                 projectWorkflowFacade.getProjectWorkflows(projectId), query);
 
             if (log.isDebugEnabled()) {
-                log.debug("listWorkflows({}, {}): Found {} workflows", projectId, query, workflowInfos.size());
+                log.debug("listWorkflows({}, {}): Found {} workflows", projectId, query, workflowSummaryInfos.size());
             }
 
-            return workflowInfos;
+            return workflowSummaryInfos;
         } catch (Exception e) {
             log.error("listWorkflows({}, {}): Failed to list project workflows", projectId, query, e);
 
@@ -204,8 +205,8 @@ public class ProjectWorkflowTools {
     }
 
     @Tool(
-        description = "Full-text search across the workflows of a workspace's projects. Returns a list of workflows matching the search query in name or description. An empty list means nothing matched; a project outside the workspace, or an invocation whose workspace cannot be resolved, is reported as an error instead. In an embedded chat confined to one project, only that project is searched, workspaceId is ignored, and any other projectId is an error.")
-    public List<WorkflowInfo> searchWorkflows(
+        description = "Full-text search across the workflows of a workspace's projects. Returns a list of workflows matching the search query in name or description. An empty list means nothing matched; a project outside the workspace, or an invocation whose workspace cannot be resolved, is reported as an error instead. In an embedded chat confined to one project, only that project is searched, workspaceId is ignored, and any other projectId is an error. Definitions are not included: call getWorkflow with a workflow id to read one.")
+    public List<WorkflowSummaryInfo> searchWorkflows(
         @ToolParam(description = "The search query to match against workflow names and descriptions") String query,
         @ToolParam(required = false, description = "The ID of the project") Long projectId,
         @ToolParam(
@@ -247,7 +248,7 @@ public class ProjectWorkflowTools {
                 ? projectFacade.getWorkspaceProjectWorkflows(resolvedWorkspaceId)
                 : projectWorkflowFacade.getProjectWorkflows(projectId);
 
-            List<WorkflowInfo> matchingWorkflow = getMatchingWorkflows(allWorkflows, query);
+            List<WorkflowSummaryInfo> matchingWorkflow = getMatchingWorkflows(allWorkflows, query);
 
             if (log.isDebugEnabled()) {
                 log.debug(
@@ -636,7 +637,7 @@ public class ProjectWorkflowTools {
         }
     }
 
-    private static List<WorkflowInfo> getMatchingWorkflows(
+    private static List<WorkflowSummaryInfo> getMatchingWorkflows(
         List<ProjectWorkflowDTO> projectWorkflowDTOs, @Nullable String query) {
 
         String lowerQuery = query == null ? "" : StringUtils.trim(query.toLowerCase());
@@ -644,9 +645,9 @@ public class ProjectWorkflowTools {
         return projectWorkflowDTOs.stream()
             .filter(workflow -> lowerQuery.isEmpty() || containsIgnoringCase(workflow.getLabel(), lowerQuery) ||
                 containsIgnoringCase(workflow.getDescription(), lowerQuery))
-            .map(workflow -> new WorkflowInfo(
+            .map(workflow -> new WorkflowSummaryInfo(
                 workflow.getId(), workflow.getProjectWorkflowId(), workflow.getWorkflowUuid(), workflow.getLabel(),
-                workflow.getDescription(), workflow.getDefinition(), workflow.getVersion(), workflow.getCreatedDate(),
+                workflow.getDescription(), workflow.getVersion(), workflow.getCreatedDate(),
                 workflow.getLastModifiedDate()))
             .toList();
     }

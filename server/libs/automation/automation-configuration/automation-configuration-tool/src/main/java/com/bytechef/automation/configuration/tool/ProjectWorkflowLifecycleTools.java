@@ -21,6 +21,7 @@ import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowSummaryInfo;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
@@ -70,8 +71,8 @@ public class ProjectWorkflowLifecycleTools {
     }
 
     @Tool(
-        description = "List all workflows in a project. Returns a list of workflows with their basic information including id, name and description. Pass a query to return only the workflows whose name or description contains it.")
-    public List<WorkflowInfo> listWorkflows(
+        description = "List all workflows in a project. Returns a list of workflows with their basic information including id, name and description. Pass a query to return only the workflows whose name or description contains it. Definitions are not included: call getWorkflow with a workflow id to read one.")
+    public List<WorkflowSummaryInfo> listWorkflows(
         @ToolParam(description = "The ID of the project") long projectId,
         @ToolParam(
             required = false,
@@ -82,8 +83,8 @@ public class ProjectWorkflowLifecycleTools {
     }
 
     @Tool(
-        description = "Full-text search across workflows in projects. Returns a list of workflows matching the search query in name or description.")
-    public List<WorkflowInfo> searchWorkflows(
+        description = "Full-text search across workflows in projects. Returns a list of workflows matching the search query in name or description. Definitions are not included: call getWorkflow with a workflow id to read one.")
+    public List<WorkflowSummaryInfo> searchWorkflows(
         @ToolParam(description = "The search query to match against workflow names and descriptions") String query,
         @ToolParam(required = false, description = "The ID of the project") Long projectId,
         @ToolParam(

@@ -16,12 +16,16 @@
 
 package com.bytechef.automation.configuration.tool;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import java.util.Arrays;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.support.ToolCallbacks;
 
 /**
  * @author Ivica Cardic
@@ -42,5 +46,20 @@ class ReadProjectWorkflowToolsTest {
         verify(projectWorkflowTools).getWorkflow("wf-1", toolContext);
         verify(projectWorkflowTools).listWorkflows(7L, "send", toolContext);
         verify(projectWorkflowTools).searchWorkflows("standup", 7L, 1L, toolContext);
+    }
+
+    @Test
+    void testListAndSearchDescriptionsPointToGetWorkflow() {
+        Map<String, String> descriptions = Arrays.stream(ToolCallbacks.from(readProjectWorkflowTools))
+            .collect(Collectors.toMap(
+                toolCallback -> toolCallback.getToolDefinition()
+                    .name(),
+                toolCallback -> toolCallback.getToolDefinition()
+                    .description()));
+
+        assertThat(descriptions.get("listWorkflows"))
+            .contains("Definitions are not included: call getWorkflow with a workflow id to read one.");
+        assertThat(descriptions.get("searchWorkflows"))
+            .contains("Definitions are not included: call getWorkflow with a workflow id to read one.");
     }
 }
