@@ -1220,6 +1220,7 @@ class TestWorkflowExecutorIntTest {
             workflowId, Map.of(), null, ENVIRONMENT_ID, true);
 
         assertThat(sampleOutputRunDTO.triggerDataSource()).isEqualTo(TriggerDataSource.SAMPLE_OUTPUT);
+        assertThat(sampleOutputRunDTO.triggerOutput()).isEqualTo(Map.of("x", "sample"));
         assertThat(toObjectMap(getJobDTO(sampleOutputRunDTO).inputs())).containsEntry("myTrigger",
             Map.of("x", "sample"));
 
@@ -1227,6 +1228,7 @@ class TestWorkflowExecutorIntTest {
             workflowId, Map.of("myTrigger", Map.of("x", "input")), null, ENVIRONMENT_ID, true);
 
         assertThat(inputsRunDTO.triggerDataSource()).isEqualTo(TriggerDataSource.INPUTS);
+        assertThat(inputsRunDTO.triggerOutput()).isEqualTo(Map.of("x", "input"));
         assertThat(toObjectMap(getJobDTO(inputsRunDTO).inputs())).containsEntry("myTrigger", Map.of("x", "input"));
 
         String workflowWithoutSampleOutputId = createWorkflow(getSingleTriggerWorkflowDefinition());
@@ -1235,7 +1237,23 @@ class TestWorkflowExecutorIntTest {
             workflowWithoutSampleOutputId, Map.of(), null, ENVIRONMENT_ID, true);
 
         assertThat(noneRunDTO.triggerDataSource()).isEqualTo(TriggerDataSource.NONE);
+        assertThat(noneRunDTO.triggerOutput()).isNull();
         assertThat(getJobDTO(noneRunDTO).status()).isEqualTo(Job.Status.COMPLETED);
+    }
+
+    @Test
+    void testExecuteSyncTimeLimitedReportsTheFirstItemOfAListSampleOutputOfANonBatchTrigger() {
+        String workflowId = createWorkflow(getSingleTriggerWorkflowDefinition());
+
+        saveTriggerSampleOutput(workflowId, "myTrigger", List.of(Map.of("x", "first"), Map.of("x", "second")));
+
+        WorkflowTestRunDTO workflowTestRunDTO = testWorkflowExecutor.executeSync(
+            workflowId, Map.of(), null, ENVIRONMENT_ID, true);
+
+        assertThat(workflowTestRunDTO.triggerDataSource()).isEqualTo(TriggerDataSource.SAMPLE_OUTPUT);
+        assertThat(workflowTestRunDTO.triggerOutput()).isEqualTo(Map.of("x", "first"));
+        assertThat(toObjectMap(getJobDTO(workflowTestRunDTO).inputs())).containsEntry("myTrigger",
+            Map.of("x", "first"));
     }
 
     @Test
@@ -1459,7 +1477,7 @@ class TestWorkflowExecutorIntTest {
             """;
     }
 
-    private void saveTriggerSampleOutput(String workflowId, String triggerName, Map<String, Object> sampleOutput) {
+    private void saveTriggerSampleOutput(String workflowId, String triggerName, Object sampleOutput) {
         workflowNodeTestOutputService.save(
             workflowId, triggerName, WorkflowNodeType.ofType(COMPONENT_NAME + "/v1/start"),
             new OutputResponse(new StringProperty(ComponentDsl.string("sample")), sampleOutput), false,

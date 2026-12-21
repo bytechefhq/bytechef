@@ -29,7 +29,7 @@ import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
-import com.bytechef.platform.workflow.execution.dto.TriggerExecutionDTO;
+import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.charset.StandardCharsets;
@@ -112,10 +112,9 @@ public class WorkflowTestTools {
     }
 
     private static WorkflowTestResult toResult(WorkflowTestRunDTO workflowTestRunDTO) {
-        JobDTO jobDTO = workflowTestRunDTO.workflowTestExecution()
-            .job();
-        TriggerExecutionDTO triggerExecutionDTO = workflowTestRunDTO.workflowTestExecution()
-            .triggerExecution();
+        WorkflowTestExecutionDTO workflowTestExecutionDTO = workflowTestRunDTO.workflowTestExecution();
+
+        JobDTO jobDTO = workflowTestExecutionDTO.job();
 
         boolean timedOut = workflowTestRunDTO.timedOut();
 
@@ -124,7 +123,7 @@ public class WorkflowTestTools {
         collectTaskInfos(jobDTO, timedOut, taskInfos);
 
         String outcome = timedOut ? TIMED_OUT : getStatusName(jobDTO.status());
-        Object triggerOutput = triggerExecutionDTO == null ? null : capValue(triggerExecutionDTO.output());
+        Object triggerOutput = capValue(workflowTestRunDTO.triggerOutput());
 
         return new WorkflowTestResult(
             workflowTestRunDTO.jobId(), outcome, jobDTO.startDate(), jobDTO.endDate(), getErrorMessage(jobDTO.error()),

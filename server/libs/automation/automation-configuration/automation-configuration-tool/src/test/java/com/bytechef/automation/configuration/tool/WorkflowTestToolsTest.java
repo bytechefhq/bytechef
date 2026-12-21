@@ -38,6 +38,7 @@ import com.bytechef.error.ExecutionError;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
+import com.bytechef.platform.workflow.execution.dto.TriggerExecutionDTO;
 import com.bytechef.platform.workflow.test.dto.TriggerDataSource;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
@@ -75,7 +76,7 @@ class WorkflowTestToolsTest {
         when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
             .thenReturn(new WorkflowTestRunDTO(
                 42L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, List.of(parentTask, lastTask)), null),
-                false, TriggerDataSource.SAMPLE_OUTPUT));
+                false, TriggerDataSource.SAMPLE_OUTPUT, null));
 
         WorkflowTestResult result = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext);
 
@@ -90,11 +91,44 @@ class WorkflowTestToolsTest {
     }
 
     @Test
+    void testTestWorkflowReportsTheTriggerOutputTheRunUsed() {
+        TriggerExecutionDTO triggerExecutionDTO = mock(TriggerExecutionDTO.class);
+
+        when(triggerExecutionDTO.output()).thenReturn(Map.of("x", "sample"));
+        when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of("trigger_1", Map.of("x", "input")), null))
+            .thenReturn(new WorkflowTestRunDTO(
+                1L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, List.of()), triggerExecutionDTO), false,
+                TriggerDataSource.INPUTS, Map.of("x", "input")));
+
+        WorkflowTestResult result = workflowTestTools.testWorkflow(
+            WORKFLOW_ID, Map.of("trigger_1", Map.of("x", "input")), null, toolContext);
+
+        assertThat(result.triggerDataSource()).isEqualTo("INPUTS");
+        assertThat(result.triggerOutput()).isEqualTo(Map.of("x", "input"));
+    }
+
+    @Test
+    void testTestWorkflowReportsNoTriggerOutputWhenTheRunUsedNone() {
+        TriggerExecutionDTO triggerExecutionDTO = mock(TriggerExecutionDTO.class);
+
+        when(triggerExecutionDTO.output()).thenReturn(Map.of());
+        when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
+            .thenReturn(new WorkflowTestRunDTO(
+                1L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, List.of()), triggerExecutionDTO), false,
+                TriggerDataSource.NONE, null));
+
+        WorkflowTestResult result = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext);
+
+        assertThat(result.triggerDataSource()).isEqualTo("NONE");
+        assertThat(result.triggerOutput()).isNull();
+    }
+
+    @Test
     void testTestWorkflowReportsTimedOut() {
         when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
             .thenReturn(new WorkflowTestRunDTO(
                 1L, new WorkflowTestExecutionDTO(job(Job.Status.STOPPED, List.of()), null), true,
-                TriggerDataSource.NONE));
+                TriggerDataSource.NONE, null));
 
         WorkflowTestResult result = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext);
 
@@ -115,7 +149,7 @@ class WorkflowTestToolsTest {
                 1L,
                 new WorkflowTestExecutionDTO(
                     job(Job.Status.FAILED, List.of(finishedTask, failedTask, cancelledTask, startedTask)), null),
-                true, TriggerDataSource.NONE));
+                true, TriggerDataSource.NONE, null));
 
         WorkflowTestResult result = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext);
 
@@ -133,7 +167,7 @@ class WorkflowTestToolsTest {
         when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
             .thenReturn(new WorkflowTestRunDTO(
                 1L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, List.of(taskExecutionDTO)), null), false,
-                TriggerDataSource.NONE));
+                TriggerDataSource.NONE, null));
 
         WorkflowTestTaskInfo taskInfo = workflowTestTools.testWorkflow(WORKFLOW_ID, null, null, toolContext)
             .taskExecutions()
@@ -174,7 +208,7 @@ class WorkflowTestToolsTest {
 
             return new WorkflowTestRunDTO(
                 1L, new WorkflowTestExecutionDTO(job(Job.Status.COMPLETED, List.of()), null), false,
-                TriggerDataSource.NONE);
+                TriggerDataSource.NONE, null);
         });
 
         workflowTestTools.testWorkflow(WORKFLOW_ID, Map.of("a", 1), "trigger_1", toolContext);
