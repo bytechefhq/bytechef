@@ -18,6 +18,7 @@ package com.bytechef.automation.configuration.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -38,6 +39,7 @@ import static org.mockito.Mockito.withSettings;
 import com.bytechef.ai.copilot.tool.context.ScopedProjectToolContext;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
+import com.bytechef.ai.tool.exception.UnknownEnvironmentException;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.ai.tool.GrantingPermissionService;
@@ -56,8 +58,10 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.PersistedWorkflowChecker.Issue;
 import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
+import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSummaryInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowView;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
@@ -80,6 +84,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -585,6 +590,93 @@ class ProjectWorkflowToolsTest {
     }
 
     @Nested
+    class GetWorkflowViewTest {
+
+        private static final String VIEW_DEFINITION = """
+            {"label": "Flow", "triggers": [{"name": "trigger_1", "type": "manual/v1/manual"}], "tasks": [
+                {"name": "condition_1", "type": "condition/v1", "parameters": {"caseTrue": [
+                    {"name": "slack_1", "type": "slack/v1/send", "parameters": {"text": "hi"}}]}},
+                {"name": "gmail_1", "type": "gmail/v1/send"}]}""";
+
+        @BeforeEach
+        void beforeEach() {
+            ProjectWorkflowDTO projectWorkflowDTO = buildDtoWithDefinition("wf-view", VIEW_DEFINITION, 3);
+
+            lenient().when(projectWorkflowFacade.getProjectWorkflow("wf-view"))
+                .thenReturn(projectWorkflowDTO);
+        }
+
+        @Test
+        void testGetWorkflowWithoutViewIsUnchanged() {
+            WorkflowInfo workflowInfo = newTools().getWorkflow("wf-view", null, null, toolContext);
+
+            assertThat(JsonUtils.readMap(JsonUtils.write(workflowInfo))).containsOnlyKeys(
+                "id", "project_workflow_id", "workflow_uuid", "name", "description", "definition", "version",
+                "created_date", "last_modified_date");
+            assertThat(workflowInfo.definition()).isEqualTo(VIEW_DEFINITION);
+            assertThat(newTools().getWorkflow("wf-view", WorkflowView.FULL, null, toolContext)).isEqualTo(workflowInfo);
+        }
+
+        @Test
+        void testGetWorkflowOutlineHasNoDefinition() {
+            WorkflowInfo workflowInfo = newTools().getWorkflow("wf-view", WorkflowView.OUTLINE, null, toolContext);
+
+            assertThat(workflowInfo.definition()).isNull();
+            assertThat(workflowInfo.nodes()).isNull();
+            assertThat(workflowInfo.outline()).startsWith("version 3 | label \"Flow\"\ntrigger  trigger_1");
+        }
+
+        @Test
+        void testGetWorkflowNodeNamesReturnsOnlyThoseNodes() {
+            WorkflowInfo workflowInfo = newTools().getWorkflow(
+                "wf-view", null, List.of("slack_1", "gmail_1"), toolContext);
+
+            assertThat(workflowInfo.definition()).isNull();
+            assertThat(workflowInfo.outline()).contains("task  slack_1  slack/v1/send");
+            assertThat(workflowInfo.nodes()).containsOnlyKeys("slack_1", "gmail_1");
+            assertThat(workflowInfo.nodes())
+                .extractingByKey("slack_1")
+                .asInstanceOf(InstanceOfAssertFactories.MAP)
+                .containsEntry("type", "slack/v1/send");
+        }
+
+        @Test
+        void testGetWorkflowNodeNamesUnknownNameNamesTheClosest() {
+            ProjectWorkflowTools tools = newTools();
+
+            assertThatThrownBy(() -> tools.getWorkflow("wf-view", null, List.of("slak_1"), toolContext))
+                .hasMessageContaining("did you mean 'slack_1'?");
+        }
+
+        @Test
+        void testGetWorkflowOutlineCarriesCheckerMarkers() {
+            when(persistedWorkflowCheckerProvider.getIfAvailable()).thenReturn(persistedWorkflowChecker);
+            when(persistedWorkflowChecker.check("wf-view")).thenReturn(List.of(new Issue("slack_1", "bad", false)));
+            when(persistedWorkflowChecker.checkWarnings("wf-view"))
+                .thenReturn(List.of(new Issue("gmail_1", "careful", false)));
+
+            String outline = newTools().getWorkflow("wf-view", WorkflowView.OUTLINE, null, toolContext)
+                .outline();
+
+            assertThat(outline).contains("task  slack_1  slack/v1/send  ! bad")
+                .contains("task  gmail_1  gmail/v1/send  ? careful");
+        }
+
+        @Test
+        void testGetWorkflowOutlineSaysItIsNotCheckedWithoutAnEnvironment() {
+            when(persistedWorkflowCheckerProvider.getIfAvailable()).thenReturn(persistedWorkflowChecker);
+            when(persistedWorkflowChecker.check("wf-view"))
+                .thenThrow(new UnknownEnvironmentException("environment is required"));
+
+            String outline = newTools().getWorkflow("wf-view", WorkflowView.OUTLINE, null, toolContext)
+                .outline();
+
+            assertThat(outline).startsWith("version 3 | label \"Flow\"\ntrigger  trigger_1")
+                .endsWith("\nnot checked for errors: no environment is set, call checkWorkflow with an environment");
+        }
+    }
+
+    @Nested
     class ScopedProjectTest {
 
         private static final long OWN_PROJECT_ID = 1114L;
@@ -627,7 +719,7 @@ class ProjectWorkflowToolsTest {
 
             ProjectWorkflowTools tools = newTools();
 
-            assertThatCode(() -> tools.getWorkflow(VENDOR_WORKFLOW_ID, scopedToolContext()))
+            assertThatCode(() -> tools.getWorkflow(VENDOR_WORKFLOW_ID, null, null, scopedToolContext()))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("was not found in this chat's project");
             assertThatCode(() -> tools.deleteWorkflow(VENDOR_WORKFLOW_ID, scopedToolContext()))
@@ -653,7 +745,7 @@ class ProjectWorkflowToolsTest {
 
             ProjectWorkflowTools tools = newTools();
 
-            assertThat(tools.getWorkflow(OWN_WORKFLOW_ID, scopedToolContext())
+            assertThat(tools.getWorkflow(OWN_WORKFLOW_ID, null, null, scopedToolContext())
                 .version()).isEqualTo(1);
             assertThat(tools.listWorkflows(OWN_PROJECT_ID, null, scopedToolContext())).hasSize(1);
 
@@ -1593,6 +1685,19 @@ class ProjectWorkflowToolsTest {
         Workflow workflow = new Workflow(workflowUuid, JsonUtils.write(definition), Workflow.Format.JSON);
 
         return new ProjectWorkflowDTO(workflow, new ProjectWorkflow(1L), false);
+    }
+
+    private static ProjectWorkflowDTO buildDtoWithDefinition(String workflowUuid, String definition, int version) {
+        ProjectWorkflowDTO projectWorkflowDTO = mock(ProjectWorkflowDTO.class);
+
+        lenient().when(projectWorkflowDTO.getId())
+            .thenReturn(workflowUuid);
+        lenient().when(projectWorkflowDTO.getDefinition())
+            .thenReturn(definition);
+        lenient().when(projectWorkflowDTO.getVersion())
+            .thenReturn(version);
+
+        return projectWorkflowDTO;
     }
 
     private static ProjectWorkflowDTO buildDto(String workflowUuid, long projectWorkflowId, int version) {

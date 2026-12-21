@@ -20,6 +20,7 @@ import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSummaryInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowView;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -44,11 +45,18 @@ public class ReadProjectWorkflowTools {
         this.delegate = projectWorkflowTools;
     }
 
-    @Tool(
-        description = "Get comprehensive information about a specific workflow. Returns detailed workflow information including id, name, description, version, definition, project workflow id, created date, last modified date.")
+    @Tool(description = ProjectWorkflowTools.GET_WORKFLOW_DESCRIPTION)
     public WorkflowInfo getWorkflow(
-        @ToolParam(description = "The ID of the workflow to retrieve") String workflowId, ToolContext toolContext) {
-        return delegate.getWorkflow(workflowId, toolContext);
+        @ToolParam(description = "The ID of the workflow to retrieve") String workflowId,
+        @ToolParam(
+            required = false,
+            description = ProjectWorkflowTools.GET_WORKFLOW_VIEW_DESCRIPTION) @Nullable WorkflowView view,
+        @ToolParam(
+            required = false,
+            description = ProjectWorkflowTools.GET_WORKFLOW_NODE_NAMES_DESCRIPTION) @Nullable List<String> nodeNames,
+        ToolContext toolContext) {
+
+        return delegate.getWorkflow(workflowId, view, nodeNames, toolContext);
     }
 
     @Tool(
