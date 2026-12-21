@@ -60,6 +60,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -531,6 +532,29 @@ public class A2aProjectFacadeImpl implements A2aProjectFacade {
 
     private record WorkflowDeploymentSettings(
         List<ProjectDeploymentWorkflowConnection> connections, Map<String, Object> inputs) {
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasPermission(#a2aProjectId, 'A2aProject', 'A2A_VIEW')")
+    public OptionalInt fetchA2aProjectProjectVersion(long a2aProjectId) {
+        Optional<A2aProject> a2aProjectOptional = a2aProjectService.fetchA2aProject(a2aProjectId);
+
+        if (a2aProjectOptional.isEmpty()) {
+            return OptionalInt.empty();
+        }
+
+        A2aProject a2aProject = a2aProjectOptional.get();
+
+        Long projectDeploymentId = a2aProject.getProjectDeploymentId();
+
+        if (projectDeploymentId == null) {
+            return OptionalInt.empty();
+        }
+
+        ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(projectDeploymentId);
+
+        return OptionalInt.of(projectDeployment.getProjectVersion());
     }
 
     @Override

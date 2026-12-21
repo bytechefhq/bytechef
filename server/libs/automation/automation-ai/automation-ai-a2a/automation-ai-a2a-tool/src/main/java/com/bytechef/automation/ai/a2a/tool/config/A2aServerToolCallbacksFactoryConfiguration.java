@@ -16,7 +16,6 @@
 
 package com.bytechef.automation.ai.a2a.tool.config;
 
-import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.ai.a2a.facade.A2aProjectFacade;
 import com.bytechef.automation.ai.a2a.facade.A2aProjectWorkflowFacade;
 import com.bytechef.automation.ai.a2a.facade.A2aServerFacade;
@@ -24,9 +23,7 @@ import com.bytechef.automation.ai.a2a.tool.A2aServerToolCallbacksFactory;
 import com.bytechef.automation.ai.a2a.tool.A2aServerToolSupport;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.automation.configuration.service.ProjectDeploymentService;
-import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
-import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.platform.configuration.facade.WorkflowFacade;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Bean;
@@ -39,19 +36,17 @@ public class A2aServerToolCallbacksFactoryConfiguration {
 
     @Bean
     @ConditionalOnBean({
-        A2aProjectFacade.class, A2aProjectWorkflowFacade.class, A2aServerFacade.class, ProjectDeploymentService.class,
-        ProjectDeploymentWorkflowService.class, ProjectFacade.class, ProjectService.class, WorkflowService.class,
-        WorkspaceFacade.class
+        A2aProjectFacade.class, A2aProjectWorkflowFacade.class, A2aServerFacade.class, ProjectFacade.class,
+        WorkflowFacade.class, WorkspaceFacade.class
     })
     A2aServerToolCallbacksFactory a2aServerToolCallbacksFactory(
         A2aProjectFacade a2aProjectFacade, A2aProjectWorkflowFacade a2aProjectWorkflowFacade,
-        A2aServerFacade a2aServerFacade, ProjectDeploymentService projectDeploymentService,
-        ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectFacade projectFacade,
-        ProjectService projectService, WorkflowService workflowService, WorkspaceFacade workspaceFacade) {
+        A2aServerFacade a2aServerFacade, ProjectFacade projectFacade, WorkflowFacade workflowFacade,
+        WorkspaceFacade workspaceFacade) {
 
         A2aServerToolSupport a2aServerToolSupport = new A2aServerToolSupport(
-            a2aProjectFacade, a2aProjectWorkflowFacade, a2aServerFacade, projectDeploymentService,
-            projectDeploymentWorkflowService, projectFacade, projectService, workflowService, workspaceFacade);
+            a2aProjectFacade, a2aProjectWorkflowFacade, a2aServerFacade, projectFacade, workflowFacade,
+            workspaceFacade);
 
         return new A2aServerToolCallbacksFactory(
             a2aProjectFacade, a2aProjectWorkflowFacade, a2aServerFacade, a2aServerToolSupport);

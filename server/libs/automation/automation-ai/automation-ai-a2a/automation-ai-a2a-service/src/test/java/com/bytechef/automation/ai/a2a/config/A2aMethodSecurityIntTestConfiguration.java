@@ -75,10 +75,10 @@ public class A2aMethodSecurityIntTestConfiguration {
     @Bean
     A2aProjectWorkflowFacade a2aProjectWorkflowFacade(
         A2aProjectWorkflowService a2aProjectWorkflowService, ProjectDeploymentFacade projectDeploymentFacade,
-        ProjectDeploymentWorkflowService projectDeploymentWorkflowService) {
+        ProjectDeploymentWorkflowService projectDeploymentWorkflowService, WorkflowService workflowService) {
 
         return new A2aProjectWorkflowFacadeImpl(
-            a2aProjectWorkflowService, projectDeploymentFacade, projectDeploymentWorkflowService);
+            a2aProjectWorkflowService, projectDeploymentFacade, projectDeploymentWorkflowService, workflowService);
     }
 
     @Bean
