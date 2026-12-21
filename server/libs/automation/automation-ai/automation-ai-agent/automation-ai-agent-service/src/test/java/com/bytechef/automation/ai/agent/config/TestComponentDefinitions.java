@@ -26,6 +26,7 @@ import static com.bytechef.component.definition.ComponentDsl.component;
 import static com.bytechef.component.definition.ComponentDsl.connection;
 import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.number;
+import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.option;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
@@ -40,6 +41,7 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinitio
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
+import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.domain.AgentChannelDefinition;
@@ -66,6 +68,7 @@ public final class TestComponentDefinitions {
             chatComponentDefinition(), workflowComponentDefinition(), slackComponentDefinition(),
             telegramComponentDefinition(), twilioComponentDefinition(), scheduleComponentDefinition(),
             mathHelperComponentDefinition(), gmailComponentDefinition(), a2aComponentDefinition(),
+            mcpClientComponentDefinition(),
             weatherComponentDefinition(), modelComponentDefinition("anthropic"),
             modelComponentDefinition("liteLlm"), modelComponentDefinitionWithoutOptions("groq"),
             modelComponentDefinitionWithoutOptions("openAi"), modelComponentDefinitionWithoutOptions("openRouter"))) {
@@ -195,6 +198,22 @@ public final class TestComponentDefinitions {
                 ComponentDsl.<ToolCallbackProviderFunction>clusterElement("agentTool")
                     .type(BaseToolFunction.TOOLS)
                     .properties(string("agentUrl").required(true), string("note"))
+                    .object(() -> (inputParameters, connectionParameters, context) -> null));
+    }
+
+    private static ModifiableComponentDefinition mcpClientComponentDefinition() {
+        return component("mcpClient")
+            .title("MCP Client")
+            .connection(connection())
+            .clusterElements(
+                ComponentDsl.<McpToolsProviderFunction>clusterElement("mcpTools")
+                    .type(BaseToolFunction.TOOLS)
+                    .properties(
+                        string("toolFilterType").defaultValue("all")
+                            .required(true),
+                        array("toolsToInclude").items(string()), array("toolsToExclude").items(string()),
+                        string("readOnlyToolsPermission"), string("writeToolsPermission"),
+                        object("toolPermissions"), array("knownReadOnlyTools").items(string()))
                     .object(() -> (inputParameters, connectionParameters, context) -> null));
     }
 

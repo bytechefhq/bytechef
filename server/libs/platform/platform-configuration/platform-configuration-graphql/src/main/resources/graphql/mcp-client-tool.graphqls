@@ -1,0 +1,16 @@
+extend type Query {
+    mcpServerMcpClientTools(mcpServerId: ID!, connectionId: ID!): [McpClientTool!]!
+    workflowNodeMcpClientTools(
+        workflowId: String!
+        workflowNodeName: String!
+        clusterElementWorkflowNodeName: String!
+        environmentId: ID!
+    ): [McpClientTool!]!
+}
+
+type McpClientTool {
+    name: String!
+    title: String
+    description: String
+    readOnly: Boolean!
+}

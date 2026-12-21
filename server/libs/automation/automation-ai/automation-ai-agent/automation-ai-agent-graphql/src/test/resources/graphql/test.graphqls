@@ -12,3 +12,11 @@ type Mutation {
 # Declared platform-wide by platform-configuration-graphql's map.graphqls; not on this module's classpath in a slice
 # test, so it is stubbed here (see AiAgentGraphQlTestConfiguration for the matching Coercing registration).
 scalar Map
+
+# Declared by platform-configuration-graphql's mcp-client-tool.graphqls.
+type McpClientTool {
+    name: String!
+    title: String
+    description: String
+    readOnly: Boolean!
+}

@@ -25,6 +25,7 @@ import com.bytechef.automation.ai.agent.dto.AiAgentDeploymentDTO;
 import com.bytechef.automation.ai.agent.dto.AiAgentVersionDTO;
 import com.bytechef.automation.ai.agent.dto.ChatAgentDTO;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
+import com.bytechef.platform.configuration.dto.McpClientToolDTO;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
@@ -76,6 +77,11 @@ public class AiAgentGraphQlController {
     @QueryMapping
     public List<AiAgentDeploymentDTO> aiAgentDeployments(@Argument long workspaceId) {
         return agentFacade.getAgentDeployments(workspaceId);
+    }
+
+    @QueryMapping
+    public List<McpClientToolDTO> aiAgentMcpClientTools(@Argument long agentId, @Argument long connectionId) {
+        return agentFacade.getAgentMcpClientTools(agentId, connectionId);
     }
 
     @QueryMapping

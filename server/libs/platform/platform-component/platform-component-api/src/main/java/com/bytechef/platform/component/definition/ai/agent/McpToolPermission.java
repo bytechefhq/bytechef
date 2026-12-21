@@ -23,7 +23,13 @@ import org.jspecify.annotations.Nullable;
  */
 public enum McpToolPermission {
 
-    ALLOW, ASK, BLOCK;
+    ALLOW("allow"), ASK("ask"), BLOCK("block");
+
+    private final String value;
+
+    McpToolPermission(String value) {
+        this.value = value;
+    }
 
     public static McpToolPermission of(@Nullable Object value) {
         if ("allow".equals(value)) {
@@ -31,6 +37,10 @@ public enum McpToolPermission {
         }
 
         return "ask".equals(value) ? ASK : BLOCK;
+    }
+
+    public String getValue() {
+        return value;
     }
 
     public boolean isStricterThan(McpToolPermission mcpToolPermission) {

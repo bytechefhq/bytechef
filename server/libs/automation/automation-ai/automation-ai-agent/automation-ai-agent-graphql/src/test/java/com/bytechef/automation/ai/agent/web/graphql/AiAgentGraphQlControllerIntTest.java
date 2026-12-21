@@ -37,6 +37,7 @@ import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.ai.agent.web.graphql.config.AiAgentGraphQlConfigurationSharedMocks;
 import com.bytechef.automation.ai.agent.web.graphql.config.AiAgentGraphQlTestConfiguration;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.configuration.dto.McpClientToolDTO;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -144,6 +145,36 @@ class AiAgentGraphQlControllerIntTest {
             .path("aiAgents[0].elements[0].kind")
             .entity(String.class)
             .isEqualTo(AiAgentElement.KIND_MODEL);
+    }
+
+    @Test
+    void testAiAgentMcpClientToolsReturnsTheFacadesTools() {
+        when(agentFacade.getAgentMcpClientTools(1L, 2L))
+            .thenReturn(List.of(new McpClientToolDTO("search", "Search", "Finds pages", true)));
+
+        this.graphQlTester
+            .document("""
+                query {
+                    aiAgentMcpClientTools(agentId: "1", connectionId: "2") {
+                        name
+                        title
+                        description
+                        readOnly
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .verify()
+            .path("aiAgentMcpClientTools[0].name")
+            .entity(String.class)
+            .isEqualTo("search")
+            .path("aiAgentMcpClientTools[0].title")
+            .entity(String.class)
+            .isEqualTo("Search")
+            .path("aiAgentMcpClientTools[0].readOnly")
+            .entity(Boolean.class)
+            .isEqualTo(true);
     }
 
     @Test

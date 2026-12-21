@@ -23,6 +23,7 @@ import com.bytechef.automation.ai.agent.dto.AiAgentDTO;
 import com.bytechef.automation.ai.agent.dto.AiAgentDeploymentDTO;
 import com.bytechef.automation.ai.agent.dto.AiAgentVersionDTO;
 import com.bytechef.automation.ai.agent.dto.ChatAgentDTO;
+import com.bytechef.platform.configuration.dto.McpClientToolDTO;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -63,6 +64,8 @@ public interface AiAgentFacade {
         long agentId, String kind, Long referenceId, Map<String, Object> parameters, Long connectionId);
 
     AiAgentElement getAgentElement(long elementId);
+
+    List<McpClientToolDTO> getAgentMcpClientTools(long agentId, long connectionId);
 
     void updateAgentElement(long elementId, Map<String, Object> parameters, Long connectionId);
 
