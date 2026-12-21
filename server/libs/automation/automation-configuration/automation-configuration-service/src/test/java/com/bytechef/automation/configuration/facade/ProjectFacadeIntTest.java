@@ -2021,7 +2021,9 @@ public class ProjectFacadeIntTest {
 
                 @Override
                 public Map<String, byte[]> exportProjectContent(long projectId, int projectVersion) {
-                    return Map.of(CONTENT_FILE, "{}".getBytes(StandardCharsets.UTF_8));
+                    String content = "{\"projectVersion\":%s}".formatted(projectVersion);
+
+                    return Map.of(CONTENT_FILE, content.getBytes(StandardCharsets.UTF_8));
                 }
 
                 @Override

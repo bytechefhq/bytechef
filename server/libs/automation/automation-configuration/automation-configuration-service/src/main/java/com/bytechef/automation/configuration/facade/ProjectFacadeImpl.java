@@ -31,6 +31,7 @@ import com.bytechef.automation.configuration.dto.ProjectTemplateDTO.ComponentDef
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO.WorkflowInfo;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedProjectDTO;
+import com.bytechef.automation.configuration.dto.TemplateArchiveDTO;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.automation.configuration.listener.ProjectDeleteEventListener;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
@@ -43,6 +44,9 @@ import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
+import com.bytechef.automation.configuration.service.TemplateArchiveService;
+import com.bytechef.automation.configuration.service.TemplateArchiveService.ProjectFile;
+import com.bytechef.automation.configuration.service.TemplateArchiveService.ProjectTemplateFile;
 import com.bytechef.automation.configuration.util.ComponentDefinitionHelper;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.EncodingUtils;
@@ -64,13 +68,11 @@ import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -86,7 +88,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
-import java.util.zip.ZipOutputStream;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -107,8 +108,6 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
     private static final Logger log = LoggerFactory.getLogger(ProjectFacadeImpl.class);
 
-    private static final String CODE_WORKFLOW_ENTRY_PREFIX = "code-workflow.";
-
     private final CategoryService categoryService;
     private final ComponentDefinitionHelper componentDefinitionHelper;
     private final PreBuiltTemplateService preBuiltTemplateService;
@@ -124,6 +123,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
     private final SharedTemplateFileStorage sharedTemplateFileStorage;
     private final SharedTemplateService sharedTemplateService;
     private final TagService tagService;
+    private final TemplateArchiveService templateArchiveService;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
     private final WorkflowNodeTestOutputService workflowNodeTestOutputService;
@@ -146,7 +146,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
         WorkflowNodeTestOutputService workflowNodeTestOutputService,
         List<WorkflowPreDeleteListener> workflowPreDeleteListeners,
         List<ProjectDeleteEventListener> projectDeleteEventListeners,
-        List<ProjectContentContributor> projectContentContributors) {
+        List<ProjectContentContributor> projectContentContributors,
+        TemplateArchiveService templateArchiveService) {
 
         this.categoryService = categoryService;
         this.componentDefinitionHelper = componentDefinitionHelper;
@@ -169,6 +170,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
         this.workflowPreDeleteListeners = workflowPreDeleteListeners;
         this.projectDeleteEventListeners = projectDeleteEventListeners;
         this.projectContentContributors = projectContentContributors;
+        this.templateArchiveService = templateArchiveService;
     }
 
     @Override
@@ -341,7 +343,14 @@ public class ProjectFacadeImpl implements ProjectFacade {
     })
     @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_VIEW')")
     public byte[] exportProject(long id, @Nullable Integer projectVersion) {
-        return createTemplate(id, projectVersion, null, false);
+        Project project = projectService.getProject(id);
+
+        int exportedProjectVersion = projectVersion == null ? project.getLastProjectVersion() : projectVersion;
+
+        TemplateArchiveDTO templateArchiveDTO = templateArchiveService.createProjectArchive(
+            id, exportedProjectVersion, null);
+
+        return templateArchiveDTO.data();
     }
 
     @Override
@@ -354,10 +363,11 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
         String fileName = "project_" + project.getUuid() + ".zip";
 
-        byte[] projectData = createTemplate(id, null, description, true);
+        TemplateArchiveDTO templateArchiveDTO = templateArchiveService.createSharedProjectArchive(
+            id, project.getLastProjectVersion(), description);
 
-        FileEntry fileEntry =
-            sharedTemplateFileStorage.storeFileContent(fileName, new ByteArrayInputStream(projectData));
+        FileEntry fileEntry = sharedTemplateFileStorage.storeFileContent(
+            fileName, new ByteArrayInputStream(templateArchiveDTO.data()));
 
         sharedTemplateService.save(UUID.fromString(Objects.requireNonNull(project.getUuid())), fileEntry);
     }
@@ -407,26 +417,27 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
         TemplateFiles templateFiles = readTemplate(data, true);
 
-        ProjectInfo projectInfo = JsonUtils.read(templateFiles.projectJson, ProjectInfo.class);
-        Template template = JsonUtils.read(templateFiles.templateJson, Template.class);
+        ProjectFile projectFile = JsonUtils.read(templateFiles.projectJson, ProjectFile.class);
+        ProjectTemplateFile template = JsonUtils.read(templateFiles.templateJson, ProjectTemplateFile.class);
 
         List<Workflow> workflows = getWorkflows(templateFiles);
 
         List<ComponentDefinitionTuple> componentDefinitions = getComponentDefinitions(workflows);
 
         ProjectTemplateDTO.ProjectInfo newProjectInfo = new ProjectTemplateDTO.ProjectInfo(
-            projectInfo.name, projectInfo.description);
+            projectFile.name(), projectFile.description());
         List<WorkflowInfo> workflowInfos = workflows.stream()
             .map(workflow -> toWorkflowInfo(workflow, componentDefinitions))
             .toList();
 
-        List<String> categories = template.categories == null || template.categories.isEmpty()
-            ? List.of("other") : template.categories;
+        List<String> categories = template.categories() == null || template.categories()
+            .isEmpty()
+                ? List.of("other") : template.categories();
 
         return new ProjectTemplateDTO(
-            template.authorName, template.authorEmail, template.authorRole, template.authorSocialLinks,
-            categories, componentDefinitions, template.description, Boolean.TRUE.equals(template.featured), id,
-            template.lastModifiedDate, newProjectInfo, template.projectVersion, publicUrl, workflowInfos);
+            template.authorName(), template.authorEmail(), template.authorRole(), template.authorSocialLinks(),
+            categories, componentDefinitions, template.description(), Boolean.TRUE.equals(template.featured()), id,
+            template.lastModifiedDate(), newProjectInfo, template.projectVersion(), publicUrl, workflowInfos);
     }
 
     @Override
@@ -501,10 +512,11 @@ public class ProjectFacadeImpl implements ProjectFacade {
                 try (InputStream inputStream = sharedTemplateFileStorage.getInputStream(sharedTemplate.getTemplate())) {
                     TemplateFiles templateFiles = readTemplate(inputStream.readAllBytes(), true);
 
-                    Template template = JsonUtils.read(templateFiles.templateJson, Template.class);
+                    ProjectTemplateFile template =
+                        JsonUtils.read(templateFiles.templateJson, ProjectTemplateFile.class);
 
                     sharedProjectDTO = new SharedProjectDTO(
-                        template.description, true, template.projectVersion, publicUrl);
+                        template.description(), true, template.projectVersion(), publicUrl);
                 } catch (IOException e) {
                     throw new RuntimeException("Failed to import shared project", e);
                 }
@@ -731,95 +743,6 @@ public class ProjectFacadeImpl implements ProjectFacade {
         return newWorkflowIds;
     }
 
-    private byte[] createTemplate(
-        long id, @Nullable Integer projectVersion, @Nullable String description, boolean sharedTemplate) {
-
-        Project project = projectService.getProject(id);
-
-        int exportedProjectVersion = projectVersion == null ? project.getLastProjectVersion() : projectVersion;
-
-        project.fetchProjectVersion(exportedProjectVersion)
-            .orElseThrow(() -> new ConfigurationException(
-                "Project version v=%s not found".formatted(exportedProjectVersion),
-                ProjectErrorType.PROJECT_VERSION_NOT_FOUND));
-
-        List<ProjectWorkflow> projectWorkflows = getOrdinaryProjectWorkflows(id, exportedProjectVersion);
-
-        try (ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-            ZipOutputStream zipOutputStream = new ZipOutputStream(byteArrayOutputStream)) {
-
-            if (sharedTemplate) {
-                ZipEntry zipEntry = new ZipEntry("template.json");
-
-                zipOutputStream.putNextEntry(zipEntry);
-
-                String templateJson = JsonUtils.write(new Template(description, project.getLastProjectVersion()));
-
-                zipOutputStream.write(templateJson.getBytes(StandardCharsets.UTF_8));
-
-                zipOutputStream.closeEntry();
-            }
-
-            ZipEntry projectZipEntry = new ZipEntry("project.json");
-
-            zipOutputStream.putNextEntry(projectZipEntry);
-
-            String projectJson = JsonUtils.write(new ProjectInfo(project));
-
-            zipOutputStream.write(projectJson.getBytes(StandardCharsets.UTF_8));
-
-            zipOutputStream.closeEntry();
-
-            Optional<CodeWorkflowSource> codeWorkflowSource = fetchCodeWorkflowSource(id);
-
-            if (codeWorkflowSource.isPresent()) {
-                CodeWorkflowSource source = codeWorkflowSource.get();
-
-                ZipEntry codeWorkflowZipEntry = new ZipEntry(CODE_WORKFLOW_ENTRY_PREFIX + source.language());
-
-                zipOutputStream.putNextEntry(codeWorkflowZipEntry);
-
-                zipOutputStream.write(source.source()
-                    .getBytes(StandardCharsets.UTF_8));
-
-                zipOutputStream.closeEntry();
-            }
-
-            for (ProjectWorkflow projectWorkflow : projectWorkflows) {
-                Workflow workflow = workflowService.getWorkflow(projectWorkflow.getWorkflowId());
-
-                ZipEntry workflowZipEntry = new ZipEntry(String.format("workflow-%s.json", projectWorkflow.getUuid()));
-
-                zipOutputStream.putNextEntry(workflowZipEntry);
-
-                String workflowJson = JsonUtils.write(workflow.getDefinition());
-
-                zipOutputStream.write(workflowJson.getBytes(StandardCharsets.UTF_8));
-
-                zipOutputStream.closeEntry();
-            }
-
-            for (ProjectContentContributor projectContentContributor : projectContentContributors) {
-                Map<String, byte[]> projectContent = projectContentContributor.exportProjectContent(
-                    id, exportedProjectVersion);
-
-                for (Map.Entry<String, byte[]> entry : projectContent.entrySet()) {
-                    zipOutputStream.putNextEntry(new ZipEntry(entry.getKey()));
-
-                    zipOutputStream.write(entry.getValue());
-
-                    zipOutputStream.closeEntry();
-                }
-            }
-
-            zipOutputStream.finish();
-
-            return byteArrayOutputStream.toByteArray();
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to export project", e);
-        }
-    }
-
     private void deleteProjectWorkflow(ProjectWorkflow projectWorkflow) {
         projectWorkflowService.delete(List.of(Objects.requireNonNull(projectWorkflow.getId())));
 
@@ -1014,9 +937,9 @@ public class ProjectFacadeImpl implements ProjectFacade {
     private long importProjectTemplate(byte[] projectData, long workspaceId) {
         TemplateFiles templateFiles = readTemplate(projectData, false);
 
-        ProjectInfo projectInfo = readProjectFileEntry(templateFiles.projectJson, ProjectInfo.class, "project.json");
+        ProjectFile projectFile = readProjectFileEntry(templateFiles.projectJson, ProjectFile.class, "project.json");
 
-        if (projectInfo == null || StringUtils.isBlank(projectInfo.name())) {
+        if (projectFile == null || StringUtils.isBlank(projectFile.name())) {
             throw new ConfigurationException(
                 "The project file is not valid. The project.json entry has no project name.",
                 ProjectErrorType.INVALID_PROJECT_FILE);
@@ -1024,8 +947,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
         Project project = new Project();
 
-        project.setName(projectInfo.name());
-        project.setDescription(projectInfo.description());
+        project.setName(projectFile.name());
+        project.setDescription(projectFile.description());
         project.setWorkspaceId(workspaceId);
 
         ProjectDTO projectDTO = new ProjectDTO(project);
@@ -1075,8 +998,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
                     projectJson = new String(entryData, StandardCharsets.UTF_8);
                 } else if ("template.json".equals(name)) {
                     templateJson = new String(entryData, StandardCharsets.UTF_8);
-                } else if (name.startsWith(CODE_WORKFLOW_ENTRY_PREFIX)) {
-                    codeWorkflowLanguage = name.substring(CODE_WORKFLOW_ENTRY_PREFIX.length());
+                } else if (name.startsWith(TemplateArchiveService.CODE_WORKFLOW_ENTRY_PREFIX)) {
+                    codeWorkflowLanguage = name.substring(TemplateArchiveService.CODE_WORKFLOW_ENTRY_PREFIX.length());
                     codeWorkflowSource = new String(entryData, StandardCharsets.UTF_8);
                 } else if (name.startsWith("workflow-") && name.endsWith(".json")) {
                     workflowJsons.add(new String(entryData, StandardCharsets.UTF_8));
@@ -1195,27 +1118,6 @@ public class ProjectFacadeImpl implements ProjectFacade {
             tagService.getTags(project.getTagIds()), codeWorkflowInfo.isPresent(),
             codeWorkflowInfo.map(CodeWorkflowInfo::language)
                 .orElse(null));
-    }
-
-    record ProjectInfo(String name, String description) {
-
-        ProjectInfo(Project project) {
-            this(project.getName(), project.getDescription());
-        }
-    }
-
-    /**
-     * The template.json entry of a template zip. {@code featured} marks a template the gallery highlights; templates
-     * written before it existed leave it out, which reads as not featured.
-     */
-    private record Template(
-        String authorName, String authorRole, String authorEmail, String authorSocialLinks, List<String> categories,
-        String description, Boolean featured, Instant lastModifiedDate, Integer projectVersion) {
-
-        public Template(String description, int lastProjectVersion) {
-            this(
-                null, null, null, null, Collections.emptyList(), description, false, Instant.now(), lastProjectVersion);
-        }
     }
 
     @SuppressFBWarnings("EI")

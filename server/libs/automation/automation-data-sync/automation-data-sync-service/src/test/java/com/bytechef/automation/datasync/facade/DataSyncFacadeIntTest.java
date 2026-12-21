@@ -49,6 +49,7 @@ import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
+import com.bytechef.automation.configuration.service.TemplateArchiveServiceImpl;
 import com.bytechef.automation.configuration.util.ComponentDefinitionHelper;
 import com.bytechef.automation.datasync.config.AutomationDataSyncIntTestConfiguration;
 import com.bytechef.automation.datasync.config.AutomationDataSyncIntTestConfiguration.WorkspaceConnectionFixture;
@@ -2752,7 +2753,9 @@ class DataSyncFacadeIntTest {
 
         @EnableMethodSecurity
         @ImportAutoConfiguration(AutomationMethodSecurityConfiguration.class)
-        @Import(ProjectFacadeImpl.class)
+        @Import({
+            ProjectFacadeImpl.class, TemplateArchiveServiceImpl.class
+        })
         static class MethodSecurityConfiguration {
 
             @Bean("permissionService")
