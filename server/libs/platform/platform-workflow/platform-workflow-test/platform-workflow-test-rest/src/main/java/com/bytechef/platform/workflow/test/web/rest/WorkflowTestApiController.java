@@ -73,11 +73,6 @@ public class WorkflowTestApiController implements WorkflowTestApi {
     private final Cache<String, SseEmitter> emitter = createCache();
     private final int maxPendingEvents;
     private final Cache<String, List<SseEmitter.SseEventBuilder>> pendingEvents = createCache();
-
-    /**
-     * The stream key of the resumed run of a job, by the key of the job. The first stream of a run uses the key of the
-     * job itself and has no entry here.
-     */
     private final Cache<String, String> resumedStreamKeys = createCache();
     private final Cache<String, CompletableFuture<WorkflowTestExecutionDTO>> workflowExecutions = createCache();
     private final TempFileStorage tempFileStorage;
@@ -276,7 +271,7 @@ public class WorkflowTestApiController implements WorkflowTestApi {
      * @param testWorkflowRequest an optional request object containing inputs for the test execution and the name of
      *                            the trigger to start from; if null or missing inputs, defaults will be applied, and
      *                            without a trigger name the first trigger is used. With {@code pausable} set to true, a
-     *                            step that suspends the run pauses it until it is resumed
+     *                            step that asks for an approval or an answer pauses the run until it is resumed
      * @return an {@code SseEmitter} to stream events related to the workflow testing process
      */
     @PostMapping(

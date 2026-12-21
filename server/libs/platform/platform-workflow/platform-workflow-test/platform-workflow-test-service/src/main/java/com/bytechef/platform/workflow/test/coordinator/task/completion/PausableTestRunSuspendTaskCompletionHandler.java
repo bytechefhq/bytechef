@@ -22,10 +22,15 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.ConvertUtils;
+import com.bytechef.component.definition.ActionContext.Suspend;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
+import com.bytechef.platform.workflow.test.util.TestRunInteractionUtils;
 import com.bytechef.task.dispatcher.suspend.completion.SuspendTaskCompletionHandler;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Map;
 import java.util.Optional;
 import org.apache.commons.lang3.Validate;
 import org.springframework.context.ApplicationEventPublisher;
@@ -36,6 +41,7 @@ import org.springframework.context.ApplicationEventPublisher;
 public class PausableTestRunSuspendTaskCompletionHandler extends SuspendTaskCompletionHandler {
 
     private final JobService jobService;
+    private final TaskFileStorage taskFileStorage;
 
     @SuppressFBWarnings("EI")
     public PausableTestRunSuspendTaskCompletionHandler(
@@ -45,6 +51,7 @@ public class PausableTestRunSuspendTaskCompletionHandler extends SuspendTaskComp
         super(contextService, eventPublisher, jobService, taskExecutionService, taskFileStorage, taskStateFacade);
 
         this.jobService = jobService;
+        this.taskFileStorage = taskFileStorage;
     }
 
     @Override
@@ -55,8 +62,25 @@ public class PausableTestRunSuspendTaskCompletionHandler extends SuspendTaskComp
 
         Optional<Job> jobOptional = jobService.fetchJob(Validate.notNull(taskExecution.getJobId(), "jobId"));
 
-        return jobOptional
+        boolean pausable = jobOptional
             .map(job -> Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN)))
             .orElse(false);
+
+        return pausable && hasInteraction(taskExecution);
+    }
+
+    private boolean hasInteraction(TaskExecution taskExecution) {
+        FileEntry outputFileEntry = taskExecution.getOutput();
+
+        if (outputFileEntry == null) {
+            return false;
+        }
+
+        Suspend suspend = ConvertUtils.convertValue(
+            taskFileStorage.readTaskExecutionOutput(outputFileEntry), Suspend.class);
+
+        Optional<Map<?, ?>> interactionOptional = TestRunInteractionUtils.fetchInteraction(suspend);
+
+        return interactionOptional.isPresent();
     }
 }

@@ -684,8 +684,16 @@ public class JobSyncExecutor {
     }
 
     private Job getFinishedJob(long jobId, boolean checkForError, boolean interrupted) {
+        boolean suspendedEventInterrupted = false;
+
         try {
             Job job = jobService.getJob(jobId);
+
+            if (isPausedPausableRun(job)) {
+                suspendedEventInterrupted = awaitSuspendedEvent(jobId);
+
+                job = jobService.getJob(jobId);
+            }
 
             if (checkForError) {
                 checkForError(job);
@@ -693,7 +701,7 @@ public class JobSyncExecutor {
 
             return job;
         } finally {
-            if (interrupted) {
+            if (interrupted || suspendedEventInterrupted) {
                 Thread.currentThread()
                     .interrupt();
             }
@@ -1108,24 +1116,12 @@ public class JobSyncExecutor {
     private boolean waitForJobCompletion(long jobId, @Nullable Duration timeout) {
         JobWaitOutcome jobWaitOutcome = waitForJobCompletion(jobId, timeout, false);
 
-        boolean interrupted = awaitSuspendedEvent(jobId);
-
-        return interrupted || jobWaitOutcome.interrupted();
+        return jobWaitOutcome.interrupted();
     }
 
-    /**
-     * Waits until the suspended event of a paused pausable run is handled. The job is stored as stopped before that
-     * event is delivered, so a wait can end first, and a resume started at that point would lose its listeners and its
-     * wait to the late event. Each pause sends one such event, whichever side comes first creates the latch, and the
-     * wait removes it. Returns whether the waiting thread was interrupted.
-     */
+    // The job is stored as stopped before its suspended event is delivered. A resume that started in between would lose
+    // its listeners and its wait to the late event.
     private boolean awaitSuspendedEvent(long jobId) {
-        Optional<Job> jobOptional = jobService.fetchJob(jobId);
-
-        if (jobOptional.isEmpty() || !isPausedPausableRun(jobOptional.get())) {
-            return false;
-        }
-
         CountDownLatch suspendedEventLatch = getSuspendedEventLatch(jobId);
 
         try {

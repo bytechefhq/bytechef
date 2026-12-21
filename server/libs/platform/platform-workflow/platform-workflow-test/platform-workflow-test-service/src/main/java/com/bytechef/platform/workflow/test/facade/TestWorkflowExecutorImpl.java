@@ -79,6 +79,7 @@ import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
 import com.bytechef.platform.workflow.test.exception.WorkflowTestErrorType;
 import com.bytechef.platform.workflow.test.facade.PausedTestRuns.PausedTestRun;
+import com.bytechef.platform.workflow.test.util.TestRunInteractionUtils;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import com.github.benmanes.caffeine.cache.Scheduler;
@@ -277,11 +278,11 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 log.debug("Job {} could not be claimed for a resume", jobId);
             }
 
-            boolean stillSuspended = jobService.fetchJob(jobId)
-                .map(SuspendedJobs::isSuspended)
+            boolean started = jobService.fetchJob(jobId)
+                .map(job -> job.getStatus() == Job.Status.STARTED)
                 .orElse(false);
 
-            if (stillSuspended) {
+            if (!started) {
                 deletePausedTestRun(jobService, jobSyncExecutor, taskStateFacade, pausedTestRun);
             }
 
@@ -340,11 +341,6 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         return Objects.requireNonNull(runEnd.jobDTO(), "jobDTO");
     }
 
-    /**
-     * Waits until the job finishes or, when the owner of a pausable run is given, pauses. A finished job is deleted. A
-     * paused job is kept in {@link #pausedTestRuns} before the events that announce the pause are returned, so a resume
-     * can only start after the wait that saw the pause has returned.
-     */
     private RunEnd await(long jobId, @Nullable TestRunOwner testRunOwner) {
         AtomicReference<Object> collectedWebhookResponse = new AtomicReference<>();
 
@@ -372,11 +368,20 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     private List<Map<String, Object>> pause(Job job, TestRunOwner testRunOwner) {
         long jobId = Validate.notNull(job.getId(), "id");
 
-        Map<String, Object> interactionEvent = getInteractionEvent(job);
+        PausedTestRun pausedTestRun = new PausedTestRun(
+            jobId, testRunOwner.tenantId(), testRunOwner.workflowId(), testRunOwner.userLogin(), Instant.now());
 
-        pausedTestRuns.put(
-            new PausedTestRun(
-                jobId, testRunOwner.tenantId(), testRunOwner.workflowId(), testRunOwner.userLogin(), Instant.now()));
+        Map<String, Object> interactionEvent;
+
+        try {
+            interactionEvent = getInteractionEvent(job);
+        } catch (RuntimeException runtimeException) {
+            deletePausedTestRun(jobService, jobSyncExecutor, taskStateFacade, pausedTestRun);
+
+            throw runtimeException;
+        }
+
+        pausedTestRuns.put(pausedTestRun);
 
         List<Map<String, Object>> pauseEvents = new ArrayList<>();
 
@@ -409,19 +414,13 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
         Suspend suspend = ConvertUtils.convertValue(suspendValue, Suspend.class);
 
-        Map<String, ?> continueParameters = suspend.continueParameters();
+        Optional<Map<?, ?>> interactionOptional = TestRunInteractionUtils.fetchInteraction(suspend);
 
-        if (continueParameters == null ||
-            !(continueParameters.get(MetadataConstants.TEST_RUN_INTERACTION) instanceof Map<?, ?> interaction)) {
-
+        if (interactionOptional.isEmpty()) {
             return null;
         }
 
-        if (!(interaction.get("type") instanceof String type) || type.isBlank()) {
-            log.warn("The interaction of the paused test run of job {} has no type, it is not sent", jobId);
-
-            return null;
-        }
+        Map<?, ?> interaction = interactionOptional.get();
 
         Map<String, Object> payload = new HashMap<>();
 
@@ -430,7 +429,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         payload.put("jobId", String.valueOf(jobId));
         payload.put("resumeId", job.getMetadata(MetadataConstants.JOB_RESUME_ID));
 
-        return Map.of("event", type, "payload", payload);
+        return Map.of("event", String.valueOf(interaction.get(MetadataConstants.TYPE)), "payload", payload);
     }
 
     private static boolean isPausedPausableRun(Job job) {
@@ -442,11 +441,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         sseStreamBridge.onEvent(Map.of("event", "start", "payload", startPayload));
     }
 
-    /**
-     * Streams the run until it finishes or pauses. A null start payload means that the start event was already sent. A
-     * cancelled run may still pause after its future completed, so the cancellation is recorded before the run is
-     * stopped and checked after the pause is stored: whichever comes last deletes the paused run.
-     */
+    // A cancelled run can still pause after its future completed. Whichever comes last, the cancellation or the
+    // stored pause, deletes the run.
     private void streamRun(
         long jobId, JobStream jobStream, TestRunOwner testRunOwner, @Nullable Map<String, ?> startPayload,
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,

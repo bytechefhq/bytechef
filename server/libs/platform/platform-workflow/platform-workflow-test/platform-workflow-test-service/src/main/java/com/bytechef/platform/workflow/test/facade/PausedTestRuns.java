@@ -33,10 +33,6 @@ import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The paused editor test runs of this server, kept in memory until they are resumed, stopped, expire or are removed to
- * make room. A run removed by its expiry, by the cap or by {@link #discard(long)} is handed to the deleter, which
- * deletes its job; a run taken by {@link #remove(PausedTestRun)} is not, because its job goes on.
- *
  * @author Ivica Cardic
  */
 final class PausedTestRuns {
@@ -123,9 +119,6 @@ final class PausedTestRuns {
             pausedTestRun.tenantId(), () -> TenantCacheKeyUtils.getKey(pausedTestRun.jobId()));
     }
 
-    /**
-     * A paused run: its job, the tenant and the workflow it runs in, the user who started it, and when it paused.
-     */
     record PausedTestRun(long jobId, String tenantId, String workflowId, @Nullable String userLogin, Instant pausedAt) {
     }
 }

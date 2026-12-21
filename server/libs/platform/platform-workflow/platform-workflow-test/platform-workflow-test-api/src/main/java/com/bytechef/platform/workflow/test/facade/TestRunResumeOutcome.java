@@ -23,18 +23,7 @@ package com.bytechef.platform.workflow.test.facade;
  */
 public enum TestRunResumeOutcome {
 
-    /**
-     * The run was resumed and streams the rest of its execution.
-     */
     RESUMED,
-
-    /**
-     * The run is not paused in this tenant: it ended, was stopped, expired, or another request resumed it first.
-     */
     GONE,
-
-    /**
-     * The current user did not start the run.
-     */
     FORBIDDEN
 }
