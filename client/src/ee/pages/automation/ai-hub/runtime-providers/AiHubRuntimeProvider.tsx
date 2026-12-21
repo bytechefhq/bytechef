@@ -513,6 +513,7 @@ const WORKFLOW_MUTATING_TOOL_NAMES = new Set([
     'deleteWorkflow',
     'importWorkflow',
     'publishProject',
+    'saveWorkflowNodeSampleOutput',
     'saveWorkflowTestConnection',
     'updateScriptComponentCode',
     'updateWorkflow',
