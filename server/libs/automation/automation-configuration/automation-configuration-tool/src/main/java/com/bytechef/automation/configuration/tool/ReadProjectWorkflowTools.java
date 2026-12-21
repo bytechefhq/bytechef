@@ -19,6 +19,7 @@ package com.bytechef.automation.configuration.tool;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowSummaryInfo;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -65,8 +66,8 @@ public class ReadProjectWorkflowTools {
     }
 
     @Tool(
-        description = "List all workflows in a project. Returns a list of workflows with their basic information including id, name and description. Pass a query to return only the workflows whose name or description contains it.")
-    public List<WorkflowInfo> listWorkflows(
+        description = "List all workflows in a project. Returns a list of workflows with their basic information including id, name and description. Pass a query to return only the workflows whose name or description contains it. Definitions are not included: call getWorkflow with a workflow id to read one.")
+    public List<WorkflowSummaryInfo> listWorkflows(
         @ToolParam(description = "The ID of the project") long projectId,
         @ToolParam(
             required = false,
@@ -77,8 +78,8 @@ public class ReadProjectWorkflowTools {
     }
 
     @Tool(
-        description = "Full-text search across the workflows of a project, or of every project in a workspace. Returns a list of workflows matching the search query in name or description. In an embedded chat confined to one project, only that project is searched, workspaceId is ignored, and any other projectId is an error.")
-    public List<WorkflowInfo> searchWorkflows(
+        description = "Full-text search across the workflows of a project, or of every project in a workspace. Returns a list of workflows matching the search query in name or description. In an embedded chat confined to one project, only that project is searched, workspaceId is ignored, and any other projectId is an error. Definitions are not included: call getWorkflow with a workflow id to read one.")
+    public List<WorkflowSummaryInfo> searchWorkflows(
         @ToolParam(description = "The search query to match against workflow names and descriptions") String query,
         @ToolParam(required = false, description = "The ID of the project") Long projectId,
         @ToolParam(

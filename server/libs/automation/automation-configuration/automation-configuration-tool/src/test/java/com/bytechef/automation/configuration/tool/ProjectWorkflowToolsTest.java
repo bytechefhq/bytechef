@@ -56,8 +56,8 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.PersistedWorkflowChecker.Issue;
 import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
-import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowSummaryInfo;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
@@ -72,12 +72,14 @@ import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -1038,13 +1040,41 @@ class ProjectWorkflowToolsTest {
     class ListWorkflowsTest {
 
         @Test
+        void testListWorkflowsReturnsNoDefinition() {
+            when(projectWorkflowFacade.getProjectWorkflows(10L)).thenReturn(
+                List.of(buildDto("wf-1", "Send welcome email", null)));
+
+            List<WorkflowSummaryInfo> result = newTools().listWorkflows(10L, null, toolContext);
+
+            assertThat(JsonUtils.write(result)).doesNotContain("\"definition\"")
+                .contains("\"project_workflow_id\"", "\"created_date\"", "\"last_modified_date\"");
+            assertThat(result).extracting(WorkflowSummaryInfo::projectWorkflowId)
+                .containsExactly(1L);
+        }
+
+        @Test
+        void testListAndSearchDescriptionsPointToGetWorkflow() {
+            Map<String, String> descriptions = Arrays.stream(ToolCallbacks.from(newTools()))
+                .collect(Collectors.toMap(
+                    toolCallback -> toolCallback.getToolDefinition()
+                        .name(),
+                    toolCallback -> toolCallback.getToolDefinition()
+                        .description()));
+
+            assertThat(descriptions.get("listWorkflows"))
+                .contains("Definitions are not included: call getWorkflow with a workflow id to read one.");
+            assertThat(descriptions.get("searchWorkflows"))
+                .contains("Definitions are not included: call getWorkflow with a workflow id to read one.");
+        }
+
+        @Test
         void testListWorkflowsWithoutAQueryListsEveryWorkflowOfTheProject() {
             when(projectWorkflowFacade.getProjectWorkflows(10L)).thenReturn(
                 List.of(buildDto("wf-1", "Send welcome email", null), buildDto("wf-2", "Sync contacts", null)));
 
-            List<WorkflowInfo> result = newTools().listWorkflows(10L, null, toolContext);
+            List<WorkflowSummaryInfo> result = newTools().listWorkflows(10L, null, toolContext);
 
-            assertThat(result).extracting(WorkflowInfo::name)
+            assertThat(result).extracting(WorkflowSummaryInfo::name)
                 .containsExactly("Send welcome email", "Sync contacts");
         }
 
@@ -1055,9 +1085,9 @@ class ProjectWorkflowToolsTest {
                     buildDto("wf-1", "Send welcome email", null), buildDto("wf-2", "Sync contacts", null),
                     buildDto("wf-3", "Nightly job", "Emails the daily digest")));
 
-            List<WorkflowInfo> result = newTools().listWorkflows(10L, " EMAIL ", toolContext);
+            List<WorkflowSummaryInfo> result = newTools().listWorkflows(10L, " EMAIL ", toolContext);
 
-            assertThat(result).extracting(WorkflowInfo::name)
+            assertThat(result).extracting(WorkflowSummaryInfo::name)
                 .containsExactly("Send welcome email", "Nightly job");
         }
 
@@ -1074,12 +1104,26 @@ class ProjectWorkflowToolsTest {
     class SearchWorkflowsTest {
 
         @Test
+        void testSearchWorkflowsReturnsNoDefinition() {
+            when(projectWorkflowFacade.getProjectWorkflows(10L)).thenReturn(List.of(buildDto("wf-1", 1L, 1)));
+
+            List<WorkflowSummaryInfo> result = newTools().searchWorkflows("flow", 10L, null, toolContext);
+
+            assertThat(JsonUtils.write(result)).doesNotContain("\"definition\"");
+            assertThat(result).singleElement()
+                .satisfies(workflowSummaryInfo -> {
+                    assertThat(workflowSummaryInfo.projectWorkflowId()).isEqualTo(1L);
+                    assertThat(workflowSummaryInfo.version()).isEqualTo(1);
+                });
+        }
+
+        @Test
         void testSearchWorkflowsSearchesTheContextWorkspaceWhenNoProjectIsGiven() {
             when(toolContext.getContext())
                 .thenReturn(Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, WORKSPACE_ID));
             when(projectFacade.getWorkspaceProjectWorkflows(WORKSPACE_ID)).thenReturn(List.of(buildDto("wf-1", 1L, 1)));
 
-            List<WorkflowInfo> result = newTools().searchWorkflows("flow", null, null, toolContext);
+            List<WorkflowSummaryInfo> result = newTools().searchWorkflows("flow", null, null, toolContext);
 
             assertThat(result).hasSize(1);
         }
@@ -1088,7 +1132,7 @@ class ProjectWorkflowToolsTest {
         void testSearchWorkflowsSearchesTheGivenProject() {
             when(projectWorkflowFacade.getProjectWorkflows(10L)).thenReturn(List.of(buildDto("wf-1", 1L, 1)));
 
-            List<WorkflowInfo> result = newTools().searchWorkflows("flow", 10L, null, toolContext);
+            List<WorkflowSummaryInfo> result = newTools().searchWorkflows("flow", 10L, null, toolContext);
 
             assertThat(result).hasSize(1);
 
@@ -1103,7 +1147,7 @@ class ProjectWorkflowToolsTest {
                 .thenReturn(true);
             when(projectWorkflowFacade.getProjectWorkflows(10L)).thenReturn(List.of(buildDto("wf-1", 1L, 1)));
 
-            List<WorkflowInfo> result =
+            List<WorkflowSummaryInfo> result =
                 newToolsCheckedBy(permissionService).searchWorkflows("flow", 10L, null, toolContext);
 
             assertThat(result).hasSize(1);

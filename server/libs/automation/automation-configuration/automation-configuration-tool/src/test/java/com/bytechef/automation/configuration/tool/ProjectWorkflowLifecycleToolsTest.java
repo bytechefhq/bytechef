@@ -29,6 +29,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -156,5 +157,21 @@ class ProjectWorkflowLifecycleToolsTest {
 
         assertThat(toolNames).filteredOn("updateWorkflow"::equals)
             .hasSize(1);
+    }
+
+    @Test
+    void testListAndSearchDescriptionsPointToGetWorkflow() {
+        Map<String, String> descriptions =
+            Arrays.stream(ToolCallbacks.from(new ProjectWorkflowLifecycleTools(mock(ProjectWorkflowTools.class))))
+                .collect(Collectors.toMap(
+                    toolCallback -> toolCallback.getToolDefinition()
+                        .name(),
+                    toolCallback -> toolCallback.getToolDefinition()
+                        .description()));
+
+        assertThat(descriptions.get("listWorkflows"))
+            .contains("Definitions are not included: call getWorkflow with a workflow id to read one.");
+        assertThat(descriptions.get("searchWorkflows"))
+            .contains("Definitions are not included: call getWorkflow with a workflow id to read one.");
     }
 }
