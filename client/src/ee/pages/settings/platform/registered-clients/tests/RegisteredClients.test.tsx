@@ -1,11 +1,13 @@
 import {fireEvent, render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
+import {MemoryRouter, useLocation} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import RegisteredClients from '../RegisteredClients';
 
 const hoisted = vi.hoisted(() => ({
     deleteMutate: vi.fn(),
+    extraRegisteredClients: [] as object[],
     invalidateQueries: vi.fn(),
     registeredClient: {
         authorizationGrantTypes: ['authorization_code'],
@@ -14,9 +16,10 @@ const hoisted = vi.hoisted(() => ({
         clientName: 'Acme Client',
         deletable: true,
         grantCount: 2,
+        grantedScopes: ['mcp:automation'],
         id: 'client-1',
         redirectUris: ['https://client.example.com/callback'],
-        scopes: ['mcp:automation'],
+        scopes: ['mcp:automation', 'mcp:management'],
     },
     revokeAllMutate: vi.fn(),
 }));
@@ -34,7 +37,7 @@ vi.mock('@/shared/middleware/graphql', () => ({
         },
     }),
     useRegisteredClientsQuery: () => ({
-        data: {registeredClients: [hoisted.registeredClient]},
+        data: {registeredClients: [hoisted.registeredClient, ...hoisted.extraRegisteredClients]},
         error: null,
         isLoading: false,
     }),
@@ -68,24 +71,77 @@ vi.mock('@/shared/layout/Header', () => ({
     default: () => <div />,
 }));
 
+const CurrentSearch = () => {
+    const location = useLocation();
+
+    return <div data-testid="search">{location.search}</div>;
+};
+
+const renderPage = (initialEntry = '/settings/registered-clients') =>
+    render(
+        <MemoryRouter initialEntries={[initialEntry]}>
+            <RegisteredClients />
+
+            <CurrentSearch />
+        </MemoryRouter>
+    );
+
 describe('RegisteredClients', () => {
     beforeEach(() => {
         hoisted.deleteMutate.mockClear();
         hoisted.invalidateQueries.mockClear();
         hoisted.revokeAllMutate.mockClear();
         hoisted.registeredClient.deletable = true;
+        hoisted.extraRegisteredClients = [];
+    });
+
+    it('filters clients by the scope search parameter', () => {
+        hoisted.extraRegisteredClients = [
+            {
+                authorizationGrantTypes: ['authorization_code'],
+                clientId: 'claude-client',
+                clientIdIssuedAt: 0,
+                clientName: 'Claude',
+                deletable: false,
+                grantCount: 1,
+                grantedScopes: ['mcp:management'],
+                id: 'client-2',
+                redirectUris: ['https://claude.example.com/callback'],
+                scopes: ['mcp:automation', 'mcp:management'],
+            },
+        ];
+
+        renderPage('/settings/registered-clients?scope=mcp:management');
+
+        expect(screen.getByText('Claude')).toBeInTheDocument();
+        expect(screen.queryByText('Acme Client')).not.toBeInTheDocument();
+        expect(screen.getByText('Signed in to the management MCP server')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Clear filter'}));
+
+        expect(screen.getByText('Claude')).toBeInTheDocument();
+        expect(screen.getByText('Acme Client')).toBeInTheDocument();
+        expect(screen.queryByText('Signed in to the management MCP server')).not.toBeInTheDocument();
+        expect(screen.getByTestId('search')).toHaveTextContent('');
+    });
+
+    it('says that no client matches when the scope filter hides every client', () => {
+        renderPage('/settings/registered-clients?scope=mcp:management');
+
+        expect(screen.getByText('No Matching OAuth2 Clients')).toBeInTheDocument();
+        expect(screen.queryByText('No OAuth2 Clients')).not.toBeInTheDocument();
     });
 
     it('lists the registered clients', () => {
-        render(<RegisteredClients />);
+        renderPage();
 
         expect(screen.getByText('Acme Client')).toBeInTheDocument();
         expect(screen.getByText('acme-client')).toBeInTheDocument();
-        expect(screen.getByText('mcp:automation')).toBeInTheDocument();
+        expect(screen.getByText('mcp:automation, mcp:management')).toBeInTheDocument();
     });
 
     it('deletes a client after confirmation', () => {
-        render(<RegisteredClients />);
+        renderPage();
 
         fireEvent.click(screen.getByLabelText('Delete client'));
 
@@ -98,7 +154,7 @@ describe('RegisteredClients', () => {
     });
 
     it('does not delete a client when the confirmation is cancelled', () => {
-        render(<RegisteredClients />);
+        renderPage();
 
         fireEvent.click(screen.getByLabelText('Delete client'));
         fireEvent.click(screen.getByRole('button', {name: 'Cancel'}));
@@ -108,7 +164,7 @@ describe('RegisteredClients', () => {
     });
 
     it('shows the grant count and expands the grants table', () => {
-        render(<RegisteredClients />);
+        renderPage();
 
         expect(screen.getByText('2 user(s)')).toBeInTheDocument();
         expect(screen.queryByText('Grants for client-1')).not.toBeInTheDocument();
@@ -121,7 +177,7 @@ describe('RegisteredClients', () => {
     it('offers revoke all grants instead of delete for a non-deletable client', () => {
         hoisted.registeredClient.deletable = false;
 
-        render(<RegisteredClients />);
+        renderPage();
 
         expect(screen.queryByLabelText('Delete client')).not.toBeInTheDocument();
         expect(screen.getByLabelText('Revoke all grants')).toBeInTheDocument();
@@ -130,7 +186,7 @@ describe('RegisteredClients', () => {
     it('revokes all grants of a client after confirmation', () => {
         hoisted.registeredClient.deletable = false;
 
-        render(<RegisteredClients />);
+        renderPage();
 
         fireEvent.click(screen.getByLabelText('Revoke all grants'));
         fireEvent.click(screen.getByRole('button', {name: 'Revoke'}));
@@ -143,7 +199,7 @@ describe('RegisteredClients', () => {
     it('does not revoke the grants when the confirmation is cancelled', () => {
         hoisted.registeredClient.deletable = false;
 
-        render(<RegisteredClients />);
+        renderPage();
 
         fireEvent.click(screen.getByLabelText('Revoke all grants'));
         fireEvent.click(screen.getByRole('button', {name: 'Cancel'}));

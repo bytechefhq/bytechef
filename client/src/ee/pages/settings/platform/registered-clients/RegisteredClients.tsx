@@ -18,8 +18,10 @@ import {useQueryClient} from '@tanstack/react-query';
 import {createColumnHelper, flexRender, useTable} from '@tanstack/react-table';
 import {ChevronDownIcon, ChevronRightIcon, KeyIcon, Trash2Icon, UserXIcon} from 'lucide-react';
 import {Fragment, useCallback, useMemo, useState} from 'react';
+import {useSearchParams} from 'react-router-dom';
 
 import RegisteredClientGrantsTable from './components/RegisteredClientGrantsTable';
+import RegisteredClientScopeFilterChip from './components/RegisteredClientScopeFilterChip';
 import formatDate from './utils/formatDate';
 
 type RegisteredClientType = NonNullable<NonNullable<RegisteredClientsQuery['registeredClients']>[number]>;
@@ -33,7 +35,11 @@ const RegisteredClients = () => {
 
     const queryClient = useQueryClient();
 
+    const [searchParams, setSearchParams] = useSearchParams();
+
     const {data, error, isLoading} = useRegisteredClientsQuery();
+
+    const scope = searchParams.get('scope');
 
     const deleteRegisteredClientMutation = useDeleteRegisteredClientMutation({
         onSuccess: () => {
@@ -55,10 +61,21 @@ const RegisteredClients = () => {
     const registeredClients = useMemo(
         () =>
             (data?.registeredClients ?? []).filter(
-                (registeredClient): registeredClient is RegisteredClientType => registeredClient != null
+                (registeredClient): registeredClient is RegisteredClientType =>
+                    registeredClient != null && (!scope || (registeredClient.grantedScopes ?? []).includes(scope))
             ),
-        [data]
+        [data, scope]
     );
+
+    const clearScopeFilter = useCallback(() => {
+        setSearchParams((currentSearchParams) => {
+            const nextSearchParams = new URLSearchParams(currentSearchParams);
+
+            nextSearchParams.delete('scope');
+
+            return nextSearchParams;
+        });
+    }, [setSearchParams]);
 
     const toggleExpandedClient = useCallback(
         (clientId: string) =>
@@ -160,67 +177,83 @@ const RegisteredClients = () => {
                 }
                 leftSidebarOpen={false}
             >
-                {registeredClients.length > 0 ? (
-                    <div className="w-full space-y-4 px-4 text-sm 3xl:mx-auto 3xl:w-4/5">
-                        <Table>
-                            <TableHeader>
-                                {reactTable.getHeaderGroups().map((headerGroup) => (
-                                    <TableRow className="border-b-border/50" key={headerGroup.id}>
-                                        {headerGroup.headers.map((header) => (
-                                            <TableHead
-                                                className="sticky top-0 z-10 bg-surface-neutral-primary p-3 text-left text-xs font-medium tracking-wide text-content-neutral-secondary uppercase"
-                                                key={header.id}
-                                            >
-                                                {!header.isPlaceholder &&
-                                                    flexRender(header.column.columnDef.header, header.getContext())}
-                                            </TableHead>
-                                        ))}
-                                    </TableRow>
-                                ))}
-                            </TableHeader>
+                <div className="flex w-full flex-col">
+                    {scope && (
+                        <div className="px-4 pb-2 3xl:mx-auto 3xl:w-4/5">
+                            <RegisteredClientScopeFilterChip onClear={clearScopeFilter} scope={scope} />
+                        </div>
+                    )}
 
-                            <TableBody>
-                                {reactTable.getRowModel().rows.map((row) => (
-                                    <Fragment key={row.id}>
-                                        <TableRow className="border-b-border/50">
-                                            {row.getAllCells().map((cell) => (
-                                                <TableCell
-                                                    className={
-                                                        cell.id.endsWith('actions')
-                                                            ? 'flex justify-end p-3'
-                                                            : 'p-3 whitespace-nowrap'
-                                                    }
-                                                    key={cell.id}
+                    {registeredClients.length > 0 ? (
+                        <div className="w-full space-y-4 px-4 text-sm 3xl:mx-auto 3xl:w-4/5">
+                            <Table>
+                                <TableHeader>
+                                    {reactTable.getHeaderGroups().map((headerGroup) => (
+                                        <TableRow className="border-b-border/50" key={headerGroup.id}>
+                                            {headerGroup.headers.map((header) => (
+                                                <TableHead
+                                                    className="sticky top-0 z-10 bg-surface-neutral-primary p-3 text-left text-xs font-medium tracking-wide text-content-neutral-secondary uppercase"
+                                                    key={header.id}
                                                 >
-                                                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                                                </TableCell>
+                                                    {!header.isPlaceholder &&
+                                                        flexRender(header.column.columnDef.header, header.getContext())}
+                                                </TableHead>
                                             ))}
                                         </TableRow>
+                                    ))}
+                                </TableHeader>
 
-                                        {expandedClientIds.includes(row.original.id as string) && (
+                                <TableBody>
+                                    {reactTable.getRowModel().rows.map((row) => (
+                                        <Fragment key={row.id}>
                                             <TableRow className="border-b-border/50">
-                                                <TableCell />
-
-                                                <TableCell className="p-0" colSpan={row.getAllCells().length - 1}>
-                                                    <RegisteredClientGrantsTable
-                                                        registeredClientId={row.original.id as string}
-                                                    />
-                                                </TableCell>
+                                                {row.getAllCells().map((cell) => (
+                                                    <TableCell
+                                                        className={
+                                                            cell.id.endsWith('actions')
+                                                                ? 'flex justify-end p-3'
+                                                                : 'p-3 whitespace-nowrap'
+                                                        }
+                                                        key={cell.id}
+                                                    >
+                                                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                                    </TableCell>
+                                                ))}
                                             </TableRow>
-                                        )}
-                                    </Fragment>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    </div>
-                ) : (
-                    <EmptyState
-                        description="AI assistants such as Claude or Cursor register here on their own when a user connects them to an MCP server. You can see who has access and revoke it."
-                        docsLink={{href: OAUTH2_CLIENTS_DOCUMENTATION_URL, label: 'How OAuth2 clients work'}}
-                        icon={<KeyIcon />}
-                        title="No OAuth2 Clients"
-                    />
-                )}
+
+                                            {expandedClientIds.includes(row.original.id as string) && (
+                                                <TableRow className="border-b-border/50">
+                                                    <TableCell />
+
+                                                    <TableCell className="p-0" colSpan={row.getAllCells().length - 1}>
+                                                        <RegisteredClientGrantsTable
+                                                            registeredClientId={row.original.id as string}
+                                                        />
+                                                    </TableCell>
+                                                </TableRow>
+                                            )}
+                                        </Fragment>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    ) : (
+                        <EmptyState
+                            description={
+                                scope && data?.registeredClients?.length
+                                    ? 'No registered client has been granted the access this filter looks for. Clear the filter to see every client.'
+                                    : 'AI assistants such as Claude or Cursor register here on their own when a user connects them to an MCP server. You can see who has access and revoke it.'
+                            }
+                            docsLink={{href: OAUTH2_CLIENTS_DOCUMENTATION_URL, label: 'How OAuth2 clients work'}}
+                            icon={<KeyIcon />}
+                            title={
+                                scope && data?.registeredClients?.length
+                                    ? 'No Matching OAuth2 Clients'
+                                    : 'No OAuth2 Clients'
+                            }
+                        />
+                    )}
+                </div>
 
                 {clientToDelete && (
                     <AlertDialog

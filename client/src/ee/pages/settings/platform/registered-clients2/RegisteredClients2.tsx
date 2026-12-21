@@ -1,6 +1,7 @@
 import AlertDialog from '@/components/AlertDialog';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
+import RegisteredClientScopeFilterChip from '@/ee/pages/settings/platform/registered-clients/components/RegisteredClientScopeFilterChip';
 import {OAUTH2_CLIENTS_DOCUMENTATION_URL} from '@/pages/settings/settingsDocumentationUrls';
 import {toOptionalDate} from '@/shared/components/api-keys2/utils/keyList';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
@@ -17,7 +18,8 @@ import {
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 import {KeyIcon} from 'lucide-react';
-import {useMemo, useState} from 'react';
+import {useCallback, useMemo, useState} from 'react';
+import {useSearchParams} from 'react-router-dom';
 
 import RegisteredClientListColumnHeader from './components/RegisteredClientListColumnHeader';
 import RegisteredClientListRows from './components/RegisteredClientListRows';
@@ -41,7 +43,11 @@ const RegisteredClients2 = () => {
 
     const queryClient = useQueryClient();
 
+    const [searchParams, setSearchParams] = useSearchParams();
+
     const {data, error, isLoading} = useRegisteredClientsQuery();
+
+    const scope = searchParams.get('scope');
 
     const deleteRegisteredClientMutation = useDeleteRegisteredClientMutation({
         onSuccess: () => {
@@ -63,7 +69,10 @@ const RegisteredClients2 = () => {
     const registeredClientItems = useMemo(
         () =>
             (data?.registeredClients ?? [])
-                .filter((registeredClient): registeredClient is RegisteredClientType => registeredClient != null)
+                .filter(
+                    (registeredClient): registeredClient is RegisteredClientType =>
+                        registeredClient != null && (!scope || (registeredClient.grantedScopes ?? []).includes(scope))
+                )
                 .map((registeredClient): RegisteredClientListItemI => ({
                     clientId: registeredClient.clientId ?? '',
                     grantCount: registeredClient.grantCount ?? 0,
@@ -73,8 +82,18 @@ const RegisteredClients2 = () => {
                     registeredClient,
                     scopes: (registeredClient.scopes ?? []).filter((scope): scope is string => scope != null),
                 })),
-        [data]
+        [data, scope]
     );
+
+    const clearScopeFilter = useCallback(() => {
+        setSearchParams((currentSearchParams) => {
+            const nextSearchParams = new URLSearchParams(currentSearchParams);
+
+            nextSearchParams.delete('scope');
+
+            return nextSearchParams;
+        });
+    }, [setSearchParams]);
 
     const {
         handleColumnSortClick,
@@ -148,10 +167,14 @@ const RegisteredClients2 = () => {
 
     let content = (
         <EmptyState
-            description="AI assistants such as Claude or Cursor register here on their own when a user connects them to an MCP server. You can see who has access and revoke it."
+            description={
+                scope && data?.registeredClients?.length
+                    ? 'No registered client has been granted the access this filter looks for. Clear the filter to see every client.'
+                    : 'AI assistants such as Claude or Cursor register here on their own when a user connects them to an MCP server. You can see who has access and revoke it.'
+            }
             docsLink={{href: OAUTH2_CLIENTS_DOCUMENTATION_URL, label: 'How OAuth2 clients work'}}
             icon={<KeyIcon />}
-            title="No OAuth2 Clients"
+            title={scope && data?.registeredClients?.length ? 'No Matching OAuth2 Clients' : 'No OAuth2 Clients'}
         />
     );
 
@@ -174,9 +197,17 @@ const RegisteredClients2 = () => {
 
     return (
         <LayoutContainer header={header} leftSidebarOpen={false}>
-            <PageLoader errors={[error]} loading={false}>
-                {content}
-            </PageLoader>
+            <div className="flex w-full flex-col">
+                {scope && (
+                    <div className="px-4 pb-2">
+                        <RegisteredClientScopeFilterChip onClear={clearScopeFilter} scope={scope} />
+                    </div>
+                )}
+
+                <PageLoader errors={[error]} loading={false}>
+                    {content}
+                </PageLoader>
+            </div>
 
             {clientToDelete && (
                 <AlertDialog

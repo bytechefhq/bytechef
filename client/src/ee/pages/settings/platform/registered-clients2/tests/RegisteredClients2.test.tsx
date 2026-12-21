@@ -1,7 +1,7 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {render, screen, userEvent, within} from '@/shared/util/test-utils';
 import {ReactNode} from 'react';
-import {MemoryRouter} from 'react-router-dom';
+import {MemoryRouter, useLocation} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import RegisteredClients2 from '../RegisteredClients2';
@@ -18,6 +18,7 @@ const hoisted = vi.hoisted(() => ({
             clientName: 'Acme Client',
             deletable: true,
             grantCount: 2,
+            grantedScopes: ['mcp:automation'],
             id: 'client-1',
             redirectUris: ['https://client.example.com/callback'],
             scopes: ['mcp:automation'],
@@ -29,6 +30,7 @@ const hoisted = vi.hoisted(() => ({
             clientName: 'Claude',
             deletable: false,
             grantCount: 1,
+            grantedScopes: ['mcp:management'],
             id: 'client-2',
             redirectUris: ['https://claude.example.com/callback'],
             scopes: ['mcp:management'],
@@ -83,11 +85,19 @@ vi.mock('@/shared/layout/LayoutContainer', () => ({
     ),
 }));
 
-const renderPage = () =>
+const CurrentSearch = () => {
+    const location = useLocation();
+
+    return <div data-testid="search">{location.search}</div>;
+};
+
+const renderPage = (initialEntry = '/settings/registered-clients2') =>
     render(
         <TooltipProvider>
-            <MemoryRouter>
+            <MemoryRouter initialEntries={[initialEntry]}>
                 <RegisteredClients2 />
+
+                <CurrentSearch />
             </MemoryRouter>
         </TooltipProvider>
     );
@@ -103,6 +113,29 @@ describe('RegisteredClients2', () => {
         hoisted.invalidateQueries.mockClear();
         hoisted.revokeAllMutate.mockClear();
         hoisted.queryState.isLoading = false;
+        hoisted.registeredClients[0].scopes = ['mcp:automation'];
+    });
+
+    it('says that no client matches when the scope filter hides every client', () => {
+        renderPage('/settings/registered-clients2?scope=mcp:unused');
+
+        expect(screen.getByText('No Matching OAuth2 Clients')).toBeInTheDocument();
+        expect(screen.queryByText('No OAuth2 Clients')).not.toBeInTheDocument();
+    });
+
+    it('filters clients by the scope search parameter', async () => {
+        hoisted.registeredClients[0].scopes = ['mcp:automation', 'mcp:management'];
+
+        renderPage('/settings/registered-clients2?scope=mcp:management');
+
+        expect(getRowIds()).toEqual(['client-2']);
+        expect(screen.getByText('Signed in to the management MCP server')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Clear filter'}));
+
+        expect(getRowIds()).toEqual(['client-1', 'client-2']);
+        expect(screen.queryByText('Signed in to the management MCP server')).not.toBeInTheDocument();
+        expect(screen.getByTestId('search')).toHaveTextContent('');
     });
 
     it('lists the registered clients with their client ID, scopes and user count', () => {
