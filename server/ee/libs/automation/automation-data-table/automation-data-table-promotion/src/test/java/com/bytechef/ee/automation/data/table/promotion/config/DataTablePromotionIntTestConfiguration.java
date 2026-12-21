@@ -29,7 +29,8 @@ import org.springframework.context.annotation.Import;
 @ComponentScan(
     basePackages = {
         "com.bytechef.automation.configuration", "com.bytechef.automation.data.table", "com.bytechef.commons.util",
-        "com.bytechef.ee.automation.data.table.promotion", "com.bytechef.encryption", "com.bytechef.jackson.config",
+        "com.bytechef.ee.automation.configuration.promotion", "com.bytechef.ee.automation.data.table.promotion",
+        "com.bytechef.ee.automation.promotion.facade", "com.bytechef.encryption", "com.bytechef.jackson.config",
         "com.bytechef.platform.category", "com.bytechef.platform.configuration.workflow.diff",
         "com.bytechef.platform.connection", "com.bytechef.platform.data.table", "com.bytechef.platform.tag"
     },
