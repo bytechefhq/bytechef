@@ -110,8 +110,6 @@ import org.slf4j.LoggerFactory;
 import tools.jackson.core.type.TypeReference;
 
 /**
- * Implementation of TestWorkflowExecutor for executing workflow tests.
- *
  * @author Ivica Cardic
  */
 public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
