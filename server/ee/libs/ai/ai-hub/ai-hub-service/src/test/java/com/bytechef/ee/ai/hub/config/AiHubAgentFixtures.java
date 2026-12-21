@@ -67,6 +67,7 @@ import com.bytechef.automation.workflow.execution.tool.config.WorkflowExecutionA
 import com.bytechef.ee.ai.hub.agent.AiHubChatClientResolver;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
@@ -150,6 +151,7 @@ public final class AiHubAgentFixtures {
     public final ToolArtifactRecorder artifactRecorder = mock(ToolArtifactRecorder.class);
     public final AiHubToolApprovalService aiHubToolApprovalService;
     public final AiHubChatService aiHubChatService;
+    public final AiHubChatFacade aiHubChatFacade = mock(AiHubChatFacade.class);
     public final AiAgentFacade aiAgentFacade = mock(AiAgentFacade.class);
     public final CustomComponentFacade customComponentFacade = mock(CustomComponentFacade.class);
     public final ProjectCodeWorkflowFacade projectCodeWorkflowFacade = mock(ProjectCodeWorkflowFacade.class);
@@ -327,7 +329,7 @@ public final class AiHubAgentFixtures {
         return aiHubConfiguration.aiHubAskToolCallbacks(
             agentToolCallbackContributorProvider(), availableProvider(aiAgentFacade), projectWorkflowFacade,
             customComponentFacade, projectCodeWorkflowFacade, openResourceTabToolCallbacksFactory, agentToolCatalog,
-            workspaceScopedToolCallbackFactory, aiHubChatService, aiHubToolApprovalPolicy);
+            workspaceScopedToolCallbackFactory, aiHubChatFacade, aiHubToolApprovalPolicy);
     }
 
     public AiHubGlobalToolCatalog askGlobalToolCatalog() {
@@ -343,7 +345,7 @@ public final class AiHubAgentFixtures {
             agentToolCallbackContributorProvider(), availableProvider(aiAgentFacade), agentToolCatalog,
             customComponentFacade, projectCodeWorkflowFacade, projectWorkflowFacade,
             projectDeploymentFacade, openResourceTabToolCallbacksFactory,
-            workspaceScopedToolCallbackFactory, aiHubChatService, artifactRecorder, aiHubToolApprovalPolicy);
+            workspaceScopedToolCallbackFactory, aiHubChatFacade, artifactRecorder, aiHubToolApprovalPolicy);
     }
 
     private AiHubChatClientResolver defaultChatClientResolver() {

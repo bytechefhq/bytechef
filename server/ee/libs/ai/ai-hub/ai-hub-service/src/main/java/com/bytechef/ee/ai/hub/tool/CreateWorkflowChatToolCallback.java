@@ -11,7 +11,7 @@ import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
-import com.bytechef.ee.ai.hub.service.AiHubChatService;
+import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -56,15 +56,15 @@ public class CreateWorkflowChatToolCallback implements ToolCallback {
     private static final String WORKSPACE_CONTEXT_UNAVAILABLE =
         "Workspace context unavailable. Open this chat from the AI Hub of a workspace.";
 
-    private final AiHubChatService aiHubChatService;
+    private final AiHubChatFacade aiHubChatFacade;
     private final JsonMapper jsonMapper = new JsonMapper();
     private final ProjectDeploymentFacade projectDeploymentFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public CreateWorkflowChatToolCallback(
-        AiHubChatService aiHubChatService, ProjectDeploymentFacade projectDeploymentFacade) {
+        AiHubChatFacade aiHubChatFacade, ProjectDeploymentFacade projectDeploymentFacade) {
 
-        this.aiHubChatService = aiHubChatService;
+        this.aiHubChatFacade = aiHubChatFacade;
         this.projectDeploymentFacade = projectDeploymentFacade;
     }
 
@@ -100,9 +100,8 @@ public class CreateWorkflowChatToolCallback implements ToolCallback {
             }
 
             Long workspaceId = invocationContext.workspaceId();
-            Long userId = invocationContext.userId();
 
-            if (workspaceId == null || userId == null) {
+            if (workspaceId == null || invocationContext.userId() == null) {
                 return toolError(WORKSPACE_CONTEXT_UNAVAILABLE);
             }
 
@@ -117,8 +116,8 @@ public class CreateWorkflowChatToolCallback implements ToolCallback {
 
             int environment = invocationContext.resolveEnvironmentOrDefault();
 
-            AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(
-                workspaceId, userId, environment, workflowExecutionTriggerId, input.title());
+            AiHubChat aiHubChat = aiHubChatFacade.createWorkflowChat(
+                workspaceId, environment, workflowExecutionTriggerId, input.title());
 
             return writeResult(
                 new CreateWorkflowChatOutput(aiHubChat.getThreadId(), aiHubChat.getId(), aiHubChat.getTitle()));

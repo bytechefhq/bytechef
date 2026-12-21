@@ -23,7 +23,7 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.ChatWorkflow;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
-import com.bytechef.ee.ai.hub.service.AiHubChatService;
+import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,17 +44,17 @@ class CreateWorkflowChatToolCallbackTest {
 
     private final JsonMapper jsonMapper = new JsonMapper();
 
-    private AiHubChatService aiHubChatService;
+    private AiHubChatFacade aiHubChatFacade;
     private ProjectDeploymentFacade projectDeploymentFacade;
     private CreateWorkflowChatToolCallback createWorkflowChatToolCallback;
     private ToolContext context;
 
     @BeforeEach
     void beforeEach() {
-        aiHubChatService = mock(AiHubChatService.class);
+        aiHubChatFacade = mock(AiHubChatFacade.class);
         projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
 
-        createWorkflowChatToolCallback = new CreateWorkflowChatToolCallback(aiHubChatService, projectDeploymentFacade);
+        createWorkflowChatToolCallback = new CreateWorkflowChatToolCallback(aiHubChatFacade, projectDeploymentFacade);
         context = contextFor(WORKSPACE_ID, USER_ID, null);
 
         when(projectDeploymentFacade.findWorkspaceChatWorkflow(WORKSPACE_ID, "abc"))
@@ -89,7 +89,7 @@ class CreateWorkflowChatToolCallbackTest {
         assertThat(node.get("error")
             .asText()).contains("Workspace context unavailable");
 
-        verifyNoInteractions(aiHubChatService, projectDeploymentFacade);
+        verifyNoInteractions(aiHubChatFacade, projectDeploymentFacade);
     }
 
     @Test
@@ -103,12 +103,12 @@ class CreateWorkflowChatToolCallbackTest {
         assertThat(jsonMapper.readTree(result)
             .has("error")).isTrue();
 
-        verifyNoInteractions(aiHubChatService);
+        verifyNoInteractions(aiHubChatFacade);
     }
 
     @Test
     void testCreatesChatAndReturnsThreadId() throws Exception {
-        when(aiHubChatService.createWorkflowChat(anyLong(), anyLong(), anyInt(), anyString(), isNull()))
+        when(aiHubChatFacade.createWorkflowChat(anyLong(), anyInt(), anyString(), isNull()))
             .thenReturn(createChat(101L, "00000000-0000-0000-0000-00000000abc3", "Support bot"));
 
         JsonNode node = jsonMapper.readTree(
@@ -121,31 +121,30 @@ class CreateWorkflowChatToolCallbackTest {
         assertThat(node.get("title")
             .asText()).isEqualTo("Support bot");
 
-        verify(aiHubChatService).createWorkflowChat(eq(WORKSPACE_ID), eq(USER_ID), eq(0), eq("abc"), isNull());
+        verify(aiHubChatFacade).createWorkflowChat(eq(WORKSPACE_ID), eq(0), eq("abc"), isNull());
     }
 
     @Test
     void testCreatesChatInTheTurnEnvironment() {
-        when(aiHubChatService.createWorkflowChat(anyLong(), anyLong(), anyInt(), anyString(), isNull()))
+        when(aiHubChatFacade.createWorkflowChat(anyLong(), anyInt(), anyString(), isNull()))
             .thenReturn(createChat(101L, "thread", null));
 
         createWorkflowChatToolCallback.call(
             "{\"workflowExecutionTriggerId\":\"abc\"}",
             contextFor(WORKSPACE_ID, USER_ID, 2L));
 
-        verify(aiHubChatService).createWorkflowChat(eq(WORKSPACE_ID), eq(USER_ID), eq(2), eq("abc"), isNull());
+        verify(aiHubChatFacade).createWorkflowChat(eq(WORKSPACE_ID), eq(2), eq("abc"), isNull());
     }
 
     @Test
     void testPropagatesTitleArgument() {
-        when(aiHubChatService.createWorkflowChat(anyLong(), anyLong(), anyInt(), anyString(), eq("My Title")))
+        when(aiHubChatFacade.createWorkflowChat(anyLong(), anyInt(), anyString(), eq("My Title")))
             .thenReturn(createChat(1L, "thread", "My Title"));
 
         createWorkflowChatToolCallback.call(
             "{\"workflowExecutionTriggerId\":\"abc\",\"title\":\"My Title\"}", context);
 
-        verify(aiHubChatService).createWorkflowChat(
-            eq(WORKSPACE_ID), eq(USER_ID), anyInt(), eq("abc"), eq("My Title"));
+        verify(aiHubChatFacade).createWorkflowChat(eq(WORKSPACE_ID), anyInt(), eq("abc"), eq("My Title"));
     }
 
     private static ChatWorkflow listedChatWorkflow(String workflowExecutionId) {

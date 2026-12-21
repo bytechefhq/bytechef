@@ -10,10 +10,8 @@ package com.bytechef.ee.ai.hub.tool;
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
-import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
-import com.bytechef.ee.ai.hub.service.AiHubChatService;
+import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -56,12 +54,12 @@ public class OpenWorkflowChatTabToolCallback implements ToolCallback {
     private static final String WORKSPACE_CONTEXT_UNAVAILABLE =
         "Workspace context unavailable. Open this chat from the AI Hub of a workspace.";
 
-    private final AiHubChatService aiHubChatService;
+    private final AiHubChatFacade aiHubChatFacade;
     private final JsonMapper jsonMapper = new JsonMapper();
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public OpenWorkflowChatTabToolCallback(AiHubChatService aiHubChatService) {
-        this.aiHubChatService = aiHubChatService;
+    public OpenWorkflowChatTabToolCallback(AiHubChatFacade aiHubChatFacade) {
+        this.aiHubChatFacade = aiHubChatFacade;
     }
 
     @Override
@@ -96,14 +94,12 @@ public class OpenWorkflowChatTabToolCallback implements ToolCallback {
             }
 
             Long workspaceId = invocationContext.workspaceId();
-            Long userId = invocationContext.userId();
 
-            if (workspaceId == null || userId == null) {
+            if (workspaceId == null || invocationContext.userId() == null) {
                 return toolError(WORKSPACE_CONTEXT_UNAVAILABLE);
             }
 
-            Optional<AiHubChat> chatOptional = aiHubChatService.findNotDeletedByThreadId(threadId)
-                .filter(aiHubChat -> isOpenable(aiHubChat, workspaceId, userId));
+            Optional<AiHubChat> chatOptional = aiHubChatFacade.fetchWorkflowChat(workspaceId, threadId);
 
             if (chatOptional.isEmpty()) {
                 return toolError(String.format(CHAT_NOT_FOUND, threadId));
@@ -125,13 +121,6 @@ public class OpenWorkflowChatTabToolCallback implements ToolCallback {
             return ToolErrors.runtimeFailure(
                 jsonMapper, OpenWorkflowChatTabToolCallback.class, "openWorkflowChatTab", exception);
         }
-    }
-
-    private boolean isOpenable(AiHubChat aiHubChat, long workspaceId, long userId) {
-        AiHubChatKind aiHubChatKind = aiHubChat.getKind();
-
-        return aiHubChatKind.isWebhookBridged() && Objects.equals(aiHubChat.getWorkspaceId(), workspaceId)
-            && aiHubChat.getUserId() == userId;
     }
 
     private String toolError(String message) {
