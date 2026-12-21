@@ -26,8 +26,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.NoSuchElementException;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -37,8 +35,6 @@ import tools.jackson.core.JacksonException;
  * @author Ivica Cardic
  */
 public class RollbackProjectDeploymentToolCallback implements ToolCallback {
-
-    private static final Logger log = LoggerFactory.getLogger(RollbackProjectDeploymentToolCallback.class);
 
     static final String TOOL_NAME = "rollbackProjectDeployment";
 
@@ -143,7 +139,8 @@ public class RollbackProjectDeploymentToolCallback implements ToolCallback {
             }
 
             List<AddedWorkflowOutput> addedWorkflowOutputs = addedWorkflows.stream()
-                .map(addedWorkflow -> enableAddedWorkflow(projectDeploymentId, addedWorkflow))
+                .map(addedWorkflow -> AddedWorkflowOutputs.enable(projectDeploymentFacade, projectDeploymentId,
+                    addedWorkflow))
                 .toList();
 
             return writeResult(
@@ -155,28 +152,6 @@ public class RollbackProjectDeploymentToolCallback implements ToolCallback {
             return toolError(exception.getMessage());
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(RollbackProjectDeploymentToolCallback.class, TOOL_NAME, exception);
-        }
-    }
-
-    private AddedWorkflowOutput enableAddedWorkflow(long projectDeploymentId, AddedWorkflow addedWorkflow) {
-        String workflowId = addedWorkflow.workflowId();
-        List<String> missing = addedWorkflow.missing();
-
-        if (!missing.isEmpty()) {
-            return new AddedWorkflowOutput(workflowId, addedWorkflow.workflow(), false, missing, null);
-        }
-
-        try {
-            projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, true);
-
-            return new AddedWorkflowOutput(workflowId, addedWorkflow.workflow(), true, missing, null);
-        } catch (RuntimeException exception) {
-            log.warn(
-                "Unable to enable workflow id={} in project deployment id={}", workflowId, projectDeploymentId,
-                exception);
-
-            return new AddedWorkflowOutput(
-                workflowId, addedWorkflow.workflow(), false, missing, EnableFailures.getReason(exception));
         }
     }
 

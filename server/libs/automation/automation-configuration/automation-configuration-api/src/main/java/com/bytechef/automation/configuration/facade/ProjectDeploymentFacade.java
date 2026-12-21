@@ -28,6 +28,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -53,6 +54,10 @@ public interface ProjectDeploymentFacade {
     DeployedProject deployProject(
         long projectId, int projectVersion, Environment environment, @Nullable String name,
         @Nullable String description);
+
+    DeployedProject deployProject(
+        long projectId, int projectVersion, Environment environment, @Nullable String name,
+        @Nullable String description, @Nullable UUID uuid);
 
     void enableProjectDeployment(long id, boolean enable);
 
@@ -87,6 +92,9 @@ public interface ProjectDeploymentFacade {
     void updateProjectDeploymentTags(long id, List<Tag> tags);
 
     Optional<ChatWorkflow> findWorkspaceChatWorkflow(long workspaceId, String workflowExecutionId);
+
+    ProjectDeploymentLineage resolveProjectDeploymentLineage(
+        long projectId, @Nullable Long projectDeploymentId, Environment targetEnvironment);
 
     void saveProjectDeploymentWorkflow(ProjectDeploymentWorkflow projectDeploymentWorkflow);
 
@@ -124,5 +132,8 @@ public interface ProjectDeploymentFacade {
         public static DeployedWorkflow of(String workflow, List<String> missing) {
             return new DeployedWorkflow(workflow, missing.isEmpty(), missing);
         }
+    }
+
+    record ProjectDeploymentLineage(@Nullable UUID uuid, @Nullable Long targetProjectDeploymentId) {
     }
 }
