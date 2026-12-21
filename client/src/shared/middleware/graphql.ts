@@ -1069,7 +1069,7 @@ export type ExportSharedWorkflowMutation = { exportSharedWorkflow: boolean };
 export type ImportProjectTemplateMutationVariables = Exact<{
   id: string;
   workspaceId: string | number;
-  sharedProject: boolean;
+  source: Types.TemplateSource;
 }>;
 
 
@@ -1078,7 +1078,7 @@ export type ImportProjectTemplateMutation = { importProjectTemplate: string };
 export type ImportWorkflowTemplateMutationVariables = Exact<{
   workflowUuid: string;
   projectId: string | number;
-  sharedWorkflow: boolean;
+  source: Types.TemplateSource;
 }>;
 
 
@@ -1177,7 +1177,7 @@ export type ProjectByIdQuery = { project: { id: string, name: string } | null };
 
 export type ProjectTemplateQueryVariables = Exact<{
   id: string;
-  sharedProject: boolean;
+  source: Types.TemplateSource;
 }>;
 
 
@@ -1373,7 +1373,7 @@ export type WorkflowChatProjectDeploymentWorkflowQuery = { projectDeploymentWork
 
 export type WorkflowTemplateQueryVariables = Exact<{
   id: string;
-  sharedWorkflow: boolean;
+  source: Types.TemplateSource;
 }>;
 
 
@@ -7667,12 +7667,8 @@ export const useExportSharedWorkflowMutation = <
     )};
 
 export const ImportProjectTemplateDocument = new TypedDocumentString(`
-    mutation importProjectTemplate($id: String!, $workspaceId: ID!, $sharedProject: Boolean!) {
-  importProjectTemplate(
-    id: $id
-    workspaceId: $workspaceId
-    sharedProject: $sharedProject
-  )
+    mutation importProjectTemplate($id: String!, $workspaceId: ID!, $source: TemplateSource!) {
+  importProjectTemplate(id: $id, workspaceId: $workspaceId, source: $source)
 }
     `);
 
@@ -7690,11 +7686,11 @@ export const useImportProjectTemplateMutation = <
     )};
 
 export const ImportWorkflowTemplateDocument = new TypedDocumentString(`
-    mutation importWorkflowTemplate($workflowUuid: String!, $projectId: ID!, $sharedWorkflow: Boolean!) {
+    mutation importWorkflowTemplate($workflowUuid: String!, $projectId: ID!, $source: TemplateSource!) {
   importWorkflowTemplate(
     id: $workflowUuid
     projectId: $projectId
-    sharedWorkflow: $sharedWorkflow
+    source: $source
   )
 }
     `);
@@ -8118,8 +8114,8 @@ export const useProjectByIdQuery = <
     )};
 
 export const ProjectTemplateDocument = new TypedDocumentString(`
-    query projectTemplate($id: String!, $sharedProject: Boolean!) {
-  projectTemplate(id: $id, sharedProject: $sharedProject) {
+    query projectTemplate($id: String!, $source: TemplateSource!) {
+  projectTemplate(id: $id, source: $source) {
     authorName
     components {
       key
@@ -8805,8 +8801,8 @@ export const useWorkflowChatProjectDeploymentWorkflowQuery = <
     )};
 
 export const WorkflowTemplateDocument = new TypedDocumentString(`
-    query workflowTemplate($id: String!, $sharedWorkflow: Boolean!) {
-  workflowTemplate(id: $id, sharedWorkflow: $sharedWorkflow) {
+    query workflowTemplate($id: String!, $source: TemplateSource!) {
+  workflowTemplate(id: $id, source: $source) {
     description
     projectVersion
     publicUrl
