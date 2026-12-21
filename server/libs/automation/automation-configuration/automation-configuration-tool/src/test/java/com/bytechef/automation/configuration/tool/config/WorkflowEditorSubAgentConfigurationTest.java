@@ -109,6 +109,18 @@ class WorkflowEditorSubAgentConfigurationTest {
         assertThat(toolNames).containsExactlyInAnyOrder("getAction", "getClusterElement", "searchClusterElements");
     }
 
+    @Test
+    void testTheBuildWorkflowSubAgentGetsCheckWorkflow() {
+        List<String> toolNames = WorkflowEditorAgentConfiguration.checkWorkflowToolCallbacks(
+            mock(ProjectWorkflowTools.class))
+            .stream()
+            .map(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .toList();
+
+        assertThat(toolNames).containsExactly("checkWorkflow");
+    }
+
     private static WorkflowEditorAgentConfiguration realCopilotConfiguration() {
         Resource promptResource = new ByteArrayResource("prompt".getBytes(StandardCharsets.UTF_8));
 

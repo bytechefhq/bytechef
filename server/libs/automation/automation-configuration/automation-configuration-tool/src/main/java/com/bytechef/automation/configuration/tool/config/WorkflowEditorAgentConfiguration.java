@@ -393,6 +393,7 @@ public class WorkflowEditorAgentConfiguration {
             new LookupClusterElementPropertyOptionsToolCallback(
                 clusterElementDefinitionService, clusterElementDefinitionFacade, propertyOptionsResolver,
                 ToolStateVisibilityMetrics.NOOP, scopedConnectionGuard));
+        toolCallbacks.addAll(checkWorkflowToolCallbacks(projectWorkflowTools));
         toolCallbacks.addAll(webSearchToolCallbacks);
         toolCallbacks.addAll(workflowBuilderToolCallbacks());
 
@@ -403,6 +404,10 @@ public class WorkflowEditorAgentConfiguration {
                 projectWorkflowTools, taskTools, scriptTools, workflowValidatorTools, workflowInstructionTools)
             .defaultToolCallbacks(toolCallbacks)
             .build();
+    }
+
+    static List<ToolCallback> checkWorkflowToolCallbacks(ProjectWorkflowTools projectWorkflowTools) {
+        return getToolCallbacks(new ReadProjectWorkflowTools(projectWorkflowTools), Set.of("checkWorkflow"));
     }
 
     static List<ToolCallback> getToolCallbacks(Object toolObject, Set<String> toolNames) {

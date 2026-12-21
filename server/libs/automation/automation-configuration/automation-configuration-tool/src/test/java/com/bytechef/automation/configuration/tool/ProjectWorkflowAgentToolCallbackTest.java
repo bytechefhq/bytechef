@@ -278,6 +278,32 @@ class ProjectWorkflowAgentToolCallbackTest {
     }
 
     @Test
+    void testFixRequestAsksForCheckWorkflowNotValidateWorkflow() {
+        ChatClient chatClient = savingChatClient("built");
+
+        PersistedWorkflowChecker.Issue brokenReference = new PersistedWorkflowChecker.Issue(
+            "createRecords_1", "Property 'getEmail_1.subject' does not exist", false);
+
+        PersistedWorkflowChecker persistedWorkflowChecker = mock(PersistedWorkflowChecker.class);
+
+        when(persistedWorkflowChecker.check("wf-1")).thenReturn(List.of(brokenReference), List.of(brokenReference));
+
+        ProjectWorkflowAgentToolCallback callback = new ProjectWorkflowAgentToolCallback(
+            chatModel -> chatClient, null, persistedWorkflowChecker);
+
+        callback.call("{\"request\":\"build it\"}");
+
+        ArgumentCaptor<String> promptCaptor = ArgumentCaptor.forClass(String.class);
+
+        verify(chatClient, times(2)).prompt(promptCaptor.capture());
+
+        assertThat(promptCaptor.getAllValues()
+            .getLast())
+                .contains("then call checkWorkflow with the workflow id to confirm no error is left.")
+                .doesNotContain("validateWorkflow");
+    }
+
+    @Test
     void testCallKeepsTheSavedWorkflowWhenTheFixAttemptFails() {
         ChatClient chatClient = savingChatClient("built", new IllegalStateException("model timed out"));
 
