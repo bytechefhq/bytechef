@@ -48,6 +48,7 @@ const McpComponentSelectionGrid = <T extends McpSelectableComponentI>({
     <div className="flex h-[60vh] flex-col gap-4 py-4">
         <div className="shrink-0">
             <Input
+                aria-label={`Search ${noun}`}
                 className="w-full"
                 onChange={(event) => onSearchTermChange(event.target.value)}
                 placeholder={`Search ${noun} by name...`}
@@ -99,12 +100,22 @@ const McpComponentSelectionGrid = <T extends McpSelectableComponentI>({
                         return (
                             <Card
                                 aria-disabled={added || undefined}
+                                aria-label={component.title || component.name}
                                 className={twMerge(
                                     'transition-shadow',
                                     added ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:shadow-md'
                                 )}
                                 key={component.id ?? `${component.name}-${component.version}`}
                                 onClick={added ? undefined : () => onComponentSelect(component)}
+                                onKeyDown={(event) => {
+                                    if (!added && (event.key === 'Enter' || event.key === ' ')) {
+                                        event.preventDefault();
+
+                                        onComponentSelect(component);
+                                    }
+                                }}
+                                role="button"
+                                tabIndex={added ? undefined : 0}
                                 title={
                                     added
                                         ? 'Already added to this server. Edit its tools from the component menu.'
