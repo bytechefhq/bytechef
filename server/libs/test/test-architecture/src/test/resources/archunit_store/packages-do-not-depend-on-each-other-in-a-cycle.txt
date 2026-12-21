@@ -102,7 +102,7 @@ Cycle detected: Slice automation.configuration.repository -> \
     - Method <com.bytechef.automation.configuration.service.WorkspaceServiceImpl.getWorkspaces()> calls method <com.bytechef.automation.configuration.repository.WorkspaceRepository.findAll()> in (WorkspaceServiceImpl.java:42)\
     - Method <com.bytechef.automation.configuration.service.WorkspaceApiKeyServiceImpl.create(long, long)> calls method <com.bytechef.automation.configuration.repository.WorkspaceApiKeyRepository.save(java.lang.Object)> in (WorkspaceApiKeyServiceImpl.java:45)\
     - Method <com.bytechef.automation.configuration.service.WorkspaceConnectionServiceImpl.delete(long)> calls method <com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository.deleteById(java.lang.Object)> in (WorkspaceConnectionServiceImpl.java:45)\
-    (107 further dependencies have been omitted...)
+    (108 further dependencies have been omitted...)
 Cycle detected: Slice automation.configuration.repository -> \
                 Slice automation.configuration.service -> \
                 Slice automation.configuration.security -> \

@@ -94,6 +94,36 @@ class EnvironmentPromotionFacadeTest {
     }
 
     @Test
+    void testLinkDispatchesWithTheSourceEnvironment() {
+        RecordingContributor recordingContributor = new RecordingContributor();
+
+        EnvironmentPromotionFacadeImpl environmentPromotionFacade = newFacade(List.of(recordingContributor));
+
+        environmentPromotionFacade.link("X", 7L, 0L, 70L);
+
+        assertThat(recordingContributor.sourceId).isEqualTo(7L);
+        assertThat(recordingContributor.sourceEnvironment).isEqualTo(Environment.DEVELOPMENT);
+        assertThat(recordingContributor.linkedTargetId).isEqualTo(70L);
+    }
+
+    @Test
+    void testLinkOfAResourceTypeWithoutLinkingFails() {
+        EnvironmentPromotionFacadeImpl environmentPromotionFacade = newFacade(List.of(new NonLinkingContributor()));
+
+        assertThatThrownBy(() -> environmentPromotionFacade.link("NON_LINKING", 7L, 0L, 70L))
+            .isInstanceOf(ConfigurationException.class)
+            .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+            .isEqualTo(EnvironmentPromotionErrorType.LINK_NOT_SUPPORTED.getErrorKey());
+    }
+
+    @Test
+    void testLinkCandidatesOfAResourceTypeWithoutLinkingAreEmpty() {
+        EnvironmentPromotionFacadeImpl environmentPromotionFacade = newFacade(List.of(new NonLinkingContributor()));
+
+        assertThat(environmentPromotionFacade.linkCandidates("NON_LINKING", 7L, 0L, 1L)).isEmpty();
+    }
+
+    @Test
     void testSameSourceAndTargetEnvironmentFails() {
         RecordingContributor recordingContributor = new RecordingContributor();
 
@@ -160,6 +190,7 @@ class EnvironmentPromotionFacadeTest {
 
         private Map<Long, Long> connectionMappings;
         private String expectedDestructiveChangesHash;
+        private long linkedTargetId;
         private long sourceId;
         private Environment sourceEnvironment;
         private Environment targetEnvironment;
@@ -200,6 +231,13 @@ class EnvironmentPromotionFacadeTest {
 
             return new EnvironmentPromotionResult(70L, true, null, List.of(), List.of());
         }
+
+        @Override
+        public void link(long sourceId, Environment sourceEnvironment, long targetId) {
+            this.linkedTargetId = targetId;
+            this.sourceEnvironment = sourceEnvironment;
+            this.sourceId = sourceId;
+        }
     }
 
     private static class FirstDataTableContributor extends RecordingContributor {
@@ -215,6 +253,34 @@ class EnvironmentPromotionFacadeTest {
         @Override
         public String getResourceType() {
             return "DATA_TABLE";
+        }
+    }
+
+    private static class NonLinkingContributor implements EnvironmentPromotionContributor {
+
+        @Override
+        public String getResourceType() {
+            return "NON_LINKING";
+        }
+
+        @Override
+        public PlatformType getPlatformType() {
+            return PlatformType.AUTOMATION;
+        }
+
+        @Override
+        public EnvironmentPromotionPreview preview(
+            long sourceId, Environment sourceEnvironment, Environment targetEnvironment) {
+
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public EnvironmentPromotionResult promote(
+            long sourceId, Environment sourceEnvironment, Environment targetEnvironment,
+            Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash) {
+
+            throw new UnsupportedOperationException();
         }
     }
 }

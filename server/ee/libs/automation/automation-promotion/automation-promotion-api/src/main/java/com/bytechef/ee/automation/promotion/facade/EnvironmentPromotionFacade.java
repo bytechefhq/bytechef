@@ -9,6 +9,8 @@ package com.bytechef.ee.automation.promotion.facade;
 
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
+import com.bytechef.ee.automation.promotion.dto.PromotionLinkCandidate;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -27,4 +29,9 @@ public interface EnvironmentPromotionFacade {
     EnvironmentPromotionResult promote(
         String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
         Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash);
+
+    List<PromotionLinkCandidate> linkCandidates(
+        String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId);
+
+    void link(String resourceType, long sourceId, long sourceEnvironmentId, long targetId);
 }

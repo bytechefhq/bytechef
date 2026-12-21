@@ -67,4 +67,6 @@ public interface ProjectDeploymentService {
     void disableAllProjectDeployments();
 
     void updateEnabled(long id, boolean enabled);
+
+    void updateUuid(long id, UUID uuid);
 }

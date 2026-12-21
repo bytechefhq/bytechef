@@ -31,6 +31,8 @@ public class EnvironmentPromotionErrorType extends AbstractErrorType {
         new EnvironmentPromotionErrorType(107);
     public static final EnvironmentPromotionErrorType TARGET_LINEAGE_CONFLICT =
         new EnvironmentPromotionErrorType(108);
+    public static final EnvironmentPromotionErrorType LINK_NOT_SUPPORTED = new EnvironmentPromotionErrorType(109);
+    public static final EnvironmentPromotionErrorType LINK_TARGET_INVALID = new EnvironmentPromotionErrorType(110);
 
     private EnvironmentPromotionErrorType(int errorKey) {
         super(EnvironmentPromotionErrorType.class, errorKey);

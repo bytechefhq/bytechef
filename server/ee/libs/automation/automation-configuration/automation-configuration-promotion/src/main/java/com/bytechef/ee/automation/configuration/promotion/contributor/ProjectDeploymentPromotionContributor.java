@@ -27,6 +27,7 @@ import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange.Kind;
+import com.bytechef.ee.automation.promotion.dto.PromotionLinkCandidate;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
@@ -198,6 +199,63 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
 
         return new EnvironmentPromotionResult(
             targetId, created, null, syncResult.unresolvedConnectionIds(), syncResult.warnings());
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(@projectDeploymentPromotionAuthorizer.projectIdOfProjectDeployment(#sourceId), 'Project', 'DEPLOYMENT_PUSH')")
+    @Transactional(readOnly = true)
+    public List<PromotionLinkCandidate> linkCandidates(
+        long sourceId, Environment sourceEnvironment, Environment targetEnvironment) {
+
+        ProjectDeployment source = loadSource(sourceId, sourceEnvironment, targetEnvironment);
+
+        if (fetchTarget(source, targetEnvironment).isPresent()) {
+            return List.of();
+        }
+
+        List<ProjectDeployment> projectDeployments = projectDeploymentService.getProjectDeployments(
+            getProjectId(source));
+
+        return projectDeployments.stream()
+            .filter(projectDeployment -> projectDeployment.getEnvironment() == targetEnvironment)
+            .filter(projectDeployment -> Objects.equals(projectDeployment.getName(), source.getName()))
+            .filter(projectDeployment -> owningSurfaceName(
+                Objects.requireNonNull(projectDeployment.getId(), "id")) == null)
+            .map(projectDeployment -> new PromotionLinkCandidate(
+                Objects.requireNonNull(projectDeployment.getId(), "id"), projectDeployment.getName()))
+            .toList();
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(@projectDeploymentPromotionAuthorizer.projectIdOfProjectDeployment(#sourceId), 'Project', 'DEPLOYMENT_PUSH')")
+    @Transactional
+    public void link(long sourceId, Environment sourceEnvironment, long targetId) {
+        ProjectDeployment target = projectDeploymentService.getProjectDeployment(targetId);
+        Environment targetEnvironment = target.getEnvironment();
+
+        ProjectDeployment source = loadSource(sourceId, sourceEnvironment, targetEnvironment);
+
+        if (!Objects.equals(target.getProjectId(), source.getProjectId())) {
+            throw new ConfigurationException(
+                "Project deployment id=%s is not a deployment of the project of project deployment id=%s".formatted(
+                    targetId, sourceId),
+                EnvironmentPromotionErrorType.LINK_TARGET_INVALID);
+        }
+
+        Optional<ProjectDeployment> existingTarget = fetchTarget(source, targetEnvironment);
+
+        if (existingTarget.isPresent()) {
+            throw new ConfigurationException(
+                "Project deployment id=%s is already linked to project deployment id=%s in %s".formatted(
+                    sourceId, existingTarget.get()
+                        .getId(),
+                    PromotionEnvironmentUtils.displayName(targetEnvironment)),
+                EnvironmentPromotionErrorType.LINK_TARGET_INVALID);
+        }
+
+        checkNotSynthetic(target);
+
+        projectDeploymentService.updateUuid(targetId, Objects.requireNonNull(source.getUuid(), "uuid"));
     }
 
     private List<PromotionChange> predictChanges(

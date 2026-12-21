@@ -12,6 +12,7 @@ import com.bytechef.ee.automation.promotion.audit.EnvironmentPromotionAuditMappe
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
+import com.bytechef.ee.automation.promotion.dto.PromotionLinkCandidate;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -117,6 +118,38 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
 
             throw runtimeException;
         }
+    }
+
+    @Override
+    public List<PromotionLinkCandidate> linkCandidates(
+        String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId) {
+
+        EnvironmentPromotionContributor contributor = contributor(resourceType);
+        Environment sourceEnvironment = availableEnvironment(sourceEnvironmentId);
+        Environment targetEnvironment = availableEnvironment(targetEnvironmentId);
+
+        checkDifferentEnvironments(sourceEnvironment, targetEnvironment);
+
+        return contributor.linkCandidates(sourceId, sourceEnvironment, targetEnvironment);
+    }
+
+    @Override
+    @Audited(
+        event = EnvironmentPromotionAuditEvents.ENVIRONMENT_PROMOTION_TARGET_LINKED,
+        mapper = EnvironmentPromotionAuditMapper.class,
+        data = {
+            @AuditData(key = "resourceType", value = "#resourceType"),
+            @AuditData(key = "sourceId", value = "#sourceId"),
+            @AuditData(key = "sourceEnvironmentId", value = "#sourceEnvironmentId"),
+            @AuditData(key = "targetId", value = "#targetId")
+        })
+    public void link(String resourceType, long sourceId, long sourceEnvironmentId, long targetId) {
+        EnvironmentPromotionContributor contributor = contributor(resourceType);
+        Environment sourceEnvironment = availableEnvironment(sourceEnvironmentId);
+
+        contributor.link(sourceId, sourceEnvironment, targetId);
+
+        log.info("Linked {} id={} in {} to target id={}", resourceType, sourceId, sourceEnvironment, targetId);
     }
 
     private static Map<String, EnvironmentPromotionContributor> contributorsByResourceType(
