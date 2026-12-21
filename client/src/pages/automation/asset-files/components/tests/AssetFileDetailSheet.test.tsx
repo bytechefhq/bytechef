@@ -349,6 +349,9 @@ describe('AssetFileDetailSheet actions', () => {
         await userEvent.click(screen.getByTestId('asset-file-preview-toggle'));
 
         expect(screen.queryByTestId('monaco-editor-mock')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('asset-file-save')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByTestId('asset-file-edit-toggle'));
 
         await userEvent.click(screen.getByTitle('Save'));
 
