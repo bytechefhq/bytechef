@@ -15,12 +15,14 @@ beforeAll(() => {
 
 const {
     addAgentElementMutate,
+    configDialog,
     deleteAgentElementMutate,
     getComponentDefinitionQuery,
     getComponentDefinitionsQuery,
     getRootComponentClusterElementDefinitions,
     getWorkspaceConnectionsQuery,
     invalidateAgentQueriesMock,
+    mcpServerCatalogTab,
     mutationOptions,
     toastErrorMock,
     toastWarningMock,
@@ -29,12 +31,14 @@ const {
     updateAgentElementMutateAsync,
 } = vi.hoisted(() => ({
     addAgentElementMutate: vi.fn(),
+    configDialog: {props: {} as Record<string, unknown>},
     deleteAgentElementMutate: vi.fn(),
     getComponentDefinitionQuery: vi.fn().mockReturnValue({data: undefined}),
     getComponentDefinitionsQuery: vi.fn().mockReturnValue({data: []}),
     getRootComponentClusterElementDefinitions: vi.fn().mockReturnValue({data: []}),
     getWorkspaceConnectionsQuery: vi.fn().mockReturnValue({data: []}),
     invalidateAgentQueriesMock: vi.fn(),
+    mcpServerCatalogTab: vi.fn().mockReturnValue({catalogEntries: [], isMcpServerToolsTabEnabled: false}),
     mutationOptions: {} as Record<string, {onError: (error: unknown) => void; onSuccess: () => void}>,
     toastErrorMock: vi.fn(),
     toastWarningMock: vi.fn(),
@@ -43,52 +47,56 @@ const {
     updateAgentElementMutateAsync: vi.fn(),
 }));
 
+interface MockConfigDialogPropsI {
+    initialValues?: {connectionId?: number | null; parameters: object};
+    onClose: () => void;
+    onSubmit: (values: {connectionId: number | null; parameters: object}) => void;
+    picker?: ReactNode;
+    submitLabel?: string;
+    target?: {clusterElementName: string; componentName: string; componentVersion: number; title?: string} | null;
+    title?: string;
+}
+
 vi.mock('@/shared/components/component-config/ComponentConfigDialog', () => ({
-    default: ({
-        initialValues,
-        onClose,
-        onSubmit,
-        picker,
-        submitLabel,
-        target,
-        title,
-    }: {
-        initialValues?: {connectionId?: number | null; parameters: object};
-        onClose: () => void;
-        onSubmit: (values: {connectionId: number | null; parameters: object}) => void;
-        picker?: ReactNode;
-        submitLabel?: string;
-        target?: {clusterElementName: string; componentName: string; componentVersion: number; title?: string} | null;
-        title?: string;
-    }) => (
-        <div aria-label={title ?? 'Configure'} data-testid="component-config-dialog" role="dialog">
-            {picker}
+    default: (props: MockConfigDialogPropsI) => {
+        const {initialValues, onClose, onSubmit, picker, submitLabel, target, title} = props;
 
-            {target && <span>{`${target.componentName}:${target.componentVersion}:${target.clusterElementName}`}</span>}
+        configDialog.props = {...props};
 
-            {target?.title && <span>{`title:${target.title}`}</span>}
+        return (
+            <div aria-label={title ?? 'Configure'} data-testid="component-config-dialog" role="dialog">
+                {picker}
 
-            {initialValues && <span>{JSON.stringify(initialValues)}</span>}
+                {target && (
+                    <span>{`${target.componentName}:${target.componentVersion}:${target.clusterElementName}`}</span>
+                )}
 
-            <button
-                onClick={() =>
-                    onSubmit(
-                        submitLabel
-                            ? {connectionId: null, parameters: {}}
-                            : {connectionId: 9, parameters: {amount: 250}}
-                    )
-                }
-                type="button"
-            >
-                {submitLabel ?? 'Save'}
-            </button>
+                {target?.title && <span>{`title:${target.title}`}</span>}
 
-            <button onClick={onClose} type="button">
-                Cancel
-            </button>
-        </div>
-    ),
+                {initialValues && <span>{JSON.stringify(initialValues)}</span>}
+
+                <button
+                    onClick={() =>
+                        onSubmit(
+                            submitLabel
+                                ? {connectionId: null, parameters: {}}
+                                : {connectionId: 9, parameters: {amount: 250}}
+                        )
+                    }
+                    type="button"
+                >
+                    {submitLabel ?? 'Save'}
+                </button>
+
+                <button onClick={onClose} type="button">
+                    Cancel
+                </button>
+            </div>
+        );
+    },
 }));
+
+vi.mock('@/shared/components/mcp-server/hooks/useMcpServerCatalogTab', () => ({default: mcpServerCatalogTab}));
 
 vi.mock('@/pages/platform/mcp-servers/hooks/useMcpToolSeeding', () => ({default: toolSeeding}));
 
@@ -165,6 +173,8 @@ const toolElement = {
 
 beforeEach(() => {
     addAgentElementMutate.mockReset();
+    configDialog.props = {};
+    mcpServerCatalogTab.mockReset().mockReturnValue({catalogEntries: [], isMcpServerToolsTabEnabled: false});
     deleteAgentElementMutate.mockReset();
     updateAgentElementMutate.mockReset();
     updateAgentElementMutateAsync.mockReset().mockResolvedValue({});
@@ -623,5 +633,188 @@ describe('AgentToolsCard', () => {
         expect(toastErrorMock).toHaveBeenCalledWith('Failed to add the tool.');
         expect(toastErrorMock).toHaveBeenCalledWith('Failed to remove the tool.');
         expect(toastErrorMock).toHaveBeenCalledWith('Failed to update the tool.');
+    });
+
+    describe('MCP servers', () => {
+        const CATALOG_ENTRIES = [
+            {
+                component: 'notion',
+                description: 'Notion pages',
+                slug: 'notion',
+                title: 'Notion',
+                url: 'https://mcp.notion.com/mcp',
+            },
+        ];
+
+        const mcpClientDefinition = {
+            actionsCount: 0,
+            description: 'MCP servers',
+            icon: null,
+            name: 'mcpClient',
+            title: 'MCP Client',
+            version: 1,
+        };
+
+        const mcpToolsDefinition = {
+            componentName: 'mcpClient',
+            componentVersion: 1,
+            description: 'The tools of an MCP server.',
+            name: 'mcpTools',
+            outputDefined: false,
+            title: 'MCP Server Tools',
+            toolsProvider: true,
+        };
+
+        const openAddDialog = async (user: ReturnType<typeof userEvent.setup>, catalogEntries = CATALOG_ENTRIES) => {
+            getComponentDefinitionsQuery.mockReturnValue({data: [...componentDefinitions, mcpClientDefinition]});
+            getRootComponentClusterElementDefinitions.mockReturnValue({data: [...agentTools, mcpToolsDefinition]});
+            mcpServerCatalogTab.mockReturnValue({
+                catalogEntries,
+                isMcpServerToolsTabEnabled: catalogEntries.length > 0,
+            });
+
+            wrap(<AgentToolsCard agentId="agent-1" elements={[]} />);
+
+            await user.click(screen.getByRole('button', {name: 'Add tool'}));
+        };
+
+        const pickServer = async (user: ReturnType<typeof userEvent.setup>, title: string) => {
+            await user.click(screen.getByRole('tab', {name: 'MCP servers'}));
+            await user.click(screen.getByText(title));
+        };
+
+        const expectPlainComponentDialog = async (user: ReturnType<typeof userEvent.setup>) => {
+            expect(screen.getByRole('tab', {name: 'Components'})).toHaveAttribute('data-state', 'active');
+
+            await user.click(screen.getByRole('combobox', {name: /component/i}));
+            await user.click(await screen.findByText('Stripe'));
+            await user.click(screen.getByRole('combobox', {name: /tool/i}));
+            await user.click(await screen.findByText('Create Refund'));
+
+            expect(screen.getByText('stripe:1:createRefund')).toBeInTheDocument();
+            expect(configDialog.props.connectionFilter).toBeUndefined();
+            expect(configDialog.props.connectionPrefillValue).toBeUndefined();
+            expect(configDialog.props.connectionRequired).toBeFalsy();
+            expect(configDialog.props.selectionKey).toBeUndefined();
+        };
+
+        it('shows no tabs and offers MCP Client as a component without a catalog', async () => {
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            await openAddDialog(user, []);
+
+            expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+
+            await user.click(screen.getByRole('combobox', {name: /component/i}));
+
+            expect(await screen.findByText('MCP Client')).toBeInTheDocument();
+        });
+
+        it('shows both tabs and leaves MCP Client out of the components with a catalog', async () => {
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            await openAddDialog(user);
+
+            expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Components', 'MCP servers']);
+
+            await user.click(screen.getByRole('combobox', {name: /component/i}));
+
+            expect(await screen.findByText('Stripe')).toBeInTheDocument();
+            expect(screen.queryByText('MCP Client')).not.toBeInTheDocument();
+        });
+
+        it('adds the MCP Client element of a picked server', async () => {
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            await openAddDialog(user);
+            await pickServer(user, 'Notion');
+
+            await user.click(screen.getByRole('button', {name: 'Add'}));
+
+            expect(addAgentElementMutate).toHaveBeenCalledWith({
+                input: {
+                    agentId: 'agent-1',
+                    connectionId: null,
+                    kind: 'TOOL',
+                    parameters: {
+                        actionName: 'mcpTools',
+                        componentName: 'mcpClient',
+                        componentVersion: 1,
+                        parameters: {},
+                    },
+                },
+            });
+        });
+
+        it('narrows and prefills the connection of a picked server', async () => {
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            await openAddDialog(user);
+            await pickServer(user, 'Notion');
+
+            expect(configDialog.props).toMatchObject({
+                connectionPrefillValue: 'notion',
+                connectionRequired: true,
+                selectionKey: 'notion',
+                size: 'lg',
+            });
+
+            const connectionFilter = configDialog.props.connectionFilter as (connection: object) => boolean;
+
+            expect(connectionFilter({connectionParameters: {url: 'https://mcp.notion.com/mcp/'}})).toBe(true);
+            expect(connectionFilter({connectionParameters: {url: 'https://mcp.linear.app/mcp'}})).toBe(false);
+        });
+
+        it('offers every MCP Client connection for a custom server', async () => {
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            await openAddDialog(user);
+            await pickServer(user, 'Custom MCP server');
+
+            expect(screen.getByText('Custom MCP server')).toBeInTheDocument();
+            expect(screen.getByText('mcpClient:1:mcpTools')).toBeInTheDocument();
+            expect(configDialog.props.connectionFilter).toBeUndefined();
+            expect(configDialog.props.connectionPrefillValue).toBeUndefined();
+            expect(configDialog.props).toMatchObject({connectionRequired: true, selectionKey: 'custom-mcp-server'});
+        });
+
+        it('returns to the server list on Change', async () => {
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            await openAddDialog(user);
+            await pickServer(user, 'Notion');
+
+            expect(screen.queryByPlaceholderText('Search MCP servers by name...')).not.toBeInTheDocument();
+
+            await user.click(screen.getByRole('button', {name: 'Change'}));
+
+            expect(screen.getByPlaceholderText('Search MCP servers by name...')).toBeInTheDocument();
+            expect(configDialog.props.target).toBeNull();
+        });
+
+        it('forgets the picked server when the dialog is cancelled and reopened', async () => {
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            await openAddDialog(user);
+            await pickServer(user, 'Notion');
+
+            await user.click(screen.getByRole('button', {name: 'Cancel'}));
+            await user.click(screen.getByRole('button', {name: 'Add tool'}));
+
+            await expectPlainComponentDialog(user);
+        });
+
+        it('forgets the picked server once it is added', async () => {
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            await openAddDialog(user);
+            await pickServer(user, 'Notion');
+
+            act(() => mutationOptions.add.onSuccess());
+
+            await user.click(screen.getByRole('button', {name: 'Add tool'}));
+
+            await expectPlainComponentDialog(user);
+        });
     });
 });
