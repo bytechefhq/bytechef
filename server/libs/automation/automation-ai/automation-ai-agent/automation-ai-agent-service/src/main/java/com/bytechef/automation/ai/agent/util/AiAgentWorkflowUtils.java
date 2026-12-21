@@ -115,6 +115,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.constant.JobInputConstants;
@@ -136,6 +137,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class AiAgentWorkflowUtils {
 
+    private static final String CHAT_COMPONENT = "chat";
     private static final Map<WebSearchProvider, WebSearchToolRef> WEB_SEARCH_TOOL_REFS = Map.of(
         WebSearchProvider.BRAVE, new WebSearchToolRef("brave", 1, "webSearch"),
         WebSearchProvider.FIRECRAWL, new WebSearchToolRef("firecrawl", 1, "search"));
@@ -937,7 +939,7 @@ public final class AiAgentWorkflowUtils {
         ResolvedTool resolvedTool = toolResolver.resolve(componentName, componentVersion, actionName);
 
         Map<String, Object> toolParameters = AiAgentToolInputUtils.fillUnsetInputs(
-            MapUtils.getMap(parameters, TOOL_PARAM_PARAMETERS, Map.of()), resolvedTool.properties(),
+            getToolParameters(element), resolvedTool.properties(),
             MapUtils.getList(parameters, TOOL_PARAM_MODEL_FILLED_INPUTS, String.class));
 
         String nodeName = getNodeName(element);
@@ -962,6 +964,44 @@ public final class AiAgentWorkflowUtils {
         return Boolean.TRUE.equals(requiresApproval);
     }
 
+    private static boolean isMcpPermissionsElement(AiAgentElement toolElement) {
+        Map<String, ?> parameters = toolElement.getParameters();
+
+        return McpToolPermissions.isMcpClientElement(
+            MapUtils.getString(parameters, TOOL_PARAM_COMPONENT_NAME),
+            MapUtils.getString(parameters, TOOL_PARAM_ACTION_NAME)) &&
+            McpToolPermissions.isPermissionsMode(MapUtils.getMap(parameters, TOOL_PARAM_PARAMETERS, Map.of()));
+    }
+
+    private static boolean isAskFirstMcpElement(AiAgentElement toolElement) {
+        if (!isMcpPermissionsElement(toolElement)) {
+            return false;
+        }
+
+        McpToolPermissions mcpToolPermissions = McpToolPermissions.of(getToolParameters(toolElement));
+
+        return mcpToolPermissions.canAsk();
+    }
+
+    private static Map<String, ?> getToolParameters(AiAgentElement toolElement) {
+        Map<String, ?> toolParameters = MapUtils.getMap(
+            toolElement.getParameters(), TOOL_PARAM_PARAMETERS, Map.of());
+
+        if (isMcpPermissionsElement(toolElement) && isRequiresApproval(toolElement)) {
+            return McpToolPermissions.askInsteadOfAllow(toolParameters);
+        }
+
+        return toolParameters;
+    }
+
+    private static boolean isGated(AiAgentElement toolElement, boolean approvalGateEnabled) {
+        if (isMcpPermissionsElement(toolElement)) {
+            return isAskFirstMcpElement(toolElement);
+        }
+
+        return approvalGateEnabled && isRequiresApproval(toolElement);
+    }
+
     private static List<ToolSequenceEntry> buildToolSequence(
         List<AiAgentElement> toolElements, boolean approvalGateEnabled) {
 
@@ -969,7 +1009,7 @@ public final class AiAgentWorkflowUtils {
         List<AiAgentElement> gatedGroup = null;
 
         for (AiAgentElement toolElement : toolElements) {
-            if (approvalGateEnabled && isRequiresApproval(toolElement)) {
+            if (isGated(toolElement, approvalGateEnabled)) {
                 if (gatedGroup == null) {
                     gatedGroup = new ArrayList<>();
 
@@ -1031,6 +1071,12 @@ public final class AiAgentWorkflowUtils {
         List<Map<String, Object>> channelEntries = buildApprovalChannelEntries(
             approvalDeliveryChannels, APPROVAL_GATE_NODE_SUFFIX);
 
+        if (channelEntries.isEmpty() && gatedTools.stream()
+            .anyMatch(AiAgentWorkflowUtils::isAskFirstMcpElement)) {
+
+            channelEntries = buildDefaultApprovalChannelEntries();
+        }
+
         if (!channelEntries.isEmpty()) {
             gateClusterElements.put(CLUSTER_KEY_APPROVAL_CHANNELS, channelEntries);
         }
@@ -1055,6 +1101,25 @@ public final class AiAgentWorkflowUtils {
         }
 
         return channelEntries;
+    }
+
+    private static List<Map<String, Object>> buildDefaultApprovalChannelEntries() {
+        return List.of(
+            buildApprovalChannelElement(CHAT_COMPONENT, CHAT_COMPONENT, Map.of()),
+            buildApprovalChannelElement(
+                APPROVAL_TASK_COMPONENT, APPROVAL_TASK_CHANNEL_ELEMENT_NAME, Map.of(FALLBACK, true)));
+    }
+
+    private static Map<String, Object> buildApprovalChannelElement(
+        String componentName, String elementName, Map<String, Object> parameters) {
+
+        Map<String, Object> channelElement = new LinkedHashMap<>();
+
+        channelElement.put("name", "%s_1_%s".formatted(componentName, APPROVAL_GATE_NODE_SUFFIX));
+        channelElement.put("type", "%s/v1/%s".formatted(componentName, elementName));
+        channelElement.put("parameters", parameters);
+
+        return channelElement;
     }
 
     private static Map<String, Object> buildApprovalChannelElement(

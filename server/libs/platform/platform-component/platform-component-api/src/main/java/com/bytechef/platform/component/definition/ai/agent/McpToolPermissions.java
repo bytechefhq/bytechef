@@ -29,6 +29,8 @@ import org.jspecify.annotations.Nullable;
 public final class McpToolPermissions {
 
     public static final String KNOWN_READ_ONLY_TOOLS = "knownReadOnlyTools";
+    public static final String MCP_CLIENT_COMPONENT_NAME = "mcpClient";
+    public static final String MCP_TOOLS_ELEMENT_NAME = "mcpTools";
     public static final String PERMISSIONS = "permissions";
     public static final String READ_ONLY_TOOLS_PERMISSION = "readOnlyToolsPermission";
     public static final String TOOL_FILTER_TYPE = "toolFilterType";
@@ -89,6 +91,10 @@ public final class McpToolPermissions {
         }
 
         return askParameters;
+    }
+
+    public static boolean isMcpClientElement(@Nullable String componentName, @Nullable String clusterElementName) {
+        return MCP_CLIENT_COMPONENT_NAME.equals(componentName) && MCP_TOOLS_ELEMENT_NAME.equals(clusterElementName);
     }
 
     public static boolean isPermissionsMode(Map<String, ?> parameters) {
