@@ -43,6 +43,10 @@ interface WorkflowInfoI {
     id: string;
 }
 
+interface WorkflowSummaryI {
+    id: string;
+}
+
 interface WorkflowDefinitionI {
     tasks?: unknown[];
     triggers?: unknown[];
@@ -108,13 +112,17 @@ test.describe('@live Management MCP', () => {
     };
 
     const getOnlyWorkflow = async (projectId: number) => {
-        const workflowInfos = readStructuredResult<WorkflowInfoI[]>(
+        const workflowSummaries = readStructuredResult<WorkflowSummaryI[]>(
             await mcpClient.callTool('listWorkflows', {projectId})
         );
 
-        expect(workflowInfos).toHaveLength(1);
+        expect(workflowSummaries).toHaveLength(1);
 
-        return workflowInfos[0];
+        const getWorkflowResult = await mcpClient.callTool('getWorkflow', {workflowId: workflowSummaries[0].id});
+
+        expect(getWorkflowResult.isError ?? false, toolResultText(getWorkflowResult)).toBe(false);
+
+        return JSON.parse(toolResultText(getWorkflowResult)) as WorkflowInfoI;
     };
 
     test('tools/list offers one authoring path per domain and no near-duplicate tools', async () => {
