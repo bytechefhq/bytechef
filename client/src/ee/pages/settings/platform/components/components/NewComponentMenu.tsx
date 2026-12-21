@@ -9,6 +9,7 @@ import {
 import useApiConnectorCreateMenu from '@/ee/pages/settings/platform/api-connectors/components/hooks/useApiConnectorCreateMenu';
 import CreateCustomComponentDialog from '@/ee/pages/settings/platform/custom-components/components/CreateCustomComponentDialog';
 import UploadCustomComponentDialog from '@/ee/pages/settings/platform/custom-components/components/UploadCustomComponentDialog';
+import BetaBadge from '@/shared/components/BetaBadge';
 import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import {API_CONNECTORS_SETTINGS_PATH, CUSTOM_COMPONENT_COMPOSER_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
@@ -41,6 +42,7 @@ const NewComponentMenu = () => {
                         <DropdownMenuItem onSelect={(event) => event.preventDefault()}>
                             <PlusIcon className="mr-2 size-4" />
                             Custom Component
+                            <BetaBadge className="ml-auto" />
                         </DropdownMenuItem>
                     }
                 />
@@ -50,6 +52,7 @@ const NewComponentMenu = () => {
                         <DropdownMenuItem onSelect={(event) => event.preventDefault()}>
                             <UploadIcon className="mr-2 size-4" />
                             Import Custom Component
+                            <BetaBadge className="ml-auto" />
                         </DropdownMenuItem>
                     }
                 />
@@ -58,6 +61,7 @@ const NewComponentMenu = () => {
                     <DropdownMenuItem onClick={() => void navigate(CUSTOM_COMPONENT_COMPOSER_SETTINGS_PATH)}>
                         <SparklesIcon className="mr-2 size-4" />
                         Custom Component With AI
+                        <BetaBadge className="ml-auto" />
                     </DropdownMenuItem>
                 )}
 
@@ -68,16 +72,19 @@ const NewComponentMenu = () => {
                         <DropdownMenuItem onClick={() => handleMenuItemClick(`${API_CONNECTOR_NEW_BASE_PATH}/manual`)}>
                             <PlusIcon className="mr-2 size-4" />
                             API Connector
+                            <BetaBadge className="ml-auto" />
                         </DropdownMenuItem>
 
                         <DropdownMenuItem onClick={() => handleMenuItemClick(`${API_CONNECTOR_NEW_BASE_PATH}/import`)}>
                             <FileUpIcon className="mr-2 size-4" />
                             Import Open API File
+                            <BetaBadge className="ml-auto" />
                         </DropdownMenuItem>
 
                         <DropdownMenuItem onClick={() => handleMenuItemClick(`${API_CONNECTOR_NEW_BASE_PATH}/ai`)}>
                             <SparklesIcon className="mr-2 size-4" />
                             API Connector from Docs URL
+                            <BetaBadge className="ml-auto" />
                         </DropdownMenuItem>
                     </>
                 )}

@@ -388,8 +388,8 @@ describe('Automations', () => {
 
         expect(menuItems.map((menuItem) => menuItem.textContent)).toEqual([
             'New Project',
-            'New Code Project',
-            'Import Code Project',
+            'New Code ProjectBeta',
+            'Import Code ProjectBeta',
         ]);
     });
 
@@ -404,7 +404,7 @@ describe('Automations', () => {
         renderWithProviders(<Automations />);
 
         await user.click(screen.getByRole('button', {name: /more project options/i}));
-        await user.click(await screen.findByRole('menuitem', {name: 'New Code Project'}));
+        await user.click(await screen.findByRole('menuitem', {name: 'New Code Project Beta'}));
         await user.type(await screen.findByPlaceholderText('My CRM Project'), 'orders');
         await user.click(screen.getByRole('button', {name: 'Save'}));
 
@@ -432,7 +432,7 @@ describe('Automations', () => {
         renderWithProviders(<Automations />);
 
         await user.click(screen.getByRole('button', {name: /more project options/i}));
-        await user.click(await screen.findByRole('menuitem', {name: 'Import Code Project'}));
+        await user.click(await screen.findByRole('menuitem', {name: 'Import Code Project Beta'}));
 
         expect(await screen.findByRole('dialog', {name: 'Import Code Project'})).toBeInTheDocument();
     });

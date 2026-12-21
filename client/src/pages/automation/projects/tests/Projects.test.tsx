@@ -317,8 +317,8 @@ describe('Projects create menu', () => {
             'New Project',
             'From Template',
             'Import Project',
-            'New Code Project',
-            'Import Code Project',
+            'New Code ProjectBeta',
+            'Import Code ProjectBeta',
         ]);
     });
 
@@ -498,7 +498,7 @@ describe('Projects menus', () => {
 
             await openMenu();
 
-            await userEvent.click(screen.getByRole('menuitem', {name: 'New Code Project'}));
+            await userEvent.click(screen.getByRole('menuitem', {name: 'New Code Project Beta'}));
 
             expect(screen.getByTestId('new-code-workflow-dialog')).toBeInTheDocument();
         });
@@ -510,7 +510,7 @@ describe('Projects menus', () => {
 
             await openMenu();
 
-            await userEvent.click(screen.getByRole('menuitem', {name: 'Import Code Project'}));
+            await userEvent.click(screen.getByRole('menuitem', {name: 'Import Code Project Beta'}));
 
             expect(screen.getByTestId('import-code-workflow-dialog')).toHaveTextContent('Import Code Project');
         });

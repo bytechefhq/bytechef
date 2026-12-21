@@ -21,6 +21,7 @@ import {useGetIntegrationCategoriesQuery} from '@/ee/shared/queries/embedded/int
 import {useGetIntegrationTagsQuery} from '@/ee/shared/queries/embedded/integrationTags.quries';
 import {IntegrationKeys, useGetIntegrationsQuery} from '@/ee/shared/queries/embedded/integrations.queries';
 import ImportCodeWorkflowDialog from '@/pages/platform/code-workflow/components/ImportCodeWorkflowDialog';
+import BetaBadge from '@/shared/components/BetaBadge';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
 import CategoryTagLeftSidebarNav from '@/shared/layout/CategoryTagLeftSidebarNav';
 import Header from '@/shared/layout/Header';
@@ -107,11 +108,13 @@ const Integrations = () => {
             <DropdownMenuItem onClick={() => setShowNewCodeWorkflowDialog(true)}>
                 <CodeIcon className="mr-2 size-4" />
                 New Code Integration
+                <BetaBadge className="ml-auto" />
             </DropdownMenuItem>
 
             <DropdownMenuItem onClick={() => setShowImportCodeWorkflowDialog(true)}>
                 <FileUpIcon className="mr-2 size-4" />
                 Import Code Integration
+                <BetaBadge className="ml-auto" />
             </DropdownMenuItem>
         </>
     );

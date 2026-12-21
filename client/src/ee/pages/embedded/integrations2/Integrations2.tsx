@@ -29,6 +29,7 @@ import {useProjectListControls} from '@/pages/automation/projects2/hooks/useProj
 import {matchesProjectSearch, sortProjects} from '@/pages/automation/projects2/utils/projectStatus';
 import ImportCodeWorkflowDialog from '@/pages/platform/code-workflow/components/ImportCodeWorkflowDialog';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
+import BetaBadge from '@/shared/components/BetaBadge';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {LIST_VIEW_TRANSITION_CSS} from '@/shared/components/list2/listViewTransition';
@@ -254,11 +255,13 @@ const Integrations2 = () => {
             <DropdownMenuItem onClick={() => setShowNewCodeWorkflowDialog(true)}>
                 <CodeIcon className="mr-2 size-4" />
                 New Code Integration
+                <BetaBadge className="ml-auto" />
             </DropdownMenuItem>
 
             <DropdownMenuItem onClick={() => setShowImportCodeWorkflowDialog(true)}>
                 <FileUpIcon className="mr-2 size-4" />
                 Import Code Integration
+                <BetaBadge className="ml-auto" />
             </DropdownMenuItem>
         </>
     );
