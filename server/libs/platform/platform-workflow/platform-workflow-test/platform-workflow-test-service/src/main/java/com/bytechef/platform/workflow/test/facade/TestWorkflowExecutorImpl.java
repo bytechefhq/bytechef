@@ -250,7 +250,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
             return new WorkflowTestRunDTO(
                 jobId, new WorkflowTestExecutionDTO(jobDTO, workflowTestParameters.triggerExecutionDTO()), false,
-                workflowTestParameters.triggerDataSource());
+                workflowTestParameters.triggerDataSource(), workflowTestParameters.triggerOutput());
         }
 
         return awaitTimeLimited(jobId, workflowTestParameters);
@@ -310,7 +310,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
             return new WorkflowTestRunDTO(
                 jobId, new WorkflowTestExecutionDTO(jobDTO, workflowTestParameters.triggerExecutionDTO()),
-                awaitedJob.timedOut(), workflowTestParameters.triggerDataSource());
+                awaitedJob.timedOut(), workflowTestParameters.triggerDataSource(),
+                workflowTestParameters.triggerOutput());
         } finally {
             jobSyncExecutor.deleteJob(jobId);
         }
@@ -536,6 +537,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
         TriggerExecutionDTO triggerExecutionDTO = null;
         TriggerDataSource triggerDataSource = TriggerDataSource.NONE;
+        Object triggerOutput = null;
         String testTriggerName = null;
 
         List<WorkflowTrigger> workflowTriggers = WorkflowTrigger.of(workflow);
@@ -597,12 +599,20 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                     sampleOutput = list.getFirst();
                 }
 
+                if (triggerDataSource == TriggerDataSource.SAMPLE_OUTPUT) {
+                    triggerOutput = sampleOutput;
+                }
+
                 inputs = MapUtils.concat(
                     (Map<String, Object>) workflowTestConfigurationInputs,
                     Map.of(
                         workflowTrigger.getName(), sampleOutput,
                         JobInputConstants.TRIGGER_NAME_INPUT, workflowTrigger.getName()));
             } else {
+                if (triggerDataSource == TriggerDataSource.INPUTS) {
+                    triggerOutput = inputs.get(testTriggerName);
+                }
+
                 String matchedTriggerName = workflowTriggers.stream()
                     .map(WorkflowTrigger::getName)
                     .filter(inputs::containsKey)
@@ -620,7 +630,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 Map.of(
                     MetadataConstants.CONNECTION_IDS, connectionIdsMap,
                     MetadataConstants.EDITOR_ENVIRONMENT, true)),
-            triggerExecutionDTO, testTriggerName, triggerDataSource);
+            triggerExecutionDTO, testTriggerName, triggerDataSource, triggerOutput);
     }
 
     private static TriggerDataSource getTriggerDataSource(
@@ -967,6 +977,6 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
     private record WorkflowTestParameters(
         JobParametersDTO jobParametersDTO, @Nullable TriggerExecutionDTO triggerExecutionDTO,
-        @Nullable String triggerName, TriggerDataSource triggerDataSource) {
+        @Nullable String triggerName, TriggerDataSource triggerDataSource, @Nullable Object triggerOutput) {
     }
 }

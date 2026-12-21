@@ -17,6 +17,7 @@
 package com.bytechef.platform.workflow.test.dto;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The result of a test run.
@@ -25,10 +26,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @param workflowTestExecution the job and trigger execution of the test run
  * @param timedOut              {@code true} when the run reached its time limit and was stopped
  * @param triggerDataSource     where the trigger output of the run came from
+ * @param triggerOutput         the trigger output the run used: the inputs' value under the trigger's name, the saved
+ *                              sample output (its first item for a non-batch trigger whose sample is a list), or
+ *                              {@code null} when {@code triggerDataSource} is {@link TriggerDataSource#NONE}
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("EI")
 public record WorkflowTestRunDTO(
     long jobId, WorkflowTestExecutionDTO workflowTestExecution, boolean timedOut,
-    TriggerDataSource triggerDataSource) {
+    TriggerDataSource triggerDataSource, @Nullable Object triggerOutput) {
 }
