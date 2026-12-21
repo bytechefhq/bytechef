@@ -3462,6 +3462,11 @@ export type ManagementMcpServerUrlQueryVariables = Exact<{ [key: string]: never;
 
 export type ManagementMcpServerUrlQuery = { managementMcpServerUrl: string | null };
 
+export type ManagementMcpToolSectionsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type ManagementMcpToolSectionsQuery = { managementMcpToolSections: Array<{ alwaysOn: boolean, description: string, enabled: boolean, id: Types.ManagementMcpToolSectionId, title: string, areas: Array<{ alwaysOn: boolean, description: string, enabled: boolean, id: Types.ManagementMcpToolAreaId, title: string, tools: Array<{ adminOnly: boolean, area: Types.ManagementMcpToolAreaId, description: string | null, enabled: boolean, name: string, section: Types.ManagementMcpToolSectionId, title: string }> }>, tools: Array<{ adminOnly: boolean, area: Types.ManagementMcpToolAreaId, description: string | null, enabled: boolean, name: string, section: Types.ManagementMcpToolSectionId, title: string }> }> };
+
 export type McpComponentsByServerIdQueryVariables = Exact<{
   mcpServerId: string | number;
 }>;
@@ -3563,6 +3568,30 @@ export type UpdateManagementMcpServerUrlMutationVariables = Exact<{ [key: string
 
 
 export type UpdateManagementMcpServerUrlMutation = { updateManagementMcpServerUrl: string };
+
+export type UpdateManagementMcpToolAreaEnabledMutationVariables = Exact<{
+  area: Types.ManagementMcpToolAreaId;
+  enabled: boolean;
+}>;
+
+
+export type UpdateManagementMcpToolAreaEnabledMutation = { updateManagementMcpToolAreaEnabled: boolean };
+
+export type UpdateManagementMcpToolEnabledMutationVariables = Exact<{
+  enabled: boolean;
+  toolName: string;
+}>;
+
+
+export type UpdateManagementMcpToolEnabledMutation = { updateManagementMcpToolEnabled: boolean };
+
+export type UpdateManagementMcpToolSectionEnabledMutationVariables = Exact<{
+  section: Types.ManagementMcpToolSectionId;
+  enabled: boolean;
+}>;
+
+
+export type UpdateManagementMcpToolSectionEnabledMutation = { updateManagementMcpToolSectionEnabled: boolean };
 
 export type UpdateMcpComponentWithToolsMutationVariables = Exact<{
   id: string | number;
@@ -3752,7 +3781,7 @@ export type RegisteredClientGrantsQuery = { registeredClientGrants: Array<{ auth
 export type RegisteredClientsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type RegisteredClientsQuery = { registeredClients: Array<{ authorizationGrantTypes: Array<string | null> | null, clientId: string | null, clientIdIssuedAt: any, clientName: string | null, deletable: boolean | null, grantCount: number | null, id: string | null, redirectUris: Array<string | null> | null, scopes: Array<string | null> | null } | null> | null };
+export type RegisteredClientsQuery = { registeredClients: Array<{ authorizationGrantTypes: Array<string | null> | null, clientId: string | null, clientIdIssuedAt: any, clientName: string | null, deletable: boolean | null, grantCount: number | null, grantedScopes: Array<string | null> | null, id: string | null, redirectUris: Array<string | null> | null, scopes: Array<string | null> | null } | null> | null };
 
 export type RevokeRegisteredClientGrantMutationVariables = Exact<{
   registeredClientId: string | number;
@@ -16603,6 +16632,59 @@ export const useManagementMcpServerUrlQuery = <
   }
     )};
 
+export const ManagementMcpToolSectionsDocument = new TypedDocumentString(`
+    query managementMcpToolSections {
+  managementMcpToolSections {
+    alwaysOn
+    areas {
+      alwaysOn
+      description
+      enabled
+      id
+      title
+      tools {
+        adminOnly
+        area
+        description
+        enabled
+        name
+        section
+        title
+      }
+    }
+    description
+    enabled
+    id
+    title
+    tools {
+      adminOnly
+      area
+      description
+      enabled
+      name
+      section
+      title
+    }
+  }
+}
+    `);
+
+export const useManagementMcpToolSectionsQuery = <
+      TData = ManagementMcpToolSectionsQuery,
+      TError = unknown
+    >(
+      variables?: ManagementMcpToolSectionsQueryVariables,
+      options?: Omit<UseQueryOptions<ManagementMcpToolSectionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ManagementMcpToolSectionsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ManagementMcpToolSectionsQuery, TError, TData>(
+      {
+    queryKey: variables === undefined ? ['managementMcpToolSections'] : ['managementMcpToolSections', variables],
+    queryFn: fetcher<ManagementMcpToolSectionsQuery, ManagementMcpToolSectionsQueryVariables>(ManagementMcpToolSectionsDocument, variables),
+    ...options
+  }
+    )};
+
 export const McpComponentsByServerIdDocument = new TypedDocumentString(`
     query mcpComponentsByServerId($mcpServerId: ID!) {
   mcpComponentsByServerId(mcpServerId: $mcpServerId) {
@@ -16905,6 +16987,63 @@ export const useUpdateManagementMcpServerUrlMutation = <
       {
     mutationKey: ['updateManagementMcpServerUrl'],
     mutationFn: (variables?: UpdateManagementMcpServerUrlMutationVariables) => fetcher<UpdateManagementMcpServerUrlMutation, UpdateManagementMcpServerUrlMutationVariables>(UpdateManagementMcpServerUrlDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateManagementMcpToolAreaEnabledDocument = new TypedDocumentString(`
+    mutation updateManagementMcpToolAreaEnabled($area: ManagementMcpToolAreaId!, $enabled: Boolean!) {
+  updateManagementMcpToolAreaEnabled(area: $area, enabled: $enabled)
+}
+    `);
+
+export const useUpdateManagementMcpToolAreaEnabledMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateManagementMcpToolAreaEnabledMutation, TError, UpdateManagementMcpToolAreaEnabledMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateManagementMcpToolAreaEnabledMutation, TError, UpdateManagementMcpToolAreaEnabledMutationVariables, TContext>(
+      {
+    mutationKey: ['updateManagementMcpToolAreaEnabled'],
+    mutationFn: (variables?: UpdateManagementMcpToolAreaEnabledMutationVariables) => fetcher<UpdateManagementMcpToolAreaEnabledMutation, UpdateManagementMcpToolAreaEnabledMutationVariables>(UpdateManagementMcpToolAreaEnabledDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateManagementMcpToolEnabledDocument = new TypedDocumentString(`
+    mutation updateManagementMcpToolEnabled($enabled: Boolean!, $toolName: String!) {
+  updateManagementMcpToolEnabled(enabled: $enabled, toolName: $toolName)
+}
+    `);
+
+export const useUpdateManagementMcpToolEnabledMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateManagementMcpToolEnabledMutation, TError, UpdateManagementMcpToolEnabledMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateManagementMcpToolEnabledMutation, TError, UpdateManagementMcpToolEnabledMutationVariables, TContext>(
+      {
+    mutationKey: ['updateManagementMcpToolEnabled'],
+    mutationFn: (variables?: UpdateManagementMcpToolEnabledMutationVariables) => fetcher<UpdateManagementMcpToolEnabledMutation, UpdateManagementMcpToolEnabledMutationVariables>(UpdateManagementMcpToolEnabledDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateManagementMcpToolSectionEnabledDocument = new TypedDocumentString(`
+    mutation updateManagementMcpToolSectionEnabled($section: ManagementMcpToolSectionId!, $enabled: Boolean!) {
+  updateManagementMcpToolSectionEnabled(section: $section, enabled: $enabled)
+}
+    `);
+
+export const useUpdateManagementMcpToolSectionEnabledMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateManagementMcpToolSectionEnabledMutation, TError, UpdateManagementMcpToolSectionEnabledMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateManagementMcpToolSectionEnabledMutation, TError, UpdateManagementMcpToolSectionEnabledMutationVariables, TContext>(
+      {
+    mutationKey: ['updateManagementMcpToolSectionEnabled'],
+    mutationFn: (variables?: UpdateManagementMcpToolSectionEnabledMutationVariables) => fetcher<UpdateManagementMcpToolSectionEnabledMutation, UpdateManagementMcpToolSectionEnabledMutationVariables>(UpdateManagementMcpToolSectionEnabledDocument, variables)(),
     ...options
   }
     )};
@@ -17592,6 +17731,7 @@ export const RegisteredClientsDocument = new TypedDocumentString(`
     clientName
     deletable
     grantCount
+    grantedScopes
     id
     redirectUris
     scopes

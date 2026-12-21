@@ -2610,6 +2610,56 @@ export type LogPage = {
   totalPages: Scalars['Int']['output'];
 };
 
+export type ManagementMcpTool = {
+  __typename?: 'ManagementMcpTool';
+  adminOnly: Scalars['Boolean']['output'];
+  area: ManagementMcpToolAreaId;
+  description?: Maybe<Scalars['String']['output']>;
+  enabled: Scalars['Boolean']['output'];
+  name: Scalars['String']['output'];
+  section: ManagementMcpToolSectionId;
+  title: Scalars['String']['output'];
+};
+
+export type ManagementMcpToolArea = {
+  __typename?: 'ManagementMcpToolArea';
+  alwaysOn: Scalars['Boolean']['output'];
+  description: Scalars['String']['output'];
+  enabled: Scalars['Boolean']['output'];
+  id: ManagementMcpToolAreaId;
+  title: Scalars['String']['output'];
+  tools: Array<ManagementMcpTool>;
+};
+
+export enum ManagementMcpToolAreaId {
+  AiAgents = 'AI_AGENTS',
+  ApiPlatform = 'API_PLATFORM',
+  AssetFiles = 'ASSET_FILES',
+  Core = 'CORE',
+  CustomComponents = 'CUSTOM_COMPONENTS',
+  DataSyncs = 'DATA_SYNCS',
+  DataTables = 'DATA_TABLES',
+  KnowledgeBases = 'KNOWLEDGE_BASES',
+  McpAndA2AServers = 'MCP_AND_A2A_SERVERS'
+}
+
+export type ManagementMcpToolSection = {
+  __typename?: 'ManagementMcpToolSection';
+  alwaysOn: Scalars['Boolean']['output'];
+  areas: Array<ManagementMcpToolArea>;
+  description: Scalars['String']['output'];
+  enabled: Scalars['Boolean']['output'];
+  id: ManagementMcpToolSectionId;
+  title: Scalars['String']['output'];
+  tools: Array<ManagementMcpTool>;
+};
+
+export enum ManagementMcpToolSectionId {
+  Automation = 'AUTOMATION',
+  Embedded = 'EMBEDDED',
+  Platform = 'PLATFORM'
+}
+
 export type McpAutomationProjectConfiguration = {
   __typename?: 'McpAutomationProjectConfiguration';
   automationProjectConfigurationEnabled: Scalars['Boolean']['output'];
@@ -3209,6 +3259,9 @@ export type Mutation = {
   updateKnowledgeBaseDocumentTags: Scalars['Boolean']['output'];
   updateKnowledgeBaseTags: Scalars['Boolean']['output'];
   updateManagementMcpServerUrl: Scalars['String']['output'];
+  updateManagementMcpToolAreaEnabled: Scalars['Boolean']['output'];
+  updateManagementMcpToolEnabled: Scalars['Boolean']['output'];
+  updateManagementMcpToolSectionEnabled: Scalars['Boolean']['output'];
   updateMcpAutomationProjectConfiguration: McpAutomationProjectConfiguration;
   updateMcpAutomationProjectConfigurationWorkflowEnabled: McpAutomationProjectConfigurationWorkflow;
   updateMcpAutomationProjectConfigurationWorkflowParameters: McpAutomationProjectConfigurationWorkflow;
@@ -4643,6 +4696,24 @@ export type MutationUpdateKnowledgeBaseTagsArgs = {
 };
 
 
+export type MutationUpdateManagementMcpToolAreaEnabledArgs = {
+  area: ManagementMcpToolAreaId;
+  enabled: Scalars['Boolean']['input'];
+};
+
+
+export type MutationUpdateManagementMcpToolEnabledArgs = {
+  enabled: Scalars['Boolean']['input'];
+  toolName: Scalars['String']['input'];
+};
+
+
+export type MutationUpdateManagementMcpToolSectionEnabledArgs = {
+  enabled: Scalars['Boolean']['input'];
+  section: ManagementMcpToolSectionId;
+};
+
+
 export type MutationUpdateMcpAutomationProjectConfigurationArgs = {
   id: Scalars['ID']['input'];
   input: UpdateMcpAutomationProjectConfigurationInput;
@@ -5424,6 +5495,7 @@ export type Query = {
   knowledgeBases?: Maybe<Array<Maybe<KnowledgeBase>>>;
   managementMcpServerCanonicalUrl: Scalars['String']['output'];
   managementMcpServerUrl?: Maybe<Scalars['String']['output']>;
+  managementMcpToolSections: Array<ManagementMcpToolSection>;
   mcpAutomationProjectConfigurationToolWorkflowUuids: Array<Scalars['String']['output']>;
   mcpAutomationProjectConfigurationWorkflowProperties?: Maybe<Array<Maybe<Property>>>;
   mcpAutomationProjectConfigurationsByServerId: Array<McpAutomationProjectConfiguration>;
@@ -6835,6 +6907,7 @@ export type RegisteredClient = {
   clientName?: Maybe<Scalars['String']['output']>;
   deletable?: Maybe<Scalars['Boolean']['output']>;
   grantCount?: Maybe<Scalars['Int']['output']>;
+  grantedScopes?: Maybe<Array<Maybe<Scalars['String']['output']>>>;
   id?: Maybe<Scalars['ID']['output']>;
   redirectUris?: Maybe<Array<Maybe<Scalars['String']['output']>>>;
   scopes?: Maybe<Array<Maybe<Scalars['String']['output']>>>;
