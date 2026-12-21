@@ -73,7 +73,8 @@ public abstract class AbstractTaskHandler implements TaskHandler<Object> {
                 MapUtils.getLong(taskExecution.getMetadata(), MetadataConstants.ENVIRONMENT_ID),
                 MapUtils.get(taskExecution.getMetadata(), MetadataConstants.TYPE, PlatformType.class),
                 MapUtils.getBoolean(taskExecution.getMetadata(), MetadataConstants.EDITOR_ENVIRONMENT, false),
-                continueParameters, resumeData, suspendExpiresAt);
+                continueParameters, resumeData, suspendExpiresAt,
+                MapUtils.getBoolean(taskExecution.getMetadata(), MetadataConstants.PAUSABLE_TEST_RUN, false));
         } catch (Exception e) {
             throw new TaskExecutionException(e.getMessage(), e);
         }

@@ -60,6 +60,10 @@ public interface ActionContextAware extends ActionContext, JobContextAware {
      */
     boolean isEditorEnvironment();
 
+    default boolean isPausableTestRun() {
+        return false;
+    }
+
     /**
      * Retrieves the suspend state if the action called {@link ActionContext#suspend(Suspend)} during execution.
      *

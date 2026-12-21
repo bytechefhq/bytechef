@@ -16,17 +16,52 @@
 
 package com.bytechef.platform.component.task.handler;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
+import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.atlas.worker.exception.TaskExecutionException;
+import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 public class ComponentTaskHandlerTest {
 
     @Disabled
     @Test
     public void testHandle() {
         // TODO
+    }
+
+    @Test
+    void testPausableMetadataIsPassedToExecutePerform() throws TaskExecutionException {
+        ActionDefinitionFacade actionDefinitionFacade = mock(ActionDefinitionFacade.class);
+
+        ComponentTaskHandler componentTaskHandler = new ComponentTaskHandler(
+            "example", 1, "perform", actionDefinitionFacade);
+
+        TaskExecution taskExecution = TaskExecution.builder()
+            .jobId(1L)
+            .workflowTask(mock(WorkflowTask.class))
+            .build();
+
+        taskExecution.putMetadata(MetadataConstants.PAUSABLE_TEST_RUN, true);
+
+        componentTaskHandler.handle(taskExecution);
+
+        verify(actionDefinitionFacade).executePerform(
+            eq("example"), eq(1), eq("perform"), any(), any(), eq(1L), any(), any(), any(), any(), any(), any(),
+            any(), anyBoolean(), any(), any(), any(), eq(true));
     }
 }

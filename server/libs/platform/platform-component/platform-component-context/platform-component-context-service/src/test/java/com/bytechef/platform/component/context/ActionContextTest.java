@@ -17,6 +17,7 @@
 package com.bytechef.platform.component.context;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,17 +28,28 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.component.definition.ActionContext;
+import com.bytechef.config.ApplicationProperties;
+import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
+import com.bytechef.platform.component.definition.ClusterElementContextAware;
+import com.bytechef.platform.component.log.EditorLogFileStorage;
+import com.bytechef.platform.component.log.LogFileStorage;
+import com.bytechef.platform.component.log.TriggerLogFileStorage;
 import com.bytechef.platform.data.storage.DataStorage;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
+import io.micrometer.tracing.Tracer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -127,6 +139,53 @@ class ActionContextTest {
             .build();
 
         assertNull(actionContext.getApprovalLinks(Instant.now()));
+    }
+
+    @Test
+    void testPausableTestRunFlagReachesTheActionContext() {
+        ContextFactory contextFactory = createContextFactory();
+
+        ActionContext actionContext = contextFactory.createActionContext(
+            "approval", 1, "requestApproval", null, null, 200L, 10L, "workflow1", null, null, null, true, true);
+
+        assertTrue(((ActionContextAware) actionContext).isPausableTestRun());
+    }
+
+    @Test
+    void testFlagDefaultsToFalse() {
+        ContextFactory contextFactory = createContextFactory();
+
+        ActionContext actionContext = contextFactory.createActionContext(
+            "approval", 1, "requestApproval", null, null, 200L, 10L, "workflow1", null, null, null, true);
+
+        assertFalse(((ActionContextAware) actionContext).isPausableTestRun());
+    }
+
+    @Test
+    void testClusterElementActionContextSeesTheRootFlag() {
+        ContextFactory contextFactory = createContextFactory();
+
+        ActionContextAware actionContext = (ActionContextAware) contextFactory.createActionContext(
+            "aiAgent", 1, "chat", null, null, 200L, 10L, "workflow1", null, null, null, true, true);
+
+        ClusterElementContextAware clusterElementContext =
+            (ClusterElementContextAware) actionContext.toClusterElementContext("approval", 1, "requestApproval", null);
+
+        ActionContext clusterElementActionContext = clusterElementContext.toActionContext(
+            "approval", 1, "requestApproval", null);
+
+        assertTrue(((ActionContextAware) clusterElementActionContext).isPausableTestRun());
+    }
+
+    private static ContextFactory createContextFactory() {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);
+
+        return new ContextFactoryImpl(
+            mock(ApplicationContext.class), mock(ApplicationProperties.class), mock(CacheManager.class),
+            mock(DataStorage.class), mock(EditorLogFileStorage.class), mock(EditorTempFileStorage.class),
+            mock(ApplicationEventPublisher.class), approvalTokensProvider, mock(LogFileStorage.class),
+            mock(TempFileStorage.class), mock(Tracer.class), mock(TriggerLogFileStorage.class));
     }
 
     private static ActionContextImpl createActionContext() {

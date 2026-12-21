@@ -89,6 +89,19 @@ public class ContextFactoryImpl implements ContextFactory {
         @Nullable String workflowId, @Nullable ComponentConnection componentConnection,
         @Nullable Long environmentId, @Nullable PlatformType type, boolean editorEnvironment) {
 
+        return createActionContext(
+            componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
+            taskExecutionId, workflowId, componentConnection, environmentId, type, editorEnvironment, false);
+    }
+
+    @Override
+    public ActionContext createActionContext(
+        String componentName, int componentVersion, String actionName, @Nullable Long jobPrincipalId,
+        @Nullable Long jobPrincipalWorkflowId, @Nullable Long jobId, @Nullable Long taskExecutionId,
+        @Nullable String workflowId, @Nullable ComponentConnection componentConnection,
+        @Nullable Long environmentId, @Nullable PlatformType type, boolean editorEnvironment,
+        boolean pausableTestRun) {
+
         return ActionContextImpl
             .builder(
                 componentName, componentVersion, actionName, editorEnvironment, cacheManager, dataStorage,
@@ -100,6 +113,7 @@ public class ContextFactoryImpl implements ContextFactory {
             .jobPrincipalId(jobPrincipalId)
             .jobPrincipalWorkflowId(jobPrincipalWorkflowId)
             .logFileStorageWriter(getLogFileStorageWriter(editorEnvironment))
+            .pausableTestRun(pausableTestRun)
             .publicUrl(publicUrl)
             .taskExecutionId(taskExecutionId != null ? taskExecutionId : 0)
             .type(type)

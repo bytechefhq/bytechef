@@ -124,7 +124,8 @@ class ActionDefinitionServiceAiUsageTest {
 
         when(
             contextFactory.createActionContext(
-                any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
+                any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(),
+                anyBoolean()))
                     .thenReturn(mock(ActionContext.class));
 
         ActionDefinitionServiceImpl actionDefinitionService = new ActionDefinitionServiceImpl(
