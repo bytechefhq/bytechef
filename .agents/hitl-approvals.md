@@ -151,9 +151,13 @@ Tasks inbox section). Load-bearing pieces:
   payloads to named events. On COMPLETED, `SseStreamApplicationEventListener` sends a named `result` event (taken from
   the `WEBHOOK_RESPONSE`-tagged task) before the terminal status event.
 - **Sync callers cannot pause.**
-  - `SuspendingTasks` tells the steps that can pause a run: `approval/`, `wait/` and `waitForApproval/` tasks, and AI
-    agents with an `approvalGate` or an `approval/v<n>/requestApproval` tool element anywhere in their cluster
-    elements.
+  - `SuspendingTasks` (`platform-workflow-execution-api`) tells the steps that can pause a run: `approval/`, `wait/`
+    and `waitForApproval/` tasks, and AI agents with an `approvalGate` or an `approval/v<n>/requestApproval` tool
+    element anywhere in their cluster elements. Subflow tools and Ask User Question are left out on purpose: in a sync
+    run the first runs its child inline and the second answers without pausing.
+  - Chats stream a workflow that can pause, whether or not one of its actions streams: `hasSseStreamResponse` is true
+    for it, so `/chats` posts to `/webhooks/{id}/sse`, and AI Hub's `WebhookBridgeAgent` takes its streaming path on
+    `hasSuspendingTask`. A non-streaming agent's reply then arrives as the final `result` event.
   - `WebhookWorkflowExecutorImpl.executeSync` rejects a workflow with such a task anywhere in it, nested ones
     included, before the run starts (`ConfigurationException`, `SUSPENDING_TASK_IN_SYNC_EXECUTION`, unwrapped by
     `WebhookTriggerController` rather than surfacing as a 500).
