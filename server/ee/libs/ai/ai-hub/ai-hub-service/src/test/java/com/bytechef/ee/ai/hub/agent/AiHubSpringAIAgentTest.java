@@ -466,6 +466,36 @@ class AiHubSpringAIAgentTest {
     }
 
     @Test
+    void testFileToolOfferedOnlyWithAppliedSkills() throws AGUIException {
+        for (Mode mode : List.of(Mode.ASK, Mode.BUILD)) {
+            AiHubSpringAIAgent aiHubSpringAIAgent = createAgentBuilder()
+                .appliedSkillResolver(mock(AiHubAppliedSkillResolver.class))
+                .mode(mode)
+                .build();
+
+            State withSkills = verifiedState();
+
+            withSkills.set(AiHubStateKeys.APPLIED_SKILLS, List.of(PDF_REPORT_SKILL));
+
+            assertThat(aiHubSpringAIAgent.additionalToolCallbacks(createInput(withSkills)))
+                .extracting(toolCallback -> toolCallback.getToolDefinition()
+                    .name())
+                .containsExactly("readAppliedSkillFile");
+
+            assertThat(aiHubSpringAIAgent.additionalToolCallbacks(createInput(verifiedState()))).isEmpty();
+        }
+    }
+
+    @Test
+    void testFileToolNotOfferedWithoutResolver() throws AGUIException {
+        State state = verifiedState();
+
+        state.set(AiHubStateKeys.APPLIED_SKILLS, List.of(PDF_REPORT_SKILL));
+
+        assertThat(createAgent().additionalToolCallbacks(createInput(state))).isEmpty();
+    }
+
+    @Test
     void testAppliedSkillsEventFollowsRunStarted() throws AGUIException {
         AiHubAppliedSkillResolver aiHubAppliedSkillResolver = mock(AiHubAppliedSkillResolver.class);
 

@@ -45,6 +45,7 @@ import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
 import com.bytechef.ee.ai.hub.tool.AiHubToolCallbackWrappers;
 import com.bytechef.ee.ai.hub.tool.NonEmptyToolCallback;
+import com.bytechef.ee.ai.hub.tool.ReadAppliedSkillFileToolCallback;
 import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
 import com.bytechef.ee.ai.hub.tool.memory.AiHubMemoryToolCallbackProvider;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
@@ -92,7 +93,8 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
 
     public static final String APPLIED_SKILLS_EVENT_NAME = "ai-hub-applied-skills";
 
-    public static final String TOOL_CONTEXT_APPLIED_SKILL_IDS_KEY = "bytechef.aiHub.appliedSkillIds";
+    public static final String TOOL_CONTEXT_APPLIED_SKILL_IDS_KEY =
+        ReadAppliedSkillFileToolCallback.TOOL_CONTEXT_APPLIED_SKILL_IDS_KEY;
 
     private static final Logger log = LoggerFactory.getLogger(AiHubSpringAIAgent.class);
 
@@ -163,6 +165,11 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         if (aiHubMemoryToolCallbackProvider != null && memoryOwner != null) {
             additionalToolCallbacks.addAll(
                 wrapToolCallbacks(aiHubMemoryToolCallbackProvider.getToolCallbacks(memoryOwner)));
+        }
+
+        if (aiHubAppliedSkillResolver != null && !appliedSkills(input.state()).isEmpty()) {
+            additionalToolCallbacks.addAll(
+                wrapToolCallbacks(List.of(new ReadAppliedSkillFileToolCallback(aiHubAppliedSkillResolver))));
         }
 
         return additionalToolCallbacks;
