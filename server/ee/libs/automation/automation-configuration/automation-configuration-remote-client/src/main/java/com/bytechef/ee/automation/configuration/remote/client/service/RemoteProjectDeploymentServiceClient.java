@@ -141,4 +141,9 @@ public class RemoteProjectDeploymentServiceClient implements ProjectDeploymentSe
     public void updateEnabled(long id, boolean enabled) {
         throw new UnsupportedOperationException();
     }
+
+    @Override
+    public void updateUuid(long id, UUID uuid) {
+        throw new UnsupportedOperationException();
+    }
 }

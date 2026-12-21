@@ -56,6 +56,15 @@ type PromotionChange {
 }
 
 """
+A resource in the target environment that is not linked to the source being promoted but can be linked to it with
+`linkEnvironmentPromotionTarget`, so that promoting the source updates it instead of creating a new one.
+"""
+type PromotionLinkCandidate {
+    targetId: ID!
+    name: String!
+}
+
+"""
 A dry-run preview of promoting one resource from its source environment to a target environment, returned before
 the caller commits to `promoteToEnvironment`.
 """
@@ -69,6 +78,10 @@ type EnvironmentPromotionPreview {
     connections: [PromotionConnectionMapping!]!
     changes: [PromotionChange!]!
     destructiveChangesHash: String!
+    """
+    When the source has no linked target yet, the resources in the target environment it can be linked to.
+    """
+    linkCandidates: [PromotionLinkCandidate!]!
     warnings: [String!]!
 }
 
@@ -90,6 +103,16 @@ input PromoteToEnvironmentInput {
     targetEnvironmentId: ID!
     connectionMappings: [PromotionConnectionMappingInput!]!
     expectedDestructiveChangesHash: String
+}
+
+"""
+Input for linking a resource in the target environment to the source being promoted.
+"""
+input LinkEnvironmentPromotionTargetInput {
+    resourceType: PromotionResourceType!
+    sourceId: ID!
+    sourceEnvironmentId: ID!
+    targetId: ID!
 }
 
 """
@@ -121,4 +144,10 @@ extend type Mutation {
     Promote a resource into another environment: creates the counterpart on first promotion, syncs it afterwards.
     """
     promoteToEnvironment(input: PromoteToEnvironmentInput!): EnvironmentPromotionResult!
+
+    """
+    Link a resource in the target environment to the source, so that promoting the source updates it instead of
+    creating a new one.
+    """
+    linkEnvironmentPromotionTarget(input: LinkEnvironmentPromotionTargetInput!): Boolean!
 }

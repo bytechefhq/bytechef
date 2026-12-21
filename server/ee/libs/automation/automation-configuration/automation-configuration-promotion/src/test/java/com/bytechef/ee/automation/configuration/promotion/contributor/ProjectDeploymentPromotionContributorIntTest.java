@@ -37,6 +37,7 @@ import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionCandidate;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionMapping;
+import com.bytechef.ee.automation.promotion.dto.PromotionLinkCandidate;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.test.config.PromotionIntTestSharedMocks;
 import com.bytechef.exception.ConfigurationException;
@@ -575,6 +576,79 @@ class ProjectDeploymentPromotionContributorIntTest {
     }
 
     @Test
+    void testLinkCandidatesListTheDeploymentWithTheSameNameInTheTargetEnvironment() {
+        ProjectDeployment sourceProjectDeployment = createProjectDeployment(DEPLOYMENT_NAME);
+
+        long sameNameProjectDeploymentId = getId(
+            fixture.createProjectDeployment(projectId, 1, Environment.STAGING, DEPLOYMENT_NAME, List.of()));
+
+        fixture.createProjectDeployment(projectId, 1, Environment.STAGING, "other-deployment", List.of());
+        fixture.createProjectDeployment(projectId, 1, Environment.PRODUCTION, DEPLOYMENT_NAME, List.of());
+
+        assertThat(linkCandidates(getId(sourceProjectDeployment)))
+            .containsExactly(new PromotionLinkCandidate(sameNameProjectDeploymentId, DEPLOYMENT_NAME));
+    }
+
+    @Test
+    void testLinkMakesTheNextPromotionUpdateTheLinkedDeployment() {
+        ProjectDeployment sourceProjectDeployment = createProjectDeployment(DEPLOYMENT_NAME);
+        long sourceProjectDeploymentId = getId(sourceProjectDeployment);
+
+        long targetProjectDeploymentId = getId(
+            fixture.createProjectDeployment(projectId, 1, Environment.STAGING, DEPLOYMENT_NAME, List.of()));
+
+        projectDeploymentPromotionContributor.link(
+            sourceProjectDeploymentId, Environment.DEVELOPMENT, targetProjectDeploymentId);
+
+        assertThat(projectDeploymentService.getProjectDeployment(targetProjectDeploymentId)
+            .getUuid()).isEqualTo(sourceProjectDeployment.getUuid());
+        assertThat(preview(sourceProjectDeploymentId).existingTargetId()).isEqualTo(targetProjectDeploymentId);
+        assertThat(linkCandidates(sourceProjectDeploymentId)).isEmpty();
+
+        EnvironmentPromotionResult result = promote(sourceProjectDeploymentId, Map.of());
+
+        assertThat(result.created()).isFalse();
+        assertThat(result.targetId()).isEqualTo(targetProjectDeploymentId);
+        assertThat(deploymentCount(Environment.STAGING)).isEqualTo(1);
+    }
+
+    @Test
+    void testLinkRejectsADeploymentOfAnotherProject() {
+        long sourceProjectDeploymentId = getId(createProjectDeployment(DEPLOYMENT_NAME));
+        long otherProjectId = fixture.createProject(workspaceId, "Other Project");
+
+        fixture.addWorkflow(otherProjectId, WORKFLOW_LABEL);
+        fixture.publish(otherProjectId, "v1");
+
+        long otherProjectDeploymentId = getId(
+            fixture.createProjectDeployment(otherProjectId, 1, Environment.STAGING, DEPLOYMENT_NAME, List.of()));
+
+        assertThatThrownBy(
+            () -> projectDeploymentPromotionContributor.link(
+                sourceProjectDeploymentId, Environment.DEVELOPMENT, otherProjectDeploymentId))
+                    .isInstanceOf(ConfigurationException.class)
+                    .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+                    .isEqualTo(EnvironmentPromotionErrorType.LINK_TARGET_INVALID.getErrorKey());
+    }
+
+    @Test
+    void testLinkRejectsASourceThatIsAlreadyLinkedInTheTargetEnvironment() {
+        long sourceProjectDeploymentId = getId(createProjectDeployment(DEPLOYMENT_NAME));
+
+        promote(sourceProjectDeploymentId, Map.of());
+
+        long otherProjectDeploymentId = getId(
+            fixture.createProjectDeployment(projectId, 1, Environment.STAGING, DEPLOYMENT_NAME, List.of()));
+
+        assertThatThrownBy(
+            () -> projectDeploymentPromotionContributor.link(
+                sourceProjectDeploymentId, Environment.DEVELOPMENT, otherProjectDeploymentId))
+                    .isInstanceOf(ConfigurationException.class)
+                    .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+                    .isEqualTo(EnvironmentPromotionErrorType.LINK_TARGET_INVALID.getErrorKey());
+    }
+
+    @Test
     void testPromoteRejectsConnectionMappingForConnectionTheSourceDoesNotUse() {
         long sourceProjectDeploymentId = getId(createProjectDeployment(DEPLOYMENT_NAME));
 
@@ -964,6 +1038,11 @@ class ProjectDeploymentPromotionContributorIntTest {
 
     private EnvironmentPromotionPreview preview(long sourceProjectDeploymentId) {
         return projectDeploymentPromotionContributor.preview(
+            sourceProjectDeploymentId, Environment.DEVELOPMENT, Environment.STAGING);
+    }
+
+    private List<PromotionLinkCandidate> linkCandidates(long sourceProjectDeploymentId) {
+        return projectDeploymentPromotionContributor.linkCandidates(
             sourceProjectDeploymentId, Environment.DEVELOPMENT, Environment.STAGING);
     }
 

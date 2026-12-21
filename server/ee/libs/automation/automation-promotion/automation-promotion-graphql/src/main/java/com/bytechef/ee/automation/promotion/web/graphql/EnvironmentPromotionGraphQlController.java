@@ -11,6 +11,7 @@ import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionMapping;
+import com.bytechef.ee.automation.promotion.dto.PromotionLinkCandidate;
 import com.bytechef.ee.automation.promotion.facade.EnvironmentPromotionFacade;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -48,7 +49,22 @@ public class EnvironmentPromotionGraphQlController {
         EnvironmentPromotionPreview preview = environmentPromotionFacade.preview(
             resourceType, sourceId, sourceEnvironmentId, targetEnvironmentId);
 
-        return toModel(preview);
+        List<PromotionLinkCandidate> linkCandidates = List.of();
+
+        if (preview.existingTargetId() == null) {
+            linkCandidates = environmentPromotionFacade.linkCandidates(
+                resourceType, sourceId, sourceEnvironmentId, targetEnvironmentId);
+        }
+
+        return toModel(preview, linkCandidates);
+    }
+
+    @MutationMapping
+    public boolean linkEnvironmentPromotionTarget(@Argument LinkEnvironmentPromotionTargetInput input) {
+        environmentPromotionFacade.link(
+            input.resourceType(), input.sourceId(), input.sourceEnvironmentId(), input.targetId());
+
+        return true;
     }
 
     @MutationMapping
@@ -64,14 +80,16 @@ public class EnvironmentPromotionGraphQlController {
             connectionMappings, input.expectedDestructiveChangesHash());
     }
 
-    private static EnvironmentPromotionPreviewModel toModel(EnvironmentPromotionPreview preview) {
+    private static EnvironmentPromotionPreviewModel toModel(
+        EnvironmentPromotionPreview preview, List<PromotionLinkCandidate> linkCandidates) {
+
         Environment sourceEnvironment = preview.sourceEnvironment();
         Environment targetEnvironment = preview.targetEnvironment();
 
         return new EnvironmentPromotionPreviewModel(
             preview.resourceType(), preview.sourceId(), sourceEnvironment.ordinal(), targetEnvironment.ordinal(),
             preview.existingTargetId(), preview.existingTargetName(), preview.connections(), preview.changes(),
-            preview.destructiveChangesHash(), preview.warnings());
+            preview.destructiveChangesHash(), linkCandidates, preview.warnings());
     }
 
     record PromoteToEnvironmentInput(
@@ -82,10 +100,14 @@ public class EnvironmentPromotionGraphQlController {
     record PromotionConnectionMappingInput(long sourceConnectionId, long targetConnectionId) {
     }
 
+    record LinkEnvironmentPromotionTargetInput(
+        String resourceType, long sourceId, long sourceEnvironmentId, long targetId) {
+    }
+
     record EnvironmentPromotionPreviewModel(
         String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
         @Nullable Long existingTargetId, @Nullable String existingTargetName,
         List<PromotionConnectionMapping> connections, List<PromotionChange> changes, String destructiveChangesHash,
-        List<String> warnings) {
+        List<PromotionLinkCandidate> linkCandidates, List<String> warnings) {
     }
 }

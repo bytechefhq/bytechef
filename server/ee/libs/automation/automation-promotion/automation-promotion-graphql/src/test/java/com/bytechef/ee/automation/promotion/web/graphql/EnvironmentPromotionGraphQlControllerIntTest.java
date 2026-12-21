@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,6 +20,7 @@ import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionCandidate;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionMapping;
+import com.bytechef.ee.automation.promotion.dto.PromotionLinkCandidate;
 import com.bytechef.ee.automation.promotion.facade.EnvironmentPromotionFacade;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
@@ -357,6 +359,87 @@ class EnvironmentPromotionGraphQlControllerIntTest {
             .isEqualTo("88");
 
         verify(environmentPromotionFacade).promote("TEST_RESOURCE", 4L, 0L, 1L, Map.of(), "expected-hash");
+    }
+
+    @Test
+    void testPreviewWithoutLinkedTargetReturnsLinkCandidates() {
+        EnvironmentPromotionPreview preview = new EnvironmentPromotionPreview(
+            "TEST_RESOURCE", 9L, Environment.DEVELOPMENT, Environment.STAGING, null, null, List.of(),
+            List.of(), List.of(), "");
+
+        when(environmentPromotionFacade.preview("TEST_RESOURCE", 9L, 0L, 1L)).thenReturn(preview);
+        when(environmentPromotionFacade.linkCandidates("TEST_RESOURCE", 9L, 0L, 1L))
+            .thenReturn(List.of(new PromotionLinkCandidate(91L, "chatgpt")));
+
+        graphQlTester
+            .document("""
+                query {
+                    environmentPromotionPreview(
+                        resourceType: TEST_RESOURCE, sourceId: "9", sourceEnvironmentId: "0",
+                        targetEnvironmentId: "1") {
+                        linkCandidates {
+                            name
+                            targetId
+                        }
+                    }
+                }
+                """)
+            .execute()
+            .path("environmentPromotionPreview.linkCandidates[0].targetId")
+            .entity(String.class)
+            .isEqualTo("91")
+            .path("environmentPromotionPreview.linkCandidates[0].name")
+            .entity(String.class)
+            .isEqualTo("chatgpt");
+    }
+
+    @Test
+    void testPreviewWithLinkedTargetSkipsLinkCandidates() {
+        EnvironmentPromotionPreview preview = new EnvironmentPromotionPreview(
+            "TEST_RESOURCE", 10L, Environment.DEVELOPMENT, Environment.STAGING, 101L, "chatgpt", List.of(),
+            List.of(), List.of(), "");
+
+        when(environmentPromotionFacade.preview("TEST_RESOURCE", 10L, 0L, 1L)).thenReturn(preview);
+
+        graphQlTester
+            .document("""
+                query {
+                    environmentPromotionPreview(
+                        resourceType: TEST_RESOURCE, sourceId: "10", sourceEnvironmentId: "0",
+                        targetEnvironmentId: "1") {
+                        linkCandidates {
+                            targetId
+                        }
+                    }
+                }
+                """)
+            .execute()
+            .path("environmentPromotionPreview.linkCandidates")
+            .entityList(Object.class)
+            .hasSize(0);
+
+        verify(environmentPromotionFacade, never()).linkCandidates("TEST_RESOURCE", 10L, 0L, 1L);
+    }
+
+    @Test
+    void testLinkEnvironmentPromotionTargetLinksTheTarget() {
+        graphQlTester
+            .document("""
+                mutation {
+                    linkEnvironmentPromotionTarget(input: {
+                        resourceType: TEST_RESOURCE,
+                        sourceId: "11",
+                        sourceEnvironmentId: "0",
+                        targetId: "111"
+                    })
+                }
+                """)
+            .execute()
+            .path("linkEnvironmentPromotionTarget")
+            .entity(Boolean.class)
+            .isEqualTo(true);
+
+        verify(environmentPromotionFacade).link("TEST_RESOURCE", 11L, 0L, 111L);
     }
 
     @TestConfiguration

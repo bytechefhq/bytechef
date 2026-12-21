@@ -15,6 +15,7 @@ package com.bytechef.ee.automation.promotion.audit;
 public final class EnvironmentPromotionAuditEvents {
 
     public static final String ENVIRONMENT_PROMOTED = "ENVIRONMENT_PROMOTED";
+    public static final String ENVIRONMENT_PROMOTION_TARGET_LINKED = "ENVIRONMENT_PROMOTION_TARGET_LINKED";
 
     private EnvironmentPromotionAuditEvents() {
     }

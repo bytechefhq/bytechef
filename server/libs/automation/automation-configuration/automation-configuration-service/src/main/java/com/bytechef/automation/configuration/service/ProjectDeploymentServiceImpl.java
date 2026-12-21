@@ -195,4 +195,13 @@ public class ProjectDeploymentServiceImpl implements ProjectDeploymentService {
 
         projectDeploymentRepository.save(projectDeployment);
     }
+
+    @Override
+    public void updateUuid(long id, UUID uuid) {
+        ProjectDeployment projectDeployment = getProjectDeployment(id);
+
+        projectDeployment.setUuid(uuid);
+
+        projectDeploymentRepository.save(projectDeployment);
+    }
 }
