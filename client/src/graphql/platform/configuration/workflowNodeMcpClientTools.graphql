@@ -1,0 +1,18 @@
+query workflowNodeMcpClientTools(
+    $workflowId: String!
+    $workflowNodeName: String!
+    $clusterElementWorkflowNodeName: String!
+    $environmentId: ID!
+) {
+    workflowNodeMcpClientTools(
+        workflowId: $workflowId
+        workflowNodeName: $workflowNodeName
+        clusterElementWorkflowNodeName: $clusterElementWorkflowNodeName
+        environmentId: $environmentId
+    ) {
+        name
+        title
+        description
+        readOnly
+    }
+}
