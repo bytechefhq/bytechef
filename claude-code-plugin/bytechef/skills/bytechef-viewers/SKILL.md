@@ -26,6 +26,9 @@ connected yet, use the `bytechef-mcp-setup` skill first.
 `queryDataTable` and `getAssetFileContent` also take a `workspaceId` (from `listWorkspaces`) and an
 `environment` (default `DEVELOPMENT`). The code workflow and custom component tools exist only on
 ByteChef editions that serve them; if a tool is missing, say so instead of guessing.
+
+`getWorkflow` draws the whole canvas in every form, so to show a workflow call it with
+`view: "OUTLINE"`: the user sees the same viewer and you read a short outline instead of the definition.
 <!-- /transport -->
 
 ## How to answer
