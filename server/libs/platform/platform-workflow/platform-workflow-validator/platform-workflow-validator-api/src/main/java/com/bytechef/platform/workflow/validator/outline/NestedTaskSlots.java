@@ -122,7 +122,7 @@ public final class NestedTaskSlots {
         for (JsonNode caseJsonNode : casesJsonNode) {
             JsonNode keyJsonNode = caseJsonNode.get("key");
 
-            String key = keyJsonNode == null ? "" : keyJsonNode.asString();
+            String key = keyJsonNode == null ? "" : keyJsonNode.asString("");
 
             caseGroups.add(new NestedTaskGroup(slotName + "[" + key + "]", tasks(caseJsonNode.get("tasks"))));
         }

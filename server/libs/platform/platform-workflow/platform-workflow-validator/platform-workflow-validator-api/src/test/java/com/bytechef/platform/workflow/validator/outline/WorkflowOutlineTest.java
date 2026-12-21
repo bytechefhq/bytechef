@@ -31,6 +31,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 class WorkflowOutlineTest {
 
     @Test
+    void testAnInputWhoseRequiredIsNotABooleanStillRenders() {
+        assertThat(
+            WorkflowOutline.render(
+                "{\"inputs\": [{\"name\": \"city\", \"required\": \"maybe\"}], \"tasks\": []}", 1, Map.of(),
+                Map.of())).isEqualTo("version 1 | inputs: city");
+    }
+
+    @Test
     void testRendersTheSpecExample() {
         String outline = WorkflowOutline.render(
             OutlineFixtures.SPEC_EXAMPLE, 7, Map.of("slack_1", List.of("missing required: channel")), Map.of());

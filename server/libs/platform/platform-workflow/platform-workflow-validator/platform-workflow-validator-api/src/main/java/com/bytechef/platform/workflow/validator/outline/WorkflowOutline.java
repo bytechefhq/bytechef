@@ -171,7 +171,7 @@ public final class WorkflowOutline {
 
             JsonNode requiredJsonNode = inputJsonNode.get("required");
 
-            if (requiredJsonNode != null && requiredJsonNode.asBoolean()) {
+            if (requiredJsonNode != null && requiredJsonNode.asBoolean(false)) {
                 attributes.add("required");
             }
 
