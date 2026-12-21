@@ -13,6 +13,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkillResolver;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -107,10 +108,13 @@ public class ReadAppliedSkillFileToolCallback implements ToolCallback {
     }
 
     private static List<Long> appliedSkillIds(@Nullable ToolContext toolContext) {
-        if (toolContext == null
-            || !(toolContext.getContext()
-                .get(TOOL_CONTEXT_APPLIED_SKILL_IDS_KEY) instanceof List<?> values)) {
+        if (toolContext == null) {
+            return List.of();
+        }
 
+        Map<String, Object> context = toolContext.getContext();
+
+        if (!(context.get(TOOL_CONTEXT_APPLIED_SKILL_IDS_KEY) instanceof List<?> values)) {
             return List.of();
         }
 

@@ -404,6 +404,22 @@ class AiHubSpringAIAgentTest {
     }
 
     @Test
+    void testApplySelectedSkillsEmitsEmptyEventWhenNoResolverIsConfigured() throws AGUIException {
+        AiHubSpringAIAgent aiHubSpringAIAgent = createAgent();
+
+        State state = verifiedState();
+
+        state.set(AiHubStateKeys.AUTHENTICATED_USER_ID, 7L);
+        state.set(AiHubStateKeys.SELECTED_SKILL_IDS_KEY, List.of("1"));
+
+        CustomEvent customEvent = aiHubSpringAIAgent.applySelectedSkills(state);
+
+        assertThat(customEvent).isNotNull();
+        assertThat(customEvent.getName()).isEqualTo("ai-hub-applied-skills");
+        assertThat(customEvent.getValue()).isEqualTo(Map.of("skills", List.of()));
+    }
+
+    @Test
     void testSystemMessageIncludesAppliedSkillInstructions() throws AGUIException {
         State state = verifiedState();
 

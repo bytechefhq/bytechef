@@ -249,8 +249,9 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         }
     }
 
-    private @Nullable CustomEvent applySelectedSkills(@Nullable State state) {
-        if (aiHubAppliedSkillResolver == null || state == null) {
+    @Nullable
+    CustomEvent applySelectedSkills(@Nullable State state) {
+        if (state == null) {
             return null;
         }
 
@@ -260,16 +261,16 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
             return null;
         }
 
-        List<AiHubAppliedSkill> appliedSkills;
+        List<AiHubAppliedSkill> appliedSkills = List.of();
 
-        try {
-            appliedSkills = aiHubAppliedSkillResolver.resolve(
-                selectedSkillIds, NumberUtils.asLong(state.get(AiHubStateKeys.AUTHENTICATED_USER_ID)));
-        } catch (RuntimeException exception) {
-            log.warn("{}: could not resolve the skills {} applied to the turn", getAgentId(), selectedSkillIds,
-                exception);
-
-            appliedSkills = List.of();
+        if (aiHubAppliedSkillResolver != null) {
+            try {
+                appliedSkills = aiHubAppliedSkillResolver.resolve(
+                    selectedSkillIds, NumberUtils.asLong(state.get(AiHubStateKeys.AUTHENTICATED_USER_ID)));
+            } catch (RuntimeException exception) {
+                log.warn("{}: could not resolve the skills {} applied to the turn", getAgentId(), selectedSkillIds,
+                    exception);
+            }
         }
 
         state.set(AiHubStateKeys.APPLIED_SKILLS, appliedSkills);

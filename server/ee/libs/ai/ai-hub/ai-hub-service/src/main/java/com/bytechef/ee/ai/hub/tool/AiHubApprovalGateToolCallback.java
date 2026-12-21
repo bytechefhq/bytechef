@@ -206,8 +206,9 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
             return null;
         }
 
-        Object appliedSkillIds = toolContext.getContext()
-            .get(ReadAppliedSkillFileToolCallback.TOOL_CONTEXT_APPLIED_SKILL_IDS_KEY);
+        Map<String, Object> context = toolContext.getContext();
+
+        Object appliedSkillIds = context.get(ReadAppliedSkillFileToolCallback.TOOL_CONTEXT_APPLIED_SKILL_IDS_KEY);
 
         if (!(appliedSkillIds instanceof List<?> values)) {
             return null;
