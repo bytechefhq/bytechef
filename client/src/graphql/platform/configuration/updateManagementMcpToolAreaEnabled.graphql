@@ -1,0 +1,3 @@
+mutation updateManagementMcpToolAreaEnabled($area: ManagementMcpToolAreaId!, $enabled: Boolean!) {
+    updateManagementMcpToolAreaEnabled(area: $area, enabled: $enabled)
+}

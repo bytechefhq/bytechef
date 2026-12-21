@@ -1,0 +1,3 @@
+mutation updateManagementMcpToolEnabled($enabled: Boolean!, $toolName: String!) {
+    updateManagementMcpToolEnabled(enabled: $enabled, toolName: $toolName)
+}
