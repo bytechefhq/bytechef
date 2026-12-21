@@ -692,6 +692,44 @@ class JobSyncExecutorIntTest {
     }
 
     @Test
+    void testAwaitJobStoppingOnTimeoutDoesNotReportAJobThatCompletesAsTheWaitTimesOut() {
+        Thread awaitingThread = Thread.currentThread();
+        AtomicLong awaitedJobId = new AtomicLong();
+        AtomicInteger awaitingThreadReads = new AtomicInteger();
+
+        doAnswer(invocation -> {
+            long jobId = invocation.getArgument(0);
+
+            if (Thread.currentThread() == awaitingThread && jobId == awaitedJobId.get() &&
+                awaitingThreadReads.incrementAndGet() == 2) {
+
+                taskGates.release(jobId);
+
+                awaitCondition()
+                    .until(() -> getJobStatus(jobId) == Job.Status.COMPLETED);
+            }
+
+            return jobService.getJob(jobId);
+        }).when(recordingJobService)
+            .getJob(anyLong());
+
+        long jobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_WORKFLOW_ID, Map.of()));
+
+        taskGates.awaitStarted(jobId);
+
+        awaitedJobId.set(jobId);
+
+        AwaitedJob awaitedJob = jobSyncExecutor.awaitJobStoppingOnTimeout(
+            jobId, taskExecutionCompleteEvent -> {}, Duration.ofSeconds(1));
+
+        Job job = awaitedJob.job();
+
+        assertThat(awaitingThreadReads.get()).isGreaterThanOrEqualTo(2);
+        assertThat(awaitedJob.timedOut()).isFalse();
+        assertThat(job.getStatus()).isEqualTo(Job.Status.COMPLETED);
+    }
+
+    @Test
     void testAwaitJobStoppingOnTimeoutReturnsFinishedJob() {
         long jobId = jobSyncExecutor.startJob(new JobParametersDTO(OUTPUT_WORKFLOW_ID, Map.of()));
 
