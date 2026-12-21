@@ -27,6 +27,7 @@ import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -112,6 +113,20 @@ class RegisteredClientServiceIntTest {
                     .containsExactlyInAnyOrder("authorization_code", "refresh_token");
                 assertThat(registeredClient.redirectUris()).containsExactly("http://127.0.0.1/callback");
             });
+    }
+
+    @Test
+    void testGetRegisteredClientsIncludesGrantedScopes() {
+        fixtures.saveClient("client-1");
+        fixtures.saveClient("client-2");
+        fixtures.saveAuthorization("client-1", "alice", Set.of("mcp:management"));
+        fixtures.saveAuthorization("client-1", "bob", Set.of("mcp:automation", "mcp:management"));
+        fixtures.saveExpiredAuthorization("client-2", "carol");
+
+        assertThat(registeredClientService.getRegisteredClients(true))
+            .extracting(RegisteredClientInfo::id, RegisteredClientInfo::grantedScopes)
+            .containsExactlyInAnyOrder(
+                tuple("client-1", List.of("mcp:automation", "mcp:management")), tuple("client-2", List.of()));
     }
 
     @Test

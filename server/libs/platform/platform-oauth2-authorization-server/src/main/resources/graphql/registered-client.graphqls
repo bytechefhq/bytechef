@@ -22,6 +22,7 @@ type RegisteredClient {
     clientName: String
     clientIdIssuedAt: Long
     scopes: [String]
+    grantedScopes: [String]
     authorizationGrantTypes: [String]
     redirectUris: [String]
     grantCount: Int

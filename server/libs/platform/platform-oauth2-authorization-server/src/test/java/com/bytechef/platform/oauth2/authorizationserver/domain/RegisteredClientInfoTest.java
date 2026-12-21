@@ -31,14 +31,16 @@ class RegisteredClientInfoTest {
     void testGrantCountCannotBeNegative() {
         assertThatIllegalArgumentException().isThrownBy(
             () -> new RegisteredClientInfo(
-                "id", "client-id", "name", null, List.of(), List.of(), List.of(), -1, true));
+                "id", "client-id", "name", null, List.of(), List.of(), List.of(), List.of(), -1, true));
     }
 
     @Test
     void testIdAndClientIdAreRequired() {
         assertThatNullPointerException().isThrownBy(
-            () -> new RegisteredClientInfo(null, "client-id", "name", null, List.of(), List.of(), List.of(), 0, true));
+            () -> new RegisteredClientInfo(null, "client-id", "name", null, List.of(), List.of(), List.of(), List.of(),
+                0, true));
         assertThatNullPointerException().isThrownBy(
-            () -> new RegisteredClientInfo("id", null, "name", null, List.of(), List.of(), List.of(), 0, true));
+            () -> new RegisteredClientInfo("id", null, "name", null, List.of(), List.of(), List.of(), List.of(), 0,
+                true));
     }
 }
