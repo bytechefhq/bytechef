@@ -1,8 +1,9 @@
 #
-#Thu Dec 17 15:57:45 CET 2026
+#Mon Dec 21 13:33:53 CET 2026
 @PreAuthorize\ and\ @PostAuthorize\ are\ set\ on\ facade\ methods\ only.=preauthorize-and-postauthorize-are-set-on-facade-methods-only.txt
 @Transactional\ is\ set\ on\ service\ and\ facade\ methods\ only.=transactional-is-set-on-service-and-facade-methods-only.txt
 @Transactional\ is\ set\ on\ services\ and\ facades\ only.=transactional-is-set-on-services-and-facades-only.txt
+Agent\ tools\ call\ facades,\ not\ services.\ When\ a\ tool\ needs\ an\ operation\ no\ facade\ exposes,\ add\ it\ to\ the\ facade.=agent-tools-call-facades-not-services-when-a-tool-needs-an-operation-no-facade-e.txt
 Classes\ annotated\ with\ @Table\ are\ in\ a\ domain\ package.=classes-annotated-with-table-are-in-a-domain-package.txt
 Classes\ named\ *DTO\ are\ in\ a\ dto\ package.=classes-named-dto-are-in-a-dto-package.txt
 Classes\ named\ *ErrorType\ are\ in\ an\ exception\ package.=classes-named-errortype-are-in-an-exception-package.txt
