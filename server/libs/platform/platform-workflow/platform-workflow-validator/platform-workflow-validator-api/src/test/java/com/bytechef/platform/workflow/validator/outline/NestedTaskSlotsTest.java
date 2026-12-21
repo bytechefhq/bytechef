@@ -58,6 +58,16 @@ class NestedTaskSlotsTest {
     }
 
     @Test
+    void testACaseKeyThatIsNotATextDoesNotHideItsTasks() {
+        List<JsonNode> nestedTasks = new ArrayList<>();
+
+        NestedTaskSlots.forEachNestedTask(
+            readTree("{\"cases\": [{\"key\": {\"a\": 1}, \"tasks\": [{\"name\": \"a\"}]}]}"), nestedTasks::add);
+
+        assertThat(nestedTasks).hasSize(1);
+    }
+
+    @Test
     void testNestedTaskGroupsLabelsCasesAndBranches() {
         List<NestedTaskGroup> branchGroups = NestedTaskSlots.nestedTaskGroups(
             "branch/v1",
