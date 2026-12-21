@@ -60,7 +60,7 @@ import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.AwaitedJob;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
-import com.bytechef.platform.job.sync.executor.SuspendingTasks;
+import com.bytechef.platform.workflow.execution.SuspendingTasks;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution.Status;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
