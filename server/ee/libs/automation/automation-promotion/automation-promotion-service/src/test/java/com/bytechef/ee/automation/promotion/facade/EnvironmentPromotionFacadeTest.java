@@ -10,11 +10,16 @@ package com.bytechef.ee.automation.promotion.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
+import com.bytechef.ee.automation.promotion.dto.PromotionChange;
+import com.bytechef.ee.automation.promotion.dto.PromotionChange.Kind;
+import com.bytechef.ee.automation.promotion.dto.PromotionDependency;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
+import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -25,6 +30,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * @version ee
@@ -33,7 +39,116 @@ import org.springframework.beans.factory.ObjectProvider;
  */
 class EnvironmentPromotionFacadeTest {
 
+    private static final PromotionChange KNOWLEDGE_BASE_CHANGE = new PromotionChange(
+        Kind.CREATE, "KNOWLEDGE_BASE", "Handbook", null, "Handbook", null, false);
+    private static final PromotionDependency KNOWLEDGE_BASE_DEPENDENCY = new PromotionDependency(
+        "KNOWLEDGE_BASE", 21L, "Handbook", "Knowledge base \"Handbook\" does not exist in Staging.");
+    private static final PromotionChange ROOT_CHANGE = new PromotionChange(
+        Kind.CREATE, "PROJECT_DEPLOYMENT", "chatgpt", null, "chatgpt", null, false);
+    private static final PromotionChange TABLE_CHANGE = new PromotionChange(
+        Kind.CREATE, "DATA_TABLE", "orders", null, "orders", null, false);
+    private static final PromotionChange TABLE_COLUMN_DELETE = new PromotionChange(
+        Kind.DELETE, "COLUMN", "total", "orders", "total", null, true);
+    private static final PromotionDependency TABLE_DEPENDENCY = new PromotionDependency(
+        "DATA_TABLE", 11L, "orders", "Data table \"orders\" does not exist in Staging.");
+
     private final EnvironmentService environmentService = () -> List.of(Environment.values());
+
+    @Test
+    void testPreviewMergesDependencyChangesAndWarnings() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of(TABLE_DEPENDENCY));
+        EnvironmentPromotionContributor dataTableContributor = dependencyContributor(
+            "DATA_TABLE", 11L, List.of(TABLE_CHANGE, TABLE_COLUMN_DELETE), List.of("rows are not promoted"));
+
+        EnvironmentPromotionPreview preview = newFacade(List.of(rootContributor, dataTableContributor))
+            .preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L);
+
+        assertThat(preview.changes()).containsExactly(ROOT_CHANGE, TABLE_CHANGE, TABLE_COLUMN_DELETE);
+        assertThat(preview.warnings()).containsExactly("root", "Data table \"orders\": rows are not promoted");
+        assertThat(preview.destructiveChangesHash())
+            .isEqualTo(
+                PromotionChangeHashes.destructiveChangesHash(
+                    List.of(ROOT_CHANGE, TABLE_CHANGE, TABLE_COLUMN_DELETE)));
+        assertThat(preview.resourceType()).isEqualTo("PROJECT_DEPLOYMENT");
+    }
+
+    @Test
+    void testPreviewSkipsDependencyTypeWithoutContributor() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of(KNOWLEDGE_BASE_DEPENDENCY));
+
+        EnvironmentPromotionPreview preview = newFacade(List.of(rootContributor))
+            .preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L);
+
+        assertThat(preview.changes()).containsExactly(ROOT_CHANGE);
+        assertThat(preview.warnings())
+            .containsExactly("root", "Knowledge base \"Handbook\" does not exist in Staging.");
+    }
+
+    @Test
+    void testPreviewOrdersDataTablesBeforeKnowledgeBases() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(
+            List.of(KNOWLEDGE_BASE_DEPENDENCY, TABLE_DEPENDENCY));
+        EnvironmentPromotionContributor dataTableContributor = dependencyContributor(
+            "DATA_TABLE", 11L, List.of(TABLE_CHANGE), List.of());
+        EnvironmentPromotionContributor knowledgeBaseContributor = dependencyContributor(
+            "KNOWLEDGE_BASE", 21L, List.of(KNOWLEDGE_BASE_CHANGE), List.of());
+
+        EnvironmentPromotionPreview preview = newFacade(
+            List.of(rootContributor, knowledgeBaseContributor, dataTableContributor))
+                .preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L);
+
+        assertThat(preview.changes()).containsExactly(ROOT_CHANGE, TABLE_CHANGE, KNOWLEDGE_BASE_CHANGE);
+    }
+
+    @Test
+    void testPreviewWarnsWhenADependencyIsNotAccessible() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of(TABLE_DEPENDENCY));
+        EnvironmentPromotionContributor dataTableContributor = mockContributor("DATA_TABLE");
+
+        when(dataTableContributor.preview(11L, Environment.DEVELOPMENT, Environment.STAGING))
+            .thenThrow(new AccessDeniedException("Access Denied"));
+
+        EnvironmentPromotionPreview preview = newFacade(List.of(rootContributor, dataTableContributor))
+            .preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L);
+
+        assertThat(preview.changes()).containsExactly(ROOT_CHANGE);
+        assertThat(preview.warnings())
+            .containsExactly(
+                "root", "You cannot promote data table \"orders\"; the promotion will fail.",
+                "Data table \"orders\" does not exist in Staging.");
+    }
+
+    @Test
+    void testPreviewTurnsADependencyConfigurationErrorIntoAWarning() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of(TABLE_DEPENDENCY));
+        EnvironmentPromotionContributor dataTableContributor = mockContributor("DATA_TABLE");
+
+        when(dataTableContributor.preview(11L, Environment.DEVELOPMENT, Environment.STAGING))
+            .thenThrow(
+                new ConfigurationException(
+                    "Data table has no columns", EnvironmentPromotionErrorType.UNSUPPORTED_RESOURCE_TYPE));
+
+        EnvironmentPromotionPreview preview = newFacade(List.of(rootContributor, dataTableContributor))
+            .preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L);
+
+        assertThat(preview.warnings())
+            .contains("Data table \"orders\" cannot be promoted: Data table has no columns");
+    }
+
+    @Test
+    void testPreviewListsADuplicatedDependencyChangeOnce() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(
+            List.of(TABLE_DEPENDENCY, new PromotionDependency("DATA_TABLE", 12L, "customers", null)));
+        EnvironmentPromotionContributor dataTableContributor = mockContributor("DATA_TABLE");
+
+        stubPreview(dataTableContributor, "DATA_TABLE", 11L, List.of(TABLE_CHANGE), List.of());
+        stubPreview(dataTableContributor, "DATA_TABLE", 12L, List.of(TABLE_CHANGE), List.of());
+
+        EnvironmentPromotionPreview preview = newFacade(List.of(rootContributor, dataTableContributor))
+            .preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L);
+
+        assertThat(preview.changes()).containsExactly(ROOT_CHANGE, TABLE_CHANGE);
+    }
 
     @Test
     void testDuplicateResourceTypeFailsConstruction() {
@@ -184,6 +299,46 @@ class EnvironmentPromotionFacadeTest {
         ObjectProvider<MeterRegistry> meterRegistryProvider = mock(ObjectProvider.class);
 
         return new EnvironmentPromotionFacadeImpl(environmentService, contributors, meterRegistryProvider);
+    }
+
+    private static EnvironmentPromotionContributor dependencyContributor(
+        String resourceType, long sourceId, List<PromotionChange> changes, List<String> warnings) {
+
+        EnvironmentPromotionContributor contributor = mockContributor(resourceType);
+
+        stubPreview(contributor, resourceType, sourceId, changes, warnings);
+
+        return contributor;
+    }
+
+    private static EnvironmentPromotionContributor mockContributor(String resourceType) {
+        EnvironmentPromotionContributor contributor = mock(EnvironmentPromotionContributor.class);
+
+        when(contributor.getResourceType()).thenReturn(resourceType);
+        when(contributor.getPlatformType()).thenReturn(PlatformType.AUTOMATION);
+
+        return contributor;
+    }
+
+    private static EnvironmentPromotionContributor rootContributor(List<PromotionDependency> dependencies) {
+        EnvironmentPromotionContributor contributor = mockContributor("PROJECT_DEPLOYMENT");
+
+        stubPreview(contributor, "PROJECT_DEPLOYMENT", 1L, List.of(ROOT_CHANGE), List.of("root"));
+
+        when(contributor.dependencies(1L, Environment.DEVELOPMENT, Environment.STAGING)).thenReturn(dependencies);
+
+        return contributor;
+    }
+
+    private static void stubPreview(
+        EnvironmentPromotionContributor contributor, String resourceType, long sourceId,
+        List<PromotionChange> changes, List<String> warnings) {
+
+        when(contributor.preview(sourceId, Environment.DEVELOPMENT, Environment.STAGING))
+            .thenReturn(
+                new EnvironmentPromotionPreview(
+                    resourceType, sourceId, Environment.DEVELOPMENT, Environment.STAGING, null, null, List.of(),
+                    warnings, changes, PromotionChangeHashes.destructiveChangesHash(changes)));
     }
 
     private static class RecordingContributor implements EnvironmentPromotionContributor {
