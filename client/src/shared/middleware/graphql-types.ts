@@ -2073,6 +2073,8 @@ export type EnvironmentPromotionPreview = {
   destructiveChangesHash: Scalars['String']['output'];
   existingTargetId?: Maybe<Scalars['ID']['output']>;
   existingTargetName?: Maybe<Scalars['String']['output']>;
+  /** When the source has no linked target yet, the resources in the target environment it can be linked to. */
+  linkCandidates: Array<PromotionLinkCandidate>;
   resourceType: PromotionResourceType;
   sourceEnvironmentId: Scalars['ID']['output'];
   sourceId: Scalars['ID']['output'];
@@ -2554,6 +2556,14 @@ export enum LinkDeleteRule {
   Block = 'BLOCK',
   Clear = 'CLEAR'
 }
+
+/** Input for linking a resource in the target environment to the source being promoted. */
+export type LinkEnvironmentPromotionTargetInput = {
+  resourceType: PromotionResourceType;
+  sourceEnvironmentId: Scalars['ID']['input'];
+  sourceId: Scalars['ID']['input'];
+  targetId: Scalars['ID']['input'];
+};
 
 export type LogEntry = {
   __typename?: 'LogEntry';
@@ -3039,6 +3049,11 @@ export type Mutation = {
   importWorkflowTemplate: Scalars['ID']['output'];
   insertDataTableRow: DataTableRow;
   inviteUser: Scalars['Boolean']['output'];
+  /**
+   * Link a resource in the target environment to the source, so that promoting the source updates it instead of
+   * creating a new one.
+   */
+  linkEnvironmentPromotionTarget: Scalars['Boolean']['output'];
   moveAutomationProjectConfigurationConnectedUsers: ConfigurationMoveResult;
   /** Promote a resource into another environment: creates the counterpart on first promotion, syncs it afterwards. */
   promoteToEnvironment: EnvironmentPromotionResult;
@@ -4016,6 +4031,11 @@ export type MutationInsertDataTableRowArgs = {
 export type MutationInviteUserArgs = {
   email: Scalars['String']['input'];
   role: Scalars['String']['input'];
+};
+
+
+export type MutationLinkEnvironmentPromotionTargetArgs = {
+  input: LinkEnvironmentPromotionTargetInput;
 };
 
 
@@ -5026,6 +5046,16 @@ export type PromotionConnectionMapping = {
 export type PromotionConnectionMappingInput = {
   sourceConnectionId: Scalars['ID']['input'];
   targetConnectionId: Scalars['ID']['input'];
+};
+
+/**
+ * A resource in the target environment that is not linked to the source being promoted but can be linked to it with
+ * `linkEnvironmentPromotionTarget`, so that promoting the source updates it instead of creating a new one.
+ */
+export type PromotionLinkCandidate = {
+  __typename?: 'PromotionLinkCandidate';
+  name: Scalars['String']['output'];
+  targetId: Scalars['ID']['output'];
 };
 
 /**

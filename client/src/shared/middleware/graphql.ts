@@ -18,7 +18,14 @@ export type EnvironmentPromotionPreviewQueryVariables = Exact<{
 }>;
 
 
-export type EnvironmentPromotionPreviewQuery = { environmentPromotionPreview: { destructiveChangesHash: string, existingTargetId: string | null, existingTargetName: string | null, resourceType: Types.PromotionResourceType, sourceEnvironmentId: string, sourceId: string, targetEnvironmentId: string, warnings: Array<string>, changes: Array<{ assetType: string, destructive: boolean, detail: string | null, key: string, kind: Types.PromotionChangeKind, name: string, parentName: string | null }>, connections: Array<{ componentName: string, connectionVersion: number, existingTargetConnectionIds: Array<string>, sourceConnectionId: string, sourceConnectionName: string, suggestedTargetConnectionId: string | null, usedBy: Array<string>, targetCandidates: Array<{ connectionId: string, name: string }> }> } };
+export type EnvironmentPromotionPreviewQuery = { environmentPromotionPreview: { destructiveChangesHash: string, existingTargetId: string | null, existingTargetName: string | null, resourceType: Types.PromotionResourceType, sourceEnvironmentId: string, sourceId: string, targetEnvironmentId: string, warnings: Array<string>, changes: Array<{ assetType: string, destructive: boolean, detail: string | null, key: string, kind: Types.PromotionChangeKind, name: string, parentName: string | null }>, connections: Array<{ componentName: string, connectionVersion: number, existingTargetConnectionIds: Array<string>, sourceConnectionId: string, sourceConnectionName: string, suggestedTargetConnectionId: string | null, usedBy: Array<string>, targetCandidates: Array<{ connectionId: string, name: string }> }>, linkCandidates: Array<{ name: string, targetId: string }> } };
+
+export type LinkEnvironmentPromotionTargetMutationVariables = Exact<{
+  input: Types.LinkEnvironmentPromotionTargetInput;
+}>;
+
+
+export type LinkEnvironmentPromotionTargetMutation = { linkEnvironmentPromotionTarget: boolean };
 
 export type PromoteToEnvironmentMutationVariables = Exact<{
   input: Types.PromoteToEnvironmentInput;
@@ -3903,6 +3910,10 @@ export const EnvironmentPromotionPreviewDocument = new TypedDocumentString(`
     destructiveChangesHash
     existingTargetId
     existingTargetName
+    linkCandidates {
+      name
+      targetId
+    }
     resourceType
     sourceEnvironmentId
     sourceId
@@ -3924,6 +3935,25 @@ export const useEnvironmentPromotionPreviewQuery = <
       {
     queryKey: ['environmentPromotionPreview', variables],
     queryFn: fetcher<EnvironmentPromotionPreviewQuery, EnvironmentPromotionPreviewQueryVariables>(EnvironmentPromotionPreviewDocument, variables),
+    ...options
+  }
+    )};
+
+export const LinkEnvironmentPromotionTargetDocument = new TypedDocumentString(`
+    mutation linkEnvironmentPromotionTarget($input: LinkEnvironmentPromotionTargetInput!) {
+  linkEnvironmentPromotionTarget(input: $input)
+}
+    `);
+
+export const useLinkEnvironmentPromotionTargetMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<LinkEnvironmentPromotionTargetMutation, TError, LinkEnvironmentPromotionTargetMutationVariables, TContext>) => {
+    
+    return useMutation<LinkEnvironmentPromotionTargetMutation, TError, LinkEnvironmentPromotionTargetMutationVariables, TContext>(
+      {
+    mutationKey: ['linkEnvironmentPromotionTarget'],
+    mutationFn: (variables?: LinkEnvironmentPromotionTargetMutationVariables) => fetcher<LinkEnvironmentPromotionTargetMutation, LinkEnvironmentPromotionTargetMutationVariables>(LinkEnvironmentPromotionTargetDocument, variables)(),
     ...options
   }
     )};
