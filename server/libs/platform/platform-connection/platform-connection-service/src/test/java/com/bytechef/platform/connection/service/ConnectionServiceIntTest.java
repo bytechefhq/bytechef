@@ -198,7 +198,7 @@ class ConnectionServiceIntTest {
     }
 
     @Test
-    public void testCreateExternalBackedConnection() {
+    void testCreateExternalBackedConnection() {
         Connection connection = getConnection();
 
         connection.setCredentialStoreType(CredentialStoreType.HASHICORP_VAULT);
@@ -226,7 +226,7 @@ class ConnectionServiceIntTest {
     }
 
     @Test
-    public void testUpdateParametersOnExternalStore() {
+    void testUpdateParametersOnExternalStore() {
         Connection connection = getConnection();
 
         connection.setCredentialStoreType(CredentialStoreType.HASHICORP_VAULT);
@@ -243,7 +243,7 @@ class ConnectionServiceIntTest {
     }
 
     @Test
-    public void testUpdateTagsOnExternalStoreKeepsInlineParametersEmpty() {
+    void testUpdateTagsOnExternalStoreKeepsInlineParametersEmpty() {
         Connection connection = getConnection();
 
         connection.setCredentialStoreType(CredentialStoreType.HASHICORP_VAULT);
@@ -263,7 +263,7 @@ class ConnectionServiceIntTest {
     }
 
     @Test
-    public void testDeleteExternalBackedConnection() {
+    void testDeleteExternalBackedConnection() {
         Connection connection = getConnection();
 
         connection.setCredentialStoreType(CredentialStoreType.HASHICORP_VAULT);
@@ -278,7 +278,7 @@ class ConnectionServiceIntTest {
     }
 
     @Test
-    public void testCreateRefusedWhenStoreReadOnly() {
+    void testCreateRefusedWhenStoreReadOnly() {
         testExternalConnectionCredentialStore.setReadOnly(true);
 
         Connection connection = getConnection();
@@ -290,7 +290,7 @@ class ConnectionServiceIntTest {
     }
 
     @Test
-    public void testRegisterExistingForReadOnlyStore() {
+    void testRegisterExistingForReadOnlyStore() {
         Connection seed = new Connection();
         seed.setCredentialRef("preprovisioned-ref-123");
 
@@ -322,9 +322,10 @@ class ConnectionServiceIntTest {
 
         List<Map<String, ?>> externalSecrets = afterSaveRecordingListener.getExternalSecrets();
 
-        assertThat(externalSecrets).hasSize(2);
-        assertThat(externalSecrets).allSatisfy(
-            externalSecret -> assertThat(externalSecret).isEqualTo(Map.of("key1", "value1")));
+        assertThat(externalSecrets)
+            .hasSize(2)
+            .allSatisfy(
+                externalSecret -> assertThat(externalSecret).isEqualTo(Map.of("key1", "value1")));
     }
 
     @Test
@@ -491,7 +492,7 @@ class ConnectionServiceIntTest {
         }
 
         assertThat(parametersById).containsOnlyKeys(readableConnection.getId(), unreadableConnection.getId());
-        assertThat(parametersById.get(readableConnection.getId())).isEqualTo(Map.of("key1", "value1"));
+        assertThat(parametersById).containsEntry(readableConnection.getId(), Map.of("key1", "value1"));
         assertThat(parametersById.get(unreadableConnection.getId())).isEmpty();
     }
 

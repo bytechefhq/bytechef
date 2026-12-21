@@ -48,11 +48,11 @@ public class ConnectionApplicationIntTest {
     class AwsSecretsManager {
 
         @Autowired
-        private List<CredentialStore> credentialStores;
+        private List<CredentialStore> awsSecretsManagerCredentialStores;
 
         @Test
         void testStoreIsRegistered() {
-            assertThat(credentialStores).extracting(CredentialStore::getType)
+            assertThat(awsSecretsManagerCredentialStores).extracting(CredentialStore::getType)
                 .containsExactlyInAnyOrder(CredentialStoreType.AWS_SECRETS_MANAGER, CredentialStoreType.DATABASE);
         }
     }
@@ -68,11 +68,11 @@ public class ConnectionApplicationIntTest {
     class HashiCorpVault {
 
         @Autowired
-        private List<CredentialStore> credentialStores;
+        private List<CredentialStore> hashiCorpVaultCredentialStores;
 
         @Test
         void testStoreIsRegistered() {
-            assertThat(credentialStores).extracting(CredentialStore::getType)
+            assertThat(hashiCorpVaultCredentialStores).extracting(CredentialStore::getType)
                 .containsExactlyInAnyOrder(CredentialStoreType.DATABASE, CredentialStoreType.HASHICORP_VAULT);
         }
     }

@@ -147,10 +147,12 @@ class ConnectionCredentialStoreGraphQlControllerIntTest {
 
         @Override
         public void storeSecret(CredentialSecret secret, Map<String, ?> payload) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
         public void deleteSecret(CredentialSecret secret) {
+            throw new UnsupportedOperationException();
         }
     }
 }

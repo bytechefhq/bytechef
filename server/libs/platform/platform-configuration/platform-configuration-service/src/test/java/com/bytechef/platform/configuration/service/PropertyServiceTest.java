@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -39,7 +40,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Mockito;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -49,9 +49,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class PropertyServiceTest {
 
     private final CredentialStore databaseStore = stubStore(CredentialStoreType.DATABASE, false);
-    private final PlatformTransactionManager platformTransactionManager = Mockito.mock(
+    private final PlatformTransactionManager platformTransactionManager = mock(
         PlatformTransactionManager.class);
-    private final PropertyRepository propertyRepository = Mockito.mock(PropertyRepository.class);
+    private final PropertyRepository propertyRepository = mock(PropertyRepository.class);
 
     @Test
     void testSaveRoutesToExternalStoreWhenRegistered() {
@@ -439,7 +439,7 @@ class PropertyServiceTest {
     }
 
     private static CredentialStore stubStore(CredentialStoreType type, boolean readOnly) {
-        CredentialStore store = Mockito.mock(CredentialStore.class);
+        CredentialStore store = mock(CredentialStore.class);
 
         when(store.getType()).thenReturn(type);
         when(store.isReadOnly()).thenReturn(readOnly);

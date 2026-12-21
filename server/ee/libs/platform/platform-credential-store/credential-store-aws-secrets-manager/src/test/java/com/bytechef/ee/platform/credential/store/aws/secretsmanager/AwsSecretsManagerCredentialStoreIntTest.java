@@ -96,8 +96,9 @@ class AwsSecretsManagerCredentialStoreIntTest {
 
         Map<String, Object> retrieved = (Map<String, Object>) store.getSecret(connection);
 
-        assertThat(retrieved).containsEntry("apiKey", "secret-value");
-        assertThat(retrieved).containsEntry("extraField", 42);
+        assertThat(retrieved)
+            .containsEntry("apiKey", "secret-value")
+            .containsEntry("extraField", 42);
     }
 
     @Test
@@ -302,7 +303,7 @@ class AwsSecretsManagerCredentialStoreIntTest {
                     .build());
 
             return getSecretValueResponse.secretString();
-        } catch (ResourceNotFoundException resourceNotFoundException) {
+        } catch (ResourceNotFoundException _) {
             return "";
         }
     }

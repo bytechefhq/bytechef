@@ -328,8 +328,10 @@ class McpIntegrationInstanceConfigurationFacadeIntTest {
         integrationInstanceConfigurationWorkflowService.updateEnabled(integrationInstanceConfigurationWorkflowId,
             false);
 
+        List<String> workflowIds = List.of(WORKFLOW_ID);
+
         assertThatThrownBy(() -> mcpIntegrationInstanceConfigurationFacade.createMcpIntegrationInstanceConfiguration(
-            mcpServerId, integrationInstanceConfigurationId, List.of(WORKFLOW_ID)))
+            mcpServerId, integrationInstanceConfigurationId, workflowIds))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(
                     "Workflow " + WORKFLOW_ID + " is turned off in integration instance configuration " +
@@ -343,8 +345,10 @@ class McpIntegrationInstanceConfigurationFacadeIntTest {
     void testCreateRejectsWorkflowMissingFromConfiguration() {
         jdbcTemplate.update("DELETE FROM integration_instance_configuration_workflow");
 
+        List<String> workflowIds = List.of(WORKFLOW_ID);
+
         assertThatThrownBy(() -> mcpIntegrationInstanceConfigurationFacade.createMcpIntegrationInstanceConfiguration(
-            mcpServerId, integrationInstanceConfigurationId, List.of(WORKFLOW_ID)))
+            mcpServerId, integrationInstanceConfigurationId, workflowIds))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(
                     "Workflow " + WORKFLOW_ID + " is turned off in integration instance configuration " +
@@ -364,8 +368,11 @@ class McpIntegrationInstanceConfigurationFacadeIntTest {
 
         createConfigurationWorkflow(SECOND_WORKFLOW_ID, false);
 
+        Long mcpIntegrationInstanceConfigurationId = mcpIntegrationInstanceConfiguration.getId();
+        List<String> workflowIds = List.of(WORKFLOW_ID, SECOND_WORKFLOW_ID);
+
         assertThatThrownBy(() -> mcpIntegrationInstanceConfigurationFacade.updateMcpIntegrationInstanceConfiguration(
-            mcpIntegrationInstanceConfiguration.getId(), List.of(WORKFLOW_ID, SECOND_WORKFLOW_ID)))
+            mcpIntegrationInstanceConfigurationId, workflowIds))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining(SECOND_WORKFLOW_ID + " is turned off");
 
