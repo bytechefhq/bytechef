@@ -90,7 +90,7 @@ class ProjectFacadeImportProjectTest {
             mock(SharedTemplateService.class), mock(TagService.class), mock(WorkflowService.class),
             mock(WorkflowTestConfigurationService.class), mock(WorkflowNodeTestOutputService.class), List.of(),
             List.of(), List.of(),
-            mock(TemplateArchiveService.class));
+            mock(TemplateArchiveService.class), mock(ObjectProvider.class));
     }
 
     @Test

@@ -18,6 +18,8 @@ package com.bytechef.automation.configuration.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.repository.WorkflowCrudRepository;
@@ -26,15 +28,19 @@ import com.bytechef.automation.configuration.config.ProjectAuditIntTestConfigura
 import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfigurationSharedMocks;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.TemplateSource;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.githubproxy.client.WorkflowTemplateProxyClient;
+import com.bytechef.platform.githubproxy.client.model.WorkflowTemplate;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
@@ -90,6 +96,9 @@ class ProjectWorkflowFacadeAuditIntTest {
 
     @Autowired
     private WorkflowCrudRepository workflowCrudRepository;
+
+    @Autowired
+    private WorkflowTemplateProxyClient workflowTemplateProxyClient;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -240,6 +249,45 @@ class ProjectWorkflowFacadeAuditIntTest {
             Map.of(
                 "result", "SUCCESS", "projectId", String.valueOf(projectId), "projectVersion", "1",
                 "workflowUuid", workflowUuid));
+    }
+
+    @Test
+    void testImportWorkflowTemplateRecordsTheTemplateAndTheImportedWorkflow() {
+        WorkflowTemplate workflowTemplate = mock(WorkflowTemplate.class);
+
+        when(workflowTemplate.workflowDefinition()).thenReturn(JsonUtils.readTree(WORKFLOW_DEFINITION));
+        when(workflowTemplateProxyClient.getWorkflowTemplate("audit-template")).thenReturn(workflowTemplate);
+
+        long projectWorkflowId = projectWorkflowFacade.importWorkflowTemplate(
+            projectId, "audit-template", TemplateSource.PREBUILT);
+
+        PersistentAuditEvent persistentAuditEvent = findSingleEvent(
+            ProjectWorkflowAuditEvents.WORKFLOW_TEMPLATE_IMPORTED);
+
+        assertSuccess(persistentAuditEvent);
+        assertData(
+            persistentAuditEvent, "importWorkflowTemplate",
+            Map.of(
+                "result", "SUCCESS", "templateId", "audit-template", "source", "PREBUILT", "projectId",
+                String.valueOf(projectId), "workflowId", String.valueOf(projectWorkflowId)));
+    }
+
+    @Test
+    void testDeniedWorkflowTemplateImportIsRecorded() {
+        authenticate(AuthorityConstants.USER);
+
+        assertThatThrownBy(
+            () -> projectWorkflowFacade.importWorkflowTemplate(projectId, "audit-template", TemplateSource.PREBUILT))
+                .isInstanceOf(AccessDeniedException.class);
+
+        PersistentAuditEvent persistentAuditEvent = findSingleEvent(
+            ProjectWorkflowAuditEvents.WORKFLOW_TEMPLATE_IMPORTED);
+
+        assertData(
+            persistentAuditEvent, "importWorkflowTemplate",
+            Map.of(
+                "result", "DENIED", "templateId", "audit-template", "source", "PREBUILT", "projectId",
+                String.valueOf(projectId)));
     }
 
     private String addWorkflow() {

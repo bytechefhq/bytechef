@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.TemplateSource;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.SharedProjectDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
@@ -221,7 +222,7 @@ public class ProjectGraphQlControllerIntTest {
     @Test
     void testImportProjectTemplate() {
         // Given
-        when(projectFacade.importProjectTemplate(anyString(), anyLong(), eq(true))).thenReturn(456L);
+        when(projectFacade.importProjectTemplate(anyString(), anyLong(), eq(TemplateSource.SHARED))).thenReturn(456L);
 
         // When & Then
         this.graphQlTester
@@ -252,13 +253,13 @@ public class ProjectGraphQlControllerIntTest {
                             Workflow.Format.JSON),
                         List.of(), List.of()))));
 
-        when(projectFacade.getProjectTemplate(eq("tpl-1"), eq(true))).thenReturn(dto);
+        when(projectFacade.getProjectTemplate(eq("tpl-1"), eq(TemplateSource.SHARED))).thenReturn(dto);
 
         // When & Then
         this.graphQlTester
             .document("""
                 query {
-                    projectTemplate(id: \"tpl-1\", sharedProject: true) {
+                    projectTemplate(id: \"tpl-1\", source: SHARED) {
                         id
                         description
                         featured

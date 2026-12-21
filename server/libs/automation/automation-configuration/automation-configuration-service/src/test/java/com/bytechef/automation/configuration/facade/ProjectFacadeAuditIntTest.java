@@ -28,6 +28,7 @@ import com.bytechef.automation.configuration.audit.ProjectAuditEvents;
 import com.bytechef.automation.configuration.config.ProjectAuditIntTestConfiguration;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfigurationSharedMocks;
+import com.bytechef.automation.configuration.domain.TemplateSource;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
@@ -392,7 +393,7 @@ class ProjectFacadeAuditIntTest {
         when(gitHubProxyClient.getRaw(any(), any(), any(), any(), eq(null), eq(null), eq(null)))
             .thenReturn(createProjectArchive("Template Project"));
 
-        long projectId = projectFacade.importProjectTemplate(templateId, workspace.getId(), false);
+        long projectId = projectFacade.importProjectTemplate(templateId, workspace.getId(), TemplateSource.PREBUILT);
 
         assertThat(projectRepository.findById(projectId)).isPresent();
 
@@ -402,7 +403,8 @@ class ProjectFacadeAuditIntTest {
         assertData(
             persistentAuditEvent, "importProjectTemplate",
             Map.of(
-                "result", "SUCCESS", "templateId", templateId, "projectId", String.valueOf(projectId),
+                "result", "SUCCESS", "templateId", templateId, "source", "PREBUILT", "projectId",
+                String.valueOf(projectId),
                 "workspaceId", String.valueOf(workspace.getId())));
     }
 
@@ -410,9 +412,10 @@ class ProjectFacadeAuditIntTest {
     void testImportOfAnUnknownSharedTemplateIsRecordedAsAnError() {
         String templateId = String.valueOf(UUID.randomUUID());
 
-        assertThatThrownBy(() -> projectFacade.importProjectTemplate(templateId, workspace.getId(), true))
-            .isExactlyInstanceOf(RuntimeException.class)
-            .hasCauseInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(
+            () -> projectFacade.importProjectTemplate(templateId, workspace.getId(), TemplateSource.SHARED))
+                .isExactlyInstanceOf(RuntimeException.class)
+                .hasCauseInstanceOf(IllegalArgumentException.class);
 
         PersistentAuditEvent persistentAuditEvent = findSingleEvent(ProjectAuditEvents.PROJECT_TEMPLATE_IMPORTED);
 
@@ -420,6 +423,7 @@ class ProjectFacadeAuditIntTest {
             persistentAuditEvent, "importProjectTemplate",
             Map.of(
                 "result", "ERROR", "errorClass", RuntimeException.class.getName(), "templateId", templateId,
+                "source", "SHARED",
                 "workspaceId", String.valueOf(workspace.getId())));
     }
 

@@ -18,6 +18,7 @@ package com.bytechef.automation.configuration.facade;
 
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.TemplateSource;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedWorkflowDTO;
 import com.bytechef.automation.configuration.dto.WorkflowTemplateDTO;
@@ -64,7 +65,7 @@ public interface ProjectWorkflowFacade {
 
     long getWorkflowProjectId(String workflowId);
 
-    WorkflowTemplateDTO getWorkflowTemplate(String id, boolean sharedWorkflow);
+    WorkflowTemplateDTO getWorkflowTemplate(String id, TemplateSource source);
 
     SampleOutputSaveResult saveWorkflowNodeSampleOutput(
         String workflowId, String workflowNodeName, Object sampleOutput, long environmentId);
@@ -72,7 +73,7 @@ public interface ProjectWorkflowFacade {
     void saveWorkflowTestConnection(
         String workflowId, String workflowNodeName, String connectionKey, long connectionId, long environmentId);
 
-    long importWorkflowTemplate(long projectId, String id, boolean sharedWorkflow);
+    long importWorkflowTemplate(long projectId, String id, TemplateSource source);
 
     void restoreProjectVersionWorkflow(long projectId, int projectVersion, String workflowUuid);
 

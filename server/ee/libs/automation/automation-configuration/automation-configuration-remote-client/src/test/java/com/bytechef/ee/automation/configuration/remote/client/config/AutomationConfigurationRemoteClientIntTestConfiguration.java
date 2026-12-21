@@ -33,6 +33,7 @@ import com.bytechef.automation.ai.mcp.security.McpServerOwnershipResolver;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerServiceImpl;
 import com.bytechef.automation.configuration.callback.ProjectCallback;
 import com.bytechef.automation.configuration.callback.ProjectWorkflowCallback;
+import com.bytechef.automation.configuration.facade.OrganizationTemplateReader;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacadeImpl;
@@ -290,6 +291,7 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
 
     @Bean
     ProjectFacade projectFacade(
+        ObjectProvider<OrganizationTemplateReader> organizationTemplateReaderProvider,
         ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider,
         ProjectDeploymentService projectDeploymentService, ProjectService projectService,
         ProjectWorkflowService projectWorkflowService, WorkflowService workflowService) {
@@ -304,7 +306,7 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
             Mockito.mock(SharedTemplateFileStorage.class), Mockito.mock(SharedTemplateService.class),
             Mockito.mock(TagService.class), workflowService, Mockito.mock(WorkflowTestConfigurationService.class),
             Mockito.mock(WorkflowNodeTestOutputService.class), List.of(), List.of(), List.of(),
-            Mockito.mock(TemplateArchiveService.class));
+            Mockito.mock(TemplateArchiveService.class), organizationTemplateReaderProvider);
     }
 
     @Bean
