@@ -131,22 +131,29 @@ public class ManagementMcpServerConfiguration {
             .map(toolSpecification -> {
                 McpSchema.Tool tool = toolSpecification.tool();
 
-                if (tool.annotations() != null) {
+                McpSchema.ToolAnnotations toolAnnotations = tool.annotations();
+
+                if (toolAnnotations != null && toolAnnotations.readOnlyHint() != null) {
                     return toolSpecification;
                 }
 
+                String annotationTitle = toolAnnotations == null ? null : toolAnnotations.title();
+
                 McpSchema.Tool annotatedTool = new McpSchema.Tool(
                     tool.name(), tool.title(), tool.description(), tool.inputSchema(), tool.outputSchema(),
-                    toApprovalHints(tool.name(), destructiveToolNames), tool.meta(), tool.icons());
+                    toApprovalHints(tool.name(), annotationTitle, destructiveToolNames), tool.meta(), tool.icons());
 
                 return new McpServerFeatures.AsyncToolSpecification(annotatedTool, toolSpecification.callHandler());
             })
             .toList();
     }
 
-    static McpSchema.ToolAnnotations toApprovalHints(String toolName, Set<String> destructiveToolNames) {
+    static McpSchema.ToolAnnotations toApprovalHints(
+        String toolName, @Nullable String title, Set<String> destructiveToolNames) {
+
         if (destructiveToolNames.contains(toolName) || ToolApprovalDefaults.isGatedByPrefix(toolName)) {
             return McpSchema.ToolAnnotations.builder()
+                .title(title)
                 .readOnlyHint(false)
                 .destructiveHint(true)
                 .build();
@@ -154,11 +161,13 @@ public class ManagementMcpServerConfiguration {
 
         if (ToolApprovalDefaults.isReadOnlyByPrefix(toolName)) {
             return McpSchema.ToolAnnotations.builder()
+                .title(title)
                 .readOnlyHint(true)
                 .build();
         }
 
         return McpSchema.ToolAnnotations.builder()
+            .title(title)
             .readOnlyHint(false)
             .destructiveHint(false)
             .build();

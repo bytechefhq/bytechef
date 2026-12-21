@@ -75,7 +75,6 @@ final class McpAppToolSpecifications {
 
         toolBuilder.annotations(McpSchema.ToolAnnotations.builder()
             .title(title)
-            .readOnlyHint(true)
             .build());
 
         var delegateCallHandler = toolSpecification.callHandler();

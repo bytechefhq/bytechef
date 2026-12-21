@@ -72,6 +72,36 @@ class ManagementMcpServerApprovalHintsTest {
         assertThat(toolSpecifications.getFirst()).isSameAs(annotatedToolSpecification);
     }
 
+    @Test
+    void testAttachApprovalHintsKeepsTheTitleAndAddsHintsToAViewerTool() {
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications =
+            ManagementMcpServerConfiguration.attachApprovalHints(
+                List.of(
+                    toolSpecification("testWorkflow", titleAnnotations("Test Workflow")),
+                    toolSpecification("getWorkflowExecution", titleAnnotations("Get Workflow Execution"))),
+                Set.of("testWorkflow"));
+
+        Map<String, McpSchema.ToolAnnotations> annotations = toolSpecifications.stream()
+            .map(McpServerFeatures.AsyncToolSpecification::tool)
+            .collect(Collectors.toMap(McpSchema.Tool::name, McpSchema.Tool::annotations));
+
+        assertThat(annotations.get("testWorkflow")).satisfies(toolAnnotations -> {
+            assertThat(toolAnnotations.title()).isEqualTo("Test Workflow");
+            assertThat(toolAnnotations.readOnlyHint()).isFalse();
+            assertThat(toolAnnotations.destructiveHint()).isTrue();
+        });
+        assertThat(annotations.get("getWorkflowExecution")).satisfies(toolAnnotations -> {
+            assertThat(toolAnnotations.title()).isEqualTo("Get Workflow Execution");
+            assertThat(toolAnnotations.readOnlyHint()).isTrue();
+        });
+    }
+
+    private static McpSchema.ToolAnnotations titleAnnotations(String title) {
+        return McpSchema.ToolAnnotations.builder()
+            .title(title)
+            .build();
+    }
+
     private static McpServerFeatures.AsyncToolSpecification toolSpecification(
         String toolName, McpSchema.ToolAnnotations toolAnnotations) {
 
