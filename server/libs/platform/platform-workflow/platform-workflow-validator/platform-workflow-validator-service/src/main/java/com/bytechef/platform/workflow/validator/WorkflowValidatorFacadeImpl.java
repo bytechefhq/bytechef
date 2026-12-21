@@ -54,6 +54,7 @@ import com.bytechef.platform.workflow.task.dispatcher.domain.TaskDispatcherDefin
 import com.bytechef.platform.workflow.task.dispatcher.map.MapDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import com.bytechef.platform.workflow.validator.model.PropertyInfo;
+import com.bytechef.platform.workflow.validator.outline.NestedTaskSlots;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -388,7 +389,7 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
 
         appendFormulaErrors(parametersJsonNode, "", nameJsonNode.asString(), errors);
 
-        WorkflowValidator.forEachNestedTask(
+        NestedTaskSlots.forEachNestedTask(
             parametersJsonNode, nestedTaskJsonNode -> appendNodeFormulaErrors(nestedTaskJsonNode, errors));
     }
 
@@ -479,7 +480,7 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
 
         appendMissingClusterElementDefinitions(nodeJsonNode.get("clusterElements"), errors);
 
-        WorkflowValidator.forEachNestedTask(
+        NestedTaskSlots.forEachNestedTask(
             nodeJsonNode.get("parameters"),
             nestedTaskJsonNode -> appendMissingNodeDefinition(nestedTaskJsonNode, false, errors));
     }
@@ -628,7 +629,7 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
 
         appendMissingClusterElementConnections(nodeJsonNode.get("clusterElements"), connections, errors);
 
-        WorkflowValidator.forEachNestedTask(
+        NestedTaskSlots.forEachNestedTask(
             nodeJsonNode.get("parameters"),
             nestedTaskJsonNode -> appendMissingNodeConnection(nestedTaskJsonNode, workflowId, environmentId, errors));
     }
@@ -889,7 +890,7 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
             return;
         }
 
-        WorkflowValidator.forEachNestedTask(
+        NestedTaskSlots.forEachNestedTask(
             parametersJsonNode,
             nestedTaskJsonNode -> addNodeOutput(
                 nestedTaskJsonNode, false, workflowId, environmentId, outputMap, variableOutputMap,
