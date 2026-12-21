@@ -41,7 +41,27 @@ const unscheduledAgent = {
     title: 'Plain Bot',
 };
 
-const renderProjectAgentListItem = (agent: typeof scheduledAgent | typeof unscheduledAgent, path = '/start') =>
+const toolAgent = {
+    channels: [
+        {channelType: 'chat', parameters: {}},
+        {channelType: 'slack', parameters: {}},
+    ],
+    elements: [
+        {kind: 'TOOL', parameters: {actionName: 'sendEmail', componentName: 'gmail'}},
+        {kind: 'TOOL', parameters: {actionName: 'searchEmail', componentName: 'gmail'}},
+        {kind: 'TOOL', parameters: {actionName: 'createPage', componentName: 'notion'}},
+        {kind: 'MODEL', parameters: {componentName: 'openAi'}},
+    ],
+    id: 'agent-3',
+    lastModifiedDate: '2024-01-15T10:00:00',
+    projectId: '1',
+    title: 'Tool Bot',
+};
+
+const renderProjectAgentListItem = (
+    agent: typeof scheduledAgent | typeof unscheduledAgent | typeof toolAgent,
+    path = '/start'
+) =>
     render(
         <TooltipProvider>
             <MemoryRouter initialEntries={[path]}>
@@ -76,11 +96,20 @@ describe('ProjectAgentListItem', () => {
         expect(schedule.closest('div')?.parentElement).toContainElement(screen.getAllByText(/Modified at/)[0]);
     });
 
-    it('shows the agent channels as chips, leaving the schedule to its own column', () => {
+    it('shows the agent channels as triggers, leaving the schedule to its own column', () => {
         renderProjectAgentListItem(scheduledAgent);
 
         expect(screen.getByText('Chat')).toBeInTheDocument();
         expect(screen.queryByText('schedule')).not.toBeInTheDocument();
+    });
+
+    it('shows every trigger channel and one icon per tool component, as a workflow row does', () => {
+        renderProjectAgentListItem(toolAgent);
+
+        expect(screen.getByText('Chat')).toBeInTheDocument();
+        expect(screen.getByText('Slack')).toBeInTheDocument();
+        expect(screen.getAllByLabelText('Workflow component icon')).toHaveLength(2);
+        expect(screen.getByText('+2')).toBeInTheDocument();
     });
 
     it('renders no schedule summary for an unscheduled agent', () => {

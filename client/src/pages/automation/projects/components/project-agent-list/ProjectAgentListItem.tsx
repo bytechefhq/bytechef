@@ -1,17 +1,26 @@
+import Badge from '@/components/Badge/Badge';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import AgentChannelChips from '@/pages/automation/agents/components/AgentChannelChips';
+import AgentChannelIcon from '@/pages/automation/agents/components/AgentChannelIcon';
 import AgentsLeftSidebarDropdownMenu from '@/pages/automation/agents/components/AgentsLeftSidebarDropdownMenu';
+import {useAiAgentChannelDefinitions} from '@/pages/automation/agents/hooks/useAiAgentChannelDefinitions';
 import {describeCadence, fromCadenceParameters} from '@/pages/automation/agents/utils/agentScheduleCron';
 import getAgentPath from '@/pages/automation/agents/utils/getAgentPath';
+import {WorkflowComponentIconDefinitionType} from '@/pages/automation/project/components/projects-sidebar/components/WorkflowComponentsIcon';
+import WorkflowComponentsList from '@/shared/components/WorkflowComponentsList';
 import WorkflowDescriptionTooltip from '@/shared/components/workflow/WorkflowDescriptionTooltip';
 import openInPlace from '@/shared/util/openInPlace';
 import {CalendarClockIcon} from 'lucide-react';
-import {useMemo} from 'react';
+import {Fragment, useMemo} from 'react';
 import {Link} from 'react-router-dom';
+
+const OMITTED_CHANNEL_TYPES = ['schedule', 'workflowCall'];
+
+const EMPTY_DEFINITIONS: Record<string, WorkflowComponentIconDefinitionType | undefined> = {};
 
 export interface ProjectAgentListItemAgentI {
     channels?: ({channelType?: string | null; parameters?: unknown} | null)[] | null;
     description?: string | null;
+    elements?: ({kind?: string | null; parameters?: unknown} | null)[] | null;
     id: string;
     lastModifiedDate?: string | null;
     projectId: string;
@@ -20,10 +29,45 @@ export interface ProjectAgentListItemAgentI {
 
 interface ProjectAgentListItemProps {
     agent: ProjectAgentListItemAgentI;
+    componentDefinitions?: Record<string, WorkflowComponentIconDefinitionType | undefined>;
     onAgentOpen?: (agent: ProjectAgentListItemAgentI) => void;
 }
 
-const ProjectAgentListItem = ({agent, onAgentOpen}: ProjectAgentListItemProps) => {
+const ProjectAgentListItem = ({
+    agent,
+    componentDefinitions = EMPTY_DEFINITIONS,
+    onAgentOpen,
+}: ProjectAgentListItemProps) => {
+    const {definitionsByType} = useAiAgentChannelDefinitions();
+
+    const triggers = useMemo(
+        () =>
+            (agent.channels ?? [])
+                .map((channel) => channel?.channelType)
+                .filter(
+                    (channelType): channelType is string =>
+                        !!channelType && !OMITTED_CHANNEL_TYPES.includes(channelType)
+                )
+                .map((channelType) => ({
+                    channelType,
+                    icon: definitionsByType[channelType]?.icon,
+                    label: definitionsByType[channelType]?.title || channelType,
+                })),
+        [agent.channels, definitionsByType]
+    );
+
+    const toolComponentNames = useMemo(
+        () => [
+            ...new Set(
+                (agent.elements ?? [])
+                    .filter((element) => element?.kind === 'TOOL')
+                    .map((element) => (element?.parameters as Record<string, unknown> | undefined)?.componentName)
+                    .filter((componentName): componentName is string => typeof componentName === 'string')
+            ),
+        ],
+        [agent.elements]
+    );
+
     const scheduleSummary = useMemo(
         () =>
             (agent.channels ?? [])
@@ -55,7 +99,23 @@ const ProjectAgentListItem = ({agent, onAgentOpen}: ProjectAgentListItemProps) =
                     </WorkflowDescriptionTooltip>
                 </div>
 
-                <AgentChannelChips channels={agent.channels} className="ml-6 hidden sm:flex" />
+                <div className="ml-6 hidden items-center gap-1 sm:flex">
+                    {triggers.map(({channelType, icon, label}, index) => (
+                        <Fragment key={`${channelType}-${index}`}>
+                            <div className="flex shrink-0 items-center justify-center rounded-full border border-stroke-neutral-primary bg-surface-neutral-primary p-1">
+                                <AgentChannelIcon channelType={channelType} className="size-5" icon={icon} />
+                            </div>
+
+                            <Badge className="shrink-0" label={label} styleType="outline-outline" weight="semibold" />
+                        </Fragment>
+                    ))}
+
+                    <WorkflowComponentsList
+                        filteredComponentNames={toolComponentNames}
+                        workflowComponentDefinitions={componentDefinitions}
+                        workflowTaskDispatcherDefinitions={EMPTY_DEFINITIONS}
+                    />
+                </div>
             </Link>
 
             <div className="flex min-h-9 items-center justify-end gap-x-6">
