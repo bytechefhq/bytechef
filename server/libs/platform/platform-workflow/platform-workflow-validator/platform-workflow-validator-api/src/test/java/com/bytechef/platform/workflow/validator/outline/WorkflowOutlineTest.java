@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * @author Ivica Cardic
@@ -178,6 +180,71 @@ class WorkflowOutlineTest {
             OutlineFixtures.SPEC_EXAMPLE, 7, Map.of("", List.of("workflow error")), Map.of());
 
         assertThat(outline).doesNotContain("workflow error");
+    }
+
+    @Test
+    void testShowsTheLabelOfEveryNodeKind() {
+        String definition = """
+            {"label": "Leads", "triggers": [
+                {"name": "trigger_1", "type": "webhook/v1/autoRespond", "label": "New lead"}],
+            "tasks": [
+                {"name": "slack_1", "type": "slack/v1/send", "label": "Notify sales"},
+                {"name": "condition_1", "type": "condition/v1", "label": "Is it big?", "parameters": {"caseTrue": [
+                    {"name": "slack_2", "type": "slack/v1/send", "label": "Notify the boss"}]}},
+                {"name": "aiAgent_1", "type": "aiAgent/v1/chat", "clusterElements": {
+                    "model": {"name": "openAi_1", "type": "openAi/v1/model", "label": "Cheap model"},
+                    "tools": [
+                        {"name": "gmail_1", "type": "gmail/v1/send", "label": "Reply"},
+                        {"name": "gmail_2", "type": "gmail/v1/get"}]}}]}
+            """;
+
+        assertThat(WorkflowOutline.render(definition, 1, Map.of("slack_1", List.of("e1")), Map.of())).isEqualTo(
+            """
+                version 1 | label "Leads"
+                trigger  trigger_1  webhook/v1/autoRespond  "New lead"
+                task  slack_1  slack/v1/send  "Notify sales"  ! e1
+                task  condition_1  condition/v1  "Is it big?"
+                  caseTrue:
+                    task  slack_2  slack/v1/send  "Notify the boss"
+                task  aiAgent_1  aiAgent/v1/chat
+                  model: openAi_1  openAi/v1/model  "Cheap model"
+                  tools: [gmail_1  gmail/v1/send  "Reply", gmail_2  gmail/v1/get]""");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "httpClient/v1/get, HTTP Client", "fork-join/v1, Fork/Join", "openAi/v1/model, OpenAI",
+        "slack/v1/send, slack_1",
+        "slack/v1/send, ' '"
+    })
+    void testLeavesOutALabelThatRepeatsTheComponentOrTheName(String type, String label) {
+        String definition =
+            "{\"tasks\": [{\"name\": \"slack_1\", \"type\": \"%s\", \"label\": \"%s\"}]}".formatted(type, label);
+
+        assertThat(WorkflowOutline.render(definition, 1, Map.of(), Map.of())).isEqualTo(
+            "version 1\ntask  slack_1  " + type);
+    }
+
+    @Test
+    void testKeepsALabelOnOneLine() {
+        String definition = """
+            {"label": "Leads\\ntask  x_1", "tasks": [
+                {"name": "slack_1", "type": "slack/v1/send", "label": "Say \\"hi\\"\\n  task  fake_1  gmail/v1/send"}]}
+            """;
+
+        assertThat(WorkflowOutline.render(definition, 1, Map.of(), Map.of())).isEqualTo(
+            """
+                version 1 | label "Leads task x_1"
+                task  slack_1  slack/v1/send  "Say 'hi' task fake_1 gmail/v1/send\"""");
+    }
+
+    @Test
+    void testKeepsALabelInAnotherScript() {
+        String definition =
+            "{\"tasks\": [{\"name\": \"slack_1\", \"type\": \"slack/v1/send\", \"label\": \"\u901a\u77e5\"}]}";
+
+        assertThat(WorkflowOutline.render(definition, 1, Map.of(), Map.of())).isEqualTo(
+            "version 1\ntask  slack_1  slack/v1/send  \"\u901a\u77e5\"");
     }
 
     @Test

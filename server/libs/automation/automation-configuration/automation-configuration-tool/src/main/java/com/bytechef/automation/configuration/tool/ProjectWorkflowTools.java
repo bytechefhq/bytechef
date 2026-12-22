@@ -124,7 +124,7 @@ public class ProjectWorkflowTools {
         "Names of the nodes to return in full, with the outline. Use this to read the nodes you are about to change.";
     static final String GET_WORKFLOW_VIEW_DESCRIPTION =
         "FULL (default) returns the whole definition. OUTLINE returns a short outline instead: one line per node " +
-            "with its name, type and validation errors, nested by slot.";
+            "with its name, type, label in quotes and validation errors, nested by slot.";
 
     static final String UPDATE_WORKFLOW_OPERATIONS_DESCRIPTION =
         " To change parameters of existing nodes, pass operations instead of definition: each names a node and either "
