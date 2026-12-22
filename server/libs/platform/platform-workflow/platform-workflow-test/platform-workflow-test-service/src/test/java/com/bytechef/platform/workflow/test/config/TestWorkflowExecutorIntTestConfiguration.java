@@ -127,6 +127,11 @@ import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
 import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.MethodExecutor;
 import org.springframework.expression.TypedValue;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.publisher.SignalType;
+import reactor.core.publisher.Sinks;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -502,7 +507,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
                         yield AI_AGENT_RESPONSE;
                     }
                     case FAIL -> throw new IllegalStateException(FAILED_TASK_MESSAGE);
-                    case RESPOND -> metadata.containsKey(MetadataConstants.RESUME_DATA)
+                    case RESPOND, STREAM_UNTIL_TOOL_STEP -> metadata.containsKey(MetadataConstants.RESUME_DATA)
                         ? metadata.get(MetadataConstants.RESUME_DATA) : AI_AGENT_RESPONSE;
                     case SUSPEND -> new Suspend(
                         Map.of(MetadataConstants.TEST_RUN_INTERACTION, Map.of("type", "approval_request")), null);
@@ -545,6 +550,19 @@ public class TestWorkflowExecutorIntTestConfiguration {
             return;
         }
 
+        if (behavior == AiAgentCalls.Behavior.STREAM_UNTIL_TOOL_STEP) {
+            Flux<String> flux = Flux.just(STREAMED_CHUNK)
+                .concatWith(aiAgentCalls.createToolStep());
+
+            Disposable disposable = flux.subscribe(sseEmitter::send, sseEmitter::error, sseEmitter::complete);
+
+            sseEmitter.addTimeoutListener(disposable::dispose);
+
+            aiAgentCalls.streamStartedLatch.countDown();
+
+            return;
+        }
+
         sseEmitter.send(STREAMED_CHUNK);
 
         if (behavior == AiAgentCalls.Behavior.BLOCK) {
@@ -579,7 +597,11 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
         private final List<AiAgentCall> calls = new CopyOnWriteArrayList<>();
         private final AtomicReference<Behavior> nextBehavior = new AtomicReference<>(Behavior.RESPOND);
+        private volatile CountDownLatch streamCancelledLatch = new CountDownLatch(1);
+        private volatile CountDownLatch streamStartedLatch = new CountDownLatch(1);
         private final AtomicReference<ClusterElementCallRef> suspendedCallRef = new AtomicReference<>();
+        private final AtomicInteger toolStepCount = new AtomicInteger();
+        private volatile Sinks.One<String> toolStepSink = Sinks.one();
 
         public List<AiAgentCall> get() {
             return List.copyOf(calls);
@@ -593,6 +615,24 @@ public class TestWorkflowExecutorIntTestConfiguration {
             nextBehavior.set(Behavior.FAIL);
         }
 
+        public boolean awaitStreamCancelled(long timeout, TimeUnit timeUnit) throws InterruptedException {
+            return streamCancelledLatch.await(timeout, timeUnit);
+        }
+
+        public boolean isStreamStarted() {
+            return streamStartedLatch.getCount() == 0;
+        }
+
+        public int releaseToolStep() {
+            toolStepSink.tryEmitValue(TOOL_INPUT);
+
+            return toolStepCount.get();
+        }
+
+        public void streamNextCallUntilToolStep() {
+            nextBehavior.set(Behavior.STREAM_UNTIL_TOOL_STEP);
+        }
+
         public void suspendNextCall() {
             nextBehavior.set(Behavior.SUSPEND);
         }
@@ -600,7 +640,27 @@ public class TestWorkflowExecutorIntTestConfiguration {
         public void reset() {
             calls.clear();
             nextBehavior.set(Behavior.RESPOND);
+            streamCancelledLatch = new CountDownLatch(1);
+            streamStartedLatch = new CountDownLatch(1);
             suspendedCallRef.set(null);
+            toolStepCount.set(0);
+            toolStepSink = Sinks.one();
+        }
+
+        private Mono<String> createToolStep() {
+            CountDownLatch currentStreamCancelledLatch = streamCancelledLatch;
+
+            return toolStepSink.asMono()
+                .doFinally(signalType -> {
+                    if (signalType == SignalType.CANCEL) {
+                        currentStreamCancelledLatch.countDown();
+                    }
+                })
+                .map(toolInput -> {
+                    toolStepCount.incrementAndGet();
+
+                    return TOOL_OUTPUT;
+                });
         }
 
         private Behavior recordCall(Map<String, ?> parameters, Map<String, ?> metadata) {
@@ -614,7 +674,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
         }
 
         private enum Behavior {
-            BLOCK, FAIL, RESPOND, SUSPEND
+            BLOCK, FAIL, RESPOND, STREAM_UNTIL_TOOL_STEP, SUSPEND
         }
     }
 
@@ -732,6 +792,10 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
         public boolean awaitEntered(long timeout, TimeUnit timeUnit) throws InterruptedException {
             return enteredLatch.await(timeout, timeUnit);
+        }
+
+        public boolean isEntered() {
+            return enteredLatch.getCount() == 0;
         }
 
         public boolean isInterrupted() {

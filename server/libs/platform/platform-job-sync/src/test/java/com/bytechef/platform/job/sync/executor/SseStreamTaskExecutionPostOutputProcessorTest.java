@@ -18,6 +18,7 @@ package com.bytechef.platform.job.sync.executor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -38,6 +39,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -315,10 +317,81 @@ class SseStreamTaskExecutionPostOutputProcessorTest {
     }
 
     @Test
+    void testInterruptCancelsTheStreamWithoutAnErrorForTheBridge() {
+        AtomicInteger cancelCount = new AtomicInteger();
+
+        SuspendAwareSseEmitterHandler suspendAwareSseEmitterHandler = new SuspendAwareSseEmitterHandler(
+            emitter -> {
+                emitter.send("chunk");
+                emitter.addTimeoutListener(() -> {
+                    cancelCount.incrementAndGet();
+
+                    emitter.error(new IllegalStateException("The tool was interrupted"));
+                });
+
+                interruptCurrentThread();
+            },
+            mock(ActionContextAware.class));
+
+        TaskExecution taskExecution = createTaskExecution();
+
+        try {
+            assertThatThrownBy(() -> processor.process(taskExecution, suspendAwareSseEmitterHandler))
+                .isInstanceOf(IllegalStateException.class);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        assertThat(cancelCount).hasValue(1);
+
+        verify(sseStreamBridge).onEvent("chunk");
+        verify(sseStreamBridge, never()).onComplete();
+        verify(sseStreamBridge, never()).onError(any());
+        verify(sseStreamBridge, never()).onSuspend();
+    }
+
+    @Test
+    void testInterruptAfterTheStreamSuspendedKeepsTheSuspend() {
+        ActionContextAware actionContextAware = mock(ActionContextAware.class);
+        AtomicInteger cancelCount = new AtomicInteger();
+
+        when(actionContextAware.getSuspend()).thenReturn(new Suspend(Map.of("pendingToolCallId", "call_1"), null));
+
+        SuspendAwareSseEmitterHandler suspendAwareSseEmitterHandler = new SuspendAwareSseEmitterHandler(
+            emitter -> {
+                emitter.addTimeoutListener(cancelCount::incrementAndGet);
+                emitter.complete();
+
+                interruptCurrentThread();
+            },
+            actionContextAware);
+
+        Object result;
+
+        try {
+            result = processor.process(createTaskExecution(), suspendAwareSseEmitterHandler);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        assertThat(result).isInstanceOf(Suspend.class);
+        assertThat(cancelCount).hasValue(0);
+
+        verify(sseStreamBridge).onSuspend();
+        verify(sseStreamBridge, never()).onError(any());
+    }
+
+    @Test
     void testProcessWithNonSseOutputPassesThrough() {
         Object result = processor.process(createTaskExecution(), "hello");
 
         assertThat(result).isEqualTo("hello");
+    }
+
+    private static void interruptCurrentThread() {
+        Thread currentThread = Thread.currentThread();
+
+        currentThread.interrupt();
     }
 
     private static TaskExecution createTaskExecution() {

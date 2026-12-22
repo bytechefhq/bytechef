@@ -24,6 +24,7 @@ import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorInt
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
@@ -1084,6 +1085,14 @@ class TestWorkflowExecutorIntTest {
         RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
         TaskGate taskGate = taskGates.get("first");
 
+        SseStreamBridge startGatedSseStreamBridge = payload -> {
+            sseStreamBridge.onEvent(payload);
+
+            if (payload instanceof Map<?, ?> event && "start".equals(event.get("event"))) {
+                await().until(taskGate::isEntered);
+            }
+        };
+
         JobSyncExecutor jobSyncExecutor = getJobSyncExecutor();
 
         Object timeLimitSeconds = ReflectionTestUtils.getField(jobSyncExecutor, "timeout");
@@ -1092,10 +1101,9 @@ class TestWorkflowExecutorIntTest {
 
         try {
             testWorkflowExecutor.executeAsync(
-                workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> sseStreamBridge, (key, future) -> {},
-                key -> whenCompleteLatch.countDown());
+                workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> startGatedSseStreamBridge,
+                (key, future) -> {}, key -> whenCompleteLatch.countDown());
 
-            assertThat(taskGate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
             assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
         } finally {
             ReflectionTestUtils.setField(jobSyncExecutor, "timeout", timeLimitSeconds);

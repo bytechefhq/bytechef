@@ -23,6 +23,10 @@ import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorInt
 import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.TOOL_OUTPUT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -36,6 +40,7 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEve
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.AiAgentCalls;
 import com.bytechef.platform.workflow.test.facade.AiAgentTestFacade;
@@ -47,6 +52,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -57,6 +64,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -178,6 +186,59 @@ class AiAgentTestStreamBridgeIntTest {
     }
 
     @Test
+    void testStopCancelsTheStreamBeforeItsNextToolStep() throws Exception {
+        aiAgentCalls.streamNextCallUntilToolStep();
+
+        MvcResult mvcResult = startRun();
+
+        await().until(() -> getSseEvents(mvcResult).size() == 2);
+
+        mockMvc.perform(post("/internal/ai-agent-tests/{testId}/stop", getTestId(getSseEvents(mvcResult))))
+            .andExpect(status().isOk());
+
+        List<SseEvent> sseEvents = getFinishedSseEvents(mvcResult);
+
+        assertThat(sseEvents)
+            .extracting(SseEvent::name)
+            .containsExactlyInAnyOrder("start", "stream", "error");
+        assertThat(getEventData(sseEvents, "error")).isEqualTo("Aborted");
+
+        assertStreamCancelledBeforeItsToolStep();
+    }
+
+    @Test
+    void testTimeLimitCancelsTheStreamBeforeItsNextToolStep() throws Exception {
+        aiAgentCalls.streamNextCallUntilToolStep();
+
+        mockMvc = MockMvcBuilders.standaloneSetup(
+            new AiAgentTestApiController(createStreamGatedFacade(), testWorkflowExecutor))
+            .build();
+
+        Object jobSyncExecutor = Objects.requireNonNull(
+            ReflectionTestUtils.getField(testWorkflowExecutor, "jobSyncExecutor"));
+
+        Object timeLimitSeconds = ReflectionTestUtils.getField(jobSyncExecutor, "timeout");
+
+        ReflectionTestUtils.setField(jobSyncExecutor, "timeout", 1L);
+
+        List<SseEvent> sseEvents;
+
+        try {
+            sseEvents = getFinishedSseEvents(startRun());
+        } finally {
+            ReflectionTestUtils.setField(jobSyncExecutor, "timeout", timeLimitSeconds);
+        }
+
+        assertThat(sseEvents)
+            .extracting(SseEvent::name)
+            .containsExactlyInAnyOrder("start", "stream", "error");
+        assertThat(getEventData(sseEvents, "error")).asString()
+            .startsWith("The test run was stopped after");
+
+        assertStreamCancelledBeforeItsToolStep();
+    }
+
+    @Test
     void testStreamFailureSendsTheErrorOfTheProvider() throws Exception {
         aiAgentCalls.failNextCall();
 
@@ -187,6 +248,32 @@ class AiAgentTestStreamBridgeIntTest {
             .extracting(SseEvent::name)
             .containsExactly("start", "stream", "error");
         assertThat(getEventData(sseEvents, "error")).isEqualTo(PROVIDER_ERROR_MESSAGE);
+    }
+
+    private void assertStreamCancelledBeforeItsToolStep() throws InterruptedException {
+        boolean streamCancelled = aiAgentCalls.awaitStreamCancelled(10, TimeUnit.SECONDS);
+
+        assertThat(aiAgentCalls.releaseToolStep()).isZero();
+        assertThat(streamCancelled).isTrue();
+    }
+
+    private AiAgentTestFacade createStreamGatedFacade() {
+        AiAgentTestFacade streamGatedFacade = mock(AiAgentTestFacade.class);
+
+        doAnswer(invocation -> {
+            Function<String, SseStreamBridge> sseStreamBridgeFactory = invocation.getArgument(6);
+
+            aiAgentTestFacade.startAiAgentTest(
+                invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
+                invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5),
+                key -> new StreamGatedSseStreamBridge(sseStreamBridgeFactory.apply(key), aiAgentCalls),
+                invocation.getArgument(7), invocation.getArgument(8));
+
+            return null;
+        }).when(streamGatedFacade)
+            .startAiAgentTest(any(), any(), anyLong(), any(), any(), any(), any(), any(), any());
+
+        return streamGatedFacade;
     }
 
     private static @Nullable Object getEventData(List<SseEvent> sseEvents, String name) {
@@ -262,5 +349,23 @@ class AiAgentTestStreamBridgeIntTest {
     }
 
     private record SseEvent(String name, @Nullable Object data) {
+    }
+
+    private record StreamGatedSseStreamBridge(SseStreamBridge sseStreamBridge, AiAgentCalls aiAgentCalls)
+        implements SseStreamBridge {
+
+        @Override
+        public void onError(Throwable throwable) {
+            sseStreamBridge.onError(throwable);
+        }
+
+        @Override
+        public void onEvent(Object payload) {
+            sseStreamBridge.onEvent(payload);
+
+            if (payload instanceof Map<?, ?> event && "start".equals(event.get("event"))) {
+                await().until(aiAgentCalls::isStreamStarted);
+            }
+        }
     }
 }
