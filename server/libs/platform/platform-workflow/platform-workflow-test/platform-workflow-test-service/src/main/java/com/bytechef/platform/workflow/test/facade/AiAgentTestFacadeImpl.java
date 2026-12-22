@@ -34,7 +34,7 @@ import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConne
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.definition.WorkflowNodeType;
-import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.registry.TransientTestWorkflows;
@@ -58,7 +58,7 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
 
     private final ActionDefinitionFacade actionDefinitionFacade;
     private final Evaluator evaluator;
-    private final TempFileStorage tempFileStorage;
+    private final EditorTempFileStorage editorTempFileStorage;
     private final TestWorkflowExecutor testWorkflowExecutor;
     private final TransientTestWorkflows transientTestWorkflows;
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
@@ -67,14 +67,14 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
 
     @SuppressFBWarnings("EI")
     public AiAgentTestFacadeImpl(
-        ActionDefinitionFacade actionDefinitionFacade, Evaluator evaluator, TempFileStorage tempFileStorage,
+        ActionDefinitionFacade actionDefinitionFacade, Evaluator evaluator, EditorTempFileStorage editorTempFileStorage,
         TestWorkflowExecutor testWorkflowExecutor, TransientTestWorkflows transientTestWorkflows,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         this.actionDefinitionFacade = actionDefinitionFacade;
         this.evaluator = evaluator;
-        this.tempFileStorage = tempFileStorage;
+        this.editorTempFileStorage = editorTempFileStorage;
         this.testWorkflowExecutor = testWorkflowExecutor;
         this.transientTestWorkflows = transientTestWorkflows;
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
@@ -103,7 +103,7 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
 
         if (evaluatedParameters.containsKey(ATTACHMENTS)) {
             evaluatedParameters.put(
-                ATTACHMENTS, TestAttachmentUtils.getFileEntries(tempFileStorage, evaluatedParameters));
+                ATTACHMENTS, TestAttachmentUtils.getFileEntries(editorTempFileStorage, evaluatedParameters));
         }
 
         List<WorkflowTestConfigurationConnection> workflowTestConfigurationConnections =
@@ -159,7 +159,7 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
         WorkflowTask workflowTask = getAiAgentWorkflowTask(workflowId, workflowNodeName);
         Map<String, Object> inputs = getContext(workflowId, workflowNodeName, environmentId);
         List<FileEntry> fileEntries = TestAttachmentUtils.getFileEntries(
-            tempFileStorage, Map.of(ATTACHMENTS, attachments));
+            editorTempFileStorage, Map.of(ATTACHMENTS, attachments));
 
         String transientWorkflowId = transientTestWorkflows.register(
             getDefinition(workflowTask, getTaskParameters(workflowTask, conversationId, message, fileEntries)));
