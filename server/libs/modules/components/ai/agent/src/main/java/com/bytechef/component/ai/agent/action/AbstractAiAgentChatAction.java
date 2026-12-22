@@ -21,6 +21,7 @@ import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE_FORMAT;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE_SCHEMA;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.SUBAGENT_CONVERSATION_ID;
+import static com.bytechef.component.ai.llm.constant.LLMConstants.SYSTEM_PROMPT;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.RESPONSE_PROMPT;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.SIMULATION_MODEL;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.TOOL_SIMULATIONS;
@@ -120,6 +121,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.template.NoOpTemplateRenderer;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.augment.AugmentedToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -233,17 +235,7 @@ public abstract class AbstractAiAgentChatAction {
         ChatModel providerChatModel = resolveChatModel(
             inputParameters, connectionParameters, clusterElementMap, context);
 
-        ChatModel chatModel = providerChatModel;
-
-        Optional<ClusterElementCallTarget> clusterElementCallTarget = ClusterElementCallTarget.of(context);
-
-        if (clusterElementCallTarget.isPresent()) {
-            ClusterElement modelClusterElement = clusterElementMap.getClusterElement(MODEL);
-
-            chatModel = new ClusterElementFailureAttributingChatModel(
-                providerChatModel, modelClusterElement.getWorkflowNodeName(), modelClusterElement.getComponentName(),
-                clusterElementCallTarget.get());
-        }
+        ChatModel chatModel = attributeModelFailures(providerChatModel, clusterElementMap, context);
 
         String conversationId = clusterElementMap.fetchClusterElement(CHAT_MEMORY)
             .map(clusterElement -> resolveConversationId(inputParameters, clusterElement, context))
@@ -275,7 +267,7 @@ public abstract class AbstractAiAgentChatAction {
                         getToolCallbacks(
                             clusterElementMap.getClusterElements(BaseToolFunction.TOOLS),
                             connectionParameters, toolExecutionListener, toolSimulations, providerChatModel,
-                            conversationId, context),
+                            conversationId, true, context),
                         chatMemoryResult, toolExecutionListener, context)
                             .toArray());
 
@@ -284,6 +276,169 @@ public abstract class AbstractAiAgentChatAction {
         }
 
         return chatClientRequestSpec;
+    }
+
+    /**
+     * Creates the client of one agent that runs inside a container of agents. The container keeps the conversation, so
+     * chat memory is not attached, and the tools cannot pause the run.
+     */
+    protected ChatClient createMemberChatClient(
+        Parameters inputParameters, Map<String, ComponentConnection> connectionParameters,
+        ClusterElementMap clusterElementMap, @Nullable ToolExecutionListener toolExecutionListener,
+        ActionContext context) {
+
+        ChatModel providerChatModel = resolveChatModel(
+            inputParameters, connectionParameters, clusterElementMap, context);
+
+        ChatModel chatModel = attributeModelFailures(providerChatModel, clusterElementMap, context);
+
+        List<String> instructions = new ArrayList<>();
+
+        String systemPrompt = inputParameters.getString(SYSTEM_PROMPT);
+
+        if (StringUtils.isNotBlank(systemPrompt)) {
+            instructions.add(systemPrompt);
+        }
+
+        ChatClient.Builder chatClientBuilder = ChatClient.builder(chatModel)
+            .defaultTemplateRenderer(new NoOpTemplateRenderer())
+            .defaultAdvisors(
+                getAdvisors(
+                    clusterElementMap, connectionParameters, chatModel, context, Optional.empty(), null))
+            .defaultAdvisors(new TextGenerationFirstAdvisor())
+            .defaultToolCallbacks(
+                getToolCallbacks(
+                    clusterElementMap.getClusterElements(BaseToolFunction.TOOLS), connectionParameters,
+                    toolExecutionListener, null, providerChatModel, null, false, context))
+            .defaultToolContext(new AiAgentToolContext(context).toMap());
+
+        if (isResponseFormatRequired(inputParameters)) {
+            JsonSchemaStructuredOutputConverter converter = new JsonSchemaStructuredOutputConverter(
+                inputParameters.getFromPath(RESPONSE + "." + RESPONSE_SCHEMA, String.class), context);
+
+            instructions.add(converter.getFormat());
+
+            chatClientBuilder.defaultAdvisors(
+                new JsonSchemaValidationAdvisor(converter.getJsonSchema()), new CodeFenceStrippingAdvisor());
+        }
+
+        if (!instructions.isEmpty()) {
+            chatClientBuilder.defaultSystem(String.join("\n\n", instructions));
+        }
+
+        return chatClientBuilder.build();
+    }
+
+    /**
+     * Creates the request of a container of agents. Its chat memory and guardrails wrap the whole run, which the given
+     * chat model stands for.
+     */
+    protected ChatClient.ChatClientRequestSpec createContainerRequestSpec(
+        ChatModel containerChatModel, Parameters inputParameters,
+        Map<String, ComponentConnection> connectionParameters, ClusterElementMap clusterElementMap,
+        List<Message> messages, ActionContext context) {
+
+        Optional<ClusterElement> chatMemoryClusterElement = clusterElementMap.fetchClusterElement(CHAT_MEMORY);
+
+        String conversationId = chatMemoryClusterElement
+            .map(clusterElement -> resolveConversationId(inputParameters, clusterElement, context))
+            .orElse(null);
+
+        Optional<ChatMemoryFunction.Result> chatMemoryResult = chatMemoryClusterElement
+            .map(clusterElement -> buildChatMemoryResult(connectionParameters, clusterElement, context));
+
+        ChatClient chatClient = ChatClient.builder(containerChatModel)
+            .build();
+
+        return chatClient.prompt()
+            .advisors(
+                getAdvisors(
+                    clusterElementMap, connectionParameters, containerChatModel, context, chatMemoryResult,
+                    conversationId))
+            .advisors(getConversationAdvisor(conversationId))
+            .messages(messages);
+    }
+
+    private static ChatModel attributeModelFailures(
+        ChatModel chatModel, ClusterElementMap clusterElementMap, ActionContext context) {
+
+        return ClusterElementCallTarget.of(context)
+            .<ChatModel>map(clusterElementCallTarget -> {
+                ClusterElement modelClusterElement = clusterElementMap.getClusterElement(MODEL);
+
+                return new ClusterElementFailureAttributingChatModel(
+                    chatModel, modelClusterElement.getWorkflowNodeName(), modelClusterElement.getComponentName(),
+                    clusterElementCallTarget);
+            })
+            .orElse(chatModel);
+    }
+
+    protected static ToolExecutionListener createToolExecutionListener(
+        List<ToolExecutionEvent> toolExecutionEvents, ActionContext context) {
+
+        return toolExecutionEvent -> {
+            Map<String, @Nullable Object> toolExecutionLogEntry = new LinkedHashMap<>();
+
+            toolExecutionLogEntry.put("confidence", toolExecutionEvent.confidence());
+            toolExecutionLogEntry.put("inputs", toolExecutionEvent.inputs());
+            toolExecutionLogEntry.put("output", toolExecutionEvent.output());
+            toolExecutionLogEntry.put("reasoning", toolExecutionEvent.reasoning());
+            toolExecutionLogEntry.put("toolName", toolExecutionEvent.toolName());
+
+            context.log(log -> log.info(JsonUtils.write(toolExecutionLogEntry)));
+
+            if (context.isEditorEnvironment() &&
+                (!(context instanceof ActionContextAware actionContextAware) ||
+                    actionContextAware.getJobId() == null)) {
+
+                toolExecutionEvents.add(toolExecutionEvent);
+            }
+        };
+    }
+
+    /**
+     * {@code toolExecutions} is listed only in the editor without a job id.
+     */
+    protected static @Nullable Object toOutput(
+        ModelUtils.ChatActionResult chatActionResult, List<ToolExecutionEvent> toolExecutionEvents,
+        ActionContext context) {
+
+        Object chatResponse = chatActionResult.response();
+
+        boolean editorWithToolEvents = context.isEditorEnvironment() && !toolExecutionEvents.isEmpty();
+        boolean hasGuardrailMetadata = chatActionResult.hasGuardrailMetadata();
+
+        if (!editorWithToolEvents && !hasGuardrailMetadata) {
+            return chatResponse;
+        }
+
+        Map<String, @Nullable Object> response = new LinkedHashMap<>();
+
+        response.put("response", chatResponse);
+
+        if (editorWithToolEvents) {
+            List<Map<String, @Nullable Object>> toolExecutions = toolExecutionEvents.stream()
+                .map(toolExecutionEvent -> {
+                    Map<String, @Nullable Object> eventData = new LinkedHashMap<>();
+
+                    eventData.put("confidence", toolExecutionEvent.confidence());
+                    eventData.put("inputs", toolExecutionEvent.inputs());
+                    eventData.put("output", toolExecutionEvent.output());
+                    eventData.put("reasoning", toolExecutionEvent.reasoning());
+                    eventData.put("toolName", toolExecutionEvent.toolName());
+
+                    return eventData;
+                })
+                .toList();
+
+            response.put("toolExecutions", toolExecutions);
+        }
+
+        if (hasGuardrailMetadata) {
+            response.put("guardrail", chatActionResult.guardrailMetadata());
+        }
+
+        return response;
     }
 
     private static boolean hasChatMemoryToolCallbacks(Optional<ChatMemoryFunction.Result> chatMemoryResult) {
@@ -1373,15 +1528,17 @@ public abstract class AbstractAiAgentChatAction {
         List<ClusterElement> toolClusterElements, Map<String, ComponentConnection> connectionParameters,
         @Nullable ToolExecutionListener toolExecutionListener,
         @Nullable Map<String, Map<String, String>> toolSimulations, ChatModel chatModel,
-        @Nullable String conversationId, ActionContext context) {
+        @Nullable String conversationId, boolean suspendable, ActionContext context) {
 
         AtomicReference<@Nullable AgentThinking> thinkingReference = new AtomicReference<>();
         List<ToolCallback> toolCallbacks = new ArrayList<>();
 
         for (ClusterElement clusterElement : toolClusterElements) {
-            List<ToolCallback> clusterElementCallbacks = clusterElementToolCallbacks.build(
-                clusterElement, connectionParameters, getSubagentConversationId(clusterElement, conversationId),
-                context);
+            List<ToolCallback> clusterElementCallbacks = suspendable
+                ? clusterElementToolCallbacks.build(
+                    clusterElement, connectionParameters, getSubagentConversationId(clusterElement, conversationId),
+                    context)
+                : clusterElementToolCallbacks.buildNonSuspending(clusterElement, connectionParameters, context);
 
             for (ToolCallback clusterElementCallback : clusterElementCallbacks) {
                 AttributedToolCallback attributedToolCallback = findDelegate(
