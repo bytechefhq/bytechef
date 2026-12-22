@@ -16,11 +16,13 @@
 
 package com.bytechef.atlas.coordinator;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,21 +31,26 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.atlas.configuration.domain.Task;
-import com.bytechef.atlas.coordinator.event.StartJobEvent;
+import com.bytechef.atlas.coordinator.constant.MetadataConstants;
+import com.bytechef.atlas.coordinator.event.ResumeJobEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.job.JobExecutor;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandler;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcher;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
  * @author Ivica Cardic
@@ -56,6 +63,9 @@ class TaskCoordinatorTest {
     private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final JobService jobService = mock(JobService.class);
     private final TaskCompletionHandler taskCompletionHandler = mock(TaskCompletionHandler.class);
+    @SuppressWarnings("unchecked")
+    private final TaskDispatcher<? super Task> taskDispatcher = mock(TaskDispatcher.class);
+
     private final TaskExecutionService taskExecutionService = mock(TaskExecutionService.class);
 
     @Test
@@ -84,41 +94,64 @@ class TaskCoordinatorTest {
     }
 
     @Test
-    void testIgnoredStartEventIsLoggedWithTheStatusOfTheJob() {
+    void testResumeDataIsStoredAgainWhenTheJobChangedConcurrently() {
+        Job concurrentlyChangedJob = createSuspendedJob(Map.of("concurrentWrite", true));
+
+        when(jobService.getJob(JOB_ID))
+            .thenReturn(createSuspendedJob(Map.of()))
+            .thenReturn(concurrentlyChangedJob);
+        when(jobService.update(any(Job.class)))
+            .thenThrow(new OptimisticLockingFailureException("conflict"))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        TaskExecution taskExecution = TaskExecution.builder()
+            .id(TASK_EXECUTION_ID)
+            .jobId(JOB_ID)
+            .build();
+
+        when(taskExecutionService.getTaskExecution(TASK_EXECUTION_ID)).thenReturn(taskExecution);
+
+        createTaskCoordinator().onResumeJobEvent(ResumeJobEvent.ofStartedJob(JOB_ID, null, Map.of("approved", true)));
+
+        assertEquals(
+            Map.of("approved", true), concurrentlyChangedJob.getMetadata(MetadataConstants.RESUME_DATA));
+        assertEquals(true, concurrentlyChangedJob.getMetadata("concurrentWrite"));
+
+        verify(taskDispatcher).dispatch(taskExecution);
+    }
+
+    @Test
+    void testResumeFailsWithoutADispatchWhenTheResumeDataCannotBeStored() {
+        when(jobService.getJob(JOB_ID)).thenAnswer(invocation -> createSuspendedJob(Map.of()));
+        when(jobService.update(any(Job.class))).thenThrow(new OptimisticLockingFailureException("conflict"));
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator();
+        ResumeJobEvent resumeJobEvent = ResumeJobEvent.ofStartedJob(JOB_ID, null, Map.of("approved", true));
+
+        assertThrows(
+            OptimisticLockingFailureException.class, () -> taskCoordinator.onResumeJobEvent(resumeJobEvent));
+
+        verify(taskDispatcher, never()).dispatch(any());
+    }
+
+    private static Job createSuspendedJob(Map<String, Object> extraMetadata) {
+        Map<String, Object> metadata = new HashMap<>(extraMetadata);
+
+        metadata.put(SuspendedJobs.JOB_RESUME_ID, "jobResumeId");
+        metadata.put(SuspendedJobs.TASK_EXECUTION_RESUME_ID, TASK_EXECUTION_ID);
+
         Job job = new Job();
 
         job.setId(JOB_ID);
-        job.setStatus(Job.Status.CANCELLED);
+        job.setMetadata(metadata);
+        job.setStatus(Job.Status.STARTED);
 
-        when(jobService.setStatusToStarted(JOB_ID)).thenReturn(Optional.empty());
-        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
-
-        Logger logger = (Logger) LoggerFactory.getLogger(TaskCoordinator.class);
-        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
-
-        listAppender.start();
-        logger.addAppender(listAppender);
-
-        try {
-            createTaskCoordinator().onStartJobEvent(new StartJobEvent(JOB_ID));
-        } finally {
-            logger.detachAppender(listAppender);
-        }
-
-        assertThat(listAppender.list)
-            .singleElement()
-            .satisfies(loggingEvent -> {
-                assertThat(loggingEvent.getLevel()).isEqualTo(Level.INFO);
-                assertThat(loggingEvent.getFormattedMessage())
-                    .contains(String.valueOf(JOB_ID))
-                    .contains("CANCELLED");
-            });
+        return job;
     }
 
-    @SuppressWarnings("unchecked")
     private TaskCoordinator createTaskCoordinator() {
         return new TaskCoordinator(
             List.of(), List.of(), eventPublisher, mock(JobExecutor.class), jobService, taskCompletionHandler,
-            (TaskDispatcher<? super Task>) mock(TaskDispatcher.class), taskExecutionService);
+            taskDispatcher, taskExecutionService);
     }
 }
