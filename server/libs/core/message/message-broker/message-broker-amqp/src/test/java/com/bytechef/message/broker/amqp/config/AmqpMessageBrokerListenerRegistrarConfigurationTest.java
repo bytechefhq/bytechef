@@ -28,13 +28,13 @@ import com.bytechef.message.route.MessageRoute;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.amqp.core.AmqpTemplate;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.MessagePostProcessor;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerEndpoint;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
+import org.springframework.amqp.rabbit.core.RabbitOperations;
 import org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistrar;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.boot.amqp.autoconfigure.RabbitProperties;
@@ -89,14 +89,12 @@ class AmqpMessageBrokerListenerRegistrarConfigurationTest {
 
     @Test
     void testControlRouteMessageIsPublishedToTheControlExchange() {
-        AmqpTemplate amqpTemplate = mock(AmqpTemplate.class);
-        AmqpMessageBroker amqpMessageBroker = new AmqpMessageBroker();
-
-        amqpMessageBroker.setAmqpTemplate(amqpTemplate);
+        RabbitOperations rabbitOperations = mock(RabbitOperations.class);
+        AmqpMessageBroker amqpMessageBroker = new AmqpMessageBroker(rabbitOperations);
 
         amqpMessageBroker.send(CONTROL_ROUTE, "payload");
 
-        verify(amqpTemplate).convertAndSend(
+        verify(rabbitOperations).convertAndSend(
             eq(MessageRoute.Exchange.CONTROL.toString()), eq(CONTROL_ROUTE.getName()), eq("payload"),
             any(MessagePostProcessor.class));
     }
