@@ -12,15 +12,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.SECRETSMANAGER;
 
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.credential.store.CredentialStore;
 import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.credential.store.exception.CredentialNotFoundException;
 import com.bytechef.platform.credential.store.exception.ReadOnlyCredentialStoreException;
 import com.bytechef.tenant.TenantContext;
 import java.time.Duration;
 import java.util.Map;
+import java.util.UUID;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -30,6 +37,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.services.secretsmanager.SecretsManagerClient;
+import software.amazon.awssdk.services.secretsmanager.model.CreateSecretRequest;
 import software.amazon.awssdk.services.secretsmanager.model.GetSecretValueRequest;
 import software.amazon.awssdk.services.secretsmanager.model.GetSecretValueResponse;
 import software.amazon.awssdk.services.secretsmanager.model.ResourceNotFoundException;
@@ -128,7 +136,7 @@ class AwsSecretsManagerCredentialStoreIntTest {
 
         probe.setCredentialRef(ref);
 
-        assertThat(store.getSecret(probe)).isEmpty();
+        assertSecretNotFound(store, probe);
     }
 
     @Test
@@ -148,7 +156,7 @@ class AwsSecretsManagerCredentialStoreIntTest {
 
         assertThat(readSecret("bytechef/000001/development/" + ref)).contains("tenant-one");
 
-        TenantContext.runWithTenantId("000002", () -> assertThat(store.getSecret(connection)).isEmpty());
+        TenantContext.runWithTenantId("000002", () -> assertSecretNotFound(store, connection));
         TenantContext.runWithTenantId(
             "000001", () -> assertThat(store.getSecret(connection)).isEqualTo(Map.of("apiKey", "tenant-one")));
     }
@@ -168,7 +176,7 @@ class AwsSecretsManagerCredentialStoreIntTest {
 
         environmentStore.deleteSecret(connection);
 
-        assertThat(environmentStore.getSecret(connection)).isEmpty();
+        assertSecretNotFound(environmentStore, connection);
     }
 
     @Test
@@ -220,7 +228,29 @@ class AwsSecretsManagerCredentialStoreIntTest {
         store.deleteSecret(probe);
         store.deleteSecret(probe);
 
-        assertThat(store.getSecret(probe)).isEmpty();
+        assertSecretNotFound(store, probe);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "ghp_plaintexttoken", "{\"apiKey\": ghp_plaintexttoken}", "[\"ghp_plaintexttoken\"]", "null"
+    })
+    void testMalformedSecretIsRefusedWithoutItsText(String secretString) {
+        Connection connection = new Connection();
+
+        connection.setCredentialRef(String.valueOf(UUID.randomUUID()));
+
+        secretsManagerClient.createSecret(
+            CreateSecretRequest.builder()
+                .name("bytechef/public/development/" + connection.getCredentialRef())
+                .secretString(secretString)
+                .build());
+
+        assertThatThrownBy(() -> store.getSecret(connection))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("is not a JSON object")
+            .hasNoCause()
+            .satisfies(exception -> assertThat(getStackTrace(exception)).doesNotContain("ghp_"));
     }
 
     @Test
@@ -230,11 +260,29 @@ class AwsSecretsManagerCredentialStoreIntTest {
 
         connection.setCredentialRef("provisioned-later");
 
-        assertThat(readOnlyStore.getSecret(connection)).isEmpty();
+        assertSecretNotFound(readOnlyStore, connection);
 
         store.storeSecret(connection, Map.of("apiKey", "provisioned"));
 
         assertThat(readOnlyStore.getSecret(connection)).isEqualTo(Map.of("apiKey", "provisioned"));
+    }
+
+    @Test
+    void testReadOnlyStoreReadsAnEvictedSecretAgain() {
+        AwsSecretsManagerCredentialStore readOnlyStore = createReadOnlyStore();
+        Connection connection = new Connection();
+
+        store.storeSecret(connection, Map.of("apiKey", "v1"));
+
+        assertThat(readOnlyStore.getSecret(connection)).isEqualTo(Map.of("apiKey", "v1"));
+
+        store.storeSecret(connection, Map.of("apiKey", "v2"));
+
+        assertThat(readOnlyStore.getSecret(connection)).isEqualTo(Map.of("apiKey", "v1"));
+
+        readOnlyStore.evictSecret(connection);
+
+        assertThat(readOnlyStore.getSecret(connection)).isEqualTo(Map.of("apiKey", "v2"));
     }
 
     @Test
@@ -262,6 +310,12 @@ class AwsSecretsManagerCredentialStoreIntTest {
             "000002", () -> assertThatThrownBy(() -> store.getSecret(probe))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("credentialRef"));
+    }
+
+    private static void assertSecretNotFound(CredentialStore credentialStore, Connection connection) {
+        assertThatThrownBy(() -> credentialStore.getSecret(connection))
+            .isInstanceOf(CredentialNotFoundException.class)
+            .hasMessageContaining(connection.getCredentialRef());
     }
 
     private AwsSecretsManagerCredentialStore createReadOnlyStore() {
@@ -293,6 +347,10 @@ class AwsSecretsManagerCredentialStoreIntTest {
         cache.setTtl(Duration.ofMinutes(5));
 
         return new AwsSecretsManagerCredentialStore(applicationProperties, objectMapper, secretsManagerClient);
+    }
+
+    private static String getStackTrace(Throwable throwable) {
+        return ExceptionUtils.getStackTrace(throwable);
     }
 
     private String readSecret(String secretName) {

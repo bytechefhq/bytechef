@@ -27,6 +27,7 @@ public class CredentialStoreErrorType extends AbstractErrorType {
     public static final CredentialStoreErrorType READ_ONLY_CREDENTIAL_STORE = new CredentialStoreErrorType(100);
     public static final CredentialStoreErrorType CREDENTIAL_NOT_FOUND = new CredentialStoreErrorType(101);
     public static final CredentialStoreErrorType INVALID_CREDENTIAL_REF = new CredentialStoreErrorType(102);
+    public static final CredentialStoreErrorType INVALID_CREDENTIAL = new CredentialStoreErrorType(103);
 
     private CredentialStoreErrorType(int errorKey) {
         super(CredentialStore.class, errorKey);

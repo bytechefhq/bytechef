@@ -38,4 +38,7 @@ public interface CredentialStore {
     void storeSecret(CredentialSecret secret, Map<String, ?> payload);
 
     void deleteSecret(CredentialSecret secret);
+
+    default void evictSecret(CredentialSecret secret) {
+    }
 }

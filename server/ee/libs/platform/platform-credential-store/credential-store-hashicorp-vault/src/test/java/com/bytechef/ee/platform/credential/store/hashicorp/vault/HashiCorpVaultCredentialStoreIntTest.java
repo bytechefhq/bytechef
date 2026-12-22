@@ -14,7 +14,9 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.credential.store.CredentialStore;
 import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.credential.store.exception.CredentialNotFoundException;
 import com.bytechef.platform.credential.store.exception.ReadOnlyCredentialStoreException;
 import com.bytechef.tenant.TenantContext;
 import java.time.Duration;
@@ -122,7 +124,7 @@ class HashiCorpVaultCredentialStoreIntTest {
 
         probe.setCredentialRef(ref);
 
-        assertThat(store.getSecret(probe)).isEmpty();
+        assertSecretNotFound(store, probe);
     }
 
     @Test
@@ -142,7 +144,7 @@ class HashiCorpVaultCredentialStoreIntTest {
 
         assertThat(readSecret("bytechef/000001/development/" + ref)).contains("tenant-one");
 
-        TenantContext.runWithTenantId("000002", () -> assertThat(store.getSecret(connection)).isEmpty());
+        TenantContext.runWithTenantId("000002", () -> assertSecretNotFound(store, connection));
         TenantContext.runWithTenantId(
             "000001", () -> assertThat(store.getSecret(connection)).isEqualTo(Map.of("apiKey", "tenant-one")));
     }
@@ -178,7 +180,7 @@ class HashiCorpVaultCredentialStoreIntTest {
 
         environmentStore.deleteSecret(connection);
 
-        assertThat(environmentStore.getSecret(connection)).isEmpty();
+        assertSecretNotFound(environmentStore, connection);
     }
 
     @Test
@@ -230,7 +232,7 @@ class HashiCorpVaultCredentialStoreIntTest {
         store.deleteSecret(probe);
         store.deleteSecret(probe);
 
-        assertThat(store.getSecret(probe)).isEmpty();
+        assertSecretNotFound(store, probe);
     }
 
     @Test
@@ -240,11 +242,29 @@ class HashiCorpVaultCredentialStoreIntTest {
 
         connection.setCredentialRef("provisioned-later");
 
-        assertThat(readOnlyStore.getSecret(connection)).isEmpty();
+        assertSecretNotFound(readOnlyStore, connection);
 
         store.storeSecret(connection, Map.of("apiKey", "provisioned"));
 
         assertThat(readOnlyStore.getSecret(connection)).isEqualTo(Map.of("apiKey", "provisioned"));
+    }
+
+    @Test
+    void testReadOnlyStoreReadsAnEvictedSecretAgain() {
+        HashiCorpVaultCredentialStore readOnlyStore = createReadOnlyStore();
+        Connection connection = new Connection();
+
+        store.storeSecret(connection, Map.of("apiKey", "v1"));
+
+        assertThat(readOnlyStore.getSecret(connection)).isEqualTo(Map.of("apiKey", "v1"));
+
+        store.storeSecret(connection, Map.of("apiKey", "v2"));
+
+        assertThat(readOnlyStore.getSecret(connection)).isEqualTo(Map.of("apiKey", "v1"));
+
+        readOnlyStore.evictSecret(connection);
+
+        assertThat(readOnlyStore.getSecret(connection)).isEqualTo(Map.of("apiKey", "v2"));
     }
 
     @Test
@@ -256,6 +276,12 @@ class HashiCorpVaultCredentialStoreIntTest {
             .isInstanceOf(ReadOnlyCredentialStoreException.class);
         assertThatThrownBy(() -> readOnlyStore.deleteSecret(connection))
             .isInstanceOf(ReadOnlyCredentialStoreException.class);
+    }
+
+    private static void assertSecretNotFound(CredentialStore credentialStore, Connection connection) {
+        assertThatThrownBy(() -> credentialStore.getSecret(connection))
+            .isInstanceOf(CredentialNotFoundException.class)
+            .hasMessageContaining(connection.getCredentialRef());
     }
 
     private HashiCorpVaultCredentialStore createReadOnlyStore() {
