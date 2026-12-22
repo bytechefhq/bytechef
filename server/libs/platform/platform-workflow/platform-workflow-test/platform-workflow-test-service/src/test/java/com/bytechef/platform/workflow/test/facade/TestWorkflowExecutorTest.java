@@ -256,7 +256,8 @@ class TestWorkflowExecutorTest {
 
         failedJob.setStatus(Job.Status.FAILED);
 
-        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()), Optional.of(failedJob));
+        when(jobService.fetchJob(JOB_ID)).thenReturn(
+            Optional.of(createSuspendedJob()), Optional.of(createSuspendedJob()), Optional.of(failedJob));
         when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenReturn(false);
 
         assertThat(resume(key -> payload -> {})).isEqualTo(TestRunResumeOutcome.GONE);
@@ -283,6 +284,8 @@ class TestWorkflowExecutorTest {
         when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
             .thenReturn(new AwaitedJob(pausedJob, false, TIME_LIMIT));
         when(taskExecutionService.getTaskExecution(TASK_EXECUTION_ID))
+            .thenReturn(TaskExecution.builder()
+                .build())
             .thenThrow(new IllegalStateException("The suspended task execution was removed"));
 
         AtomicReference<CompletableFuture<WorkflowTestExecutionDTO>> futureReference = new AtomicReference<>();
@@ -310,7 +313,8 @@ class TestWorkflowExecutorTest {
 
         startedJob.setStatus(Job.Status.STARTED);
 
-        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()), Optional.of(startedJob));
+        when(jobService.fetchJob(JOB_ID)).thenReturn(
+            Optional.of(createSuspendedJob()), Optional.of(createSuspendedJob()), Optional.of(startedJob));
         when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenReturn(false);
 
         assertThat(resume(key -> payload -> {})).isEqualTo(TestRunResumeOutcome.GONE);
