@@ -182,6 +182,9 @@ bytechef:
     approval-task:
       reconciliation:
         enabled: true
+    # Whether Automation is available. When disabled, its pages are hidden, its public API and MCP servers answer 404
+    # and its workflows do not start. Automation and Embedded cannot both be disabled
+    enabled: true
   cache:
     # Cache provider (CAFFEINE | REDIS(EE)) default: CAFFEINE
     provider: CAFFEINE
@@ -257,6 +260,9 @@ bytechef:
       max-concurrent-generations: 3
       # Workflow builds and changes a connected user may start per UTC day, failed ones included, 0 for no limit
       max-generations-per-user-per-day: 30
+    # Whether Embedded is available (EE). When disabled, its pages are hidden, its API and MCP servers answer 404 and
+    # its workflows, including the ones of connected users, do not start
+    enabled: true
     trigger-subscription:
       # Trigger subscriptions a connected user may have, 0 for no limit
       max-per-connected-user: 100

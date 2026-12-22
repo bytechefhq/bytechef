@@ -29,6 +29,7 @@ import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.domain.ManagementMcpToolSection;
 import com.bytechef.ai.mcp.server.domain.ManagementMcpToolSettings;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.constant.PlatformType;
@@ -54,6 +55,7 @@ class ManagementMcpToolServiceTest {
 
     private static final String PROPERTY_KEY = "mcp.server.tools";
 
+    private final ApplicationProperties applicationProperties = new ApplicationProperties();
     private final PropertyService propertyService = mock(PropertyService.class);
     private final List<McpServerToolCallbackContributor> contributors = new ArrayList<>();
 
@@ -64,7 +66,8 @@ class ManagementMcpToolServiceTest {
         contributors.add(new StubContributor(List.of("getProject", "createProject")));
         contributors.add(new StubContributor(List.of("deleteProject", "publishProject", "getProject")));
 
-        managementMcpToolService = new ManagementMcpToolServiceImpl(contributors, propertyService);
+        managementMcpToolService = new ManagementMcpToolServiceImpl(
+            applicationProperties, contributors, propertyService);
     }
 
     @Test
@@ -178,7 +181,7 @@ class ManagementMcpToolServiceTest {
         contributors.add(new StubContributor(List.of("exportDataTable"), ManagementMcpToolArea.DATA_TABLES));
 
         ManagementMcpToolService upgradedManagementMcpToolService = new ManagementMcpToolServiceImpl(
-            contributors, propertyService);
+            applicationProperties, contributors, propertyService);
 
         assertThat(upgradedManagementMcpToolService.getEnabledToolNames())
             .doesNotContain("listDataTables", "exportDataTable")
@@ -338,6 +341,22 @@ class ManagementMcpToolServiceTest {
             eq(PROPERTY_KEY), argumentCaptor.capture(), eq(Property.Scope.PLATFORM), isNull());
 
         return argumentCaptor.getValue();
+    }
+
+    @Test
+    void testGetToolsLeavesOutToolsOfADisabledPlatformType() {
+        addSectionContributors();
+
+        ApplicationProperties.Automation automation = applicationProperties.getAutomation();
+
+        automation.setEnabled(false);
+
+        ManagementMcpToolService embeddedManagementMcpToolService = new ManagementMcpToolServiceImpl(
+            applicationProperties, contributors, propertyService);
+
+        assertThat(embeddedManagementMcpToolService.getTools())
+            .extracting(ManagementMcpTool::name)
+            .containsExactlyInAnyOrder("getEmbeddedIntegration", "getComponent", "createComponentDraft");
     }
 
     private void addSectionContributors() {

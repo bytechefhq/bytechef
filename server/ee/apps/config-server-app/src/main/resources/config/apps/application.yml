@@ -43,6 +43,9 @@ info:
       orgId: ${bytechef.helpHub.commandBar.orgId:}
   mcpServerCatalog:
     enabled: ${bytechef.mcp-server-catalog.enabled:true}
+  platformType:
+    automationEnabled: ${bytechef.automation.enabled:true}
+    embeddedEnabled: ${bytechef.embedded.enabled:true}
   signUp:
     activationRequired: ${bytechef.sign-up.activation-required}
     enabled: ${bytechef.sign-up.enabled}
@@ -283,6 +286,10 @@ bytechef:
     # principal, environment, API key and connected user) on each server instance; zero or a negative value
     # records every request (EE)
     credential-usage-interval: 1h
+  automation:
+    # Whether Automation is available. When disabled, its pages are hidden, its public API and MCP servers answer 404
+    # and its workflows do not start. Automation and Embedded cannot both be disabled
+    enabled: true
   cache:
     # Cache provider (CAFFEINE) default: CAFFEINE
     provider: CAFFEINE
@@ -346,6 +353,9 @@ bytechef:
       max-concurrent-generations: 3
       # Workflow builds and changes a connected user may start per UTC day, failed ones included, 0 for no limit
       max-generations-per-user-per-day: 30
+    # Whether Embedded is available (EE). When disabled, its pages are hidden, its API and MCP servers answer 404 and
+    # its workflows, including the ones of connected users, do not start
+    enabled: true
     trigger-subscription:
       # Trigger subscriptions a connected user may have, 0 for no limit
       max-per-connected-user: 100
