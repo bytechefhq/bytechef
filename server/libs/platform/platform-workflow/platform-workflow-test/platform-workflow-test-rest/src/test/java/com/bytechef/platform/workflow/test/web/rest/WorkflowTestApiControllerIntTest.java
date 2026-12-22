@@ -97,6 +97,8 @@ import tools.jackson.databind.json.JsonMapper;
 @WebMvcTest(value = WorkflowTestApiController.class)
 class WorkflowTestApiControllerIntTest {
 
+    private static final String TOO_LONG_JOB_ID = "99999999999999999999";
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -348,6 +350,15 @@ class WorkflowTestApiControllerIntTest {
         mockMvc.perform(
             post("/internal/workflow-tests/{jobId}/stop", "undefined"))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void testStopRejectsAJobIdTooLongForALong() throws Exception {
+        mockMvc.perform(
+            post("/internal/workflow-tests/{jobId}/stop", TOO_LONG_JOB_ID))
+            .andExpect(status().isBadRequest());
+
+        verify(testWorkflowExecutor, never()).stop(anyLong());
     }
 
     @Test
@@ -889,6 +900,14 @@ class WorkflowTestApiControllerIntTest {
     @Test
     void testResumeRejectsANonNumericJobId() throws Exception {
         performResume("undefined")
+            .andExpect(status().isBadRequest());
+
+        verify(testWorkflowExecutor, never()).resumeAsync(anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    void testResumeRejectsAJobIdTooLongForALong() throws Exception {
+        performResume(TOO_LONG_JOB_ID)
             .andExpect(status().isBadRequest());
 
         verify(testWorkflowExecutor, never()).resumeAsync(anyLong(), any(), any(), any(), any());

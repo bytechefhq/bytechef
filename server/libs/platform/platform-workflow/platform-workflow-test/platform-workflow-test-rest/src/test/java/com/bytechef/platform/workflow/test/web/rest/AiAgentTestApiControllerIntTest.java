@@ -17,6 +17,7 @@
 package com.bytechef.platform.workflow.test.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -37,6 +38,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.platform.ai.constant.AiAgentSseEventType;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
@@ -59,7 +61,10 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -74,11 +79,13 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(OutputCaptureExtension.class)
 @WebMvcTest(value = AiAgentTestApiController.class)
 class AiAgentTestApiControllerIntTest {
 
     private static final long JOB_ID = 123L;
     private static final String TEST_ID = String.valueOf(JOB_ID);
+    private static final String TOO_LONG_TEST_ID = "99999999999999999999";
 
     @Autowired
     private MockMvc mockMvc;
@@ -188,6 +195,62 @@ class AiAgentTestApiControllerIntTest {
     }
 
     @Test
+    void testFailedJobWithoutAMessageSendsTheExceptionClass() throws Exception {
+        assertThat(
+            runToTheEnd(
+                createResultEvent(
+                    Job.Status.FAILED, null, null,
+                    new ExecutionError(
+                        null, List.of("java.lang.NullPointerException", "\tat com.example.Model.call(Model.java:7)")))))
+                            .containsExactly(
+                                createStartSseEvent(),
+                                new SseEvent("error", "An unexpected error occurred: NullPointerException"));
+        assertThat(
+            runToTheEnd(createResultEvent(Job.Status.FAILED, null, null, new ExecutionError(null, List.of()))))
+                .containsExactly(createStartSseEvent(), new SseEvent("error", "An error occurred"));
+    }
+
+    @Test
+    void testStartFailureAfterTheRunEndedSendsNoSecondLastEvent() throws Exception {
+        doAnswer(invocation -> {
+            Function<String, SseStreamBridge> sseStreamBridgeFactory = invocation.getArgument(6);
+
+            SseStreamBridge sseStreamBridge = sseStreamBridgeFactory.apply(TEST_ID);
+
+            sseStreamBridge.onEvent(createEvent("start", Map.of("jobId", TEST_ID)));
+            sseStreamBridge.onEvent(createResultEvent(Job.Status.COMPLETED, "Done"));
+
+            throw new IllegalStateException("Too late");
+        }).when(aiAgentTestFacade)
+            .startAiAgentTest(any(), any(), eq(1L), any(), any(), any(), any(), any(), any());
+
+        assertThat(getSseEvents(performStart()))
+            .containsExactly(createStartSseEvent(), new SseEvent("result", "Done"));
+    }
+
+    @Test
+    void testUndeliveredInteractionAndLastEventsAreLoggedAsWarnings(CapturedOutput capturedOutput) throws Exception {
+        assertUndeliveredEventIsLogged(
+            capturedOutput, AiAgentSseEventType.APPROVAL_REQUEST,
+            createEvent(AiAgentSseEventType.APPROVAL_REQUEST, Map.of("jobId", TEST_ID)));
+        assertUndeliveredEventIsLogged(
+            capturedOutput, AiAgentSseEventType.ASK_USER_QUESTION,
+            createEvent(AiAgentSseEventType.ASK_USER_QUESTION, Map.of("jobId", TEST_ID)));
+        assertUndeliveredEventIsLogged(
+            capturedOutput, "suspended", createEvent("suspended", Map.of("jobId", TEST_ID)));
+        assertUndeliveredEventIsLogged(
+            capturedOutput, "result", createResultEvent(Job.Status.COMPLETED, "Done"));
+        assertUndeliveredEventIsLogged(capturedOutput, "error", createEvent("error", "Failed"));
+
+        sendToClosedStream("chunk");
+        sendToClosedStream(createEmitterToolExecution("sun"));
+
+        assertThat(capturedOutput.getAll())
+            .doesNotContain("Failed to send SSE 'stream' event")
+            .doesNotContain("Failed to send SSE 'tool_execution' event");
+    }
+
+    @Test
     void testStoppedJobSendsAborted() throws Exception {
         assertThat(runToTheEnd(createResultEvent(Job.Status.STOPPED, null)))
             .containsExactly(createStartSseEvent(), new SseEvent("error", "Aborted"));
@@ -278,6 +341,21 @@ class AiAgentTestApiControllerIntTest {
 
         assertThat(sseEvents).containsExactly(
             createStartSseEvent(), toolExecutionSseEvent, toolExecutionSseEvent, new SseEvent("result", "Done"));
+    }
+
+    @Test
+    void testStreamChatToolCallWithAnOutputOverTheRecordLimitArrivesOnce() throws Exception {
+        String output = "x".repeat(70_000);
+
+        List<SseEvent> sseEvents = runToTheEnd(
+            createStartedCallEvent("call-1", "{\"query\": \"weather\"}"),
+            createEmitterToolExecution(output),
+            createCompletedCallEvent("call-1", ClusterElementCallRecord.cap(output)),
+            createResultEvent(Job.Status.COMPLETED, "Done"));
+
+        assertThat(sseEvents).containsExactly(
+            createStartSseEvent(), createToolExecutionSseEvent(Map.of("query", "weather"), output),
+            new SseEvent("result", "Done"));
     }
 
     @Test
@@ -372,6 +450,21 @@ class AiAgentTestApiControllerIntTest {
     }
 
     @Test
+    void testResumeRejectsATestIdTooLongForALong() throws Exception {
+        performResume(TOO_LONG_TEST_ID)
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(testWorkflowExecutor);
+    }
+
+    @Test
+    void testStopReturnsOkForATestIdTooLongForALong() throws Exception {
+        performStop(TOO_LONG_TEST_ID);
+
+        verifyNoInteractions(testWorkflowExecutor);
+    }
+
+    @Test
     void testStopReturnsOk() throws Exception {
         performStop("non-existent-test-id");
 
@@ -439,6 +532,41 @@ class AiAgentTestApiControllerIntTest {
         performStop(TEST_ID);
 
         assertThat(resumeStream.future()).isCancelled();
+    }
+
+    @Test
+    void testResumeThatThrowsLeavesTheFirstStreamRegistered() throws Exception {
+        TestStream testStream = startRun();
+
+        doThrow(new IllegalStateException("Resume failed")).when(testWorkflowExecutor)
+            .resumeAsync(eq(JOB_ID), any(), any(), any(), any());
+
+        assertThatThrownBy(() -> performResume(TEST_ID)).hasRootCauseMessage("Resume failed");
+
+        performStop(TEST_ID);
+
+        assertThat(testStream.future()).isCancelled();
+
+        verify(testWorkflowExecutor, never()).stop(JOB_ID);
+    }
+
+    private void assertUndeliveredEventIsLogged(CapturedOutput capturedOutput, String name, Object payload)
+        throws Exception {
+
+        sendToClosedStream(payload);
+
+        assertThat(capturedOutput.getAll())
+            .containsPattern("WARN .*Failed to send SSE '%s' event".formatted(name));
+    }
+
+    private void sendToClosedStream(Object payload) throws Exception {
+        TestStream testStream = startRun();
+
+        AiAgentTestStreamBridge streamBridge = (AiAgentTestStreamBridge) testStream.sseStreamBridge();
+
+        streamBridge.completeEmitter();
+
+        testStream.send(payload);
     }
 
     private void testResumeRefused(TestRunResumeOutcome testRunResumeOutcome, int status) throws Exception {

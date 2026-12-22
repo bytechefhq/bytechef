@@ -102,7 +102,7 @@ class AiAgentTestApiController {
     public ResponseEntity<SseEmitter> resumeAiAgentTest(
         @PathVariable String testId, @RequestBody Map<String, Object> resumeData) {
 
-        if (!isJobId(testId)) {
+        if (!JobIds.isJobId(testId)) {
             return ResponseEntity.badRequest()
                 .build();
         }
@@ -126,7 +126,7 @@ class AiAgentTestApiController {
 
     @PostMapping(value = "/ai-agent-tests/{testId}/stop")
     public ResponseEntity<Void> stopAiAgentTest(@PathVariable String testId) {
-        if (isJobId(testId)) {
+        if (JobIds.isJobId(testId)) {
             AiAgentTestStreamBridge streamBridge = activeStreamBridges.getIfPresent(
                 TenantCacheKeyUtils.getKey(testId));
 
@@ -149,10 +149,6 @@ class AiAgentTestApiController {
         activeStreamBridgeMap.remove(key, streamBridge);
 
         streamBridge.completeEmitter();
-    }
-
-    private static boolean isJobId(String testId) {
-        return testId.matches("\\d+");
     }
 
     private void registerStream(

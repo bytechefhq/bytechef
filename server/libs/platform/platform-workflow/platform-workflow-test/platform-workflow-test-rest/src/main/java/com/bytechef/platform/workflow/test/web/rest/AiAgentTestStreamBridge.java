@@ -32,6 +32,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import org.apache.commons.lang3.ClassUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,6 +52,9 @@ class AiAgentTestStreamBridge implements SseStreamBridge {
     private static final String GUARDRAIL = "guardrail";
     private static final String RESPONSE = "response";
     private static final Set<String> RESPONSE_KEYS = Set.of(GUARDRAIL, RESPONSE, "toolExecutions");
+    private static final String UNEXPECTED_ERROR_MESSAGE = "An unexpected error occurred: ";
+    private static final Set<String> WARNED_EVENTS = Set.of(
+        AiAgentSseEventType.APPROVAL_REQUEST, AiAgentSseEventType.ASK_USER_QUESTION, "error", "result", "suspended");
 
     private boolean ended;
     private volatile @Nullable CompletableFuture<WorkflowTestExecutionDTO> future;
@@ -82,7 +87,9 @@ class AiAgentTestStreamBridge implements SseStreamBridge {
 
     void fail(Throwable throwable) {
         synchronized (lock) {
-            sendLastEvent("error", getRootCauseMessage(throwable));
+            if (!ended) {
+                sendLastEvent("error", getRootCauseMessage(throwable));
+            }
         }
 
         completeEmitter();
@@ -130,9 +137,8 @@ class AiAgentTestStreamBridge implements SseStreamBridge {
         }
     }
 
-    private int countToolExecution(@Nullable Object toolName, @Nullable Object output, int increment) {
-        ToolExecutionKey toolExecutionKey = new ToolExecutionKey(
-            String.valueOf(toolName), ClusterElementCallRecord.cap(output == null ? null : output.toString()));
+    private int countToolExecution(@Nullable Object toolName, @Nullable String cappedOutput, int increment) {
+        ToolExecutionKey toolExecutionKey = new ToolExecutionKey(String.valueOf(toolName), cappedOutput);
 
         return unmatchedToolExecutionCounts.merge(toolExecutionKey, increment, Integer::sum);
     }
@@ -146,8 +152,23 @@ class AiAgentTestStreamBridge implements SseStreamBridge {
             executionError = taskExecutionDTO == null ? null : taskExecutionDTO.error();
         }
 
-        return executionError == null
-            ? DEFAULT_ERROR_MESSAGE : Objects.toString(executionError.getMessage(), DEFAULT_ERROR_MESSAGE);
+        if (executionError == null) {
+            return DEFAULT_ERROR_MESSAGE;
+        }
+
+        String message = executionError.getMessage();
+
+        return message == null ? getExceptionClassMessage(executionError.getStackTrace()) : message;
+    }
+
+    private static String getExceptionClassMessage(List<String> stackTrace) {
+        if (stackTrace.isEmpty()) {
+            return DEFAULT_ERROR_MESSAGE;
+        }
+
+        String exceptionClassName = StringUtils.substringBefore(stackTrace.getFirst(), ":");
+
+        return UNEXPECTED_ERROR_MESSAGE + ClassUtils.getShortClassName(exceptionClassName.trim());
     }
 
     private static Map<String, ?> getInputs(@Nullable String input) {
@@ -205,7 +226,7 @@ class AiAgentTestStreamBridge implements SseStreamBridge {
 
         Class<? extends Throwable> rootCauseClass = rootCause.getClass();
 
-        return "An unexpected error occurred: " + rootCauseClass.getSimpleName();
+        return UNEXPECTED_ERROR_MESSAGE + rootCauseClass.getSimpleName();
     }
 
     private static Map<String, Object> getStartData(Map<?, ?> payload) {
@@ -235,7 +256,11 @@ class AiAgentTestStreamBridge implements SseStreamBridge {
             case AiAgentSseEventType.APPROVAL_REQUEST, AiAgentSseEventType.ASK_USER_QUESTION ->
                 sendEvent(eventType, eventData);
             case AiAgentSseEventType.TOOL_EXECUTION -> {
-                if (countToolExecution(eventData.get("toolName"), eventData.get("output"), 1) > 0) {
+                String output = Objects.toString(eventData.get("output"), null);
+
+                if (countToolExecution(
+                    eventData.get("toolName"), ClusterElementCallRecord.cap(output), 1) > 0) {
+
                     sendEvent(eventType, eventData);
                 }
             }
@@ -264,7 +289,7 @@ class AiAgentTestStreamBridge implements SseStreamBridge {
 
         Object output = call.get("output");
 
-        if (countToolExecution(toolName, output, -1) < 0) {
+        if (countToolExecution(toolName, Objects.toString(output, null), -1) < 0) {
             Map<String, @Nullable Object> toolExecution = new LinkedHashMap<>();
 
             toolExecution.put("confidence", null);
@@ -322,7 +347,7 @@ class AiAgentTestStreamBridge implements SseStreamBridge {
                     .name(name)
                     .data(data instanceof String ? JsonUtils.write(data) : data));
         } catch (Exception exception) {
-            if (AiAgentSseEventType.ASK_USER_QUESTION.equals(name)) {
+            if (WARNED_EVENTS.contains(name)) {
                 log.warn("Failed to send SSE '{}' event", name, exception);
             } else if (log.isTraceEnabled()) {
                 log.trace("Failed to send SSE '{}' event: {}", name, exception.getMessage(), exception);
