@@ -25,6 +25,7 @@ import com.bytechef.automation.configuration.callback.ProjectCallback;
 import com.bytechef.automation.configuration.callback.ProjectWorkflowCallback;
 import com.bytechef.automation.configuration.domain.WorkspaceConnection;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.security.ProjectVisibilityPolicy;
 import com.bytechef.automation.configuration.service.ProjectDeploymentServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowServiceImpl;
@@ -80,7 +81,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Import({
     LiquibaseConfiguration.class, JacksonConfiguration.class, ProjectServiceImpl.class,
     ProjectWorkflowServiceImpl.class, ProjectDeploymentServiceImpl.class, ProjectDeploymentWorkflowServiceImpl.class,
-    ProjectVisibilityPolicy.class, ProjectWorkflowCallback.class, ResourceVisibilityConfiguration.class,
+    ProjectVisibilityFilter.class, ProjectVisibilityPolicy.class, ProjectWorkflowCallback.class,
+    ResourceVisibilityConfiguration.class,
     WorkflowTestConfigurationServiceImpl.class
 })
 @Configuration

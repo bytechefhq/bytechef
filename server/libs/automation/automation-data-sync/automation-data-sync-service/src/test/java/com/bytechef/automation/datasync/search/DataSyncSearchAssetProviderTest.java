@@ -44,11 +44,14 @@ class DataSyncSearchAssetProviderTest {
 
     private final DataSyncService dataSyncService = mock(DataSyncService.class);
     private final ProjectService projectService = mock(ProjectService.class);
-    private final DataSyncSearchAssetProvider searchAssetProvider = new DataSyncSearchAssetProvider(
-        dataSyncService, projectService, projectVisibilityFilterHiding(Set.of()));
+
+    private DataSyncSearchAssetProvider searchAssetProvider;
 
     @BeforeEach
     void beforeEach() {
+        searchAssetProvider = new DataSyncSearchAssetProvider(
+            dataSyncService, projectService, projectVisibilityFilterHiding(Set.of()));
+
         List<DataSync> dataSyncs = List.of(
             createDataSync(1L, "Support helper"), createDataSync(2L, "Order lookup"),
             createDataSync(3L, "Order orphan"));

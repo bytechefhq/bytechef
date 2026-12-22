@@ -44,11 +44,14 @@ class AiAgentSearchAssetProviderTest {
 
     private final AiAgentService aiAgentService = mock(AiAgentService.class);
     private final ProjectService projectService = mock(ProjectService.class);
-    private final AiAgentSearchAssetProvider searchAssetProvider = new AiAgentSearchAssetProvider(
-        aiAgentService, projectService, projectVisibilityFilterHiding(Set.of()));
+
+    private AiAgentSearchAssetProvider searchAssetProvider;
 
     @BeforeEach
     void beforeEach() {
+        searchAssetProvider = new AiAgentSearchAssetProvider(
+            aiAgentService, projectService, projectVisibilityFilterHiding(Set.of()));
+
         List<AiAgent> aiAgents = List.of(
             createAiAgent(1L, "Support helper"), createAiAgent(2L, "Order lookup"), createAiAgent(3L, "Order orphan"));
         List<Project> projects = List.of(createProject(100L, "Orders"), createProject(200L, "Helpdesk"));
