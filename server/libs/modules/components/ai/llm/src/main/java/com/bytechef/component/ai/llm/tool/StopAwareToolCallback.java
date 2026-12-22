@@ -68,13 +68,13 @@ final class StopAwareToolCallback implements ToolCallback {
             InterruptUtils.restoreInterrupt(exception);
 
             AgentStopSignal.throwIfStopped(
-                agentStopSignal, "The agent was stopped while the tool was running.");
+                agentStopSignal, "The agent was stopped while the tool was running.", exception);
 
             throw exception;
         }
 
         AgentStopSignal.throwIfStopped(
-            agentStopSignal, "The tool finished, but its result is not used, because the agent was stopped.");
+            agentStopSignal, "The tool finished, but its result is not used, because the agent was stopped.", null);
 
         return result;
     }

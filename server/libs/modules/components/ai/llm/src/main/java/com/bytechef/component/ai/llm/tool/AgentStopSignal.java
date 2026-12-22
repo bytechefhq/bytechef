@@ -79,10 +79,12 @@ public final class AgentStopSignal {
     }
 
     public static void throwIfStopped(@Nullable AgentStopSignal agentStopSignal) {
-        throwIfStopped(agentStopSignal, "The tool was not run, because the agent was stopped.");
+        throwIfStopped(agentStopSignal, "The tool was not run, because the agent was stopped.", null);
     }
 
-    static void throwIfStopped(@Nullable AgentStopSignal agentStopSignal, String message) {
+    static void throwIfStopped(
+        @Nullable AgentStopSignal agentStopSignal, String message, @Nullable RuntimeException cause) {
+
         Thread thread = Thread.currentThread();
 
         if (!thread.isInterrupted() && (agentStopSignal == null || !agentStopSignal.isStopped())) {
@@ -91,7 +93,13 @@ public final class AgentStopSignal {
 
         thread.interrupt();
 
-        throw new CancellationException(message);
+        CancellationException cancellationException = new CancellationException(message);
+
+        if (cause != null) {
+            cancellationException.initCause(cause);
+        }
+
+        throw cancellationException;
     }
 
     public void addStopListener(Runnable stopListener) {
