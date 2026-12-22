@@ -20,6 +20,7 @@ import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowOperationInput;
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSummaryInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowView;
@@ -118,18 +119,24 @@ public class ProjectWorkflowLifecycleTools {
     }
 
     @Tool(
-        description = "Replace the whole workflow definition. Base it on the version returned by getWorkflow or the previous updateWorkflow call; if the workflow changed since then the update is rejected and it must be re-read with getWorkflow. The definition is validated first: if it has errors, nothing is saved and the errors are listed, so fix them and call this again with the same version. Warnings, such as a missing connection, are returned after a successful save along with the workflow id, name and new version.")
+        description = "Update a workflow: replace its whole definition, or change parameters of existing nodes with operations. Base it on the version returned by getWorkflow or the previous updateWorkflow call; if the workflow changed since then the update is rejected and it must be re-read with getWorkflow. The definition is validated first: if it has errors, nothing is saved and the errors are listed, so fix them and call this again with the same version. Warnings, such as a missing connection, are returned after a successful save along with the workflow id, name and new version."
+            +
+            ProjectWorkflowTools.UPDATE_WORKFLOW_OPERATIONS_DESCRIPTION)
     public WorkflowSaveInfo updateWorkflow(
         @ToolParam(description = "The ID of the workflow to update") String workflowId,
         @ToolParam(
+            required = false,
             description = "The new definition of the workflow. Needs to be in JSON format similar to " +
-                ProjectWorkflowTools.DEFAULT_DEFINITION) String definition,
+                ProjectWorkflowTools.DEFAULT_DEFINITION) @Nullable String definition,
         @ToolParam(
-            description = "The version of the workflow, as returned by the getWorkflow call this definition is " +
+            description = "The version of the workflow, as returned by the getWorkflow call this change is " +
                 "based on") int version,
+        @ToolParam(
+            required = false,
+            description = ProjectWorkflowTools.OPERATIONS_DESCRIPTION) @Nullable List<WorkflowOperationInput> operations,
         ToolContext toolContext) {
 
-        return delegate.updateWorkflow(workflowId, definition, version, toolContext);
+        return delegate.updateWorkflow(workflowId, definition, version, operations, toolContext);
     }
 
     @Tool(description = "Delete a workflow. Returns a confirmation message.")

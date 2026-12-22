@@ -305,8 +305,8 @@ class EmbeddedMcpContributorConfigurationTest {
                 new ProjectWorkflowTools(
                     mock(ComponentDefinitionFacade.class), mock(ProjectFacade.class),
                     projectWorkflowFacade, mock(ScopedProjectGuard.class), emptyProvider(),
-                    mock(ToolArtifactRecorder.class), emptyProvider(), mock(WorkspaceConnectionFacade.class),
-                    mock(WorkspaceFacade.class))));
+                    mock(ToolArtifactRecorder.class), emptyProvider(), emptyProvider(),
+                    mock(WorkspaceConnectionFacade.class), mock(WorkspaceFacade.class))));
 
         return new EmbeddedMcpContributorConfiguration().embeddedMcpContributor(
             beanFactory.getBeanProvider(AutomationProjectFacade.class),
