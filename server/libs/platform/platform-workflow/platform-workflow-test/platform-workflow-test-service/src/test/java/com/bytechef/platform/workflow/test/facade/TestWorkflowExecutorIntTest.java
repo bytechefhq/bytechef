@@ -1044,28 +1044,33 @@ class TestWorkflowExecutorIntTest {
         CountDownLatch whenCompleteLatch = new CountDownLatch(1);
         RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
 
-        Predicate<Object> startEventPredicate = isEvent("start");
+        JobSyncExecutor jobSyncExecutor = getJobSyncExecutor();
 
-        SseStreamBridge contextRecordingSseStreamBridge = payload -> {
-            if (startEventPredicate.test(payload)) {
-                Thread thread = Thread.currentThread();
+        ReflectionTestUtils.setField(
+            testWorkflowExecutor, "jobSyncExecutor",
+            createAwaitGatedJobSyncExecutor(
+                jobSyncExecutor,
+                () -> {
+                    Thread thread = Thread.currentThread();
 
-                runContextReference.set(
-                    new RunContext(
-                        thread.getName(), TenantContext.getCurrentTenantId(), SecurityUtils.fetchCurrentUserLogin()
-                            .orElse(null)));
-            }
+                    runContextReference.set(
+                        new RunContext(
+                            thread.getName(), TenantContext.getCurrentTenantId(),
+                            SecurityUtils.fetchCurrentUserLogin()
+                                .orElse(null)));
+                }));
 
-            sseStreamBridge.onEvent(payload);
-        };
+        try {
+            TenantContext.runWithTenantId(
+                "callerTenant",
+                () -> testWorkflowExecutor.executeAsync(
+                    workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> sseStreamBridge,
+                    (key, future) -> {}, key -> whenCompleteLatch.countDown()));
 
-        TenantContext.runWithTenantId(
-            "callerTenant",
-            () -> testWorkflowExecutor.executeAsync(
-                workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> contextRecordingSseStreamBridge,
-                (key, future) -> {}, key -> whenCompleteLatch.countDown()));
-
-        assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+            assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            ReflectionTestUtils.setField(testWorkflowExecutor, "jobSyncExecutor", jobSyncExecutor);
+        }
 
         RunContext runContext = runContextReference.get();
 

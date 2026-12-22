@@ -828,6 +828,57 @@ class TestWorkflowExecutorTest {
     }
 
     @Test
+    void testStopRightAfterTheStartEventSendsNoPause() {
+        String transientWorkflowId = mockCreatedTransientRun();
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()));
+        when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
+            .thenReturn(new AwaitedJob(createPausablePausedJob(), false, TIME_LIMIT));
+
+        List<Object> payloads = new CopyOnWriteArrayList<>();
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+
+        SseStreamBridge stoppingSseStreamBridge = payload -> {
+            payloads.add(payload);
+
+            if (payload instanceof Map<?, ?> event && "start".equals(event.get("event"))) {
+                testWorkflowExecutor.stop(JOB_ID);
+            }
+        };
+
+        testWorkflowExecutor.executeTransientAsync(
+            transientWorkflowId, Map.of(), WORKFLOW_ID, ENVIRONMENT_ID, key -> {}, key -> stoppingSseStreamBridge,
+            (key, future) -> {}, key -> whenCompleteLatch.countDown());
+
+        awaitLatch(whenCompleteLatch);
+
+        assertStoppedRunIsDeleted(payloads, transientWorkflowId);
+    }
+
+    @Test
+    void testRunThatFailsToStartIsNotActive() {
+        String transientWorkflowId = transientTestWorkflows.register(TRANSIENT_WORKFLOW_DEFINITION);
+
+        mockWorkflow(transientWorkflowId);
+
+        when(jobSyncExecutor.startJobWithJobCreatedCallback(any(), any())).thenAnswer(invocation -> {
+            LongConsumer jobCreatedCallback = invocation.getArgument(1);
+
+            jobCreatedCallback.accept(JOB_ID);
+
+            throw new IllegalStateException("The job could not be started");
+        });
+
+        assertThatThrownBy(
+            () -> testWorkflowExecutor.executeTransientAsync(
+                transientWorkflowId, Map.of(), WORKFLOW_ID, ENVIRONMENT_ID, key -> {}, key -> payload -> {},
+                (key, future) -> {}, key -> {}))
+                    .hasMessage("The job could not be started");
+
+        assertNoTestRunIsActive();
+    }
+
+    @Test
     void testRunCancelledBeforeItIsAwaitedIsStillCleanedUp() {
         String transientWorkflowId = mockStartedTransientRun();
         AtomicReference<CompletableFuture<WorkflowTestExecutionDTO>> futureReference = new AtomicReference<>();
