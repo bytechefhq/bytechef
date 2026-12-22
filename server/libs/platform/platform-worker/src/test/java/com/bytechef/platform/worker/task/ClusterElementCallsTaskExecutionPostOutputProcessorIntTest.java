@@ -422,13 +422,14 @@ class ClusterElementCallsTaskExecutionPostOutputProcessorIntTest {
     }
 
     @Test
-    void testStreamCancelledByTheTimeLimitKeepsOnlyTheCallsRecordedBeforeIt() {
+    void testStreamCancelledByTheTimeLimitKeepsOnlyTheCallsRecordedBeforeIt() throws Exception {
         TaskExecution taskExecution = createTaskExecution("streamUntilTheTimeLimit/v1", Map.of("timeout", "2S"));
 
         long jobId = Objects.requireNonNull(taskExecution.getJobId());
         long taskExecutionId = Objects.requireNonNull(taskExecution.getId());
 
         AtomicReference<ClusterElementCallRef> refReference = new AtomicReference<>();
+        CountDownLatch handlerStartedLatch = new CountDownLatch(1);
         CountDownLatch streamCancelledLatch = new CountDownLatch(1);
 
         testTaskHandlerRegistry.register(
@@ -437,12 +438,15 @@ class ClusterElementCallsTaskExecutionPostOutputProcessorIntTest {
                     emitter.addTimeoutListener(streamCancelledLatch::countDown);
 
                     refReference.set(start(jobId, taskExecutionId, "httpClient_1"));
+
+                    handlerStartedLatch.countDown();
                 },
                 mock(ActionContextAware.class)));
 
         taskWorker.onTaskExecutionEvent(new TaskExecutionEvent(taskExecution));
 
-        assertEquals(0, streamCancelledLatch.getCount());
+        assertTrue(handlerStartedLatch.await(10, TimeUnit.SECONDS));
+        assertTrue(streamCancelledLatch.await(10, TimeUnit.SECONDS));
         assertEquals(TaskExecution.Status.FAILED, taskExecution.getStatus());
 
         recorder.callFailed(jobId, taskExecutionId, refReference.get(), "The tool was interrupted");
