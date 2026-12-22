@@ -33,12 +33,15 @@ import {
     MessagesSquareIcon,
     RocketIcon,
     SettingsIcon,
+    Undo2Icon,
     User2Icon,
     UserRoundCogIcon,
 } from 'lucide-react';
 import {useEffect} from 'react';
 import {useLocation, useNavigate} from 'react-router-dom';
 import {useShallow} from 'zustand/react/shallow';
+
+import useNewLayout from './hooks/useNewLayout';
 
 const CLOUD_HOSTNAME = 'app.bytechef.io';
 
@@ -72,6 +75,8 @@ export function AppSidebarFooter() {
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const canCreateProject = useHasWorkspaceScope(currentWorkspaceId, 'PROJECT_CREATE');
+
+    const {canDisable: canDisableNewLayout, disable: disableNewLayout} = useNewLayout();
 
     const {pathname} = useLocation();
 
@@ -198,6 +203,16 @@ export function AppSidebarFooter() {
                             <span>Your account</span>
                         </div>
                     </DropdownMenuItem>
+
+                    {canDisableNewLayout && (
+                        <DropdownMenuItem className="cursor-pointer font-semibold" onClick={disableNewLayout}>
+                            <div className="flex items-center space-x-1">
+                                <Undo2Icon className="size-5" />
+
+                                <span>Switch to the old layout</span>
+                            </div>
+                        </DropdownMenuItem>
+                    )}
 
                     <DropdownMenuSeparator />
 
