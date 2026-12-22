@@ -5,6 +5,7 @@ import {aiChatDataComponents} from '@/shared/components/ai-chat/messages/aiChatD
 import {createTestRunServer} from '@/shared/hooks/tests/createTestRunServer';
 import {useSSE} from '@/shared/hooks/useSSE';
 import {BASE_PATH, WorkflowTestApi} from '@/shared/middleware/platform/workflow/test';
+import {clearWorkflowTestRunStops} from '@/shared/util/stopWorkflowTestRun';
 import {windowResizeObserver} from '@/shared/util/test-utils';
 import {getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {AppendMessage, ThreadMessageLike} from '@assistant-ui/react';
@@ -16,7 +17,6 @@ import {AgentTestChatRuntimeProvider, useAgentTestChatRuntime} from '../AgentTes
 
 vi.mock('@/shared/hooks/useSSE', () => ({
     useSSE: vi.fn(() => ({
-        abandonStart: vi.fn(() => false),
         close: vi.fn(),
         connectionState: 'IDLE',
         data: null,
@@ -83,7 +83,6 @@ describe('useAgentTestChatRuntime', () => {
         consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
         mockUseSSE.mockReturnValue({
-            abandonStart: vi.fn(() => false),
             close: vi.fn(),
             connectionState: 'IDLE',
             data: null,
@@ -206,7 +205,6 @@ describe('useAgentTestChatRuntime', () => {
         expect(result.current.isRunning).toBe(true);
 
         mockUseSSE.mockReturnValue({
-            abandonStart: vi.fn(() => false),
             close: vi.fn(),
             connectionState: 'ERROR',
             data: null,
@@ -293,6 +291,8 @@ describe('AgentTestChatRuntimeProvider', () => {
         const actual = await vi.importActual<typeof import('@/shared/hooks/useSSE')>('@/shared/hooks/useSSE');
 
         mockUseSSE.mockImplementation(actual.useSSE);
+
+        clearWorkflowTestRunStops();
 
         windowResizeObserver();
 
@@ -447,6 +447,99 @@ describe('AgentTestChatRuntimeProvider', () => {
         await act(async () => server.send('start', {jobId: JOB_ID}));
 
         await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+    });
+
+    describe('while a run works', () => {
+        const startWorkingRun = async () => {
+            const view = render(toChat());
+
+            await sendMessage('Send it');
+            await waitFor(() => expect(server.streamRequests).toHaveLength(1));
+
+            await act(async () => {
+                server.send('start', {jobId: JOB_ID});
+                server.send('stream', 'Let me check.');
+            });
+
+            await screen.findByText('Let me check.');
+
+            return view;
+        };
+
+        const startRunResumedByApproval = async () => {
+            const view = await startPausedRun();
+
+            await clickApprove();
+            await screen.findByText('Approved — the workflow is continuing.');
+
+            return view;
+        };
+
+        const startRunResumedByAnswer = async () => {
+            const view = await startPausedRun(QUESTION_EVENT);
+
+            await sendMessage('Blue');
+            await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+
+            await act(async () => {
+                server.send('start', {jobId: JOB_ID, resumed: true});
+                server.send('stream', 'Thinking.');
+            });
+
+            await screen.findByText('Thinking.');
+
+            return view;
+        };
+
+        const clearChat = (view: ReturnType<typeof render>) => view.rerender(toChat(1));
+        const closeChat = (view: ReturnType<typeof render>) => view.unmount();
+
+        it.each([
+            ['a started run when the chat is cleared', startWorkingRun, clearChat],
+            ['a started run when the chat is closed', startWorkingRun, closeChat],
+            ['an approved run when the chat is cleared', startRunResumedByApproval, clearChat],
+            ['an approved run when the chat is closed', startRunResumedByApproval, closeChat],
+            ['an answered run when the chat is cleared', startRunResumedByAnswer, clearChat],
+            ['an answered run when the chat is closed', startRunResumedByAnswer, closeChat],
+        ])('stops %s', async (_, startRun, endChat) => {
+            const view = await startRun();
+
+            await act(async () => endChat(view));
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+            expect(server.streamRequests.at(-1)!.disconnected).toBe(true);
+
+            await act(async () => {
+                server.send('stream', 'Late text');
+                server.send(APPROVAL_EVENT.type, APPROVAL_EVENT);
+            });
+
+            expect(getAssistantMessages()).toHaveLength(0);
+            expect(screen.queryByRole('button', {name: 'Stop generating'})).not.toBeInTheDocument();
+            expect(server.stoppedUrls).toHaveLength(1);
+        });
+
+        it.each([
+            ['a result', () => server.send('result', {job: {outputs: {message: 'Done'}, status: 'COMPLETED'}})],
+            ['an error', () => server.send('error', 'No connection')],
+            ['the end of its stream', () => server.end()],
+        ])('does not stop a run after %s', async (_, endRun) => {
+            const {unmount} = await startWorkingRun();
+
+            await act(async () => endRun());
+            await waitUntilNotRunning();
+
+            await sendMessage('Next');
+            await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+
+            await act(async () => server.send('start', {jobId: '42'}));
+            await act(async () => endRun());
+            await waitUntilNotRunning();
+
+            unmount();
+
+            expect(stopWorkflowTestSpy).not.toHaveBeenCalled();
+        });
     });
 
     it.each([

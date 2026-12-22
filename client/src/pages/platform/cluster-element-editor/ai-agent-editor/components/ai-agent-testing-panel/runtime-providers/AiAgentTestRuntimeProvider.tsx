@@ -7,7 +7,6 @@ import {useTestRunInteractions} from '@/shared/hooks/useTestRunInteractions';
 import {BASE_PATH, ResponseError} from '@/shared/middleware/platform/workflow/test';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {ToolExecutionEventI, hasLastAssistantMessageText} from '@/shared/util/assistant-message-utils';
-import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
 import {extractStreamChunk} from '@/shared/util/stream-utils';
 import {
     AppendMessage,
@@ -18,7 +17,7 @@ import {
     ThreadMessageLike,
     useExternalStoreRuntime,
 } from '@assistant-ui/react';
-import {ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {ReactNode, useEffect, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -55,10 +54,6 @@ const stopTestRun = async (testId: string) => {
     }
 };
 
-const stopTestRunInBackground = (testId: string) => {
-    stopTestRun(testId).catch(reportFailedTestRunStop);
-};
-
 const attachmentAdapter = new CompositeAttachmentAdapter([
     new SimpleImageAttachmentAdapter(),
     new SimpleTextAttachmentAdapter(),
@@ -70,7 +65,6 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
 
     const awaitingStreamEventRef = useRef(false);
     const interactionShownRef = useRef(false);
-    const testIdRef = useRef<string | null>(null);
     const turnActiveRef = useRef(false);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
@@ -116,6 +110,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         awaitingStreamEventRef.current = false;
         turnActiveRef.current = false;
 
+        onRunEnded();
         setIsRunning(false);
         setStreamRequest(null);
     };
@@ -133,11 +128,13 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         onRequestAbort,
         onRequestError,
         onRequestSuccess,
+        onRunEnded,
+        onRunStarted,
         reset,
         resolveApproval,
         startRun,
     } = useTestRunInteractions({
-        abandonStart: () => abandonStart(),
+        closeStream: () => closeStream(),
         getResumeRequest,
         onPaused: endTurn,
         onResumed: beginTurn,
@@ -152,24 +149,6 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         stopRun: stopTestRun,
     });
 
-    const stopTurn = useCallback(() => {
-        reset();
-
-        if (!turnActiveRef.current) {
-            return;
-        }
-
-        awaitingStreamEventRef.current = false;
-        turnActiveRef.current = false;
-
-        setIsRunning(false);
-        setStreamRequest(null);
-
-        if (testIdRef.current) {
-            stopTestRunInBackground(testIdRef.current);
-        }
-    }, [reset]);
-
     const showInteraction = (handler: (data: unknown) => void, data: unknown, malformedMessage: string) => {
         interactionShownRef.current = false;
 
@@ -179,10 +158,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
             return;
         }
 
-        if (testIdRef.current) {
-            stopTestRunInBackground(testIdRef.current);
-        }
-
+        reset();
         failTurn(malformedMessage);
     };
 
@@ -192,7 +168,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         }
     };
 
-    const {abandonStart} = useSSE(streamRequest, {
+    const {close: closeStream} = useSSE(streamRequest, {
         eventHandlers: {
             approval_request: whileTurnActive((data) =>
                 showInteraction(
@@ -224,8 +200,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
                 try {
                     const {testId} = typeof data === 'string' ? JSON.parse(data) : (data as {testId: string});
 
-                    testIdRef.current = testId;
-
+                    onRunStarted({testId});
                     setJobKey(testId);
                 } catch (error) {
                     console.error('Failed to parse start event data:', error);
@@ -277,8 +252,6 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
     });
 
     const startTestRun = (input: string, attachments: NonNullable<ThreadMessageLike['attachments']>) => {
-        testIdRef.current = null;
-
         setJobKey(null);
         beginTurn();
 
@@ -358,7 +331,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         startTestRun(userMessage.content, userMessage.attachments ?? []);
     };
 
-    const onCancel = async () => stopTurn();
+    const onCancel = async () => reset();
 
     const runtime = useExternalStoreRuntime({
         adapters: {
@@ -385,7 +358,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         [isTestRunActive, resolveApproval, setApprovalRequestDecision]
     );
 
-    useEffect(() => stopTurn, [stopTurn]);
+    useEffect(() => reset, [reset]);
 
     return (
         <ApprovalResolutionContext.Provider value={approvalResolution}>

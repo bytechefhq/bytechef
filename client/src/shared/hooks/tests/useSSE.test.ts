@@ -525,6 +525,26 @@ describe('useSSE', () => {
         );
     });
 
+    it('drops an event that was read but not yet handled when the stream is closed', async () => {
+        const request = {url: '/events'};
+        const stream = makeStream();
+        const text = vi.fn();
+
+        global.fetch = vi.fn<typeof fetch>().mockResolvedValue(new Response(stream.stream, {status: 200}));
+
+        const {result} = renderHook(() => useSSE(request, {eventHandlers: {text}}));
+
+        await waitFor(() => expect(result.current.connectionState).toBe('CONNECTED'));
+
+        await act(async () => {
+            stream.enqueue('event: text\ndata: "Late"\n\n');
+
+            result.current.close();
+        });
+
+        expect(text).not.toHaveBeenCalled();
+    });
+
     describe('with a request that must not be lost before its start', () => {
         const renderAbandonable = () => {
             const eventHandlers = {start: vi.fn(), stream: vi.fn()};
@@ -577,13 +597,11 @@ describe('useSSE', () => {
 
             global.fetch = vi.fn<typeof fetch>().mockResolvedValue(new Response(stream.stream, {status: 200}));
 
-            const {eventHandlers, onAbandonedStart, result, unmount} = renderAbandonable();
+            const {eventHandlers, onAbandonedStart, unmount} = renderAbandonable();
 
             act(() => stream.enqueue('event: start\ndata: {"jobId":"1"}\n\n'));
 
             await waitFor(() => expect(eventHandlers.start).toHaveBeenCalledExactlyOnceWith({jobId: '1'}));
-
-            expect(result.current.abandonStart()).toBe(false);
 
             unmount();
 
@@ -600,7 +618,9 @@ describe('useSSE', () => {
 
             await waitFor(() => expect(result.current.connectionState).toBe('CONNECTED'));
 
-            expect(result.current.abandonStart()).toBe(true);
+            act(() => result.current.close());
+
+            expect(getSignal().aborted).toBe(false);
 
             stream.enqueue('event: start\ndata: {"jobId":"1"}\n\n');
 
@@ -624,15 +644,21 @@ describe('useSSE', () => {
 
             const {onAbandonedStart, onClose, onRequestError, rerender, result} = renderAbandonable();
 
-            const {abandonStart} = result.current;
+            const {close} = result.current;
 
             rerender({request: null});
 
-            expect(abandonStart()).toBe(true);
+            act(() => close());
+
+            expect(getSignal().aborted).toBe(false);
 
             await act(async () => settle());
 
-            await waitFor(() => expect(abandonStart()).toBe(false));
+            await waitFor(() => {
+                act(() => close());
+
+                expect(getSignal().aborted).toBe(true);
+            });
 
             expect(onAbandonedStart).not.toHaveBeenCalled();
             expect(onClose).not.toHaveBeenCalled();

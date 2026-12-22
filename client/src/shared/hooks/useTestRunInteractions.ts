@@ -1,6 +1,5 @@
 import {ResumeError, TEST_RUN_ENDED_MESSAGE} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {SSERequestType} from '@/shared/hooks/useSSE';
-import {WorkflowTestApi} from '@/shared/middleware/platform/workflow/test';
 import {
     ApprovalRequestEventI,
     AskUserQuestionEventI,
@@ -11,6 +10,7 @@ import {
 } from '@/shared/util/assistant-message-utils';
 import {TEST_RUN_OWNER_REQUIRED_ERROR_CODE} from '@/shared/util/problem-detail-utils';
 import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
+import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {getTestRunResumeRequest} from '@/shared/util/testWorkflow-utils';
 import {ThreadMessageLike} from '@assistant-ui/react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -18,10 +18,8 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 const TEST_RUN_EXPIRED_MESSAGE = 'This test run expired. Send the message again.';
 const TEST_RUN_OWNER_REQUIRED_MESSAGE = 'Only the person who started this test run can answer it.';
 
-const workflowTestApi = new WorkflowTestApi();
-
 export interface UseTestRunInteractionsPropsI {
-    abandonStart: () => boolean;
+    closeStream: () => void;
     getResumeRequest?: (jobId: string, payload: Record<string, unknown>) => {init: RequestInit; url: string};
     onPaused: () => void;
     onResumed: () => void;
@@ -44,9 +42,15 @@ export interface UseTestRunInteractionsResultI {
     onRequestAbort: (request: SSERequestType) => void;
     onRequestError: (status: number | null, errorCode?: string) => boolean;
     onRequestSuccess: () => void;
+    onRunEnded: () => void;
+    onRunStarted: (data: unknown) => void;
     reset: () => void;
     resolveApproval: (resumeId: string, payload: Record<string, unknown>) => Promise<void>;
     startRun: (request: NonNullable<SSERequestType>) => void;
+}
+
+interface ActiveRunI {
+    runId?: string;
 }
 
 interface PendingApprovalI {
@@ -61,8 +65,6 @@ interface PendingResumeI {
     jobId: string;
     request: SSERequestType;
 }
-
-const stopWorkflowTest = (jobId: string) => workflowTestApi.stopWorkflowTest({jobId});
 
 const isApprovalRequestEvent = (data: unknown): data is ApprovalRequestEventI & {jobId: string} => {
     if (typeof data !== 'object' || data === null) {
@@ -152,12 +154,12 @@ const getAnswerFailure = (status: number | null, errorCode?: string): ResumeFail
 export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): UseTestRunInteractionsResultI {
     const [jobIds, setJobIds] = useState<ReadonlyMap<string, string>>(new Map());
 
+    const activeRunRef = useRef<ActiveRunI | null>(null);
     const jobIdsRef = useRef<ReadonlyMap<string, string>>(jobIds);
     const pausedJobIdRef = useRef<string | null>(null);
     const pendingQuestionJobIdRef = useRef<string | null>(null);
     const pendingResumeRef = useRef<PendingResumeI | null>(null);
     const propsRef = useRef(props);
-    const requestPendingRef = useRef(false);
 
     const updateJobIds = useCallback((updatedJobIds: ReadonlyMap<string, string>) => {
         jobIdsRef.current = updatedJobIds;
@@ -211,6 +213,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
             },
             suspended: (data: unknown) => {
                 if (isSuspendedEvent(data)) {
+                    activeRunRef.current = null;
                     pausedJobIdRef.current = data.jobId;
                 }
 
@@ -256,9 +259,9 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
     const onRequestError = useCallback((status: number | null, errorCode?: string) => {
         const pendingResume = pendingResumeRef.current;
 
-        requestPendingRef.current = false;
-
         if (!pendingResume) {
+            activeRunRef.current = null;
+
             return false;
         }
 
@@ -303,12 +306,11 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
     const onRequestSuccess = useCallback(() => {
         const pendingResume = pendingResumeRef.current;
 
-        requestPendingRef.current = false;
-
         if (!pendingResume) {
             return;
         }
 
+        activeRunRef.current = {runId: pendingResume.jobId};
         pausedJobIdRef.current = null;
         pendingResumeRef.current = null;
 
@@ -325,22 +327,30 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
         }
     }, [updateJobIds]);
 
+    const onRunEnded = useCallback(() => {
+        activeRunRef.current = null;
+    }, []);
+
+    const onRunStarted = useCallback((data: unknown) => {
+        activeRunRef.current = {runId: getStartedRunId(data)};
+    }, []);
+
     const reset = useCallback(() => {
-        const pausedJobId = pausedJobIdRef.current;
+        const activeRun = activeRunRef.current;
         const pendingResume = pendingResumeRef.current;
+        const runId = pausedJobIdRef.current ?? activeRun?.runId;
         const {
-            abandonStart,
+            closeStream,
             onPaused,
             removeLastAssistantMessage,
             setStreamRequest,
-            stopRun = stopWorkflowTest,
+            stopRun = stopWorkflowTestRun,
         } = propsRef.current;
-        const startAbandoned = abandonStart() || requestPendingRef.current;
 
+        activeRunRef.current = null;
         pausedJobIdRef.current = null;
         pendingQuestionJobIdRef.current = null;
         pendingResumeRef.current = null;
-        requestPendingRef.current = false;
 
         if (jobIdsRef.current.size > 0) {
             updateJobIds(new Map());
@@ -352,13 +362,14 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
             pendingResume.approval?.reject(new Error(TEST_RUN_ENDED_MESSAGE));
         }
 
-        if (pendingResume || startAbandoned) {
+        if (pendingResume || activeRun) {
+            closeStream();
             setStreamRequest(null);
             onPaused();
         }
 
-        if (pausedJobId) {
-            stopRun(pausedJobId).catch(reportFailedTestRunStop);
+        if (runId) {
+            stopRun(runId).catch(reportFailedTestRunStop);
         }
     }, [updateJobIds]);
 
@@ -396,9 +407,9 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
     );
 
     const startRun = useCallback((request: NonNullable<SSERequestType>) => {
-        const {setStreamRequest, stopRun = stopWorkflowTest} = propsRef.current;
+        const {setStreamRequest, stopRun = stopWorkflowTestRun} = propsRef.current;
 
-        requestPendingRef.current = true;
+        activeRunRef.current = {};
 
         setStreamRequest({
             ...request,
@@ -424,6 +435,8 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
         onRequestAbort,
         onRequestError,
         onRequestSuccess,
+        onRunEnded,
+        onRunStarted,
         reset,
         resolveApproval,
         startRun,

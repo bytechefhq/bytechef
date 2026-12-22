@@ -10,7 +10,6 @@ import startChatTestSession from '@/pages/platform/workflow-editor/utils/startCh
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {useWorkflowTestStream} from '@/shared/hooks/useWorkflowTestStream';
 import {Project} from '@/shared/middleware/automation/configuration';
-import {WorkflowTestApi} from '@/shared/middleware/platform/workflow/test';
 import {usePublishProjectMutation} from '@/shared/mutations/automation/projects.mutations';
 import {ProjectVersionKeys} from '@/shared/queries/automation/projectVersions.queries';
 import {
@@ -23,6 +22,7 @@ import {
     useGetWorkspaceProjectsQuery,
 } from '@/shared/queries/automation/projects.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {getTestWorkflowAttachRequest, getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {useQueryClient} from '@tanstack/react-query';
 import {RefObject, useCallback, useEffect, useMemo, useState} from 'react';
@@ -30,8 +30,6 @@ import {PanelImperativeHandle} from 'react-resizable-panels';
 import {useLoaderData, useNavigate, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
 import {useShallow} from 'zustand/react/shallow';
-
-const workflowTestApi = new WorkflowTestApi();
 
 interface UseProjectHeaderProps {
     bottomResizablePanelRef: RefObject<PanelImperativeHandle | null>;
@@ -290,7 +288,7 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
         const currentJobId = jobId || getPersistedJobId();
 
         if (currentJobId) {
-            void workflowTestApi.stopWorkflowTest({jobId: currentJobId}, {keepalive: true}).finally(() => {
+            void stopWorkflowTestRun(currentJobId, {keepalive: true}).finally(() => {
                 persistJobId(null);
                 setJobId(null);
             });

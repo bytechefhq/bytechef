@@ -105,14 +105,17 @@ export function WorkflowTestChatRuntimeProvider({
         onRequestAbort,
         onRequestError,
         onRequestSuccess,
+        onRunEnded,
+        onRunStarted,
         reset,
         resolveApproval,
         startRun,
     } = useTestRunInteractions({
-        abandonStart: () => abandonStart(),
+        closeStream: () => closeStream(),
         onPaused: () => {
             awaitingStreamEventRef.current = false;
 
+            persistJobId(null);
             setIsRunning(false);
             setWorkflowIsRunning(false);
         },
@@ -129,14 +132,16 @@ export function WorkflowTestChatRuntimeProvider({
     });
 
     const {
-        abandonStart,
+        close: closeStream,
         error: streamError,
+        persistJobId,
         setStreamRequest,
     } = useWorkflowTestStream({
         eventHandlers,
         onError: (errorMessage) => {
             awaitingStreamEventRef.current = false;
 
+            onRunEnded();
             showErrorMessage(errorMessage || 'An unexpected error occurred');
             setIsRunning(false);
         },
@@ -146,13 +151,18 @@ export function WorkflowTestChatRuntimeProvider({
         onResult: (workflowTestExecution) => {
             awaitingStreamEventRef.current = false;
 
+            onRunEnded();
+
             if (workflowTestExecution.job?.status === JobStatusEnum.Failed) {
                 showErrorMessage(getFailedRunMessage(workflowTestExecution));
             }
 
             setIsRunning(false);
         },
+        onStart: (jobId) => onRunStarted({jobId}),
         onStreamEnd: () => {
+            onRunEnded();
+
             if (
                 awaitingStreamEventRef.current &&
                 !hasLastAssistantMessageText(useWorkflowTestChatStore.getState().messages)

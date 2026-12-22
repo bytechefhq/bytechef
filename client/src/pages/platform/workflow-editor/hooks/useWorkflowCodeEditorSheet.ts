@@ -6,11 +6,12 @@ import {usePersistJobId} from '@/shared/hooks/usePersistJobId';
 import {useWorkflowTestStream} from '@/shared/hooks/useWorkflowTestStream';
 import {useValidateWorkflowQuery} from '@/shared/middleware/graphql';
 import {Workflow} from '@/shared/middleware/platform/configuration';
-import {WorkflowTestApi, WorkflowTestExecution} from '@/shared/middleware/platform/workflow/test';
+import {WorkflowTestExecution} from '@/shared/middleware/platform/workflow/test';
 import {WorkflowNodeOutputKeys} from '@/shared/queries/platform/workflowNodeOutputs.queries';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {WorkflowDefinitionType} from '@/shared/types';
+import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {getTestWorkflowAttachRequest, getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -22,8 +23,6 @@ import getWorkflowCodeEditorIssueMessages from '../utils/getWorkflowCodeEditorIs
 import saveWorkflowDefinitionUpdate from '../utils/saveWorkflowDefinitionUpdate';
 
 import type {editor} from 'monaco-editor';
-
-const workflowTestApi = new WorkflowTestApi();
 
 const MARKER_SEVERITY_ERROR = 8;
 
@@ -228,7 +227,7 @@ const useWorkflowCodeEditorSheet = ({
         closeWorkflowTestStream();
 
         if (jobId) {
-            void workflowTestApi.stopWorkflowTest({jobId}, {keepalive: true}).finally(() => {
+            void stopWorkflowTestRun(jobId, {keepalive: true}).finally(() => {
                 persistJobId(null);
                 setJobId(null);
             });
