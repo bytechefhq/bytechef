@@ -20,9 +20,11 @@ import static com.bytechef.component.ai.llm.constant.LLMConstants.SUBAGENT_CONVE
 import static com.bytechef.component.definition.ComponentDsl.array;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -40,6 +42,7 @@ import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -47,6 +50,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 
 /**
  * @author Ivica Cardic
@@ -199,6 +203,48 @@ class AiAgentToolFacadeTest {
         assertEquals(
             CLUSTER_ELEMENT_DESCRIPTION + "\n\nThese inputs are already set and cannot be changed: to, body",
             toolDefinition.description());
+    }
+
+    @Test
+    void testAnInterruptedToolLeavesTheThreadInterrupted() {
+        when(
+            clusterElementDefinitionService.executeTool(
+                any(), anyInt(), any(), anyMap(), any(ComponentConnection.class), any(), any(), anyBoolean()))
+                    .thenThrow(new RuntimeException("Unable to execute HTTP request", new InterruptedException()));
+
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            createClusterElement(Map.of()), mock(ComponentConnection.class), mock(ActionContext.class));
+
+        assertThatThrownBy(() -> toolCallback.call("{}")).isInstanceOf(ToolExecutionException.class);
+        assertThat(Thread.interrupted()).isTrue();
+    }
+
+    @Test
+    void testAnInterruptedMultipleConnectionsToolLeavesTheThreadInterrupted() {
+        when(
+            clusterElementDefinitionService.executeTool(
+                any(), anyInt(), any(), anyMap(), anyMap(), anyMap(), any(), any(), anyBoolean()))
+                    .thenThrow(new RuntimeException("Unable to execute HTTP request", new InterruptedException()));
+
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            createClusterElement(Map.of()), Map.of(), null, mock(ActionContext.class));
+
+        assertThatThrownBy(() -> toolCallback.call("{}")).isInstanceOf(ToolExecutionException.class);
+        assertThat(Thread.interrupted()).isTrue();
+    }
+
+    @Test
+    void testAFailedToolDoesNotInterruptTheThread() {
+        when(
+            clusterElementDefinitionService.executeTool(
+                any(), anyInt(), any(), anyMap(), any(ComponentConnection.class), any(), any(), anyBoolean()))
+                    .thenThrow(new RuntimeException("Unable to execute HTTP request", new IOException()));
+
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            createClusterElement(Map.of()), mock(ComponentConnection.class), mock(ActionContext.class));
+
+        assertThatThrownBy(() -> toolCallback.call("{}")).isInstanceOf(ToolExecutionException.class);
+        assertThat(Thread.interrupted()).isFalse();
     }
 
     @Test
