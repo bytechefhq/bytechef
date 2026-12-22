@@ -25,12 +25,17 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.ai.agent.domain.AiAgent;
 import com.bytechef.automation.ai.agent.service.AiAgentService;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * @author Ivica Cardic
@@ -40,7 +45,7 @@ class AiAgentSearchAssetProviderTest {
     private final AiAgentService aiAgentService = mock(AiAgentService.class);
     private final ProjectService projectService = mock(ProjectService.class);
     private final AiAgentSearchAssetProvider searchAssetProvider = new AiAgentSearchAssetProvider(
-        aiAgentService, projectService);
+        aiAgentService, projectService, projectVisibilityFilterHiding(Set.of()));
 
     @BeforeEach
     void beforeEach() {
@@ -67,6 +72,17 @@ class AiAgentSearchAssetProviderTest {
         assertThat(searchAssetProvider.search("order", 1, Set.of(10L)))
             .extracting(AiAgentSearchResult::id)
             .containsExactly(2L);
+    }
+
+    @Test
+    void testSearchLeavesOutHiddenProjects() {
+        AiAgentSearchAssetProvider hidingSearchAssetProvider = new AiAgentSearchAssetProvider(
+            aiAgentService, projectService, projectVisibilityFilterHiding(Set.of(200L)));
+
+        assertThat(hidingSearchAssetProvider.search("order", 10, Set.of(10L)))
+            .extracting(AiAgentSearchResult::id)
+            .containsExactly(1L);
+        assertThat(hidingSearchAssetProvider.search("helpdesk", 10, Set.of(10L))).isEmpty();
     }
 
     @Test
@@ -110,5 +126,20 @@ class AiAgentSearchAssetProviderTest {
         when(project.getName()).thenReturn(name);
 
         return project;
+    }
+
+    private static ProjectVisibilityFilter projectVisibilityFilterHiding(Set<Long> hiddenProjectIds) {
+        ResourceVisibilityResolver resourceVisibilityResolver = (resourceType, workspaceId, candidates) -> candidates
+            .stream()
+            .map(VisibilityRecord::id)
+            .filter(projectId -> !hiddenProjectIds.contains(projectId))
+            .collect(Collectors.toSet());
+
+        @SuppressWarnings("unchecked")
+        ObjectProvider<ResourceVisibilityResolver> resourceVisibilityResolverProvider = mock(ObjectProvider.class);
+
+        when(resourceVisibilityResolverProvider.getIfAvailable()).thenReturn(resourceVisibilityResolver);
+
+        return new ProjectVisibilityFilter(resourceVisibilityResolverProvider);
     }
 }
