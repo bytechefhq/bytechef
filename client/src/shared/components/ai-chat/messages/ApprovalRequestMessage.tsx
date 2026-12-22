@@ -7,6 +7,7 @@ import {
     useApprovalResolution,
 } from '@/shared/components/ai-chat/approvalResolutionContext';
 import ApprovalForm from '@/shared/components/approval-form/ApprovalForm';
+import {ApprovalFormFromJSON} from '@/shared/middleware/platform/workflow/execution';
 import {useResumeJobMutation} from '@/shared/mutations/platform/resumeJobs.mutations';
 import {ApprovalChannelI, getCalledWorkflowMessage} from '@/shared/util/assistant-message-utils';
 import {DataMessagePartProps} from '@assistant-ui/react';
@@ -27,9 +28,6 @@ export interface ApprovalRequestDataI {
     resumeId: string;
     workflowLabel?: string;
 }
-
-const TEST_RUN_INPUTS_MESSAGE =
-    'This approval has inputs, which test runs do not support yet. Approve or deny without them.';
 
 const getDeployedChannelsMessage = (channels: ApprovalChannelI[] = []): string | null => {
     const channelLabels = channels
@@ -86,6 +84,10 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
         };
     }, [resolveApproval, resumeId]);
 
+    const {inputs} = data;
+
+    const testRunApprovalForm = useMemo(() => (inputs?.length ? ApprovalFormFromJSON({inputs}) : undefined), [inputs]);
+
     if (!resumeId) {
         return null;
     }
@@ -100,37 +102,33 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
 
     const disabled = submitting || testRunEnded;
 
-    const resolve = async (approved: boolean) => {
+    const submitDecision = async (formData: Record<string, unknown>, approved: boolean) => {
         setSubmitting(true);
-        setSubmitError(null);
-
-        const payload: Record<string, unknown> = {approved};
-        const trimmedComment = comment.trim();
-
-        if (trimmedComment) {
-            payload.comment = trimmedComment;
-        }
 
         try {
-            if (resolveApproval) {
-                await resolveApproval(resumeId, payload);
+            if (submitHandler) {
+                await submitHandler(formData, approved);
             } else {
-                const {approved: approvedValue, ...restPayload} = payload;
-
-                await resumeJobMutation.mutateAsync({
-                    approved: approvedValue as boolean,
-                    data: restPayload,
-                    id: resumeId,
-                });
+                await resumeJobMutation.mutateAsync({approved, data: formData, id: resumeId});
             }
 
             setSubmittedApproval(approved);
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const resolve = async (approved: boolean) => {
+        setSubmitError(null);
+
+        const trimmedComment = comment.trim();
+
+        try {
+            await submitDecision(trimmedComment ? {comment: trimmedComment} : {}, approved);
         } catch (error) {
             setSubmitError(
                 error instanceof Error ? error.message : 'Failed to submit your decision. Please try again.'
             );
-        } finally {
-            setSubmitting(false);
         }
     };
 
@@ -159,10 +157,6 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                         <div className="text-sm whitespace-pre-line text-muted-foreground">{data.formDescription}</div>
                     )}
 
-                    {testRun && !!data.inputs?.length && (
-                        <div className="text-xs text-muted-foreground">{TEST_RUN_INPUTS_MESSAGE}</div>
-                    )}
-
                     {testRun && data.workflowLabel && (
                         <div className="text-xs text-muted-foreground">
                             {getCalledWorkflowMessage(data.workflowLabel)}
@@ -173,48 +167,65 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                         <div className="text-xs text-muted-foreground">{deployedChannelsMessage}</div>
                     )}
 
-                    <div className="space-y-2">
-                        <Label htmlFor={`approval-comment-${resumeId}`}>Comment (optional)</Label>
-
-                        <Textarea
-                            disabled={disabled}
-                            id={`approval-comment-${resumeId}`}
-                            onChange={(event) => setComment(event.target.value)}
-                            placeholder="Add a note for the requester — included whether you approve or discard."
-                            value={comment}
+                    {testRun && testRunApprovalForm ? (
+                        <ApprovalForm
+                            approvalForm={testRunApprovalForm}
+                            disabled={testRunEnded}
+                            id={resumeId}
+                            showHeader={false}
+                            submitHandler={submitDecision}
                         />
-                    </div>
+                    ) : (
+                        <>
+                            <div className="space-y-2">
+                                <Label htmlFor={`approval-comment-${resumeId}`}>Comment (optional)</Label>
 
-                    {submitError && !testRunEnded && (
-                        <div className="text-sm text-destructive" role="alert">
-                            {submitError}
+                                <Textarea
+                                    disabled={disabled}
+                                    id={`approval-comment-${resumeId}`}
+                                    onChange={(event) => setComment(event.target.value)}
+                                    placeholder="Add a note for the requester — included whether you approve or discard."
+                                    value={comment}
+                                />
+                            </div>
 
-                            {data.formUrl && submitError !== REVIEWER_REQUIRED_MESSAGE && (
-                                <>
-                                    {' '}
-                                    <a className="underline" href={data.formUrl} rel="noreferrer" target="_blank">
-                                        Open the approval form
-                                    </a>
-                                </>
+                            {submitError && !testRunEnded && (
+                                <div className="text-sm text-destructive" role="alert">
+                                    {submitError}
+
+                                    {data.formUrl && submitError !== REVIEWER_REQUIRED_MESSAGE && (
+                                        <>
+                                            {' '}
+                                            <a
+                                                className="underline"
+                                                href={data.formUrl}
+                                                rel="noreferrer"
+                                                target="_blank"
+                                            >
+                                                Open the approval form
+                                            </a>
+                                        </>
+                                    )}
+                                </div>
                             )}
-                        </div>
+
+                            <div className="flex gap-3">
+                                <Button disabled={disabled} onClick={() => resolve(true)} size="sm" type="button">
+                                    {submitting ? 'Submitting…' : 'Approve'}
+                                </Button>
+
+                                <Button
+                                    disabled={disabled}
+                                    onClick={() => resolve(false)}
+                                    size="sm"
+                                    type="button"
+                                    variant="outline"
+                                >
+                                    {submitting ? 'Submitting…' : 'Discard'}
+                                </Button>
+                            </div>
+                        </>
                     )}
-
-                    <div className="flex gap-3">
-                        <Button disabled={disabled} onClick={() => resolve(true)} size="sm" type="button">
-                            {submitting ? 'Submitting…' : 'Approve'}
-                        </Button>
-
-                        <Button
-                            disabled={disabled}
-                            onClick={() => resolve(false)}
-                            size="sm"
-                            type="button"
-                            variant="outline"
-                        >
-                            {submitting ? 'Submitting…' : 'Discard'}
-                        </Button>
-                    </div>
 
                     {testRunEnded && <div className="text-xs text-muted-foreground">{TEST_RUN_ENDED_MESSAGE}</div>}
                 </>

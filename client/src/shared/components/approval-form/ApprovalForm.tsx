@@ -4,13 +4,15 @@ import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import {renderFormField} from '@/shared/components/form/renderFormField';
 import useApprovalForm from '@/shared/hooks/useApprovalForm';
-import {ResponseError} from '@/shared/middleware/platform/workflow/execution';
+import {ApprovalForm as ApprovalFormType, ResponseError} from '@/shared/middleware/platform/workflow/execution';
 import {useEffect, useId, useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
 interface ApprovalFormPropsI {
+    approvalForm?: ApprovalFormType;
     approveDisabledReason?: string;
+    disabled?: boolean;
     id: string | undefined;
     onSubmitted?: (approved: boolean) => void;
     setDocumentTitle?: boolean;
@@ -20,7 +22,9 @@ interface ApprovalFormPropsI {
 }
 
 export default function ApprovalForm({
+    approvalForm,
     approveDisabledReason,
+    disabled = false,
     id,
     onSubmitted,
     setDocumentTitle = false,
@@ -32,7 +36,7 @@ export default function ApprovalForm({
     const commentFieldId = useId();
 
     const {approved, definition, error, form, handleSubmit, loading, submitError, submitted, submitting, uiDefinition} =
-        useApprovalForm(id, {onSubmitted, submitOverride: submitHandler});
+        useApprovalForm(id, {approvalForm, onSubmitted, submitOverride: submitHandler});
 
     const [searchParams] = useSearchParams();
     const approvedParam = searchParams.get('approved');
@@ -171,60 +175,63 @@ export default function ApprovalForm({
 
             <Form {...form}>
                 <form
-                    className="space-y-6"
                     onSubmit={(event) => {
                         event.preventDefault();
                     }}
                 >
-                    {uiDefinition.inputs?.length ? (
-                        uiDefinition.inputs.map((formInput, idx) => {
-                            const name = formInput.fieldName || `field_${idx}`;
+                    <fieldset className="min-w-0 space-y-6 border-0" disabled={disabled}>
+                        {uiDefinition.inputs?.length ? (
+                            uiDefinition.inputs.map((formInput, idx) => {
+                                const name = formInput.fieldName || `field_${idx}`;
 
-                            return <div key={name}>{renderFormField(form, formInput, name)}</div>;
-                        })
-                    ) : (
-                        <p className="text-sm text-muted-foreground">No inputs defined.</p>
-                    )}
+                                return <div key={name}>{renderFormField(form, formInput, name)}</div>;
+                            })
+                        ) : (
+                            <p className="text-sm text-muted-foreground">No inputs defined.</p>
+                        )}
 
-                    {!hasCommentField && (
-                        <div className="space-y-2">
-                            <Label htmlFor={commentFieldId}>Comment (optional)</Label>
+                        {!hasCommentField && (
+                            <div className="space-y-2">
+                                <Label htmlFor={commentFieldId}>Comment (optional)</Label>
 
-                            <Textarea
-                                id={commentFieldId}
-                                onChange={(event) => setComment(event.target.value)}
-                                placeholder="Add a note for the requester — included whether you approve or discard."
-                                value={comment}
-                            />
+                                <Textarea
+                                    id={commentFieldId}
+                                    onChange={(event) => setComment(event.target.value)}
+                                    placeholder="Add a note for the requester — included whether you approve or discard."
+                                    value={comment}
+                                />
+                            </div>
+                        )}
+
+                        {approveDisabledReason && (
+                            <p className="text-sm text-muted-foreground">{approveDisabledReason}</p>
+                        )}
+
+                        {submitError && !disabled && (
+                            <p className="text-sm text-destructive" role="alert">
+                                {submitError}
+                            </p>
+                        )}
+
+                        <div className="mt-4 flex gap-3">
+                            <Button
+                                disabled={submitting || !!approveDisabledReason}
+                                onClick={form.handleSubmit((values) => handleSubmit(withComment(values), true))}
+                                type="button"
+                            >
+                                {submitting ? 'Submitting...' : 'Approve'}
+                            </Button>
+
+                            <Button
+                                disabled={submitting}
+                                onClick={() => handleSubmit(withComment(form.getValues()), false)}
+                                type="button"
+                                variant="outline"
+                            >
+                                {submitting ? 'Submitting...' : 'Discard'}
+                            </Button>
                         </div>
-                    )}
-
-                    {approveDisabledReason && <p className="text-sm text-muted-foreground">{approveDisabledReason}</p>}
-
-                    {submitError && (
-                        <p className="text-sm text-destructive" role="alert">
-                            {submitError}
-                        </p>
-                    )}
-
-                    <div className="mt-4 flex gap-3">
-                        <Button
-                            disabled={submitting || !!approveDisabledReason}
-                            onClick={form.handleSubmit((values) => handleSubmit(withComment(values), true))}
-                            type="button"
-                        >
-                            {submitting ? 'Submitting...' : 'Approve'}
-                        </Button>
-
-                        <Button
-                            disabled={submitting}
-                            onClick={() => handleSubmit(withComment(form.getValues()), false)}
-                            type="button"
-                            variant="outline"
-                        >
-                            {submitting ? 'Submitting...' : 'Discard'}
-                        </Button>
-                    </div>
+                    </fieldset>
                 </form>
             </Form>
         </div>

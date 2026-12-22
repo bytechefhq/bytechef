@@ -1,4 +1,4 @@
-import {readProblemDetail} from '@/shared/util/problem-detail-utils';
+import {type ProblemDetailI, readProblemDetail} from '@/shared/util/problem-detail-utils';
 import {useCallback, useEffect, useRef, useState} from 'react';
 
 type EventHandlersType = Record<string, (data: unknown) => void>;
@@ -19,7 +19,7 @@ export type UseSSEOptionsType = {
 
     onRequestAbort?: (request: SSERequestType) => void;
 
-    onRequestError?: (status: number | null, request: SSERequestType, errorCode?: string) => void;
+    onRequestError?: (status: number | null, request: SSERequestType, problemDetail?: ProblemDetailI | null) => void;
 
     onRequestSuccess?: (request: SSERequestType) => void;
 };
@@ -209,7 +209,7 @@ export const useSSE = <T = unknown>(request: SSERequestType, options: UseSSEOpti
                         setErrorStatus(status);
                         setConnectionState('ERROR');
 
-                        onRequestErrorRef.current?.(status, request, problemDetail?.errorCode);
+                        onRequestErrorRef.current?.(status, request, problemDetail);
                     }
 
                     return;

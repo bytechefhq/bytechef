@@ -338,7 +338,7 @@ describe('useTestRunInteractions', () => {
             let consumed: boolean | undefined;
 
             act(() => {
-                consumed = result.current.onRequestError(status, errorCode);
+                consumed = result.current.onRequestError(status, {errorCode});
             });
 
             await rejection;
@@ -498,6 +498,44 @@ describe('useTestRunInteractions', () => {
             expect(setStreamRequest).toHaveBeenCalledTimes(1);
         });
 
+        it('shows which inputs of an approval are invalid and lets it be sent again', async () => {
+            const {result} = renderInteractions();
+
+            act(() => result.current.eventHandlers.approval_request(APPROVAL_EVENT));
+
+            let approval!: Promise<void>;
+
+            act(() => {
+                approval = result.current.resolveApproval('resume-1', {approved: true});
+            });
+
+            const rejection = expect(approval).rejects.toThrow(
+                "The approval form is incomplete: 'Reason' is required."
+            );
+
+            act(
+                () =>
+                    void result.current.onRequestError(400, {
+                        detail: "The approval form is incomplete: 'Reason' is required.",
+                        errorCode: 'INVALID_APPROVAL_INPUT',
+                    })
+            );
+
+            await rejection;
+
+            expect(result.current.isTestRunActive('resume-1')).toBe(true);
+
+            act(() => {
+                approval = result.current.resolveApproval('resume-1', {approved: true, reason: 'Budget'});
+            });
+
+            act(() => result.current.onRequestSuccess());
+
+            await expect(approval).resolves.toBeUndefined();
+
+            expect(setStreamRequest).toHaveBeenCalledTimes(2);
+        });
+
         it('returns false when no question is pending', () => {
             const {result} = renderInteractions();
 
@@ -568,7 +606,7 @@ describe('useTestRunInteractions', () => {
 
             act(() => result.current.eventHandlers.ask_user_question(QUESTION_EVENT));
             act(() => void result.current.answerQuestion('Blue'));
-            act(() => void result.current.onRequestError(403, errorCode));
+            act(() => void result.current.onRequestError(403, {errorCode}));
 
             expect(messages[2].content).toBe(errorMessage);
             expect(result.current.isQuestionPending()).toBe(retryable);

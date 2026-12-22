@@ -503,26 +503,26 @@ describe('useSSE', () => {
             initialProps: {request: failingRequest},
         });
 
-        await waitFor(() => expect(onRequestError).toHaveBeenCalledWith(410, failingRequest, undefined));
+        await waitFor(() => expect(onRequestError).toHaveBeenCalledWith(410, failingRequest, null));
 
         rerender({request: succeedingRequest});
 
         await waitFor(() => expect(onRequestSuccess).toHaveBeenCalledWith(succeedingRequest));
     });
 
-    it('passes the error code of a refused request to the error callback', async () => {
+    it('passes the problem detail of a refused request to the error callback', async () => {
+        const problemDetail = {detail: 'Not yours.', errorCode: 'TEST_RUN_OWNER_REQUIRED'};
+
         global.fetch = vi
             .fn<typeof fetch>()
-            .mockResolvedValue(new Response(JSON.stringify({errorCode: 'TEST_RUN_OWNER_REQUIRED'}), {status: 403}));
+            .mockResolvedValue(new Response(JSON.stringify(problemDetail), {status: 403}));
 
         const onRequestError = vi.fn();
         const request: SSERequestType = {init: {method: 'POST'}, url: '/workflow-tests/1/resume'};
 
         renderHook(() => useSSE(request, {onRequestError}));
 
-        await waitFor(() =>
-            expect(onRequestError).toHaveBeenCalledExactlyOnceWith(403, request, 'TEST_RUN_OWNER_REQUIRED')
-        );
+        await waitFor(() => expect(onRequestError).toHaveBeenCalledExactlyOnceWith(403, request, problemDetail));
     });
 
     it('drops an event that was read but not yet handled when the stream is closed', async () => {
