@@ -50,9 +50,9 @@ class AgentWorkspaceLayoutTest {
     @Test
     void testResolveSeparatesTenants() {
         Path workspace = TenantContext.callWithTenantId(
-            "tenant.one", () -> AgentWorkspaceLayout.resolve(basedir, deployedContext(), null));
+            "tenant-one", () -> AgentWorkspaceLayout.resolve(basedir, deployedContext(), null));
 
-        assertThat(workspace).isEqualTo(basedir.resolve("tenant_one/embedded/7/staging/42/default"));
+        assertThat(workspace).isEqualTo(basedir.resolve("tenant-one/embedded/7/staging/42/default"));
     }
 
     @Test
