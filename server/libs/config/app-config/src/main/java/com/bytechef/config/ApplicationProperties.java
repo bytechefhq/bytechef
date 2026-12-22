@@ -4431,7 +4431,7 @@ public class ApplicationProperties {
 
             /**
              * When true, ByteChef never creates, updates or deletes secrets in AWS Secrets Manager, and a connection
-             * whose token needs refreshing is marked invalid.
+             * whose token is rejected is marked invalid unless AWS Secrets Manager holds a newer one.
              */
             private boolean readOnly;
 
@@ -4465,7 +4465,7 @@ public class ApplicationProperties {
 
             /**
              * External store for new connections and properties: aws-secrets-manager or hashicorp-vault (Enterprise
-             * Edition only). Unset: the database.
+             * Edition only, where any other value fails the startup). Unset: the database.
              */
             private String provider;
 
@@ -4481,8 +4481,8 @@ public class ApplicationProperties {
         public static class HashiCorpVault {
 
             /**
-             * When true, ByteChef never creates, updates or deletes secrets in Vault, and a connection whose token
-             * needs refreshing is marked invalid.
+             * When true, ByteChef never creates, updates or deletes secrets in Vault, and a connection whose token is
+             * rejected is marked invalid unless Vault holds a newer one.
              */
             private boolean readOnly;
 
