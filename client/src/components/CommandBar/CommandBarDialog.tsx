@@ -1,5 +1,6 @@
 import Button from '@/components/Button/Button';
 import {Dialog, DialogClose, DialogContent, DialogMain, DialogTitle} from '@/components/Dialog';
+import LoadingIcon from '@/components/LoadingIcon';
 import {
     Command,
     CommandEmpty,
@@ -72,6 +73,12 @@ function filterByKeywords(value: string, search: string, keywords?: string[]): n
 function getSearchKeywords(command: CommandType): string[] {
     return [command.title, ...(command.subtitle ? [command.subtitle] : []), ...(command.keywords ?? [])];
 }
+
+const SearchingIndicator = () => (
+    <span aria-label="Searching" className="flex justify-center" role="status">
+        <LoadingIcon className="m-0 size-5 text-muted-foreground" />
+    </span>
+);
 
 const CommandBarDialog = () => {
     const [selectedValue, setSelectedValue] = useState('');
@@ -247,7 +254,7 @@ const CommandBarDialog = () => {
         [handleSelect, isMac]
     );
 
-    const childrenStatusMessage = useMemo(() => {
+    const childrenStatus = useMemo(() => {
         if (isBelowMinimum) {
             return `Type at least ${minQueryLength} characters to search...`;
         }
@@ -257,15 +264,15 @@ const CommandBarDialog = () => {
         }
 
         if (isLoading) {
-            return 'Searching...';
+            return <SearchingIndicator />;
         }
 
         return failed ? 'Search failed. Try again.' : 'No results found.';
     }, [failed, isBelowMinimum, isLoading, minQueryLength, resolvedChildren.length]);
 
-    const rootStatusMessage = useMemo(() => {
+    const rootStatus = useMemo(() => {
         if (isRootSearchPending) {
-            return 'Searching...';
+            return <SearchingIndicator />;
         }
 
         return failed ? 'Search failed. Try again.' : 'No results found.';
@@ -319,11 +326,9 @@ const CommandBarDialog = () => {
                         />
 
                         <CommandList>
-                            {activeCommand && childrenStatusMessage && (
-                                <CommandEmpty>{childrenStatusMessage}</CommandEmpty>
-                            )}
+                            {activeCommand && childrenStatus && <CommandEmpty>{childrenStatus}</CommandEmpty>}
 
-                            {activeCommand && !childrenStatusMessage && (
+                            {activeCommand && !childrenStatus && (
                                 <CommandGroup heading={activeCommand.title}>
                                     {resolvedChildren.map((command) => renderCommandItem(command))}
                                 </CommandGroup>
@@ -331,7 +336,7 @@ const CommandBarDialog = () => {
 
                             {!activeCommand && (
                                 <>
-                                    <CommandEmpty>{rootStatusMessage}</CommandEmpty>
+                                    <CommandEmpty>{rootStatus}</CommandEmpty>
 
                                     {recentCommands.length > 0 && (
                                         <CommandGroup heading="Recent">

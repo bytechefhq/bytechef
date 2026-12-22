@@ -291,7 +291,7 @@ describe('CommandBarDialog', () => {
 
         await userEvent.click(screen.getByText('Open workflow'));
 
-        expect(await screen.findByText('Searching...')).toBeInTheDocument();
+        expect(await screen.findByRole('status', {name: 'Searching'})).toBeInTheDocument();
     });
 
     it('tells the user when a sub-mode search failed', async () => {
@@ -713,7 +713,7 @@ describe('CommandBarDialog', () => {
             await typeQuery('support');
 
             expect(screen.queryByText('Send invoice')).not.toBeInTheDocument();
-            expect(screen.getByText('Searching...')).toBeInTheDocument();
+            expect(screen.getByRole('status', {name: 'Searching'})).toBeInTheDocument();
         });
 
         it('does not search below two characters', async () => {
@@ -734,7 +734,7 @@ describe('CommandBarDialog', () => {
 
             await typeQuery('acme');
 
-            expect(screen.getByText('Searching...')).toBeInTheDocument();
+            expect(screen.getByRole('status', {name: 'Searching'})).toBeInTheDocument();
             expect(await screen.findByText('No results found.')).toBeInTheDocument();
         });
 
