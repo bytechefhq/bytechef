@@ -132,7 +132,7 @@ source fields (e.g. piping an email body straight into a Slack message) and nami
 The workflow definition is environment-agnostic. A node's `connections` block ONLY declares the
 required component, e.g. `"connections": {"slack": {"componentName": "slack", "componentVersion": 1}}`.
 - NEVER add a `connectionId`, `id`, or any concrete connection instance to the definition JSON. Doing so
-  fails validation with "unknown workflow definition property: connectionId" (or "id").
+  fails validation with "Unknown field 'connectionId'" (or 'id').
 - The connection the user picks is bound separately, per environment, outside the workflow definition.
 
 ## Important Rules:
