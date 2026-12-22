@@ -17,7 +17,6 @@
 package com.bytechef.component.ai.llm.tool;
 
 import com.bytechef.component.ai.llm.util.InterruptUtils;
-import java.util.concurrent.CancellationException;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -59,7 +58,7 @@ final class StopAwareToolCallback implements ToolCallback {
     }
 
     private String callUnlessStopped(Supplier<String> toolCall) {
-        throwIfStopped("The tool was not run, because the agent was stopped.");
+        AgentStopSignal.throwIfStopped(agentStopSignal);
 
         String result;
 
@@ -68,23 +67,15 @@ final class StopAwareToolCallback implements ToolCallback {
         } catch (RuntimeException exception) {
             InterruptUtils.restoreInterrupt(exception);
 
-            throwIfStopped("The agent was stopped while the tool was running.");
+            AgentStopSignal.throwIfStopped(
+                agentStopSignal, "The agent was stopped while the tool was running.");
 
             throw exception;
         }
 
-        throwIfStopped("The tool finished, but its result is not used, because the agent was stopped.");
+        AgentStopSignal.throwIfStopped(
+            agentStopSignal, "The tool finished, but its result is not used, because the agent was stopped.");
 
         return result;
-    }
-
-    private void throwIfStopped(String message) {
-        Thread thread = Thread.currentThread();
-
-        if (thread.isInterrupted() || (agentStopSignal != null && agentStopSignal.isStopped())) {
-            thread.interrupt();
-
-            throw new CancellationException(message);
-        }
     }
 }
