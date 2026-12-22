@@ -30,6 +30,7 @@ import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.notification.config.PlatformNotificationIntTestConfiguration;
 import com.bytechef.platform.notification.domain.Notification;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -70,12 +71,20 @@ class EmailNotificationSenderIntTest {
     }
 
     @Test
-    void testSendReturnsACompletedFuture() {
+    void testSendReturnsTheOutcomeOfTheMail() {
+        CompletableFuture<Void> mailCompletableFuture = CompletableFuture.failedFuture(
+            new MailSendException("SMTP down"));
+
+        when(emailNotificationHandler.getSubject(notificationHandlerContext)).thenReturn("Subject");
+        when(emailNotificationHandler.getContent(notificationHandlerContext)).thenReturn("Content");
+        when(mailService.sendEmail("approver@example.com", "Subject", "Content", false, false))
+            .thenReturn(mailCompletableFuture);
+
         assertThat(
             emailNotificationSender.send(
                 createNotification(Map.of("email", "approver@example.com")), emailNotificationHandler,
                 notificationHandlerContext))
-                    .isCompleted();
+                    .isCompletedExceptionally();
     }
 
     @Test
