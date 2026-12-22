@@ -26,6 +26,17 @@ A published version contains the workflow definitions (tasks, ordering, paramete
 versions they reference, trigger configuration, and input and output schemas), the publish description, and the
 publish date.
 
+A project with **apps** also carries a version of each accepted app: its accepted needs, and the commit of its code or
+its source. Before publishing, ByteChef reviews the apps:
+
+- An app whose draft was never accepted is left out of the version. The publish goes on.
+- An app whose draft changed since it was accepted stops the publish until you select **Publish with the last accepted
+  version**. The later changes are left out.
+- An app that needs a workflow the version does not have stops the publish until you select **Publish anyway**. The
+  app's calls to that workflow fail.
+
+See [Publishing with the project](./apps#publishing-with-the-project).
+
 A version does **not** contain connections or credentials. Connections are selected on the deployment, so the same
 version can use a sandbox account in Development and the live account in Production. Rotating a credential does not
 invalidate any version.
@@ -41,7 +52,8 @@ The **Project Version History** panel lists each version with its number, publis
 - **Export** a version from its **⋮** menu.
 - **Delete** a published version from its **⋮** menu. This cannot be undone.
 - Select a version and click **Apply selected version** to replace the current draft with the workflows of that
-  version. Unpublished changes in the draft are lost.
+  version. Unpublished changes in the draft are lost. Apps that the selected version does not have leave the draft, and
+  one that was never published is lost. The confirmation names them. For apps you cannot view, it only gives their number.
 
 ### Roll back or apply a hotfix
 
@@ -103,7 +115,8 @@ connection for every component that needs one on the **Connections** tab, and fi
 </Step>
 <Step>
 
-Click **Save**. **Save** is disabled until at least one workflow is enabled.
+Click **Save**. **Save** is disabled until at least one workflow is enabled. A version that has only apps has no workflow
+to enable and can be saved as it is.
 
 </Step>
 <Step>
@@ -140,6 +153,11 @@ project that has never been published shows **Publish the project to deploy it**
 In Development, the **Project Deployments** page is not in the sidebar. Links to it open the project's **Deployments**
 tab on the **Projects** page instead.
 
+A deployment of a project with apps has an instance of each app in its version, listed on the deployment's **Apps** tab.
+An app runs in the deployment only after its needs are confirmed and it is switched on there. Deploying a version that
+has apps needs the `APP_DEPLOY` scope. See
+[Apps in a project deployment](./apps#apps-in-a-project-deployment).
+
 ## Change the project version
 
 <Steps>
@@ -161,8 +179,15 @@ Select the **Version** and click **Next**.
 
 Enable the workflows to run, update connections and inputs if needed, and click **Save**.
 
+If an app that is switched on has a need the new version added or widened, click **Confirm needs** first. **Save** stays
+disabled until the needs are confirmed, which needs the `APP_MANAGE` scope.
+
 </Step>
 </Steps>
+
+Each app that is switched on and runs on its own host is then released with the commit of the new version, unless that
+commit is already online. Changing back to an earlier version releases that version's commit again. An app that runs in
+ByteChef uses the new version at once.
 
 ## Edit a deployment
 
@@ -212,7 +237,8 @@ to start a run; ByteChef shows **Workflow request sent.**
 1. Open the deployment's **⋮** menu and click **Delete**.
 2. Click **Delete** in the confirmation dialog.
 
-Deleting a deployment cannot be undone. The project and its workflows are not affected.
+Deleting a deployment cannot be undone. The project and its workflows are not affected. A deployment cannot be deleted
+while an app of its version is switched on; switch the app off first.
 
 ![The delete confirmation dialog for a deployment](workflows/delete-deployment.png)
 

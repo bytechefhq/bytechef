@@ -1,9 +1,9 @@
 # Apps (EE, server side)
 
-An **App** is a web application built outside ByteChef (with an AI coding tool, hosted on Vercel or the customer's
-own infrastructure) that reaches third-party systems only through ByteChef. ByteChef holds the credentials, decides
-what the app may call, records every call, and can switch the app off. Each app instance holds one secret key that is
-useless anywhere but ByteChef. ByteChef does not host app code.
+An **App** is a web application that reaches third-party systems only through ByteChef. ByteChef holds the credentials,
+decides what the app may call, records every call, and can switch the app off. A `STANDALONE` app is built outside
+ByteChef (with an AI coding tool) and hosted on Vercel or the customer's own infrastructure: each of its instances holds
+one secret key that is useless anywhere but ByteChef. A `BYTECHEF` app is served and run by ByteChef from its source.
 
 Read this before touching anything named `App*`, `/api/app/v1`, or the connection-delete guard.
 
@@ -12,39 +12,80 @@ Design rationale: `docs/superpowers/specs/2026-10-06-apps-governed-ai-built-apps
 **SDK** section) and the app template (its **Template** section; design
 `docs/superpowers/specs/2026-10-07-apps-template-design.md`). Sub-project D, the coding-agent loop (design
 `docs/superpowers/specs/2026-10-08-apps-agent-loop-design.md`), has its server half in the **Agent loop** section; the
-CLI, template and plugin half is described in **CLI, template and plugin (Plan D2)**. The CLI and the plugin skills
+CLI, template and plugin half is described in **CLI, template and plugin**. The CLI and the plugin skills
 live on branches stacked on this one, so a statement about them holds on the branches that include them.
 
 ## Terms
 
-An **App** (`app`) is the logical application: name, description, category, status, visibility, owner, owning
-workspace. An **app instance** (`app_instance`) is one configured installation of it: environment, hosting target,
-URL, status, visibility, its own workspace and owner, its own secret key, and every binding. One app has one or more
-instances; an instance may live in another workspace than its app. Design:
+An **App** (`app`) is the logical application: name, description, kind, category, status, owner. It belongs to one
+**project** (`app.project_id`), as a workflow or an agent does, and takes its workspace and its visibility from that
+project (section **Apps in projects**). Its **kind** (`AppKind`) is `BYTECHEF` (run by ByteChef) or `STANDALONE` (runs
+elsewhere) and never changes. An **app instance** (`app_instance`) is the app deployed with its project: one row per
+app and project deployment (`app_instance.project_deployment_id`), with hosting target, URL, whether it is switched on
+(`enabled`), visibility, its own owner, its own secret key and its confirmed needs. Nobody creates an instance by hand:
+deploying a project version that has the app inserts it (section **Deploying apps with their project**). Each app also
+has one **preview**, an instance of Development that runs the draft (section **The preview**). The older design:
 `docs/superpowers/specs/2026-11-16-apps-lifecycle-portal-and-access-design.md` (Designs 1 and 2). Phases 1 and 2 of
 that design exist in the code: the split, the instance-keyed key authentication, facades, GraphQL, management REST, CLI
 and the admin pages (Phase 1), and the access model (scopes, sharing, member removal), per-instance configuration and
 the app icon (Phase 2; sections **Access scopes**, **Sharing**, **Member removal**, **Instance configuration** and
 **The icon**). Phase 3, end-user sign-in, exists too (section **End-user sign-in**), and so does Phase 4, its use
-from the SDK, the template and the CLI (sections **SDK**, **Template** and **CLI, template and plugin (Plan D2)**).
-Phase 5, versions and recorded deployments, exists as well (section **Versions and deployments**), and so does
-Phase 6, provider-driven deployments: deploy, rollback and cancel through Vercel or a self-hosted deploy hook (section
-**Provider-driven deployments**). Phase 7, the App Portal, exists too (section **App Portal**), and so does Phase 8,
+from the SDK, the template and the CLI (sections **SDK**, **Template** and **CLI, template and plugin**).
+Phase 5, versions and recorded deployments, exists as well (section **Versions and deployments**), and so does what is
+left of Phase 6, the hosting providers (Vercel and a self-hosted deploy hook) with cancel and the status sweep (section
+**Provider-driven deployments**). Versions are written by publishing the project (section **Publishing apps with their
+project**); a deploy of the project queues a release of each switched-on instance hosted by a provider (section
+**Deploying apps with their project**). Phase 7, the App Portal, exists too (section **App Portal**), and so does Phase 8,
 audit events, metrics and the Activity tab (section **Audit, metrics and the Activity tab**). Every limit still true is
 gathered in the last section, **Known limits and open decisions**.
 
-- `AppStatus`: `DRAFT, ACTIVE, SUSPENDED, ARCHIVED`. `AppInstanceStatus`: `ACTIVE, SUSPENDED, TERMINATED`. The key
-  authenticates only when `AppKeyAccess.isAllowed(appStatus, instanceStatus)`: app `DRAFT` or `ACTIVE` and instance
-  `ACTIVE`. Suspending an app therefore stops every instance at once; suspending an instance stops only it.
-- Bindings (`app_connection`, `app_workflow`, `app_workflow_run`, `app_api_collection`) hang off `app_instance_id`.
-  Binding keys are unique per instance, so the same code runs against a development and a production instance with
-  different connections behind the same keys.
-- Unique constraints: `uk_app_workspace_name` on `app`, `uk_app_instance_app_environment_name` on `app_instance`
-  (several instances of one app may share an environment, told apart by name).
+- `AppStatus`: `DRAFT, ACTIVE, SUSPENDED, ARCHIVED`. An instance has no status of its own, only `enabled`. The key
+  authenticates only when `AppKeyAccess.isAllowed(appStatus, appInstance)`: app `DRAFT` or `ACTIVE`, and the instance in
+  the version of its project deployment, switched on, with its project deployment switched on (a preview needs only to be
+  in the version). Suspending an app therefore stops every instance at once; switching an instance off stops only it.
+- Confirmed needs (`app_connection`, `app_workflow`, `app_data_table`, `app_api_collection`) and the runs
+  (`app_workflow_run`) hang off `app_instance_id`. A confirmed row is keyed by `(app_instance_id, key, need_hash)`, so
+  the same code runs against a development and a production instance with different fillings behind the same keys
+  (section **Confirmed needs**).
+- Unique constraints: `uk_app_project_name (project_id, name, removed_id)` and `uk_app_uuid (project_id, uuid)` on `app`,
+  and one instance per app and project deployment on `app_instance`.
 - The three changelogs under `changelog/automation/app/` were edited in place (nothing was released); a local database
   that ran the old changesets must be reset. `20261116000001_automation_app_deployment.xml` (`app_version`,
   `app_deployment` and the `app_instance.current_app_deployment_id` foreign key) is a separate changelog; see
   **Versions and deployments**.
+
+### Apps in projects
+
+- **The workspace is read by join.** `App.workspaceId` is `@ReadOnlyProperty`; `app` has no such column. `AppRepository`
+  overrides `findById`, `findAll` and `findAllById`, and gives every other finder a `@Query`, all starting from
+  `SELECT_APPS`, which joins `project`. A derived finder would return an app without a workspace, so add none.
+- **One project, one name.** A name is unique among the apps in the draft of one project (`APP_NAME_ALREADY_EXISTS`).
+  `uuid` is unique per project only, so look an app up with `findByProjectIdAndUuid`.
+- **Removing.** `deleteApp` takes the app out of the draft: with at least one version the row stays, `removed_id` becomes
+  its own id, which frees the name, and its instances keep running (`APP_REMOVED`). Without a version the row goes with
+  its instances, grants, files and OAuth2 clients (`APP_DELETED`); that needs `APP_MANAGE` in the environment of every
+  instance it deletes. A removed app is in no list (`getApps`, `getProjectApps`), and every read or change by app id answers
+  `APP_NOT_FOUND` (`AppDraftChecks`), except `updateAppStatus`, which can still stop its instances. Operations on its
+  instances keep working, `recordDeployment` included. The deploy and `recordDeployment` take `lockApp` before the
+  check, as `deleteApp` does after it locked the project.
+- **Deleting the project.** `AppProjectDeleteEventListener` (the CE `ProjectDeleteEventListener`) deletes every app of the
+  project, removed ones included, with their source files.
+- **Projects owned by a feature** (Embedded, connected users, trigger subscriptions and the others of `ProjectOwner`)
+  cannot have apps: `createApp` asks `ProjectOwnershipService` and answers 400 `APP_PROJECT_NOT_SUPPORTED`.
+- **Who may reach an app.** `AppProjectAccess` is asked first by every guard on an app or an instance
+  (`@appProjectAccess.checkAppAccess(#id) and ...`, `checkAppInstanceAccess`, `checkProjectAccess`). A caller passes who has
+  a scope in the project's workspace and can see the project; everybody else, and an unknown id, gets the same 404
+  (`APP_NOT_FOUND`, `APP_INSTANCE_NOT_FOUND`, `APP_PROJECT_NOT_FOUND`), never a 403. An administrator of the workspace who cannot
+  see a private project therefore neither reads nor shares its apps, nor gets their keys.
+- **Using an app does not ask for the project.** The portal, `recordAppLaunch`, the sign-in check, the calls and the
+  published source need `APP_USE` and the instance's own visibility only, so a user who cannot see the project keeps the
+  app. `AppFacadeGuardsTest` fails for any other facade method that takes an app's or instance's id without the check.
+- **Connection errors.** The two `ConnectionUsageChecker`s still report an app the caller cannot reach, as "an app you
+  cannot access", so the delete is refused without a name.
+- **Rights.** Reads need `APP_VIEW`, changes of an app `APP_MANAGE` in Development, both in the project's workspace. A
+  status change still needs `APP_MANAGE` in every environment, because it stops every instance.
+- **Dates.** Adding, renaming and removing an app move the project's `lastModifiedDate`; other edits do not (PV-10 in
+  `.agents/project-versioning.md`).
 
 ## Module map
 
@@ -52,16 +93,16 @@ gathered in the last section, **Known limits and open decisions**.
 
 | Module | Holds |
 |--------|-------|
-| `automation-app-api` | `App`, `AppInstance`, `AppConnection`, `AppConnectionOperation` entities, enums (`AppStatus`, `AppInstanceStatus`, `AppUserAuthMode`, `AppHostingTarget`, `AppOperationType`), `AppKeyAccess`, `AppErrorType`, DTOs (`AppDTO`, `AppInstanceDTO`, `ForeignAppInstanceDTO`, `AppSecretKeyDTO`), `AppFacade` (app level, including the icon), `AppInstanceFacade` (instances, key, configuration, connection bindings), `AppSharingFacade` (visibility and grants of apps and instances), `AppPortalFacade` (the App Portal) and `AppExecutionFacade` (app-facing) interfaces, `AppFavorite`/`AppInstanceUsage` records, `AppFavoriteService`/`AppInstanceUsageService`, `PortalAppDTO`/`PortalAppInstanceDTO`/`AppCategoryDTO`, `AppDeploymentFacade`, the `AppVersion`/`AppDeployment` entities, `AppDeploymentStatus`, `AppDeploymentProviderType`, the provider SPI in package `...app.deployment` (`AppDeploymentProvider`, `ProviderDeploymentRequest`, `ProviderDeployment`, `ProviderDeploymentRef`, `AppDeploymentSettingsException`), `AppVersionDTO`, `AppDeploymentDTO`, `AppVersionService`/`AppDeploymentService`, `AppIconDTO`, `AppService`/`AppInstanceService`/`AppConnectionService`, `AppSecretKeys`, `AppBindingKeys`, `AppPrincipal`, `ProxyRequest`/`ProxyResponse` |
-| `automation-app-service` | the service and facade impls, repositories, the visibility/ownership/environment resolvers (`AppVisibilityProvider`, `AppOwnershipResolver` for `"App"`; `AppInstanceVisibilityProvider`, `AppInstanceOwnershipResolver`, `AppInstanceEnvironmentResolver` for `"AppInstance"`), `AppConnectionUsageChecker`, `AppSharingFacadeImpl`, `AppWorkspaceUserRemovalListener`, the audit events (`audit/AppAuditEvent`, `audit/AppAuditPublisher`), and the proxy (`AppProxyExecutor`, `ProxyPathValidator`, `ProxyHeaders`). Liquibase: `changelog/automation/app/20261006000001_automation_app_init.xml` (`app`, `app_instance`, `app_connection`), `..._automation_app_workflow.xml`, `..._automation_app_api_collection.xml`, `..._automation_app_deployment.xml` (`app_version`, `app_deployment`); `AppDeploymentFacadeImpl`; `deployment/AppDeploymentSynchronizer` and `deployment/AppDeploymentStatusJob`; `security/AppDeploymentConnectionUsageChecker`; `AppPortalFacadeImpl`; the `JdbcClient` repositories `AppFavoriteRepository` and `AppInstanceUsageRepository`; `..._automation_app_portal.xml` (`app_favorite`, `app_instance_usage`) |
+| `automation-app-api` | `App`, `AppInstance`, `AppConnection` entities, enums (`AppKind`, `AppStatus`, `AppUserAuthMode`, `AppHostingTarget`, `AppOperationType`), `AppKeyAccess`, `AppErrorType`, DTOs (`AppDTO`, `AppInstanceDTO`, `AppSecretKeyDTO`), `AppFacade` (app level, including the icon), `AppInstanceFacade` (instances, key, configuration, switching on), `AppConfirmedNeedsFacade` (confirmed needs), `AppPreviewFacade` (the preview), the `AppNeeds` records, `AppNeedRules`, `AppDataTableOperation` and `AppServerSetValue(Type)` in package `...app.needs`, `AppReach` and `AppReachResolver` (what an instance may call now) in package `...app.reach`, `AppSharingFacade` (visibility and grants of instances), `AppPortalFacade` (the App Portal) and `AppExecutionFacade` (app-facing) interfaces, `AppFavorite`/`AppInstanceUsage` records, `AppFavoriteService`/`AppInstanceUsageService`, `PortalAppDTO`/`PortalAppInstanceDTO`/`AppCategoryDTO`, `AppDeploymentFacade`, the `AppVersion`/`AppDeployment` entities, `AppDeploymentStatus`, `AppDeploymentProviderType`, the provider SPI in package `...app.deployment` (`AppDeploymentProvider`, `ProviderDeploymentRequest`, `ProviderDeployment`, `ProviderDeploymentRef`, `AppDeploymentSettingsException`), `AppPublishReviewFacade`, `AppPublishReviewDTO`, `AppVersionDTO`, `AppDeploymentDTO`, `AppVersionService`/`AppDeploymentService`, `AppIconDTO`, `AppService`/`AppInstanceService`/`AppConnectionService`, `AppSecretKeys`, `AppBindingKeys`, `AppPrincipal`, `ProxyRequest`/`ProxyResponse` |
+| `automation-app-service` | the service and facade impls, repositories, the visibility/ownership/environment resolvers (`AppVisibilityProvider`, `AppOwnershipResolver` for `"App"`; `AppInstanceVisibilityProvider`, `AppInstanceOwnershipResolver`, `AppInstanceEnvironmentResolver` for `"AppInstance"`), `AppProjectAccess`, `AppReachResolverImpl` and `AppLiveVersions` in package `...app.reach`, `AppProjectDeleteEventListener`, publishing and carrying (`facade/AppProjectPublisher`, `AppPublishReviews`, `AppProjectContents`, `AppContentFiles`, `AppRemover`, `ByteChefAppDraftFiles`; `listener/AppProjectPublishPreListener`, `AppProjectVersionDeleteEventListener`; `contributor/AppProjectContentContributor`, `AppProjectContentChangeChecker`), `AppConnectionUsageChecker`, `AppSharingFacadeImpl`, `AppWorkspaceUserRemovalListener`, the audit events (`audit/AppAuditEvent`, `audit/AppAuditPublisher`), and the proxy (`AppProxyExecutor`, `ProxyPathValidator`, `ProxyHeaders`). Liquibase: `changelog/automation/app/20261006000001_automation_app_init.xml` (`app`, `app_instance`, `app_connection`), `..._automation_app_workflow.xml`, `..._automation_app_api_collection.xml`, `..._automation_app_deployment.xml` (`app_version`, `app_deployment`); `AppDeploymentFacadeImpl`; `deployment/AppDeploymentSynchronizer` and `deployment/AppDeploymentStatusJob`; `security/AppDeploymentConnectionUsageChecker`; `AppPortalFacadeImpl`; the `JdbcClient` repositories `AppFavoriteRepository` and `AppInstanceUsageRepository`; `..._automation_app_portal.xml` (`app_favorite`, `app_instance_usage`) |
 | `automation-app-file-storage/automation-app-file-storage-api` | `AppFileStorage` |
 | `automation-app-file-storage/automation-app-file-storage-impl` | `AppFileStorageImpl`, wired by `AppFileStorageConfiguration` |
 | `automation-app-deployment/automation-app-deployment-vercel` | `VercelAppDeploymentProvider` (hosting target `VERCEL`); calls the `vercel` component's actions only |
 | `automation-app-deployment/automation-app-deployment-hook` | `DeployHookAppDeploymentProvider` (hosting target `SELF_HOSTED`); calls the HTTP Client component's `post` and `get` actions only |
 | `server/libs/modules/components/vercel` (component, not under `automation-app`) | the `vercel` component the Vercel provider calls: connection `BEARER_TOKEN`, actions `listProjects`, `createDeployment`, `getDeployment`, `cancelDeployment` |
 | `automation-app-rest` | the hand-written, session-authenticated icon endpoints `AppIconApiController` (see **The icon**) and `AppPortalApiController` (see **App Portal**), and `ByteChefAppCallApiController` (see **Calls of apps run by ByteChef**) |
-| `automation-app-graphql` | admin UI surface (`app.graphqls`; `AppSharingGraphQlController` for visibility and grants, `AppGraphQlController` for apps, `AppInstanceGraphQlController` for instances, key and connection bindings, `AppWorkflowGraphQlController`, `AppApiCollectionGraphQlController`, `AppDeploymentGraphQlController` for versions and deployments; they only delegate to the facades) |
-| `automation-app-public-rest` | two OpenAPI specs and generators: the app-facing `/api/app/v1` (`AppConnectionApiController`, `AppToolApiController`, `AppProxyApiController`) and the management `/api/automation/v1` (`AppApiController` under `/apps`; `AppInstanceApiController`, `AppWorkflowBindingApiController` and `AppApiCollectionBindingApiController` under `/app-instances/{id}/...`; `AppDeploymentApiController` for `/apps/{id}/versions` and `/app-instances/{id}/deployments`; `AppEnvironmentScope`); both extend `AbstractAppApiController`. Both generator tasks set `supportingFilesConstrainedTo=[ApiUtil.java]` so they do not collide on `org.openapitools.configuration.*` |
+| `automation-app-graphql` | admin UI surface (`app.graphqls`; `AppSharingGraphQlController` for visibility and grants, `AppGraphQlController` for apps, `AppDraftGraphQlController` for needs and accepting, `AppInstanceGraphQlController` for instances and key, `AppConfirmedNeedsGraphQlController` for confirmed needs, `AppPreviewGraphQlController` for the preview, `AppWorkflowGraphQlController`, `AppApiCollectionGraphQlController`, `AppDeploymentGraphQlController` for deployments; they only delegate to the facades) |
+| `automation-app-public-rest` | two OpenAPI specs and generators: the app-facing `/api/app/v1` (`AppConnectionApiController`, `AppToolApiController`, `AppProxyApiController`) and the management `/api/automation/v1` (`AppApiController` under `/apps`; `AppInstanceApiController`, and the read-only `AppWorkflowBindingApiController` and `AppApiCollectionBindingApiController` under `/app-instances/{id}/...`; `AppReleaseApiController` for `/app-instances/{id}/releases`; `AppEnvironmentScope`); both extend `AbstractAppApiController`. Both generator tasks set `supportingFilesConstrainedTo=[ApiUtil.java]` so they do not collide on `org.openapitools.configuration.*` |
 
 Touched outside the module:
 
@@ -77,35 +118,34 @@ Touched outside the module:
   `ConnectionFacadeImpl` wiring.
 - `platform-external-invocation-api` (`server/libs/platform/platform-external-invocation`):
   `ExternalInvocationSource.APP_ACTION|APP_TOOL|APP_PROXY|APP_WORKFLOW|APP_API|APP_DATA_TABLE`,
-  `ExternalInvocationKind.HTTP_PROXY`, `ExternalInvocationEvent.appId`, `appInstanceId` and `userId` (written
-  through `ExternalInvocationRecorder`).
-  `platform-external-invocation-log-*` (EE): `app_id` column (`20261114000001_external_invocation_log_added_app_id.xml`),
-  `app_instance_id` and `user_id` columns (`20261116000001_external_invocation_log_added_app_instance_id_and_user_id.xml`),
-  an `appId` filter on `externalInvocationLogs`. Reads go through `ExternalInvocationLogFacade`:
-  `workspaceExternalInvocationLogs(workspaceId, environmentId, ...)` needs a platform user holding `WORKFLOW_VIEW` on that
-  workspace (`@PreAuthorize` on `ExternalInvocationLogFacadeImpl`; the query always adds `workspace_id` and `environment`,
-  and shows a row of an app instance only to a caller who may view that instance)
-  and is what the automation External Invocations page (`client/src/pages/automation/external-invocations`) and the app
-  Activity tab call; the tenant-wide `externalInvocationLogs` is `isTenantAdmin()` and serves the embedded
-  External Invocations page (`EmbeddedExternalInvocations`) and Connected User sheet. Its optional `environmentId`
-  narrows it to one environment (null means all): the embedded page passes the current embedded environment and
-  remounts on a switch, the Connected User sheet filters by `connectedUserId` alone (a connected user lives in one
-  environment), and the embedded public REST `/{externalUserId}/external-invocations` passes the environment it
-  resolves the connected user in. A row with a null environment matches no environment, so it never appears on the
-  environment-filtered embedded page. Rows without a workspace (the embedded surfaces) are visible only through the
-  tenant-admin `externalInvocationLogs` query. The embedded writers (`EmbeddedMcpToolFacade`, embedded
-  `ActionFacadeImpl`, `ToolFacadeImpl`) record the row's `connectedUserId` (the MCP one leaves it null when no
-  connected user exists yet for the external user), which is what the Connected User sheet and the public REST
-  endpoint filter on. The Activity tab filters by `appId` and by the selected `appInstanceId` (see **Audit, metrics and
-  the Activity tab**).
-  Enum ordinals are persisted: append only.
+  `ExternalInvocationKind.HTTP_PROXY`, `ExternalInvocationEvent.appId`, `appInstanceId` and `userId` (written through
+  `ExternalInvocationRecorder`). `platform-external-invocation-log-*` (EE): `app_id` column
+  (`20261114000001_external_invocation_log_added_app_id.xml`), `app_instance_id` and `user_id` columns
+  (`20261116000001_external_invocation_log_added_app_instance_id_and_user_id.xml`), an `appId` filter on
+  `externalInvocationLogs`. Reads go through `ExternalInvocationLogFacade`:
+  `workspaceExternalInvocationLogs(workspaceId, environmentId, ...)` needs a platform user holding `WORKFLOW_VIEW` on
+  that workspace (`@PreAuthorize` on `ExternalInvocationLogFacadeImpl`; the query always adds `workspace_id` and
+  `environment`, and shows a row of an app instance only to a caller who may view that instance) and is what the
+  automation External Invocations page (`client/src/pages/automation/external-invocations`) and the app page's Activity
+  tab call; the tenant-wide `externalInvocationLogs` is `isTenantAdmin()` and serves the embedded External Invocations
+  page (`EmbeddedExternalInvocations`) and Connected User sheet. Its optional `environmentId` narrows it to one
+  environment (null means all): the embedded page passes the current embedded environment and remounts on a switch, the
+  Connected User sheet filters by `connectedUserId` alone (a connected user lives in one environment), and the embedded
+  public REST `/{externalUserId}/external-invocations` passes the environment it resolves the connected user in. A row
+  with a null environment matches no environment, so it never appears on the environment-filtered embedded page. Rows
+  without a workspace (the embedded surfaces) are visible only through the tenant-admin `externalInvocationLogs` query.
+  The embedded writers (`EmbeddedMcpToolFacade`, embedded `ActionFacadeImpl`, `ToolFacadeImpl`) record the row's
+  `connectedUserId` (the MCP one leaves it null when no connected user exists yet for the external user), which is what
+  the Connected User sheet and the public REST endpoint filter on. The Activity tab filters by `appId` and by the
+  `appInstanceId` of the app's preview (see **Audit, metrics and the Activity tab**). Enum ordinals are persisted:
+  append only.
 - `platform-user-api`/`-service` (CE): `UserService.getUsers(Collection<Long> ids)`, the batch lookup behind the Activity
   tab's User column; the EE `platform-user-remote-client` stub implements it and throws `UnsupportedOperationException`.
 - `platform-file-storage-*`: `TempFileStorage.deleteFile(FileEntry)`.
 - `app-config`: `ApplicationProperties.App` (below). `server-app` and `config-server-app` yml: the
   `openapi.openAPIDefinition.base-path.app` entry and `bytechef.app.*` defaults.
-- Client: `client/src/pages/automation/apps`, the Apps row in the automation Deploy group, an App filter on the External
-  Invocations page (`?appId=`).
+- Client: `client/src/pages/automation/apps`: the app page, the apps of a project and the Apps tab of a project
+  deployment; an App filter on the External Invocations page (`?appId=`).
 
 ## The key
 
@@ -116,8 +156,7 @@ index `uk_app_instance_secret_key_hash`) and a hint (last 8 characters, `=` padd
 characters, which encode the tenant id and are identical for every key of a tenant). The hash is **unsalted on
 purpose**: the key has 24 bytes of CSPRNG entropy and the request-path lookup is an equality `SELECT` on the hash,
 which a salt would defeat. This is the first hashed secret in the codebase; `api_key` and `mcp_server.secret_key` are
-plain. The key is returned only by `createApp` (the first instance's key), `createAppInstance` and
-`rotateSecretKey` (`AppSecretKeyDTO`, GraphQL `AppInstanceSecretKey`, REST `AppInstanceSecretKey`). Rotation replaces
+plain. An inserted instance has no key. The key is returned only by `rotateSecretKey` and, for the preview, `AppPreviewFacade.rotateKey` (`AppSecretKeyDTO`, GraphQL `AppInstanceSecretKey`, REST `AppInstanceSecretKey`). Rotation replaces
 hash and hint; the old key is dead on its next request (no overlap window). `secret_key_last_used_date` is written by
 `AppInstanceService.touchSecretKeyLastUsedDate`, a targeted `UPDATE` throttled by its own
 `secret_key_last_used_date < :cutoff` predicate, so the whole cluster writes at most once per instance per minute,
@@ -144,13 +183,13 @@ property went missing).
   surfaces as a 500.
 - The provider hashes the key and looks the **app instance** up (`AppInstanceService.fetchAppInstanceBySecretKey`),
   then its app, and answers an unknown key as 401. A key that `AppKeyAccess` does not allow (app `SUSPENDED` or
-  `ARCHIVED`, or instance `SUSPENDED` or `TERMINATED`) is a `DisabledException`, which the API key filter maps to
+  `ARCHIVED`, instance switched off or out of the version, project deployment switched off) is a `DisabledException`, which the API key filter maps to
   **401**. `AppExecutionFacadeImpl` re-checks the status and answers **403 `APP_DISABLED`** for an app or instance
   disabled between authentication and execution. Both are intentional; the 401 is the common case.
 - The principal is `AppPrincipal(tenantId, appId, appInstanceId, workspaceId, environment, user)`; `workspaceId` and
-  `environment` are the **instance's**, which may differ from the app's workspace. `AppAuthenticationToken` carries
-  `ROLE_APP`. Every app-facing facade reads the binding of `appInstanceId`, so two keys of one app see only their own
-  instance's bindings. The principal also carries an optional `AppUser(id, login)`, set only when the call carries a
+  `environment` are the **instance's**. `AppAuthenticationToken` carries
+  `ROLE_APP`. Every app-facing facade reads the confirmed needs of `appInstanceId`, so two keys of one app see only their
+  own instance's fillings. The principal also carries an optional `AppUser(id, login)`, set only when the call carries a
   valid user token (see **End-user sign-in**). The app is not a user: `SecurityUtils.extractPrincipal` returns null for
   it, so writes made during an app call are audited as `SYSTEM`, and `SecurityUtils.getCurrentUserLogin()` throws,
   signed-in user or not. Attribution is the invocation log's job (`app_id`, `app_instance_id`, `user_id`), not the
@@ -163,7 +202,7 @@ property went missing).
 
 Design: `docs/superpowers/specs/2026-11-16-apps-lifecycle-portal-and-access-design.md`, Design 3. The server half is
 described here; the SDK (`auth`, `context`), the TanStack Start adapter and the template use it, and the CLI sends
-the sign-in mode (see **SDK**, **Template** and the CLI part of **CLI, template and plugin (Plan D2)**).
+the sign-in mode (see **SDK**, **Template** and the CLI part of **CLI, template and plugin**).
 
 ### The three identities
 
@@ -190,9 +229,9 @@ is the helper that builds the request.
 - Redirect URIs: `<instance url>/auth/callback`, plus `http://localhost:3000/auth/callback` for a DEVELOPMENT instance
   only (`AppInstanceClients.DEVELOPMENT_REDIRECT_URIS`).
 - The client name is the app name, with the instance name in parentheses when it has one.
-- It is registered when sign-in is on and the instance has a URL, updated when `url` or `name` change, and deleted
-  when the URL is cleared, when the instance or its app is deleted, when the instance is terminated and when the mode is
-  switched to `NONE`. An instance without a URL has no client. Only a client made by `registerClient` can be updated
+- For a deployed instance it is registered when sign-in is on and the instance has a URL, updated when `url` or `name` change, and deleted
+  when the URL is cleared, when the instance or its app is deleted and when the mode is switched to `NONE`. A deployed instance without a URL has no client. The preview has no URL: its client carries the
+  localhost callback alone and is registered when its key is rotated or its sign-in is switched on. Only a client made by `registerClient` can be updated
   (it carries a registration marker), and `updateClient` refuses to change scopes (`SCOPES_NOT_UPDATABLE`).
 - Token lifetimes are Spring's defaults (5 minutes for the access token, 60 minutes for the refresh token), so an app's
   session lasts at most an hour without a new sign-in.
@@ -212,20 +251,16 @@ is the helper that builds the request.
 
 ### `user_auth_mode`
 
-`AppUserAuthMode`: `NONE`, `OPTIONAL`, `REQUIRED`. An instance created through `AppFacade.createApp` or
-`AppInstanceFacade.createAppInstance` with no mode gets `REQUIRED` when the authorization server is available and
-`NONE` when it is not (`AppInstanceClients.getDefaultUserAuthMode`, which uses the same `isAvailable` test as
-`checkAvailable`); the column default is `NONE`, so a row that does not come through those facades keeps today's
-behaviour. `AppFacade.isUserAuthAvailable(workspaceId)` (GraphQL `appUserAuthAvailable(workspaceId): Boolean!`,
-workspace `APP_VIEW`) answers the same test; the app and instance create dialogs preselect `None` from it, disable
-`Optional` and `Required`, and say that sign-in is unavailable because the authorization server is off. It is not the
+`AppUserAuthMode`: `NONE`, `OPTIONAL`, `REQUIRED`. An instance inserted by a deploy, and a preview, gets `REQUIRED` when
+the authorization server is available and `NONE` when it is not (`AppInstanceByteChefRules.resolveDefaultUserAuthMode`,
+which uses the same `isAvailable` test as `checkAvailable`); the column default is `NONE`. `AppFacade.isUserAuthAvailable(workspaceId)` (GraphQL `appUserAuthAvailable(workspaceId): Boolean!`,
+workspace `APP_VIEW`) answers the same test; the sign-in setting offers only `None` from it and says that sign-in is
+unavailable because the authorization server is off. It is not the
 `oauth2.authorizationServer.enabled` application-info flag, which also requires a self issuer. The mode can be changed with `updateAppInstanceUserAuth`
-(GraphQL mutation of the same name, and REST `PUT /app-instances/{id}/user-auth`; `APP_MANAGE`; DEVELOPMENT instances only over REST, 403
-`APP_OPERATION_DEVELOPMENT_ONLY` otherwise; audited as `APP_USER_AUTH_CHANGED`). A terminated instance cannot change
-mode. Any mode but `NONE` needs the authorization server: with it off, create and update answer 409
-`APP_USER_AUTH_UNAVAILABLE` (`AppInstanceClients.checkAvailable`); only `NONE` works. The `automation app create` and
-`automation app instance create` CLI commands take `--user-auth-mode`; without it they send no mode and the server
-applies its default (`REQUIRED`, or `NONE` with the server off), which the output's `userAuthMode` shows.
+(GraphQL mutation of the same name, and REST `PUT /app-instances/{id}/user-auth`; `APP_MANAGE`; both work in every
+environment; audited as `APP_USER_AUTH_CHANGED`); the preview's with
+`AppPreviewFacade.updateUserAuth`. Any mode but `NONE` needs the authorization server: with it off, the update answers 409
+`APP_USER_AUTH_UNAVAILABLE` (`AppInstanceClients.checkAvailable`); only `NONE` works.
 
 ### Where the authorization server is switched on
 
@@ -246,7 +281,7 @@ defaults `BYTECHEF_PUBLIC_URL` to `http://localhost:8080`. The Helm overlay carr
 any code is issued (the module itself knows nothing of apps). It supports every client that holds the `app:use` scope (`AppClients.isAppClient`).
 It refuses (the user is sent back to the app's redirect URI with `access_denied`) when: the client id does not resolve
 to an instance, the instance's mode is `NONE` or its `registered_client_id` is not this client, the app is not `DRAFT`
-or `ACTIVE` or the instance is not `ACTIVE` (`AppKeyAccess`), the user is unknown or not activated, or the user does
+or `ACTIVE` or the instance is switched off or out of the version (`AppKeyAccess`), the user is unknown or not activated, or the user does
 not hold `APP_USE` on the instance. A checker that throws counts as a refusal.
 
 ### The two credentials on `/api/app/v1`
@@ -292,7 +327,7 @@ Both are in the app-facing OpenAPI (`AppContextApiController`, `AppExecutionFaca
 
 It is recorded (`external_invocation_log.user_id`), it gates the call (step 3) and the app can read it. It does not
 change what runs: actions and tools still run as the system on `appExecutor`, workflow jobs still run as the project
-deployment, and bindings are still the allow-list. Per-user connections and per-binding user rules are not built.
+deployment, and the confirmed needs are still the allow-list. Per-user connections and per-need user rules are not built.
 
 ### What the authorization server issues to an app client
 
@@ -305,8 +340,8 @@ against `/oauth2/jwks`. `/userinfo` is off. An app token is refused on the MCP e
 
 ### Revocation
 
-`AppInstanceClients.revokeGrants` revokes every grant of a client when an instance is suspended or terminated and when
-its app is suspended or archived. `AppWorkspaceUserRemovalListener` revokes the removed member's grant on each of the
+`AppInstanceClients.revokeGrants` revokes every grant of a client when an instance is switched off and when its app is
+suspended or archived. `AppWorkspaceUserRemovalListener` revokes the removed member's grant on each of the
 workspace's instance clients after the removal commits. Rotating the instance key does not touch user tokens. Revocation
 makes the token fail step 2 (401); withdrawing access without a removal (role, visibility, grant) leaves the token valid
 and is cut by step 3 (403). A tenant admin can also inspect and revoke per user on the Registered Clients settings page. That page cannot delete
@@ -349,9 +384,8 @@ calling, `<BINDING_KEY>__<TOOL_NAME>`: the binding key through `AppBindingKeys.t
 name; they map it back through the listing.
 
 **Collision rule:** the binding key regex (`^[a-z][a-z0-9_-]{0,63}$`) lets `support-crm` and `support_crm` both
-exist, and both flatten to `SUPPORT_CRM`. `AppConnectionServiceImpl.bind` therefore rejects a key whose flat form
-collides with another binding on the same app (`APP_BINDING_KEY_ALREADY_EXISTS`). The check is check-then-save
-with no DB constraint, so two concurrent first binds can still race.
+exist, and both flatten to `SUPPORT_CRM`. Saving needs (`AppNeedNormalizer`) therefore rejects a key whose flat form
+collides with another need of the app (`APP_BINDING_KEY_ALREADY_EXISTS`).
 
 ## Action listing
 
@@ -479,8 +513,6 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 127 | `APP_API_ENDPOINT_NOT_FOUND` | 404 |
 | 128 | `APP_EXECUTION_FAILED` | 500 |
 | 129 | `APP_INSTANCE_NOT_FOUND` | 404 |
-| 130 | `APP_INSTANCE_NAME_ALREADY_EXISTS` | 409 |
-| 131 | `APP_INSTANCE_TERMINATED` | 409 |
 | 132 | `APP_OPERATION_DEVELOPMENT_ONLY` | 403 |
 | 133 | `APP_INSTANCE_CONFIGURATION_INVALID` | 400 |
 | 134 | `APP_INSTANCE_CONFIGURATION_TOO_LARGE` | 413 |
@@ -491,8 +523,6 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 139 | `APP_USER_FORBIDDEN` | 403 |
 | 140 | `APP_VERSION_NOT_FOUND` | 404 |
 | 141 | `APP_DEPLOYMENT_NOT_FOUND` | 404 |
-| 142 | `APP_VERSION_NAME_ALREADY_EXISTS` | 409 |
-| 143 | `APP_VERSION_COMMIT_MISMATCH` | 409 |
 | 144 | `APP_DEPLOYMENT_TERMINAL` | 409 |
 | 145 | `APP_DEPLOYMENT_URL_INVALID` | 400 |
 | 146 | `APP_LIST_LIMIT_INVALID` | 400 |
@@ -512,7 +542,19 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 174 | `SOURCE_CHANGED` | 409 |
 | 175 | `SOURCE_PUBLIC_LINK_NOT_ALLOWED` | 409 |
 | 176 | `SOURCE_NOT_PUBLISHED` | 404 |
-| 177 | `APP_BINDINGS_CHANGED` | 409 |
+| 180 | `APP_DRAFT_NOT_ACCEPTED` | 409 |
+| 181 | `APP_NEEDS_NOT_CONFIRMED` | 409 |
+| 182 | `APP_SWITCHED_ON` | 409 |
+| 183 | `APP_VERSION_IN_USE` | 409 |
+| 184 | `APP_PROJECT_NOT_FOUND` | 404 |
+| 185 | `APP_PROJECT_NOT_SUPPORTED` | 400 |
+| 186 | `APP_NEEDS_INVALID` | 400 |
+| 187 | `APP_COMMIT_INVALID` | 400 |
+| 188 | `APP_FILE_INVALID` | 400 |
+| 189 | `APP_PREVIEW_NOT_SUPPORTED` | 400 |
+
+Keys 130, 131, 142, 143 and 177 to 179 are not used and must not be given out again. Keys 153 to 166 are listed in
+`AppErrorType`.
 
 Outside the table: 401 for an unknown, malformed or disabled key (the filter, not a controller); 422 `COMPONENT_ERROR`
 (a component's own error, message only) and `PROVIDER_ERROR` (a `ProviderException` itself or in the cause chain,
@@ -542,186 +584,327 @@ own context object is shared by its parallel requests.
   ids included, as decimal text. `rowId` accepts both forms.
 - The rate limit (`bytechef.app.bytechef-hosting.calls-per-minute`) counts per user and instance in a fixed one-minute
   window on each node, failed calls included; 429 carries `Retry-After`.
+- A row holds `id` and the columns the table need names, no others, and a filter or a sort may name only those. The owner
+  rule applies also when the need does not name the owner column.
+
+## Needs and accepting a draft
+
+`AppNeeds` (package `...app.needs`) says what an app may use, by key: workflows, data tables, connections and API
+collections. `App.needs` is the draft, `App.acceptedNeeds` what somebody accepted. `AppDraftFacade` is the only way to change
+or accept either.
+
+- **Hash.** `AppNeedRules.hash` is the SHA-256 of compact UTF-8 JSON with sorted object keys. Lists that are sets
+  (operations, actions, tools, proxy methods, endpoints, writable columns) are sorted and without duplicates, a missing owner
+  column or value is left out, and a number is `{"number": "<plain decimal text>"}` without trailing zeros, so `10` and
+  `10.0` are the same and the text `"10"` is not. A workflow counts with
+  `projectUuid` and `workflowUuid` only, so a changed schema keeps the hash. `AppNeedRulesTest` pins one hash: confirmed needs
+  are compared with it later, so the form must not change.
+- **Within.** `isWithin` says whether a need asks for no more than a confirmed one. `match` prefers an equal need and
+  finds nothing when the needs that fit have different fillings. `match` and `missing` count only rows that can serve the
+  need: with a filling, except for a workflow of the app's own project, which needs a row without one. So both take the
+  uuid of the app's project.
+- **Accepting** is one act. For an app run by ByteChef both hashes must match what is stored now, for a `STANDALONE` app
+  the hash of the needs, and a source hash is refused. Otherwise it is `SOURCE_CHANGED`. `accept` hashes the bytes it
+  reads itself and stores a copy of them (`accepted_source_file`), which survives deleting or replacing the draft
+  file. The replaced copy is deleted after the commit, the new one on a rollback.
+- **Saving needs** (`updateNeeds`) accepts them, never the source. A caller whose user may not have seen them (import, Git,
+  CLI without `--accept`) passes `NeedsAcceptance.LEAVE_UNACCEPTED`. `AppService.updateNeeds` never accepts.
+- **The commit** of a `STANDALONE` app (`setCommit`, `APP_DEPLOY` in Development, 40 or 64 hexadecimal characters) needs no
+  acceptance. It becomes the accepted commit at once while the draft's needs are the accepted ones, otherwise with the next
+  acceptance. Bring the needs first, then the commit. Saving needs that are not the accepted ones never moves the accepted
+  commit.
+- **`acceptedNeeds` is always what to publish.** When saved needs have the hash of the accepted ones (only a schema
+  changed, or the draft came back to them), `App.setNeeds` writes them to `acceptedNeeds` and the draft's ref and commit to the
+  accepted ones, so "accepted" always means that the draft and what was accepted are equal.
+- **Checks on saving** (`AppNeedNormalizer`): keys, `AppDataTableBindingRules` for tables, closed input schemas and no
+  connections or API collections for an app run by ByteChef, no tables for a `STANDALONE` one. A workflow of the app's
+  project must be in the project's draft and callable. One of another project is only recorded; a caller who adds or
+  changes such a need must have access to that project, and an unknown one answers the same `APP_PROJECT_NOT_FOUND`. An
+  unchanged one (same key, uuids and schemas) may stay or go without access.
+- **Answers.** `setCommit` returns the commit and whether the needs are accepted, never the needs: `APP_DEPLOY` is enough for
+  it. A draft file that cannot be read gives a null source hash and does not undo the change.
+
+## Deploying apps with their project
+
+`AppProjectDeployments` runs inside the project deployment's own transaction (the CE project deployment change
+listeners), so a refusal leaves the deployment unchanged.
+
+- **Inserting.** Deploying a project version inserts an instance for every app the version has and the deployment does
+  not, switched off, `WORKSPACE` visible, owned by the deploying user, hosting target `BYTECHEF` for an app of that kind
+  and `SELF_HOSTED` otherwise, and no key (`APP_INSTANCE_CREATED`). In Development it copies the confirmed needs of the
+  app's preview (`AppNeedFillings.copy`). An instance of an app the version no longer has stays, out of the version
+  (`isInVersion` false), so its key stops working.
+- **Checking** (`checkChange`). Moving a deployment to or from a version that has apps, the first deploy included, needs
+  `APP_DEPLOY` on the project in that environment; saving it with the same version does not. The apps, then the
+  instances, are locked in id order. Every switched-on instance must have confirmed every need of its app's new version,
+  otherwise 409 `APP_NEEDS_NOT_CONFIRMED` names each app and need. Then `confirmFittingNeeds` moves each confirmed row
+  whose filling still fits to the hash of the new need; it never fills a new need.
+- **Releases.** When the project version changes, each switched-on instance in the version with a provider hosting target
+  gets a release queued (`AppReleaseQueue.queueIfNotOnline`); any other instance has its waiting release canceled. When
+  the online release already has the commit of the new version, nothing is built: a second `READY` release with the same
+  provider, provider id and URL is recorded for the new version, so that version is live at once.
+- **Switching on** (`AppInstanceFacade.enableAppInstance`, `APP_DEPLOY`) needs the app's version of the instance's project
+  version and every need confirmed (`APP_NEEDS_NOT_CONFIRMED`), and queues a release. Switching off cancels the waiting
+  release and revokes the sign-in grants. Neither works on a preview (`APP_PREVIEW_NOT_SUPPORTED`).
+- **Deleting.** Deleting a project deployment deletes its instances, refused with 409 `APP_SWITCHED_ON` while one that
+  is in the version is switched on. An instance out of the version never blocks it. `deleteAppInstance` (`APP_MANAGE`)
+  deletes an instance that is out of the version only (409 `APP_VERSION_IN_USE` otherwise).
+- **Promotion.** `AppProjectDeploymentPromotionExtension` adds the apps to the preview of a project deployment promotion:
+  which apps are created, updated or leave the version, and which needs somebody still has to confirm in the target. A
+  table that the same promotion creates is shown as such. It confirms nothing and copies no filling, and promoting a
+  version with apps needs `APP_DEPLOY` in the target environment.
+
+## The preview
+
+Each app has one preview, an instance of Development that has no project deployment and runs the draft (`AppPreviews`,
+`AppPreviewFacade`, `APP_MANAGE` in Development). It is made on first use. `setChoices` fills the draft's needs like a
+confirm (`AppPreviewFacade.setChoices`, `APP_PREVIEW_CHOICES_SET`), `rotateKey` returns its key and `updateUserAuth`
+sets its sign-in mode. When the draft's needs change, `AppPreviews` moves each confirmed row whose filling still fits to
+the new hash and withdraws the others. A deploy to Development starts the new instance from the preview's choices.
+
+## Confirmed needs
+
+What an instance may use is what somebody with `APP_MANAGE` confirmed and filled for it, need by need. There is no other
+way to give an instance a connection, a workflow, a data table or an API collection. Direct binding is gone from
+GraphQL, the management REST API, the CLI and the agent loop tools.
+
+- **Rows.** One row per `(app_instance_id, key, need_hash)` in the table of the need's kind, holding the need as JSON
+  and the filling (connection, project deployment, data table or API collection id). A workflow of the app's own
+  project has a row without a filling. A new version whose need still fits keeps the row (the deploy and the preview move
+  its hash); an older version can keep using its own row.
+- **Who writes them.** Only `AppConfirmedNeedsFacadeImpl` (confirm and withdraw), `AppNeedFillings` (fill,
+  `confirmFittingNeeds` at deploy, `copy` from the preview) and `AppPreviews`. `AppConfirmedRowWritersTest` fails for any
+  other main source that calls `bind`, `confirm`, `unbind` or `withdraw` of the four row services, and checks that the
+  services have no `bind` or `unbind` and that `withdraw` always names the row's hash.
+- **`AppConfirmedNeedsFacade`** (`APP_VIEW` to read, `APP_MANAGE` to change, on the instance). `getConfirmedNeeds`,
+  `getMissingNeeds(appInstanceId, projectVersion)`, `confirm(appInstanceId, projectVersion, AppNeedChoices)` and
+  `withdraw(appInstanceId, kind, key, needHash)`. GraphQL: `appConfirmedNeeds`, `appMissingNeeds`, `confirmAppNeeds`
+  and `withdrawAppNeed`, whose `kind` is the enum `AppNeedKind`. `appMissingNeeds` returns each missing need with the
+  version's own need (`kind`, `key`, `needHash`, `need`) and its `label` ("table stock"), so a client works from the
+  version's need, not from an older confirmed one under the same key. Confirm publishes `APP_NEEDS_CONFIRMED`, withdraw
+  `APP_NEED_WITHDRAWN`.
+- **Checks on filling:** a connection must be of the need's component and connection version, in the workspace and
+  environment of the instance, with `CONNECTION_EDIT` for the caller (`APP_CONNECTION_NOT_BINDABLE`); a workflow must be
+  callable by an app in the chosen deployment of the needed project, in the instance's workspace and visible to the
+  caller, with a closed input schema for an app run by ByteChef (`APP_WORKFLOW_NOT_BINDABLE`); a data table must pass
+  `AppDataTableBindingRules` (owner column, writable columns, no conflicting owner columns between needs), an API
+  collection must be bindable (`APP_API_COLLECTION_NOT_BINDABLE`). Keys and schemas were already checked when the needs
+  were saved (**Needs and accepting a draft**).
+- **At call time** (`AppReachResolver`) the instance may use what its live versions need. `AppLiveVersions` says which
+  those are: the version of the project deployment, or, for an instance with a deployment connection, the version that
+  is online and the one whose release is running. The preview uses the accepted needs of the draft. Each need takes the
+  confirmed row that matches it (`AppNeedRules.match`). When no row is equal and the wider ones have different fillings,
+  none is taken and the call fails as not bound. `ConfirmedNeedDTO.usedByLiveVersion` says whether a live version uses a
+  row. A filling that no longer fits (a deleted connection, an undeployed workflow, a changed table) answers the kind's
+  `*_UNAVAILABLE`.
 
 ## Source of apps run by ByteChef
 
 The draft is one asset file (`App.sourceAssetFileId`) of the app's workspace in Development, at most 262144 bytes of
-valid UTF-8. `ByteChefAppSourceFacade` needs `APP_MANAGE` for every method.
+valid UTF-8. `ByteChefAppSourceFacade` needs `APP_MANAGE` for every method. `setDraft` refuses an app of kind
+`STANDALONE` (`BYTECHEF_HOSTING_NOT_ALLOWED`). Accepting the source is part of accepting the draft (section **Needs and
+accepting a draft**).
 
 - Every read of the draft refuses a file whose stored size is over the limit before opening its content, because some
   storage providers load the whole object. The size of the bytes read still decides.
 - `setDraft` refuses a file of another workspace like a missing one, a file outside Development and a file that has a
-  public link. Another file clears `acceptedSourceHash`; the same file keeps it and is not audited.
-- `accept(appId, sha256)` stores the lowercase hex SHA-256 only when it equals the hash of the bytes it reads itself, so
-  an edit after the review is refused with `SOURCE_CHANGED`.
-- `getDraftDiff` takes the accepted text from the asset file version with the accepted hash, comparing at most 50
-  versions within the size limit and skipping a version that is gone or whose stored content cannot be read. It runs
-  without a transaction, because the failed read of one version would roll back the whole query.
-  `acceptedSourceAvailable` is false when that version is gone.
+  public link. The accepted source stays, whichever file is set: acceptance belongs to the text, so another file with the
+  same text counts as accepted. Setting the same file again is not audited.
+- `getDraftDiff` takes the accepted text from the stored copy. It runs without a transaction, because a failed read would
+  roll back the whole query. `acceptedSourceAvailable` is false when the copy cannot be read.
 - `getRunnableDraft`, served by `GET /api/automation/internal/bytechef-app-instances/{id}/source` as JSON with
   `no-store`, hashes and returns the same read. A missing scope, an unknown instance and another hosting target answer the
   same 403 as the call endpoint; outside Development, without an acceptance or after an edit it is 409
   `SOURCE_NOT_ACCEPTED`.
 - `AssetFilePublicLinkGuard` (asset file API, CE) is asked by `AssetFileFacadeImpl.enablePublicLink`, the only place that
   creates a link token. `ByteChefAppSourcePublicLinkGuard` refuses the draft of an app. The guard, `setDraft` and the
-  deletion listener take the same advisory lock per file, so a link and a draft cannot be set at the same time.
-- `ByteChefAppAssetFileDeletedListener` clears the draft and its hash when the file is deleted.
-  `ByteChefAppWorkspaceDeletedListener` does it for a deleted workspace, whose files go by a database cascade that
-  publishes no event.
+  deletion listener take the same lock per file (`AppService.lockSourceAssetFile`: an advisory lock on PostgreSQL, the row of
+  the file on H2), so a link and a draft cannot be set at the same time.
+- `ByteChefAppAssetFileDeletedListener` clears the draft when the file is deleted. The accepted source stays.
+  A workspace cannot be deleted while it has projects, so it never has apps then.
 
-### Publishing and rolling back
+### The published source
 
-`ByteChefAppPublishFacade.publish(appInstanceId, versionName, acceptedSha256)` (GraphQL `publishByteChefApp`) needs
-`APP_MANAGE` and works on a BYTECHEF instance in Development only. `ByteChefAppDeployer` writes the `READY` deployment of
-provider `BYTECHEF` and makes it current for both publish and rollback.
+`ByteChefAppPublishFacade` only reads. An app run by ByteChef has no releases: it is online once its instance is
+switched on, with the source of the app version of the instance's project version, so `current_app_deployment_id` of such
+an instance is empty.
 
-- Every path that needs both locks takes the app before an instance. `setDraft`, `accept`, `publish` and `deleteApp` take
-  `AppService.lockApp` (`FOR UPDATE`) and exclude each other. A promotion takes `lockAppReference` (`FOR KEY SHARE`)
-  before the lineage, because inserting its target needs that lock on the app. A delete therefore waits for a running
-  promotion and deletes its target too, and a promotion that waited for a delete answers `APP_INSTANCE_NOT_FOUND`.
-- Publish reads the draft once. The hash of those bytes must equal the accepted hash (`SOURCE_NOT_ACCEPTED`) and the
-  argument (`SOURCE_CHANGED`). The same bytes go to `AppFileStorage` (directory `app_sources`, generated name).
-- The version keeps `source_file`, `source_hash`, `binding_set` and `runtime_major_version` (1) and is never changed. Its
-  name cannot be used again. None of the four is in a DTO, a GraphQL type or a REST model.
-- `ByteChefAppBindingSets.of` describes the bindings: per table `dataTableId`, `operations`, `ownerColumn`,
-  `serverSetValues` and `writableColumns`; per workflow `workflowUuid`, `projectDeployment`, `inputSchema` and
-  `outputSchema`. `projectDeployment` is the lineage uuid of the project deployment, which a promoted deployment keeps
-  in every environment (`ProjectDeploymentPromotionContributor.createTarget`); the per-environment id is never
-  recorded. A deployment that is gone or has no uuid is left out, which always counts as a difference and blocks
-  publishing. An output schema that is not a JSON object is kept as a
-  JSON string with its text, which never equals a parsed schema. An input schema that is not a JSON object is left out,
-  which makes the workflow one that cannot be called. `differences` compares by content, so key order and number types
-  do not count. Publish refuses a bound workflow that cannot be called (`APP_WORKFLOW_UNAVAILABLE`).
-- `AppDeploymentFacade.rollback` (`APP_DEPLOY`, every environment) takes the instance lock and needs a version of the
-  app with a source that was `READY` on that instance. A version without `source_hash` is 409 `SOURCE_CHANGED`. Any
-  difference from the version's binding set, an extra binding included, is 409 `APP_BINDINGS_CHANGED`; the message lists
-  paths such as `requests.writableColumns` or `approve.projectDeployment`, never values, and says how to recover. A
-  version without a recorded binding set is refused with the same error; it never counts as a version without bindings
-  (`ByteChefAppBindingSets.getBindingSet`).
-- `deploy` and `recordDeployment` refuse a BYTECHEF instance with `BYTECHEF_HOSTING_NOT_ALLOWED`, and `createVersion`
-  refuses an app whose instances are all BYTECHEF. An app that also has another hosting target may still create versions;
-  they have no source, so they cannot become current on a BYTECHEF instance.
-- The file is stored before the row. A rolled back transaction deletes it; when the outcome of the commit is unknown the
-  file is kept. Deleting an app deletes its source files after the commit. A failed deletion is logged without the
-  location, because the Base64 storage puts the content in the URL.
 - `getPublishedSource` (`APP_USE`, and `APP_MANAGE` for a Development instance), served by `GET
   /api/automation/internal/bytechef-app-instances/{id}/published-source` as JSON with `no-store`, returns the source of
-  the current `READY` deployment in every environment. Without one it is 404 `SOURCE_NOT_PUBLISHED`, for a suspended app
+  the version of the instance's project version in every environment. Without one it is 404 `SOURCE_NOT_PUBLISHED`, for a suspended app
   or instance 409 `APP_DISABLED`, for a file that cannot be read 404 `SOURCE_FILE_NOT_FOUND` and for bytes that do not
   match `source_hash`, or a missing hash, 409 `SOURCE_CHANGED`. Denials are the same 403 as on the call endpoint.
 
+## Publishing apps with their project
+
+Publishing the project is the only way to get an app version. `AppProjectPublishPreListener` (the CE
+`ProjectPublishPreListener`) calls `AppProjectPublisher` inside the transaction of the publish, so a refusal leaves the
+project unpublished. `PROJECT_PUBLISH` is enough; no `APP_*` scope is asked.
+
+- **What a version holds.** One `app_version` row per accepted app, with the number of the project version that becomes
+  published: the accepted needs, the accepted commit and, for an app run by ByteChef, its own copy of the accepted source
+  (`source_file`, `source_hash`). It is always the accepted copy, never the draft. Publishing does not read the draft file.
+- **`accepted_source_revision`** tells that the draft file changed without reading it: the SHA-256 of the stored-file
+  reference of the asset file when its text was accepted (`ByteChefAppDraftFiles`). A storage that writes every save to a
+  new file therefore counts a draft edited back to the accepted text as changed until somebody accepts it or sets the file
+  again. `AppDraftDTO.sourceAccepted` and the `accepted` flag of the diff use the same rule.
+- **Review.** `AppPublishReviews` gives one row per app, or more when an app has several problems: `PUBLISHED`,
+  `LEFT_OUT` (never accepted; published without it, never an error), `CHANGED` (key `app:<uuid>:outdated:<sha256>`) and
+  `WORKFLOW_MISSING` (key `app:<uuid>:workflow:<workflow uuid>:<sha256>`, a needed workflow of the project that is gone
+  or cannot be called). `AppPublishReviewFacade` needs access to the project and `PROJECT_PUBLISH` and returns neither
+  source nor needs. It is served by `GET /projects/{id}/app-publish-review` (management REST, DEVELOPMENT only) and over
+  GraphQL. The hash in a key is that of the accepted content, so an acknowledgement does not cover content accepted
+  later. `needsAcceptedAfterSource` warns that the needs were accepted after the source, so the two may not fit
+  together.
+- **Acknowledging.** A publish with a problem is refused, 409 `APP_DRAFT_NOT_ACCEPTED` or `APP_WORKFLOW_UNAVAILABLE`,
+  unless `ProjectPublishOptions.acknowledgedContentKeys` names the key of every problem. The keys travel through
+  `ProjectFacade.publishProject`, `publishProjectWithDraftWorkflows`, `ProjectCodeWorkflowFacade.save` and the REST
+  inputs `acknowledgedContentKeys`. An acknowledged `CHANGED` app is published with its last accepted copy.
+- **Deleting a project version** (`AppProjectVersionDeleteEventListener`, `AppRemover`) deletes its app versions and their
+  files. It is refused with 409 `APP_VERSION_IN_USE` while an instance has one of them current or a deployment of one is
+  `QUEUED` or `BUILDING`. An app that is out of the draft goes with its last version when it has no instance.
+- **Locks.** The order is the project row, then the apps in the order of their ids, then an instance. Every path that also
+  writes the project (publish, create, rename, remove, restore, import, pull, deleting a project or one of its versions)
+  calls `AppService.lockProject` before it touches an app, because the date rules write the project at the end. A Git pull, a
+  restore and a deploy of a code project have written the project before they reach its apps, so any other order can
+  deadlock with them. The lock is `FOR NO KEY UPDATE`, not `FOR UPDATE`: PostgreSQL checks the foreign key again when one
+  transaction updates an app twice, as accept does, and that check would wait for a `FOR UPDATE` while it holds the app. H2
+  knows neither that clause nor advisory locks, so `AppLockRepositoryImpl` uses `FOR UPDATE` on the project and on the asset
+  file there (`AppProjectFacadesH2IntTest`). Paths that only touch the app (accept, needs, commit, source, description) lock
+  just the app and never write the project. `AppProjectLockIntTest` covers both groups.
+
+## Carrying apps with their project
+
+`AppProjectContentContributor` (the CE `ProjectContentContributor`) and `AppProjectContents` carry apps through
+duplicate, export, import, Git push and pull, and restore.
+
+- **Code projects.** `ProjectContentContributor.isCodeProjectSupported()` is false by default, and `ProjectFacadeImpl`
+  skips such a contributor for a code project. Only the apps contributor answers true; agents and data syncs do not travel
+  with a code project.
+- **Files.** `apps/<name>/app.json` (`exportVersion` 1, uuid, name, description, kind, needs and the labels of the needed
+  workflows) and, for an app run by ByteChef, `apps/<name>/App.tsx`. The commit, the icon, the category, the tags, the
+  instances and the acceptance are not in the files. `AppContentFiles` reads them as untrusted input: at most 500
+  apps, 262144 bytes per file, no nested path, no unsafe character, known fields and `exportVersion` 1 only, otherwise 400
+  `APP_FILE_INVALID`.
+- **Import and pull** match an app by uuid within the project. They never accept anything. An app whose source and needs
+  equal the accepted ones keeps its acceptance. A removed app comes back without one (`APP_RETURNED`). The kind cannot
+  change. A name in use gets ` (2)`. An app that is not in the files stays.
+- **Needs.** A need on a workflow of the project is moved to the new project's uuid and, when the workflow uuid is not
+  there, to the workflow with the same label if exactly one has it. A need on another project is recorded as it is, without
+  an access check; filling it checks access.
+- **Duplicate** copies the draft with a new uuid, category and tags, never accepted, not in the portal.
+- **Restore** (`WORKFLOW_EDIT`) brings back what the published version holds, accepted, because it was accepted when it was
+  published (`APP_DRAFT_RESTORED`). An app the version does not have leaves the draft; without a version and an instance it
+  is deleted.
+- **Publishable.** `isProjectContentPublishable` is false while the review has a `CHANGED` or `WORKFLOW_MISSING` row and
+  true for an app nobody ever accepted. `AppProjectContentChangeChecker` says whether the next publish would differ;
+  it also compares the schemas of workflow needs, which the hash leaves out. A project without workflows can be published
+  and deployed when a content contributor has something to publish, such as an accepted app.
+- **Pull.** `ProjectPullResult` carries `publishBlockers`: a pull that an app stops from publishing saves the files,
+  publishes nothing and names the app.
+- **Git.** The push runs inside the publish and exports the rows of the version just written. A never accepted app has no
+  row, so its draft is pushed.
+- **Broken drafts.** Export (Git push included) and duplicate take a never accepted app without its source when the
+  draft file cannot be read, is too large or is not valid UTF-8, and log a warning. The read runs in a savepoint
+  (`PROPAGATION_NESTED`), because the asset file facade marks the transaction rollback-only when it throws. For an app
+  that has something accepted or a version, the export or the duplicate fails, also when the draft file was deleted or
+  files are switched off (except for an app without an acceptance that has no draft, for example after an import without
+  a source), so nobody loses its source unnoticed. A version's source that cannot be read stops the export too.
+
 ## Admin side
 
-- Gates: `APP_VIEW` (any workspace member) and `APP_MANAGE` (workspace admin; creating, binding and rotating hand the
-  app credentials, so EDITOR is not enough); `APP_USE` (checked at sign-in and per call) and `APP_DEPLOY` (versions and deployments; see **Versions and deployments**) are separate scopes (see **Access
+- Gates: `APP_VIEW` (any workspace member) and `APP_MANAGE` (workspace admin; confirming needs and rotating hand the
+  app credentials, so EDITOR is not enough); `APP_USE` (checked at sign-in and per call) and `APP_DEPLOY` (deployments; see **Versions and deployments**) are separate scopes (see **Access
   scopes**). Visibility is not changed here: see **Sharing**. The facades own authorization and the GraphQL and REST controllers only
   delegate. `AppFacade` works on the app (`createApp`, `getApp`, `getApps`, `updateApp(id, name, description, category, portalDiscoverable)`,
-  `updateAppStatus`, `deleteApp`, `updateAppIcon`, `deleteAppIcon`, `getAppIcon`, `getAppCategories`, the bindable-connections and
-  component-operations lookups), guarded on the `"App"` resource.
-  `AppInstanceFacade` works on instances (`createAppInstance`, `getAppInstance`, `getHostedAppInstances`,
-  `updateAppInstance`, `updateAppInstanceConfiguration`, `updateAppInstanceStatus`, `deleteAppInstance`, `rotateSecretKey`,
-  and the connection bindings
-  `getBindings`, `getBindableConnections`, `bindConnection`, `unbindConnection`), guarded on the `"AppInstance"`
-  resource, so `hasPermission(#id, 'AppInstance', ...)` resolves in the instance's own workspace. `AppWorkflowFacade`
-  and `AppApiCollectionFacade` are keyed by instance id too.
-- **Creating.** `createApp(workspaceId, environment, ...)` needs `APP_MANAGE` in that workspace and environment and
-  creates the app and its first instance in one transaction, the instance named after the environment (`Development`)
-  and owned by the same user, with the app's visibility (a PRIVATE app gets a PRIVATE first instance); the returned
-  `AppSecretKeyDTO` holds that instance's key. `createAppInstance(appId,
-  workspaceId, environment, ...)` needs `APP_MANAGE` on the app **and** `APP_MANAGE` in the target workspace and
-  environment, so an instance may live in another workspace than its app (`APP_INSTANCE_NAME_ALREADY_EXISTS` when the
-  `(app, environment, name)` triple is taken).
-- **Delete and suspend an app** need `APP_MANAGE` on the app and in every environment of its workspace
-  (`checkManageInEveryEnvironment`), because they stop or remove instances of every environment. Deleting cascades to
-  the instances in every workspace and deletes the grants of the app and its instances. A suspended app stops every
-  instance's key; an app cannot return to `DRAFT`.
-- **Instance status.** `updateAppInstanceStatus` moves an instance between `ACTIVE` and `SUSPENDED`, or to
-  `TERMINATED`, which deletes its connection, workflow and API collection bindings and keeps the row; a terminated
-  instance cannot return to another status (409 `APP_INSTANCE_TERMINATED`). Terminating first cancels each of the
-  latest 10 deployments that is not terminal (at the provider when it has a provider deployment id, best effort, then
-  locally), then clears the deployment connection and deployment settings, so the deployment connection no longer
-  counts as in use. A terminated instance also refuses connection, workflow and API collection binds, key rotation,
-  configuration updates and deployment-settings updates with 409 `APP_INSTANCE_TERMINATED`.
+  `updateAppStatus`, `deleteApp`, `updateAppIcon`, `deleteAppIcon`, `getAppIcon`, `getAppCategories`, the fillable-connections and
+  component-operations lookups), guarded on the `"App"` resource,
+  whose workspace, owner and visibility are those of its project; `getProjectApps(projectId)` lists one project.
+  `AppInstanceFacade` works on instances that deploys inserted (`getAppInstance`, `updateAppInstance`,
+  `updateAppInstanceConfiguration`, `enableAppInstance`, `deleteAppInstance`, `rotateSecretKey`, and the read-only
+  `getBindings` and `getBindableConnections`, which list the confirmed connections and the connections that could fill
+  a need), guarded on the `"AppInstance"` resource, so `hasPermission(#id, 'AppInstance', ...)` resolves in the
+  instance's own workspace. `AppWorkflowFacade` and `AppApiCollectionFacade` are keyed by instance id too and only read.
+  Needs are changed through `AppConfirmedNeedsFacade` (section **Confirmed needs**).
+- **Creating.** `createApp(projectId, name, description, kind, category, portalDiscoverable)` needs `APP_MANAGE` in
+  Development of the project's workspace and creates the app only. Its instances come from deploying the project
+  (section **Deploying apps with their project**). The hosting target belongs to an instance and is `BYTECHEF` exactly
+  for the instances of an app of kind `BYTECHEF`. The CLI's `--hosting-target` only picks the kind.
+- **Suspending an app** needs `APP_MANAGE` in every environment of its workspace, because it stops instances of every
+  environment. A suspended app stops every instance's key; an app cannot return to `DRAFT`. Removing one is described
+  under **Apps in projects**.
+- **Switching an instance on and off** is described under **Deploying apps with their project**. An instance has no
+  other status.
 - **Instance URL.** `AppInstanceService.create` and `update` (reached through `updateAppInstance`) accept only an
   absolute `http` or `https` URL with a host and no user info; anything else is 400 `APP_INSTANCE_URL_INVALID` (an empty string on update clears the URL).
   With sign-in on, an instance outside DEVELOPMENT also needs an `https` URL, and a redirect URI the authorization
   server refuses (`INVALID_REDIRECT_URI`, for example plain `http` on a host that is not loopback) is translated by
-  `AppInstanceClients` into `APP_INSTANCE_URL_INVALID` too, never a 422 `COMPONENT_ERROR`. A suspended or terminated instance's key is
+  `AppInstanceClients` into `APP_INSTANCE_URL_INVALID` too, never a 422 `COMPONENT_ERROR`. A switched-off instance's key is
   401 at once, with no cache to expire.
-- **Reads embed only what the caller may see.** `AppDTO.instances` holds the instances of the app's own workspace that
-  pass the instance visibility filter and `APP_VIEW` in the instance's environment (one bulk
-  `filterVisibleIds("AppInstance", ...)` per read, one scope check per environment). An instance of another workspace
-  never appears there: the owning workspace gets a reduced `ForeignAppInstanceDTO` (id, name, workspace, environment,
-  status, current deployment id; no bindings, key hint or configuration) in `AppDTO.foreignInstances`. The workspace
-  that hosts a foreign instance lists it through `getHostedAppInstances(workspaceId, environment)` (`hostedAppInstances`
-  in GraphQL), which carries a read-only summary of the parent app and grants nothing on the `"App"` resource.
-- Visibility: an app and an instance each belong to one workspace, so `AppVisibilityPolicy` and
-  `AppInstanceVisibilityPolicy` support `PRIVATE` and `WORKSPACE` only (no `ORGANIZATION`) and both default to
-  `WORKSPACE`; the instance's visibility says who may use it. Neither `updateApp` nor `updateAppInstance` takes a
-  visibility any more (creating an app or an instance still does); it changes only through `AppSharingFacade`. `AppFacade.getApps` filters the list through
-  `ResourceVisibilityResolver.filterVisibleIds("App", ...)`, so a PRIVATE app is listed only for those who can see it.
-  The app and instance policies, providers and ownership resolvers, and `AppInstanceEnvironmentResolver`, are
+- **Reads embed only what the caller may see.** `AppDTO.instances` holds the instances that pass the instance
+  visibility filter and `APP_VIEW` in the instance's environment (one bulk `filterVisibleIds("AppInstance", ...)` per
+  read, one scope check per environment).
+- Visibility: an app has none of its own; `AppVisibilityProvider` answers with the record of its project
+  (`visibilityResourceType()` `Project`), so a grant on the project is a grant on its apps, and `AppFacade.getApps`
+  filters the list through `AppProjectAccess.filterAccessible`. An instance has its own, `PRIVATE` or `WORKSPACE`
+  (`AppInstanceVisibilityPolicy`, default `WORKSPACE`), which says who may use it. `updateAppInstance` takes no visibility;
+  it changes only through `AppSharingFacade`.
+  The instance policy, the app and instance providers and ownership resolvers, and `AppInstanceEnvironmentResolver`, are
   `@ConditionalOnEEVersion`, like every bean that needs `AppService`. `AppInstanceFacade.getBindableConnections` filters through
-  `ResourceVisibilityResolver.filterVisibleIds`, so a PRIVATE connection the caller cannot see is not offered; binding
-  additionally requires `CONNECTION_EDIT` on the connection (this line has no `CONNECTION_USE` scope), and a bindable
+  `ResourceVisibilityResolver.filterVisibleIds`, so a PRIVATE connection the caller cannot see is not offered; filling a
+  need additionally requires `CONNECTION_EDIT` on the connection (this line has no `CONNECTION_USE` scope), and an offered
   connection's `usable` flag means valid credentials plus `CONNECTION_EDIT`. The picker does not apply the per-environment
   `environmentScopeFilter` that `WorkspaceConnectionFacadeImpl` does (APP_MANAGE on an env-resolved AppInstance already implies
   workspace ADMIN in that environment).
 - **Update semantics are keep-when-null** for every field except `id` (`AppService.update`, `AppInstanceService.update`);
   an empty string clears `description`/`url`. The invariant lives in the service so each transport does not
-  re-implement it. Consequences: GraphQL cannot tell absent from explicit null, and the management PATCH with fields
-  plus a status change runs two facade calls (non-atomic); status changes are their own `PUT .../status` operations.
+  re-implement it. Consequence: GraphQL cannot tell absent from explicit null.
 - **Component version.** Execution always runs the component's latest version, so `AppBindingDTO`,
-  `AppBindableConnectionDTO`, the GraphQL `AppBinding`/`AppBindableConnection` types and the app-facing
-  `GET /connections` carry `componentVersion` (latest, resolved server-side through `ComponentDefinitionService`) next
-  to `connectionVersion`. The binding dialog loads operations for `componentVersion`; `connectionVersion` is
-  informational only. Listings resolve it with `fetchComponentDefinition`, never `getComponentDefinition` (which
-  throws), so one unresolvable component (a deleted custom component, one dropped in an upgrade, one missing from the
-  component index) cannot fail a whole listing: `getBindableConnections` leaves such connections out (so
+  `AppBindableConnectionDTO`, the GraphQL `AppBinding`/`AppBindableConnection` types and the app-facing `GET
+  /connections` carry `componentVersion` (latest, resolved server-side through `ComponentDefinitionService`) next to
+  `connectionVersion`. The confirm dialog loads operations for `componentVersion`; `connectionVersion` is informational
+  only. Listings resolve it with `fetchComponentDefinition`, never `getComponentDefinition` (which throws), so one
+  unresolvable component (a deleted custom component, one dropped in an upgrade, one missing from the component index)
+  cannot fail a whole listing: `getBindableConnections` leaves such connections out (so
   `AppBindableConnectionDTO.componentVersion` stays `int`), `AppExecutionFacade.getTools` leaves out their tools, and
   `AppBindingDTO.componentVersion` is a nullable `Integer`, null for them (GraphQL `AppBinding.componentVersion: Int`,
-  not required in the app-facing OpenAPI). The Bindings tab marks such a binding "Unavailable" and never loads its
-  operations. `executeAction`/`executeTool` still resolve with `getComponentDefinition` and fail that one call.
-- All six bind and unbind facade methods (connection, workflow, API collection) take the app instance row lock
-  (`AppInstanceService.lockAppInstance`) as their first statement, so a binding edit waits for a promotion in flight.
-- Rebinding a key to a different connection publishes `APP_CONNECTION_BOUND` with `previousConnectionId`; the same
-  connection publishes `APP_OPERATIONS_CHANGED`. `AppConnectionService.unbind` returns whether a row was deleted and
-  `APP_CONNECTION_UNBOUND` is published only then. `updateApp` publishes `APP_UPDATED` and `updateAppInstance`
-  publishes `APP_INSTANCE_UPDATED` when at least one editable field changed: `changedFields` lists them. Instance
-  events (`APP_INSTANCE_CREATED|UPDATED|ACTIVATED|SUSPENDED|TERMINATED|DELETED`, `APP_SECRET_KEY_ROTATED`, the binding
-  events) carry the app id with `appInstanceId` in the data; every guarded write of `AppFacadeImpl` and
+  not required in the app-facing OpenAPI). `executeAction`/`executeTool` still resolve with `getComponentDefinition` and
+  fail that one call.
+- Confirm and withdraw take the app instance row lock (`AppInstanceService.lockAppInstance`) as their first statement.
+- `updateApp` publishes `APP_UPDATED` and `updateAppInstance` publishes `APP_INSTANCE_UPDATED` when at least one
+  editable field changed: `changedFields` lists them. Instance events (`APP_INSTANCE_CREATED|UPDATED|ENABLED|DISABLED|DELETED`,
+  `APP_SECRET_KEY_ROTATED`, `APP_NEEDS_CONFIRMED`, `APP_NEED_WITHDRAWN`) carry the app id with `appInstanceId` in the data; every guarded write of `AppFacadeImpl` and
   `AppInstanceFacadeImpl` is listed in `AuditDataContractTest` as recorded by `AppAuditPublisher`.
 - Name (256) and url (2048) lengths are checked in `AppServiceImpl` and `AppInstanceServiceImpl` before any write (400
   `APP_FIELD_TOO_LONG`). A `DataIntegrityViolationException` on save becomes `APP_NAME_ALREADY_EXISTS` only when its
-  cause chain names `uk_app_workspace_name`, and `APP_INSTANCE_NAME_ALREADY_EXISTS` only for
-  `uk_app_instance_app_environment_name`; any other violation is rethrown.
+  cause chain names `uk_app_project_name`; any other violation is rethrown.
 - **Connection-delete guard SPI:** `ConnectionUsageChecker` (`platform-connection-api`) lets a module outside
   platform-connection say a connection is in use; `ConnectionFacadeImpl` collects every checker through
   `ObjectProvider#orderedStream` and refuses the delete naming the consumers. `AppConnectionUsageChecker` reports
-  every app instance binding the connection, whatever the app's or instance's status. `app_connection.connection_id` has no cascade, so
+  every app instance with a confirmed need filled by the connection, whatever the app's or instance's status. `app_connection.connection_id` has no cascade, so
   without the guard the user would get a bare FK violation.
 - Client-side owner name is resolved with `useWorkspaceUsersQuery`, falling back to `User <id>`; there is no
   server-side `ownerName`.
-- **Admin pages** (`client/src/pages/automation/apps`): the Apps list and `HostedAppInstances` (instances this
-  workspace hosts of apps owned elsewhere, each row linking to `apps/instances/:id`); the app page (`App.tsx`) with
-  Overview, Instances, Connections, API collections, Workflows and Activity tabs, an instance selector
-  (`AppInstanceSelect`) driving the binding tabs; the instance page (`AppInstance.tsx`), which shows the parent app
-  read-only and only the three binding tabs. Bind and unbind controls check `APP_MANAGE` in the instance's own workspace
-  and environment (`useAppManageScopes`), and a `TERMINATED` instance is never manageable. The Activity tab shows the
-  invocations of the selected instance. A Deployments tab (RocketIcon, next to the instance tabs and
-  following the instance selector) and a deployment header are described under **Versions and deployments**.
+- **Client pages** (`client/src/pages/automation/apps`). `ProjectApps` lists the apps of a project and creates them. The
+  app page (`App.tsx`) has the tabs Draft (`AppDraftPanel`), Needs (`AppNeedsEditor`), Preview (`AppPreviewTab`),
+  Versions (`AppVersionsTab`) and Activity (`AppActivityTab`). They need `APP_MANAGE` in Development; everybody else
+  sees the published versions only. The header has the Active switch (`AppStatusSwitch`, `APP_MANAGE` in every
+  environment) and an actions menu with Edit and Delete. The Apps tab of a project deployment (`ProjectDeploymentApps`)
+  has a row per instance with its switch, its state and Set up (`AppNeedsConfirmDialog`), Retry or Open. The app's name
+  opens the side panel (`DeployedAppPanel`): address, key, sign-in, sharing, configuration, hosting, confirmed needs and
+  releases. `ProjectAppPublishReview` is the apps part of the publish dialog, `ProjectDeploymentAppsReview` that of the
+  deployment dialog, which blocks Save while a switched-on app has unconfirmed needs in the new version.
 
 ## Versions and deployments
 
-Phase 5. A **version** is a label for code ByteChef does not hold, except for an app run by ByteChef,
-whose version holds the published source (see **Publishing and rolling back**); a **deployment** is the recorded fact that a version
-was deployed to one instance. A deployment is either recorded (CI says what it deployed: provider `EXTERNAL`, status
-`READY`, described here) or made by ByteChef through a hosting provider (see **Provider-driven deployments**).
+Phase 5. A **version** is what one project version holds of an app (section **Publishing apps with their project**); a
+**deployment** is the recorded fact that a version was deployed to one instance. A deployment is recorded by CI (provider
+`EXTERNAL`, status `READY`, described here) or made through a hosting provider (see **Provider-driven deployments**).
 
 - **Tables** (changelog `20261116000001_automation_app_deployment.xml`). `app_version`: `app_id` (FK, cascade),
-  `name` (256), `git_ref` (256), `git_commit_sha` (64), `description` (TEXT), audit columns and `version`; unique
-  `uk_app_version_app_name (app_id, name)`, so versions belong to the app, not to an instance. `app_deployment`:
-  `app_instance_id` (FK, cascade), `app_version_id` (FK, no cascade: a referenced version cannot be deleted alone),
+  `project_version`, `needs` (TEXT, not null), `git_ref` (256), `git_commit_sha` (64), `source_file`, `source_hash`,
+  `runtime_major_version`, audit columns and `version`; unique on `(app_id, project_version)`. `app_deployment`:
+  `app_instance_id` (FK, cascade), `app_version_id` (FK, cascade: deleting a version takes its deployment history along; a version in use is refused before),
   `provider`, `provider_deployment_id`, `url` (2048), `status`, `error_message`, `metadata` (JSON through `MapWrapper`),
   `created_by`, `created_date`, `finished_date`, `version`. `app_instance.current_app_deployment_id` points at the
   current deployment with `fk_app_instance_current_app_deployment` (`ON DELETE SET NULL`); deleting an instance or an app
@@ -738,70 +921,45 @@ was deployed to one instance. A deployment is either recorded (CI says what it d
 - **`AppDeploymentFacade`** (`AppDeploymentFacadeImpl`, `@Transactional`, `@ConditionalOnEEVersion`). It composes
   `AppVersionService`, `AppDeploymentService`, `AppInstanceService` and `AppService` and uses no repository.
   - `getDeployments(appInstanceId, limit)`: `hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')`, newest first,
-    each row marked `current` when it is the instance's pointer. Works on a `TERMINATED` instance: its history is kept.
+    each row marked `current` when it is the instance's pointer. Works on a switched-off instance: its history is kept.
   - `getCurrentDeployment(appInstanceId)`: `APP_VIEW` on the instance; reads only the pointed row and its version. A
     deployment that belongs to another instance is treated as no current deployment and logged at WARN.
-  - `getVersions(appId, limit)`: `hasPermission(#appId, 'App', 'APP_VIEW')`, newest first.
-  - `createVersion(appId, name, gitRef, gitCommitSha, description)`: `hasPermission(#appId, 'App', 'APP_DEPLOY')`. The
-    guard runs first, so an unknown app answers 403 to a caller who is not a tenant admin (the guard cannot place an
-    unknown app in a workspace) and 404 `APP_NOT_FOUND` only to a tenant admin. It publishes no audit event (`AuditDataContractTest` skips it as `VERSION_LABEL`).
-  - `recordDeployment(appInstanceId, versionName, url, gitCommitSha)`:
-    `hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')`. In one transaction it normalises the input, refuses a
-    `TERMINATED` instance (409 `APP_INSTANCE_TERMINATED`; `SUSPENDED` is allowed), finds the version by `(app, name)` or
-    creates it with the given commit, writes a `READY` `EXTERNAL` deployment, sets `current_app_deployment_id` and
-    publishes `APP_DEPLOYMENT_COMPLETED` (`appInstanceId`, `appDeploymentId`, `appVersionId`, `versionName`, `provider`).
-- **Normalisation, in the facade so GraphQL and REST agree.** Blank `gitRef`, `gitCommitSha`, `url` and `description`
-  mean absent, and ref, commit and url are trimmed (a trailing newline from `git rev-parse` is dropped). The version name
-  is trimmed, and a blank name or one with a control character or line break is refused with 400, in both
-  `createVersion` and `recordDeployment`. The description is capped at 4096 characters in `AppVersionServiceImpl`
-  (400 `APP_FIELD_TOO_LONG`, also `maxLength` in the REST schema), like the name, ref and commit limits.
-- **Commit mismatch.** Recording an existing version name with a commit that differs from the stored one (case
-  ignored, a stored null counts as different) is refused with 409 `APP_VERSION_COMMIT_MISMATCH` and the stored version
-  is never changed; with no commit given, the existing version is reused. Choose a new name.
+  - `recordDeployment(appInstanceId, gitCommitSha, url)`:
+    `hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')`. In one transaction it refuses an instance run by
+    ByteChef (400 `BYTECHEF_HOSTING_NOT_ALLOWED`) and a preview (`APP_PREVIEW_NOT_SUPPORTED`), takes the app version of
+    the instance's project version (404 `APP_VERSION_NOT_FOUND` without one), writes a `READY` `EXTERNAL` deployment with
+    the commit, marks it current and publishes `APP_DEPLOYMENT_COMPLETED`. It never creates a version.
+  - `getDeployment(appInstanceId, appDeploymentId)` (`APP_VIEW`) and `isDeploymentProviderAvailable(hostingTarget)`.
+- **Normalisation, in the facade so GraphQL and REST agree.** Blank `gitCommitSha` and `url` mean absent, and both are
+  trimmed (a trailing newline from `git rev-parse` is dropped).
 - **URL rule.** A non-null url must parse as a non-opaque `java.net.URI` with a host and the scheme `http` or `https`,
   otherwise 400 `APP_DEPLOYMENT_URL_INVALID`; the message does not echo the input. The check runs before any service call.
 - **List limit.** `DEFAULT_LIST_LIMIT = 50`, `MAX_LIST_LIMIT = 200`; a limit outside 1..200 is 400
   `APP_LIST_LIMIT_INVALID`, checked in the facade before any read and passed to the repositories as a `Limit`.
-- **Scope.** `APP_DEPLOY` on the `'App'` resource passes on a role held in any one environment (pinned by
-  `testCreateVersionPassesOnDeployHeldInOneEnvironmentOnly`; a version belongs to the app), while recording is per instance and so per
-  environment: a member with `APP_DEPLOY` in DEVELOPMENT only can create a version name but not record in PRODUCTION.
 - **GraphQL** (`AppDeploymentGraphQlController`, no `@PreAuthorize` of its own, at most one facade call per field):
-  queries `appVersions(appId, limit: Int = 50)` and `appDeployments(appInstanceId, limit: Int = 50)`; mutations
-  `createAppVersion(appId, input: AppVersionInput)` and `recordAppDeployment(appInstanceId, input:
-  AppDeploymentRecordInput)`; fields `App.versions(limit)`, `AppInstance.deployments(limit)` and
-  `AppInstance.currentDeployment` (null without a facade call when the instance has no pointer). `metadata` is not exposed.
-- **Instance-keyed version reads.** `getVersionsForInstance(appInstanceId, limit)` and
-  `fetchVersionForInstance(appInstanceId, name)` are guarded by `APP_VIEW` on the instance, so the workspace that hosts
-  an instance of another workspace's app can list and resolve the app's versions (GraphQL
-  `appInstanceVersions(appInstanceId, limit)`, REST `GET /app-instances/{id}/versions[?name=]`; the Deployments tab and
-  the CLI's `deployment deploy|rollback|list` use them). The app-keyed reads stay for the app's own workspace.
-  `recordDeployment` with instance-level `APP_DEPLOY` may create a version name on the app: that is the documented rule
-  (CI records what it deployed and the version name follows), not a leak of app-level write.
-- **Management REST** (`AppDeploymentApiController`, tag `app-deployment`): `GET|POST /apps/{id}/versions`
-  (`getAppVersions`, `createAppVersion`) and `GET|POST /app-instances/{id}/deployments` (`getAppInstanceDeployments`,
-  `recordAppInstanceDeployment`); lists take an optional `limit`. Version create and deployment record are two of the
-  five management writes allowed outside DEVELOPMENT (deploy, roll back and cancel are the others): they never call
-  `requireDevelopment`, because CI records what it
-  deployed to STAGING and PRODUCTION with a key of that environment, and recording is a fact about a deployment, not a
-  change to what an instance may call. The deployment routes still resolve `X-Environment` and call
-  `AppEnvironmentScope.requireInEnvironment`, so an instance of another environment is 404. `/apps/{id}/versions` takes
-  the header like the other `/apps/{id}` routes but ignores the value.
-- **CLI.** See **CLI, template and plugin (Plan D2)**. `AppDeploymentFacade` is the only server entry for it.
-- **UI** (`client/src/pages/automation/apps`): a Deployments tab (`AppDeploymentsTab`) on the app page, which follows the
-  instance selector, and on the instance page. Both pages pass `canDeploy` (from `useAppDeployScopes`), the deployment
-  connection and provider availability, so Deploy, Roll back and Cancel are offered on the app page too, and an owned
-  instance's name in the Instances tab links to its instance page. It lists version, status, provider, who recorded it, created and finished
-  time and the URL (a link only for `http` and `https`), shows a failed deployment's error, starts at 50 rows and offers
-  "Show more" (100, 200). The instance header (`AppDeploymentSummary`) shows the current version from
-  `currentDeployment` and the latest deployment's status and time from `deployments(limit: 1)`, or "No deployments yet".
-  An empty tab names `bytechef automation app deployment record`. Phase 6 adds the deploy, rollback and cancel actions
-  and the deployment settings dialog (see **Provider-driven deployments**).
+  query `appReleases(appInstanceId, limit: Int = 50)` and `appVersions(appId)`; mutations `retryAppRelease(appInstanceId)`
+  and `cancelAppRelease(appInstanceId, appReleaseId)`; fields `AppInstance.deployments(limit)` and `AppInstance.currentDeployment` (null without a
+  facade call when the instance has no pointer). `metadata` is not exposed.
+- **Management REST** (`AppReleaseApiController`, tag `app-release`): `GET|POST /app-instances/{id}/releases`
+  (`getAppInstanceReleases`, `recordAppInstanceRelease`), `POST /app-instances/{id}/releases/retry`,
+  `GET /app-instances/{id}/releases/{releaseId}` and `POST /app-instances/{id}/releases/{releaseId}/cancel`; the list
+  takes an optional `limit`. They are allowed outside DEVELOPMENT: they never call `requireDevelopment`, because CI
+  records what it released to STAGING and PRODUCTION with a key of that environment. The routes still resolve
+  `X-Environment` and call `AppEnvironmentScope.requireInEnvironment`, so an instance of another environment is 404. No
+  REST operation lists versions.
+- **CLI.** See **CLI, template and plugin**. `AppDeploymentFacade` is the only server entry for it.
+- **UI** (`client/src/pages/automation/apps`): the releases list (`AppReleasesList`) in the panel of a deployed app
+  (`DeployedAppPanel`), opened from the Apps tab of a project deployment. `canDeploy` offers Cancel there, and Retry of
+  a failed release on the row of the Apps tab (`ProjectDeploymentApps`). The list shows version, status, provider, who
+  recorded it, created and finished time and the URL (a link only for `http` and `https`), shows a failed deployment's
+  error, starts at 50 rows and offers "Show more" (100, 200). An empty list says "No releases yet". The deployment
+  settings dialog is described in **Provider-driven deployments**.
 
 ## Provider-driven deployments
 
-Phase 6. ByteChef can run a deployment itself: it asks a hosting provider to deploy a version to an instance, follows
-the provider until the deployment ends, and can roll back or cancel it. `recordDeployment` still exists and remains the
-way to report a deployment made outside ByteChef (provider `EXTERNAL`); it never calls a provider and works on any
+Phase 6. The hosting providers can deploy a version to an instance, report its status and cancel it. Moving a
+project deployment to a version, switching an instance on and retrying queue a release (`AppReleaseQueue`), and
+`AppReleaseStarter` starts it at the provider. Cancel, the status sweep and the settings work. `recordDeployment` never calls a provider and works on any
 hosting target except `BYTECHEF`, for which no provider is ever resolved. Nothing here was run against a real Vercel account: the Vercel component and provider are built from the
 documented API and tested with mocks, and the deploy hook provider is tested with mocks while the reference agent is
 tested on its own in the SDK's tests.
@@ -821,31 +979,15 @@ tested on its own in the SDK's tests.
   cancel pass null.
 - **Selection.** By the instance's hosting target: `VERCEL` uses the Vercel provider (deployment provider `VERCEL`),
   `SELF_HOSTED` the deploy hook provider (`DEPLOY_HOOK`). Without a provider for the target, or without a deployment
-  connection on the instance, deploy and rollback answer 409 `APP_DEPLOYMENT_PROVIDER_UNAVAILABLE` before anything is
-  written. The connection component each provider needs is `vercel` and `httpClient`.
-- **`AppDeploymentFacade.deploy|rollback|cancel`** (`hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')`, like
-  `recordDeployment`; no environment restriction; all three are `@Transactional(propagation = NOT_SUPPORTED)`, pinned by
-  a test, so no transaction is held across a provider call).
-  - `deploy(appInstanceId, appVersionId)` first refuses a `TERMINATED` instance (409 `APP_INSTANCE_TERMINATED`) and a
-    version of another app (404 `APP_VERSION_NOT_FOUND`). Then `AppDeploymentService.create` takes `SELECT ... FOR UPDATE` on the
-    `app_instance` row, then refuses (409 `APP_DEPLOYMENT_IN_PROGRESS`) when a `QUEUED` or `BUILDING` row exists, and
-    inserts the `QUEUED` row in the same transaction: one non-terminal deployment per instance, enforced under the lock.
-    Recording (a terminal `READY` row) is still allowed while one runs.
-  - The `QUEUED` row commits before the provider is called. The provider request is built from a re-read of the
-    instance after the insert (the settings cannot change in between: see the settings lock below). The provider's
-    answer is applied by `AppDeploymentSynchronizer` in a separate transaction: `QUEUED`, `BUILDING`, `READY` (which
-    marks the deployment current and publishes `APP_DEPLOYMENT_COMPLETED`, the same path `recordDeployment` uses) or
-    `FAILED`. A provider URL that is not absolute http(s) is ignored. The synchronizer never writes over an already-terminal row (it does write `READY`, `FAILED` and `CANCELED`). Audit
-    events: `APP_DEPLOYMENT_INITIATED`, `APP_DEPLOYMENT_FAILED`, `APP_DEPLOYMENT_CANCELED`.
-  - **A provider exception** on deploy leaves the row `FAILED` with the fixed message "The hosting provider could not
-    start the deployment", `finished_date` set, no current pointer, `APP_DEPLOYMENT_FAILED` audited; the FAILED
-    deployment is returned, not thrown. Only the exception's class name is logged. Anything between the `QUEUED` commit
-    and the provider call that throws (no connection, wrong component, no provider, the audit) fails the row the same
-    way with its own fixed message, so no row is stranded; if marking it `FAILED` itself fails, the error is rethrown.
-    An answer the row cannot store (for example an id over 256 characters) fails it with "The hosting provider returned
-    a deployment that could not be stored".
-  - **Rollback** is the deploy path for a version that was `READY` on that instance at least once, otherwise 404
-    `APP_VERSION_NOT_FOUND`. It writes a new row with metadata `rollback: true`; older rows are never touched.
+  connection on the instance, nothing can be deployed (409 `APP_DEPLOYMENT_PROVIDER_UNAVAILABLE`). The connection component each provider needs is `vercel` and `httpClient`.
+- **`AppDeploymentFacade.cancel`** (`hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')`, no environment
+  restriction, `@Transactional(propagation = NOT_SUPPORTED)`, so no transaction is held across a provider call).
+  - `AppDeploymentService.create` allows one `QUEUED` or `BUILDING` row per instance, under a lock on the `app_instance` row
+    (409 `APP_DEPLOYMENT_IN_PROGRESS`). Recording (a terminal `READY` row) is allowed while one runs.
+  - `AppDeploymentSynchronizer` applies a provider's answer in a separate transaction: `QUEUED`, `BUILDING`, `READY` (which
+    marks the deployment current and publishes `APP_DEPLOYMENT_COMPLETED`, the path `recordDeployment` uses) or `FAILED`. A
+    provider URL that is not absolute http(s) is ignored. It never writes over a terminal row. Audit events:
+    `APP_DEPLOYMENT_FAILED`, `APP_DEPLOYMENT_CANCELED`; `AppReleaseStarter` publishes `APP_DEPLOYMENT_INITIATED`.
   - **Cancel** (`cancel(appInstanceId, appDeploymentId)`): a deployment of another instance is 404
     `APP_DEPLOYMENT_NOT_FOUND`; a terminal one is 409 `APP_DEPLOYMENT_TERMINAL`. With a provider id the facade asks the
     provider first (a provider failure is 502 `APP_DEPLOYMENT_PROVIDER_FAILED` naming only the deployment id, and the row
@@ -857,57 +999,58 @@ tested on its own in the SDK's tests.
     `APP_DEPLOYMENT_IN_PROGRESS`. When the instance's connection is missing or of another component, or no provider bean
     exists for the row's provider type, the deployment is canceled locally with no provider call (logged at WARN)
     rather than left running.
-  - **An answer arriving after a cancel.** If the provider's answer to `deploy` arrives on a row that is already
-    terminal without that id (canceled, or failed by ByteChef), the facade calls the provider's `cancel` for the id just
-    returned (`AppDeploymentSynchronizer.cancelAtProvider`, `NOT_SUPPORTED`, best effort, class name only logged). The
-    same compensating cancel runs when the sweep fails a row at its deadline and the row has a provider id.
+  - **The compensating cancel** (`AppDeploymentSynchronizer.cancelAtProvider`, `NOT_SUPPORTED`, best effort, class name only
+    logged) runs when the sweep fails a row at its deadline and the row has a provider id.
 - **The status sweep** (`AppDeploymentStatusJob`, `@Scheduled(cron = "${bytechef.app.deployment.poll-cron:...}")`). For
-  every `QUEUED` or `BUILDING` deployment with a provider id it asks the provider (`getDeployment`) on `appExecutor`
-  and applies the answer. It is registered everywhere but **needs `appExecutor` and does nothing without it**
-  (`appExecutor` exists only when `bytechef.app.execution.concurrency-limit` is set, which only `server-app`'s yml does),
-  so in any other app a provider deployment is never advanced: it stays `BUILDING` and blocks the instance until it is
-  canceled. On coordinator nodes the ShedLock lock `pollAppDeployments` lets one node sweep at a time. It expires after 10
+  every `QUEUED` or `BUILDING` deployment with a provider id it asks the provider (`getDeployment`) on `appExecutor` and
+  applies the answer. It is registered everywhere but **needs `appExecutor` and does nothing without it** (`appExecutor`
+  exists only when `bytechef.app.execution.concurrency-limit` is set, which only `server-app`'s yml does), so in any
+  other app a provider deployment is never advanced: it stays `BUILDING` and blocks the instance until it is canceled.
+  On coordinator nodes the ShedLock lock `pollAppDeployments` lets one node sweep at a time. It expires after 10
   minutes, so a node that dies while it holds the lock delays the next sweep by at most that, and a longer sweep can
   overlap with another node's, which does no harm. Other nodes sweep without the lock.
-  Each tenant is swept under its own `TenantContext`; a failing tenant is logged and skipped, one failing
-  deployment is logged by class name without stopping the others, and a sweep waits for its calls at most 5 minutes so
-  sweeps do not overlap. A row older than `bytechef.app.deployment.timeout` (`30m` in the yml; 30 minutes also when it
-  is unset or not positive, so a deployment cannot wait forever) is failed with "The deployment did not finish within
-  30 minutes" without asking the provider for its status, and the provider is then asked to cancel it. A row without a
-  provider id waits for that deadline. A connection of the wrong component fails the row without a provider call.
-  `bytechef.app.deployment.poll-cron` defaults to `*/30 * * * * *`.
-- **The promotion recovery sweep** is described in **Promotion**.
+  Each tenant is swept under its own `TenantContext`; a failing tenant is logged and skipped, one failing deployment is
+  logged by class name without stopping the others, and a sweep waits for its calls at most 5 minutes so sweeps do not
+  overlap. A row older than `bytechef.app.deployment.timeout` (`30m` in the yml; 30 minutes also when it is unset or not
+  positive, so a deployment cannot wait forever) is failed with "The deployment did not finish within 30 minutes"
+  without asking the provider for its status, and the provider is then asked to cancel it. A started release without a
+  provider id fails after 5 minutes (`MAX_ANSWER_WAIT`) with a message that the provider may still have accepted it; the
+  Vercel create call itself gives up after 30 seconds. A connection of the wrong component fails the row without a
+  provider call. `bytechef.app.deployment.poll-cron` defaults to `*/30 * * * * *`.
 - **Deployment connection and settings on the instance** (`app_instance.deployment_connection_id` and
   `deployment_settings`, both from the Phase 1 changelog; no foreign key on the connection).
   `AppInstanceFacade.updateAppInstanceDeploymentSettings(id, deploymentConnectionId, deploymentSettings)` needs
   `APP_MANAGE` on the instance and, when a connection is given, `CONNECTION_EDIT` on it and its ownership (the caller
   owns the connection or is a tenant admin), the rule of renaming or replacing a connection's credentials. It applies to
-  every submitted connection id, the current one included; clearing needs no ownership.
-  Setting needs an automation connection of the instance's workspace and environment (400
-  `APP_CONNECTION_NOT_BINDABLE` otherwise); then, **only when a provider exists for the instance's hosting target**
-  (without one the save succeeds after the bindable check), the connection must be **of the provider's component** (400 `APP_DEPLOYMENT_SETTINGS_INVALID`, the
-  message naming only the component), and the provider's `validateDeploymentSettings` must accept the settings (the same
-  400 with the provider's message, which carries key names and fixed text only). A null connection with null or empty
-  settings **clears** both (no bindable or provider checks, audited without a connection id); a null connection with
-  settings is 400. Settings are a JSON object of at most 64 KB, like the configuration. While a deployment is in
-  progress the update is refused with 409 `APP_DEPLOYMENT_IN_PROGRESS`: it takes the same `FOR UPDATE` lock on the
-  instance row as `deploy` and holds it until the settings commit. **The settings are not secrets** and are readable by
+  every submitted connection id, the current one included; clearing needs no ownership. Setting needs an automation
+  connection of the instance's workspace and environment (400 `APP_CONNECTION_NOT_BINDABLE` otherwise); then, **only
+  when a provider exists for the instance's hosting target** (without one the save succeeds after the bindable check),
+  the connection must be **of the provider's component** (400 `APP_DEPLOYMENT_SETTINGS_INVALID`, the message naming only
+  the component), and the provider's `validateDeploymentSettings` must accept the settings (the same 400 with the
+  provider's message, which carries key names and fixed text only). A null connection with null or empty settings
+  **clears** both (no bindable or provider checks, audited without a connection id); a null connection with settings is
+  400. Settings are a JSON object of at most 64 KB, like the configuration. While a deployment is in progress the update
+  is refused with 409 `APP_DEPLOYMENT_IN_PROGRESS`: it takes the same `FOR UPDATE` lock on the instance row as `deploy`
+  and holds it until the settings commit. Changing the instance's hosting target clears the connection and the settings,
+  and is refused with the same 409 while a release waits or runs. **The settings are not secrets** and are readable by
   anyone who can view the instance, like the configuration; the credential lives in the connection, which deploy only
   uses. The deployment connection is a connection usage: `AppDeploymentConnectionUsageChecker` names `app '<app>'
   instance '<instance>' (deployment)`, so the connection cannot be deleted while an instance uses it.
-- **The required component is enforced in five places**, because an instance's hosting target can change without the
-  connection being revalidated: on save (400), at deploy start (the row fails with "The deployment connection does not
-  belong to the component the hosting provider uses", no provider call), in the facade `cancel` (no provider call;
-  the row is canceled locally), in `AppDeploymentSynchronizer.cancelAtProvider`, the compensating call on an already
-  terminal row (it skips the provider and logs), and in the sweep (the row is failed, no
-  `getDeployment`). A connection of the wrong component is never handed to a provider.
+- **The required component is enforced in five places**, so that no path hands a stored connection of another component
+  to a provider: on save (400), at deploy start (the row fails with "The deployment connection does not belong to the
+  component the hosting provider uses", no provider call), in the facade `cancel` (no provider call; the row is canceled
+  locally), in `AppDeploymentSynchronizer.cancelAtProvider`, the compensating call on an already terminal row (it skips
+  the provider and logs), and in the sweep (the row is failed, no `getDeployment`). A connection of the wrong component
+  is never handed to a provider.
 - **The failure reason.** A provider reports a failure as `ProviderDeployment.errorMessage` with status `FAILED`.
   `AppDeploymentSynchronizer` stores "The hosting provider reported that the deployment failed: <reason>" in
-  `error_message`, with the reason's control, format and line or paragraph separator characters (`Cc`, `Cf`, `Zl`,
-  `Zp`) replaced by a space, trimmed, and cut to 500 characters without splitting a surrogate pair; a blank or null
-  reason stores only the fixed text. The reason is provider-supplied text, sanitized and bounded but not redacted.
-  **Exception messages never reach stored text**, logs or responses: a provider exception becomes one of the fixed
-  messages above, and logs carry its class name only. The UI renders the text as plain text.
+  `error_message`, with the reason's control, format and line or paragraph separator characters (`Cc`, `Cf`, `Zl`, `Zp`)
+  replaced by a space, trimmed, and cut to 500 characters without splitting a surrogate pair; a blank or null reason
+  stores only the fixed text. The reason is provider-supplied text, sanitized and bounded but not redacted. **Exception
+  messages never reach stored text**, logs or responses: a provider exception becomes one of the fixed messages, and
+  logs carry its class name only. `AppDeploymentStartException` picks the message of a release that cannot start: a
+  refused connection (Vercel 401 or 403), a missing git ref (Vercel needs one) or a project the provider does not find
+  (404); everything else gets a general one. The UI renders the text as plain text.
 - **Vercel.** The `vercel` component (`server/libs/modules/components/vercel`, connection `BEARER_TOKEN`, no connection
   test) on `https://api.vercel.com`, with an optional `teamId` query: `listProjects` (`GET /v10/projects`, follows the
   pagination token up to 50 pages), `createDeployment` (`POST /v13/deployments`, GitHub git source only),
@@ -951,272 +1094,30 @@ tested on its own in the SDK's tests.
   `POST /{id}/cancel` sends SIGTERM to the process group and SIGKILL after the grace period and answers 200 (also 200
   with the current state for a deployment that already ended). Exit code 0 is READY (with the public URL), anything
   else FAILED with `Exit code <n>`; the command's output is discarded. State is in memory (the last 100 deployments).
-- **GraphQL** (`app.graphqls`; resolvers only delegate, the guards sit on the facades): query `appDeployment(appInstanceId,
-  appDeploymentId)` (`APP_VIEW`); mutations `deployAppInstance(appInstanceId, appVersionId)`,
-  `rollbackAppInstance(appInstanceId, appVersionId)` and `cancelAppDeployment(appInstanceId, appDeploymentId)` (all
-  `APP_DEPLOY`) and `updateAppInstanceDeploymentSettings(id, input: AppInstanceDeploymentSettingsInput)` with
+- **GraphQL** (`app.graphqls`; resolvers only delegate, the guards sit on the facades): mutations
+  `cancelAppRelease(appInstanceId, appReleaseId)` (`APP_DEPLOY`) and `updateAppInstanceDeploymentSettings(id, input: AppInstanceDeploymentSettingsInput)` with
   `deploymentConnectionId: ID` and `deploymentSettings: Map`; `AppInstance` gains `deploymentConnectionId`,
   `deploymentSettings: Map!` and `deploymentProviderAvailable: Boolean!` (whether a provider bean exists for the hosting
-  target; it ignores the connection, so the UI combines the two). GraphQL has no environment rule. The facade also gained
-  `getDeployment`, `fetchVersion(appId, name)` and `isDeploymentProviderAvailable(hostingTarget)`.
-- **Management REST** (`openapi-management.yaml`). Deploy, rollback, cancel and the reads work in every environment
-  (`requireInEnvironment`); the settings write is DEVELOPMENT only. `POST /app-instances/{id}/deploy` and `/rollback`
-  (body `{appVersionId}`, 201), `POST /app-instances/{id}/deployments/{deploymentId}/cancel` (200), `GET
-  /app-instances/{id}/deployments/{deploymentId}`, `GET /apps/{id}/versions?name=` (the CLI resolves a version by name
-  through it) and `PUT /app-instances/{id}/deployment-settings` (body `{connectionId?, settings: map<string,string>}`,
-  `requireDevelopmentAndInEnvironment`, so 403 `APP_OPERATION_DEVELOPMENT_ONLY` elsewhere; no connection and no
-  settings clears). `AppInstance` carries `deploymentConnectionId` and `deploymentSettings`. REST and CLI settings are
+  target; it ignores the connection, so the UI combines the two). GraphQL has no environment rule.
+- **Management REST** (`openapi-management.yaml`). Every route works in every environment (`requireInEnvironment`):
+  `POST /app-instances/{id}/releases/{releaseId}/cancel` (200), `GET /app-instances/{id}/releases/{releaseId}` and
+  `PUT /app-instances/{id}/deployment-settings` (body `{connectionId?, settings: map<string,string>}`; no connection and
+  no settings clears). `AppInstance` carries `deploymentConnectionId` and `deploymentSettings`. REST and CLI settings are
   string maps.
-- **CLI** (`AutomationAppDeploymentCommand`, `AutomationAppInstanceCommand`): `automation app deployment deploy --version
-  <name> [--commit] [--git-ref] [--wait] [--timeout <seconds>]`, `deployment rollback --version <name> [--wait]
-  [--timeout]`, `deployment cancel [--deployment-id]` and `automation app instance deployment-settings set --connection-id
-  <id> [--setting key=value]...`, `clear` and `get`. Deploy, rollback, cancel and `get` work in every environment; `set`
-  and `clear` are DEVELOPMENT only. Deploy creates a missing version only with `--commit` or `--git-ref`; rollback never
-  creates one. `--wait` polls every 5 s (the first poll at once) up to `--timeout` (default 600), prints `Deployment
-  <id> is <status>` on stderr first, retries a poll that fails with a transport error, 408, 429 or 5xx, and exits 1 for
-  FAILED, CANCELED, a deployment the provider could not start and a timeout (the deployment keeps running; the message
-  names `deployment cancel --deployment-id`). `cancel` without an id cancels the single in-progress deployment (exit 3
-  when there is none, 1 when several). Repeated `--setting` options are read from the parsed input, because Spring Shell
+- **CLI** (`AutomationAppReleaseCommand`, `AutomationAppInstanceCommand`): `automation app release cancel
+  [--release-id]` and `automation app instance deployment-settings`, which writes, clears
+  or shows the connection and the settings. All of them work in every environment. `cancel`
+  without an id cancels the single release in progress (exit 3 when there is none). Repeated `--setting` options are read from the parsed input, because Spring Shell
   returns only the first match.
-- **UI** (`client/src/pages/automation/apps`). `AppInstanceDeploymentSettingsDialog`, opened by a "Deployment" button on
-  the instance page header and in the instance actions (`APP_MANAGE` holders, instance not terminated): a connection
-  picker filtered to the provider's component, the Vercel fields (project id, team id, repository, target) or the deploy
-  hook fields (deploy URL, status URL, cancel URL), a notice with every field disabled when `deploymentProviderAvailable`
-  is false, and "Remove deployment configuration". Save keeps stored keys the form does not edit. The Deployments tab has
-  a Deploy button (version picker, newest first, at most 50 versions; it shows why it is disabled) and Roll back and
-  Cancel per row behind confirmations, for `APP_DEPLOY` holders only. The tab and the instance summary poll every 5 s
-  while a row is `QUEUED` or `BUILDING` and stop otherwise; when an in-progress row ends they refresh the instance. Server
-  400s reach the user through the global toast.
-
-## Promotion
-
-An App instance is promoted from one environment to another (Development to Staging, Staging to Production). One
-action moves its bindings and deploys the tested version, so the target's bindings stay in step with the code. It is a
-contributor of the environment promotion framework: `AppInstancePromotionContributor`, resource type `APP_INSTANCE`,
-platform `AUTOMATION`, in `server/ee/libs/automation/automation-app/automation-app-promotion`. It is a Studio (GraphQL)
-action by a person. There is no REST or MCP surface.
-
-### Lineage and linking
-
-- `app_instance.lineage_uuid` ties the counterparts of one instance in different environments together. It is not the
-  instance `uuid` (the OAuth client id). It is unique with `environment`
-  (`uk_app_instance_lineage_uuid_environment`), so one source feeds at most one instance per environment. A target is
-  found by `AppInstanceService.fetchAppInstanceByLineage(lineageUuid, environment)`, never by app and environment.
-  `lockLineage` takes a row lock over the lineage.
-- Linking is its own action. `linkAppInstancePromotionTarget(sourceInstanceId, targetInstanceId)` moves the target into
-  the source's lineage and `unlinkAppInstancePromotionTarget(targetInstanceId)` gives it a fresh one. Both need
-  `APP_MANAGE` on the instances they name. Link refuses with `APP_PROMOTION_TARGET_INVALID` a target of another app, of
-  the source's environment, of another workspace, that is terminated, that shares its lineage with another instance,
-  or when the source already has a counterpart in that environment. They publish `APP_INSTANCE_LINKED` and
-  `APP_INSTANCE_UNLINKED`. `appInstancePromotionTargets(sourceInstanceId, targetEnvironmentId)` lists the instances
-  that can be linked and `AppInstance.linkedInstances` the ones already linked.
-- With no counterpart, promote creates the target in the source's workspace and the target environment: the source's
-  name, hosting target and visibility, sign-in mode `NONE`, no URL, no deployment connection. It is set `SUSPENDED` in
-  the same transaction. A name already taken is `TARGET_NAME_CONFLICT`. A created target has no provider, so it is
-  `BINDINGS_ONLY` or `COMPLETED` at once (see **No provider** below).
-
-### What is promoted
-
-Connection bindings (by `bindingKey`, with their operations and proxy settings), workflow bindings (by `workflowKey`)
-and API collection bindings (by collection lineage). Never the key, URL, status, sign-in mode, hosting target (except
-on create), configuration, deployment connection and settings, visibility, grants or deployments.
-
-- **Connections** go through the wizard's connection mapping. A binding whose connection has no mapping and no
-  suggestion is not created and is reported as a warning.
-- **Workflows are translate only.** The source binding's project deployment is matched to its counterpart in the
-  target environment, and the workflow is checked as `bindWorkflow` checks it. A missing counterpart, a workflow that
-  is not callable or a project the person cannot see skips the binding with a warning. An older project version in the
-  target is promoted and acknowledged as an `APP_WORKFLOW_VERSION` change.
-- **API collections** are matched by collection lineage and checked as `bindApiCollection` checks them. A missing or
-  invisible collection skips the binding with a warning.
-
-### Preview parameters
-
-The preview and the promote take a `parameters` list of `{key, value}` (the SPI's default-method overloads that take a
-`Map<String, String>`; the other contributors do not change).
-
-- `appVersionId` picks the version to deploy. Without it, the version is the one of the source's current deployment.
-  A source with no current deployment and no pick is `APP_PROMOTION_VERSION_REQUIRED`. A version of another app is
-  `APP_VERSION_NOT_FOUND`.
-- `connectionMapping:<sourceConnectionId>` = `<targetConnectionId>`. The mapping is a parameter, not a separate
-  argument, because the hash covers the planned target connections: the wizard runs the preview again whenever a
-  mapping changes. A key whose ids are not numbers is `TARGET_CONNECTION_INVALID`, a duplicate is
-  `PARAMETER_DUPLICATED`, and a source connection that is not bound on the source is refused by
-  `PromotionConnectionScope`.
-
-### Change model
-
-`AppInstancePromotionPlanner` builds the changes. Every change is destructive, so every change is acknowledged and
-hashed.
-
-| Asset type | Key | Kinds |
-|---|---|---|
-| `APP_CONNECTION` | `bindingKey` | CREATE, DELETE, UPDATE (retarget) |
-| `APP_CONNECTION_OPERATION` | `bindingKey#<operation>` for an action, `bindingKey#tool:<operation>` for a tool | CREATE, DELETE |
-| `APP_CONNECTION_PROXY` | `bindingKey#proxy`, `bindingKey#proxy:<METHOD>` | CREATE, DELETE |
-| `APP_WORKFLOW` | `workflowKey` | CREATE, DELETE, UPDATE (retarget) |
-| `APP_API_COLLECTION` | collection lineage uuid | CREATE, DELETE |
-| `APP_WORKFLOW_VERSION` | deployment uuid | UPDATE |
-| `APP_VERSION` | the version id to deploy | UPDATE (synthetic) |
-| `APP_INSTANCE_TARGET` | the target instance id, or `new` | UPDATE (synthetic) |
-
-- **Four classes** (`ChangeClass`): `WIDENING` (a CREATE, detail "Grants new access"), `NARROWING` (a DELETE, "Removes
-  access"), `RETARGET` (an UPDATE of a connection or workflow binding, "Points at another connection") and
-  `VERSION_MISMATCH` (`APP_WORKFLOW_VERSION`, "Tested against project version <n>; <env> runs version <m>"). `SYNTHETIC`
-  marks the two synthetic changes.
-- **The two synthetic changes** put the version and the target into the hash, so a preview of one version or target
-  cannot be promoted as another.
-- **The hash** (`PromotionChangeHashes.destructiveChangesHash`) covers the change lines plus fingerprints of what a key
-  does not show: the target connection of a created or retargeted binding, the target deployment and workflow of a
-  workflow binding, the project versions of a mismatch, and the id and `@Version` of the target binding that a deferred
-  change or a widening of an existing binding edits (`<assetType>|<key>|<bindingId>@<bindingVersion>`). A different
-  mapping therefore gives a different hash, and so does a binding edited between the preview and the promote.
-- **A promote with destructive changes and no hash is refused** with `APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED`, because
-  the framework skips its stale check when the hash is null. A stale hash is `PROMOTION_PREVIEW_STALE`.
-- **A `TERMINATED` source** is refused in the preview and the promote with `APP_PROMOTION_TARGET_INVALID`.
-
-### Authorization
-
-`@PreAuthorize` on both the old and the parameterized forms of `preview` and `promote` calls
-`AppInstancePromotionAuthorizer`:
-
-- `APP_VIEW` on the source instance;
-- with a counterpart, `APP_DEPLOY` and `APP_MANAGE` on it; without one (a created target), `APP_MANAGE` on the App and
-  `APP_MANAGE` and `APP_DEPLOY` in the source's workspace and the target environment.
-
-`AppInstancePromotionPreconditions.checkConnectionEdit` runs in the preview and again in step A. It needs
-`CONNECTION_EDIT` on the target connection of every created, retargeted or widened binding. A widened binding of an
-existing target has no mapping, so it is checked on the binding's current connection. Project and API collection
-visibility are checked while planning. Stage 2 runs `deploy` as the promoting user, so `APP_DEPLOY` is checked again.
-Stage 3, the failure path and the sweep run as system: they only finish or undo what an authorized promote started.
-
-### The staged promote
-
-`promote` is not `@Transactional`. `AppInstancePromotionApplier` runs each step in its own `REQUIRES_NEW` transaction
-and the deploy runs between them, so no transaction is held across the provider call.
-
-**Step A** (`applyStepA`), one transaction:
-
-1. Lock the lineage (`lockLineage`), then the target row (`lockAppInstance`). A `TERMINATED` target is refused.
-2. An open `BINDINGS_ONLY` row of the target is superseded in this transaction (the failure path, reason
-   "superseded", no revert). An open `DEPLOYING` row is refused with `APP_PROMOTION_IN_PROGRESS`.
-3. Plan again and check the hash.
-4. Check the preconditions. A deployment in progress is refused. A target whose current deployment already is the
-   version is `ALREADY_LIVE`. A target with no deployment connection or no provider for its hosting target is
-   `NO_PROVIDER`. Otherwise the connection must be of the provider's component, the version needs the git ref the
-   provider needs (a `gitRef` for Vercel, a `gitRef` or commit sha for a deploy hook), and the person needs `APP_DEPLOY`.
-   Any failed precondition refuses the whole promote before anything is written.
-5. **Stage 1** widens: create bindings, add operations, add proxy methods, turn proxy on. Retargets are not applied
-   here, because the old code still calls the binding.
-6. Record the binding version (`@Version`) of every widened binding on the deferred changes that touch it.
-7. Insert the `app_instance_promotion` row. The status is `DEPLOYING` for a provider deploy, `COMPLETED` when nothing
-   is deferred, else `BINDINGS_ONLY`. `ALREADY_LIVE` runs stage 3 at once. A target the promote created is audited
-   with `APP_INSTANCE_CREATED`, in the same form as the other create paths.
-
-**Deploy.** `AppDeploymentFacade.deploy` as the promoting user. A thrown exception runs the failure path (reason "The
-deployment could not be started").
-
-**Step B** (`recordDeployment`): store the deployment id on the row. `FAILED` or `CANCELED` runs the failure path,
-`READY` (a deploy hook can answer at once) runs stage 3, anything else leaves the row `DEPLOYING`.
-
-**Stage 3** applies the deferred narrowings and retargets, each only when its binding's `@Version` is still the one
-recorded in step A. A binding that was edited meanwhile is skipped and listed in `skippedChanges`; it is never planned
-again. The row becomes `COMPLETED`.
-
-**The failure path** reverts the applied widenings when asked, except a widening whose binding changed since (listed as
-skipped). It drops the pending changes and sets the row `FAILED` with the reason. The target is back on its old code
-with its old bindings. The revert is off for "superseded", "instance terminated" and "a different version was
-deployed".
-
-The row keeps its changes as JSON under `appliedChanges`, `pendingChanges`, `droppedChanges`, `revertedChanges`,
-`skippedChanges` and `warnings` (`AppInstancePromotionChanges`, `RecordedChange`).
-
-### No provider
-
-When the target has no deployment connection or no provider, or the promote created it, step A applies stage 1 and no
-deploy runs. With nothing deferred the row is `COMPLETED`. Otherwise it is `BINDINGS_ONLY` and the banner tells the
-person to deploy the version through CI. It finishes on the next `READY` `AppDeploymentFinishedEvent` of the promoted
-version for that instance (CI calls `AppDeploymentFacade.recordDeployment`, whose `AppDeploymentService.create` publishes
-the event), and a `READY` event of another version fails it with "a different version was deployed". The recovery job
-is the backstop: it finishes the row when the promoted version is the target's current deployment.
-
-### Event, listener and recovery
-
-- `AppDeploymentFinishedEvent(appInstanceId, appDeploymentId, appVersionId, status)` is published by
-  `AppDeploymentServiceImpl` once, when a deployment reaches a terminal status (including a row created terminal).
-- `AppInstancePromotionEventListener` is a `@TransactionalEventListener(fallbackExecution = true)`. It matches the
-  event to the target's open promotion by instance and version, not by deployment id, so a deployment that finished
-  before step B stored its id still matches. `READY` of the promoted version runs stage 3. `FAILED` or `CANCELED` runs
-  the failure path with a revert; it matches the deployment id once step B recorded one, and the version before that,
-  so a failed manual redeploy of the same version leaves the promotion open. `READY` of another version fails a
-  `BINDINGS_ONLY` row. A failure is logged and not rethrown.
-- **Termination.** `AppInstanceFacadeImpl.updateAppInstanceStatus(TERMINATED)` fails the open promotion through
-  `AppInstancePromotionHook.onAppInstanceTerminating` after the termination commits (reason "instance terminated", no
-  revert).
-- **The recovery job** `AppInstancePromotionRecoveryJob`: `bytechef.app.promotion.recovery-cron`, default
-  `0 */5 * * * *`. It does not use `appExecutor` and sweeps each
-  tenant under its own context. For each open promotion:
-  - a `TERMINATED` target: fail it (no revert);
-  - `DEPLOYING`, the target's deployment of that version created at or after the row is `READY`: stage 3;
-  - `DEPLOYING`, that deployment is `FAILED` or `CANCELED`: fail it with a revert;
-  - `DEPLOYING`, that deployment still runs: leave it;
-  - `DEPLOYING`, no deployment after 15 minutes: fail it with a revert ("the deployment never started");
-  - `BINDINGS_ONLY` whose version became the target's current deployment: stage 3.
-
-  On coordinator nodes the ShedLock lock `recoverAppInstancePromotions` lets one node sweep at a time; other nodes sweep
-  without the lock.
-
-### Statuses and visibility
-
-`AppInstancePromotionStatus`: `DEPLOYING`, `BINDINGS_ONLY`, `COMPLETED`, `FAILED` (ordinals persisted, append only).
-`app_instance_promotion` has a partial unique index on the target for statuses `DEPLOYING` and `BINDINGS_ONLY`, so a
-target has at most one open row.
-
-- `AppInstance.pendingPromotion` returns the latest row only when it is open, or `FAILED` with skipped changes and not
-  dismissed. It carries the version, the deployment, the counts (`widenings`, `narrowings`, `retargets`, `skipped`,
-  `reverted`), `warnings`, `reason` and `ciDeployRequired` (true for `BINDINGS_ONLY`). Needs `APP_VIEW` on the target.
-- `AppInstance.latestCompletedPromotion` is the latest `COMPLETED` row. For a `COMPLETED` row the narrowing and
-  retarget counts are the applied ones. The rollback dialog uses it.
-- `dropAppInstancePendingPromotion(appInstanceId)` runs the failure path with a revert (reason "Dropped") and
-  `dismissAppInstancePromotion(appInstanceId, promotionId)` hides a failed row. A drop is refused with
-  `APP_PROMOTION_IN_PROGRESS` while the row is `DEPLOYING`, because the deploying version needs the widenings. Both
-  need `APP_MANAGE` on the instance.
-- Binding edits (the six bind and unbind facade methods) take the instance row lock, so they wait for a promotion step.
-
-### Audit and errors
-
-- `APP_PROMOTION_COMPLETED` and `APP_PROMOTION_FAILED` carry `appInstancePromotionId`, `appInstanceId` (the target),
-  `appliedCount`, `skippedCount`, `revertedCount` and, when recorded, `appDeploymentId`. They are published after the
-  transaction commits, in a `REQUIRES_NEW` transaction of their own; a failure to record one is logged with the
-  promotion id and does not fail the promote.
-- `APP_INSTANCE_LINKED`: `appInstanceId` (the target), `sourceAppInstanceId`, `lineageUuid`, `previousLineageUuid`.
-  `APP_INSTANCE_UNLINKED`: `appInstanceId`, `previousLineageUuid`, `lineageUuid`.
-- `AppErrorType`: `APP_PROMOTION_IN_PROGRESS` (154), `APP_PROMOTION_VERSION_REQUIRED` (155),
-  `APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED` (156), `APP_PROMOTION_TARGET_INVALID` (157). The framework's errors cover the
-  rest (`PROMOTION_PREVIEW_STALE`, `TARGET_NAME_CONFLICT`, `TARGET_CONNECTION_INVALID`, `SAME_ENVIRONMENT`,
-  `PARAMETER_DUPLICATED`).
-
-### Client
-
-`client/src/pages/automation/apps/components`:
-
-- **The Promote wizard.** `AppInstancePromotionDialog` opens the shared `EnvironmentPromotionDialog` (Target, Review
-  changes, Connections, Confirm) from the instance page and from an instance row of the Instances tab (shown with
-  `APP_DEPLOY`). `AppInstancePromotionTargetExtension` adds to the Target step the linked counterpart, or "Link an
-  existing instance" and "Create a new instance", and a "Version to deploy" picker that defaults to the source's
-  current version, else the newest. An app with no version gets a link to create one. The acknowledgement reads "These
-  changes widen, narrow or redirect what the app may call".
-- **The banner.** `AppInstancePendingPromotionBanner` shows `pendingPromotion` with its warnings: the deployment status
-  while `DEPLOYING`, "Deploy version <name> through CI to finish this promotion." for `BINDINGS_ONLY`, the reason for
-  `FAILED`. "Drop pending changes" is shown for a `BINDINGS_ONLY` row, "A deployment is in progress." in its place
-  while `DEPLOYING`, and "Dismiss" for a failed row, all with `APP_MANAGE`.
-- **The rollback warning.** `AppDeploymentsTab` warns when `latestCompletedPromotion` applied narrowings or retargets:
-  "Bindings were changed for version <name>; the version you roll back to may need bindings that were removed."
-
-### Known gap
-
-Preview warnings are plain text. They are not linked to the deployment's own Promote action, which the design
-describes. The person has to open that deployment and promote it by hand.
+- **UI** (`client/src/pages/automation/apps`). `AppInstanceDeploymentSettingsDialog`, opened by **Deployment settings**
+  in the side panel of a deployed app (`DeployedAppPanel`, `APP_MANAGE` holders, not for an app run by ByteChef): a
+  connection picker filtered to the provider's component, the Vercel fields (project id, team id, repository, target) or
+  the deploy hook fields (deploy URL, status URL, cancel URL), a notice with every field disabled when
+  `deploymentProviderAvailable` is false, and "Remove deployment configuration". Save keeps stored keys the form does
+  not edit. The hosting target itself is changed in `AppInstanceDialog` (**Edit** in the same panel). The panel's
+  releases have Cancel behind a confirmation, for `APP_DEPLOY` holders only. The releases and the rows of the Apps tab
+  poll every 5 s while a release is `QUEUED` or `BUILDING` and stop otherwise. Server 400s reach the user through the
+  global toast.
 
 ## Access scopes
 
@@ -1226,10 +1127,10 @@ editor. Roles are per environment.
 
 | Scope | Minimum built-in role | Gated today |
 |-------|-----------------------|-------------|
-| `APP_VIEW` | VIEWER | yes: reads of apps, instances, bindings, the icon |
+| `APP_VIEW` | VIEWER | yes: reads of apps, instances, confirmed needs, the icon |
 | `APP_USE` | VIEWER | yes: at sign-in and on every `/api/app/v1` call that carries a user token |
-| `APP_DEPLOY` | EDITOR | yes: creating a version (on the app) and recording a deployment (on the instance); see **Versions and deployments** |
-| `APP_MANAGE` | ADMIN | yes: every write, binding, key rotation, configuration, icon, and sharing (see below) |
+| `APP_DEPLOY` | EDITOR | yes: setting the draft's commit (on the app), and recording and canceling a deployment (on the instance); see **Versions and deployments** |
+| `APP_MANAGE` | ADMIN | yes: every write, confirming needs, key rotation, configuration, icon, and sharing (see below); for an app itself the right is checked in Development |
 
 `APP_USE` (sign in to and use an instance) is checked by the sign-in access check and by the per-call user check (see
 **End-user sign-in**) rather than by a `@PreAuthorize` gate. `APP_DEPLOY` (versions and deployments, which hand out no
@@ -1240,51 +1141,48 @@ test scans source files that are not Gradle inputs, so run it with `--rerun`; a 
 ## Sharing
 
 `AppSharingFacade` (`automation-app-api`; `AppSharingFacadeImpl` in `automation-app-service`) is the only way to change
-who sees an app or who may use an instance: `setAppVisibility`, `grantAppAccess`, `revokeAppAccess`, `getAppGrants`
-and the four `...AppInstance...` equivalents. GraphQL exposes them through `AppSharingGraphQlController`; there is no
-management REST for sharing.
+who may use an instance: `setAppInstanceVisibility`, `grantAppInstanceAccess`, `revokeAppInstanceAccess` and
+`getAppInstanceGrants`. An app has no sharing of its own: who sees it is decided by its project. GraphQL exposes them
+through `AppSharingGraphQlController`; there is no management REST for sharing.
 
-- **Who may share.** The resource's owner, or a holder of `APP_MANAGE` on that resource (a tenant admin passes both):
-  `@permissionService.isResourceOwner('App'|'AppInstance', #id) || hasPermission(#id, 'App'|'AppInstance', 'APP_MANAGE')`.
-  This is wider than projects and connections (owner or tenant admin) so that an app whose owner has left can still
-  be managed by a workspace admin. The grant listings use the same guard, so a plain user cannot learn who else was
-  given access.
-- Every call passes the resource's own `workspaceId`; a resource that does not belong to it answers
-  `APP_NOT_FOUND`/`APP_INSTANCE_NOT_FOUND`. For an instance that is the instance's workspace, which may differ from
-  its app's.
-- **A grantee must be a member of the resource's own workspace.** A non-member and a non-existent user fail with the
+- **Who may share.** A caller who can see the project and is the instance's owner or a holder of `APP_MANAGE` on it (a
+  tenant admin passes): `@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and
+  (@permissionService.isResourceOwner('AppInstance', #appInstanceId) || hasPermission(#appInstanceId, 'AppInstance',
+  'APP_MANAGE'))`. This is wider than projects and connections (owner or tenant admin) so that an instance whose owner
+  has left can still be managed by a workspace admin. The grant listing uses the same guard, so a plain user cannot
+  learn who else was given access.
+- Every call passes the instance's `workspaceId`; an instance that does not belong to it answers
+  `APP_INSTANCE_NOT_FOUND`.
+- **A grantee must be a member of the instance's workspace.** A non-member and a non-existent user fail with the
   same message, so user ids cannot be enumerated. Revoking skips the membership check so a grant held by someone who
   has left can still be removed. Granting is idempotent.
 - Only `PRIVATE` and `WORKSPACE` are accepted (`APP_VISIBILITY_UNSUPPORTED` otherwise).
 - **Narrowing to PRIVATE deletes the resource's grants** (the project behavior; connections keep theirs so that
-  demoting restores the audience). Deleting an app or an instance deletes its grants too.
-- Audit events through `AppAuditPublisher`: `APP_VISIBILITY_CHANGED`, `APP_ACCESS_GRANTED`, `APP_ACCESS_REVOKED` and
-  `APP_INSTANCE_VISIBILITY_CHANGED`, `APP_INSTANCE_ACCESS_GRANTED`, `APP_INSTANCE_ACCESS_REVOKED` (data: the user id,
-  the visibility and `previousVisibility`; instance events add `appInstanceId`). All eight facade methods are listed in
+  demoting restores the audience). Deleting an instance deletes its grants too.
+- Audit events through `AppAuditPublisher`: `APP_INSTANCE_VISIBILITY_CHANGED`, `APP_INSTANCE_ACCESS_GRANTED`, `APP_INSTANCE_ACCESS_REVOKED` (data: the user id,
+  the visibility and `previousVisibility`; instance events add `appInstanceId`). All four facade methods are listed in
   `AuditDataContractTest`.
 - Client: `AppInstanceShareDialog` (instance Share button, shown where the existing `APP_MANAGE` check passes, so an
-  owner without `APP_MANAGE` is allowed by the server but sees no button) and the visibility picker in `AppDialog`
-  (edit mode, `canShare`, no "Specific people" for an app).
+  owner without `APP_MANAGE` is allowed by the server but sees no button).
 
 ## Member removal
 
 `AppWorkspaceUserRemovalListener` handles `WorkspaceUserRemovedEvent` in the removing transaction. For the removed user
-it revokes their `"App"` grants on the apps of that workspace and their `"AppInstance"` grants on the instances that
-live in it (`ResourceGrantService.revokeUserGrants`; instances of the workspace's apps that live in other workspaces
-are not touched). It changes neither owner nor visibility. For each PRIVATE app or instance the removed member owned
-there it publishes `APP_OWNER_LEFT` or `APP_INSTANCE_OWNER_LEFT`: once the owner has left, a workspace admin no longer
-passes `APP_MANAGE` on a PRIVATE resource (visibility is a precondition), so only a tenant admin can manage it, and
-the event lets them find it. A WORKSPACE-visible resource needs nothing: every workspace admin holds `APP_MANAGE`.
+it revokes their `"AppInstance"` grants on the instances of that workspace (`ResourceGrantService.revokeUserGrants`);
+what they see of the apps goes with their access to the projects. It changes neither owner nor visibility. For each
+PRIVATE instance the removed member owned there it publishes `APP_INSTANCE_OWNER_LEFT`: once the owner has left, a
+workspace admin no longer passes `APP_MANAGE` on a PRIVATE instance (visibility is a precondition), so only a tenant
+admin can manage it, and the event lets them find it. A WORKSPACE-visible instance needs nothing: every workspace admin
+holds `APP_MANAGE`.
 Reassigning an owner is not built. There is no test of the listener's Spring wiring, only a unit test with mocks.
 
 ## Instance configuration
 
 `app_instance.configuration` holds a JSON object per instance, exposed as `AppInstanceDTO.configuration`, GraphQL
-`AppInstance.configuration: Map!` and management REST `AppInstance.configuration`. It is never on
-`ForeignAppInstanceDTO`.
+`AppInstance.configuration: Map!` and management REST `AppInstance.configuration`. 
 
 - Set through `AppInstanceFacade.updateAppInstanceConfiguration(id, configuration)` (GraphQL
-  `updateAppInstanceConfiguration`) or the five-argument `updateAppInstance` (management `PATCH`, one transaction with
+  `updateAppInstanceConfiguration`) or the four-argument `updateAppInstance` (management `PATCH`, one transaction with
   the other fields; absent or null keeps the stored value, an empty object clears it). Both need `APP_MANAGE` on the
   instance.
 - The parameter is `Object` so the facade itself refuses anything that is not a JSON object
@@ -1293,7 +1191,7 @@ Reassigning an owner is not built. There is no test of the listener's Spring wir
 - **Readable by anyone who can view the instance** (`APP_VIEW` plus the instance visibility), not only by managers.
   Audit data never carries the values: `APP_INSTANCE_UPDATED` lists `configuration` in `changedFields` and nothing
   else about it.
-- **It must not hold secrets.** Credentials belong in connections, bound to the instance. The management OpenAPI
+- **It must not hold secrets.** Credentials belong in connections that fill the app's needs. The management OpenAPI
   description and `AppInstanceConfigurationDialog` say the same.
 
 ## The icon
@@ -1332,23 +1230,25 @@ them launch an instance. It exists in EE only; CE has no `automation-app` module
   `ResourceGrantServiceImpl` dialect split: `ON CONFLICT` on PostgreSQL, UPDATE then `INSERT ... WHERE NOT EXISTS`
   elsewhere. The non-PostgreSQL path has no test.
 - **The rule.** `AppPortalFacade.getPortalApps(environment)` (`isAuthenticated()`; GraphQL `portalApps(environmentId)`)
-  lists an instance only when all of these hold: its app is `ACTIVE` and `portalDiscoverable`; the instance is `ACTIVE` and
-  has a non-blank URL; the instance lives in a workspace the caller belongs to (checked against the instance's workspace,
-  not the app's; a tenant admin counts as a member of every workspace); it is visible to the caller
+  lists an instance only when all of these hold: its app is `ACTIVE` and `portalDiscoverable`; the instance is not a
+  preview; it has a non-blank URL or, for an app run by ByteChef, a deployed version with a source outside Development;
+  the instance lives in a workspace the caller belongs to (checked against the instance's workspace, not the app's; a
+  tenant admin counts as a member of every workspace); it is visible to the caller
   (`ResourceVisibilityResolver.filterVisibleIds("AppInstance", ...)`, so a PRIVATE instance needs a grant or the
   creator); and the caller holds `APP_USE` in the instance's own workspace and environment (memoized per workspace and
-  environment). `AppKeyAccess.isAllowed` is applied too. This is the set-wise form of the sign-in check
+  environment). `AppKeyAccess.isAllowed` is applied too: the instance is in the version, switched on, and its project
+  deployment is on. An instance has no status of its own. This is the set-wise form of the sign-in check
   `hasResourceScope(id, "AppInstance", "APP_USE")` run by `AppInstanceClientAccessChecker`, built from the same
-  primitives, and `AppPortalFacadeIntTest` (automation-app-graphql, the real EE `PermissionServiceImpl`) compares the two
-  for every user (a tenant admin and an anonymous caller included), both environments and every instance: listed must
-  equal "sign-in allows it" plus the portal-only conditions (discoverable, ACTIVE instance, URL, environment). If the two
+  primitives, and `AppPortalFacadeIntTest` (automation-app-graphql, the real EE `PermissionServiceImpl`) compares the
+  two for every user (a tenant admin and an anonymous caller included), both environments and every instance: listed
+  must equal "sign-in allows it" plus the portal-only conditions (discoverable, URL or source, environment). If the two
   ever diverge that test fails. Instances with `user_auth_mode` NONE are listed under the same rule even though sign-in
   does not apply to them (`APP_USE` and visibility still decide).
 - **What an entry carries.** A card (`PortalAppDTO`, GraphQL `PortalApp`) is one app: id, name, description, `categoryId`,
   `categoryName`, `hasIcon`, `favorite`, `lastUsedDate` (latest over its instances) and its instances; there is no owner
-  and no owning workspace. An instance entry (`PortalAppInstanceDTO`, `PortalAppInstance`) carries id, name,
-  `workspaceId`, `workspaceName`, `url`, the caller's `lastUsedDate` and `useCount`. A foreign app (owned by a workspace
-  the caller is not in) appears when the caller's workspace hosts a usable instance of it. Apps sort by name
+  and no project. An instance entry (`PortalAppInstanceDTO`, `PortalAppInstance`) carries id, name,
+  `workspaceId`, `workspaceName`, `url`, the caller's `lastUsedDate` and `useCount`. A card appears also when the caller cannot see
+  the app's project. Apps sort by name
   (case-insensitive) then id; instances by workspace name, name, id. Favorites and usages are two bulk queries;
   category names are one `getCategories` call for the cards in the portal only.
 - **Favorites.** `setAppFavorite(appId, favorite)` (`isAuthenticated()`) is per user and app. Adding runs the portal rule
@@ -1366,8 +1266,7 @@ them launch an instance. It exists in EE only; CE has no `automation-app` module
   and inserts a count-0 row when none exists, so it holds across a cluster. It runs `REQUIRES_NEW` and the facade catches
   any `RuntimeException` and logs the class name at WARN, so it cannot fail `/me`. It never changes `use_count`.
 - **Member removal.** `AppWorkspaceUserRemovalListener` also deletes the removed user's usage rows for the instances
-  living in that workspace and their favorites of the apps those instances belong to, in the removing transaction. A
-  favorite is kept when the app has an `ACTIVE` instance in another workspace the user is still a member of.
+  living in that workspace and their favorites of the apps those instances belong to, in the removing transaction.
 - **The icon.** `AppPortalFacade.getPortalAppIcon(appId)` (`isAuthenticated()`) serves the icon when the app has a usable
   instance in any environment of the caller's reach (the same computation as the listing). An unknown app, an app outside
   the portal and an app without an icon all answer an empty `Optional`, so the endpoint
@@ -1375,39 +1274,39 @@ them launch an instance. It exists in EE only; CE has no `automation-app` module
   own) answers a bodiless 404 for all three. Headers: the detected `Content-Type` (PNG, JPEG or WebP, decided from the
   stored bytes by the shared `AppIconType`), `X-Content-Type-Options: nosniff` and `Cache-Control: max-age=300, private`.
   The admin endpoints `POST|GET|DELETE /api/automation/internal/apps/{id}/icon` are in **The icon**.
-- **Writing the category and the flag.** `createApp` (`APP_MANAGE` in the workspace and environment) and `updateApp`
-  (`APP_MANAGE` on the app) take `category` and `portalDiscoverable`; no separate publishing scope exists, and the flag may
-  be set in any app status (the listing still requires `ACTIVE`). `category` is `{id?, name?}`: an id attaches that
-  existing global category and ignores the name; a name without an id attaches the category of that trimmed name,
-  creating it when missing (over 256 characters is 400 `APP_FIELD_TOO_LONG`); an unknown id is 400
-  `APP_CATEGORY_INVALID`, checked before anything is stored. On create an absent category means none. On update null
-  keeps it, and a blank name without an id clears it; `portalDiscoverable` null keeps the flag. Each is written only
-  when it changed. `getAppCategories(workspaceId)` (`hasPermission(#workspaceId, 'Workspace', 'APP_MANAGE')`, GraphQL
-  `appCategories`) returns `{id, name}` for the categories of the apps in that workspace the caller can see; a portal
-  member needs no such query because cards carry `categoryName`.
+- **Writing the category and the flag.** `createApp` and `updateApp` (`APP_MANAGE` in Development) take `category` and
+  `portalDiscoverable`; no separate publishing scope exists, and the flag may be set in any app status (the listing
+  still requires `ACTIVE`). `category` is `{id?, name?}`: an id attaches that existing global category and ignores the
+  name; a name without an id attaches the category of that trimmed name, creating it when missing (over 256 characters
+  is 400 `APP_FIELD_TOO_LONG`); an unknown id is 400 `APP_CATEGORY_INVALID`, checked before anything is stored. On
+  create an absent category means none. On update null keeps it, and a blank name without an id clears it;
+  `portalDiscoverable` null keeps the flag. Each is written only when it changed. `getAppCategories(workspaceId)`
+  (`hasPermission(#workspaceId, 'Workspace', 'APP_VIEW')`, GraphQL `appCategories`) returns `{id, name}` for the
+  categories of the apps in that workspace the caller can see; a portal member needs no such query because cards carry
+  `categoryName`.
 - **Surfaces.** GraphQL (`app.graphqls`): query `portalApps(environmentId: ID!): [PortalApp!]!` and `appCategories`;
   mutations `setAppFavorite(appId, favorite): Boolean!` and `recordAppLaunch(appInstanceId): Boolean!`
   (`AppPortalGraphQlController`, no guard of its own); types `PortalApp` and `PortalAppInstance`; `AppCategoryInput`, and
   `category` and `portalDiscoverable` on `AppInput` (absent flag means false) and `AppUpdateInput` (absent means
   unchanged); `App` exposes `categoryId` and `portalDiscoverable`. Management REST: `AppInput` and `AppUpdate` gained
   `category` (`AppCategory {id, name}`) and `portalDiscoverable`; there is no REST category list and no REST portal
-  listing. The CLI has no app update command (only `create`, `link`, `list`, `status` and `key rotate`), so an app is
-  published to the portal from Studio only; its generated client was refreshed for the new fields.
-- **Client** (`client/src/pages/automation/portal`): route `automation/portal` (`PrivateRoute` ADMIN and USER, `EEVersion`)
-  and an "App Portal" row after Apps in the nav, shown in EE only and to any member (no scope gate). The page has a search
-  box and a category filter (built from the returned cards: "All categories", names A to Z, "Uncategorized" only when a
-  card has none, hidden when no card has a category; it combines with search and "Clear filters" resets both) and the
-  sections Favorites, Recently used (newest first, `RECENTLY_USED_LIMIT` 6) and All apps, each omitted when empty; with no
-  cards it shows "No Apps Yet". The environment is the current one from `useEnvironmentStore`. Launching ("Open", or an
-  instance row in `PortalInstanceSelect` when the app has several) opens the tab synchronously in the click handler with
-  `window.open(url, '_blank', 'noopener,noreferrer')` for an `http` or `https` URL only (the normalised `new URL(url).href`;
-  other schemes are a disabled row and nothing renders as a link), then calls `recordAppLaunch` in the background; its
-  failure changes nothing beyond the global toast. Favorites are optimistic with rollback on error. Icons load from the
-  portal icon endpoint when `hasIcon`, with a glyph fallback; every server string renders as plain text. The app dialog
+  listing. The CLI has no command that updates an app, so an app is shown in the portal from the client only.
+- **Client** (`client/src/pages/automation/portal`): route `automation/portal` (`PrivateRoute` ADMIN and USER,
+  `EEVersion`) and an "App Portal" entry in the logo menu below Approval Tasks (`AppSidebarModeSelect`), shown in EE
+  only and to any member (no scope gate). The page has a search box and a category filter (built from the returned
+  cards: "All categories", names A to Z, "Uncategorized" only when a card has none, hidden when no card has a category;
+  it combines with search and "Clear filters" resets both) and the sections Favorites, Recently used (newest first,
+  `RECENTLY_USED_LIMIT` 6) and All apps, each omitted when empty; with no cards it shows "No Apps Yet". The environment
+  is the current one from `useEnvironmentStore`. Launching ("Open", or an instance row in `PortalInstanceSelect` when
+  the app has several) opens the tab synchronously in the click handler with `window.open(url, '_blank',
+  'noopener,noreferrer')` for an `http` or `https` URL only (the normalised `new URL(url).href`; other schemes are a
+  disabled row and nothing renders as a link), then calls `recordAppLaunch` in the background; its failure changes
+  nothing beyond the global toast. Favorites are optimistic with rollback on error. Icons load from the portal icon
+  endpoint when `hasIcon`, with a glyph fallback; every server string renders as plain text. The app dialog
   (`AppDialog`) has the category (`CategoryFormField`, creatable, fed by `appCategories`; an existing one is sent as
-  `{id}`, a typed one as `{name}`, and an untouched one is omitted on update), the "Show in App Portal" switch and the icon
-  upload (`AppIconField`: type and size checked first, applied after the save; a failed upload after create keeps the key on
-  screen and says so; a per-app version query string refreshes the preview after a change).
+  `{id}`, a typed one as `{name}`, and an untouched one is omitted on update), the "Show in App Portal" switch and the
+  icon upload (`AppIconField`: type and size checked first, applied after the save; a per-app version query string
+  refreshes the preview after a change).
 - **Audit.** Publishing and unpublishing are audited; favorites and launches are deliberately not. See **Audit,
   metrics and the Activity tab**.
 
@@ -1417,36 +1316,36 @@ Phase 8. What an operator can see about an app after the fact.
 
 ### Audit events
 
-`AppAuditEvent` (43 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
+`AppAuditEvent` (33 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
 Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentFacadeImpl`, `AppSharingFacadeImpl`,
-`AppWorkflowFacadeImpl`, `AppApiCollectionFacadeImpl`, `AppDataTableFacadeImpl`, `ByteChefAppPublishFacadeImpl` and
-`ByteChefAppSourceFacadeImpl` is listed in `AuditDataContractTest` (server-app).
+`AppConfirmedNeedsFacadeImpl`, `AppPreviewFacadeImpl`, `AppDraftFacadeImpl` and `ByteChefAppSourceFacadeImpl` is listed in `AuditDataContractTest` (server-app).
 
 | Area | Events |
 |------|--------|
-| App | `APP_CREATED`, `APP_UPDATED`, `APP_DELETED`, `APP_ACTIVATED`, `APP_SUSPENDED`, `APP_ARCHIVED` |
+| App | `APP_CREATED`, `APP_UPDATED`, `APP_REMOVED`, `APP_RETURNED`, `APP_DELETED`, `APP_ACTIVATED`, `APP_SUSPENDED`, `APP_ARCHIVED` |
 | Portal | `APP_PUBLISHED_TO_PORTAL`, `APP_UNPUBLISHED_FROM_PORTAL` |
-| Instance | `APP_INSTANCE_CREATED`, `APP_INSTANCE_UPDATED`, `APP_INSTANCE_ACTIVATED`, `APP_INSTANCE_SUSPENDED`, `APP_INSTANCE_TERMINATED`, `APP_INSTANCE_DELETED`, `APP_INSTANCE_LINKED`, `APP_INSTANCE_UNLINKED`, `APP_SECRET_KEY_ROTATED`, `APP_USER_AUTH_CHANGED` |
+| Instance | `APP_INSTANCE_CREATED`, `APP_INSTANCE_UPDATED`, `APP_INSTANCE_ENABLED`, `APP_INSTANCE_DISABLED`, `APP_INSTANCE_DELETED`, `APP_SECRET_KEY_ROTATED`, `APP_USER_AUTH_CHANGED` |
 | Deployment | `APP_DEPLOYMENT_INITIATED`, `APP_DEPLOYMENT_COMPLETED`, `APP_DEPLOYMENT_FAILED`, `APP_DEPLOYMENT_CANCELED` |
-| Promotion | `APP_PROMOTION_COMPLETED`, `APP_PROMOTION_FAILED` |
-| Bindings | `APP_CONNECTION_BOUND`, `APP_CONNECTION_UNBOUND`, `APP_OPERATIONS_CHANGED`, `APP_WORKFLOW_BOUND`, `APP_WORKFLOW_UNBOUND`, `APP_API_COLLECTION_BOUND`, `APP_API_COLLECTION_UNBOUND`, `APP_DATA_TABLE_BOUND`, `APP_DATA_TABLE_UNBOUND` |
-| Sharing | `APP_VISIBILITY_CHANGED`, `APP_ACCESS_GRANTED`, `APP_ACCESS_REVOKED`, `APP_INSTANCE_VISIBILITY_CHANGED`, `APP_INSTANCE_ACCESS_GRANTED`, `APP_INSTANCE_ACCESS_REVOKED` |
-| Source | `APP_SOURCE_DRAFT_SET`, `APP_SOURCE_ACCEPTED` |
-| Member removal | `APP_OWNER_LEFT`, `APP_INSTANCE_OWNER_LEFT` |
+| Needs | `APP_NEEDS_CONFIRMED`, `APP_NEED_WITHDRAWN`, `APP_PREVIEW_CHOICES_SET` |
+| Sharing | `APP_INSTANCE_VISIBILITY_CHANGED`, `APP_INSTANCE_ACCESS_GRANTED`, `APP_INSTANCE_ACCESS_REVOKED` |
+| Draft | `APP_SOURCE_DRAFT_SET`, `APP_DRAFT_NEEDS_UPDATED`, `APP_DRAFT_COMMIT_SET`, `APP_DRAFT_ACCEPTED`, `APP_DRAFT_RESTORED` |
+| Member removal | `APP_INSTANCE_OWNER_LEFT` |
 
 - **Portal events.** `APP_PUBLISHED_TO_PORTAL` is published by `createApp` when the app is created discoverable and by
   `updateApp` when `portalDiscoverable` turns on; `APP_UNPUBLISHED_FROM_PORTAL` by `updateApp` when it turns off. They
   come in addition to the `APP_CREATED` and `APP_UPDATED` payloads, not instead of them.
-- **Payloads.** `APP_CREATED` carries `name`, `workspaceId`, `portalDiscoverable` and `categoryId` when a category is
-  attached. `APP_UPDATED` lists `changedFields` (`name`, `description`, `icon`, `categoryId`, `portalDiscoverable`) and
+- **Payloads.** `APP_CREATED` carries `name`, `kind`, `projectId`, `portalDiscoverable` and `categoryId` when a
+  category is attached; `APP_REMOVED` carries `projectId`. `APP_UPDATED` lists `changedFields` (`name`, `description`, `icon`, `categoryId`, `portalDiscoverable`) and
   carries the new `name`, `portalDiscoverable` and `categoryId` for the fields that changed; **`categoryId` is absent
   when the category was cleared** (the field is in `changedFields`, the key is not in the payload). Instance events carry
   `appInstanceId`; `APP_INSTANCE_UPDATED` lists field names only. Deployment events carry `appInstanceId`,
-  `appDeploymentId`, `appVersionId` and `provider` (`APP_DEPLOYMENT_COMPLETED` and `APP_DEPLOYMENT_INITIATED` add
-  `versionName`; initiated adds `rollback`). For an app run by ByteChef completed also carries the source's `sha256`, and `rollback` after
-  a rollback. Rebinding publishes `APP_CONNECTION_BOUND` with `previousConnectionId`.
-  Creating a version publishes nothing (`AuditDataContractTest` skips it as `VERSION_LABEL`).
-- **Source events** carry `assetFileId` and `sha256` of the source, never its text.
+  `appDeploymentId`, `appVersionId` and `provider` (`APP_DEPLOYMENT_COMPLETED` adds
+  `projectVersion`). `APP_NEED_WITHDRAWN` carries `kind`, `key` and `needHash`.
+  Versions have no event of their own: the publish of the project is recorded.
+- **Draft events.** `APP_SOURCE_DRAFT_SET` carries `assetFileId` and `sha256` of the source, never its text;
+  `APP_DRAFT_ACCEPTED` the same and `needsSha256`, for a `STANDALONE` app only the latter; `APP_DRAFT_NEEDS_UPDATED` `needsSha256`
+  and `accepted`; `APP_DRAFT_COMMIT_SET` `gitCommitSha` and, when there is one, `gitRef`;
+  `APP_DRAFT_RESTORED` `projectId` and `projectVersion`. `APP_RETURNED` carries `name` and `projectId`.
 - **No secrets.** A payload holds ids, names and field names, never a key, key hash or hint, token, connection
   parameter, configuration value or deployment setting. `AppAuditDataAssertions` (test helper in the `audit` package)
   walks every `publish(event, id, data)` call recorded on the mocked publisher, recursively, and fails on a key whose
@@ -1458,7 +1357,7 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
   pass it, but a new secret-bearing value does.
 - **Deliberately not audited:** portal favorites and launches (`setAppFavorite`, `recordAppLaunch`), which are per-user
   bookkeeping rather than changes to a governed resource, listed in
-  `AuditDataContractTest.UNAUDITED_GUARDED_METHODS`; version creation; reads. The user-facing event list is
+  `AuditDataContractTest.UNAUDITED_GUARDED_METHODS`; reads. The user-facing event list is
   `docs/content/docs/platform/settings/audit-events.mdx`.
 
 ### Metrics
@@ -1481,16 +1380,15 @@ class name at WARN and never fails the deployment write or the token rejection.
 
 ### The Activity tab and the invocation log
 
-The app page's Activity tab (`AppActivityTab`) shows the external invocation log of the **instance selected** in the
-instance selector, filtered by `appId` and `appInstanceId`, in that instance's workspace and environment, with a User
-column.
+The app page's Activity tab (`AppActivityTab`) shows the external invocation log of the app's **preview**, filtered by
+`appId` and `appInstanceId`, in Development, with a User column. The calls of a deployed app are on the External
+Invocations page of its environment, with the App filter.
 
 - **Guard.** `ExternalInvocationLogFacade.getWorkspaceExternalInvocationLogs` needs a platform user holding
   `WORKFLOW_VIEW` on the workspace (not `EXECUTION_VIEW`). The tenant-wide `externalInvocationLogs` is `isTenantAdmin()`
   and passes no instance.
 - **Instance filter.** `app_instance_id` is an extra `AND` next to the always-present `workspace_id` and
-  `environment`, so it can only narrow. An unknown instance id, or one of another workspace (a foreign instance's rows
-  carry the hosting workspace's id, so the owning workspace never sees them here), returns an empty page, not a refusal;
+  `environment`, so it can only narrow. An unknown instance id, or one of another workspace, returns an empty page, not a refusal;
   the `appId` and `mcpServerId` arguments behave the same. Changing the instance remounts the list and starts at page 0.
 - **User column.** `user_id` is written by every app writer from `AppPrincipal.userId()`. The facade resolves the
   distinct ids of a page with one `UserService.getUsers` call and shows first and last name, else the email, else the
@@ -1508,29 +1406,29 @@ column.
   shipped app serves the workspace query without it, since only `server-app` has the log GraphQL module and it always
   has Apps. The tenant-wide `externalInvocationLogs` is not filtered.
 
-## Workflow bindings
+## Workflow needs
 
 An app can run workflows through `/api/app/v1/workflows`. Design: `docs/superpowers/specs/2026-10-06-apps-workflows-and-sdk-design.md`.
 Plan: `docs/superpowers/plans/2026-10-07-apps-workflow-bindings.md`. Code: `AppWorkflowExecutionFacade` (app-facing),
 `AppWorkflowFacade` (admin, beside `AppFacade`), `AppWorkflowService`, `AppCallableWorkflowResolver`, tables
 `app_workflow` and `app_workflow_run` (`20261007000001_automation_app_workflow.xml`).
 
-- **What can be bound.** A **Call workflow** workflow (`workflow/newWorkflowCall` trigger) of an **enabled** project
+- **What can fill a workflow need.** A **Call workflow** workflow (`workflow/newWorkflowCall` trigger) of an **enabled** project
   deployment in the instance's own workspace and environment, whose project deployment workflow is enabled. Webhook-triggered
-  workflows are never bindable; they stay public endpoints. `AppCallableWorkflowResolver` is the single definition of
-  "callable" for binding, listing and execution: the three paths cannot disagree about what a binding means.
-- **Identity of a binding.** `(project_deployment_id, workflow_uuid)`, never a workflow id. Every call resolves the id
-  again through `ProjectWorkflowService.fetchProjectWorkflowWorkflowId`, so a redeploy changes what runs with no
-  rebinding. Do not cache the id or store it in the row: MCP pins a version, apps deliberately do not. The key follows
-  `AppBindingKeys` and is unique per instance also after `toFlatKey` normalisation (same check-then-save race as connection
-  bindings).
+  workflows never can; they stay public endpoints. A workflow of the app's own project needs no deployment: it runs in
+  the instance's own project deployment. `AppCallableWorkflowResolver` is the single definition of "callable" for
+  confirming, listing and execution: the three paths cannot disagree about what a confirmed workflow means.
+- **Identity of a confirmed workflow.** `(project_deployment_id, workflow_uuid)`, never a workflow id. Every call
+  resolves the id again through `ProjectWorkflowService.fetchProjectWorkflowWorkflowId`, so a redeploy changes what runs
+  with no new confirm. Do not cache the id or store it in the row: MCP pins a version, apps deliberately do not. The key
+  follows `AppBindingKeys` and is unique per app also after `toFlatKey` normalisation.
 - **Availability causes.** Deployment or workflow gone, deployment disabled, deployment workflow disabled, deployment in
   another workspace or environment, trigger no longer Call workflow, trigger `inputSchema` not readable JSON or not a
-  JSON Schema networknt can compile (`AppWorkflowSchemas.checkReadable`, references resolved eagerly), malformed uuid: all make `AppCallableWorkflowResolver.resolve` return empty, so bind (400 `APP_WORKFLOW_NOT_BINDABLE`), the
-  bindable list, the admin list (`available: false`), the app-facing list and execute (409 `APP_WORKFLOW_UNAVAILABLE`)
+  JSON Schema networknt can compile (`AppWorkflowSchemas.checkReadable`, references resolved eagerly), malformed uuid: all make `AppCallableWorkflowResolver.resolve` return empty, so confirm (400 `APP_WORKFLOW_NOT_BINDABLE`), the
+  fillable list, the admin list (`available: false`), the app-facing list and execute (409 `APP_WORKFLOW_UNAVAILABLE`)
   agree. Execute's `checkInput` and `getWorkflows`' unreadable-schema branch (`available: false`, label and description
-  kept, schemas null) remain as defence in depth; do not remove them. Deleting a deployment is not blocked by bindings
-  (no FK, no `ConnectionUsageChecker`-style guard); the binding just becomes unavailable.
+  kept, schemas null) remain as defence in depth; do not remove them. Deleting another project's deployment is not
+  blocked by a confirmed need on it (no FK, no `ConnectionUsageChecker`-style guard); the need just becomes unavailable.
 - **200/202 contract.** `POST /workflows/{key}` waits up to `waitSeconds` (omitted: `bytechef.app.workflow.default-wait`,
   30 s; allowed `0..max-wait`, 60 s, else 400 `APP_WORKFLOW_INPUT_INVALID`; `0` reads the job's state without waiting).
   200 when the run is `COMPLETED`/`FAILED`/`CANCELLED`, 202 for `RUNNING`/`APPROVAL_REQUIRED`. A failed workflow is run
@@ -1546,7 +1444,7 @@ Plan: `docs/superpowers/plans/2026-10-07-apps-workflow-bindings.md`. Code: `AppW
   tenant under that tenant's context (a failing tenant is logged and skipped), as does
   `ExternalInvocationLogRetentionJob`'s. It runs on coordinator nodes only, one at a time through the ShedLock lock
   `purgeExpiredAppWorkflowRuns`.
-  Unbinding does not cancel runs and does not remove their rows. `AppWorkflowExecutionFacadeIntTest` pins ownership and
+  Withdrawing a need does not cancel runs and does not remove their rows. `AppWorkflowExecutionFacadeIntTest` pins ownership and
   the cascade against Postgres.
 - **Who the job runs as.** `principalJobFacade.createJob(..., projectDeploymentId, AUTOMATION)`, as MCP and webhooks do:
   the principal is the project deployment, so licence usage, variables and the Executions list behave as for any
@@ -1563,48 +1461,48 @@ Plan: `docs/superpowers/plans/2026-10-07-apps-workflow-bindings.md`. Code: `AppW
   refused attempts are not recorded.
 - **The approval link is a capability.** `approvalFormUrl` is the hosted form link (`/job/resume/**` is permit-all), so
   whoever holds it, including the app, may decide the approval. The API has no approve call; the app is expected to show
-  the link to a person. Withholding it per binding is an open follow-up.
+  the link to a person. Withholding it per need is an open follow-up.
 - **Errors.** `AppErrorType` 118 `APP_WORKFLOW_NOT_FOUND` (404), 119 `APP_WORKFLOW_UNAVAILABLE` (409), 120
-  `APP_WORKFLOW_INPUT_INVALID` (400), 121 `APP_WORKFLOW_RUN_NOT_FOUND` (404), 122 `APP_WORKFLOW_NOT_BINDABLE` (400, bind
-  time, including a project the caller cannot see). `AppWorkflowFacade` gates `APP_VIEW`/`APP_MANAGE`; GraphQL and REST
-  only delegate. `AppWorkflowSchemas` validates input with networknt `json-schema-validator`.
+  `APP_WORKFLOW_INPUT_INVALID` (400), 121 `APP_WORKFLOW_RUN_NOT_FOUND` (404), 122 `APP_WORKFLOW_NOT_BINDABLE` (400 when
+  saving needs or confirming, including a project the caller cannot see). `AppWorkflowFacade` only reads (`APP_VIEW`,
+  and `APP_MANAGE` for the fillable list); GraphQL and REST only delegate. `AppWorkflowSchemas` validates input with networknt `json-schema-validator`.
 - **`resolve` refuses system deployments.** A deployment named with an API collection, MCP server or A2A server marker,
   or one whose project is a system project (`SystemProjects.isSystemProjectName` or the `__EMBEDDED__` marker), never
-  resolves — the same set `getBindableWorkflows` hides. Bind validates through `resolve`, so such a deployment cannot
-  be bound through the REST `PUT /app-instances/{id}/workflows/{workflowKey}` either, and an existing binding to one stops
-  executing.
+  resolves, the same set `getBindableWorkflows` hides. Confirm validates through `resolve`, so such a deployment can never
+  fill a need, and a confirmed need on one stops executing.
 
-## API collection bindings and the app API path
+## API collection needs and the app API path
 
 An app calls API Platform endpoints through `/api/app/v1/api/v{collectionVersion}/{contextPath}/{endpointPath}`; this
 is the default path for the app's code (design `docs/superpowers/specs/2026-10-16-apps-api-platform-design.md`, plan
-`docs/superpowers/plans/2026-10-16-apps-api-platform-bindings.md`). Code: `AppApiCollectionFacade` (admin),
+`docs/superpowers/plans/2026-10-16-apps-api-platform-bindings.md`; the bindings it describes are confirmed needs now). Code: `AppApiCollectionFacade` (admin),
 `AppApiExecutionFacade` (app-facing), `AppApiCollectionService`, `AppApiCollectionResolver`, `AppApiEndpointController`.
 
-- **Table.** `app_api_collection` (`app_instance_id`, `api_collection_id`, unique together;
-  `20261016000001_automation_app_api_collection.xml`). Rows cascade with the instance; there is no FK to `api_collection`, so deleting a collection leaves a binding that
-  resolves to nothing. A whole collection is bound: the instance's key may call every endpoint of it, no per-endpoint list.
-- **Resolver.** `AppApiCollectionResolver` is the single definition of "callable": a binding resolves only while the
+- **Table.** `app_api_collection` (`app_instance_id`, `key`, `need_hash`, `need`, `api_collection_id`;
+  `20261016000001_automation_app_api_collection.xml`). Rows cascade with the instance; there is no FK to
+  `api_collection`, so deleting a collection leaves a need that resolves to nothing. The need names the endpoints the
+  app may call (`ApiCollectionNeed(name, endpoints)`): only those are listed and matched, an unnamed one answers 404
+  `APP_API_ENDPOINT_NOT_FOUND`, and an empty list allows none.
+- **Resolver.** `AppApiCollectionResolver` is the single definition of "callable": a confirmed collection resolves only while the
   collection exists and its hidden project deployment (`"__API_COLLECTION__" + projectId`) exists, is enabled, is in
-  the instance's environment and belongs to a project of the instance's workspace. Bindable collections are those of the
-  workspace and environment whose deployment exists, disabled ones included, so an admin can bind before enabling.
-- **Facade gates.** `AppApiCollectionFacade`: `getApiCollectionBindings` `APP_VIEW`; `getBindableApiCollections`,
-  `bindApiCollection`, `unbindApiCollection` `APP_MANAGE`. The bindable list keeps only collections whose
-  project the caller can see (`ResourceVisibilityResolver.filterVisibleIds`). Bind publishes `APP_API_COLLECTION_BOUND` only when a row was created, unbind
-  `APP_API_COLLECTION_UNBOUND` only when one was deleted. GraphQL (`appApiCollections`, `appBindableApiCollections`,
-  `bindAppApiCollection`, `unbindAppApiCollection`), management REST (`/app-instances/{id}/bindable-api-collections`,
-  `/app-instances/{id}/api-collections[/{apiCollectionId}]`) and the CLI (`automation app bind|unbind api-collection`) only
-  delegate. The client's Apps page has an API collections tab.
-- **Errors.** `AppErrorType` 124 `APP_API_COLLECTION_NOT_FOUND` (404; reserved: mapped, not thrown today), 125 `APP_API_COLLECTION_NOT_BINDABLE` (400, bind
-  time), 126 `APP_API_COLLECTION_UNAVAILABLE` (409: a path under a bound collection that does not resolve, or a
-  matched endpoint whose workflow or deployment is disabled), 127 `APP_API_ENDPOINT_NOT_FOUND` (404: no endpoint of
-  an available bound collection matches; never says whether an unbound collection would have). 128
-  `APP_EXECUTION_FAILED` (500) is a failed endpoint workflow; a timeout is 504 `APP_EXECUTION_TIMEOUT`.
+  the instance's environment and belongs to a project of the instance's workspace. Fillable collections are those of the
+  workspace and environment whose deployment exists, disabled ones included, so an admin can confirm before enabling.
+- **Facade gates.** `AppApiCollectionFacade` only reads: `getApiCollectionBindings` `APP_VIEW`,
+  `getBindableApiCollections` `APP_MANAGE`. The fillable list keeps only collections whose project the caller can see
+  (`ResourceVisibilityResolver.filterVisibleIds`). GraphQL (`appApiCollections`, `appBindableApiCollections`) and
+  management REST (`GET /app-instances/{id}/bindable-api-collections`, `GET /app-instances/{id}/api-collections`) only
+  delegate.
+- **Errors.** `AppErrorType` 124 `APP_API_COLLECTION_NOT_FOUND` (404; reserved: mapped, not thrown today), 125
+  `APP_API_COLLECTION_NOT_BINDABLE` (400, confirm time), 126 `APP_API_COLLECTION_UNAVAILABLE` (409: a path under a
+  confirmed collection that does not resolve, or a matched endpoint whose workflow or deployment is disabled), 127
+  `APP_API_ENDPOINT_NOT_FOUND` (404: no endpoint of an available confirmed collection that the need names matches; never
+  says whether another collection would have). 128 `APP_EXECUTION_FAILED` (500) is a failed endpoint workflow; a timeout
+  is 504 `APP_EXECUTION_TIMEOUT`.
 - **Shared endpoint resolution.** `AbstractApiPlatformEndpointController` (`automation-api-platform-handler-rest`) does
   matching (`/v{collectionVersion}/{contextPath}/{endpointPath}`, collection order then endpoint order, first match
   wins) and runs the endpoint's workflow through its `apiPlatform/newApiRequest` trigger. Subclasses choose the
   searchable collections, the environment, and what an unmatched or unavailable path answers:
-  `ApiPlatformHandlerController` (`/api/o/**`, platform API keys) and `AppApiEndpointController` (the app's bound,
+  `ApiPlatformHandlerController` (`/api/o/**`, platform API keys) and `AppApiEndpointController` (the app's confirmed,
   resolvable collections, the instance's own environment; `X-ENVIRONMENT` is ignored). Change matching there, for both.
 - **Pass-through and the error marker.** The status, headers and body the workflow chooses pass through unchanged.
   ByteChef's own errors carry `X-ByteChef-App-Error: true`; the controller strips that header from anything a workflow
@@ -1612,14 +1510,14 @@ is the default path for the app's code (design `docs/superpowers/specs/2026-10-1
 - **Recording.** Each matched call records one event under `ExternalInvocationSource.APP_API` (kind
   `WORKFLOW`, endpoint name as tool, collection name as `operationName`, the app and instance ids); a status of 400 or above is
   recorded as `HTTP <status>`. Unmatched and unavailable paths are not recorded.
-- **App-facing listing.** `GET /api-collections` lists every binding with `available`; an unavailable one has empty
+- **App-facing listing.** `GET /api-collections` lists every confirmed collection with `available`; an unavailable one has empty
   `endpoints`. Endpoints carry method, path and the trigger's request and response JSON Schemas.
 
 ## Agent loop (server half)
 
 A coding agent writes API endpoint, scheduled and app-callable workflows itself, as files in the app's repository, and
 applies them with the CLI; it creates API collections, endpoints and data tables and deploys through the management
-MCP, and manages apps through the CLI (Plan D2), which reads the four routes below. The rule behind the split: the CLI
+MCP, and manages apps through the CLI, which reads the four routes below. The rule behind the split: the CLI
 handles what touches the repository or a secret (app and instance keys, the code workflow bundle, applying, exporting
 and publishing visual workflows); everything else goes through the MCP. See **Phase 1: the repository as the source
 of truth** below. Design: `docs/superpowers/specs/2026-10-08-apps-agent-loop-design.md`, and for API endpoints and
@@ -1636,8 +1534,8 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
   runs the `WorkflowKindChecker` bean (`automation-configuration-api`) of the given kind: `APP_CALLABLE`
   (`AppCallableWorkflowResolver`, EE), `API_ENDPOINT` (`ApiEndpointWorkflowChecker`, EE) or `SCHEDULED`
   (`ScheduledWorkflowChecker`, CE). The kind comes from `project.json` and is not stored on the server, so this check
-  is early feedback; binding and deploying (`createAppApiEndpoint`, `deployProject`, the bind commands) check it again
-  and are authoritative. `applyWorkflow` refuses with a `WorkflowApplyException.Reason` (`VALIDATION`, `KIND`,
+  is early feedback; saving the app's needs, confirming them and deploying (`createAppApiEndpoint`, `deployProject`)
+  check it again and are authoritative. `applyWorkflow` refuses with a `WorkflowApplyException.Reason` (`VALIDATION`, `KIND`,
   `DISALLOWED_COMPONENTS`, `NOT_DRAFT` naming the DRAFT id, `VERSION_CONFLICT`) and the problems; under the
   app-callable flag, `deleteWorkflow` and `ScriptTools.updateScriptComponentCode` call
   `ProjectWorkflowFacade.checkDraft` after their facade read for the same DRAFT refusal.
@@ -1648,7 +1546,7 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
   a coding agent.
 - **`ProjectDeploymentFacade.deployProject`** owns the deploy rules behind one guard (`DEPLOYMENT_CREATE` on the
   project in DEVELOPMENT, plus `DEPLOYMENT_EDIT` on the deployment when updating one): one DEVELOPMENT deployment per
-  project, updated in place so bindings `(deployment id, workflow uuid)` stay valid; refuses unpublished changes (the Data Sync rule over every
+  project, updated in place so confirmed workflow needs `(deployment id, workflow uuid)` stay valid; refuses unpublished changes (the Data Sync rule over every
   workflow); a row for every workflow of the version (`checkProjectDeploymentWorkflows` deletes rows missing from its
   list); slots from `ComponentConnectionFacade.getWorkflowComponentConnections`; candidates from
   `WorkspaceConnectionFacade.getConnections` filtered to `VALID` + `CONNECTION_VIEW`, AI-provider connections never;
@@ -1658,23 +1556,25 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
   failure is logged at WARN); a write that fails or rolls back leaves the deployment enabled and its triggers armed.
   Its three new collaborators are `@Lazy` so the hand-assembled IntTest contexts that build the facade without them
   still boot.
-- **Why deploy and bind ask for different connection scopes.** `deployProject` offers any valid connection the caller
-  can see (`CONNECTION_VIEW`): a deployment only runs the connection inside the workspace's own workflows. Binding a
-  connection to an app instance (`AppInstanceFacade.bindConnection`) hands it to code ByteChef does not run, through the app's actions,
-  tools and the credentialed proxy, so it needs `CONNECTION_EDIT`.
+- **Why deploy and confirm ask for different connection scopes.** `deployProject` offers any valid connection the
+  caller can see (`CONNECTION_VIEW`): a deployment only runs the connection inside the workspace's own workflows.
+  Filling an app's connection need (`confirmAppNeeds`) hands the connection to code ByteChef does not run, through the
+  app's actions, tools and the credentialed proxy, so it needs `CONNECTION_EDIT`.
 - **API Platform and data-table tools** `createAppApiCollection`, `createAppApiEndpoint`,
   `updateAppApiCollectionVersion`, `listAppApiCollections`, `createAppDataTable`: `AppApiPlatformLoopTools` (EE
   `automation-ai-tool`), registered beside `AppLoopTools`, DEVELOPMENT only and Copilot-independent, named apart from
-  the Copilot `createApiCollection`/`listApiCollections`/`createDataTable` to avoid a registry collision. The two
-  create tools enable what they create (the collection's hidden deployment, the endpoint's workflow); the admin UI and
-  REST keep creating disabled. `createAppApiCollection` returns `bindCommand` (the CLI bind command), also on
-  `arming failed`: a disabled collection is bindable, and its calls answer 409 until a `DEPLOYMENT_EDIT` holder enables
-  it. `createAppApiEndpoint` resolves each connection slot like `deployProject`, auto-filling only required slots (an
-  optional slot is filled only when chosen): `unresolved` creates nothing and lists candidates, `arming failed` leaves
-  the endpoint saved but disabled (enabling needs `API_PLATFORM_EDIT` on the endpoint and `DEPLOYMENT_EDIT` on the
-  collection's deployment). `updateAppApiCollectionVersion` moves the
-  collection to a newer published version in place and reports removed, disabled endpoints and the missing
-  connections and inputs that disabled them.
+  the Copilot `createApiCollection`/`listApiCollections`/`createDataTable` to avoid a registry collision. The two create
+  tools enable what they create (the collection's hidden deployment, the endpoint's workflow); the admin UI and REST
+  keep creating disabled. `createAppApiCollection` says, also on `arming failed`, that an app calls the collection once
+  a person accepts the app's needs and fills them for its preview, in ByteChef or with `bytechef automation app needs
+  set --accept` and `app preview set` (`AppLoopTools.ACCEPT_AND_FILL_NEEDS`): a disabled collection can fill a need, and
+  its calls answer 409 until a `DEPLOYMENT_EDIT` holder enables it. No loop tool confirms anything: confirming hands
+  credentials to the app and stays with a person who has `APP_MANAGE`. `createAppApiEndpoint` resolves each connection
+  slot like `deployProject`, auto-filling only required slots (an optional slot is filled only when chosen):
+  `unresolved` creates nothing and lists candidates, `arming failed` leaves the endpoint saved but disabled (enabling
+  needs `API_PLATFORM_EDIT` on the endpoint and `DEPLOYMENT_EDIT` on the collection's deployment).
+  `updateAppApiCollectionVersion` moves the collection to a newer published version in place and reports removed,
+  disabled endpoints and the missing connections and inputs that disabled them.
 - **MCP tools** `deployProject`, `listAppConnections`, `listAppCallableWorkflows`: `AppLoopTools` (EE
   `automation-ai-tool`), registered by `AppLoopMcpContributorConfiguration` (`appLoopMcpContributor`) through
   `WorkspaceScopedFlatToolCallback`, contributed only when the app module is present. Refusals are returned as values
@@ -1684,10 +1584,13 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
   `WorkspaceConnectionApiController`, tag `workspace-connection`). Facades own the guards
   (`AppInstanceFacade.getBindableConnections`: `CONNECTION_VIEW` in the environment; `getCallableWorkflows`:
   `DEPLOYMENT_VIEW` in DEVELOPMENT); every controller extends `AbstractAppApiController` for 403 on a denial.
-  `AppBindableConnectionDTO` gained `usable`. Management REST outside DEVELOPMENT is read-only: every mutating
-  operation calls `AppEnvironmentScope.requireDevelopment` first and answers 403 `APP_OPERATION_DEVELOPMENT_ONLY` in
-  STAGING and PRODUCTION, before any facade call (GraphQL, the Studio surface, is not restricted). The two exceptions
-  are the version create and the deployment record (see **Versions and deployments**). Every
+  `AppBindableConnectionDTO` gained `usable`. The operations on an app's draft and preview (`createApp`, needs,
+  commit, preview choices, preview sign-in and preview key) and to the app itself (update, status, delete) call
+  `AppEnvironmentScope.requireDevelopment` first and answer 403 `APP_OPERATION_DEVELOPMENT_ONLY` in STAGING and
+  PRODUCTION, before any facade call (GraphQL, the Studio surface, is not restricted). The operations on a deployed
+  instance (confirm needs, switch on, sign-in, key, deployment settings, releases) work in every environment, as in Studio. The management
+  REST API has no route that binds: its connection, workflow and API collection routes only read, and an instance's
+  needs are filled by confirming them. Every
   `/app-instances/{id}/...` route is scoped to the request's environment (the `environment` parameter, absent
   meaning PRODUCTION, the one the API key authenticated in): `AppEnvironmentScope.requireInEnvironment` first calls
   `AppInstanceFacade.requireAppInstanceInEnvironment`, which carries no `@PreAuthorize` of its own, so an instance of
@@ -1695,84 +1598,94 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
   `APP_INSTANCE_NOT_FOUND` when the caller lacks `APP_VIEW` on the instance, so an instance of a workspace the caller
   cannot see answers exactly like an unknown id; a caller who may view but not manage still gets 403 from the guard. A caller who may view
   none of an app's instances gets the app with an empty `instances` list.
-- **End to end:** `AppLoopToolsIntTest` (`server-app`) runs build → publish → deploy → bind → call, then a rebuild
-  through `draftWorkflowId`, and the same binding runs the new definition.
+- **End to end:** `AppLoopToolsIntTest` (`server-app`) runs build, publish, deploy, confirm the app's needs, switch
+  on and call, then a rebuild through `draftWorkflowId`, and the same confirmed need runs the new definition. It also
+  shows that an app cannot need a workflow that is not app-callable: saving such a need is refused.
 
-### CLI, template and plugin (Plan D2)
+### CLI, template and plugin
 
 - **Commands** (`cli/commands/automation`): `AutomationAppCommand` (`automation app create|link|list|status|key
-  rotate`), `AutomationAppInstanceCommand` (`automation app instance create|list|update`), `AutomationAppBindingCommand`
-  (`automation app bind connection|bind workflow|bind api-collection|unbind ...`), `AutomationConnectionCommand`
-  (`automation connection list`). They share `AppCommandSupport`, `AppLinkFile` and
-  `EnvFile`. Every command addresses an **instance** (`/app-instances/{id}/...`). `create`, `link`, `key rotate`,
-  `instance create`, `instance update`, `bind` and `unbind` are DEVELOPMENT only and are refused locally before any request elsewhere
-  (the server's `APP_OPERATION_DEVELOPMENT_ONLY` is the rule that counts); `list`, `status` and `instance list` work
-  in every environment, and
-  `AuthInterceptor` sends the profile's environment on every request. `create` makes the app and its first
-  instance and writes the instance id into `.bytechef/app.json`; `key rotate` calls
-  `POST /app-instances/{id}/secret-key`. Instance resolution (`AppCommandSupport.resolveInstanceId`): `--instance-id`
-  (on `link`, `status`, `key rotate`, every `bind` and `unbind`) names an instance of the app in the profile's
-  environment, otherwise an error lists them; without it, a link file gives the instance from the file with no
-  request; with `--app-id` and no link, `getApp` and exactly one instance in the profile's environment and workspace,
-  otherwise an error listing the instances (DEVELOPMENT: pass `--instance-id` or `link --app-id N --instance-id M`;
-  other environments: pass `--instance-id`, linking is DEVELOPMENT only). `--app-id` naming the linked app overrides
-  a link file written for another host, environment or workspace.
-- **Sign-in mode and instances.** `--user-auth-mode NONE|OPTIONAL|REQUIRED` (case-insensitive, checked before any
-  request) is on `app create` and `instance create`; absent means the field is not sent and the server applies
-  `REQUIRED`. A 409 `APP_USER_AUTH_UNAVAILABLE` (authorization server off) keeps the server's message and adds
-  `To create it without sign-in, pass --user-auth-mode NONE.` `instance create --app-id N --name ... --env-file F`
-  adds an instance to an app in DEVELOPMENT (`--workspace-id` is the new instance's workspace, defaulting to the
-  profile's), writes its key to `--env-file`, which is **required** (a default of `.env.local` would overwrite the
-  linked instance's key; a relative path resolves against the linked app directory, as for `key rotate`), and neither
-  writes nor updates `.bytechef/app.json`. `instance update [--instance-id N] [--url U] [--name X]` sends
-  `PATCH /app-instances/{id}` with only the given fields and refuses locally when neither is given; it is how a builder
-  sets the URL (`http://localhost:3000` for local development) that sign-in needs, since an instance without a URL
-  has no OAuth2 client. `app create` and `instance create` take no `--url` (the create inputs carry none). `instance list` shows each instance
-  with its workspace, status, sign-in mode and URL. `status` lists the instances and the sign-in mode. A key is never
-  written for an instance other than the linked one without an explicit `--env-file`
-  (`AppCommandSupport.requireEnvFileForAnotherInstance`, a local refusal before any request); this includes a link
-  file that is ignored because its host or workspace differs from the profile's. `--workspace-id` is also an option
-  of the commands that resolve a profile. **The CLI sets an instance's URL and name with `instance update` but cannot set its
-  configuration**, which is set in the admin UI or over GraphQL. An instance with sign-in on and no URL has no OAuth2 client, so sign-in works for it
-  only after a URL is set (DEVELOPMENT instances also accept the `localhost:3000` callback).
-- **The client** `cli/clients/automation-app` is generated from a committed copy of `openapi-management.yaml` with
-  `Environment` inlined (the server file's relative `$ref` does not resolve from there). Re-copy, re-inline and run
-  `generateClient` whenever the server spec changes; nothing fails if you forget.
+  rotate`), `AutomationAppNeedsCommand` (`automation app needs set|list`, `app commit set`, `app preview set`,
+  `app confirm`), `AutomationAppReleaseCommand` (`automation app release record|list|retry|cancel`),
+  `AutomationAppInstanceCommand` (`automation app instance list|update` and the deployment-settings commands) and
+  `AutomationConnectionCommand` (`automation connection list`). They share `AppCommandSupport`, `AppLinkFile` and
+  `EnvFile`. `AuthInterceptor` sends the profile's environment on every request.
+- **DEVELOPMENT only, refused locally before any request** (the server's `APP_OPERATION_DEVELOPMENT_ONLY` is the rule
+  that counts): `create`, `link`, `needs set`, `needs list`, `commit set`, `preview set`, `key rotate --preview` and
+  `connection list`, and the options `--app-commit` and `--app-ref`. Every other command runs in every environment.
+- **`create --project <id or name>`** sends `POST /apps?projectId=`. A number is a project id; anything else is looked
+  up among the workspace's projects by name, ignoring case like the server, refused with the ids when several have it
+  and created when none has it (only projects the key can see; a hidden one is not reported). On standard error it
+  prints the project id and the next command with the flags that were passed, never the token: `workflow apply
+  --project-id <id>`, or `project deploy --app-commit` for a code workflow project. The flag comes from `GET /projects`
+  for a name and from `GET /projects/{id}` for an id; when that read fails, no command is printed. An error of a later
+  step names the project and the app that were created. For a standalone app it then calls `POST
+  /apps/{id}/preview/secret-key` and prints the key once, or with `--env-file` writes it and `BYTECHEF_URL` there
+  without printing it. `--env-file` refuses a file that holds another app's key, and a directory linked to another app,
+  unless `--overwrite` is given. A reply the CLI cannot read says the key may already be rotated. `create` writes no link
+  file.
+- **Needs and the draft.** `needs set` sends `PUT /apps/{id}/draft/needs` with the needs of `--file` (JSON, `-` for
+  standard input; an unknown key is refused) and of `--connection key=component:version`, and `accept` only with
+  `--accept`. `needs list` reads `GET /apps/{id}/draft`. `commit set --sha [--ref]` sends `PUT /apps/{id}/draft/commit`;
+  `project publish` and `project deploy` take `--app-commit` and `--app-ref` (with `--app-id` or the link file) and set
+  them before they publish, after checking that the app is in that project. `project deploy` compares names, because the
+  server finds the project by the name in the file. `ProjectNameReader` reads it without running the file: the last
+  value of a JavaScript or Python file must be one plain literal with a string `name`, or a variable assigned that
+  literal once and used nowhere else. Every other file (a spread, a merge, an assignment, a `.jar`) is refused with the
+  `commit set` command; do not add support for single override forms.
+- **The preview.** `preview set` sends only the choices given (`--table`, `--deployment`, `--connection`,
+  `--api-collection` as `key=id` lists, `--workflow-deployment`) to `PUT /apps/{id}/preview/choices`, which keeps the
+  others. The workflow deployment is replaced by every write, so without `--workflow-deployment` it is read first and
+  sent back; `--sign-in` sends `PUT /apps/{id}/preview/user-auth`, and when that fails the error says that the choices
+  were saved. Options are parsed before any request.
+- **Confirming.** `confirm --project-deployment <id> --version <n>` (with `--app-id` outside DEVELOPMENT, where the
+  link file does not count) finds the app's instance through
+  `GET /project-deployments/{id}/apps` and sends `POST /app-instances/{id}/confirmed-needs` with the same fill options.
+- **Instance resolution** (`AppCommandSupport`): `--project-deployment` names the app's instance in that project
+  deployment and `--instance-id` an instance directly, the preview included. `GET /apps/{id}` never lists the preview, so
+  without either option `link`, and `status` in a directory that is not linked, take it from `GET /apps/{id}/preview` in
+  DEVELOPMENT, also when the project is deployed there (`getPreviewOrNamedInstance`, `resolveShownInstanceId`). The
+  release commands, `instance update` and `instance deployment-settings` do not work on a preview: they take the linked
+  instance only when it is a deployed one, else the app's only deployed instance in the profile's environment and
+  workspace, else an error (`resolveDeployedInstanceId`).
+- **Keys.** `key rotate` takes exactly one of `--preview` and `--project-deployment`; it prints the key once unless
+  `--env-file` names where to write it.
+- **Publishing.** `project publish --allow-outdated-content` and `--allow-missing-workflows` read `GET
+  /projects/{id}/app-publish-review`, print every app in the `CHANGED` or `WORKFLOW_MISSING` state they cover and send
+  exactly those apps' `contentKey`s as `acknowledgedContentKeys`. Without them such an app makes the publish fail with a
+  conflict. `project deploy` takes `--allow-outdated-content` too, and `--project-id` for a file whose project name
+  cannot be read. Both name the apps that are left out and warn when needs were accepted after the source. `project
+  pull` exits with 2 when it saved the files but did not publish.
+- **Releases.** `release record --commit [--url]` sends `POST /app-instances/{id}/releases`, `release list [--limit]`
+  reads it, `release retry` and `release cancel [--release-id]` use the retry and cancel routes. `retry` releases the
+  version the project deployment is on now, whatever the last release did, and exits with 1 when it fails at once;
+  `record` notes a commit that is not the version's. They use `AppCommandSupport.resolve`, not `resolveDevelopment`,
+  write no file, and their 401 and 403 hints name the profile's environment and the needed scope (`APP_VIEW` for the
+  list, `APP_DEPLOY` for the rest). `cancel` without an id cancels the single release in progress (exit 3 when there is
+  none).
+- **The client** `cli/clients/automation-app` is generated from `openapi-management.yaml` itself. Run `generateClient`
+  whenever the server spec changes; the generator does not delete files of removed operations.
 - **`.bytechef/app.json`** (`id`, `uuid` (the instance's), `instanceId`, `workspaceId`, `environment`, `host`; no
   secret) is found by walking up like git, keyed on the file, never on a `.bytechef` directory alone: `~/.bytechef/`
-  holds the CLI's `config`. A file written for another host, environment or workspace is an error, and a file without
-  `instanceId` is rejected with a relink hint. `create` and `link` refuse where one exists, so a directory never gets a
-  second app.
+  holds the CLI's `config`. A file written for another host, environment or workspace is an error. `link`
+  refuses where one exists; `create` does not look at it, except for `--env-file` as above.
 - **The key** goes only into the env file: only the `BYTECHEF_URL`/`BYTECHEF_APP_KEY` lines change, the write goes
   through an owner-only temporary file renamed over the target (a symlinked env file is refused), and
-  `git check-ignore` decides the not-ignored warning (silent outside a repository). A failed write after create names
-  the app id and the two recovery commands, never the key.
-- **`bind connection` is a full replace** (empty lists, `proxyEnabled: false`), picks the only usable bindable
-  connection when `--connection-id` is absent, and checks names against `component-operations` before its single PUT.
-- **`status`** takes each binding's component version from `bindable-connections` (the management `AppBinding` has
-  none); a 403 there (an `APP_VIEW`-only caller) or a connection that can no longer be bound shows `none` in table output and `null` in
-  JSON.
-- **Deployment commands** (`AutomationAppDeploymentCommand`): `automation app deployment record --version <name> [--url]
-  [--commit] [--app-id] [--instance-id]`, `automation app deployment list [--app-id] [--instance-id] [--limit]`,
-  `automation app version create --name <name> [--commit] [--git-ref] [--description] [--app-id]` and
-  `automation app version list [--app-id] [--limit]`, each with `--profile --host --token --environment --output`. They
-  use `AppCommandSupport.resolve`, not `resolveDevelopment`, so they run in every environment, write no file and are
-  the CLI's two writes outside DEVELOPMENT. `record` retries exactly once on a 409 whose body names
-  `APP_VERSION_NAME_ALREADY_EXISTS` (a lost race on a new version name, so the second attempt finds the version) and
-  never retries another 409. 401 and 403 hints name the profile's environment and the needed scope (`APP_VIEW` for the
-  lists, `APP_DEPLOY` for the writes; `AutomationClientFactory.toCliException`). Phase 6 adds `deployment deploy`,
-  `deployment rollback`, `deployment cancel` and `instance deployment-settings set|clear|get`; see **Provider-driven
-  deployments**.
-- **Template:** `AGENTS.md`'s "Setting up the app with ByteChef" section carries the loop (it also covers
-  `--user-auth-mode`, `instance list`, `--instance-id` and the DEVELOPMENT-only writes); `AppTemplateCliCommandDriftTest`
-  (server-app, next to `PluginSkillTagDriftIntTest`) fails when it names a `bytechef …` command with no
-  `@Command(name = …)` under `cli/commands`. `check:template` cannot do this: its job has no CLI binary.
+  `git check-ignore` decides the not-ignored warning (silent outside a repository).
+- **`status`** lists the instances and their sign-in modes, then what the addressed instance may call, read from the
+  `connections`, `api-collections` and `workflows` routes; each connection's component version comes from
+  `bindable-connections`, and a 403 there shows `none` (`null` in JSON).
+- **Template:** `AGENTS.md`'s "Setting up the app with ByteChef" section carries the loop: create in a project with
+  `--env-file`, link, declare and fill the needs, set the commit, record releases.
+  `AppTemplateCliCommandDriftTest` (server-app, next to `PluginSkillTagDriftIntTest`) fails when it, or a README of the
+  app packages or of the template, names a
+  `bytechef …` command or option with no `@Command`/`@Option` under `cli/commands`. `check:template` cannot do this:
+  its job has no CLI binary.
 - **Plugin:** the `bytechef-app-builder` skill. It states the order of preference (API Platform endpoint →
-  Call-workflow binding → direct action or tool → proxy, saying why past the first) and the decision table, the
-  CLI/MCP rule and the visual workflow loop. It has `cli` fences only: the app loop is not part of the management MCP
-  server instructions, which describe building workflows over the MCP alone; app-loop detail an MCP client needs lives
-  in the EE tool descriptions (`deployProject`, `createAppApiCollection`, `updateAppApiCollectionVersion`). The
-  template's `AGENTS.md` carries the same order and loop.
+  Call-workflow need → direct action or tool → proxy, saying why past the first) and the decision table, the
+  CLI/MCP rule, the needs and releases, and the visual workflow loop. It has `cli` fences only: the app loop is not
+  part of the management MCP server instructions; app-loop detail an MCP client needs lives in the EE tool
+  descriptions (`deployProject`, `createAppApiCollection`, `updateAppApiCollectionVersion`).
 
 ### Phase 1: the repository as the source of truth
 
@@ -1794,12 +1707,12 @@ Design: the "Revision 2026-11-30" section of `docs/superpowers/specs/2026-10-08-
 - **Code workflows over the MCP.** `createCodeWorkflow(workspaceId, name, language)` (`JAVASCRIPT` or `PYTHON`) →
   `getCodeWorkflowSource(projectId)`, a JSON object `{projectId, language, source, version}` →
   `updateCodeWorkflowSource(projectId, content, version)`, a JSON object `{projectId, version}`. A stale version is
-  refused with a message to read the source again, and a source that does not load is refused with the loader's
-  message. Without `version` the save is last-write-wins, which only the in-editor copilot relies on; agents always
-  send it. Then `publishProject` and `deployProject`, as for a visual workflow. `applyWorkflow` has no code-project
-  refusal, so the rule that a code project changes only through its source, never a workflow tool, even when
-  `deployProject` lists a `draftWorkflowId`, lives in the instructions' second rule paragraph, the `deployProject`
-  description and the skills.
+  refused with a message to read the source again, and a source that does not load is refused with the loader's message.
+  Without `version` the save is last-write-wins, which only the in-editor copilot relies on; agents always send it. Then
+  `publishProject` and `deployProject`, as for a visual workflow. `addWorkflow` and `duplicateWorkflow` answer
+  `CODE_PROJECT_WORKFLOW` for a code project, but `applyWorkflow` has no such refusal, so the rule that a code project
+  changes only through its source, never a workflow tool, even when `deployProject` lists a `draftWorkflowId`, lives in
+  the instructions' second rule paragraph, the `deployProject` description and the skills.
 - **The first 2048 characters.** Claude Code was seen cutting the management server instructions at about 2 KB, so
   `ManagementMcpInstructions.build` leads with what an agent must not miss: the overview (`listWorkspaces` first),
   the `updateWorkflow` save rule, the code-project rule and what intelligent tools are; the loops follow.
@@ -1815,20 +1728,25 @@ Design: the "Revision 2026-11-30" section of `docs/superpowers/specs/2026-10-08-
   `WorkflowFiles` reads and writes both, atomically (temporary file, then rename). The template's `_gitignore` lists
   `.bytechef/applied.json`, and `bytechef/workflows/README.md` documents both formats.
 - **Commands** (`AutomationWorkflowCommand`, `AutomationProjectCommand.publish`): `bytechef automation workflow apply
-  <dir> [--file <name>.json] [--create-new] [--replace] [--workspace-id <id>]`, `bytechef automation workflow export
+  <dir> [--file <name>.json] [--create-new] [--replace] [--project-id <id>] [--workspace-id <id>]`, `bytechef automation
+  workflow export
   <dir> --file <name>.json [--overwrite]` and `bytechef automation project publish <dir> [--description <text>]`. Exit
   codes: 0 done; 1 ending in `Not applied (refused, fix and apply again: ...)`, the definition was refused (by the CLI:
   not JSON, an unknown kind; or a 422 with the problems listed), so the agent fixes the file and applies again (there is
-  no separate validate step); 2 a human must decide (a first apply without `--workspace-id`, a leftover workflow with
-  the same label, a uuid ByteChef no longer has, a fresh clone, a version conflict, any other 409 such as `NOT_DRAFT`,
-  an authentication failure, a profile mismatch). Any other failure stops the agent without touching the file: exit 1
-  with `Request failed (HTTP <status>)` followed by the server's problem detail when it sent one (a 5xx, from
-  `AutomationClientFactory.toCliException`) and exit 3 on a 404 outside apply. A deleted file only prints a notice.
-  `--replace` discards the edits made in ByteChef to that workflow and also overrides a version conflict; `--replace`
-  and `--create-new` need `--file` when the directory holds more than one workflow file. A profile that is not
-  DEVELOPMENT exits 2 on these three commands, while the app commands exit 1 for the same case. The first apply of a new
-  project needs `--workspace-id`. A command line that fails to parse exits 1 and never echoes its arguments; agents
-  still keep the key in a profile (`bytechef configure`) rather than passing `--token`.
+  no separate validate step); 2 a human must decide (a first apply without `--project-id` or `--workspace-id`, a project
+  of the same name in the workspace, a `--project-id` that is not the recorded one, is a code project or has no DRAFT, a
+  leftover workflow with the same label, a uuid ByteChef no longer has, a fresh clone, a version conflict, any other 409
+  such as `NOT_DRAFT`, an authentication failure, a profile mismatch). Any other failure stops the agent without
+  touching the file: exit 1 with `Request failed (HTTP <status>)` followed by the server's problem detail when it sent
+  one (a 5xx, from `AutomationClientFactory.toCliException`) and exit 3 on a 404 outside apply. A deleted file only
+  prints a notice. `--replace` discards the edits made in ByteChef to that workflow and also overrides a version
+  conflict; `--replace` and `--create-new` need `--file` when the directory holds more than one workflow file. A profile
+  that is not DEVELOPMENT exits 2 on these three commands, while the app commands exit 1 for the same case. The first
+  apply takes `--project-id`, the app's project, so app and workflows ship together, or creates a project and needs
+  `--workspace-id`. A code project comes from `project deploy`, so there the deploy runs before `app create --project
+  <id>`; `codeWorkflow` of the public project API tells the CLI which projects those are. A command line that fails to
+  parse exits 1 and never echoes its arguments; agents still keep the key in a profile (`bytechef configure`) rather
+  than passing `--token`.
 - **Concurrency.** Two applies at once in one repository race on `applied.json`, and the last writer wins. That fails
   safe: a version the file lost makes a later apply report a version conflict instead of overwriting.
 - **Export** runs on the human's word only. It is also how a workflow built in ByteChef (for example by the intelligent
@@ -2118,7 +2036,7 @@ Everything below is still true. Add a limit here, not in the section it came fro
 
 ### Sign-in and the template
 
-- With the authorization server off, switching an instance to `NONE` or terminating it only logs a warning
+- With the authorization server off, switching an instance to `NONE` or deleting it only logs a warning
   (`deleteClient`) but still clears `registered_client_id`, so a client registered while the server was on stays in
   `oauth2_registered_client`, and turning sign-in on again once the server is back fails because the id is taken.
 - With the server off, an existing `REQUIRED` or `OPTIONAL` instance cannot be renamed or have its URL changed
@@ -2128,7 +2046,7 @@ Everything below is still true. Add a limit here, not in the section it came fro
   is invalid even though the authorization server derives its own issuer from the request.
 - Sign-out does not revoke tokens: it clears the app's session cookie only (the SDK has no `revoke`), and the tokens
   stay valid until they expire (5 minutes for the access token, 60 for the refresh token) or an administrator revokes
-  the grant. Per-user connections and per-binding user rules are not built.
+  the grant. Per-user connections and per-need user rules are not built.
 - Every page of an app needs ByteChef reachable: the SDK reads `GET /context` on every request through a 60-second
   cache, so with ByteChef down and a cold cache pages answer 500 in every mode, `NONE` included. Each signed-in request
   calls `GET /me`.
@@ -2141,7 +2059,8 @@ Everything below is still true. Add a limit here, not in the section it came fro
   middleware's `GET /me` that clears the session. Both need requests that straddle the moment of a refresh, once per
   access token lifetime (5 minutes).
 - The CLI cannot set an instance's configuration; that is set in the admin UI or over GraphQL. An instance with sign-in
-  on and no URL has no OAuth2 client until `instance update --url` or the admin UI sets one.
+  on and no URL has no OAuth2 client until `instance update --url` or the admin UI sets one; a preview has the localhost
+  callback from the start.
 - Template lockfiles written by npm 11 drop an optional nested peer entry (`nitro/node_modules/lru-cache`, an optional
   peer of `unstorage`) that npm 10's `npm ci` requires, and npm 10's `npm install` adds it back; no single lockfile
   satisfies both. The Dockerfile (Node 24) falls back to `npm install` when `npm ci` refuses the lockfile, and CI's
@@ -2153,12 +2072,24 @@ Everything below is still true. Add a limit here, not in the section it came fro
 
 - Nothing was run against a real Vercel account; the deploy hook provider is tested with mocks and the reference agent
   on its own.
-- Versions are app-level, so a member with `APP_DEPLOY` in any one environment can create a version name that every
-  environment then sees. `ForeignAppInstanceDTO` carries only `currentAppDeploymentId`, not a version name.
+- GraphQL `appVersions(appId)` lists the versions of an app; no REST route and no CLI command does. `release record`
+  takes the commit, and the version is the one of the instance's project version.
+- A draft edited back to its accepted text can count as changed (`accepted_source_revision`).
+- A publish with Git sync holds the project row while it clones and pushes, and other changes of the project and its
+  workflows wait for it. JGit gives up after 60 seconds without an answer (`WorkflowErrorType.GIT_SERVER_TIMEOUT`), but that
+  counts per connection and read, not for the whole push, so a slow server can take longer. Git operations of a tenant also
+  run one after another, so the wait can include those of other projects.
+- On H2, a writer that waits for a locked project, app or file gets an error after the lock timeout (about 2 seconds by
+  default) instead of queueing as on PostgreSQL.
+- On H2, files cannot be written (`AssetFileWriteSupport` uses a PostgreSQL advisory lock), so an app run by ByteChef cannot
+  get a source there.
+- A workflow that a pull or a user adds while the project is being published can land in the version just published instead of
+  the new draft: the draft's number is read before the write waits for the publish.
+- A project with more than 500 apps can be exported but not imported or pulled.
 - The status sweep runs only where `appExecutor` exists (only `server-app` sets the property); elsewhere provider
   deployments are never advanced.
-- A crash between the `QUEUED` commit and the provider call leaves a row that blocks deploys of that instance until the
-  sweep's deadline (30 minutes by default) fails it.
+- A crash between claiming a release and storing the provider's answer leaves a row that blocks releases of that instance
+  until the sweep fails it after 5 minutes. The provider may have accepted that release.
 - The hook inherits the HTTP Client's request timeout and its response size is unbounded; the configured URLs are not
   blocked from reaching private networks, as with the HTTP Client itself.
 - The sweep polls with the instance's current deployment connection, not the one the deployment started with. The
@@ -2170,8 +2101,6 @@ Everything below is still true. Add a limit here, not in the section it came fro
 
 - The by-hand scenario (an administrator publishes an app, a viewer launches it signed in) was not run; the behavior is
   covered by unit, IntTest and client tests only. The non-PostgreSQL path of the two portal repositories has no test.
-- Member removal keeps a favorite only for an app with an `ACTIVE` instance in another workspace the user still
-  belongs to; reachability is judged by workspace membership only, not by the portal's own computation.
 - The app dialog cannot clear a category (as the project dialog cannot), although the server clears on a blank name.
 - Categories are global and unscoped: any existing category can be attached by id, and a name typed in the dialog can
   reuse one a project created; its name is then visible to the app's portal users. Two concurrent creates of the same
@@ -2198,7 +2127,7 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - Typed bindings and an instructions endpoint were deliberately not built.
 - The code-artifact plugin skills (`bytechef-code-workflow`, `bytechef-custom-component`) belong to the code_workflows
   and custom_components ports and are present only on branches that include them.
-- The approval link of a workflow binding (`approvalFormUrl`) cannot be withheld per binding; any holder of it may
+- The approval link of a workflow need (`approvalFormUrl`) cannot be withheld per need; any holder of it may
   decide the approval. Withholding it is an open follow-up.
 - Action input schemas come from `ActionInputSchemaGenerator`, while tools keep the flat
   `JsonSchemaGeneratorUtils.generateInputSchema`; moving tools over is an open follow-up.
@@ -2214,10 +2143,9 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - Lane permits: the permit wait and the run share one deadline, so the timeout bounds end-to-end latency; a call that
   ignores interrupts keeps its permit until it returns. A per-app cap is a follow-up. `InterruptedException` is reported as a timeout. Refused attempts (allow-list or availability) are not
   recorded in the invocation log.
-- `getTools`/`getBindings`/`getActions` read credential-store state per binding and list the operations of
+- `getTools`/`getBindings`/`getActions` read credential-store state per confirmed connection and list the operations of
   unavailable connections (see Action listing).
-- `AppConnection.getAppInstanceId()` and `setProxyAllowedMethodList(null)` are NPE hazards (brief-mandated shape); `bind()`
-  with null proxy methods NPEs.
+- `AppConnection.getAppInstanceId()` and `setProxyAllowedMethodList(null)` are NPE hazards (brief-mandated shape).
 - A bearer whose tenant id contains characters outside `[A-Za-z0-9_]` (for example `base64("!!!:abc")`) is answered
   **403**, not 401, on every `/api/**` path of every key type: `TenantAwareApiKeyAuthenticationFilter`
   (`platform-security-web-api`, the MCP filter, untouched by this work) wraps the request in
@@ -2230,6 +2158,6 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - `AppSecretKeyDTO`, `AppInstanceService.CreatedAppInstance`/`RotatedKey`, `AppSecretKeys.GeneratedKey` and
   `AppGraphQlMapper.AppInstanceSecretKeyResponse` redact the key in `toString`. The generated `AppInstanceSecretKeyModel` (REST)
   cannot be edited and still prints it; do not log it.
-- The connection-delete DTO's used-flag builds description strings and fetches the app per binding on list pages.
+- The connection-delete DTO's used-flag builds description strings and fetches the app per confirmed connection on list pages.
 - Pre-existing and out of scope: `TrialFilter` (`billing.enabled`) re-runs the chain under a session tenant when a
   session cookie accompanies an API key; AWS temp storage keys by name without a UUID; the OAuth2 refresh race.
