@@ -435,7 +435,8 @@ class ClusterElementToolCallbacksTest {
             });
 
             try {
-                assertThatThrownBy(() -> toolCallback.call("{}")).isInstanceOf(CancellationException.class);
+                assertThatThrownBy(() -> toolCallback.call("{}")).isInstanceOf(CancellationException.class)
+                    .hasMessageContaining("tool finished");
             } finally {
                 assertThat(Thread.interrupted()).isTrue();
             }

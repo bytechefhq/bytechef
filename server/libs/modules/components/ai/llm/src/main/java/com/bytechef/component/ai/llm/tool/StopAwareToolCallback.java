@@ -73,7 +73,7 @@ final class StopAwareToolCallback implements ToolCallback {
             throw exception;
         }
 
-        throwIfStopped("The agent was stopped while the tool was running.");
+        throwIfStopped("The tool finished, but its result is not used, because the agent was stopped.");
 
         return result;
     }
