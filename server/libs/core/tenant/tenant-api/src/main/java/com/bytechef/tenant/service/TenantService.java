@@ -36,13 +36,30 @@ public interface TenantService {
 
     String getTenantIdByUserResetKey(String key);
 
+    /**
+     * Returns the ids of the active tenants. A tenant whose deletion was requested is left out.
+     */
     List<String> getTenantIds();
+
+    /**
+     * Returns the ids of the active tenants and of the tenants whose deletion was requested but whose data still
+     * exists. Use it for work that must cover all existing data, such as migrations, and never to run something for a
+     * tenant.
+     */
+    List<String> getTenantIdsIncludingPendingDeletion();
 
     boolean isMultiTenantEnabled();
 
     void loadChangelog(List<String> tenantIds, Tenancy tenancy);
 
+    /**
+     * Also counts the tenants whose deletion was requested, so that their emails cannot be registered again while the
+     * deletion can still be cancelled.
+     */
     boolean tenantIdsByUserEmailExist(String email);
 
+    /**
+     * Also counts the tenants whose deletion was requested, see {@link #tenantIdsByUserEmailExist(String)}.
+     */
     boolean tenantIdsByUserLoginExist(String email);
 }

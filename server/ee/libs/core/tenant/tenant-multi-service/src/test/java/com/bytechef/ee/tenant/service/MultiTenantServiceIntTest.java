@@ -10,11 +10,13 @@ package com.bytechef.ee.tenant.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.ee.tenant.config.TenantMultiServiceIntTestConfiguration;
+import com.bytechef.ee.tenant.repository.TenantDeletionRepository;
 import com.bytechef.ee.tenant.repository.TenantRepository;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.Tenancy;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.List;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
@@ -33,7 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @SpringBootTest(
     classes = TenantMultiServiceIntTestConfiguration.class,
     properties = {
-        "bytechef.edition=ee", "bytechef.tenant.mode=multi"
+        "bytechef.edition=ee", "bytechef.tenant.mode=multi", "spring.liquibase.contexts=configuration"
     })
 @Import(PostgreSQLContainerConfiguration.class)
 class MultiTenantServiceIntTest {
@@ -45,6 +47,9 @@ class MultiTenantServiceIntTest {
 
     @Autowired
     private MultiTenantService multiTenantService;
+
+    @Autowired
+    private TenantDeletionRepository tenantDeletionRepository;
 
     @Autowired
     private TenantRepository tenantRepository;
@@ -63,6 +68,37 @@ class MultiTenantServiceIntTest {
 
         tenantRepository.deleteTenant("000001");
         tenantRepository.deleteTenant("000002");
+
+        jdbcTemplate.update("DELETE FROM public.tenant_deletion");
+    }
+
+    @Test
+    void testTenantIdsByUserExistCountsPendingTenant() {
+        for (String schema : List.of("bytechef_000001", "bytechef_000002")) {
+            createUserTable(schema);
+        }
+
+        jdbcTemplate.update("INSERT INTO bytechef_000002.user VALUES ('pending@example.com', 'pending')");
+
+        tenantDeletionRepository.savePendingDeletion("000002", "admin", Instant.now(), Instant.now());
+
+        assertThat(multiTenantService.tenantIdsByUserEmailExist("pending@example.com")).isTrue();
+        assertThat(multiTenantService.tenantIdsByUserLoginExist("pending")).isTrue();
+        assertThat(multiTenantService.tenantIdsByUserEmailExist("other@example.com")).isFalse();
+        assertThat(multiTenantService.tenantIdsByUserLoginExist("other")).isFalse();
+        assertThat(multiTenantService.getTenantIdsByUserEmail("pending@example.com")).isEmpty();
+        assertThat(multiTenantService.getTenantIdsByUserLogin("pending")).isEmpty();
+    }
+
+    @Test
+    void testLoadChangelogDoesNotCreateTenantDeletionTableInTenantSchema() {
+        multiTenantService.loadChangelog(List.of("000001"), Tenancy.MULTITENANT);
+
+        assertThat(
+            jdbcTemplate.queryForList(
+                "SELECT table_schema::text FROM information_schema.tables WHERE table_name = 'tenant_deletion'",
+                String.class))
+                    .containsExactly("public");
     }
 
     @Test
@@ -88,6 +124,11 @@ class MultiTenantServiceIntTest {
 
         assertThat(TenantContext.getCurrentTenantId()).isEqualTo("000099");
         assertThat(fetchProbeTenantIds("bytechef_000001")).containsExactly("000001");
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private void createUserTable(String schema) {
+        jdbcTemplate.execute("CREATE TABLE " + schema + ".user (email VARCHAR(255), login VARCHAR(255))");
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")

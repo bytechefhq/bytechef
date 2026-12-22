@@ -67,6 +67,11 @@ public class SingleTenantService implements TenantService {
     }
 
     @Override
+    public List<String> getTenantIdsIncludingPendingDeletion() {
+        return getTenantIds();
+    }
+
+    @Override
     public boolean isMultiTenantEnabled() {
         return false;
     }

@@ -42,4 +42,14 @@ public class RemoteTenantServiceController {
     public ResponseEntity<List<String>> getTenantIds() {
         return ResponseEntity.ok(tenantService.getTenantIds());
     }
+
+    @RequestMapping(
+        method = RequestMethod.GET,
+        value = "/get-tenant-ids-including-pending-deletion",
+        produces = {
+            "application/json"
+        })
+    public ResponseEntity<List<String>> getTenantIdsIncludingPendingDeletion() {
+        return ResponseEntity.ok(tenantService.getTenantIdsIncludingPendingDeletion());
+    }
 }

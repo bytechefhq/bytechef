@@ -13,13 +13,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bytechef.ee.tenant.config.TenantMultiServiceIntTestConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.List;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -31,7 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @SpringBootTest(
     classes = TenantMultiServiceIntTestConfiguration.class,
     properties = {
-        "bytechef.edition=ee", "bytechef.tenant.mode=multi"
+        "bytechef.edition=ee", "bytechef.tenant.mode=multi", "spring.liquibase.contexts=configuration"
     })
 @Import(PostgreSQLContainerConfiguration.class)
 class TenantRepositoryIntTest {
@@ -43,7 +47,13 @@ class TenantRepositoryIntTest {
     private List<String> tablesBefore;
 
     @Autowired
+    private ConfigurableApplicationContext applicationContext;
+
+    @Autowired
     private DataSource dataSource;
+
+    @Autowired
+    private TenantDeletionRepository tenantDeletionRepository;
 
     @Autowired
     private TenantRepository tenantRepository;
@@ -70,6 +80,7 @@ class TenantRepositoryIntTest {
         }
 
         jdbcTemplate.execute("DROP TABLE IF EXISTS public.users");
+        jdbcTemplate.update("DELETE FROM public.tenant_deletion");
     }
 
     @Test
@@ -229,6 +240,67 @@ class TenantRepositoryIntTest {
             .hasMessageContaining("Invalid tenant ID");
 
         assertSchemasAndTablesUnchanged();
+    }
+
+    @Test
+    void testRepositoryIsCreatedAfterPublicSchemaMigrations() {
+        ConfigurableListableBeanFactory beanFactory = applicationContext.getBeanFactory();
+
+        BeanDefinition beanDefinition = beanFactory.getBeanDefinition("tenantRepository");
+
+        assertThat(beanDefinition.getDependsOn()).contains("liquibase");
+    }
+
+    @Test
+    void testFindTenantIdsLeavesOutPendingTenant() {
+        tenantRepository.createTenant("000002");
+
+        savePendingDeletion("000002");
+
+        assertThat(tenantRepository.findTenantIds()).containsExactly("000001");
+        assertThat(tenantRepository.findTenantIdsIncludingPendingDeletion())
+            .containsExactlyInAnyOrder("000001", "000002");
+    }
+
+    @Test
+    void testFindTenantIdsLeavesOutPurgedTenantWithRemainingSchema() {
+        tenantRepository.createTenant("000002");
+
+        savePendingDeletion("000002");
+
+        tenantDeletionRepository.updatePendingToPurged("000002");
+
+        assertThat(tenantRepository.findTenantIds()).containsExactly("000001");
+        assertThat(tenantRepository.findTenantIdsIncludingPendingDeletion()).containsExactly("000001");
+    }
+
+    @Test
+    void testFindTenantIdsKeepsTenantWithCancelledDeletion() {
+        savePendingDeletion("000001");
+
+        jdbcTemplate.update("UPDATE public.tenant_deletion SET status = 2");
+
+        assertThat(tenantRepository.findTenantIds()).containsExactly("000001");
+    }
+
+    @Test
+    void testFindMaxTenantIdCountsPurgedTenant() {
+        tenantRepository.createTenant("000002");
+
+        savePendingDeletion("000002");
+
+        tenantDeletionRepository.updatePendingToPurged("000002");
+        tenantRepository.deleteTenant("000002");
+
+        assertThat(tenantRepository.findMaxTenantId()).isEqualTo("000002");
+
+        tenantRepository.createTenant("000003");
+
+        assertThat(tenantRepository.findMaxTenantId()).isEqualTo("000003");
+    }
+
+    private void savePendingDeletion(String tenantId) {
+        tenantDeletionRepository.savePendingDeletion(tenantId, "admin", Instant.now(), Instant.now());
     }
 
     private void assertSchemasAndTablesUnchanged() {

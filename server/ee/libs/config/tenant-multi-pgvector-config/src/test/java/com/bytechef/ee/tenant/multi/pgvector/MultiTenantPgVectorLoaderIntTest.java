@@ -85,7 +85,7 @@ class MultiTenantPgVectorLoaderIntTest {
     void testAfterPropertiesSetInstallsExtensionInPublicWhenTenantSchemaMissing() {
         TenantService tenantService = mock(TenantService.class);
 
-        when(tenantService.getTenantIds()).thenReturn(List.of(TENANT_ID));
+        when(tenantService.getTenantIdsIncludingPendingDeletion()).thenReturn(List.of(TENANT_ID));
 
         PgVectorStoreProperties properties = new PgVectorStoreProperties();
 
@@ -123,7 +123,7 @@ class MultiTenantPgVectorLoaderIntTest {
     void testAfterPropertiesSetSkipsInitializationWhenTableExists() {
         TenantService tenantService = mock(TenantService.class);
 
-        when(tenantService.getTenantIds()).thenReturn(List.of(TENANT_ID));
+        when(tenantService.getTenantIdsIncludingPendingDeletion()).thenReturn(List.of(TENANT_ID));
 
         PgVectorStoreProperties properties = new PgVectorStoreProperties();
 
@@ -152,7 +152,7 @@ class MultiTenantPgVectorLoaderIntTest {
     void testAfterPropertiesSetCreatesMissingIndexWhenTableExists() {
         TenantService tenantService = mock(TenantService.class);
 
-        when(tenantService.getTenantIds()).thenReturn(List.of(TENANT_ID));
+        when(tenantService.getTenantIdsIncludingPendingDeletion()).thenReturn(List.of(TENANT_ID));
 
         PgVectorStoreProperties properties = new PgVectorStoreProperties();
 

@@ -138,6 +138,12 @@ public class MultiTenantService implements TenantService, ResourceLoaderAware {
         return tenantRepository.findTenantIds();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> getTenantIdsIncludingPendingDeletion() {
+        return tenantRepository.findTenantIdsIncludingPendingDeletion();
+    }
+
     @Transactional(readOnly = true)
     public List<Tenant> getTenants() {
         return tenantRepository.findTenants();
@@ -180,13 +186,17 @@ public class MultiTenantService implements TenantService, ResourceLoaderAware {
     @Override
     @Transactional(readOnly = true)
     public boolean tenantIdsByUserEmailExist(String email) {
-        return !getTenantIdsByUserEmail(email).isEmpty();
+        List<String> tenantIds = tenantRepository.findTenantIdsByUserEmailIncludingPendingDeletion(email);
+
+        return !tenantIds.isEmpty();
     }
 
     @Override
     @Transactional(readOnly = true)
     public boolean tenantIdsByUserLoginExist(String email) {
-        return !getTenantIdsByUserLogin(email).isEmpty();
+        List<String> tenantIds = tenantRepository.findTenantIdsByUserLoginIncludingPendingDeletion(email);
+
+        return !tenantIds.isEmpty();
     }
 
     private String getRuntimeContext(Tenancy tenancy) {
