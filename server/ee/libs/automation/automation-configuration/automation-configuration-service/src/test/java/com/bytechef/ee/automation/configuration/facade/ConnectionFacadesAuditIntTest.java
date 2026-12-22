@@ -19,7 +19,7 @@ import com.bytechef.ee.automation.configuration.audit.ConnectionAuditEvents;
 import com.bytechef.ee.automation.configuration.audit.ConnectionAuditMapper;
 import com.bytechef.ee.automation.configuration.config.EeAutomationConfigurationIntTestConfiguration;
 import com.bytechef.ee.automation.configuration.dto.BulkReassignResultDTO;
-import com.bytechef.ee.automation.configuration.facade.ConnectionReassignmentFacade.MarkPendingOutcome;
+import com.bytechef.ee.automation.configuration.dto.MarkPendingOutcome;
 import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
 import com.bytechef.ee.platform.audit.aspect.AuditAspect;
 import com.bytechef.ee.platform.audit.aspect.AuditCaptureAspect;

@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.configuration.facade;
 
 import com.bytechef.ee.automation.configuration.dto.BulkReassignResultDTO;
+import com.bytechef.ee.automation.configuration.dto.MarkPendingOutcome;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.util.List;
 
@@ -62,16 +63,6 @@ public interface ConnectionReassignmentFacade {
     void reassignAllConnections(long workspaceId, String userLogin, String newOwnerLogin);
 
     List<AffectedWorkflow> getAffectedWorkflows(long workspaceId, String userLogin);
-
-    /**
-     * Outcome of a per-row {@link #markSingleConnectionPendingReassignment} call. A {@code SKIPPED} value is a benign
-     * no-op (row cannot transition from its current terminal state); a real failure throws a {@link RuntimeException}
-     * out of the method and the bulk loop records it as {@code failed}, never {@code skipped}.
-     */
-    enum MarkPendingOutcome {
-        UPDATED,
-        SKIPPED
-    }
 
     record ConnectionReassignmentItem(
         long connectionId, String connectionName, ResourceVisibility visibility, int environmentId,

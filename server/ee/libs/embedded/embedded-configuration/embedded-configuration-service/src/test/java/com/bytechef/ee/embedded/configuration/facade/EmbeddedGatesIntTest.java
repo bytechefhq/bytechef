@@ -100,7 +100,6 @@ import com.bytechef.ee.embedded.configuration.repository.IntegrationInstanceConf
 import com.bytechef.ee.embedded.configuration.repository.IntegrationInstanceRepository;
 import com.bytechef.ee.embedded.configuration.repository.IntegrationRepository;
 import com.bytechef.ee.embedded.configuration.repository.IntegrationWorkflowRepository;
-import com.bytechef.ee.embedded.configuration.security.ConnectedUserAccessDeciderImpl;
 import com.bytechef.ee.embedded.configuration.security.EmbeddedConnectionOwnershipResolver;
 import com.bytechef.ee.embedded.configuration.security.EmbeddedPermissionEvaluator;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserConnectionService;

@@ -10,7 +10,7 @@ package com.bytechef.ee.automation.configuration.audit;
 import com.bytechef.automation.configuration.audit.WorkspaceConnectionAuditMapper;
 import com.bytechef.automation.configuration.domain.WorkspaceConnection;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
-import com.bytechef.ee.automation.configuration.facade.ConnectionReassignmentFacade.MarkPendingOutcome;
+import com.bytechef.ee.automation.configuration.dto.MarkPendingOutcome;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditInvocation;
 import com.bytechef.platform.audit.AuditOutcome;

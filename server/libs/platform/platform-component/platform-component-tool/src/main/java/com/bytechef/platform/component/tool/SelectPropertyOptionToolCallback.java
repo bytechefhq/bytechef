@@ -18,8 +18,8 @@ package com.bytechef.platform.component.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.copilot.tool.ToolStateVisibilityMetrics;
-import com.bytechef.ai.copilot.tool.context.LookupPropertyTracker;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
+import com.bytechef.ai.tool.context.LookupPropertyTracker;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
 import com.bytechef.platform.component.domain.Option;

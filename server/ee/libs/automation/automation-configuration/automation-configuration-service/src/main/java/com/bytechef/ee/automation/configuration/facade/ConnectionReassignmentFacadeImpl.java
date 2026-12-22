@@ -18,6 +18,7 @@ import com.bytechef.ee.automation.configuration.audit.ConnectionAuditEvents;
 import com.bytechef.ee.automation.configuration.audit.ConnectionAuditMapper;
 import com.bytechef.ee.automation.configuration.dto.BulkReassignResultDTO;
 import com.bytechef.ee.automation.configuration.dto.BulkReassignResultDTO.BulkReassignFailureDTO;
+import com.bytechef.ee.automation.configuration.dto.MarkPendingOutcome;
 import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
