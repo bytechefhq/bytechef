@@ -15,6 +15,7 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.connection.event.ConnectionAfterSaveEventListener;
 import com.bytechef.ee.embedded.ai.mcp.facade.McpAutomationRowFacade;
 import com.bytechef.ee.embedded.ai.mcp.facade.McpIntegrationInstanceRowFacade;
@@ -103,7 +104,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     McpIntegrationInstanceConfigurationWorkflowService.class, McpIntegrationInstanceRowFacade.class,
     McpIntegrationInstanceToolService.class, McpIntegrationInstanceWorkflowService.class,
     McpServerService.class, McpToolService.class, OAuth2AuthorizationContextService.class,
-    OAuth2ParametersFacade.class, OAuth2Service.class,
+    OAuth2ParametersFacade.class, OAuth2Service.class, PermissionService.class,
     PrincipalJobFacade.class, PrincipalJobService.class, TaskDispatcherDefinitionService.class,
     TaskExecutionService.class, TriggerDefinitionFacade.class, TriggerDefinitionService.class,
     TriggerExecutionService.class, TriggerLifecycleFacade.class, TriggerSubscriptionEventSender.class,
