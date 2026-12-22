@@ -10,6 +10,85 @@ export type KnowledgeBaseDocument = KnowledgeBaseDocumentSchemaType;
 type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
 /** Internal type. DO NOT USE DIRECTLY. */
 export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
+export type OrganizationTemplateQueryVariables = Exact<{
+  uuid: string;
+}>;
+
+
+export type OrganizationTemplateQuery = { organizationTemplate: { categories: Array<string>, componentNames: Array<string>, createdBy: string | null, description: string, lastModifiedDate: any, name: string, republishable: boolean, snapshotDate: any, sourceLastPublishedVersion: number | null, sourceProjectId: string | null, sourceProjectName: string | null, sourceProjectVersion: number, sourceWorkflowUuid: string | null, sourceWorkspaceId: string | null, sourceWorkspaceName: string | null, type: Types.OrganizationTemplateType, uuid: string, workflowCount: number } | null };
+
+export type OrganizationTemplateBySourceQueryVariables = Exact<{
+  type: Types.OrganizationTemplateType;
+  projectId: string | number;
+  workflowUuid?: string | null | undefined;
+}>;
+
+
+export type OrganizationTemplateBySourceQuery = { organizationTemplateBySource: { categories: Array<string>, componentNames: Array<string>, createdBy: string | null, description: string, lastModifiedDate: any, name: string, republishable: boolean, snapshotDate: any, sourceLastPublishedVersion: number | null, sourceProjectId: string | null, sourceProjectName: string | null, sourceProjectVersion: number, sourceWorkflowUuid: string | null, sourceWorkspaceId: string | null, sourceWorkspaceName: string | null, type: Types.OrganizationTemplateType, uuid: string, workflowCount: number } | null };
+
+export type OrganizationTemplatePublishRefusalQueryVariables = Exact<{
+  type: Types.OrganizationTemplateType;
+  projectId: string | number;
+  workflowUuid?: string | null | undefined;
+}>;
+
+
+export type OrganizationTemplatePublishRefusalQuery = { organizationTemplatePublishRefusal: string | null };
+
+export type OrganizationTemplatesQueryVariables = Exact<{
+  type: Types.OrganizationTemplateType;
+  query?: string | null | undefined;
+  category?: string | null | undefined;
+}>;
+
+
+export type OrganizationTemplatesQuery = { organizationTemplates: Array<{ categories: Array<string>, componentNames: Array<string>, createdBy: string | null, description: string, lastModifiedDate: any, name: string, republishable: boolean, snapshotDate: any, sourceLastPublishedVersion: number | null, sourceProjectId: string | null, sourceProjectName: string | null, sourceProjectVersion: number, sourceWorkflowUuid: string | null, sourceWorkspaceId: string | null, sourceWorkspaceName: string | null, type: Types.OrganizationTemplateType, uuid: string, workflowCount: number }> };
+
+export type PublishProjectOrganizationTemplateMutationVariables = Exact<{
+  projectId: string | number;
+  name: string;
+  description: string;
+  categories: Array<string> | string;
+}>;
+
+
+export type PublishProjectOrganizationTemplateMutation = { publishProjectOrganizationTemplate: string };
+
+export type PublishWorkflowOrganizationTemplateMutationVariables = Exact<{
+  projectId: string | number;
+  workflowUuid: string;
+  name: string;
+  description: string;
+  categories: Array<string> | string;
+}>;
+
+
+export type PublishWorkflowOrganizationTemplateMutation = { publishWorkflowOrganizationTemplate: string };
+
+export type RepublishOrganizationTemplateMutationVariables = Exact<{
+  uuid: string;
+}>;
+
+
+export type RepublishOrganizationTemplateMutation = { republishOrganizationTemplate: boolean };
+
+export type UnpublishOrganizationTemplateMutationVariables = Exact<{
+  uuid: string;
+}>;
+
+
+export type UnpublishOrganizationTemplateMutation = { unpublishOrganizationTemplate: boolean };
+
+export type UpdateOrganizationTemplateMutationVariables = Exact<{
+  uuid: string;
+  name: string;
+  description: string;
+  categories: Array<string> | string;
+}>;
+
+
+export type UpdateOrganizationTemplateMutation = { updateOrganizationTemplate: boolean };
+
 export type EnvironmentPromotionPreviewQueryVariables = Exact<{
   resourceType: Types.PromotionResourceType;
   sourceEnvironmentId: string | number;
@@ -3933,6 +4012,270 @@ export class TypedDocumentString<TResult, TVariables>
     return this.value;
   }
 }
+
+export const OrganizationTemplateDocument = new TypedDocumentString(`
+    query organizationTemplate($uuid: String!) {
+  organizationTemplate(uuid: $uuid) {
+    categories
+    componentNames
+    createdBy
+    description
+    lastModifiedDate
+    name
+    republishable
+    snapshotDate
+    sourceLastPublishedVersion
+    sourceProjectId
+    sourceProjectName
+    sourceProjectVersion
+    sourceWorkflowUuid
+    sourceWorkspaceId
+    sourceWorkspaceName
+    type
+    uuid
+    workflowCount
+  }
+}
+    `);
+
+export const useOrganizationTemplateQuery = <
+      TData = OrganizationTemplateQuery,
+      TError = unknown
+    >(
+      variables: OrganizationTemplateQueryVariables,
+      options?: Omit<UseQueryOptions<OrganizationTemplateQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<OrganizationTemplateQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<OrganizationTemplateQuery, TError, TData>(
+      {
+    queryKey: ['organizationTemplate', variables],
+    queryFn: fetcher<OrganizationTemplateQuery, OrganizationTemplateQueryVariables>(OrganizationTemplateDocument, variables),
+    ...options
+  }
+    )};
+
+export const OrganizationTemplateBySourceDocument = new TypedDocumentString(`
+    query organizationTemplateBySource($type: OrganizationTemplateType!, $projectId: ID!, $workflowUuid: String) {
+  organizationTemplateBySource(
+    type: $type
+    projectId: $projectId
+    workflowUuid: $workflowUuid
+  ) {
+    categories
+    componentNames
+    createdBy
+    description
+    lastModifiedDate
+    name
+    republishable
+    snapshotDate
+    sourceLastPublishedVersion
+    sourceProjectId
+    sourceProjectName
+    sourceProjectVersion
+    sourceWorkflowUuid
+    sourceWorkspaceId
+    sourceWorkspaceName
+    type
+    uuid
+    workflowCount
+  }
+}
+    `);
+
+export const useOrganizationTemplateBySourceQuery = <
+      TData = OrganizationTemplateBySourceQuery,
+      TError = unknown
+    >(
+      variables: OrganizationTemplateBySourceQueryVariables,
+      options?: Omit<UseQueryOptions<OrganizationTemplateBySourceQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<OrganizationTemplateBySourceQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<OrganizationTemplateBySourceQuery, TError, TData>(
+      {
+    queryKey: ['organizationTemplateBySource', variables],
+    queryFn: fetcher<OrganizationTemplateBySourceQuery, OrganizationTemplateBySourceQueryVariables>(OrganizationTemplateBySourceDocument, variables),
+    ...options
+  }
+    )};
+
+export const OrganizationTemplatePublishRefusalDocument = new TypedDocumentString(`
+    query organizationTemplatePublishRefusal($type: OrganizationTemplateType!, $projectId: ID!, $workflowUuid: String) {
+  organizationTemplatePublishRefusal(
+    type: $type
+    projectId: $projectId
+    workflowUuid: $workflowUuid
+  )
+}
+    `);
+
+export const useOrganizationTemplatePublishRefusalQuery = <
+      TData = OrganizationTemplatePublishRefusalQuery,
+      TError = unknown
+    >(
+      variables: OrganizationTemplatePublishRefusalQueryVariables,
+      options?: Omit<UseQueryOptions<OrganizationTemplatePublishRefusalQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<OrganizationTemplatePublishRefusalQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<OrganizationTemplatePublishRefusalQuery, TError, TData>(
+      {
+    queryKey: ['organizationTemplatePublishRefusal', variables],
+    queryFn: fetcher<OrganizationTemplatePublishRefusalQuery, OrganizationTemplatePublishRefusalQueryVariables>(OrganizationTemplatePublishRefusalDocument, variables),
+    ...options
+  }
+    )};
+
+export const OrganizationTemplatesDocument = new TypedDocumentString(`
+    query organizationTemplates($type: OrganizationTemplateType!, $query: String, $category: String) {
+  organizationTemplates(type: $type, query: $query, category: $category) {
+    categories
+    componentNames
+    createdBy
+    description
+    lastModifiedDate
+    name
+    republishable
+    snapshotDate
+    sourceLastPublishedVersion
+    sourceProjectId
+    sourceProjectName
+    sourceProjectVersion
+    sourceWorkflowUuid
+    sourceWorkspaceId
+    sourceWorkspaceName
+    type
+    uuid
+    workflowCount
+  }
+}
+    `);
+
+export const useOrganizationTemplatesQuery = <
+      TData = OrganizationTemplatesQuery,
+      TError = unknown
+    >(
+      variables: OrganizationTemplatesQueryVariables,
+      options?: Omit<UseQueryOptions<OrganizationTemplatesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<OrganizationTemplatesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<OrganizationTemplatesQuery, TError, TData>(
+      {
+    queryKey: ['organizationTemplates', variables],
+    queryFn: fetcher<OrganizationTemplatesQuery, OrganizationTemplatesQueryVariables>(OrganizationTemplatesDocument, variables),
+    ...options
+  }
+    )};
+
+export const PublishProjectOrganizationTemplateDocument = new TypedDocumentString(`
+    mutation publishProjectOrganizationTemplate($projectId: ID!, $name: String!, $description: String!, $categories: [String!]!) {
+  publishProjectOrganizationTemplate(
+    projectId: $projectId
+    name: $name
+    description: $description
+    categories: $categories
+  )
+}
+    `);
+
+export const usePublishProjectOrganizationTemplateMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<PublishProjectOrganizationTemplateMutation, TError, PublishProjectOrganizationTemplateMutationVariables, TContext>) => {
+    
+    return useMutation<PublishProjectOrganizationTemplateMutation, TError, PublishProjectOrganizationTemplateMutationVariables, TContext>(
+      {
+    mutationKey: ['publishProjectOrganizationTemplate'],
+    mutationFn: (variables?: PublishProjectOrganizationTemplateMutationVariables) => fetcher<PublishProjectOrganizationTemplateMutation, PublishProjectOrganizationTemplateMutationVariables>(PublishProjectOrganizationTemplateDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const PublishWorkflowOrganizationTemplateDocument = new TypedDocumentString(`
+    mutation publishWorkflowOrganizationTemplate($projectId: ID!, $workflowUuid: String!, $name: String!, $description: String!, $categories: [String!]!) {
+  publishWorkflowOrganizationTemplate(
+    projectId: $projectId
+    workflowUuid: $workflowUuid
+    name: $name
+    description: $description
+    categories: $categories
+  )
+}
+    `);
+
+export const usePublishWorkflowOrganizationTemplateMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<PublishWorkflowOrganizationTemplateMutation, TError, PublishWorkflowOrganizationTemplateMutationVariables, TContext>) => {
+    
+    return useMutation<PublishWorkflowOrganizationTemplateMutation, TError, PublishWorkflowOrganizationTemplateMutationVariables, TContext>(
+      {
+    mutationKey: ['publishWorkflowOrganizationTemplate'],
+    mutationFn: (variables?: PublishWorkflowOrganizationTemplateMutationVariables) => fetcher<PublishWorkflowOrganizationTemplateMutation, PublishWorkflowOrganizationTemplateMutationVariables>(PublishWorkflowOrganizationTemplateDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RepublishOrganizationTemplateDocument = new TypedDocumentString(`
+    mutation republishOrganizationTemplate($uuid: String!) {
+  republishOrganizationTemplate(uuid: $uuid)
+}
+    `);
+
+export const useRepublishOrganizationTemplateMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RepublishOrganizationTemplateMutation, TError, RepublishOrganizationTemplateMutationVariables, TContext>) => {
+    
+    return useMutation<RepublishOrganizationTemplateMutation, TError, RepublishOrganizationTemplateMutationVariables, TContext>(
+      {
+    mutationKey: ['republishOrganizationTemplate'],
+    mutationFn: (variables?: RepublishOrganizationTemplateMutationVariables) => fetcher<RepublishOrganizationTemplateMutation, RepublishOrganizationTemplateMutationVariables>(RepublishOrganizationTemplateDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UnpublishOrganizationTemplateDocument = new TypedDocumentString(`
+    mutation unpublishOrganizationTemplate($uuid: String!) {
+  unpublishOrganizationTemplate(uuid: $uuid)
+}
+    `);
+
+export const useUnpublishOrganizationTemplateMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UnpublishOrganizationTemplateMutation, TError, UnpublishOrganizationTemplateMutationVariables, TContext>) => {
+    
+    return useMutation<UnpublishOrganizationTemplateMutation, TError, UnpublishOrganizationTemplateMutationVariables, TContext>(
+      {
+    mutationKey: ['unpublishOrganizationTemplate'],
+    mutationFn: (variables?: UnpublishOrganizationTemplateMutationVariables) => fetcher<UnpublishOrganizationTemplateMutation, UnpublishOrganizationTemplateMutationVariables>(UnpublishOrganizationTemplateDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateOrganizationTemplateDocument = new TypedDocumentString(`
+    mutation updateOrganizationTemplate($uuid: String!, $name: String!, $description: String!, $categories: [String!]!) {
+  updateOrganizationTemplate(
+    uuid: $uuid
+    name: $name
+    description: $description
+    categories: $categories
+  )
+}
+    `);
+
+export const useUpdateOrganizationTemplateMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateOrganizationTemplateMutation, TError, UpdateOrganizationTemplateMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateOrganizationTemplateMutation, TError, UpdateOrganizationTemplateMutationVariables, TContext>(
+      {
+    mutationKey: ['updateOrganizationTemplate'],
+    mutationFn: (variables?: UpdateOrganizationTemplateMutationVariables) => fetcher<UpdateOrganizationTemplateMutation, UpdateOrganizationTemplateMutationVariables>(UpdateOrganizationTemplateDocument, variables)(),
+    ...options
+  }
+    )};
 
 export const EnvironmentPromotionPreviewDocument = new TypedDocumentString(`
     query environmentPromotionPreview($resourceType: PromotionResourceType!, $sourceEnvironmentId: ID!, $sourceId: ID!, $targetEnvironmentId: ID!) {

@@ -3139,6 +3139,8 @@ export type Mutation = {
   provisionConnectedUserProjectWorkflows?: Maybe<Scalars['Boolean']['output']>;
   publishAutomationProject: Scalars['Boolean']['output'];
   publishCustomComponent: CustomComponent;
+  publishProjectOrganizationTemplate: Scalars['String']['output'];
+  publishWorkflowOrganizationTemplate: Scalars['String']['output'];
   /**
    * Records a user-attached workflow reference as a chat
    * artifact so it appears in the sidebar artifact list. Idempotent - re-attaching the same resource hits
@@ -3150,6 +3152,7 @@ export type Mutation = {
   removeFileInSkill: AiSkill;
   renameDataTable: Scalars['Boolean']['output'];
   renameDataTableColumn: Scalars['Boolean']['output'];
+  republishOrganizationTemplate: Scalars['Boolean']['output'];
   /**
    * Removes the workspace's own settings so it follows the tenant default again, and returns that default with
    * inherited set. Admin-only.
@@ -3189,6 +3192,7 @@ export type Mutation = {
    * anything is deleted.
    */
   truncateAiHubChatMessages?: Maybe<Scalars['Int']['output']>;
+  unpublishOrganizationTemplate: Scalars['Boolean']['output'];
   updateA2aProject?: Maybe<A2aProject>;
   updateA2aProjectWorkflowEnabled?: Maybe<A2aProjectWorkflow>;
   updateA2aProjectWorkflowParameters?: Maybe<A2aProjectWorkflow>;
@@ -3294,6 +3298,7 @@ export type Mutation = {
   updateMcpServerTags?: Maybe<Array<Maybe<Tag>>>;
   updateMcpServerUrl: Scalars['String']['output'];
   updateMcpTool?: Maybe<McpTool>;
+  updateOrganizationTemplate: Scalars['Boolean']['output'];
   updateTriggerSubscriptionWebhookUrl: TriggerSubscriptionWebhookSettings;
   updateUser: AdminUser;
   updateWebSearchProvider?: Maybe<Scalars['Boolean']['output']>;
@@ -4157,6 +4162,23 @@ export type MutationPublishCustomComponentArgs = {
 };
 
 
+export type MutationPublishProjectOrganizationTemplateArgs = {
+  categories: Array<Scalars['String']['input']>;
+  description: Scalars['String']['input'];
+  name: Scalars['String']['input'];
+  projectId: Scalars['ID']['input'];
+};
+
+
+export type MutationPublishWorkflowOrganizationTemplateArgs = {
+  categories: Array<Scalars['String']['input']>;
+  description: Scalars['String']['input'];
+  name: Scalars['String']['input'];
+  projectId: Scalars['ID']['input'];
+  workflowUuid: Scalars['String']['input'];
+};
+
+
 export type MutationRecordReferencedAiHubChatArtifactArgs = {
   input: RecordReferencedAiHubChatArtifactInput;
 };
@@ -4180,6 +4202,11 @@ export type MutationRenameDataTableArgs = {
 
 export type MutationRenameDataTableColumnArgs = {
   input: RenameColumnInput;
+};
+
+
+export type MutationRepublishOrganizationTemplateArgs = {
+  uuid: Scalars['String']['input'];
 };
 
 
@@ -4347,6 +4374,11 @@ export type MutationTruncateAiHubChatMessagesArgs = {
   keepMessage: Scalars['Boolean']['input'];
   messageId: Scalars['String']['input'];
   workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationUnpublishOrganizationTemplateArgs = {
+  uuid: Scalars['String']['input'];
 };
 
 
@@ -4805,6 +4837,14 @@ export type MutationUpdateMcpToolArgs = {
 };
 
 
+export type MutationUpdateOrganizationTemplateArgs = {
+  categories: Array<Scalars['String']['input']>;
+  description: Scalars['String']['input'];
+  name: Scalars['String']['input'];
+  uuid: Scalars['String']['input'];
+};
+
+
 export type MutationUpdateTriggerSubscriptionWebhookUrlArgs = {
   environmentId: Scalars['ID']['input'];
   webhookUrl: Scalars['String']['input'];
@@ -4928,6 +4968,33 @@ export type OptionsDataSource = {
   __typename?: 'OptionsDataSource';
   optionsLookupDependsOn?: Maybe<Array<Scalars['String']['output']>>;
 };
+
+export type OrganizationTemplate = {
+  __typename?: 'OrganizationTemplate';
+  categories: Array<Scalars['String']['output']>;
+  componentNames: Array<Scalars['String']['output']>;
+  createdBy?: Maybe<Scalars['String']['output']>;
+  description: Scalars['String']['output'];
+  lastModifiedDate: Scalars['Long']['output'];
+  name: Scalars['String']['output'];
+  republishable: Scalars['Boolean']['output'];
+  snapshotDate: Scalars['Long']['output'];
+  sourceLastPublishedVersion?: Maybe<Scalars['Int']['output']>;
+  sourceProjectId?: Maybe<Scalars['ID']['output']>;
+  sourceProjectName?: Maybe<Scalars['String']['output']>;
+  sourceProjectVersion: Scalars['Int']['output'];
+  sourceWorkflowUuid?: Maybe<Scalars['String']['output']>;
+  sourceWorkspaceId?: Maybe<Scalars['ID']['output']>;
+  sourceWorkspaceName?: Maybe<Scalars['String']['output']>;
+  type: OrganizationTemplateType;
+  uuid: Scalars['String']['output'];
+  workflowCount: Scalars['Int']['output'];
+};
+
+export enum OrganizationTemplateType {
+  Project = 'PROJECT',
+  Workflow = 'WORKFLOW'
+}
 
 export type ParameterDefinitionInput = {
   description?: InputMaybe<Scalars['String']['input']>;
@@ -5055,6 +5122,7 @@ export type ProjectTemplate = {
   authorSocialLinks: Array<Maybe<Scalars['String']['output']>>;
   categories: Array<Scalars['String']['output']>;
   components: Array<ComponentDefinitionTuple>;
+  contents: Array<TemplateContent>;
   description?: Maybe<Scalars['String']['output']>;
   featured: Scalars['Boolean']['output'];
   id?: Maybe<Scalars['ID']['output']>;
@@ -5546,6 +5614,10 @@ export type Query = {
   myWorkspaceRole?: Maybe<Scalars['String']['output']>;
   myWorkspaceScopes: Array<Scalars['String']['output']>;
   oauth2ConsentClient?: Maybe<OAuth2ConsentClient>;
+  organizationTemplate?: Maybe<OrganizationTemplate>;
+  organizationTemplateBySource?: Maybe<OrganizationTemplate>;
+  organizationTemplatePublishRefusal?: Maybe<Scalars['String']['output']>;
+  organizationTemplates: Array<OrganizationTemplate>;
   pendingApprovals?: Maybe<Array<Maybe<PendingApproval>>>;
   preBuiltProjectTemplates: Array<ProjectTemplate>;
   preBuiltWorkflowTemplates: Array<WorkflowTemplate>;
@@ -6603,6 +6675,32 @@ export type QueryOauth2ConsentClientArgs = {
 };
 
 
+export type QueryOrganizationTemplateArgs = {
+  uuid: Scalars['String']['input'];
+};
+
+
+export type QueryOrganizationTemplateBySourceArgs = {
+  projectId: Scalars['ID']['input'];
+  type: OrganizationTemplateType;
+  workflowUuid?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryOrganizationTemplatePublishRefusalArgs = {
+  projectId: Scalars['ID']['input'];
+  type: OrganizationTemplateType;
+  workflowUuid?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryOrganizationTemplatesArgs = {
+  category?: InputMaybe<Scalars['String']['input']>;
+  query?: InputMaybe<Scalars['String']['input']>;
+  type: OrganizationTemplateType;
+};
+
+
 export type QueryPendingApprovalsArgs = {
   environmentId?: InputMaybe<Scalars['Int']['input']>;
 };
@@ -7103,6 +7201,12 @@ export type TaskDispatcherDefinition = {
   title?: Maybe<Scalars['String']['output']>;
   variablePropertiesDefined?: Maybe<Scalars['Boolean']['output']>;
   version: Scalars['Int']['output'];
+};
+
+export type TemplateContent = {
+  __typename?: 'TemplateContent';
+  count: Scalars['Int']['output'];
+  directory: Scalars['String']['output'];
 };
 
 export enum TemplateSource {
