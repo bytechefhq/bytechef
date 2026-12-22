@@ -21,6 +21,7 @@ import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {Label} from '@/components/ui/label';
 import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
+import pickChangedValues from '@/pages/platform/mcp-servers/utils/pickChangedValues';
 import Properties from '@/pages/platform/workflow-editor/components/properties/Properties';
 import {ConnectionI, WorkflowMockProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import {COMMAND_INTENT_KEYS} from '@/shared/command-bar/types';
@@ -269,6 +270,14 @@ const ConnectionDialog = ({
 
     const selectedComponentName = selectedComponentDefinition?.name || connection?.componentName;
 
+    const connectionStore = storesData?.connectionCredentialStores?.find(
+        (store) => store.type === connection?.credentialStoreType
+    );
+
+    const reloadsCredentials = isEdit && !!connectionStore?.readOnly;
+
+    const updateCredentialsLabel = reloadsCredentials ? 'Reload credentials' : 'Update credentials';
+
     const canUpdateCredentials = isEdit && !!useUpdateConnectionCredentialsMutation && !connection?.managed;
 
     const canEditConnectionProperties = isEdit && !!connectionPropertiesEditable;
@@ -311,9 +320,15 @@ const ConnectionDialog = ({
 
     const credentialsMutation = useUpdateConnectionCredentialsMutation?.({
         onSuccess: () => {
-            toast('Credentials updated', {
-                description: 'The new credentials were saved. They are verified the next time the connection runs.',
-            });
+            if (reloadsCredentials) {
+                toast('Credentials reloaded', {
+                    description: 'They are verified the next time the connection runs.',
+                });
+            } else {
+                toast('Credentials updated', {
+                    description: 'The new credentials were saved. They are verified the next time the connection runs.',
+                });
+            }
 
             handleConnectionSuccess();
         },
@@ -357,7 +372,7 @@ const ConnectionDialog = ({
 
     const showAuthorizations = authorizationsExists && authorizationOptions.length > 1;
 
-    const isEnteringCredentials = !connection?.id || isUpdatingCredentials;
+    const isEnteringCredentials = !connection?.id || (isUpdatingCredentials && !reloadsCredentials);
 
     const registeringExisting = !!watch('registeringExisting');
 
@@ -741,6 +756,14 @@ const ConnectionDialog = ({
     }
 
     function saveConnection(additionalParameters?: object) {
+        if (isUpdatingCredentials && credentialsMutation && reloadsCredentials) {
+            return credentialsMutation.mutateAsync({
+                id: connection!.id,
+                parameters: {},
+                version: connection!.version,
+            } as ConnectionI);
+        }
+
         if (isUpdatingCredentials && credentialsMutation) {
             const {parameters} = getValues();
 
@@ -763,12 +786,24 @@ const ConnectionDialog = ({
         if (connection?.id) {
             const {name, parameters, shared, tags} = getValues();
 
+            const connectionPropertyValues = getConnectionPropertyValues(parameters);
+
+            const changedConnectionPropertyValues = pickChangedValues(
+                connectionPropertyValues,
+                getConnectionPropertyValues(connection.connectionParameters as {[key: string]: object} | undefined),
+                () => false
+            );
+
+            const connectionPropertiesChanged = Object.keys(changedConnectionPropertyValues).length > 0;
+
             connectionMutation.mutate({
                 id: connection?.id,
                 name,
                 tags,
                 version: connection.version,
-                ...(canSaveConnectionProperties ? {parameters: getConnectionPropertyValues(parameters)} : {}),
+                ...(canSaveConnectionProperties && connectionPropertiesChanged
+                    ? {parameters: connectionPropertyValues}
+                    : {}),
                 ...(showSharedOption ? {shared} : {}),
             } as ConnectionI);
         } else {
@@ -934,10 +969,17 @@ const ConnectionDialog = ({
                                             <AlertTitle>These credentials were rejected</AlertTitle>
 
                                             <AlertDescription>
-                                                Workflows using this connection are blocked until new credentials are
-                                                saved.
+                                                {reloadsCredentials
+                                                    ? 'Workflows using this connection are blocked until its credentials are reloaded.'
+                                                    : 'Workflows using this connection are blocked until new credentials are saved.'}
                                             </AlertDescription>
                                         </Alert>
+                                    )}
+
+                                    {isUpdatingCredentials && reloadsCredentials && connectionStore && (
+                                        <p className="text-sm text-muted-foreground">
+                                            {`Change the secret in ${connectionCredentialStoreLabels[connectionStore.type]}, then reload the credentials here.`}
+                                        </p>
                                     )}
 
                                     {!connection?.id && (
@@ -1567,7 +1609,7 @@ const ConnectionDialog = ({
                                         type="button"
                                         variant="outline"
                                     >
-                                        <KeyRoundIcon /> Update credentials
+                                        <KeyRoundIcon /> {updateCredentialsLabel}
                                     </Button>
                                 )}
 
@@ -1583,7 +1625,7 @@ const ConnectionDialog = ({
                                 {!showOAuth2Step && (
                                     <Button
                                         disabled={!formState.isValid}
-                                        label={isUpdatingCredentials ? 'Update credentials' : 'Save'}
+                                        label={isUpdatingCredentials ? updateCredentialsLabel : 'Save'}
                                         onClick={handleSubmit(() => saveConnection())}
                                         type="submit"
                                     />
