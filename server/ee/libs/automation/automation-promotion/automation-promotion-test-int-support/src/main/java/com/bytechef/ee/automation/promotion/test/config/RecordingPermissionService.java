@@ -77,6 +77,13 @@ public class RecordingPermissionService implements PermissionService {
     }
 
     @Override
+    public boolean hasResourceScopeIfProjectWorkflow(
+        String workflowId, Serializable id, String resourceType, String scope) {
+
+        return granted;
+    }
+
+    @Override
     public boolean hasWorkflowScope(String workflowId, String scope) {
         return granted;
     }

@@ -22,17 +22,22 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.domain.WorkspaceConnection;
+import com.bytechef.automation.configuration.security.WorkspaceConnectionExtension;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.exception.ConfigurationException;
@@ -43,6 +48,7 @@ import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.oauth2.service.OAuth2AuthorizationContextService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.security.util.SecurityUtils;
@@ -57,10 +63,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -103,6 +111,18 @@ class WorkspaceConnectionFacadeTest {
     private WorkflowTestConfigurationService workflowTestConfigurationService;
 
     @Mock
+    private ProjectDeploymentService projectDeploymentService;
+
+    @Mock
+    private ProjectWorkflowService projectWorkflowService;
+
+    @Mock
+    private WorkflowService workflowService;
+
+    @Mock
+    private WorkspaceConnectionExtension workspaceConnectionExtension;
+
+    @Mock
     private WorkspaceConnectionService workspaceConnectionService;
 
     @Mock
@@ -124,9 +144,75 @@ class WorkspaceConnectionFacadeTest {
 
         workspaceConnectionFacade = new WorkspaceConnectionFacadeImpl(
             connectionFacade, connectionLifecycleFacade, connectionService, resourceVisibilityResolver, emptyProvider,
-            permissionService, projectDeploymentWorkflowService, projectService, userService,
-            workflowTestConfigurationService,
-            workspaceConnectionService, workspaceFacade);
+            permissionService, projectDeploymentService, projectDeploymentWorkflowService, projectService,
+            projectWorkflowService, userService, workflowService, workflowTestConfigurationService,
+            workspaceConnectionService, workspaceFacade, extensionProvider());
+    }
+
+    @Test
+    void testGetConnectionIdsLeavesOutConnectionsTheCallerCannotSee() {
+        WorkspaceConnection visibleWorkspaceConnection = new WorkspaceConnection(10L, WORKSPACE_ID);
+        WorkspaceConnection hiddenWorkspaceConnection = new WorkspaceConnection(11L, WORKSPACE_ID);
+
+        when(workspaceConnectionService.getWorkspaceConnections(WORKSPACE_ID))
+            .thenReturn(List.of(visibleWorkspaceConnection, hiddenWorkspaceConnection));
+
+        List<Connection> connections = List.of(
+            createConnection(10L, ResourceVisibility.WORKSPACE), createConnection(11L, ResourceVisibility.PRIVATE));
+
+        when(connectionService.getConnections(any(), any(), any(), any(), any())).thenReturn(connections);
+        when(resourceVisibilityResolver.filterVisibleIds(eq("Connection"), eq(WORKSPACE_ID), any()))
+            .thenReturn(Set.of(10L));
+
+        assertThat(workspaceConnectionFacade.getConnectionIds(WORKSPACE_ID, 0L)).containsExactly(10L);
+    }
+
+    @Test
+    void testGetConnectionsListsTheSharedConnectionsOfTheExtension() {
+        WorkspaceConnection workspaceConnection = new WorkspaceConnection(10L, WORKSPACE_ID);
+
+        when(workspaceConnectionService.getWorkspaceConnections(WORKSPACE_ID)).thenReturn(List.of(workspaceConnection));
+        when(workspaceConnectionExtension.getSharedConnectionIds()).thenReturn(List.of(20L));
+
+        workspaceConnectionFacade.getConnections(WORKSPACE_ID, null, null, null, null);
+
+        verify(connectionFacade).getConnections(
+            null, null, List.of(10L, 20L), null, null, PlatformType.AUTOMATION);
+    }
+
+    @Test
+    void testDeleteCallsTheExtensionBeforeTheConnectionIsDeleted() {
+        Connection connection = createConnection(10L, ResourceVisibility.PRIVATE);
+
+        connection.setType(PlatformType.AUTOMATION);
+
+        when(connectionService.getConnection(10L)).thenReturn(connection);
+
+        workspaceConnectionFacade.delete(10L);
+
+        InOrder inOrder = inOrder(workspaceConnectionExtension, connectionFacade);
+
+        inOrder.verify(workspaceConnectionExtension)
+            .beforeDelete(10L);
+        inOrder.verify(connectionFacade)
+            .delete(10L);
+    }
+
+    private ObjectProvider<WorkspaceConnectionExtension> extensionProvider() {
+        StaticListableBeanFactory staticListableBeanFactory = new StaticListableBeanFactory();
+
+        staticListableBeanFactory.addBean("workspaceConnectionExtension", workspaceConnectionExtension);
+
+        return staticListableBeanFactory.getBeanProvider(WorkspaceConnectionExtension.class);
+    }
+
+    private static Connection createConnection(long id, ResourceVisibility visibility) {
+        Connection connection = new Connection();
+
+        connection.setId(id);
+        connection.setVisibility(visibility);
+
+        return connection;
     }
 
     @Test
@@ -296,9 +382,9 @@ class WorkspaceConnectionFacadeTest {
 
             WorkspaceConnectionFacadeImpl facadeWithMetrics = new WorkspaceConnectionFacadeImpl(
                 connectionFacade, connectionLifecycleFacade, connectionService, resourceVisibilityResolver, provider,
-                permissionService, projectDeploymentWorkflowService, projectService, userService,
-                workflowTestConfigurationService,
-                workspaceConnectionService, workspaceFacade);
+                permissionService, projectDeploymentService, projectDeploymentWorkflowService, projectService,
+                projectWorkflowService, userService, workflowService, workflowTestConfigurationService,
+                workspaceConnectionService, workspaceFacade, extensionProvider());
 
             stubCurrentUserIsWorkspaceMember(securityUtils);
 
@@ -342,9 +428,9 @@ class WorkspaceConnectionFacadeTest {
 
             WorkspaceConnectionFacadeImpl facadeWithMetrics = new WorkspaceConnectionFacadeImpl(
                 connectionFacade, connectionLifecycleFacade, connectionService, resourceVisibilityResolver, provider,
-                permissionService, projectDeploymentWorkflowService, projectService, userService,
-                workflowTestConfigurationService,
-                workspaceConnectionService, workspaceFacade);
+                permissionService, projectDeploymentService, projectDeploymentWorkflowService, projectService,
+                projectWorkflowService, userService, workflowService, workflowTestConfigurationService,
+                workspaceConnectionService, workspaceFacade, extensionProvider());
 
             stubCurrentUserIsWorkspaceMember(securityUtils);
 
@@ -385,9 +471,9 @@ class WorkspaceConnectionFacadeTest {
 
             WorkspaceConnectionFacadeImpl facadeWithMetrics = new WorkspaceConnectionFacadeImpl(
                 connectionFacade, connectionLifecycleFacade, connectionService, resourceVisibilityResolver, provider,
-                permissionService, projectDeploymentWorkflowService, projectService, userService,
-                workflowTestConfigurationService,
-                workspaceConnectionService, workspaceFacade);
+                permissionService, projectDeploymentService, projectDeploymentWorkflowService, projectService,
+                projectWorkflowService, userService, workflowService, workflowTestConfigurationService,
+                workspaceConnectionService, workspaceFacade, extensionProvider());
 
             stubCurrentUserIsWorkspaceMember(securityUtils);
 
@@ -506,7 +592,8 @@ class WorkspaceConnectionFacadeTest {
             com.bytechef.platform.connection.facade.ConnectionFacadeImpl realConnectionFacade =
                 new com.bytechef.platform.connection.facade.ConnectionFacadeImpl(
                     connectionDefinitionService, exemptionProvider, realDepConnectionService, "CE",
-                    jobPrincipalAccessorRegistry, oAuth2Service, tagService, testConfigService, emptyProvider);
+                    jobPrincipalAccessorRegistry, mock(OAuth2AuthorizationContextService.class), oAuth2Service,
+                    tagService, testConfigService, emptyProvider);
 
             // Capture the Connection passed to the persistence layer — that's the moment of truth.
             // The real ConnectionFacadeImpl.create call path writes connection.setVisibility(WORKSPACE)
@@ -526,8 +613,10 @@ class WorkspaceConnectionFacadeTest {
 
             WorkspaceConnectionFacadeImpl workspaceFacadeWithRealChain = new WorkspaceConnectionFacadeImpl(
                 realConnectionFacade, connectionLifecycleFacade, connectionService, resourceVisibilityResolver,
-                emptyProvider, permissionService, projectDeploymentWorkflowService, projectService, userService,
-                workflowTestConfigurationService, workspaceConnectionService, workspaceFacade);
+                emptyProvider, permissionService, projectDeploymentService, projectDeploymentWorkflowService,
+                projectService,
+                projectWorkflowService, userService, workflowService, workflowTestConfigurationService,
+                workspaceConnectionService, workspaceFacade, extensionProvider());
 
             ConnectionDTO requestDto = ConnectionDTO.builder()
                 .componentName("dummy")

@@ -24,6 +24,7 @@ import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepos
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.automation.configuration.security.ConnectionEnvironmentResolver;
 import com.bytechef.automation.configuration.security.ConnectionOwnershipResolver;
+import com.bytechef.automation.configuration.security.WorkspaceConnectionExtension;
 import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -502,9 +503,12 @@ class WorkspaceConnectionFacadeCredentialsIntTest {
 
             return new WorkspaceConnectionFacadeImpl(
                 connectionFacade, mock(ConnectionLifecycleFacade.class), connectionService, resourceVisibilityResolver,
-                new StaticListableBeanFactory().getBeanProvider(MeterRegistry.class), permissionService, mock(ProjectDeploymentService.class),
-                mock(ProjectDeploymentWorkflowService.class), mock(ProjectService.class), mock(ProjectWorkflowService.class), userService, mock(WorkflowService.class),
-                mock(WorkflowTestConfigurationService.class), workspaceConnectionService, mock(WorkspaceFacade.class));
+                new StaticListableBeanFactory().getBeanProvider(MeterRegistry.class), permissionService,
+                mock(ProjectDeploymentService.class),
+                mock(ProjectDeploymentWorkflowService.class), mock(ProjectService.class),
+                mock(ProjectWorkflowService.class), userService, mock(WorkflowService.class),
+                mock(WorkflowTestConfigurationService.class), workspaceConnectionService, mock(WorkspaceFacade.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkspaceConnectionExtension.class));
         }
 
         @Bean

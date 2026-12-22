@@ -18,10 +18,12 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.audit.WorkspaceConnectionAuditEvents;
+import com.bytechef.automation.configuration.audit.WorkspaceConnectionCreatedAuditMapper;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacadeImpl;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.security.WorkspaceConnectionExtension;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -42,6 +44,7 @@ import com.bytechef.platform.connection.exception.ConnectionErrorType;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade;
@@ -55,6 +58,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -77,7 +81,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @ActiveProfiles("testint")
 @Import({
     PostgreSQLContainerConfiguration.class,
-    WorkspaceConnectionChangeAuditIntTest.WorkspaceConnectionFacadeConfiguration.class
+    WorkspaceConnectionChangeAuditIntTest.WorkspaceConnectionFacadeConfiguration.class,
+    WorkspaceConnectionCreatedAuditMapper.class
 })
 class WorkspaceConnectionChangeAuditIntTest {
 
@@ -139,6 +144,12 @@ class WorkspaceConnectionChangeAuditIntTest {
             .thenReturn(CONNECTION_ID);
         when(connectionFacade.getConnection(CONNECTION_ID)).thenReturn(connectionDTO);
 
+        Connection connection = createConnection(PlatformType.AUTOMATION);
+
+        connection.setVisibility(ResourceVisibility.PRIVATE);
+
+        when(connectionService.fetchConnection(CONNECTION_ID)).thenReturn(Optional.of(connection));
+
         workspaceConnectionFacade.create(WORKSPACE_ID, connectionDTO);
 
         PersistentAuditEvent persistentAuditEvent = findSingleEvent();
@@ -152,6 +163,7 @@ class WorkspaceConnectionChangeAuditIntTest {
             .containsEntry("name", "GitHub")
             .containsEntry("componentName", "github")
             .containsEntry("environmentId", "1")
+            .containsEntry("visibility", "PRIVATE")
             .doesNotContainKey("dataError");
         assertThat(persistentAuditEvent.getData()
             .values()).noneMatch(value -> value.contains(CONFIDENTIAL_TOKEN));
@@ -284,9 +296,12 @@ class WorkspaceConnectionChangeAuditIntTest {
 
             return new WorkspaceConnectionFacadeImpl(
                 connectionFacade, mock(ConnectionLifecycleFacade.class), connectionService,
-                mock(ResourceVisibilityResolver.class), mock(ObjectProvider.class), mock(PermissionService.class), mock(ProjectDeploymentService.class),
-                mock(ProjectDeploymentWorkflowService.class), mock(ProjectService.class), mock(ProjectWorkflowService.class), userService, mock(WorkflowService.class),
-                mock(WorkflowTestConfigurationService.class), mock(WorkspaceConnectionService.class), workspaceFacade);
+                mock(ResourceVisibilityResolver.class), mock(ObjectProvider.class), mock(PermissionService.class),
+                mock(ProjectDeploymentService.class),
+                mock(ProjectDeploymentWorkflowService.class), mock(ProjectService.class),
+                mock(ProjectWorkflowService.class), userService, mock(WorkflowService.class),
+                mock(WorkflowTestConfigurationService.class), mock(WorkspaceConnectionService.class), workspaceFacade,
+                new StaticListableBeanFactory().getBeanProvider(WorkspaceConnectionExtension.class));
         }
     }
 }

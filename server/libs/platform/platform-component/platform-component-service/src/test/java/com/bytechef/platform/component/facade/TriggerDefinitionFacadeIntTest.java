@@ -111,7 +111,7 @@ class TriggerDefinitionFacadeIntTest {
 
         triggerDefinitionFacade.executeWebhookDisable(
             COMPONENT_NAME, 1, "newEvent", Map.of(), WORKFLOW_EXECUTION_ID, Map.of("subscription", "sub1"),
-            pendingConnection.getId());
+            pendingConnection.getId(), 0L);
 
         assertThat(facadeTestComponentHandler.getInvocations()).containsExactly("webhookDisable:sub1@C1");
     }

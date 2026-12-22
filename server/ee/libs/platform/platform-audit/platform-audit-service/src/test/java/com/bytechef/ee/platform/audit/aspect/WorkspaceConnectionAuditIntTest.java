@@ -20,6 +20,7 @@ import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacadeImp
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
 import com.bytechef.automation.configuration.security.AutomationPermissionEvaluator;
+import com.bytechef.automation.configuration.security.WorkspaceConnectionExtension;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -48,6 +49,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -110,6 +112,7 @@ class WorkspaceConnectionAuditIntTest {
         authenticate(AuthorityConstants.ADMIN);
 
         when(permissionService.hasResourceScope(CONNECTION_ID, "Connection", "CONNECTION_DELETE")).thenReturn(true);
+        when(permissionService.isTenantAdmin()).thenReturn(true);
 
         workspaceConnectionFacade.disconnectConnection(CONNECTION_ID);
 
@@ -129,6 +132,7 @@ class WorkspaceConnectionAuditIntTest {
         authenticate(AuthorityConstants.ADMIN);
 
         when(permissionService.hasResourceScope(CONNECTION_ID, "Connection", "CONNECTION_DELETE")).thenReturn(true);
+        when(permissionService.isTenantAdmin()).thenReturn(true);
 
         doThrow(new IllegalStateException("boom")).when(projectDeploymentWorkflowService)
             .deleteProjectDeploymentWorkflowConnection(CONNECTION_ID);
@@ -232,10 +236,13 @@ class WorkspaceConnectionAuditIntTest {
 
             return new WorkspaceConnectionFacadeImpl(
                 mock(ConnectionFacade.class), mock(ConnectionLifecycleFacade.class), connectionService,
-                mock(ResourceVisibilityResolver.class), mock(ObjectProvider.class), mock(PermissionService.class), mock(ProjectDeploymentService.class),
-                projectDeploymentWorkflowService, mock(ProjectService.class), mock(ProjectWorkflowService.class), mock(UserService.class), mock(WorkflowService.class),
+                mock(ResourceVisibilityResolver.class), mock(ObjectProvider.class), mock(PermissionService.class),
+                mock(ProjectDeploymentService.class),
+                projectDeploymentWorkflowService, mock(ProjectService.class), mock(ProjectWorkflowService.class),
+                mock(UserService.class), mock(WorkflowService.class),
                 mock(WorkflowTestConfigurationService.class), mock(WorkspaceConnectionService.class),
-                mock(WorkspaceFacade.class));
+                mock(WorkspaceFacade.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkspaceConnectionExtension.class));
         }
     }
 }
