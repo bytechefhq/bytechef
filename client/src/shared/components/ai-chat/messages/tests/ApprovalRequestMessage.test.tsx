@@ -376,6 +376,18 @@ describe('ApprovalRequestMessage', () => {
             expect(screen.getByLabelText('Comment (optional)')).toBeEnabled();
         });
 
+        it('names the called workflow that asks', () => {
+            render(toTestRunCard({workflowLabel: 'Refund customer'}), {wrapper: toResolution(true)});
+
+            expect(screen.getByText('Asked by the called workflow \u201cRefund customer\u201d.')).toBeInTheDocument();
+        });
+
+        it('names no called workflow when the run itself asks', () => {
+            render(toTestRunCard({}), {wrapper: toResolution(true)});
+
+            expect(screen.queryByText(/^Asked by the called workflow/)).not.toBeInTheDocument();
+        });
+
         it('renders without a title and a description', () => {
             render(toTestRunCard({formDescription: undefined, formTitle: undefined}), {wrapper: toResolution(true)});
 
