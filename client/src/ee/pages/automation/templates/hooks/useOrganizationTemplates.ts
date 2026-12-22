@@ -1,8 +1,11 @@
+import {getTemplateCategoryLabel} from '@/pages/automation/templates/constants/templateCategories';
+import {matchesTemplateQuery} from '@/pages/automation/templates/project-templates/utils/projectTemplateGallery';
 import {
     OrganizationTemplateType,
     OrganizationTemplatesQuery,
     useOrganizationTemplatesQuery,
 } from '@/shared/middleware/graphql';
+import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {EditionType, useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useMemo} from 'react';
 
@@ -23,6 +26,8 @@ interface OrganizationTemplatesI {
     searchMatches: OrganizationTemplateItemType[];
 }
 
+const splitCamelCase = (text: string) => text.replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, '$1 $2');
+
 export const useOrganizationTemplates = ({
     category,
     query,
@@ -34,17 +39,30 @@ export const useOrganizationTemplates = ({
 
     const allOrganizationTemplates = useMemo(() => data?.organizationTemplates ?? [], [data]);
 
+    const {data: componentDefinitions} = useGetComponentDefinitionsQuery(
+        {actionDefinitions: true, clusterElementDefinitions: true, triggerDefinitions: true},
+        allOrganizationTemplates.length > 0
+    );
+
     const searchMatches = useMemo(() => {
-        if (!query?.trim()) {
-            return allOrganizationTemplates;
-        }
-
-        const normalizedQuery = query.toLowerCase();
-
-        return allOrganizationTemplates.filter(({description, name}) =>
-            [name, description].some((text) => text.toLowerCase().includes(normalizedQuery))
+        const titlesByComponentName = new Map(
+            (componentDefinitions ?? []).map(({name, title}): [string, string | undefined] => [name, title])
         );
-    }, [allOrganizationTemplates, query]);
+
+        return allOrganizationTemplates.filter(({categories, componentNames, description, name}) =>
+            matchesTemplateQuery(
+                {
+                    apps: componentNames.map((componentName) => ({
+                        title: titlesByComponentName.get(componentName) || splitCamelCase(componentName),
+                    })),
+                    categoryLabels: categories.map(getTemplateCategoryLabel),
+                    description,
+                    name,
+                },
+                query
+            )
+        );
+    }, [allOrganizationTemplates, componentDefinitions, query]);
 
     const organizationTemplates = useMemo(
         () => (category ? searchMatches.filter(({categories}) => categories.includes(category)) : searchMatches),
