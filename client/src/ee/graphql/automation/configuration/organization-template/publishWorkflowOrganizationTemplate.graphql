@@ -1,0 +1,15 @@
+mutation publishWorkflowOrganizationTemplate(
+    $projectId: ID!
+    $workflowUuid: String!
+    $name: String!
+    $description: String!
+    $categories: [String!]!
+) {
+    publishWorkflowOrganizationTemplate(
+        projectId: $projectId
+        workflowUuid: $workflowUuid
+        name: $name
+        description: $description
+        categories: $categories
+    )
+}
