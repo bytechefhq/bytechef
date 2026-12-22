@@ -15,12 +15,12 @@ import {
 import {WorkflowTestExecutionFromJSON} from '@/shared/middleware/platform/workflow/test/models/WorkflowTestExecution';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {AskUserQuestionEventI, formatAskUserQuestionMessage} from '@/shared/util/assistant-message-utils';
+import {registerWorkflowTestRun} from '@/shared/util/mountedWorkflowTestRuns';
 import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
 import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {extractStreamChunk} from '@/shared/util/stream-utils';
 import {withStopOnAbandonedStart} from '@/shared/util/testRunRequest';
 import {getTestWorkflowAttachRequest} from '@/shared/util/testWorkflow-utils';
-import {registerWorkflowTestRunDrop} from '@/shared/util/workflowTestRunDrops';
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -580,7 +580,10 @@ export function useWorkflowTestStream({
         [dropRun, runKey]
     );
 
-    useEffect(() => registerWorkflowTestRunDrop(dropRun), [dropRun]);
+    useEffect(
+        () => registerWorkflowTestRun({drop: dropRun, isWorking: () => streamRequest !== null}),
+        [dropRun, streamRequest]
+    );
 
     return {
         attachToRun,
