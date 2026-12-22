@@ -84,6 +84,10 @@ Package com.bytechef.ee.ai.hub.tool uses package com.bytechef.ee.ai.hub.service,
 Package com.bytechef.ee.ai.hub.tool uses package com.bytechef.ee.ai.hub.skill, which leads back to it
 Package com.bytechef.ee.ai.hub.tool uses package com.bytechef.ee.ai.hub.toolsearch, which leads back to it
 Package com.bytechef.ee.ai.hub.toolsearch uses package com.bytechef.ee.ai.hub.tool, which leads back to it
+Package com.bytechef.ee.automation.app.security uses package com.bytechef.ee.automation.app.service, which leads back to it
+Package com.bytechef.ee.automation.app.service uses package com.bytechef.ee.automation.app.workflow, which leads back to it
+Package com.bytechef.ee.automation.app.workflow uses package com.bytechef.ee.automation.app.security, which leads back to it
+Package com.bytechef.ee.automation.app.workflow uses package com.bytechef.ee.automation.app.service, which leads back to it
 Package com.bytechef.ee.automation.configuration.facade uses package com.bytechef.ee.automation.configuration.service, which leads back to it
 Package com.bytechef.ee.automation.configuration.service uses package com.bytechef.ee.automation.configuration.facade, which leads back to it
 Package com.bytechef.ee.embedded.ai.mcp.facade uses package com.bytechef.ee.embedded.configuration.facade, which leads back to it
@@ -113,6 +117,7 @@ Package com.bytechef.platform.ai.tool.util uses package com.bytechef.platform.ai
 Package com.bytechef.platform.ai.tool.util uses package com.bytechef.platform.component.definition, which leads back to it
 Package com.bytechef.platform.ai.tool.util uses package com.bytechef.platform.component.domain, which leads back to it
 Package com.bytechef.platform.ai.tool.util uses package com.bytechef.platform.component.facade, which leads back to it
+Package com.bytechef.platform.ai.tool.util uses package com.bytechef.platform.component.util, which leads back to it
 Package com.bytechef.platform.billing.client uses package com.bytechef.platform.billing.config, which leads back to it
 Package com.bytechef.platform.billing.config uses package com.bytechef.platform.billing.job, which leads back to it
 Package com.bytechef.platform.billing.facade uses package com.bytechef.platform.billing.client, which leads back to it
@@ -224,6 +229,7 @@ Package com.bytechef.platform.component.task.handler uses package com.bytechef.p
 Package com.bytechef.platform.component.util uses package com.bytechef.platform.component.domain, which leads back to it
 Package com.bytechef.platform.component.util uses package com.bytechef.platform.component.exception, which leads back to it
 Package com.bytechef.platform.component.util uses package com.bytechef.platform.component.rule, which leads back to it
+Package com.bytechef.platform.configuration.domain uses package com.bytechef.platform.connection.domain, which leads back to it
 Package com.bytechef.platform.configuration.dto uses package com.bytechef.platform.component.definition.ai.agent, which leads back to it
 Package com.bytechef.platform.configuration.dto uses package com.bytechef.platform.component.domain, which leads back to it
 Package com.bytechef.platform.configuration.dto uses package com.bytechef.platform.configuration.service, which leads back to it
@@ -233,10 +239,12 @@ Package com.bytechef.platform.configuration.facade uses package com.bytechef.pla
 Package com.bytechef.platform.configuration.output uses package com.bytechef.platform.configuration.facade, which leads back to it
 Package com.bytechef.platform.configuration.service uses package com.bytechef.platform.configuration.dto, which leads back to it
 Package com.bytechef.platform.connection.aiprovider uses package com.bytechef.platform.configuration.service, which leads back to it
+Package com.bytechef.platform.connection.domain uses package com.bytechef.platform.security.domain, which leads back to it
 Package com.bytechef.platform.scheduler uses package com.bytechef.platform.scheduler.job, which leads back to it
 Package com.bytechef.platform.scheduler.job uses package com.bytechef.platform.workflow.execution.facade, which leads back to it
 Package com.bytechef.platform.scheduler.jobrunr uses package com.bytechef.platform.scheduler.jobrunr.job, which leads back to it
 Package com.bytechef.platform.scheduler.jobrunr.job uses package com.bytechef.platform.scheduler.jobrunr, which leads back to it
+Package com.bytechef.platform.security.domain uses package com.bytechef.platform.configuration.domain, which leads back to it
 Package com.bytechef.platform.security.web.authentication uses package com.bytechef.platform.security.web.mcp, which leads back to it
 Package com.bytechef.platform.security.web.configurer uses package com.bytechef.platform.security.web.authentication, which leads back to it
 Package com.bytechef.platform.security.web.configurer uses package com.bytechef.platform.security.web.filter, which leads back to it
