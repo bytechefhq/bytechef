@@ -50,7 +50,7 @@ const AgentToolRow = ({element, isBusy, onConfigure, onDelete, onRequiresApprova
                 mcpServer={mcpServer}
             />
 
-            <div className="flex items-center gap-1">
+            <div className="mr-1 flex min-h-8 items-center gap-1">
                 {toolSelection?.filterType === 'permissions' ? (
                     <Badge label={toolSelection.summary} styleType="secondary-filled" weight="regular" />
                 ) : (
@@ -67,7 +67,7 @@ const AgentToolRow = ({element, isBusy, onConfigure, onDelete, onRequiresApprova
                     <Tooltip>
                         <TooltipTrigger
                             aria-label="Configure on the workflow canvas"
-                            className="flex size-8 items-center justify-center text-muted-foreground"
+                            className="flex size-6 items-center justify-center text-muted-foreground"
                         >
                             <WorkflowIcon className="size-4" />
                         </TooltipTrigger>
@@ -82,7 +82,7 @@ const AgentToolRow = ({element, isBusy, onConfigure, onDelete, onRequiresApprova
                         aria-label="Configure tool"
                         icon={<SettingsIcon />}
                         onClick={() => onConfigure(element)}
-                        size="iconSm"
+                        size="iconXs"
                         variant="ghost"
                     />
                 )}
@@ -91,7 +91,7 @@ const AgentToolRow = ({element, isBusy, onConfigure, onDelete, onRequiresApprova
                     aria-label="Delete tool"
                     icon={<Trash2Icon />}
                     onClick={() => onDelete(element)}
-                    size="iconSm"
+                    size="iconXs"
                     variant="destructiveGhost"
                 />
             </div>
