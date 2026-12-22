@@ -19,6 +19,7 @@ package com.bytechef.platform.configuration.facade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Edits a workflow definition by naming the nodes to change. Nothing is persisted.
@@ -38,9 +39,7 @@ public interface WorkflowEditFacade {
      */
     WorkflowEditResult applyOperations(String definition, List<? extends WorkflowOperation> operations);
 
-    sealed interface WorkflowOperation permits SetParameters, DeleteParameters, RemoveNode {
-
-        String node();
+    sealed interface WorkflowOperation permits SetParameters, DeleteParameters, RemoveNode, PutTask {
     }
 
     /**
@@ -73,14 +72,44 @@ public interface WorkflowEditFacade {
     }
 
     /**
+     * Replaces the task of the same name or, when there is none, adds the task. A replaced task keeps its place and the
+     * fields and nested nodes the given task leaves out; when its type changes, only those that still apply. Nodes
+     * without a name get one.
+     *
+     * @param task     the task, with at least its type
+     * @param position where a new task goes, or {@code null} for the end of the workflow
+     */
+    @SuppressFBWarnings("EI")
+    record PutTask(Map<String, ?> task, @Nullable TaskPosition position) implements WorkflowOperation {
+    }
+
+    /**
+     * The place of a new task: next to a node, or in a slot of a task that holds nested tasks.
+     *
+     * @param after       the name of the task or trigger it follows
+     * @param before      the name of the task it precedes
+     * @param parent      the name of the task that will hold it
+     * @param slot        the slot of the parent, such as {@code caseTrue}; optional when the parent has only one
+     * @param index       the index in the slot, or {@code null} for its end
+     * @param caseKey     the key of the case, for the slot {@code cases}; an unknown key adds a case
+     * @param branchIndex the index of the branch, for the slot {@code branches}; the number of branches adds one
+     */
+    record TaskPosition(
+        @Nullable String after, @Nullable String before, @Nullable String parent, @Nullable String slot,
+        @Nullable Integer index, @Nullable String caseKey, @Nullable Integer branchIndex) {
+    }
+
+    /**
      * @param definition the new definition
      * @param modified   whether the new definition differs from the given one
-     * @param changed    the names of the remaining nodes that differ from before
+     * @param created    the names of the nodes that are new
+     * @param changed    the names of the remaining nodes that differ from before or sit in another slot
      * @param removed    the names of the nodes that are gone, nested ones included
      * @param warnings   what the caller should check
      */
     @SuppressFBWarnings("EI")
     record WorkflowEditResult(
-        String definition, boolean modified, List<String> changed, List<String> removed, List<String> warnings) {
+        String definition, boolean modified, List<String> created, List<String> changed, List<String> removed,
+        List<String> warnings) {
     }
 }

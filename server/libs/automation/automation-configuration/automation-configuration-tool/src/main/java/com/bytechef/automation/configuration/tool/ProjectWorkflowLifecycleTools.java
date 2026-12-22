@@ -119,7 +119,7 @@ public class ProjectWorkflowLifecycleTools {
     }
 
     @Tool(
-        description = "Update a workflow: replace its whole definition, or change parameters of existing nodes and remove nodes with operations. Base it on the version returned by getWorkflow or the previous updateWorkflow call; if the workflow changed since then the update is rejected and the error says what to read again. The definition is validated first: if it has errors, nothing is saved and the errors are listed, so fix them and call this again with the same version. Warnings, such as a missing connection, are returned after a successful save along with the workflow id, name and new version."
+        description = "Update a workflow: replace its whole definition, or change parameters and add, replace or remove tasks with operations. Base it on the version returned by getWorkflow or the previous updateWorkflow call; if the workflow changed since then the update is rejected and the error says what to read again. The definition is validated first: if it has errors, nothing is saved and the errors are listed, so fix them and call this again with the same version. Warnings, such as a missing connection, are returned after a successful save along with the workflow id, name and new version."
             +
             ProjectWorkflowTools.UPDATE_WORKFLOW_OPERATIONS_DESCRIPTION)
     public WorkflowSaveInfo updateWorkflow(
