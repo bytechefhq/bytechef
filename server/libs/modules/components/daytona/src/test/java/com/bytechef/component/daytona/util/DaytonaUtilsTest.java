@@ -102,6 +102,56 @@ class DaytonaUtilsTest {
         assertThatThrownBy(() -> DaytonaUtils.createSandbox(mockedActionContext, "python"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("no capacity");
+
+        assertThat(requestedUrls).containsExactly("POST /sandbox", "DELETE /sandbox/sandbox-1");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testCreateSandboxDeletesTheSandboxWhenTheWaitIsInterrupted() {
+        AtomicBoolean lastRequestInterrupted = new AtomicBoolean();
+
+        when(mockedExecutor.execute())
+            .thenAnswer(invocation -> {
+                Thread thread = Thread.currentThread();
+
+                lastRequestInterrupted.set(thread.isInterrupted());
+
+                return mockedResponse;
+            });
+        when(mockedResponse.getBody(any(TypeReference.class)))
+            .thenReturn(Map.of("id", "sandbox-1", "state", "creating"));
+
+        Thread thread = Thread.currentThread();
+
+        thread.interrupt();
+
+        try {
+            assertThatThrownBy(() -> DaytonaUtils.createSandbox(mockedActionContext, "python"))
+                .hasRootCauseInstanceOf(InterruptedException.class);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        assertThat(requestedUrls).containsExactly("POST /sandbox", "DELETE /sandbox/sandbox-1");
+        assertThat(lastRequestInterrupted).isFalse();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testCreateSandboxKeepsTheOriginalErrorWhenTheDeleteFails() {
+        when(mockedExecutor.execute())
+            .thenReturn(mockedResponse)
+            .thenThrow(new IllegalStateException("status failed"))
+            .thenThrow(new IllegalStateException("delete failed"));
+        when(mockedResponse.getBody(any(TypeReference.class)))
+            .thenReturn(Map.of("id", "sandbox-1", "state", "creating"));
+
+        assertThatThrownBy(() -> DaytonaUtils.createSandbox(mockedActionContext, "python"))
+            .hasMessage("status failed");
+
+        assertThat(requestedUrls).containsExactly(
+            "POST /sandbox", "GET /sandbox/sandbox-1", "DELETE /sandbox/sandbox-1");
     }
 
     @Test

@@ -75,7 +75,13 @@ public final class DaytonaUtils {
 
         String sandboxId = String.valueOf(id);
 
-        waitUntilStarted(context, sandboxId, sandbox);
+        try {
+            waitUntilStarted(context, sandboxId, sandbox);
+        } catch (RuntimeException runtimeException) {
+            cleanUpSandbox(context, sandboxId);
+
+            throw runtimeException;
+        }
 
         return sandboxId;
     }
