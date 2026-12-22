@@ -864,6 +864,53 @@ describe('AiAgentTestRuntimeProvider', () => {
             await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
         });
 
+        it('stops a running run once when the testing mode is reset before the chat is closed', async () => {
+            const {unmount} = renderChat();
+
+            await sendMessage('Send it');
+            await startRun();
+
+            act(() => useTestingModeStore.getState().resetTestingMode());
+
+            unmount();
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+        });
+
+        it('stops a resumed run once when the testing mode is reset before its stream starts', async () => {
+            const {unmount} = await startPausedRun();
+
+            await clickButton('Approve');
+            await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+            await screen.findByRole('status');
+
+            act(() => useTestingModeStore.getState().resetTestingMode());
+
+            unmount();
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+        });
+
+        it('stops nothing when the testing mode is reset after the run finished', async () => {
+            const {unmount} = renderChat();
+
+            await sendMessage('Send it');
+            await startRun();
+
+            await act(async () => {
+                server.send('result', 'Sent it.');
+                server.end();
+            });
+
+            await waitUntilNotRunning();
+
+            act(() => useTestingModeStore.getState().resetTestingMode());
+
+            unmount();
+
+            expect(server.stoppedUrls).toEqual([]);
+        });
+
         it('stops a resumed run once when the chat is closed', async () => {
             const {unmount} = await startPausedRun();
 
