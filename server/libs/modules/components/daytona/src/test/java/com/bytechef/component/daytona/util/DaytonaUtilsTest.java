@@ -31,6 +31,7 @@ import com.bytechef.component.definition.TypeReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -49,6 +50,8 @@ class DaytonaUtilsTest {
     @BeforeEach
     @SuppressWarnings("unchecked")
     void beforeEach() throws Exception {
+        when(mockedHttp.delete(any()))
+            .thenAnswer(invocation -> recordUrl("DELETE " + invocation.getArgument(0)));
         when(mockedHttp.get(any()))
             .thenAnswer(invocation -> recordUrl("GET " + invocation.getArgument(0)));
         when(mockedHttp.post(any()))
@@ -113,6 +116,32 @@ class DaytonaUtilsTest {
         assertThat(requestedUrls).containsExactly("GET /sandbox/sandbox-1/toolbox-proxy-url");
 
         verify(mockedActionContext, times(1)).http(any());
+    }
+
+    @Test
+    void testDeleteSandboxKeepsTheInterruptForTheRequest() {
+        AtomicBoolean requestInterrupted = new AtomicBoolean();
+
+        when(mockedExecutor.execute())
+            .thenAnswer(invocation -> {
+                Thread thread = Thread.currentThread();
+
+                requestInterrupted.set(thread.isInterrupted());
+
+                return mockedResponse;
+            });
+
+        Thread thread = Thread.currentThread();
+
+        thread.interrupt();
+
+        try {
+            DaytonaUtils.deleteSandbox(mockedActionContext, "sandbox-1");
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        assertThat(requestInterrupted).isTrue();
     }
 
     private Http.Executor recordUrl(String url) {

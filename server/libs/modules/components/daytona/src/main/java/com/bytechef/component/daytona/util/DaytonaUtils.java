@@ -39,6 +39,20 @@ public final class DaytonaUtils {
     private DaytonaUtils() {
     }
 
+    public static void cleanUpSandbox(ActionContext context, String sandboxId) {
+        boolean interrupted = Thread.interrupted();
+
+        try {
+            deleteSandbox(context, sandboxId);
+        } finally {
+            if (interrupted) {
+                Thread thread = Thread.currentThread();
+
+                thread.interrupt();
+            }
+        }
+    }
+
     public static String createSandbox(ActionContext context, String language) {
         Map<String, Object> body = Map.of();
 
