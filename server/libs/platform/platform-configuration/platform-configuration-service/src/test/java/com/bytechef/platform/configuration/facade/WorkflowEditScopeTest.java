@@ -37,7 +37,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
  *
  * @author Ivica Cardic
  */
-class WorkflowEditFacadeAuthorizationTest {
+class WorkflowEditScopeTest {
 
     private static final String IN_DEVELOPMENT =
         "hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, 'WORKFLOW_EDIT', "
