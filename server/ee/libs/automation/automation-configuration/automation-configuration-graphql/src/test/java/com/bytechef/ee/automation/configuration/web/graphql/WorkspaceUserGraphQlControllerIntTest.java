@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.ee.automation.configuration.web.graphql.config.AutomationConfigurationGraphQlTestConfiguration;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,7 +25,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * @version ee
  * @author Ivica Cardic
  */
-@ContextConfiguration(classes = WorkspaceUserGraphQlController.class)
+@ContextConfiguration(classes = {
+    AutomationConfigurationGraphQlTestConfiguration.class,
+    WorkspaceUserGraphQlController.class
+})
 @GraphQlTest(
     controllers = WorkspaceUserGraphQlController.class,
     properties = {
