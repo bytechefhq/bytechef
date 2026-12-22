@@ -44,21 +44,29 @@ public final class WorkflowNodes {
      * @throws IllegalArgumentException when the definition cannot be read or a name matches no node
      */
     public static Map<String, JsonNode> find(String definition, Collection<String> nodeNames) {
-        Map<String, JsonNode> nodesByName = nodesByName(readDefinition(definition));
+        Map<String, WorkflowNode> nodesByName = nodesByName(readDefinition(definition));
 
         Map<String, JsonNode> foundNodes = new LinkedHashMap<>();
 
         for (String nodeName : nodeNames) {
-            JsonNode nodeJsonNode = nodesByName.get(nodeName);
+            WorkflowNode workflowNode = getNode(nodesByName, nodeName);
 
-            if (nodeJsonNode == null) {
-                throw new IllegalArgumentException(notFoundMessage(nodeName, nodesByName.keySet()));
-            }
-
-            foundNodes.put(nodeName, nodeJsonNode);
+            foundNodes.put(nodeName, workflowNode.jsonNode());
         }
 
         return foundNodes;
+    }
+
+    /**
+     * Returns the named node of the given tree, so changing its JSON changes the tree.
+     *
+     * @param definitionJsonNode the parsed workflow definition
+     * @param nodeName           the name of the trigger, task or cluster element
+     * @return the node
+     * @throws IllegalArgumentException when the name matches no node
+     */
+    public static WorkflowNode locate(JsonNode definitionJsonNode, String nodeName) {
+        return getNode(nodesByName(definitionJsonNode), nodeName);
     }
 
     /**
@@ -108,25 +116,37 @@ public final class WorkflowNodes {
         return definitionJsonNode;
     }
 
-    private static Map<String, JsonNode> nodesByName(JsonNode definitionJsonNode) {
-        Map<String, JsonNode> nodesByName = new LinkedHashMap<>();
+    private static WorkflowNode getNode(Map<String, WorkflowNode> nodesByName, String nodeName) {
+        WorkflowNode workflowNode = nodesByName.get(nodeName);
+
+        if (workflowNode == null) {
+            throw new IllegalArgumentException(notFoundMessage(nodeName, nodesByName.keySet()));
+        }
+
+        return workflowNode;
+    }
+
+    private static Map<String, WorkflowNode> nodesByName(JsonNode definitionJsonNode) {
+        Map<String, WorkflowNode> nodesByName = new LinkedHashMap<>();
 
         for (JsonNode triggerJsonNode : elements(definitionJsonNode.get("triggers"))) {
-            addNode(nodesByName, triggerJsonNode);
+            addNode(nodesByName, WorkflowNodeKind.TRIGGER, text(triggerJsonNode, "name"), triggerJsonNode);
         }
 
         for (JsonNode taskJsonNode : elements(definitionJsonNode.get("tasks"))) {
-            addNode(nodesByName, taskJsonNode);
+            addNode(nodesByName, WorkflowNodeKind.TASK, text(taskJsonNode, "name"), taskJsonNode);
         }
 
         return nodesByName;
     }
 
-    private static void addNode(Map<String, JsonNode> nodesByName, JsonNode nodeJsonNode) {
+    private static void addNode(
+        Map<String, WorkflowNode> nodesByName, WorkflowNodeKind kind, String taskName, JsonNode nodeJsonNode) {
+
         String name = text(nodeJsonNode, "name");
 
         if (!name.isEmpty()) {
-            nodesByName.putIfAbsent(name, nodeJsonNode);
+            nodesByName.putIfAbsent(name, new WorkflowNode(name, kind, taskName, nodeJsonNode));
         }
 
         JsonNode clusterElementsJsonNode = nodeJsonNode.get("clusterElements");
@@ -136,10 +156,10 @@ public final class WorkflowNodes {
                 JsonNode valueJsonNode = entry.getValue();
 
                 if (valueJsonNode.isObject()) {
-                    addNode(nodesByName, valueJsonNode);
+                    addNode(nodesByName, WorkflowNodeKind.CLUSTER_ELEMENT, taskName, valueJsonNode);
                 } else {
                     for (JsonNode elementJsonNode : elements(valueJsonNode)) {
-                        addNode(nodesByName, elementJsonNode);
+                        addNode(nodesByName, WorkflowNodeKind.CLUSTER_ELEMENT, taskName, elementJsonNode);
                     }
                 }
             }
@@ -149,7 +169,8 @@ public final class WorkflowNodes {
             text(nodeJsonNode, "type"), nodeJsonNode.get("parameters"))) {
 
             for (JsonNode nestedTaskJsonNode : nestedTaskGroup.tasks()) {
-                addNode(nodesByName, nestedTaskJsonNode);
+                addNode(
+                    nodesByName, WorkflowNodeKind.TASK, text(nestedTaskJsonNode, "name"), nestedTaskJsonNode);
             }
         }
     }
