@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Queue;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -46,11 +47,15 @@ import org.junit.jupiter.api.Test;
 import org.mockito.AdditionalAnswers;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventType;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
-import org.springframework.ai.session.compaction.CompactionPlan;
+import org.springframework.ai.session.SessionRepository;
+import org.springframework.ai.session.compaction.CompactionBoundary;
 import org.springframework.ai.session.store.ConditionalWriteRetry;
 import org.springframework.ai.session.store.StoredSession;
+import org.springframework.ai.test.session.AbstractSessionRepositoryContractTests;
 import org.testcontainers.containers.localstack.LocalStackContainer;
 import org.testcontainers.containers.localstack.LocalStackContainer.Service;
 import org.testcontainers.utility.DockerImageName;
@@ -69,7 +74,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Object;
 import tools.jackson.databind.json.JsonMapper;
 
-class S3SessionRepositoryIntTest {
+class S3SessionRepositoryIntTest extends AbstractSessionRepositoryContractTests {
 
     private static final String BUCKET = "session-test";
     private static final int CONTENTION_EVENTS_PER_THREAD = 5;
@@ -80,7 +85,7 @@ class S3SessionRepositoryIntTest {
 
     private static LocalStackContainer localStack;
     private static S3Client s3Client;
-    private static S3SessionRepository repository;
+    private static S3SessionRepository s3SessionRepository;
 
     @BeforeAll
     static void beforeAll() {
@@ -102,7 +107,7 @@ class S3SessionRepositoryIntTest {
             .bucket(BUCKET)
             .build());
 
-        repository = S3SessionRepository.builder()
+        s3SessionRepository = S3SessionRepository.builder()
             .s3Client(s3Client)
             .bucketName(BUCKET)
             .build();
@@ -115,10 +120,19 @@ class S3SessionRepositoryIntTest {
         }
     }
 
-    private Session newSession(String id) {
-        return repository.save(Session.builder()
+    @Override
+    protected SessionRepository createRepository() {
+        return S3SessionRepository.builder()
+            .s3Client(s3Client)
+            .bucketName(BUCKET)
+            .keyPrefix("contract-" + UUID.randomUUID() + "/")
+            .build();
+    }
+
+    private Session saveSession(String id) {
+        return s3SessionRepository.save(Session.builder()
             .id(id)
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build());
     }
@@ -132,26 +146,25 @@ class S3SessionRepositoryIntTest {
 
     @Test
     void testSaveAndFindById() {
-        newSession("s-find");
+        saveSession("s-find");
 
-        Session foundSession = repository.findById("s-find");
+        Session foundSession = s3SessionRepository.findById("s-find");
 
         assertNotNull(foundSession);
-        assertEquals("user-1", Objects.requireNonNull(foundSession)
-            .userId());
+        assertEquals("user-1", SessionAttributes.principalName(Objects.requireNonNull(foundSession)));
     }
 
     @Test
     void testAppendEventIncrementsVersionAndIsReadable() {
-        newSession("s-append");
+        saveSession("s-append");
 
-        assertEquals(0L, repository.getEventVersion("s-append"));
+        assertEquals(0L, s3SessionRepository.getEventVersion("s-append"));
 
-        repository.appendEvent(event("s-append", "hello"));
+        s3SessionRepository.appendEvent(event("s-append", "hello"));
 
-        assertEquals(1L, repository.getEventVersion("s-append"));
+        assertEquals(1L, s3SessionRepository.getEventVersion("s-append"));
 
-        List<SessionEvent> events = repository.findEvents("s-append", EventFilter.all());
+        List<SessionEvent> events = s3SessionRepository.findEvents("s-append", EventFilter.all());
 
         assertEquals(1, events.size());
         assertEquals("hello", events.get(0)
@@ -161,51 +174,51 @@ class S3SessionRepositoryIntTest {
 
     @Test
     void testAppendEventKeepsMetadataSavedConcurrently() {
-        newSession("int-race");
+        saveSession("int-race");
 
         Runnable[] afterNextGet = new Runnable[1];
 
         S3SessionRepository interleavingRepository = interleavingRepository(afterNextGet);
 
-        afterNextGet[0] = () -> repository.save(Session.builder()
+        afterNextGet[0] = () -> s3SessionRepository.save(Session.builder()
             .id("int-race")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .metadata(Map.of("title", "saved concurrently"))
             .build());
 
         interleavingRepository.appendEvent(event("int-race", "appended"));
 
-        Session session = Objects.requireNonNull(repository.findById("int-race"));
+        Session session = Objects.requireNonNull(s3SessionRepository.findById("int-race"));
 
         assertEquals("saved concurrently", session.metadata()
             .get("title"));
-        assertEquals(1, repository.findEvents("int-race", EventFilter.all())
+        assertEquals(1, s3SessionRepository.findEvents("int-race", EventFilter.all())
             .size());
     }
 
     @Test
     void testSaveKeepsEventAppendedConcurrently() {
-        newSession("int-race-save");
+        saveSession("int-race-save");
 
         Runnable[] afterNextGet = new Runnable[1];
 
         S3SessionRepository interleavingRepository = interleavingRepository(afterNextGet);
 
-        afterNextGet[0] = () -> repository.appendEvent(event("int-race-save", "appended"));
+        afterNextGet[0] = () -> s3SessionRepository.appendEvent(event("int-race-save", "appended"));
 
         interleavingRepository.save(Session.builder()
             .id("int-race-save")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .metadata(Map.of("title", "saved"))
             .build());
 
-        Session session = Objects.requireNonNull(repository.findById("int-race-save"));
+        Session session = Objects.requireNonNull(s3SessionRepository.findById("int-race-save"));
 
         assertEquals("saved", session.metadata()
             .get("title"));
-        assertEquals(1, repository.findEvents("int-race-save", EventFilter.all())
+        assertEquals(1, s3SessionRepository.findEvents("int-race-save", EventFilter.all())
             .size());
     }
 
@@ -213,34 +226,34 @@ class S3SessionRepositoryIntTest {
     void testSaveIfAbsentInsertsOnlyOnce() {
         Session session = Session.builder()
             .id("int-absent")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build();
 
-        assertTrue(repository.saveIfAbsent(session));
-        assertFalse(repository.saveIfAbsent(session));
+        assertTrue(s3SessionRepository.saveIfAbsent(session));
+        assertFalse(s3SessionRepository.saveIfAbsent(session));
     }
 
     @Test
     void testAppendEventOnMissingSessionThrows() {
-        assertThrows(IllegalArgumentException.class, () -> repository.appendEvent(event("nope", "x")));
+        assertThrows(IllegalArgumentException.class, () -> s3SessionRepository.appendEvent(event("nope", "x")));
     }
 
     @Test
     void testFindEventsReturnsEmptyForUnknownSession() {
-        assertTrue(repository.findEvents("unknown", EventFilter.all())
+        assertTrue(s3SessionRepository.findEvents("unknown", EventFilter.all())
             .isEmpty());
     }
 
     @Test
     void testFindEventsLastN() {
-        newSession("s-lastn");
+        saveSession("s-lastn");
 
-        repository.appendEvent(event("s-lastn", "one"));
-        repository.appendEvent(event("s-lastn", "two"));
-        repository.appendEvent(event("s-lastn", "three"));
+        s3SessionRepository.appendEvent(event("s-lastn", "one"));
+        s3SessionRepository.appendEvent(event("s-lastn", "two"));
+        s3SessionRepository.appendEvent(event("s-lastn", "three"));
 
-        List<SessionEvent> events = repository.findEvents("s-lastn", EventFilter.lastN(2));
+        List<SessionEvent> events = s3SessionRepository.findEvents("s-lastn", EventFilter.lastN(2));
 
         assertEquals(2, events.size());
         assertEquals("two", events.get(0)
@@ -252,50 +265,50 @@ class S3SessionRepositoryIntTest {
     }
 
     @Test
-    void testApplyCompactionCasSucceedsThenFailsOnStaleVersion() {
-        newSession("s-cas");
+    void testAppendEventsCasSucceedsThenFailsOnStaleVersion() {
+        saveSession("s-cas");
 
         SessionEvent firstEvent = event("s-cas", "v1");
 
-        repository.appendEvent(firstEvent);
+        s3SessionRepository.appendEvent(firstEvent);
 
-        long version = repository.getEventVersion("s-cas");
+        long version = s3SessionRepository.getEventVersion("s-cas");
 
-        assertTrue(repository.applyCompaction("s-cas", archiveAndAppend(firstEvent, "compacted"), version));
-        assertFalse(repository.applyCompaction("s-cas", archiveAndAppend(firstEvent, "again"), version));
+        assertTrue(s3SessionRepository.appendEvents("s-cas", archiveAndAppend(firstEvent, "compacted"), version));
+        assertFalse(s3SessionRepository.appendEvents("s-cas", archiveAndAppend(firstEvent, "again"), version));
     }
 
     @Test
     void testFindByUserIdAndDelete() {
-        newSession("s-del");
+        saveSession("s-del");
 
-        assertTrue(repository.findByUserId("user-1")
+        assertTrue(s3SessionRepository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .stream()
             .map(Session::id)
             .toList()
             .contains("s-del"));
 
-        repository.delete("s-del");
+        s3SessionRepository.delete("s-del");
 
-        assertNull(repository.findById("s-del"));
+        assertNull(s3SessionRepository.findById("s-del"));
     }
 
     @Test
     void testDeleteExpiredSessionsDeletesOnlyExpiredSessions() {
-        repository.save(Session.builder()
+        s3SessionRepository.save(Session.builder()
             .id("s-expired")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now()
                 .minusSeconds(120))
             .expiresAt(Instant.now()
                 .minusSeconds(60))
             .build());
 
-        newSession("s-live");
+        saveSession("s-live");
 
-        assertEquals(1, repository.deleteExpiredSessions(Instant.now()));
-        assertNull(repository.findById("s-expired"));
-        assertNotNull(repository.findById("s-live"));
+        assertEquals(1, s3SessionRepository.deleteExpiredSessions(Instant.now()));
+        assertNull(s3SessionRepository.findById("s-expired"));
+        assertNotNull(s3SessionRepository.findById("s-live"));
     }
 
     @Test
@@ -317,10 +330,11 @@ class S3SessionRepositoryIntTest {
             .keyPrefix("session/")
             .build();
 
-        assertEquals(Set.of("prefixed-expired", "prefixed-live"), prefixedRepository.findByUserId("user-1")
-            .stream()
-            .map(Session::id)
-            .collect(Collectors.toSet()));
+        assertEquals(Set.of("prefixed-expired", "prefixed-live"),
+            prefixedRepository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
+                .stream()
+                .map(Session::id)
+                .collect(Collectors.toSet()));
         assertEquals(1, prefixedRepository.deleteExpiredSessions(Instant.now()));
 
         ListObjectsV2Response listObjectsV2Response = s3Client.listObjectsV2(ListObjectsV2Request.builder()
@@ -340,7 +354,7 @@ class S3SessionRepositoryIntTest {
 
     @Test
     void testConcurrentAppendsFromManyThreadsAreAllKept() throws InterruptedException {
-        newSession("s-contention");
+        saveSession("s-contention");
 
         AtomicInteger retryCount = new AtomicInteger();
         AtomicInteger readCount = new AtomicInteger();
@@ -411,14 +425,15 @@ class S3SessionRepositoryIntTest {
 
         int expectedEventCount = CONTENTION_THREAD_COUNT * CONTENTION_EVENTS_PER_THREAD;
 
-        Set<String> eventTexts = repository.findEvents("s-contention", EventFilter.all())
+        Set<String> eventTexts = s3SessionRepository.findEvents("s-contention", EventFilter.all())
             .stream()
+            .filter(SessionEvent::hasMessage)
             .map(sessionEvent -> sessionEvent.getMessage()
                 .getText())
             .collect(Collectors.toSet());
 
         assertEquals(expectedEventCount, eventTexts.size());
-        assertEquals(expectedEventCount, repository.getEventVersion("s-contention"));
+        assertEquals(expectedEventCount, s3SessionRepository.getEventVersion("s-contention"));
         assertTrue(
             retryCount.get() >= CONTENTION_THREAD_COUNT - 1,
             () -> "Expected every thread but one to retry its first append, but retries were " + retryCount.get());
@@ -432,7 +447,7 @@ class S3SessionRepositoryIntTest {
         StoredSession storedSession = StoredSession.fromSession(
             Session.builder()
                 .id(sessionId)
-                .userId("user-1")
+                .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
                 .createdAt(now.minusSeconds(120))
                 .expiresAt(expiresAt)
                 .build(),
@@ -482,9 +497,25 @@ class S3SessionRepositoryIntTest {
             .build();
     }
 
-    private CompactionPlan archiveAndAppend(SessionEvent archivedEvent, String insertedText) {
-        return new CompactionPlan(
-            Set.of(archivedEvent.getId()),
-            List.of(CompactionPlan.Insert.atEnd(List.of(event(archivedEvent.getSessionId(), insertedText)))));
+    private List<SessionEvent> archiveAndAppend(SessionEvent archivedEvent, String insertedText) {
+        String sessionId = archivedEvent.getSessionId();
+
+        List<String> preservedEventIds = s3SessionRepository.findEvents(sessionId, EventFilter.active())
+            .stream()
+            .map(SessionEvent::getId)
+            .filter(eventId -> !eventId.equals(archivedEvent.getId()))
+            .toList();
+
+        CompactionBoundary compactionBoundary = new CompactionBoundary(
+            String.valueOf(UUID.randomUUID()), List.of(), List.of(), preservedEventIds, 1, 0, "test");
+
+        SessionEvent compactionEvent = SessionEvent.builder()
+            .id(compactionBoundary.id())
+            .sessionId(sessionId)
+            .type(EventType.COMPACTION)
+            .payload(compactionBoundary.toPayload())
+            .build();
+
+        return List.of(compactionEvent, event(sessionId, insertedText));
     }
 }

@@ -35,6 +35,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.InMemorySessionRepository;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -144,7 +145,7 @@ public class AiHubToolApprovalExpiryJobIntTest {
         aiHubSessionMemory.sessionService()
             .create(CreateSessionRequest.builder()
                 .id(threadId)
-                .userId(AiHubSessionMemory.SESSION_USER_ID)
+                .metadata(SessionAttributes.PRINCIPAL_NAME, AiHubSessionMemory.SESSION_USER_ID)
                 .build());
 
         AssistantMessage assistantMessage = AssistantMessage.builder()

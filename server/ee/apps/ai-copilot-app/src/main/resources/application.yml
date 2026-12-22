@@ -8,6 +8,7 @@ spring:
         speech: none
         transcription: none
       chat: none
+      decision: none
       embedding: none
       image: none
       moderation: none

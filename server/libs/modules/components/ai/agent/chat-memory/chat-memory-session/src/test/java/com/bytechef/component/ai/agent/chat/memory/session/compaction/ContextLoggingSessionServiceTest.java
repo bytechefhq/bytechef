@@ -41,12 +41,13 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.DefaultSessionService;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
 import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.compaction.CompactionResult;
 import org.springframework.ai.session.compaction.CompactionStrategy;
-import org.springframework.ai.session.compaction.SlidingWindowCompactionStrategy;
+import org.springframework.ai.session.compaction.WindowCompactionStrategy;
 
 /**
  * @author Ivica Cardic
@@ -73,7 +74,7 @@ class ContextLoggingSessionServiceTest {
         SessionRepository sessionRepository = sessionRepository();
 
         when(sessionRepository.findEvents(eq(SESSION_ID), any(EventFilter.class))).thenReturn(threeEvents());
-        when(sessionRepository.applyCompaction(eq(SESSION_ID), any(), anyLong())).thenThrow(storageFailure);
+        when(sessionRepository.appendEvents(eq(SESSION_ID), any(), anyLong())).thenThrow(storageFailure);
 
         assertCompactionFailureIsLoggedAndRethrown(sessionRepository, storageFailure, slidingWindowStrategy());
     }
@@ -151,7 +152,7 @@ class ContextLoggingSessionServiceTest {
         when(sessionRepository.findById(SESSION_ID)).thenReturn(
             Session.builder()
                 .id(SESSION_ID)
-                .userId("user-1")
+                .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
                 .createdAt(Instant.now())
                 .build());
 
@@ -159,8 +160,8 @@ class ContextLoggingSessionServiceTest {
     }
 
     private static CompactionStrategy slidingWindowStrategy() {
-        return SlidingWindowCompactionStrategy.builder()
-            .maxEvents(1)
+        return WindowCompactionStrategy.builder()
+            .lastEvents(1)
             .build();
     }
 

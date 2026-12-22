@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="20261222120000-1" author="Ivica Cardic">
+        <createTable tableName="AI_SESSION_INDEX">
+            <column name="session_id" type="VARCHAR(255)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_ai_session_index"/>
+            </column>
+            <column name="attr_name" type="VARCHAR(255)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_ai_session_index"/>
+            </column>
+            <column name="attr_value" type="VARCHAR(512)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="AI_SESSION_INDEX" baseColumnNames="session_id"
+                                 constraintName="fk_ai_session_index_session" referencedTableName="AI_SESSION"
+                                 referencedColumnNames="id" onDelete="CASCADE"/>
+        <createIndex tableName="AI_SESSION_INDEX" indexName="idx_ai_session_index_name_value">
+            <column name="attr_name"/>
+            <column name="attr_value"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="20261222120000-2" author="Ivica Cardic">
+        <dropNotNullConstraint tableName="AI_SESSION" columnName="user_id" columnDataType="VARCHAR(255)"/>
+        <dropNotNullConstraint tableName="AI_SESSION_EVENT" columnName="message_type" columnDataType="VARCHAR(20)"/>
+        <addColumn tableName="AI_SESSION_EVENT">
+            <column name="event_type" type="VARCHAR(64)" defaultValue="MESSAGE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="payload" type="LONGVARCHAR"/>
+        </addColumn>
+        <createIndex tableName="AI_SESSION_EVENT" indexName="idx_ai_session_event_session_type_seq">
+            <column name="session_id"/>
+            <column name="event_type"/>
+            <column name="seq"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="20261222120000-3" author="Ivica Cardic">
+        <customChange class="com.bytechef.ai.chat.memory.jdbc.migration.LegacySessionRowChange"/>
+    </changeSet>
+    <changeSet id="20261222120000-4" author="Ivica Cardic">
+        <addNotNullConstraint tableName="AI_SESSION" columnName="metadata" columnDataType="LONGVARCHAR"/>
+        <addNotNullConstraint tableName="AI_SESSION_EVENT" columnName="metadata"
+                              columnDataType="LONGVARCHAR"/>
+        <addNotNullConstraint tableName="AI_SESSION_EVENT" columnName="payload" columnDataType="LONGVARCHAR"/>
+    </changeSet>
+</databaseChangeLog>

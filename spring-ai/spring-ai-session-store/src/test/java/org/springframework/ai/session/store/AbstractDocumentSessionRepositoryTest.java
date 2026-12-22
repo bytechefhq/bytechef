@@ -40,15 +40,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
+import org.springframework.ai.session.SessionRepository;
+import org.springframework.ai.test.session.AbstractSessionRepositoryContractTests;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @author Ivica Cardic
  */
-class AbstractDocumentSessionRepositoryTest {
+class AbstractDocumentSessionRepositoryTest extends AbstractSessionRepositoryContractTests {
 
     private static final Logger log = (Logger) LoggerFactory.getLogger(AbstractDocumentSessionRepository.class);
 
@@ -57,7 +59,7 @@ class AbstractDocumentSessionRepositoryTest {
     private final Set<String> failingLoadKeys = new HashSet<>();
     private final ListAppender<ILoggingEvent> logAppender = new ListAppender<>();
 
-    private InMemorySessionRepository repository;
+    private InMemorySessionRepository documentRepository;
 
     @BeforeEach
     void setUp() {
@@ -65,7 +67,7 @@ class AbstractDocumentSessionRepositoryTest {
         failingDeleteKeys.clear();
         failingLoadKeys.clear();
 
-        repository = new InMemorySessionRepository(documents, failingLoadKeys, failingDeleteKeys);
+        documentRepository = new InMemorySessionRepository(documents, failingLoadKeys, failingDeleteKeys);
 
         logAppender.start();
 
@@ -79,26 +81,29 @@ class AbstractDocumentSessionRepositoryTest {
         logAppender.stop();
     }
 
+    @Override
+    protected SessionRepository createRepository() {
+        return new InMemorySessionRepository(new TreeMap<>(), Set.of(), Set.of());
+    }
+
     @Test
     void testEveryScanLogsOneErrorNamingTheUnreadableDocuments() {
-        repository.save(Session.builder()
+        documentRepository.save(Session.builder()
             .id("s-readable")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build());
 
         documents.put("s-garbage", "not json");
         documents.put("s-invalid", "{\"id\":\"s-invalid\",\"version\":0,\"events\":[]}");
 
-        assertEquals(1, repository.findByUserId("user-1")
+        assertEquals(1, documentRepository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .size());
-        assertTrue(repository.findEventsByUserId("user-1", EventFilter.all())
-            .isEmpty());
-        assertEquals(0, repository.deleteExpiredSessions(Instant.now()));
+        assertEquals(0, documentRepository.deleteExpiredSessions(Instant.now()));
 
         List<ILoggingEvent> errorEvents = errorEvents();
 
-        assertEquals(3, errorEvents.size());
+        assertEquals(2, errorEvents.size());
 
         for (ILoggingEvent errorEvent : errorEvents) {
             String formattedMessage = errorEvent.getFormattedMessage();
@@ -111,13 +116,13 @@ class AbstractDocumentSessionRepositoryTest {
 
     @Test
     void testScanOfReadableDocumentsLogsNoError() {
-        repository.save(Session.builder()
+        documentRepository.save(Session.builder()
             .id("s-readable")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build());
 
-        assertEquals(1, repository.findByUserId("user-1")
+        assertEquals(1, documentRepository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .size());
         assertTrue(errorEvents().isEmpty());
     }
@@ -130,7 +135,7 @@ class AbstractDocumentSessionRepositoryTest {
 
         failingLoadKeys.add("s-a");
 
-        assertThrows(UncheckedIOException.class, () -> repository.deleteExpiredSessions(Instant.now()));
+        assertThrows(UncheckedIOException.class, () -> documentRepository.deleteExpiredSessions(Instant.now()));
         assertEquals(Set.of("s-a", "s-b", "s-c"), documents.keySet());
         assertTrue(errorEvents().isEmpty());
         assertTrue(warnEvents().isEmpty());
@@ -143,7 +148,7 @@ class AbstractDocumentSessionRepositoryTest {
 
         failingDeleteKeys.add("s-a");
 
-        assertThrows(UncheckedIOException.class, () -> repository.deleteExpiredSessions(Instant.now()));
+        assertThrows(UncheckedIOException.class, () -> documentRepository.deleteExpiredSessions(Instant.now()));
         assertEquals(Set.of("s-a", "s-b"), documents.keySet());
         assertTrue(errorEvents().isEmpty());
     }
@@ -154,7 +159,7 @@ class AbstractDocumentSessionRepositoryTest {
 
         documents.put("s-a", "not json");
 
-        assertEquals(1, repository.deleteExpiredSessions(Instant.now()));
+        assertEquals(1, documentRepository.deleteExpiredSessions(Instant.now()));
         assertEquals(Set.of("s-a"), documents.keySet());
 
         List<ILoggingEvent> errorEvents = errorEvents();
@@ -172,9 +177,8 @@ class AbstractDocumentSessionRepositoryTest {
 
         failingLoadKeys.add("s-a");
 
-        assertThrows(UncheckedIOException.class, () -> repository.findByUserId("user-1"));
-        assertThrows(
-            UncheckedIOException.class, () -> repository.findEventsByUserId("user-1", EventFilter.all()));
+        assertThrows(UncheckedIOException.class,
+            () -> documentRepository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1"));
     }
 
     @Test
@@ -183,7 +187,7 @@ class AbstractDocumentSessionRepositoryTest {
             documents.put("s-garbage-" + index, "not json");
         }
 
-        assertTrue(repository.findByUserId("user-1")
+        assertTrue(documentRepository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .isEmpty());
 
         List<ILoggingEvent> errorEvents = errorEvents();
@@ -205,7 +209,7 @@ class AbstractDocumentSessionRepositoryTest {
         documents.put("s-a", documents.get("s-b"));
 
         UnreadableSessionDocumentException exception = assertThrows(
-            UnreadableSessionDocumentException.class, () -> repository.findById("s-a"));
+            UnreadableSessionDocumentException.class, () -> documentRepository.findById("s-a"));
 
         assertTrue(exception.getMessage()
             .contains("s-a"), exception.getMessage());
@@ -220,7 +224,7 @@ class AbstractDocumentSessionRepositoryTest {
         documents.put("s-a", sessionB);
 
         assertThrows(
-            IllegalStateException.class, () -> repository.appendEvent(SessionEvent.builder()
+            IllegalStateException.class, () -> documentRepository.appendEvent(SessionEvent.builder()
                 .sessionId("s-a")
                 .message(new UserMessage("misrouted"))
                 .build()));
@@ -234,7 +238,7 @@ class AbstractDocumentSessionRepositoryTest {
 
         documents.put("s-a", documents.get("s-b"));
 
-        assertEquals(1, repository.deleteExpiredSessions(Instant.now()));
+        assertEquals(1, documentRepository.deleteExpiredSessions(Instant.now()));
         assertTrue(documents.containsKey("s-a"));
         assertFalse(documents.containsKey("s-b"));
 
@@ -248,7 +252,7 @@ class AbstractDocumentSessionRepositoryTest {
 
     @Test
     void testLoadedSessionRequiresCasToken() {
-        StoredSession document = new StoredSession("s-a", "user-1", 1L, null, Map.of(), 0L, 0L, List.of());
+        StoredSession document = new StoredSession("s-a", 1L, null, Map.of(), 0L, 0L, List.of());
 
         assertThrows(
             NullPointerException.class, () -> new AbstractDocumentSessionRepository.LoadedSession<>(document, null));
@@ -271,9 +275,9 @@ class AbstractDocumentSessionRepositoryTest {
     }
 
     private void saveExpiredSession(String sessionId) {
-        repository.save(Session.builder()
+        documentRepository.save(Session.builder()
             .id(sessionId)
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now()
                 .minusSeconds(120))
             .expiresAt(Instant.now()
@@ -307,27 +311,27 @@ class AbstractDocumentSessionRepositoryTest {
         }
 
         @Override
-        protected List<String> listDocumentKeys() {
+        protected synchronized List<String> listDocumentKeys() {
             return List.of();
         }
 
         @Override
-        protected LoadedSession<String> loadDocument(String documentKey) {
+        protected synchronized LoadedSession<String> loadDocument(String documentKey) {
             return null;
         }
 
         @Override
-        protected boolean tryPut(StoredSession document, LoadedSession<String> current) {
+        protected synchronized boolean tryPut(StoredSession document, LoadedSession<String> current) {
             return false;
         }
 
         @Override
-        protected boolean tryDeleteIfExpired(LoadedSession<String> loadedSession, Instant before) {
+        protected synchronized boolean tryDeleteIfExpired(LoadedSession<String> loadedSession, Instant before) {
             return false;
         }
 
         @Override
-        protected void deleteDocument(String documentKey) {
+        protected synchronized void deleteDocument(String documentKey) {
             throw new UnsupportedOperationException();
         }
     }
@@ -357,12 +361,12 @@ class AbstractDocumentSessionRepositoryTest {
         }
 
         @Override
-        protected List<String> listDocumentKeys() {
+        protected synchronized List<String> listDocumentKeys() {
             return new ArrayList<>(documents.keySet());
         }
 
         @Override
-        protected LoadedSession<String> loadDocument(String documentKey) {
+        protected synchronized LoadedSession<String> loadDocument(String documentKey) {
             if (failingLoadKeys.contains(documentKey)) {
                 throw new UncheckedIOException(new IOException("Simulated store outage reading " + documentKey));
             }
@@ -377,7 +381,7 @@ class AbstractDocumentSessionRepositoryTest {
         }
 
         @Override
-        protected boolean tryPut(StoredSession document, LoadedSession<String> current) {
+        protected synchronized boolean tryPut(StoredSession document, LoadedSession<String> current) {
             String key = documentKey(document.id());
 
             String expectedJson = current == null ? null : current.casToken();
@@ -392,7 +396,7 @@ class AbstractDocumentSessionRepositoryTest {
         }
 
         @Override
-        protected boolean tryDeleteIfExpired(LoadedSession<String> loadedSession, Instant before) {
+        protected synchronized boolean tryDeleteIfExpired(LoadedSession<String> loadedSession, Instant before) {
             StoredSession document = loadedSession.document();
 
             if (failingDeleteKeys.contains(document.id())) {
@@ -403,7 +407,7 @@ class AbstractDocumentSessionRepositoryTest {
         }
 
         @Override
-        protected void deleteDocument(String documentKey) {
+        protected synchronized void deleteDocument(String documentKey) {
             documents.remove(documentKey);
         }
     }

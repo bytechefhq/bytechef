@@ -25,6 +25,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventQuery;
 import org.springframework.ai.session.Session;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionService;
@@ -57,8 +58,8 @@ public final class ContextLoggingSessionService implements SessionService {
     }
 
     @Override
-    public List<Session> findByUserId(String userId) {
-        return delegate.findByUserId(userId);
+    public List<Session> findByMetadata(String name, String value) {
+        return delegate.findByMetadata(name, value);
     }
 
     @Override
@@ -82,6 +83,16 @@ public final class ContextLoggingSessionService implements SessionService {
     }
 
     @Override
+    public boolean appendEvents(String sessionId, List<SessionEvent> sessionEvents, long expectedVersion) {
+        return delegate.appendEvents(sessionId, sessionEvents, expectedVersion);
+    }
+
+    @Override
+    public long getEventVersion(String sessionId) {
+        return delegate.getEventVersion(sessionId);
+    }
+
+    @Override
     public List<SessionEvent> getEvents(String sessionId, EventFilter eventFilter) {
         return delegate.getEvents(sessionId, eventFilter);
     }
@@ -92,8 +103,8 @@ public final class ContextLoggingSessionService implements SessionService {
     }
 
     @Override
-    public List<SessionEvent> findEventsByUserId(String userId, EventFilter eventFilter) {
-        return delegate.findEventsByUserId(userId, eventFilter);
+    public List<SessionEvent> searchEvents(String sessionId, EventQuery eventQuery) {
+        return delegate.searchEvents(sessionId, eventQuery);
     }
 
     @Override

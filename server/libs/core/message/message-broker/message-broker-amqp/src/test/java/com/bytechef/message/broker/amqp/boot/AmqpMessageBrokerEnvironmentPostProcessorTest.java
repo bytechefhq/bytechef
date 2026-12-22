@@ -33,7 +33,7 @@ import org.springframework.core.env.SystemEnvironmentPropertySource;
 class AmqpMessageBrokerEnvironmentPostProcessorTest {
 
     private static final String RABBIT_AUTO_CONFIGURATION =
-        "org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration";
+        "org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration";
 
     private final AmqpMessageBrokerEnvironmentPostProcessor amqpMessageBrokerEnvironmentPostProcessor =
         new AmqpMessageBrokerEnvironmentPostProcessor();

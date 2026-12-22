@@ -34,7 +34,6 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -42,6 +41,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,9 +51,10 @@ import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventType;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionService;
-import org.springframework.ai.session.compaction.CompactionPlan;
+import org.springframework.ai.session.compaction.CompactionBoundary;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -83,6 +84,8 @@ public class AiHubChatServiceImpl implements AiHubChatService {
     private static final int LIST_LIMIT = 100;
 
     private static final int MESSAGE_LIMIT = 500;
+
+    private static final String TRUNCATION_STRATEGY = "ai-hub-truncation";
 
     private static final String TURN_IN_FLIGHT_MESSAGE = "A turn is already running in this chat.";
 
@@ -280,13 +283,22 @@ public class AiHubChatServiceImpl implements AiHubChatService {
     }
 
     private static List<SessionEvent> withDisplayOnlyToolResults(List<SessionEvent> events) {
+        Set<String> activeEventIds = CompactionBoundary.project(events)
+            .stream()
+            .map(SessionEvent::getId)
+            .collect(Collectors.toSet());
+
         List<SessionEvent> mergedEvents = new ArrayList<>(events.size());
         Map<String, Integer> openToolCallCounts = new HashMap<>();
 
         for (SessionEvent event : events) {
+            if (!event.hasMessage()) {
+                continue;
+            }
+
             Message message = event.getMessage();
 
-            if (!event.isArchived()) {
+            if (activeEventIds.contains(event.getId())) {
                 mergedEvents.add(event);
 
                 if (message instanceof AssistantMessage assistantMessage) {
@@ -480,14 +492,9 @@ public class AiHubChatServiceImpl implements AiHubChatService {
             return OptionalInt.of(0);
         }
 
-        Set<String> truncatedEventIds = new HashSet<>();
-
-        for (SessionEvent event : activeEvents.subList(cutoffEventIndex, activeEvents.size())) {
-            truncatedEventIds.add(event.getId());
-        }
-
         boolean truncated = aiHubSessionMemory.sessionRepository()
-            .applyCompaction(threadId, new CompactionPlan(truncatedEventIds, List.of()), eventVersion);
+            .appendEvents(
+                threadId, List.of(toTruncationEvent(threadId, activeEvents, cutoffEventIndex)), eventVersion);
 
         if (!truncated) {
             throw new ConflictException("The conversation changed while truncating; retry",
@@ -503,6 +510,27 @@ public class AiHubChatServiceImpl implements AiHubChatService {
         aiHubChatRepository.updateUpdatedAtUnlessDeleted(chatId, DELETED_STATUS_ORDINAL, LocalDateTime.now(clock));
 
         return OptionalInt.of(activeEvents.size() - cutoffEventIndex);
+    }
+
+    private static SessionEvent toTruncationEvent(
+        String threadId, List<SessionEvent> activeEvents, int cutoffEventIndex) {
+
+        List<String> keptEventIds = activeEvents.subList(0, cutoffEventIndex)
+            .stream()
+            .map(SessionEvent::getId)
+            .toList();
+
+        CompactionBoundary compactionBoundary = new CompactionBoundary(
+            String.valueOf(UUID.randomUUID()), List.of(), List.of(), keptEventIds,
+            activeEvents.size() - cutoffEventIndex, 0, TRUNCATION_STRATEGY);
+
+        return SessionEvent.builder()
+            .id(compactionBoundary.id())
+            .sessionId(threadId)
+            .type(EventType.COMPACTION)
+            .payload(compactionBoundary.toPayload())
+            .metadata(SessionEvent.METADATA_COMPACTION_SOURCE, TRUNCATION_STRATEGY)
+            .build();
     }
 
     @Override

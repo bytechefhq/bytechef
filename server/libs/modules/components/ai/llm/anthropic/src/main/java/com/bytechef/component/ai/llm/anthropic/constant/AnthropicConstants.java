@@ -66,13 +66,15 @@ public class AnthropicConstants {
         .maxValue(128000)
         .required(true);
 
-    // Anthropic models accept either Temperature or Top P, never both — leave the unused field empty.
+    // The current version of the Anthropic API accepts no sampling parameters. The properties stay for the workflows
+    // that
+    // set them.
     public static final ModifiableNumberProperty TEMPERATURE_PROPERTY = number(TEMPERATURE)
         .label("Temperature")
         .description(
-            "Controls randomness: higher values make the output more random, lower values make it more focused " +
-                "and deterministic. Set either Temperature or Top P, not both. Ignored by Claude Opus 4.7, " +
-                "Sonnet 5 and later models, which reject sampling parameters.")
+            "No longer has an effect: the Anthropic API does not accept sampling parameters anymore. It used to control "
+                +
+                "randomness, with higher values for a more random output.")
         .minValue(0)
         .maxValue(1)
         .advancedOption(true);
@@ -80,9 +82,9 @@ public class AnthropicConstants {
     public static final ModifiableNumberProperty TOP_P_PROPERTY = number(TOP_P)
         .label("Top P")
         .description(
-            "Nucleus sampling: the model considers tokens whose cumulative probability mass adds up to top_p. " +
-                "Set either Temperature or Top P, not both. Ignored by Claude Opus 4.7, Sonnet 5 and later " +
-                "models, which reject sampling parameters.")
+            "No longer has an effect: the Anthropic API does not accept sampling parameters anymore. It used to limit "
+                +
+                "the tokens considered to those whose cumulative probability adds up to top_p.")
         .minValue(0)
         .maxValue(1)
         .advancedOption(true);
@@ -90,8 +92,9 @@ public class AnthropicConstants {
     public static final ModifiableIntegerProperty TOP_K_PROPERTY = integer(TOP_K)
         .label("Top K")
         .description(
-            "Only sample from the top K options for each subsequent token. Ignored by Claude Opus 4.7, " +
-                "Sonnet 5 and later models, which reject sampling parameters.")
+            "No longer has an effect: the Anthropic API does not accept sampling parameters anymore. It used to limit "
+                +
+                "the tokens considered to the top K options.")
         .minValue(1)
         .advancedOption(true);
 

@@ -11,11 +11,12 @@ dependencies {
 
     compileOnly("org.jspecify:jspecify")
 
-    api(libs.findLibrary("org.springaicommunity.spring.ai.session").get())
+    api("org.springframework.ai:spring-ai-session")
     api("org.springframework.ai:spring-ai-model")
     api("tools.jackson.core:jackson-databind")
 
     implementation("org.slf4j:slf4j-api")
 
     testImplementation("ch.qos.logback:logback-classic")
+    testImplementation("org.springframework.ai:spring-ai-test")
 }

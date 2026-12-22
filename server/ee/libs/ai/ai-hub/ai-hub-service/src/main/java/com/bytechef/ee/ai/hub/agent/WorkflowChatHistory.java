@@ -8,7 +8,6 @@
 package com.bytechef.ee.ai.hub.agent;
 
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,8 +19,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.EventFilter;
-import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
 import tools.jackson.databind.json.JsonMapper;
@@ -63,16 +63,12 @@ class WorkflowChatHistory {
         try {
             SessionRepository sessionRepository = aiHubSessionMemory.sessionRepository();
 
-            if (Optional.ofNullable(sessionRepository.findById(threadId))
-                .isEmpty()) {
-
-                sessionRepository.save(
-                    Session.builder()
+            aiHubSessionMemory.sessionService()
+                .findOrCreate(
+                    CreateSessionRequest.builder()
                         .id(threadId)
-                        .userId(AiHubSessionMemory.SESSION_USER_ID)
-                        .createdAt(Instant.now())
+                        .metadata(SessionAttributes.PRINCIPAL_NAME, AiHubSessionMemory.SESSION_USER_ID)
                         .build());
-            }
 
             SessionEvent.Builder userEventBuilder = SessionEvent.builder()
                 .sessionId(threadId)
@@ -116,7 +112,9 @@ class WorkflowChatHistory {
         ApprovalRequest approvalRequest = null;
 
         for (SessionEvent sessionEvent : sessionRepository.findEvents(threadId, EventFilter.active())) {
-            if (!(sessionEvent.getMessage() instanceof ToolResponseMessage toolResponseMessage)) {
+            if (!sessionEvent.hasMessage()
+                || !(sessionEvent.getMessage() instanceof ToolResponseMessage toolResponseMessage)) {
+
                 continue;
             }
 

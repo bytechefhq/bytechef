@@ -75,6 +75,7 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.InMemorySessionRepository;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -176,7 +177,7 @@ public class AiHubToolApprovalFacadeIntTest {
         aiHubSessionMemory.sessionService()
             .create(CreateSessionRequest.builder()
                 .id(THREAD_ID)
-                .userId(AiHubSessionMemory.SESSION_USER_ID)
+                .metadata(SessionAttributes.PRINCIPAL_NAME, AiHubSessionMemory.SESSION_USER_ID)
                 .build());
 
         aiHubToolApprovalFacade = createFacade(aiHubToolApprovalService);

@@ -12,10 +12,10 @@ import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventQuery;
 import org.springframework.ai.session.Session;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
-import org.springframework.ai.session.compaction.CompactionPlan;
 
 /**
  * @version ee
@@ -50,8 +50,8 @@ public final class NamespacedSessionRepository implements SessionRepository {
     }
 
     @Override
-    public List<Session> findByUserId(String userId) {
-        return delegate.findByUserId(userId)
+    public List<Session> findByMetadata(String name, String value) {
+        return delegate.findByMetadata(name, value)
             .stream()
             .filter(session -> isNamespaced(session.id()))
             .map(this::strip)
@@ -74,19 +74,12 @@ public final class NamespacedSessionRepository implements SessionRepository {
     }
 
     @Override
-    public boolean applyCompaction(String sessionId, CompactionPlan compactionPlan, long expectedVersion) {
-        List<CompactionPlan.Insert> inserts = compactionPlan.inserts()
-            .stream()
-            .map(insert -> new CompactionPlan.Insert(
-                insert.beforeEventId(),
-                insert.events()
-                    .stream()
-                    .map(event -> withSessionId(event, prefix(event.getSessionId())))
-                    .toList()))
+    public boolean appendEvents(String sessionId, List<SessionEvent> events, long expectedVersion) {
+        List<SessionEvent> prefixedEvents = events.stream()
+            .map(event -> withSessionId(event, prefix(event.getSessionId())))
             .toList();
 
-        return delegate.applyCompaction(
-            prefix(sessionId), new CompactionPlan(compactionPlan.archiveIds(), inserts), expectedVersion);
+        return delegate.appendEvents(prefix(sessionId), prefixedEvents, expectedVersion);
     }
 
     @Override
@@ -97,6 +90,14 @@ public final class NamespacedSessionRepository implements SessionRepository {
     @Override
     public List<SessionEvent> findEvents(String sessionId, EventFilter eventFilter) {
         return delegate.findEvents(prefix(sessionId), eventFilter)
+            .stream()
+            .map(event -> withSessionId(event, sessionId))
+            .toList();
+    }
+
+    @Override
+    public List<SessionEvent> searchEvents(String sessionId, EventQuery query) {
+        return delegate.searchEvents(prefix(sessionId), query)
             .stream()
             .map(event -> withSessionId(event, sessionId))
             .toList();
@@ -123,7 +124,6 @@ public final class NamespacedSessionRepository implements SessionRepository {
     private static Session withId(Session session, String sessionId) {
         return Session.builder()
             .id(sessionId)
-            .userId(session.userId())
             .createdAt(session.createdAt())
             .expiresAt(session.expiresAt())
             .metadata(session.metadata())
@@ -131,13 +131,18 @@ public final class NamespacedSessionRepository implements SessionRepository {
     }
 
     private static SessionEvent withSessionId(SessionEvent event, String sessionId) {
-        return SessionEvent.builder()
+        SessionEvent.Builder builder = SessionEvent.builder()
             .id(event.getId())
             .sessionId(sessionId)
             .timestamp(event.getTimestamp())
-            .message(event.getMessage())
-            .metadata(event.getMetadata())
-            .archived(event.isArchived())
-            .build();
+            .type(event.getType())
+            .payload(event.getPayload())
+            .metadata(event.getMetadata());
+
+        if (event.hasMessage()) {
+            builder.message(event.getMessage());
+        }
+
+        return builder.build();
     }
 }

@@ -37,15 +37,19 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventType;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
+import org.springframework.ai.session.compaction.CompactionBoundary;
 import org.springframework.mock.env.MockEnvironment;
 import redis.clients.jedis.RedisClient;
 import redis.clients.jedis.UnifiedJedis;
@@ -345,7 +349,7 @@ class BuiltInSessionRepositoryFactoryTest {
         return TenantContext.callWithTenantId("tenanta", () -> {
             sessionRepository.save(Session.builder()
                 .id("session-1")
-                .userId("user-1")
+                .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
                 .createdAt(Instant.now())
                 .build());
 
@@ -353,14 +357,15 @@ class BuiltInSessionRepositoryFactoryTest {
                 sessionRepository.appendEvent(SessionEvent.builder()
                     .sessionId("session-1")
                     .message(new UserMessage("archived message " + index))
-                    .archived(true)
                     .build());
             }
+
+            sessionRepository.appendEvent(compactionEvent("session-1", List.of()));
 
             List<SessionEvent> sessionEvents = sessionRepository.findEvents("session-1", EventFilter.all());
 
             return sessionEvents.stream()
-                .filter(SessionEvent::isArchived)
+                .filter(SessionEvent::hasMessage)
                 .count();
         });
     }
@@ -392,7 +397,7 @@ class BuiltInSessionRepositoryFactoryTest {
     private static void assertSessionsAreIsolatedPerTenant(SessionRepository sessionRepository) {
         TenantContext.runWithTenantId("tenantA", () -> sessionRepository.save(Session.builder()
             .id("shared-session-id")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build()));
 
@@ -403,5 +408,17 @@ class BuiltInSessionRepositoryFactoryTest {
 
         assertNotNull(tenantASession);
         assertNull(tenantBSession);
+    }
+
+    private static SessionEvent compactionEvent(String sessionId, List<String> preservedEventIds) {
+        CompactionBoundary compactionBoundary = new CompactionBoundary(
+            String.valueOf(UUID.randomUUID()), List.of(), List.of(), preservedEventIds, 1, 0, "test");
+
+        return SessionEvent.builder()
+            .id(compactionBoundary.id())
+            .sessionId(sessionId)
+            .type(EventType.COMPACTION)
+            .payload(compactionBoundary.toPayload())
+            .build();
     }
 }

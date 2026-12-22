@@ -9,15 +9,12 @@ package com.bytechef.ee.ai.hub.advisor;
 
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.List;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.client.advisor.api.StreamAdvisor;
 import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 
 /**
@@ -48,27 +45,13 @@ public final class ResentUserMessageAdvisor implements CallAdvisor, StreamAdviso
 
     @Override
     public ChatClientResponse adviseCall(ChatClientRequest chatClientRequest, CallAdvisorChain callAdvisorChain) {
-        return callAdvisorChain.nextCall(withoutResentUserMessage(chatClientRequest));
+        return callAdvisorChain.nextCall(aiHubSessionMemory.prepareRequest(chatClientRequest));
     }
 
     @Override
     public Flux<ChatClientResponse> adviseStream(
         ChatClientRequest chatClientRequest, StreamAdvisorChain streamAdvisorChain) {
 
-        return streamAdvisorChain.nextStream(withoutResentUserMessage(chatClientRequest));
-    }
-
-    private ChatClientRequest withoutResentUserMessage(ChatClientRequest chatClientRequest) {
-        Prompt prompt = chatClientRequest.prompt();
-
-        List<Message> messages = prompt.getInstructions();
-
-        if (messages.isEmpty() || !aiHubSessionMemory.isResentUserMessage(chatClientRequest, messages.getLast())) {
-            return chatClientRequest;
-        }
-
-        return chatClientRequest.mutate()
-            .prompt(new Prompt(messages.subList(0, messages.size() - 1), prompt.getOptions()))
-            .build();
+        return streamAdvisorChain.nextStream(aiHubSessionMemory.prepareRequest(chatClientRequest));
     }
 }
