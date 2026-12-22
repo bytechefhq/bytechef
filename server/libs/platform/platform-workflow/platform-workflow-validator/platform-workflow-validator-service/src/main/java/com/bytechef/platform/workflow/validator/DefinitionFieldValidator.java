@@ -19,10 +19,14 @@ package com.bytechef.platform.workflow.validator;
 import com.bytechef.atlas.configuration.constant.WorkflowConstants;
 import com.bytechef.atlas.configuration.workflow.contributor.WorkflowReservedWords;
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.platform.workflow.validator.outline.NestedTaskGroup;
+import com.bytechef.platform.workflow.validator.outline.NestedTaskSlots;
+import java.util.List;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Reports the definition fields that saving a workflow refuses.
+ * Reports the definition fields that saving a workflow refuses as errors, and unknown fields of nested tasks, which the
+ * save keeps and a run ignores, as warnings.
  *
  * @author Ivica Cardic
  */
@@ -31,9 +35,35 @@ class DefinitionFieldValidator {
     private DefinitionFieldValidator() {
     }
 
-    static void validate(JsonNode workflowJsonNode, StringBuilder errors) {
-        if (workflowJsonNode.isObject()) {
-            validateFields(workflowJsonNode, "", errors);
+    static void validate(JsonNode workflowJsonNode, StringBuilder errors, StringBuilder warnings) {
+        if (!workflowJsonNode.isObject()) {
+            return;
+        }
+
+        validateFields(workflowJsonNode, "", errors);
+
+        for (JsonNode taskJsonNode : workflowJsonNode.path(WorkflowConstants.TASKS)) {
+            validateNestedTasks(taskJsonNode, warnings);
+        }
+    }
+
+    private static void validateNestedTasks(JsonNode taskJsonNode, StringBuilder warnings) {
+        JsonNode typeJsonNode = taskJsonNode.path(WorkflowConstants.TYPE);
+
+        List<NestedTaskGroup> nestedTaskGroups = NestedTaskSlots.nestedTaskGroups(
+            typeJsonNode.asString(""), taskJsonNode.get(WorkflowConstants.PARAMETERS));
+
+        for (NestedTaskGroup nestedTaskGroup : nestedTaskGroups) {
+            for (JsonNode nestedTaskJsonNode : nestedTaskGroup.tasks()) {
+                for (String fieldName : nestedTaskJsonNode.propertyNames()) {
+                    if (!WorkflowReservedWords.contains(fieldName)) {
+                        StringUtils.appendWithNewline(
+                            getUnknownFieldMessage(nestedTaskJsonNode, fieldName, nestedTaskGroup.label()), warnings);
+                    }
+                }
+
+                validateNestedTasks(nestedTaskJsonNode, warnings);
+            }
         }
     }
 

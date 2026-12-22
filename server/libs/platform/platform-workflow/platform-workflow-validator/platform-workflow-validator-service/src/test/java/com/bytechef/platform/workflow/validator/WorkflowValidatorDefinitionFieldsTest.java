@@ -17,6 +17,7 @@
 package com.bytechef.platform.workflow.validator;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -84,6 +85,50 @@ class WorkflowValidatorDefinitionFieldsTest {
             """)).isEqualTo("Field 'outputs[0]' must be an object\nField 'outputs[1]' must be an object");
     }
 
+    @Test
+    void testValidateWorkflowWarnsAboutTheUnknownFieldOfANestedTask() {
+        String definition = """
+            {"description": "", "tasks": [{"name": "loop_1", "type": "loop/v1", "parameters": {"iteratee": [
+                {"name": "condition_1", "type": "condition/v1", "slots": {}, "parameters": {"caseTrue": [
+                    {"name": "logger_1", "type": "logger/v1/info", "connectionId": 5}]}}]}}]}
+            """;
+
+        assertThat(validate(definition)).isEmpty();
+        assertThat(getUnknownFieldWarnings(definition)).containsExactly(
+            "[condition_1] Unknown field 'slots'. Remove it, or move it into 'parameters' if it is a parameter of " +
+                "'condition/v1'",
+            "[logger_1] Unknown field 'connectionId'. Remove it, or move it into 'parameters' if it is a parameter " +
+                "of 'logger/v1/info'");
+        assertThatCode(() -> new Workflow(definition, Workflow.Format.JSON)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testValidateWorkflowWarnsAboutTheUnknownFieldOfATaskInABranchCase() {
+        assertThat(getUnknownFieldWarnings("""
+            {"description": "", "tasks": [{"name": "branch_1", "type": "branch/v1", "parameters": {"cases": [
+                {"key": "a", "tasks": [{"name": "logger_1", "type": "logger/v1/info", "text": "a"}]}]}}]}
+            """)).singleElement()
+            .asString()
+            .startsWith("[logger_1] Unknown field 'text'.");
+    }
+
+    @Test
+    void testValidateWorkflowDoesNotWarnAboutKnownFieldsOfANestedTask() {
+        assertThat(getUnknownFieldWarnings("""
+            {"description": "", "tasks": [{"name": "loop_1", "type": "loop/v1", "parameters": {"iteratee": [
+                {"name": "a_1", "label": "A", "type": "a/v1/b", "parameters": {"any": {"thing": 1}}, "metadata": {},
+                    "connections": {}, "clusterElements": {}, "maxRetries": 1, "disabled": false}]}}]}
+            """)).isEmpty();
+    }
+
+    @Test
+    void testValidateWorkflowDoesNotTakeAnActionParameterForNestedTasks() {
+        assertThat(getUnknownFieldWarnings("""
+            {"description": "", "tasks": [{"name": "a_1", "type": "a/v1/b", "parameters": {
+                "tasks": [{"name": "Call", "type": "todo", "dueDate": "2026-12-22"}]}}]}
+            """)).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
         "{\"description\": \"\", \"tasks\": []}",
@@ -111,12 +156,27 @@ class WorkflowValidatorDefinitionFieldsTest {
         assertThat(validate(definition).isEmpty()).isEqualTo(saveFailure == null);
     }
 
+    private static List<String> getUnknownFieldWarnings(String definition) {
+        StringBuilder warnings = new StringBuilder();
+
+        validate(definition, warnings);
+
+        return warnings.toString()
+            .lines()
+            .filter(warning -> warning.contains("Unknown field"))
+            .toList();
+    }
+
     private static String validate(String definition) {
+        return validate(definition, new StringBuilder());
+    }
+
+    private static String validate(String definition, StringBuilder warnings) {
         StringBuilder errors = new StringBuilder();
 
         WorkflowValidator.validateWorkflow(
-            definition, (taskType, kind) -> List.of(), (taskType, kind, warnings) -> null, null, new HashMap<>(),
-            new HashMap<>(), new HashMap<>(), errors, new StringBuilder());
+            definition, (taskType, kind) -> List.of(), (taskType, kind, outputWarnings) -> null, null, new HashMap<>(),
+            new HashMap<>(), new HashMap<>(), errors, warnings);
 
         return errors.toString();
     }
