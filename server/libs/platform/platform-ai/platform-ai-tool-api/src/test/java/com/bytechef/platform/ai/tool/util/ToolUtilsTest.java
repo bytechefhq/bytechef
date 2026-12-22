@@ -319,7 +319,26 @@ class ToolUtilsTest {
 
         String result = ToolUtils.generateObjectValue(properties, "", "\"");
 
-        assertEquals("{ \"metadata\": \"\" }", result);
+        assertEquals("{}", result);
+    }
+
+    @Test
+    void testGenerateObjectValueKeepsTheConditionAndTheRequiredFlag() {
+        assertEquals(
+            "{ \"metadata\": \" (required)\" }", ToolUtils.generateObjectValue(List.of(), "", " (required)\""));
+        assertEquals(
+            "{ \"metadata\": \"@a == 1@ (required)\" }",
+            ToolUtils.generateObjectValue(List.of(), " @a == 1@", " (required)\""));
+    }
+
+    @Test
+    void testGenerateParametersJsonListsOnlyTheParameters() {
+        StringProperty stringProp = mock(StringProperty.class);
+
+        when(stringProp.getName()).thenReturn("text");
+        when(stringProp.getRequired()).thenReturn(false);
+
+        assertEquals("{ \"text\": \"string\" }", ToolUtils.generateParametersJson(List.of(stringProp)));
     }
 
     @Test
@@ -333,7 +352,7 @@ class ToolUtilsTest {
 
         String result = ToolUtils.generateObjectValue(properties, "", "\"");
 
-        assertEquals("{ \"metadata\": \"\", \"testString\": \"string\" }", result);
+        assertEquals("{ \"testString\": \"string\" }", result);
     }
 
     @Test
@@ -347,7 +366,7 @@ class ToolUtilsTest {
 
         String result = ToolUtils.generateObjectValue(properties, "", "\"");
 
-        assertEquals("{ \"metadata\": \"\", \"requiredString\": \"string (required)\" }", result);
+        assertEquals("{ \"requiredString\": \"string (required)\" }", result);
     }
 
     @Test
@@ -373,7 +392,7 @@ class ToolUtilsTest {
         String result = ToolUtils.generateObjectValue(properties, "", "\"");
 
         assertEquals(
-            "{ \"metadata\": \"\", \"name\": \"string (required)\", \"active\": \"boolean\", \"count\": " +
+            "{ \"name\": \"string (required)\", \"active\": \"boolean\", \"count\": " +
                 "\"integer (required)\" }",
             result);
     }
@@ -399,7 +418,7 @@ class ToolUtilsTest {
         String result = ToolUtils.generateObjectValue(properties, "", "\"");
 
         assertEquals(
-            "{ \"metadata\": \"\", \"nested\": { \"metadata\": \"\", \"nestedField\": \"string (required)\" } }",
+            "{ \"nested\": { \"nestedField\": \"string (required)\" } }",
             result);
     }
 
@@ -423,7 +442,7 @@ class ToolUtilsTest {
 
         String result = ToolUtils.generateObjectValue(properties, "", "\"");
 
-        assertEquals("{ \"metadata\": \"\", \"items\": [ \"string (required)\" ] }", result);
+        assertEquals("{ \"items\": [ \"string (required)\" ] }", result);
     }
 
     @Test
@@ -481,7 +500,7 @@ class ToolUtilsTest {
         String result = ToolUtils.generateObjectValue(properties, "", "\"");
 
         String expected =
-            "{ \"metadata\": \"\", \"body\": { \"metadata\": \"\", \"bodyContentType\": \"string\", \"bodyContent\": " +
+            "{ \"body\": { \"bodyContentType\": \"string\", \"bodyContent\": " +
                 "{ \"metadata\": \"@bodyContentType == true@\", \"extension\": \"string (required)\", \"mimeType\":" +
                 " \"string (required)\", \"name\": \"string (required)\", \"url\": \"string (required)\" }, " +
                 "\"bodyContent\": { \"metadata\": \"@bodyContentType == false@\" } } }";
@@ -529,7 +548,7 @@ class ToolUtilsTest {
         String result = ToolUtils.generateObjectValue(properties, "", "\"");
 
         assertEquals(
-            "{ \"metadata\": \"\", \"level1Array\": [ { \"metadata\": \"\", \"deepProperty\":" +
+            "{ \"level1Array\": [ { \"deepProperty\":" +
                 " \"string (required)\" } ], \"sibling\": \"string\" }",
             result);
     }
