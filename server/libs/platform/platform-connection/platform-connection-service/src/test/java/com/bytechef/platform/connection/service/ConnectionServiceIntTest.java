@@ -491,8 +491,9 @@ class ConnectionServiceIntTest {
             parametersById.put(connection.getId(), connection.getParameters());
         }
 
-        assertThat(parametersById).containsOnlyKeys(readableConnection.getId(), unreadableConnection.getId());
-        assertThat(parametersById).containsEntry(readableConnection.getId(), Map.of("key1", "value1"));
+        assertThat(parametersById)
+            .containsOnlyKeys(readableConnection.getId(), unreadableConnection.getId())
+            .containsEntry(readableConnection.getId(), Map.of("key1", "value1"));
         assertThat(parametersById.get(unreadableConnection.getId())).isEmpty();
     }
 
