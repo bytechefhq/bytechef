@@ -29,6 +29,7 @@ Package com.bytechef.component.ai.agent.utils uses package com.bytechef.componen
 Package com.bytechef.component.ai.agent.utils.cluster uses package com.bytechef.component.ai.agent.utils, which leads back to it
 Package com.bytechef.component.ai.llm uses package com.bytechef.component.ai.llm.util, which leads back to it
 Package com.bytechef.component.ai.llm.util uses package com.bytechef.component.ai.llm, which leads back to it
+Package com.bytechef.component.ai.llm.util uses package com.bytechef.platform.ai.approval, which leads back to it
 Package com.bytechef.component.ai.llm.util uses package com.bytechef.platform.ai.tool, which leads back to it
 Package com.bytechef.component.ai.llm.util uses package com.bytechef.platform.ai.tool.util, which leads back to it
 Package com.bytechef.component.ai.llm.util uses package com.bytechef.platform.component, which leads back to it
@@ -91,6 +92,9 @@ Package com.bytechef.ee.platform.component.rule.audit uses package com.bytechef.
 Package com.bytechef.ee.platform.component.rule.service uses package com.bytechef.ee.platform.component.rule.audit, which leads back to it
 Package com.bytechef.encryption uses package com.bytechef.encryption.exception, which leads back to it
 Package com.bytechef.encryption.exception uses package com.bytechef.encryption, which leads back to it
+Package com.bytechef.platform.ai.approval uses package com.bytechef.platform.component, which leads back to it
+Package com.bytechef.platform.ai.approval uses package com.bytechef.platform.component.domain, which leads back to it
+Package com.bytechef.platform.ai.approval uses package com.bytechef.platform.component.service, which leads back to it
 Package com.bytechef.platform.ai.auto.memory uses package com.bytechef.platform.ai.auto.memory.repository, which leads back to it
 Package com.bytechef.platform.ai.auto.memory.repository uses package com.bytechef.platform.ai.auto.memory, which leads back to it
 Package com.bytechef.platform.ai.provider.facade uses package com.bytechef.component.ai.llm.util, which leads back to it
