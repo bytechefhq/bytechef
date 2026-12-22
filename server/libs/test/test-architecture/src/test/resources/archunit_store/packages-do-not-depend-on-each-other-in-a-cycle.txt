@@ -90,6 +90,8 @@ Package com.bytechef.ee.embedded.ai.mcp.facade uses package com.bytechef.ee.embe
 Package com.bytechef.ee.embedded.configuration.facade uses package com.bytechef.ee.embedded.ai.mcp.facade, which leads back to it
 Package com.bytechef.ee.platform.component.rule.audit uses package com.bytechef.ee.platform.component.rule.service, which leads back to it
 Package com.bytechef.ee.platform.component.rule.service uses package com.bytechef.ee.platform.component.rule.audit, which leads back to it
+Package com.bytechef.ee.remote.grpc.interceptor uses package com.bytechef.ee.remote.grpc.security, which leads back to it
+Package com.bytechef.ee.remote.grpc.security uses package com.bytechef.ee.remote.grpc.interceptor, which leads back to it
 Package com.bytechef.encryption uses package com.bytechef.encryption.exception, which leads back to it
 Package com.bytechef.encryption.exception uses package com.bytechef.encryption, which leads back to it
 Package com.bytechef.platform.ai.approval uses package com.bytechef.platform.component, which leads back to it
@@ -170,6 +172,7 @@ Package com.bytechef.platform.component.facade uses package com.bytechef.platfor
 Package com.bytechef.platform.component.facade uses package com.bytechef.platform.component.definition.ai.agent, which leads back to it
 Package com.bytechef.platform.component.facade uses package com.bytechef.platform.component.definition.datastream, which leads back to it
 Package com.bytechef.platform.component.facade uses package com.bytechef.platform.component.domain, which leads back to it
+Package com.bytechef.platform.component.facade uses package com.bytechef.platform.component.script, which leads back to it
 Package com.bytechef.platform.component.facade uses package com.bytechef.platform.component.service, which leads back to it
 Package com.bytechef.platform.component.filter uses package com.bytechef.platform.component.domain, which leads back to it
 Package com.bytechef.platform.component.handler.loader uses package com.bytechef.platform.component.definition, which leads back to it
@@ -206,6 +209,7 @@ Package com.bytechef.platform.component.runner uses package com.bytechef.platfor
 Package com.bytechef.platform.component.runner.external uses package com.bytechef.platform.component.runner, which leads back to it
 Package com.bytechef.platform.component.runner.external uses package com.bytechef.platform.component.runner.remote, which leads back to it
 Package com.bytechef.platform.component.runner.remote uses package com.bytechef.platform.component.runner, which leads back to it
+Package com.bytechef.platform.component.script uses package com.bytechef.platform.component, which leads back to it
 Package com.bytechef.platform.component.service uses package com.bytechef.platform.ai.tool.util, which leads back to it
 Package com.bytechef.platform.component.service uses package com.bytechef.platform.component, which leads back to it
 Package com.bytechef.platform.component.service uses package com.bytechef.platform.component.aspect, which leads back to it
