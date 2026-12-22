@@ -4,6 +4,7 @@ import {BILLING_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {getCookie} from '@/shared/util/cookie-utils';
 import {isMissingDefinitionLookup} from '@/shared/util/missingDefinitionLookup';
+import {isInlineOrganizationTemplateGraphQlError} from '@/shared/util/organizationTemplateErrors';
 import recordWorkflowNodeLookupResult from '@/shared/util/recordWorkflowNodeLookupResult';
 import {isInlineTestOutputGraphQlError, isInlineTestOutputUrl} from '@/shared/util/testOutputInlineErrors';
 import {isTestRunResumeUrl, isTestRunStopUrl} from '@/shared/util/testRunResumeUrl';
@@ -92,7 +93,11 @@ const SILENT_GRAPHQL_ERROR_PATHS = new Set([
 ]);
 
 function isHandledInlineGraphQlError(error: GraphQlErrorI): boolean {
-    return isInlineTestOutputGraphQlError(error) || SILENT_GRAPHQL_ERROR_PATHS.has(String(error.path?.[0] ?? ''));
+    return (
+        isInlineOrganizationTemplateGraphQlError(error) ||
+        isInlineTestOutputGraphQlError(error) ||
+        SILENT_GRAPHQL_ERROR_PATHS.has(String(error.path?.[0] ?? ''))
+    );
 }
 
 function isAiHubToolApprovalConflictError(error: GraphQlErrorI): boolean {

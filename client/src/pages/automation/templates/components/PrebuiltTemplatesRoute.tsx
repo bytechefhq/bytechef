@@ -1,15 +1,16 @@
-import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {useTemplatesEnabled} from '@/pages/automation/templates/hooks/useTemplatesEnabled';
 import {ReactNode} from 'react';
 import {Navigate} from 'react-router-dom';
 
 interface PrebuiltTemplatesRouteProps {
+    catalogRequired?: boolean;
     children: ReactNode;
 }
 
-const PrebuiltTemplatesRoute = ({children}: PrebuiltTemplatesRouteProps) => {
-    const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
+const PrebuiltTemplatesRoute = ({catalogRequired = false, children}: PrebuiltTemplatesRouteProps) => {
+    const {catalogEnabled, templatesEnabled} = useTemplatesEnabled();
 
-    if (!workflowTemplatesEnabled) {
+    if (catalogRequired ? !catalogEnabled : !templatesEnabled) {
         return <Navigate replace to="/automation/projects" />;
     }
 

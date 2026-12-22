@@ -10,6 +10,7 @@ import {ButtonGroup} from '@/components/ui/button-group';
 import {getAutomationJourney} from '@/pages/automation/journey/getAutomationJourney';
 import handleImportProject from '@/pages/automation/project/utils/handleImportProject';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {useTemplatesEnabled} from '@/pages/automation/templates/hooks/useTemplatesEnabled';
 import ImportCodeWorkflowDialog from '@/pages/platform/code-workflow/components/ImportCodeWorkflowDialog';
 import BetaBadge from '@/shared/components/BetaBadge';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
@@ -46,7 +47,7 @@ export const useNewProjectActions = ({onProjectCreated}: UseNewProjectActionsPro
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const isEnterpriseEdition = useApplicationInfoStore((state) => state.application?.edition === EditionType.EE);
-    const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
+    const {templatesEnabled} = useTemplatesEnabled();
 
     const navigate = useNavigate();
 
@@ -86,7 +87,7 @@ export const useNewProjectActions = ({onProjectCreated}: UseNewProjectActionsPro
                 }
             />
 
-            {workflowTemplatesEnabled && (
+            {templatesEnabled && (
                 <DropdownMenuItem
                     icon={<LayoutTemplateIcon />}
                     label="From Template"

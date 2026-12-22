@@ -1,4 +1,5 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
 import {MemoryRouter, Route, RouterProvider, Routes, createMemoryRouter, useLocation} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -14,20 +15,40 @@ const hoisted = vi.hoisted(() => ({
     error: null as Error | null,
     isFetching: false,
     isLoading: false,
+    organizationTemplatesSection: vi.fn(),
     projects: [] as Array<{name: string}>,
     refetch: vi.fn(),
     templates: [] as Array<unknown>,
+    usePreBuiltProjectTemplatesQuery: vi.fn(),
 }));
 
-vi.mock('@/shared/middleware/graphql', () => ({
-    usePreBuiltProjectTemplatesQuery: () => ({
-        data: hoisted.isLoading || hoisted.error ? undefined : {preBuiltProjectTemplates: hoisted.templates},
-        error: hoisted.error,
-        isError: hoisted.error != null,
-        isFetching: hoisted.isFetching,
-        isLoading: hoisted.isLoading,
-        refetch: hoisted.refetch,
-    }),
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
+    usePreBuiltProjectTemplatesQuery: (variables: unknown, options?: {enabled?: boolean}) => {
+        hoisted.usePreBuiltProjectTemplatesQuery(variables, options);
+
+        const enabled = options?.enabled !== false;
+
+        return {
+            data:
+                !enabled || hoisted.isLoading || hoisted.error
+                    ? undefined
+                    : {preBuiltProjectTemplates: hoisted.templates},
+            error: hoisted.error,
+            isError: hoisted.error != null,
+            isFetching: hoisted.isFetching,
+            isLoading: enabled && hoisted.isLoading,
+            refetch: hoisted.refetch,
+        };
+    },
+}));
+
+vi.mock('@/ee/pages/automation/templates/components/OrganizationTemplatesSection', () => ({
+    default: (props: unknown) => {
+        hoisted.organizationTemplatesSection(props);
+
+        return <div data-testid="organization-templates" />;
+    },
 }));
 
 vi.mock('@/shared/queries/automation/connections.queries', () => ({
@@ -121,6 +142,8 @@ const renderProjectTemplates = (initialEntry = '/automation/projects/templates')
 describe('ProjectTemplates', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+
+        applicationInfoStore.setState({application: {edition: EditionType.CE}, workflowTemplates: {enabled: true}});
 
         hoisted.connections = [];
         hoisted.error = null;
@@ -374,5 +397,81 @@ describe('ProjectTemplates', () => {
         await waitFor(() => {
             expect(router.state.location.search).toBe('?q=abxc');
         });
+    });
+
+    it('shows the organization templates that match the filters above the public ones in EE', () => {
+        applicationInfoStore.setState({application: {edition: EditionType.EE}});
+
+        renderProjectTemplates('/automation/projects/templates?category=sales&q=lead');
+
+        expect(screen.getByTestId('organization-templates')).toBeInTheDocument();
+        expect(hoisted.organizationTemplatesSection).toHaveBeenLastCalledWith({
+            category: 'sales',
+            query: 'lead',
+            type: 'PROJECT',
+        });
+    });
+
+    it('does not mount the organization templates in CE', () => {
+        renderProjectTemplates();
+
+        expect(hoisted.organizationTemplatesSection).not.toHaveBeenCalled();
+    });
+
+    it('neither loads nor shows the public catalog when it is turned off', () => {
+        applicationInfoStore.setState({
+            application: {edition: EditionType.EE},
+            workflowTemplates: {enabled: false},
+        });
+
+        hoisted.isLoading = true;
+
+        renderProjectTemplates();
+
+        expect(hoisted.usePreBuiltProjectTemplatesQuery).toHaveBeenCalled();
+        expect(hoisted.usePreBuiltProjectTemplatesQuery).not.toHaveBeenCalledWith(
+            undefined,
+            expect.not.objectContaining({enabled: false})
+        );
+        expect(screen.getByTestId('organization-templates')).toBeInTheDocument();
+        expect(screen.queryByText('No project templates')).not.toBeInTheDocument();
+        expect(document.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+        expect(screen.queryByText('0 templates')).not.toBeInTheDocument();
+    });
+
+    it('keeps the search and the categories for the organization templates when the catalog is turned off', async () => {
+        applicationInfoStore.setState({
+            application: {edition: EditionType.EE},
+            workflowTemplates: {enabled: false},
+        });
+
+        renderProjectTemplates();
+
+        await userEvent.type(screen.getByLabelText('Search project templates'), 'lead');
+        await userEvent.click(screen.getByRole('button', {name: 'Sales'}));
+
+        await waitFor(() => {
+            expect(hoisted.organizationTemplatesSection).toHaveBeenLastCalledWith({
+                category: 'sales',
+                query: 'lead',
+                type: 'PROJECT',
+            });
+        });
+    });
+
+    it.each([
+        {error: new Error('Failed to fetch'), isLoading: false, state: 'fails to load'},
+        {error: null, isLoading: true, state: 'loads'},
+        {error: null, isLoading: false, state: 'is empty'},
+    ])('shows the organization templates while the catalog $state', ({error, isLoading}) => {
+        applicationInfoStore.setState({application: {edition: EditionType.EE}});
+
+        hoisted.error = error;
+        hoisted.isLoading = isLoading;
+        hoisted.templates = [];
+
+        renderProjectTemplates();
+
+        expect(screen.getAllByTestId('organization-templates')).toHaveLength(1);
     });
 });

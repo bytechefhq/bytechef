@@ -7,13 +7,13 @@ import PageLoader from '@/components/PageLoader';
 import {BUILD_FIRST_WORKFLOW_DOCUMENTATION_URL} from '@/pages/automation/journey/automationJourneySteps';
 import {getAutomationJourneyFromSignals} from '@/pages/automation/journey/getAutomationJourney';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {useTemplatesEnabled} from '@/pages/automation/templates/hooks/useTemplatesEnabled';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useAutomationGettingStartedQuery} from '@/shared/middleware/graphql';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
-import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useGettingStartedStore} from '@/shared/stores/useGettingStartedStore';
 import {usePermissionStore} from '@/shared/stores/usePermissionStore';
@@ -73,7 +73,7 @@ const AutomationGettingStarted = () => {
     const workspaceScopeStatus = usePermissionStore(
         (state) => state.workspaceScopeStates[currentWorkspaceId!]?.[currentEnvironmentId]?.status
     );
-    const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
+    const {templatesEnabled} = useTemplatesEnabled();
 
     const canCreateProject = useHasWorkspaceScope(currentWorkspaceId, 'PROJECT_CREATE');
 
@@ -112,7 +112,7 @@ const AutomationGettingStarted = () => {
 
     const guideWorkflowHref = getGuideWorkflowHref(guideWorkflow);
 
-    const nextSteps = getAutomationNextSteps(guideWorkflow?.projectId ?? workflowProjectId, workflowTemplatesEnabled);
+    const nextSteps = getAutomationNextSteps(guideWorkflow?.projectId ?? workflowProjectId, templatesEnabled);
 
     const closeDialog = () => {
         setOpenDialog(null);

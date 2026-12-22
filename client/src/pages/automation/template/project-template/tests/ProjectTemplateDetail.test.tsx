@@ -1,3 +1,5 @@
+import {TemplateSource} from '@/shared/middleware/graphql';
+import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -10,32 +12,44 @@ const hoisted = vi.hoisted(() => ({
     error: null as Error | null,
     getWorkspaceConnections: vi.fn(),
     importPending: false,
-    importProjectTemplate: vi.fn(),
+    importProjectTemplateMutate: vi.fn(),
     isFetching: false,
     isLoading: false,
     projectTemplate: null as unknown,
     projects: [] as Array<{name: string}>,
     refetch: vi.fn(),
+    useProjectTemplateQuery: vi.fn(),
 }));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
-    useProjectTemplateQuery: () => ({
-        data: hoisted.projectTemplate ? {projectTemplate: hoisted.projectTemplate} : undefined,
-        error: hoisted.error,
-        isError: hoisted.error != null,
-        isFetching: hoisted.isFetching,
-        isLoading: hoisted.isLoading,
-        refetch: hoisted.refetch,
+    useImportProjectTemplateMutation: () => ({
+        isPending: hoisted.importPending,
+        mutate: hoisted.importProjectTemplateMutate,
+    }),
+    useProjectTemplateQuery: (variables: unknown, options: unknown) => {
+        hoisted.useProjectTemplateQuery(variables, options);
+
+        return {
+            data: hoisted.projectTemplate ? {projectTemplate: hoisted.projectTemplate} : undefined,
+            error: hoisted.error,
+            isError: hoisted.error != null,
+            isFetching: hoisted.isFetching,
+            isLoading: hoisted.isLoading,
+            refetch: hoisted.refetch,
+        };
+    },
+}));
+
+vi.mock('@/shared/hooks/useAnalytics', () => ({
+    useAnalytics: () => ({
+        captureProjectCreatedFromTemplate: vi.fn(),
+        captureProjectWorkflowCreatedFromTemplate: vi.fn(),
     }),
 }));
 
-vi.mock('@/pages/automation/template/project-template/hooks/useProjectTemplateImport', () => ({
-    useProjectTemplateImport: () => ({
-        currentWorkspaceName: hoisted.currentWorkspaceName,
-        importPending: hoisted.importPending,
-        importProjectTemplate: hoisted.importProjectTemplate,
-    }),
+vi.mock('@/shared/queries/automation/workspaces.queries', () => ({
+    useGetUserWorkspacesQuery: () => ({data: [{id: 7, name: hoisted.currentWorkspaceName}]}),
 }));
 
 vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
@@ -96,6 +110,7 @@ const makeProjectTemplate = (components = [makeComponent('httpClient', 'HTTP Cli
         {key: 'workflow-1', value: components},
         {key: 'workflow-2', value: [makeComponent('logger', 'Logger')]},
     ],
+    contents: [] as Array<{count: number; directory: string}>,
     description: 'Learn ByteChef one workflow at a time.',
     project: {name: 'Getting started'},
     projectVersion: 1,
@@ -133,7 +148,22 @@ const renderProjectTemplateDetail = (state?: {templatesSearch: string}) =>
     render(
         <MemoryRouter initialEntries={[{pathname: '/automation/projects/templates/template-1', state}]}>
             <Routes>
-                <Route element={<ProjectTemplateDetail />} path="/automation/projects/templates/:id" />
+                <Route
+                    element={<ProjectTemplateDetail source={TemplateSource.Prebuilt} />}
+                    path="/automation/projects/templates/:id"
+                />
+            </Routes>
+        </MemoryRouter>
+    );
+
+const renderOrganizationProjectTemplateDetail = () =>
+    render(
+        <MemoryRouter initialEntries={['/automation/projects/templates/organization/template-uuid']}>
+            <Routes>
+                <Route
+                    element={<ProjectTemplateDetail source={TemplateSource.Organization} />}
+                    path="/automation/projects/templates/organization/:uuid"
+                />
             </Routes>
         </MemoryRouter>
     );
@@ -165,7 +195,11 @@ describe('ProjectTemplateDetail', () => {
 
         await userEvent.click(screen.getByRole('button', {name: 'Import now'}));
 
-        expect(hoisted.importProjectTemplate).toHaveBeenCalledTimes(1);
+        expect(hoisted.importProjectTemplateMutate).toHaveBeenCalledWith({
+            id: 'template-1',
+            source: TemplateSource.Prebuilt,
+            workspaceId: '7',
+        });
     });
 
     it('locks the import button while the import runs', () => {
@@ -329,7 +363,10 @@ describe('ProjectTemplateDetail', () => {
         rerender(
             <MemoryRouter initialEntries={['/automation/projects/templates/template-1']}>
                 <Routes>
-                    <Route element={<ProjectTemplateDetail />} path="/automation/projects/templates/:id" />
+                    <Route
+                        element={<ProjectTemplateDetail source={TemplateSource.Prebuilt} />}
+                        path="/automation/projects/templates/:id"
+                    />
                 </Routes>
             </MemoryRouter>
         );
@@ -337,5 +374,119 @@ describe('ProjectTemplateDetail', () => {
         expect(screen.getByRole('tab', {name: 'First Workflow'})).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByRole('tab', {name: 'First Workflow'})).toHaveAttribute('tabindex', '0');
         expect(screen.getByTestId('workflow-preview')).toHaveTextContent('First Workflow: Get a quote');
+    });
+
+    it('loads and imports an organization template by its uuid', async () => {
+        renderOrganizationProjectTemplateDetail();
+
+        expect(hoisted.useProjectTemplateQuery).toHaveBeenCalledWith(
+            {id: 'template-uuid', source: 'ORGANIZATION'},
+            {retry: expect.any(Function)}
+        );
+
+        await userEvent.click(screen.getByRole('button', {name: 'Import now'}));
+
+        expect(hoisted.importProjectTemplateMutate).toHaveBeenCalledWith({
+            id: 'template-uuid',
+            source: 'ORGANIZATION',
+            workspaceId: '7',
+        });
+    });
+
+    it('lists what else an organization template creates', () => {
+        hoisted.projectTemplate = {...makeProjectTemplate(), contents: [{count: 2, directory: 'agents'}]};
+
+        renderOrganizationProjectTemplateDetail();
+
+        expect(screen.getByText('Also creates: 2 agents')).toBeInTheDocument();
+        expect(screen.queryByText(/^Data syncs were taken/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/^This project is a code workflow/)).not.toBeInTheDocument();
+    });
+
+    it('explains which version the data syncs of an organization template come from', () => {
+        hoisted.projectTemplate = {
+            ...makeProjectTemplate(),
+            contents: [
+                {count: 1, directory: 'agents'},
+                {count: 3, directory: 'data-syncs'},
+            ],
+        };
+
+        renderOrganizationProjectTemplateDetail();
+
+        expect(screen.getByText('Also creates: 1 agents')).toBeInTheDocument();
+        expect(screen.getByText('Also creates: 3 data-syncs')).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                "Data syncs were taken when the template was published, not from the project's published version."
+            )
+        ).toBeInTheDocument();
+    });
+
+    it('does not list the extra content of a public template', () => {
+        hoisted.projectTemplate = {...makeProjectTemplate(), contents: [{count: 2, directory: 'agents'}]};
+
+        renderProjectTemplateDetail();
+
+        expect(screen.queryByText(/^Also creates/)).not.toBeInTheDocument();
+    });
+
+    it('says that an organization template of a code workflow is imported from its source', () => {
+        const projectTemplate = makeProjectTemplate();
+
+        projectTemplate.workflows[1].workflow.tasks[0].type = 'codeWorkflow/v1/perform';
+
+        hoisted.projectTemplate = projectTemplate;
+
+        renderOrganizationProjectTemplateDetail();
+
+        expect(
+            screen.getByText('This project is a code workflow: importing creates the project from its source only.')
+        ).toBeInTheDocument();
+    });
+
+    it.each([
+        {extensions: {classification: 'NOT_FOUND'}},
+        {extensions: {classification: 'BAD_REQUEST', errorCode: 'error.project.115'}},
+    ])('says an organization template was not found for $extensions', ({extensions}) => {
+        hoisted.error = new GraphQLResponseError('Organization template id=template-uuid not found', extensions);
+        hoisted.projectTemplate = null;
+
+        renderOrganizationProjectTemplateDetail();
+
+        expect(screen.getByText('Template not found')).toBeInTheDocument();
+        expect(screen.getByText('It may have been unpublished.')).toBeInTheDocument();
+        expect(screen.queryByText(/Check your connection/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Try again'})).not.toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'Back to project templates'})).toBeInTheDocument();
+    });
+
+    it('replaces an organization template already shown once it is unpublished', () => {
+        hoisted.error = new GraphQLResponseError('Not found', {errorCode: 'error.project.115'});
+
+        renderOrganizationProjectTemplateDetail();
+
+        expect(screen.getByText('Template not found')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Import now'})).not.toBeInTheDocument();
+    });
+
+    it('offers a retry when an organization template fails to load for another reason', () => {
+        hoisted.error = new GraphQLResponseError('Server error', {classification: 'INTERNAL_ERROR'});
+        hoisted.projectTemplate = null;
+
+        renderOrganizationProjectTemplateDetail();
+
+        expect(screen.getByText("Couldn't load this template")).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Try again'})).toBeInTheDocument();
+    });
+
+    it('does not retry a missing organization template and retries another error once', () => {
+        renderOrganizationProjectTemplateDetail();
+
+        const {retry} = hoisted.useProjectTemplateQuery.mock.calls[0][1];
+
+        expect(retry(0, new GraphQLResponseError('Not found', {errorCode: 'error.project.115'}))).toBe(false);
+        expect(retry(0, new Error('Failed to fetch'))).toBe(true);
+        expect(retry(1, new Error('Failed to fetch'))).toBe(false);
     });
 });

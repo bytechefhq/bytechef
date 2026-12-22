@@ -101,10 +101,10 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     })),
 }));
 
-const renderProjectTemplate = (sharedProject?: boolean) =>
+const renderProjectTemplate = (source = TemplateSource.Prebuilt) =>
     render(
         <MemoryRouter>
-            <ProjectTemplate sharedProject={sharedProject} />
+            <ProjectTemplate source={source} />
         </MemoryRouter>
     );
 
@@ -116,18 +116,18 @@ describe('ProjectTemplate', () => {
         hoisted.workspaces = [{id: 7, name: 'Marketing Ops'}];
     });
 
-    it.each([
-        {sharedProject: false, source: TemplateSource.Prebuilt},
-        {sharedProject: true, source: TemplateSource.Shared},
-    ])('should import a $source template into the current workspace', async ({sharedProject, source}) => {
-        renderProjectTemplate(sharedProject);
+    it.each([{source: TemplateSource.Prebuilt}, {source: TemplateSource.Shared}])(
+        'should import a $source template into the current workspace',
+        async ({source}) => {
+            renderProjectTemplate(source);
 
-        expect(hoisted.useProjectTemplateQuery).toHaveBeenCalledWith({id: 'template-1', source});
+            expect(hoisted.useProjectTemplateQuery).toHaveBeenCalledWith({id: 'template-1', source});
 
-        await userEvent.click(screen.getByRole('button', {name: 'Import now'}));
+            await userEvent.click(screen.getByRole('button', {name: 'Import now'}));
 
-        expect(hoisted.mutate).toHaveBeenCalledWith({id: 'template-1', source, workspaceId: '7'});
-    });
+            expect(hoisted.mutate).toHaveBeenCalledWith({id: 'template-1', source, workspaceId: '7'});
+        }
+    );
 
     it('should capture the project and one event per template workflow on successful import', async () => {
         renderProjectTemplate();
