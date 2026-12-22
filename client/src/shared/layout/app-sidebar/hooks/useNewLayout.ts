@@ -30,7 +30,7 @@ const useNewLayout = () => {
         const originalPath = toOriginalPath(pathname);
 
         if (originalPath !== pathname) {
-            navigate({pathname: originalPath, search}, {replace: true, state: locationState});
+            void navigate({pathname: originalPath, search}, {replace: true, state: locationState});
         }
     };
 
