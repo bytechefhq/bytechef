@@ -403,7 +403,7 @@ class AsyncConfigurationTest {
             assertTrue(taskRan.get(5, TimeUnit.SECONDS));
         }
 
-        assertEquals(6, recordingContextPropagatingTaskDecorator.decorateCount.get());
+        assertEquals(7, recordingContextPropagatingTaskDecorator.decorateCount.get());
     }
 
     @Test
