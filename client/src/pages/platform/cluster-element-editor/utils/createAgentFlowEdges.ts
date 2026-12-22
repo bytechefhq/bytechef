@@ -1,0 +1,165 @@
+import {GRAPH_TRANSITION_EDGE_COLOR} from '@/shared/constants';
+import {ClusterElementItemType, ClusterElementsType, GraphTransitionType} from '@/shared/types';
+import {Edge, MarkerType} from '@xyflow/react';
+
+import {toClusterElementItems} from './clusterElementsUtils';
+
+export const AGENT_FLOW_EDGE_TYPE = 'agentFlow';
+
+const AGENT_FLOW_EDGE_Z_INDEX = 5;
+const SPRING_AGENT_COMPONENT_NAME = 'springAgent';
+
+export interface AgentFlowEdgeDataI {
+    /** The edge has no line of its own, only a label on its target. */
+    labelOnly?: boolean;
+    label?: string;
+    /** How far the edge reaches: 1 leads to the next agent, 0 or less leads back. */
+    span: number;
+}
+
+interface CreateAgentFlowEdgesProps {
+    clusterElements: ClusterElementsType | undefined;
+    groupName: string;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    parameters?: {[key: string]: any};
+    type: string;
+}
+
+interface CreateEdgeProps extends AgentFlowEdgeDataI {
+    groupName: string;
+    index: number;
+    source: string;
+    target: string;
+}
+
+function createEdge({groupName, index, label, labelOnly, source, span, target}: CreateEdgeProps): Edge {
+    return {
+        data: {label, labelOnly, span},
+        id: `${groupName}-agent-flow-${index}`,
+        markerEnd: labelOnly ? undefined : {color: GRAPH_TRANSITION_EDGE_COLOR, type: MarkerType.ArrowClosed},
+        selectable: false,
+        source,
+        target,
+        type: AGENT_FLOW_EDGE_TYPE,
+        zIndex: AGENT_FLOW_EDGE_Z_INDEX,
+    };
+}
+
+function toConditionLabel(condition: string | undefined): string {
+    return (condition ?? '').trim().replace(/^=/, '').trim();
+}
+
+function toList<T>(value: unknown): T[] {
+    return Array.isArray(value) ? value.filter((item) => !!item && typeof item === 'object') : [];
+}
+
+function createGroupEdges(
+    groupName: string,
+    groupType: string,
+    members: ClusterElementItemType[],
+    parameters: CreateAgentFlowEdgesProps['parameters']
+): Edge[] {
+    const memberIndexes = new Map(members.map((member, memberIndex) => [member.name, memberIndex]));
+
+    if (groupType === 'parallel') {
+        return [];
+    }
+
+    if (groupType === 'conditional') {
+        return toList<GraphTransitionType>(parameters?.branches).flatMap((branch, index) =>
+            memberIndexes.has(branch.to)
+                ? [
+                      createEdge({
+                          groupName,
+                          index,
+                          label: toConditionLabel(branch.condition) || 'otherwise',
+                          labelOnly: true,
+                          source: groupName,
+                          span: 1,
+                          target: branch.to,
+                      }),
+                  ]
+                : []
+        );
+    }
+
+    if (groupType === 'graph') {
+        return toList<GraphTransitionType>(parameters?.transitions).flatMap((transition, index) => {
+            const sourceIndex = memberIndexes.get(transition.from);
+            const targetIndex = memberIndexes.get(transition.to);
+
+            if (sourceIndex === undefined || targetIndex === undefined) {
+                return [];
+            }
+
+            return [
+                createEdge({
+                    groupName,
+                    index,
+                    label: toConditionLabel(transition.condition),
+                    source: transition.from,
+                    span: targetIndex - sourceIndex,
+                    target: transition.to,
+                }),
+            ];
+        });
+    }
+
+    const edges = members.slice(1).map((member, index) =>
+        createEdge({
+            groupName,
+            index,
+            source: members[index].name,
+            span: 1,
+            target: member.name,
+        })
+    );
+
+    if (groupType === 'loop' && members.length > 0) {
+        const until = toConditionLabel(parameters?.until);
+
+        edges.push(
+            createEdge({
+                groupName,
+                index: edges.length,
+                label: until ? `until ${until}` : 'repeat',
+                source: members[members.length - 1].name,
+                span: 1 - members.length,
+                target: members[0].name,
+            })
+        );
+    }
+
+    return edges;
+}
+
+/**
+ * Creates the lines that show in which order the agents of a Spring Agent run. The container itself runs its agents one
+ * after the other.
+ */
+export default function createAgentFlowEdges({
+    clusterElements,
+    groupName,
+    parameters,
+    type,
+}: CreateAgentFlowEdgesProps): Edge[] {
+    const [componentName, , groupType] = type.split('/');
+
+    if (componentName !== SPRING_AGENT_COMPONENT_NAME) {
+        return [];
+    }
+
+    const members = toClusterElementItems(clusterElements?.agents);
+
+    return [
+        ...createGroupEdges(groupName, groupType, members, parameters),
+        ...members.flatMap((member) =>
+            createAgentFlowEdges({
+                clusterElements: member.clusterElements,
+                groupName: member.name,
+                parameters: member.parameters,
+                type: member.type,
+            })
+        ),
+    ];
+}
