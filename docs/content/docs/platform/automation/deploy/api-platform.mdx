@@ -87,7 +87,10 @@ parameters, and the JSON body as its body. The response is the workflow's output
 **API Clients** (**API Platform → API Clients**) let you register a named client per consuming application. Creating
 one shows its secret key **once**; it cannot be viewed again, so store it before closing the dialog. The list shows
 each client's name, created date, and last-used date, and a client can be renamed or deleted independently of the
-others.
+others. You see and manage only the clients you created; an admin sees and manages all of them. A client belongs to
+the login that created it. After your login changes, for example with your email address, you no longer see your
+earlier clients, and an admin can manage them. If another user later gets your old login, the clients belong to that
+user.
 
 ## Reference
 
