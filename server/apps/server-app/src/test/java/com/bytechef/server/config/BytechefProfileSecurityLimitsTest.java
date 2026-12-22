@@ -56,7 +56,20 @@ class BytechefProfileSecurityLimitsTest {
         assertThat(twoFactorAuthentication.getLockoutDuration()).isGreaterThan(Duration.ZERO);
     }
 
+    @Test
+    void testTheBytechefProfileAllowsNoConfigPrefix() throws IOException {
+        StandardEnvironment standardEnvironment = loadEnvironment();
+
+        assertThat(standardEnvironment.getProperty("bytechef.workflow.config.allowed-prefixes")).isBlank();
+    }
+
     private static <T> T bind(String name, Class<T> type) throws IOException {
+        return Binder.get(loadEnvironment())
+            .bind(name, type)
+            .orElseThrow(() -> new AssertionError(name + " is not set"));
+    }
+
+    private static StandardEnvironment loadEnvironment() throws IOException {
         List<PropertySource<?>> propertySources = new YamlPropertySourceLoader().load(
             "application-bytechef", new ClassPathResource("config/application-bytechef.yml"));
 
@@ -66,8 +79,6 @@ class BytechefProfileSecurityLimitsTest {
 
         propertySources.forEach(mutablePropertySources::addLast);
 
-        return Binder.get(standardEnvironment)
-            .bind(name, type)
-            .orElseThrow(() -> new AssertionError(name + " is not set"));
+        return standardEnvironment;
     }
 }
