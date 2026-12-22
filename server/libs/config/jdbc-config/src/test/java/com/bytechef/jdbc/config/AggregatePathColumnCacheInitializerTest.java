@@ -29,6 +29,7 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.jdbc.core.JdbcAggregateTemplate;
 import org.springframework.data.jdbc.core.convert.DataAccessStrategyFactory;
 import org.springframework.data.jdbc.core.convert.JdbcConverter;
 import org.springframework.data.jdbc.core.convert.MappingJdbcConverter;
@@ -89,9 +90,7 @@ class AggregatePathColumnCacheInitializerTest {
             jdbcConverter, jdbcOperations, JdbcPostgresDialect.INSTANCE, QueryMappingConfiguration.EMPTY);
 
         JdbcRepositoryFactory jdbcRepositoryFactory = new JdbcRepositoryFactory(
-            dataAccessStrategyFactory.create(), mappingContext, jdbcConverter, JdbcPostgresDialect.INSTANCE,
-            event -> {},
-            jdbcOperations);
+            new JdbcAggregateTemplate(jdbcConverter, dataAccessStrategyFactory.create()));
 
         CustomerRepository customerRepository = jdbcRepositoryFactory.getRepository(CustomerRepository.class);
 
