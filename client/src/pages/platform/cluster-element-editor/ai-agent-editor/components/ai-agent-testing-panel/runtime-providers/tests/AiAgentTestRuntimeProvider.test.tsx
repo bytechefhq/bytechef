@@ -229,6 +229,46 @@ describe('AiAgentTestRuntimeProvider', () => {
         expect(consoleErrorSpy).toHaveBeenCalledWith(`Received malformed ${eventName} event:`, data);
     });
 
+    it('stops the run after a reload during the attempts of Stop', async () => {
+        vi.useFakeTimers();
+
+        const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        render(<AiAgentTestRuntimeProvider>child</AiAgentTestRuntimeProvider>);
+
+        await act(async () => {
+            await getRuntimeOptions().onNew(createTextMessage('Hi'));
+        });
+
+        act(() => getSSEOptions().eventHandlers!.start({testId: '42'}));
+
+        await act(async () => {
+            await getRuntimeOptions().onCancel();
+        });
+
+        expect(fetchMock).toHaveBeenCalledOnce();
+
+        cleanup();
+        vi.clearAllTimers();
+        vi.useRealTimers();
+        vi.resetModules();
+
+        fetchMock.mockReset().mockResolvedValue(new Response(null, {status: 200}));
+
+        const {resendTestRunStops} = await import('@/shared/util/resendTestRunStops');
+
+        resendTestRunStops();
+
+        await waitFor(() =>
+            expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${AI_AGENT_TESTS_URL}/42/stop`, {
+                keepalive: true,
+                method: 'POST',
+            })
+        );
+    });
+
     it.each(['stream', 'result', 'error'])('ignores a %s event after the run paused', async (eventName) => {
         render(<AiAgentTestRuntimeProvider>child</AiAgentTestRuntimeProvider>);
 

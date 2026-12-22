@@ -5,6 +5,6 @@ const workflowTestApi = new WorkflowTestApi();
 
 export const clearWorkflowTestRunStops = clearTestRunStops;
 
-export const stopWorkflowTestRun = createTestRunStop((jobId) =>
+export const stopWorkflowTestRun = createTestRunStop('workflow', (jobId) =>
     workflowTestApi.stopWorkflowTest({jobId}, {keepalive: true})
 );

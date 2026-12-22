@@ -1,6 +1,7 @@
 import {AutomationHubThemeI} from '@/ee/pages/embedded/automation-hub/stores/useAutomationHubStore';
 import {getEmbedCredentials, setEmbedCredentials} from '@/ee/pages/embedded/shared/embedCredentials';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {resendTestRunStops} from '@/shared/util/resendTestRunStops';
 import {useQueryClient} from '@tanstack/react-query';
 import {useEffect, useRef} from 'react';
 
@@ -104,6 +105,10 @@ export function useEmbedHandshake(onInit: (params: EmbedInitParamsI) => void, en
                     previousCredentials.environment !== environment || previousCredentials.jwtToken !== jwtToken;
 
                 setEmbedCredentials({environment, jwtToken});
+
+                if (jwtToken) {
+                    resendTestRunStops();
+                }
 
                 if (identityChanged) {
                     void queryClient.resetQueries();

@@ -4,10 +4,9 @@ import {ApprovalResolutionContext} from '@/shared/components/ai-chat/approvalRes
 import {humanizeAgentErrorMessage} from '@/shared/components/ai-chat/messages/humanizeAgentErrorMessage';
 import {SSERequestType, useSSE} from '@/shared/hooks/useSSE';
 import {useTestRunInteractions} from '@/shared/hooks/useTestRunInteractions';
-import {BASE_PATH, ResponseError} from '@/shared/middleware/platform/workflow/test';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {ToolExecutionEventI, hasLastAssistantMessageText} from '@/shared/util/assistant-message-utils';
-import {createTestRunStop} from '@/shared/util/createTestRunStop';
+import {AI_AGENT_TESTS_URL, stopAiAgentTestRun} from '@/shared/util/stopAiAgentTestRun';
 import {extractStreamChunk} from '@/shared/util/stream-utils';
 import {
     AppendMessage,
@@ -23,8 +22,6 @@ import {toast} from 'sonner';
 import {useShallow} from 'zustand/react/shallow';
 
 import {useAiAgentTestingChatStore, useTestingModeStore} from '../../../stores';
-
-const AI_AGENT_TESTS_URL = `${BASE_PATH}/ai-agent-tests`;
 
 const convertMessage = (message: ThreadMessageLike): ThreadMessageLike => message;
 
@@ -45,17 +42,6 @@ const getJsonPostInit = (body: Record<string, unknown>): RequestInit => ({
 const getResumeRequest = (testId: string, payload: Record<string, unknown>) => ({
     init: getJsonPostInit(payload),
     url: `${AI_AGENT_TESTS_URL}/${encodeURIComponent(testId)}/resume`,
-});
-
-const stopTestRun = createTestRunStop(async (testId) => {
-    const response = await fetch(`${AI_AGENT_TESTS_URL}/${encodeURIComponent(testId)}/stop`, {
-        keepalive: true,
-        method: 'POST',
-    });
-
-    if (!response.ok) {
-        throw new ResponseError(response, `HTTP ${response.status}`);
-    }
 });
 
 const attachmentAdapter = new CompositeAttachmentAdapter([
@@ -155,7 +141,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         removeLastAssistantMessage,
         setMessage,
         setStreamRequest,
-        stopRun: stopTestRun,
+        stopRun: stopAiAgentTestRun,
     });
 
     const showInteraction = (handler: (data: unknown) => void, data: unknown, malformedMessage: string) => {
