@@ -21,6 +21,7 @@ import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorInt
 import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.COMPONENT_TITLE;
 import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.FAILED_TASK_MESSAGE;
 import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.STREAMED_CHUNK;
+import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.createAwaitGatedJobSyncExecutor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -1085,28 +1086,22 @@ class TestWorkflowExecutorIntTest {
         RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
         TaskGate taskGate = taskGates.get("first");
 
-        SseStreamBridge startGatedSseStreamBridge = payload -> {
-            sseStreamBridge.onEvent(payload);
-
-            if (payload instanceof Map<?, ?> event && "start".equals(event.get("event"))) {
-                await().until(taskGate::isEntered);
-            }
-        };
-
         JobSyncExecutor jobSyncExecutor = getJobSyncExecutor();
 
-        Object timeLimitSeconds = ReflectionTestUtils.getField(jobSyncExecutor, "timeout");
+        JobSyncExecutor awaitGatedJobSyncExecutor = createAwaitGatedJobSyncExecutor(
+            jobSyncExecutor, () -> await().until(taskGate::isEntered));
 
-        ReflectionTestUtils.setField(jobSyncExecutor, "timeout", 1L);
+        ReflectionTestUtils.setField(awaitGatedJobSyncExecutor, "timeout", 1L);
+        ReflectionTestUtils.setField(testWorkflowExecutor, "jobSyncExecutor", awaitGatedJobSyncExecutor);
 
         try {
             testWorkflowExecutor.executeAsync(
-                workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> startGatedSseStreamBridge,
+                workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> sseStreamBridge,
                 (key, future) -> {}, key -> whenCompleteLatch.countDown());
 
             assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
         } finally {
-            ReflectionTestUtils.setField(jobSyncExecutor, "timeout", timeLimitSeconds);
+            ReflectionTestUtils.setField(testWorkflowExecutor, "jobSyncExecutor", jobSyncExecutor);
         }
 
         assertThat(waitUntil(taskGate::isInterrupted)).isTrue();
@@ -1792,23 +1787,19 @@ class TestWorkflowExecutorIntTest {
         String workflowId = createWorkflow(getSuspendThenEchoWorkflowDefinition(true));
 
         RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
-        CountDownLatch startReleaseLatch = new CountDownLatch(1);
-
-        SseStreamBridge blockingSseStreamBridge = payload -> {
-            sseStreamBridge.onEvent(payload);
-
-            if (isEvent("start").test(payload)) {
-                awaitLatch(startReleaseLatch);
-            }
-        };
-
+        CountDownLatch awaitReleaseLatch = new CountDownLatch(1);
         AtomicReference<CompletableFuture<WorkflowTestExecutionDTO>> futureReference = new AtomicReference<>();
+        JobSyncExecutor jobSyncExecutor = getJobSyncExecutor();
 
-        testWorkflowExecutor.executeAsync(
-            workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> blockingSseStreamBridge,
-            (key, future) -> futureReference.set(future), key -> {}, true);
+        ReflectionTestUtils.setField(
+            testWorkflowExecutor, "jobSyncExecutor",
+            createAwaitGatedJobSyncExecutor(jobSyncExecutor, () -> awaitLatch(awaitReleaseLatch)));
 
         try {
+            testWorkflowExecutor.executeAsync(
+                workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> sseStreamBridge,
+                (key, future) -> futureReference.set(future), key -> {}, true);
+
             assertThat(sseStreamBridge.awaitEvent(isEvent("start"), TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
 
             long jobId = getStartedJobId(sseStreamBridge);
@@ -1823,13 +1814,15 @@ class TestWorkflowExecutorIntTest {
 
             future.cancel(true);
 
-            startReleaseLatch.countDown();
+            awaitReleaseLatch.countDown();
 
             assertThat(waitUntil(() -> jobService.fetchJob(jobId)
                 .isEmpty())).isTrue();
             assertThat(getPausedTestRuns().peek(jobId)).isEmpty();
         } finally {
-            startReleaseLatch.countDown();
+            awaitReleaseLatch.countDown();
+
+            ReflectionTestUtils.setField(testWorkflowExecutor, "jobSyncExecutor", jobSyncExecutor);
         }
     }
 
