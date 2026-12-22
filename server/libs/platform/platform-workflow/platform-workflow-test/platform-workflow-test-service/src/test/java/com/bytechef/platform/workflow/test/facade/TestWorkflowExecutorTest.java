@@ -910,6 +910,30 @@ class TestWorkflowExecutorTest {
     }
 
     @Test
+    void testRunIsRegisteredBeforeItsStartEventIsSent() {
+        List<Object> payloads = new CopyOnWriteArrayList<>();
+        AtomicReference<List<Object>> payloadsAtRegistrationReference = new AtomicReference<>();
+
+        mockStartedRun(WORKFLOW_ID);
+
+        doAnswer(invocation -> {
+            payloadsAtRegistrationReference.set(List.copyOf(payloads));
+
+            return null;
+        }).when(testJobRegistry)
+            .register(JOB_ID, WORKFLOW_ID, ENVIRONMENT_ID);
+
+        testWorkflowExecutor.executeAsync(
+            WORKFLOW_ID, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> payloads::add, (key, future) -> {},
+            key -> {});
+
+        await().atMost(Duration.ofSeconds(10))
+            .untilAsserted(() -> assertThat(getEventNames(payloads)).containsExactly("start", "result"));
+
+        assertThat(payloadsAtRegistrationReference.get()).isEmpty();
+    }
+
+    @Test
     void testRunCancelledBeforeItIsAwaitedIsStillCleanedUp() {
         String transientWorkflowId = mockStartedTransientRun();
         AtomicReference<CompletableFuture<WorkflowTestExecutionDTO>> futureReference = new AtomicReference<>();

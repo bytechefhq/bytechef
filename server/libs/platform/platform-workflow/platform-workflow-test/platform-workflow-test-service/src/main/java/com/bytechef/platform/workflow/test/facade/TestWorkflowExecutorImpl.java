@@ -264,6 +264,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 createdJobId -> {
                     createdJobIdReference.set(createdJobId);
 
+                    testJobRegistry.register(createdJobId, workflowId, environmentId);
+
                     JobStream jobStream = openJobStream(
                         createdJobId, currentTenantId, afterStartCallback, sseStreamBridgeFactory);
 
@@ -290,8 +292,6 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
             throw throwable;
         }
-
-        testJobRegistry.register(jobId, workflowId, environmentId);
 
         JobStream jobStream = Objects.requireNonNull(jobStreamReference.get(), "jobStream");
 
