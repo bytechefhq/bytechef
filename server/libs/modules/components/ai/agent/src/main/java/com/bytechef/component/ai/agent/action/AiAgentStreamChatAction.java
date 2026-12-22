@@ -22,6 +22,7 @@ import static com.bytechef.component.definition.ComponentDsl.action;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListener;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
+import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.component.ai.llm.util.ModelUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition;
@@ -52,6 +53,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Flow;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -121,6 +123,14 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
         Parameters continueParameters, Parameters data, ActionContext context) throws Exception {
 
+        return AgentStopSignal.callAgentTurn(() -> doResumePerform(
+            inputParameters, connectionParameters, extensions, continueParameters, data, context));
+    }
+
+    private @Nullable SseEmitterHandler doResumePerform(
+        Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
+        Parameters continueParameters, Parameters data, ActionContext context) throws Exception {
+
         SseTransport sseTransport = new SseTransport();
         TurnTextSeparator turnTextSeparator = new TurnTextSeparator();
 
@@ -138,6 +148,14 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
     }
 
     protected SseEmitterHandler perform(
+        Parameters inputParameters, Map<String, ComponentConnection> connectionParameters,
+        Parameters extensions, ActionContext context) throws Exception {
+
+        return AgentStopSignal.callAgentTurn(
+            () -> doPerform(inputParameters, connectionParameters, extensions, context));
+    }
+
+    private SseEmitterHandler doPerform(
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters,
         Parameters extensions, ActionContext context) throws Exception {
 
@@ -174,8 +192,11 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
                 })
                 .concatMap(chatResponse -> Flux.fromIterable(toSseEvents(chatResponse, turnTextSeparator, context))));
 
-        Flux<Object> contentFlux = Flux.using(
-            typingIndicatorRefresherSupplier::get, typingIndicatorRefresher -> responseFlux);
+        AgentStopSignal agentStopSignal = Objects.requireNonNull(AgentStopSignal.fetchCurrent());
+
+        Flux<Object> contentFlux = Flux
+            .using(typingIndicatorRefresherSupplier::get, typingIndicatorRefresher -> responseFlux)
+            .doOnCancel(agentStopSignal::stop);
 
         return createSseHandler(
             contentFlux, sseTransport,
