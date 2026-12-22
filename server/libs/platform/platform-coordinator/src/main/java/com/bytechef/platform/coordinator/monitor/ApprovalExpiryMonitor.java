@@ -186,7 +186,7 @@ public class ApprovalExpiryMonitor {
         }
 
         if (taskExecution != null) {
-            failTaskExecution(taskExecution, jobId, now, reason);
+            failTaskExecution(taskExecution, jobId, reason);
         }
 
         deleteTaskState(job);
@@ -201,22 +201,14 @@ public class ApprovalExpiryMonitor {
         return true;
     }
 
-    private void failTaskExecution(TaskExecution taskExecution, long jobId, Instant now, String reason) {
-        TaskExecution.Status status = taskExecution.getStatus();
-
-        if (status != null && status.isTerminated()) {
-            return;
-        }
-
-        taskExecution.setStatus(TaskExecution.Status.FAILED);
-        taskExecution.setEndDate(now);
-        taskExecution.setError(new ExecutionError(reason, List.of()));
+    private void failTaskExecution(TaskExecution taskExecution, long jobId, String reason) {
+        long taskExecutionId = Objects.requireNonNull(taskExecution.getId(), "id");
 
         try {
-            taskExecutionService.update(taskExecution);
+            taskExecutionService.failIfUnfinished(taskExecutionId, new ExecutionError(reason, List.of()));
         } catch (RuntimeException runtimeException) {
             log.warn(
-                "Could not mark suspended task execution {} of job {} failed", taskExecution.getId(), jobId,
+                "Could not mark suspended task execution {} of job {} failed", taskExecutionId, jobId,
                 runtimeException);
         }
     }

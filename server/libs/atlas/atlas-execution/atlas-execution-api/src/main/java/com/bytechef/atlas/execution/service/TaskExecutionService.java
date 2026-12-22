@@ -17,6 +17,7 @@
 package com.bytechef.atlas.execution.service;
 
 import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.error.ExecutionError;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -48,6 +49,14 @@ public interface TaskExecutionService {
     Optional<TaskExecution> fetchLastStartedJobTaskExecution(long jobId);
 
     Optional<TaskExecution> fetchTaskExecution(long id);
+
+    /**
+     * Marks the task execution failed with the given error, unless it has already terminated. The check and the change
+     * run under the row lock, so a result written by another writer in the meantime is never overwritten.
+     *
+     * @return false if the task execution had already terminated and was left as it is
+     */
+    boolean failIfUnfinished(long id, ExecutionError error);
 
     Map<Long, Long> getChildCounts(List<Long> parentIds);
 
@@ -96,4 +105,9 @@ public interface TaskExecutionService {
      * @return the saved task execution
      */
     TaskExecution update(long id, Consumer<TaskExecution> taskExecutionModifier);
+
+    /**
+     * Sets only the progress of the task execution, under the row lock, and keeps everything else as it is stored.
+     */
+    void updateProgress(long id, int progress);
 }
