@@ -11,7 +11,7 @@ import {
 } from '@/shared/util/problem-detail-utils';
 import recordWorkflowNodeLookupResult from '@/shared/util/recordWorkflowNodeLookupResult';
 import {isInlineTestOutputGraphQlError, isInlineTestOutputUrl} from '@/shared/util/testOutputInlineErrors';
-import {isTestRunResumeUrl} from '@/shared/util/testRunResumeUrl';
+import {isTestRunResumeUrl, isTestRunStopUrl} from '@/shared/util/testRunResumeUrl';
 import fetchIntercept from 'fetch-intercept';
 import {useEffect, useRef} from 'react';
 import {useNavigate} from 'react-router-dom';
@@ -46,6 +46,7 @@ function handlesErrorInline(url: string): boolean {
         url.includes('/component-operations/') ||
         isInlineTestOutputUrl(url) ||
         isTestRunResumeUrl(url) ||
+        isTestRunStopUrl(url) ||
         AI_HUB_CHAT_URL_PATTERN.test(url) ||
         url.includes('/ai/chat/ai_hub/status') ||
         url.includes('/internal/ai/transcribe') ||

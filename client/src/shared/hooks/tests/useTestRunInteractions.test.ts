@@ -727,7 +727,7 @@ describe('useTestRunInteractions', () => {
             expect(result.current.isTestRunActive('resume-1')).toBe(false);
         });
 
-        it('leaves the toast of a refused stop request to the fetch interceptor', async () => {
+        it('says that a refused stop request failed', async () => {
             const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
             stopRun.mockRejectedValue(new ResponseError(new Response(null, {status: 500})));
@@ -739,7 +739,7 @@ describe('useTestRunInteractions', () => {
             await act(async () => result.current.reset());
 
             expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
-            expect(toast.error).not.toHaveBeenCalled();
+            expect(toast.error).toHaveBeenCalledOnce();
         });
     });
 });

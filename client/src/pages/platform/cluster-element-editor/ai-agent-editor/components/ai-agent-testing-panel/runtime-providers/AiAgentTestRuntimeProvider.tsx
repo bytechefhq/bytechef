@@ -7,6 +7,7 @@ import {useTestRunInteractions} from '@/shared/hooks/useTestRunInteractions';
 import {BASE_PATH, ResponseError} from '@/shared/middleware/platform/workflow/test';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {ToolExecutionEventI, hasLastAssistantMessageText} from '@/shared/util/assistant-message-utils';
+import {createTestRunStop} from '@/shared/util/createTestRunStop';
 import {extractStreamChunk} from '@/shared/util/stream-utils';
 import {
     AppendMessage,
@@ -46,13 +47,13 @@ const getResumeRequest = (testId: string, payload: Record<string, unknown>) => (
     url: `${AI_AGENT_TESTS_URL}/${encodeURIComponent(testId)}/resume`,
 });
 
-const stopTestRun = async (testId: string) => {
+const stopTestRun = createTestRunStop(async (testId) => {
     const response = await fetch(`${AI_AGENT_TESTS_URL}/${encodeURIComponent(testId)}/stop`, {method: 'POST'});
 
     if (!response.ok) {
         throw new ResponseError(response, `HTTP ${response.status}`);
     }
-};
+});
 
 const attachmentAdapter = new CompositeAttachmentAdapter([
     new SimpleImageAttachmentAdapter(),

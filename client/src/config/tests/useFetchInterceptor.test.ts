@@ -1386,6 +1386,34 @@ describe('useFetchInterceptor', () => {
         });
     });
 
+    describe('response interceptor - failed test run stop', () => {
+        it.each(['ai-agent-tests', 'workflow-tests'])(
+            'leaves the toast to the caller, which repeats the request (%s)',
+            async (path) => {
+                renderHook(() => useFetchInterceptor());
+
+                for (const status of [403, 404, 503]) {
+                    hoisted.registeredHandlers!.response(
+                        createMockResponse({
+                            clone: () => new Response(JSON.stringify({errorCode: 'ACCESS_DENIED'}), {status}),
+                            status,
+                            url: `http://localhost/api/platform/internal/${path}/42/stop`,
+                        })
+                    );
+                }
+
+                hoisted.registeredHandlers!.response(createMockResponse({jsonRejects: true, status: 502}));
+
+                await waitFor(() =>
+                    expect(hoisted.toastError).toHaveBeenCalledWith('Request failed with status 502', expect.anything())
+                );
+
+                expect(hoisted.toastError).toHaveBeenCalledTimes(1);
+                expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+            }
+        );
+    });
+
     describe('response interceptor - refused test run resume', () => {
         it.each(TEST_RUN_RESUME_PATHS)('skips the toast for %s and still toasts another internal url', async (path) => {
             renderHook(() => useFetchInterceptor());

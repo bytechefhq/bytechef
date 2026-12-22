@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {isTestRunResumeUrl} from '../testRunResumeUrl';
+import {isTestRunResumeUrl, isTestRunStopUrl} from '../testRunResumeUrl';
 
 describe('isTestRunResumeUrl', () => {
     it.each([
@@ -26,4 +26,20 @@ describe('isTestRunResumeUrl', () => {
     ])('does not match %s', (url) => {
         expect(isTestRunResumeUrl(url)).toBe(false);
     });
+});
+
+describe('isTestRunStopUrl', () => {
+    it.each([
+        '/api/platform/internal/ai-agent-tests/42/stop',
+        'http://localhost/api/platform/internal/workflow-tests/42/stop?attempt=1',
+    ])('matches %s', (url) => {
+        expect(isTestRunStopUrl(url)).toBe(true);
+    });
+
+    it.each(['/api/platform/internal/workflow-tests/42/resume', '/api/platform/internal/jobs/42/stop'])(
+        'does not match %s',
+        (url) => {
+            expect(isTestRunStopUrl(url)).toBe(false);
+        }
+    );
 });

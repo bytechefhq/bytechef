@@ -6,7 +6,7 @@ import {isMissingDefinitionLookup} from '@/shared/util/missingDefinitionLookup';
 import {isAccessDeniedProblemDetail, readProblemDetail} from '@/shared/util/problem-detail-utils';
 import recordWorkflowNodeLookupResult from '@/shared/util/recordWorkflowNodeLookupResult';
 import {isInlineTestOutputGraphQlError, isInlineTestOutputUrl} from '@/shared/util/testOutputInlineErrors';
-import {isTestRunResumeUrl} from '@/shared/util/testRunResumeUrl';
+import {isTestRunResumeUrl, isTestRunStopUrl} from '@/shared/util/testRunResumeUrl';
 import fetchIntercept from 'fetch-intercept';
 import {useEffect, useRef} from 'react';
 import {toast} from 'sonner';
@@ -97,9 +97,11 @@ export default function useFetchInterceptor() {
                     readProblemDetail(response)
                         .then((problemDetail) => {
                             if (isAccessDeniedProblemDetail(problemDetail)) {
-                                showErrorToast(`fetch-error-${response.status}`, problemDetail.title || 'Error', {
-                                    description: problemDetail.detail,
-                                });
+                                if (!isTestRunStopUrl(String(response.url))) {
+                                    showErrorToast(`fetch-error-${response.status}`, problemDetail.title || 'Error', {
+                                        description: problemDetail.detail,
+                                    });
+                                }
 
                                 return;
                             }
@@ -123,6 +125,10 @@ export default function useFetchInterceptor() {
 
                 // The Output tab renders a failed node Test / Reset in place.
                 if ((response.status < 200 || response.status > 299) && isInlineTestOutputUrl(response.url)) {
+                    return response;
+                }
+
+                if ((response.status < 200 || response.status > 299) && isTestRunStopUrl(response.url)) {
                     return response;
                 }
 
