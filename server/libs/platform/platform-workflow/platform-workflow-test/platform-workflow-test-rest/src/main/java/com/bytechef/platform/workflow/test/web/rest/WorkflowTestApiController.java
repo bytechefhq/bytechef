@@ -175,7 +175,7 @@ public class WorkflowTestApiController implements WorkflowTestApi {
     public ResponseEntity<SseEmitter> resumeWorkflowTest(
         @PathVariable String jobId, @RequestBody Map<String, Object> resumeData) {
 
-        if (!jobId.matches("\\d+")) {
+        if (!JobIds.isJobId(jobId)) {
             return ResponseEntity.badRequest()
                 .build();
         }
@@ -214,7 +214,7 @@ public class WorkflowTestApiController implements WorkflowTestApi {
     @Override
     @PostMapping(value = "/workflow-tests/{jobId}/stop")
     public ResponseEntity<Void> stopWorkflowTest(@PathVariable String jobId) {
-        if (!jobId.matches("\\d+")) {
+        if (!JobIds.isJobId(jobId)) {
             return ResponseEntity.badRequest()
                 .build();
         }
