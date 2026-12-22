@@ -60,6 +60,10 @@ const TEST_RUN_RESUME_PATHS = [
     '/api/platform/internal/workflow-tests/42/resume',
 ];
 
+function csrfRejectedHeaders() {
+    return new Headers({'X-CSRF-Rejected': 'true'});
+}
+
 function createMockResponse(overrides: Record<string, unknown> = {}) {
     const jsonData = overrides.jsonData ?? {};
     const jsonRejects = overrides.jsonRejects ?? false;
@@ -184,10 +188,14 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.navigate).toHaveBeenCalledWith('/login');
         });
 
-        it('does not clear auth or navigate on a 403 for a csrf-protected url', () => {
+        it('does not clear auth or navigate on a csrf rejection for a csrf-protected url', () => {
             renderHook(() => useFetchInterceptor());
 
-            const response = createMockResponse({status: 403, url: 'http://localhost/internal/api/test'});
+            const response = createMockResponse({
+                headers: csrfRejectedHeaders(),
+                status: 403,
+                url: 'http://localhost/internal/api/test',
+            });
 
             const result = hoisted.registeredHandlers!.response(response);
 
@@ -197,10 +205,14 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.navigate).not.toHaveBeenCalled();
         });
 
-        it('does not toast on a 403 for a csrf-protected url', async () => {
+        it('does not toast on a csrf rejection for a csrf-protected url', async () => {
             renderHook(() => useFetchInterceptor());
 
-            const response = createMockResponse({status: 403, url: 'http://localhost/graphql'});
+            const response = createMockResponse({
+                headers: csrfRejectedHeaders(),
+                status: 403,
+                url: 'http://localhost/graphql',
+            });
 
             hoisted.registeredHandlers!.response(response);
 
@@ -268,6 +280,31 @@ describe('useFetchInterceptor', () => {
             );
 
             expect(result).toBe(response);
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+            expect(hoisted.navigate).not.toHaveBeenCalled();
+        });
+
+        it('toasts a 403 that is neither a csrf rejection nor an access-denied problem detail', async () => {
+            renderHook(() => useFetchInterceptor());
+
+            const response = createMockResponse({
+                jsonData: {detail: 'Plan limit reached', title: 'Forbidden'},
+                status: 403,
+                url: 'http://localhost/internal/api/test',
+            });
+
+            hoisted.registeredHandlers!.response(response);
+
+            await waitFor(
+                () => {
+                    expect(hoisted.toastError).toHaveBeenCalledWith(
+                        'Forbidden',
+                        expect.objectContaining({description: 'Plan limit reached'})
+                    );
+                },
+                {interval: 5, timeout: 5000}
+            );
+
             expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
             expect(hoisted.navigate).not.toHaveBeenCalled();
         });
@@ -1061,7 +1098,7 @@ describe('useFetchInterceptor', () => {
         it('refreshes the token and replays a graphql 403 once, returning the recovered response', async () => {
             const innerFetch = vi
                 .fn()
-                .mockResolvedValueOnce({status: 403, url: 'http://localhost/graphql'})
+                .mockResolvedValueOnce({headers: csrfRejectedHeaders(), status: 403, url: 'http://localhost/graphql'})
                 .mockResolvedValueOnce({status: 200, url: 'http://localhost/api/account'})
                 .mockResolvedValueOnce({status: 200, url: 'http://localhost/graphql'});
 
@@ -1081,7 +1118,11 @@ describe('useFetchInterceptor', () => {
         it('retries an internal REST 403 the same way', async () => {
             const innerFetch = vi
                 .fn()
-                .mockResolvedValueOnce({status: 403, url: 'http://localhost/internal/api/test'})
+                .mockResolvedValueOnce({
+                    headers: csrfRejectedHeaders(),
+                    status: 403,
+                    url: 'http://localhost/internal/api/test',
+                })
                 .mockResolvedValueOnce({status: 200, url: 'http://localhost/api/account'})
                 .mockResolvedValueOnce({status: 200, url: 'http://localhost/internal/api/test'});
 
@@ -1099,9 +1140,9 @@ describe('useFetchInterceptor', () => {
         it('escalates to logout when the replay also returns 403', async () => {
             const innerFetch = vi
                 .fn()
-                .mockResolvedValueOnce({status: 403, url: 'http://localhost/graphql'})
+                .mockResolvedValueOnce({headers: csrfRejectedHeaders(), status: 403, url: 'http://localhost/graphql'})
                 .mockResolvedValueOnce({status: 200, url: 'http://localhost/api/account'})
-                .mockResolvedValueOnce({status: 403, url: 'http://localhost/graphql'});
+                .mockResolvedValueOnce({headers: csrfRejectedHeaders(), status: 403, url: 'http://localhost/graphql'});
 
             window.fetch = innerFetch as unknown as typeof window.fetch;
 
@@ -1116,7 +1157,11 @@ describe('useFetchInterceptor', () => {
         });
 
         it('does not retry or escalate a 403 on a non-csrf-protected url', async () => {
-            const innerFetch = vi.fn().mockResolvedValueOnce({status: 403, url: 'http://localhost/api/public/test'});
+            const innerFetch = vi.fn().mockResolvedValueOnce({
+                headers: csrfRejectedHeaders(),
+                status: 403,
+                url: 'http://localhost/api/public/test',
+            });
 
             window.fetch = innerFetch as unknown as typeof window.fetch;
 
@@ -1152,7 +1197,7 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.navigate).not.toHaveBeenCalled();
         });
 
-        it('reads the AI Hub refusal from a clone, leaving the body for the caller', async () => {
+        it('leaves the body of an AI Hub refusal for the caller', async () => {
             const refusalResponse = new Response(
                 JSON.stringify({detail: 'Access denied', errorCode: 'ACCESS_DENIED', status: 403, title: 'Forbidden'}),
                 {
@@ -1184,6 +1229,7 @@ describe('useFetchInterceptor', () => {
                 .fn()
                 .mockResolvedValueOnce(
                     createMockResponse({
+                        headers: csrfRejectedHeaders(),
                         jsonRejects: true,
                         status: 403,
                         url: 'http://localhost/api/platform/internal/ai/chat/ai_hub',
@@ -1210,6 +1256,7 @@ describe('useFetchInterceptor', () => {
                 .fn()
                 .mockResolvedValueOnce(
                     createMockResponse({
+                        headers: csrfRejectedHeaders(),
                         jsonRejects: true,
                         status: 403,
                         url: 'http://localhost/api/platform/internal/ai/chat/ai_hub',
@@ -1242,11 +1289,12 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.navigate).not.toHaveBeenCalled();
         });
 
-        it('replays a 403 from the AI Hub chat turn endpoint whose JSON body is not the controller refusal', async () => {
+        it('escalates when the AI Hub chat turn endpoint keeps answering a CSRF 403', async () => {
             const innerFetch = vi
                 .fn()
                 .mockResolvedValueOnce(
                     createMockResponse({
+                        headers: csrfRejectedHeaders(),
                         jsonData: {
                             error: 'Forbidden',
                             path: '/api/platform/internal/ai/chat/ai_hub',
@@ -1258,7 +1306,11 @@ describe('useFetchInterceptor', () => {
                     })
                 )
                 .mockResolvedValueOnce({status: 200, url: 'http://localhost/api/account'})
-                .mockResolvedValueOnce({status: 403, url: 'http://localhost/api/platform/internal/ai/chat/ai_hub'});
+                .mockResolvedValueOnce({
+                    headers: csrfRejectedHeaders(),
+                    status: 403,
+                    url: 'http://localhost/api/platform/internal/ai/chat/ai_hub',
+                });
 
             window.fetch = innerFetch as unknown as typeof window.fetch;
 
@@ -1276,9 +1328,17 @@ describe('useFetchInterceptor', () => {
         it('still replays and escalates a 403 from another agent chat endpoint', async () => {
             const innerFetch = vi
                 .fn()
-                .mockResolvedValueOnce({status: 403, url: 'http://localhost/api/platform/internal/ai/chat/copilot'})
+                .mockResolvedValueOnce({
+                    headers: csrfRejectedHeaders(),
+                    status: 403,
+                    url: 'http://localhost/api/platform/internal/ai/chat/copilot',
+                })
                 .mockResolvedValueOnce({status: 200, url: 'http://localhost/api/account'})
-                .mockResolvedValueOnce({status: 403, url: 'http://localhost/api/platform/internal/ai/chat/copilot'});
+                .mockResolvedValueOnce({
+                    headers: csrfRejectedHeaders(),
+                    status: 403,
+                    url: 'http://localhost/api/platform/internal/ai/chat/copilot',
+                });
 
             window.fetch = innerFetch as unknown as typeof window.fetch;
 
@@ -1290,6 +1350,45 @@ describe('useFetchInterceptor', () => {
             expect(innerFetch).toHaveBeenCalledTimes(3);
             expect(hoisted.clearAuthentication).toHaveBeenCalled();
             expect(hoisted.navigate).toHaveBeenCalledWith('/login');
+        });
+
+        it('does not replay or log out on a 403 without the csrf rejection header', async () => {
+            const innerFetch = vi.fn().mockResolvedValueOnce({
+                headers: new Headers(),
+                status: 403,
+                url: 'http://localhost/internal/api/test',
+            });
+
+            window.fetch = innerFetch as unknown as typeof window.fetch;
+
+            renderHook(() => useFetchInterceptor());
+
+            const result = await window.fetch('/internal/api/test', {method: 'POST'});
+
+            expect((result as Response).status).toBe(403);
+            expect(innerFetch).toHaveBeenCalledTimes(1);
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+            expect(hoisted.clearCurrentWorkspaceId).not.toHaveBeenCalled();
+            expect(hoisted.navigate).not.toHaveBeenCalled();
+        });
+
+        it('does not replay a csrf rejection whose request body is a stream', async () => {
+            const innerFetch = vi.fn().mockResolvedValueOnce({
+                headers: csrfRejectedHeaders(),
+                status: 403,
+                url: 'http://localhost/internal/api/test',
+            });
+
+            window.fetch = innerFetch as unknown as typeof window.fetch;
+
+            renderHook(() => useFetchInterceptor());
+
+            const result = await window.fetch('/internal/api/test', {body: new ReadableStream(), method: 'POST'});
+
+            expect((result as Response).status).toBe(403);
+            expect(innerFetch).toHaveBeenCalledTimes(1);
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+            expect(hoisted.navigate).not.toHaveBeenCalled();
         });
 
         it('does not retry a non-403 response', async () => {
@@ -1339,11 +1438,16 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.navigate).not.toHaveBeenCalled();
         });
 
-        it('still replays a csrf 403 whose body is not an access-denied problem detail', async () => {
+        it('still replays a csrf 403', async () => {
             const innerFetch = vi
                 .fn()
                 .mockResolvedValueOnce(
-                    createMockResponse({jsonRejects: true, status: 403, url: 'http://localhost/internal/api/test'})
+                    createMockResponse({
+                        headers: csrfRejectedHeaders(),
+                        jsonRejects: true,
+                        status: 403,
+                        url: 'http://localhost/internal/api/test',
+                    })
                 )
                 .mockResolvedValueOnce({status: 200, url: 'http://localhost/api/account'})
                 .mockResolvedValueOnce({status: 200, url: 'http://localhost/internal/api/test'});
@@ -1368,7 +1472,11 @@ describe('useFetchInterceptor', () => {
 
             const innerFetch = vi
                 .fn()
-                .mockResolvedValueOnce({status: 403, url: 'http://localhost/internal/api/test'})
+                .mockResolvedValueOnce({
+                    headers: csrfRejectedHeaders(),
+                    status: 403,
+                    url: 'http://localhost/internal/api/test',
+                })
                 .mockResolvedValueOnce({status: 200, url: 'http://localhost/api/account'})
                 .mockResolvedValueOnce(accessDeniedResponse);
 
@@ -1456,9 +1564,14 @@ describe('useFetchInterceptor', () => {
         const fetchWithResponses = (path: string, replayStatus: number) => {
             const innerFetch = vi
                 .fn()
-                .mockResolvedValueOnce(new Response(null, {status: 403}))
+                .mockResolvedValueOnce(new Response(null, {headers: csrfRejectedHeaders(), status: 403}))
                 .mockResolvedValueOnce(new Response(null, {status: 200}))
-                .mockResolvedValueOnce(new Response(null, {status: replayStatus}));
+                .mockResolvedValueOnce(
+                    new Response(null, {
+                        headers: replayStatus === 403 ? csrfRejectedHeaders() : undefined,
+                        status: replayStatus,
+                    })
+                );
 
             window.fetch = innerFetch as unknown as typeof window.fetch;
 
