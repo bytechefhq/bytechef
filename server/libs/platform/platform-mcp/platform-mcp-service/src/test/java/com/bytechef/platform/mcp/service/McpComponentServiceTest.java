@@ -31,6 +31,7 @@ import com.bytechef.platform.mcp.repository.McpComponentRepository;
 import com.bytechef.platform.mcp.repository.McpToolRepository;
 import com.bytechef.platform.mcp.security.McpServerConnectionAccessResolver;
 import com.bytechef.platform.security.web.authentication.TestNonPlatformUserAuthentication;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -45,6 +46,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 /**
  * @author Ivica Cardic
  */
+@SuppressFBWarnings("CT_CONSTRUCTOR_THROW")
 class McpComponentServiceTest {
 
     private static final long CONNECTION_ID = 8L;
