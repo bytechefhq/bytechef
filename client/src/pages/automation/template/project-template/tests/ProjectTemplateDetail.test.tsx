@@ -1,12 +1,13 @@
 import {TemplateSource} from '@/shared/middleware/graphql';
 import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
-import {render, screen, userEvent} from '@/shared/util/test-utils';
+import {act, render, screen, userEvent} from '@/shared/util/test-utils';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ProjectTemplateDetail from '../ProjectTemplateDetail';
 
 const hoisted = vi.hoisted(() => ({
+    completeImport: () => {},
     connections: [] as Array<{componentName: string}>,
     currentWorkspaceName: 'Marketing Ops' as string | undefined,
     error: null as Error | null,
@@ -20,16 +21,21 @@ const hoisted = vi.hoisted(() => ({
     projectTemplate: null as unknown,
     projects: [] as Array<{name: string}>,
     refetch: vi.fn(),
+    toast: vi.fn(),
     useProjectTemplateQuery: vi.fn(),
 }));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
-    useImportProjectTemplateMutation: () => ({
-        isPending: hoisted.importPending,
-        isSuccess: hoisted.importSucceeded,
-        mutate: hoisted.importProjectTemplateMutate,
-    }),
+    useImportProjectTemplateMutation: (options: {onSuccess: (data: {importProjectTemplate: string}) => void}) => {
+        hoisted.completeImport = () => options.onSuccess({importProjectTemplate: '42'});
+
+        return {
+            isPending: hoisted.importPending,
+            isSuccess: hoisted.importSucceeded,
+            mutate: hoisted.importProjectTemplateMutate,
+        };
+    },
     useProjectTemplateQuery: (variables: unknown, options: unknown) => {
         hoisted.useProjectTemplateQuery(variables, options);
 
@@ -42,6 +48,10 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
             refetch: hoisted.refetch,
         };
     },
+}));
+
+vi.mock('sonner', () => ({
+    toast: hoisted.toast,
 }));
 
 vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({
@@ -510,6 +520,31 @@ describe('ProjectTemplateDetail', () => {
         expect(
             screen.getByText('This project is a code workflow: importing creates the project from its source only.')
         ).toBeInTheDocument();
+    });
+
+    it('confirms an imported organization template by the name of the template', () => {
+        renderOrganizationProjectTemplateDetail();
+
+        act(() => hoisted.completeImport());
+
+        expect(hoisted.toast).toHaveBeenCalledWith('Project "Getting started" created with 2 workflows.');
+    });
+
+    it('does not name the created project after an organization template of a code workflow', () => {
+        const projectTemplate = makeProjectTemplate();
+
+        projectTemplate.workflows[1].workflow.tasks[0].type = 'codeWorkflow/v1/perform';
+
+        hoisted.projectTemplate = projectTemplate;
+        hoisted.projects = [{name: 'Getting started'}];
+
+        renderOrganizationProjectTemplateDetail();
+
+        expect(screen.queryByText(/named “Getting started”/)).not.toBeInTheDocument();
+
+        act(() => hoisted.completeImport());
+
+        expect(hoisted.toast).toHaveBeenCalledWith('Project created with 2 workflows.');
     });
 
     it.each([
