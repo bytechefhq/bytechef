@@ -1,6 +1,7 @@
 import {OrganizationTemplateType} from '@/shared/middleware/graphql';
+import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {render, screen} from '@/shared/util/test-utils';
+import {render, screen, userEvent, within} from '@/shared/util/test-utils';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -13,11 +14,15 @@ type WorkflowTemplateType = PreBuiltWorkflowTemplatesQuery['preBuiltWorkflowTemp
 type WorkflowTemplateComponentType = WorkflowTemplateType['components'][number];
 
 const hoisted = vi.hoisted(() => ({
+    error: null as Error | null,
     hasData: true,
+    isFetching: false,
     isLoading: false,
     organizationTemplates: [] as Array<unknown>,
     organizationTemplatesError: false,
     organizationTemplatesLoading: false,
+    refetch: vi.fn(),
+    refetchOrganizationTemplates: vi.fn(),
     templates: [] as Array<unknown>,
     useOrganizationTemplatesQuery: vi.fn(),
     usePreBuiltWorkflowTemplatesQuery: vi.fn(),
@@ -41,6 +46,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
                     : {organizationTemplates: hoisted.organizationTemplates},
             isError: enabled && hoisted.organizationTemplatesError,
             isPending: pending,
+            refetch: hoisted.refetchOrganizationTemplates,
         };
     },
     usePreBuiltWorkflowTemplatesQuery: (variables: unknown, options?: {enabled?: boolean}) => {
@@ -50,8 +56,11 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
 
         return {
             data: enabled && hoisted.hasData ? {preBuiltWorkflowTemplates: hoisted.templates} : undefined,
-            error: null,
+            error: hoisted.error,
+            isError: hoisted.error != null,
+            isFetching: hoisted.isFetching,
             isLoading: enabled && hoisted.isLoading,
+            refetch: hoisted.refetch,
         };
     },
 }));
@@ -122,7 +131,9 @@ describe('WorkflowTemplates', () => {
 
         applicationInfoStore.setState({application: {edition: EditionType.CE}, workflowTemplates: {enabled: true}});
 
+        hoisted.error = null;
         hoisted.hasData = true;
+        hoisted.isFetching = false;
         hoisted.isLoading = false;
         hoisted.organizationTemplates = [];
         hoisted.organizationTemplatesError = false;
@@ -178,6 +189,51 @@ describe('WorkflowTemplates', () => {
         renderWorkflowTemplates();
 
         expect(screen.getByText('No workflow templates')).toBeInTheDocument();
+    });
+
+    it.each(['/', '/?q=nothing'])('offers a retry when the templates fail to load at %s', async (initialEntry) => {
+        hoisted.error = new Error('Failed to fetch');
+        hoisted.hasData = false;
+
+        renderWorkflowTemplates(initialEntry);
+
+        expect(screen.getByText("Couldn't load workflow templates")).toBeInTheDocument();
+        expect(screen.getByText('Failed to fetch. Check your connection and try again.')).toBeInTheDocument();
+        expect(screen.queryByText(/^No /)).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
+
+        expect(hoisted.refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows only the message of a server error', () => {
+        hoisted.error = new GraphQLResponseError('Access is denied');
+        hoisted.hasData = false;
+
+        renderWorkflowTemplates();
+
+        expect(screen.getByText('Access is denied')).toBeInTheDocument();
+        expect(screen.queryByText(/Check your connection/)).not.toBeInTheDocument();
+    });
+
+    it('shows the retry in progress', () => {
+        hoisted.error = new Error('Failed to fetch');
+        hoisted.hasData = false;
+        hoisted.isFetching = true;
+
+        renderWorkflowTemplates();
+
+        expect(screen.getByRole('button', {name: 'Trying again…'})).toBeDisabled();
+    });
+
+    it('keeps the loaded templates when a background refetch fails', () => {
+        hoisted.error = new Error('Failed to fetch');
+        hoisted.templates = [makeTemplate()];
+
+        renderWorkflowTemplates();
+
+        expect(screen.getByText('Alpha Workflow')).toBeInTheDocument();
+        expect(screen.queryByText("Couldn't load workflow templates")).not.toBeInTheDocument();
     });
 
     it('says nothing matched when a search query is active', () => {
@@ -288,6 +344,40 @@ describe('WorkflowTemplates', () => {
                 expect(screen.queryByText(/^No /)).not.toBeInTheDocument();
             }
         );
+
+        it.each([
+            {initialEntry: '/', organizationTemplates: [makeOrganizationTemplate('Lead intake')]},
+            {initialEntry: '/?q=nothing', organizationTemplates: [makeOrganizationTemplate('Lead intake')]},
+            {initialEntry: '/', organizationTemplates: []},
+        ])(
+            'shows the load failure of the public templates and claims nothing at $initialEntry',
+            ({initialEntry, organizationTemplates}) => {
+                hoisted.error = new Error('Failed to fetch');
+                hoisted.hasData = false;
+                hoisted.organizationTemplates = organizationTemplates;
+
+                renderWorkflowTemplates(initialEntry);
+
+                expect(screen.queryAllByText('Lead intake')).toHaveLength(
+                    initialEntry === '/' ? organizationTemplates.length : 0
+                );
+                expect(screen.getByText("Couldn't load workflow templates")).toBeInTheDocument();
+                expect(screen.queryByText(/^No /)).not.toBeInTheDocument();
+            }
+        );
+
+        it('reloads only the organization templates from their section', async () => {
+            hoisted.organizationTemplatesError = true;
+
+            renderWorkflowTemplates();
+
+            const section = screen.getByRole('region', {name: 'Your organization'});
+
+            await userEvent.click(within(section).getByRole('button', {name: 'Try again'}));
+
+            expect(hoisted.refetchOrganizationTemplates).toHaveBeenCalledTimes(1);
+            expect(hoisted.refetch).not.toHaveBeenCalled();
+        });
 
         it('keeps the public templates when the organization templates fail to load', () => {
             hoisted.organizationTemplatesError = true;

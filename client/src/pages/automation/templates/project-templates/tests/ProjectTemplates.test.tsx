@@ -1,5 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {OrganizationTemplateType} from '@/shared/middleware/graphql';
+import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
 import {MemoryRouter, Route, RouterProvider, Routes, createMemoryRouter, useLocation} from 'react-router-dom';
@@ -15,6 +16,7 @@ type PreBuiltProjectTemplateType = PreBuiltProjectTemplatesQuery['preBuiltProjec
 const hoisted = vi.hoisted(() => ({
     connections: [] as Array<{componentName: string}>,
     error: null as Error | null,
+    hasData: true,
     isFetching: false,
     isLoading: false,
     organizationTemplates: [] as Array<unknown>,
@@ -22,6 +24,7 @@ const hoisted = vi.hoisted(() => ({
     organizationTemplatesLoading: false,
     projects: [] as Array<{name: string}>,
     refetch: vi.fn(),
+    refetchOrganizationTemplates: vi.fn(),
     templates: [] as Array<unknown>,
     useOrganizationTemplatesQuery: vi.fn(),
     usePreBuiltProjectTemplatesQuery: vi.fn(),
@@ -45,6 +48,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
                     : {organizationTemplates: hoisted.organizationTemplates},
             isError: enabled && hoisted.organizationTemplatesError,
             isPending: pending,
+            refetch: hoisted.refetchOrganizationTemplates,
         };
     },
     usePreBuiltProjectTemplatesQuery: (variables: unknown, options?: {enabled?: boolean}) => {
@@ -54,7 +58,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
 
         return {
             data:
-                !enabled || hoisted.isLoading || hoisted.error
+                !enabled || hoisted.isLoading || !hoisted.hasData
                     ? undefined
                     : {preBuiltProjectTemplates: hoisted.templates},
             error: hoisted.error,
@@ -194,6 +198,7 @@ describe('ProjectTemplates', () => {
 
         hoisted.connections = [];
         hoisted.error = null;
+        hoisted.hasData = true;
         hoisted.isFetching = false;
         hoisted.isLoading = false;
         hoisted.organizationTemplates = [];
@@ -213,6 +218,7 @@ describe('ProjectTemplates', () => {
 
     it('offers a retry and a way back when the templates fail to load', async () => {
         hoisted.error = new Error('Failed to fetch');
+        hoisted.hasData = false;
 
         renderProjectTemplates();
 
@@ -227,11 +233,32 @@ describe('ProjectTemplates', () => {
 
     it('shows the retry in progress', () => {
         hoisted.error = new Error('Failed to fetch');
+        hoisted.hasData = false;
         hoisted.isFetching = true;
 
         renderProjectTemplates();
 
         expect(screen.getByRole('button', {name: 'Trying again…'})).toBeDisabled();
+    });
+
+    it('shows only the message of a server error', () => {
+        hoisted.error = new GraphQLResponseError('Access is denied');
+        hoisted.hasData = false;
+
+        renderProjectTemplates();
+
+        expect(screen.getByText('Access is denied')).toBeInTheDocument();
+        expect(screen.queryByText(/Check your connection/)).not.toBeInTheDocument();
+    });
+
+    it('keeps the loaded templates when a background refetch fails', () => {
+        hoisted.error = new Error('Failed to fetch');
+
+        renderProjectTemplates();
+
+        expect(screen.getByRole('link', {name: gettingStarted.project!.name})).toBeInTheDocument();
+        expect(screen.getByRole('search')).toBeInTheDocument();
+        expect(screen.queryByText("Couldn't load project templates")).not.toBeInTheDocument();
     });
 
     it('says when the catalog is empty', () => {
@@ -513,6 +540,7 @@ describe('ProjectTemplates', () => {
 
         it('keeps the filters when the catalog fails to load', () => {
             hoisted.error = new Error('Failed to fetch');
+            hoisted.hasData = false;
             hoisted.organizationTemplates = [makeOrganizationTemplate('Lead intake')];
 
             renderProjectTemplates();
@@ -572,6 +600,19 @@ describe('ProjectTemplates', () => {
                 expect(screen.queryByText(/^0 /)).not.toBeInTheDocument();
             }
         );
+
+        it('reloads only the organization templates from their section', async () => {
+            hoisted.organizationTemplatesError = true;
+
+            renderProjectTemplates();
+
+            const section = screen.getByRole('region', {name: 'Your organization'});
+
+            await userEvent.click(within(section).getByRole('button', {name: 'Try again'}));
+
+            expect(hoisted.refetchOrganizationTemplates).toHaveBeenCalledTimes(1);
+            expect(hoisted.refetch).not.toHaveBeenCalled();
+        });
 
         it('keeps the public templates when the organization templates fail to load', () => {
             hoisted.organizationTemplatesError = true;
