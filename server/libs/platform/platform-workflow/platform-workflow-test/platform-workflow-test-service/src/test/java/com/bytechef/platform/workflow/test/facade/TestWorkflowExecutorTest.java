@@ -381,8 +381,8 @@ class TestWorkflowExecutorTest {
         when(jobSyncExecutor.startJobWithJobCreatedCallback(jobParametersArgumentCaptor.capture(), any()))
             .thenThrow(new IllegalStateException("Start failed"));
 
-        assertThatThrownBy(() -> testWorkflowExecutor.executeAsync(
-            transientWorkflowId, Map.of(), ENVIRONMENT_ID, WORKFLOW_ID, ENVIRONMENT_ID, key -> {},
+        assertThatThrownBy(() -> testWorkflowExecutor.executeTransientAsync(
+            transientWorkflowId, Map.of(), WORKFLOW_ID, ENVIRONMENT_ID, key -> {},
             key -> payload -> {}, (key, future) -> {}, key -> {}))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Start failed");
