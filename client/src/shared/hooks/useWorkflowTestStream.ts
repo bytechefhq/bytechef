@@ -235,6 +235,7 @@ export interface UseWorkflowTestStreamResultI {
     persistJobId: (jobId: string | null) => void;
     setStreamRequest: (request: SSERequestType) => void;
     startRun: (request: NonNullable<SSERequestType>) => void;
+    stopLostRun: () => void;
 }
 
 export function useWorkflowTestStream({
@@ -493,8 +494,24 @@ export function useWorkflowTestStream({
             }
         },
         onRequestAbort,
-        onRequestError: (status, _request, errorCode) =>
-            setRequestErrorConsumed(onRequestError?.(status, errorCode) ?? false),
+        onRequestError: (status, _request, errorCode) => {
+            const consumed = onRequestError?.(status, errorCode) ?? false;
+
+            setRequestErrorConsumed(consumed);
+
+            if (consumed) {
+                return;
+            }
+
+            if (status !== null) {
+                persistJobId(null);
+            }
+
+            clearRunningNodeStates();
+            clearProgressSnapshot();
+            setWorkflowIsRunning(false);
+            setStreamRequest(null);
+        },
         onRequestSuccess: () => {
             setRequestErrorConsumed(false);
 
@@ -526,9 +543,14 @@ export function useWorkflowTestStream({
         stopWorkflowTestRun(jobId).catch(reportFailedTestRunStop);
     }, [persistJobId]);
 
-    const startRun = useCallback((request: NonNullable<SSERequestType>) => {
-        setStreamRequest(withStopOnAbandonedStart(request, stopWorkflowTestRun));
-    }, []);
+    const startRun = useCallback(
+        (request: NonNullable<SSERequestType>) => {
+            stopLostRun();
+            persistJobId(null);
+            setStreamRequest(withStopOnAbandonedStart(request, stopWorkflowTestRun));
+        },
+        [persistJobId, stopLostRun]
+    );
 
     const dropRun = useCallback(() => {
         if (!streamRequest && !runJobIdRef.current) {
@@ -565,5 +587,6 @@ export function useWorkflowTestStream({
         persistJobId,
         setStreamRequest,
         startRun,
+        stopLostRun,
     };
 }

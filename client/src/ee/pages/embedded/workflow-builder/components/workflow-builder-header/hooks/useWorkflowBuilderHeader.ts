@@ -97,6 +97,7 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
         persistJobId,
         setStreamRequest,
         startRun,
+        stopLostRun,
     } = useWorkflowTestStream({
         onError: () => setJobId(null),
         onResult: () => {
@@ -123,11 +124,11 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
             captureProjectWorkflowTested();
 
             if (chatTrigger) {
+                stopLostRun();
                 startChatTestSession();
             } else {
                 setWorkflowIsRunning(true);
                 setJobId(null);
-                persistJobId(null);
 
                 const request = getTestWorkflowStreamPostRequest({
                     environmentId: currentEnvironmentId,
@@ -142,11 +143,11 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
         currentEnvironmentId,
         bottomResizablePanelRef,
         chatTrigger,
-        persistJobId,
         setShowBottomPanelOpen,
         setWorkflowIsRunning,
         setWorkflowTestExecution,
         startRun,
+        stopLostRun,
         workflow.id,
     ]);
 
@@ -226,12 +227,9 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
 
     useEffect(() => {
         if (workflowTestStreamError) {
-            setWorkflowIsRunning(false);
-            setStreamRequest(null);
-            persistJobId(null);
             setJobId(null);
         }
-    }, [workflowTestStreamError, persistJobId, setWorkflowIsRunning, setStreamRequest]);
+    }, [workflowTestStreamError]);
 
     return {
         handleProjectWorkflowValueChange,

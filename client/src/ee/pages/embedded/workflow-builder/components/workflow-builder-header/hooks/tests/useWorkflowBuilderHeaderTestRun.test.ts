@@ -1,3 +1,4 @@
+import {describeLostTestRun} from '@/shared/hooks/tests/describeLostTestRun';
 import {describeTestRunControls} from '@/shared/hooks/tests/describeTestRunControls';
 import {createTestQueryClientWrapper} from '@/shared/util/test-utils';
 import {renderHook} from '@testing-library/react';
@@ -19,10 +20,12 @@ vi.mock('react-router-dom', () => ({
     useSearchParams: () => [new URLSearchParams('')],
 }));
 
+const renderHeader = () =>
+    renderHook(() => useWorkflowBuilderHeader({bottomResizablePanelRef: {current: null}, projectId: 42}), {
+        wrapper: createTestQueryClientWrapper(),
+    });
+
 describe('useWorkflowBuilderHeader', () => {
-    describeTestRunControls(() =>
-        renderHook(() => useWorkflowBuilderHeader({bottomResizablePanelRef: {current: null}, projectId: 42}), {
-            wrapper: createTestQueryClientWrapper(),
-        })
-    );
+    describeTestRunControls(renderHeader);
+    describeLostTestRun(renderHeader);
 });

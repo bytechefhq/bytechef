@@ -186,7 +186,6 @@ const useWorkflowCodeEditorSheet = ({
         setWorkflowTestExecution(undefined);
         setWorkflowIsRunning(true);
         setJobId(null);
-        persistJobId(null);
 
         if (workflow?.id) {
             const request = getTestWorkflowStreamPostRequest({

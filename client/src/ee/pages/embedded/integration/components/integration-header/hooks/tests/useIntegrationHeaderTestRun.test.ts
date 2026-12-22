@@ -1,3 +1,4 @@
+import {describeLostTestRun} from '@/shared/hooks/tests/describeLostTestRun';
 import {describeTestRunControls} from '@/shared/hooks/tests/describeTestRunControls';
 import {createTestQueryClientWrapper} from '@/shared/util/test-utils';
 import {renderHook} from '@testing-library/react';
@@ -32,6 +33,11 @@ vi.mock('react-router-dom', () => ({
 
 describe('useIntegrationHeader', () => {
     describeTestRunControls(() =>
+        renderHook(() => useIntegrationHeader({bottomResizablePanelRef: {current: null}, integrationId: 5}), {
+            wrapper: createTestQueryClientWrapper(),
+        })
+    );
+    describeLostTestRun(() =>
         renderHook(() => useIntegrationHeader({bottomResizablePanelRef: {current: null}, integrationId: 5}), {
             wrapper: createTestQueryClientWrapper(),
         })

@@ -109,7 +109,9 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
     const onPageHide = useCallback(() => {
         isUnloadingRef.current = true;
 
-        void stopWorkingRun();
+        if (latestRunningRef.current) {
+            void stopWorkingRun();
+        }
     }, [stopWorkingRun]);
 
     useEffect(() => {
