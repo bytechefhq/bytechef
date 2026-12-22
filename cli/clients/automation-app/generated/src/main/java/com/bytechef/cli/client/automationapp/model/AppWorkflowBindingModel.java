@@ -26,7 +26,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
 /**
- * A workflow bound to an app instance under a workflow key.
+ * A workflow that fills a need of an app instance. workflowKey is the key of the need.
  */
 @JsonPropertyOrder({
   AppWorkflowBindingModel.JSON_PROPERTY_ID,

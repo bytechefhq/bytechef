@@ -28,7 +28,6 @@ import com.bytechef.cli.client.automationapp.api.AppWorkflowBindingApi;
 import com.bytechef.cli.client.automationapp.api.WorkspaceConnectionApi;
 import com.bytechef.cli.client.automationapp.model.AppBindableConnectionModel;
 import com.bytechef.cli.client.automationapp.model.AppBindableWorkflowModel;
-import com.bytechef.cli.client.automationapp.model.AppBindingInputModel;
 import com.bytechef.cli.client.automationapp.model.AppComponentOperationsModel;
 import com.bytechef.cli.client.automationapp.model.AppWorkspaceConnectionModel;
 import com.bytechef.cli.core.config.CliConfig;
@@ -154,19 +153,15 @@ class AutomationClientFactoryTest {
     @Test
     void testAnErrorBodyIsCarriedIntoTheCliException() throws Exception {
         String body = """
-            {"code":"APP_BINDING_KEY_ALREADY_EXISTS","message":"The binding key crm is already used."}""";
+            {"code":"APP_DISABLED","message":"The app instance 7 is switched off."}""";
 
         try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("PUT /api/automation/v1/app-instances/7/connections/crm", RoutedStubApi.response(409, body)))) {
+            Map.of("POST /api/automation/v1/app-instances/7/secret-key", RoutedStubApi.response(409, body)))) {
 
             AppInstanceApi appInstanceApi = AutomationClientFactory.appInstanceApi(config(stub.host()));
-            AppBindingInputModel appBindingInputModel = new AppBindingInputModel();
-
-            appBindingInputModel.setConnectionId(12L);
 
             ApiException apiException = assertThrows(
-                ApiException.class,
-                () -> appInstanceApi.bindAppInstanceConnection(7L, "crm", appBindingInputModel, null));
+                ApiException.class, () -> appInstanceApi.rotateAppInstanceSecretKey(7L, null));
 
             CliException cliException = AutomationClientFactory.toCliException(apiException);
 
@@ -175,7 +170,7 @@ class AutomationClientFactoryTest {
                 .contains("HTTP 409"), cliException.getMessage());
             assertTrue(
                 cliException.getMessage()
-                    .contains("APP_BINDING_KEY_ALREADY_EXISTS: The binding key crm is already used"),
+                    .contains("APP_DISABLED: The app instance 7 is switched off"),
                 cliException.getMessage());
         }
     }

@@ -30,8 +30,11 @@ import com.bytechef.cli.client.automationapiplatform.api.ApiCollectionApi;
 import com.bytechef.cli.client.automationapiplatform.api.ApiCollectionEndpointApi;
 import com.bytechef.cli.client.automationapp.api.AppApi;
 import com.bytechef.cli.client.automationapp.api.AppApiCollectionBindingApi;
-import com.bytechef.cli.client.automationapp.api.AppDeploymentApi;
+import com.bytechef.cli.client.automationapp.api.AppDraftApi;
 import com.bytechef.cli.client.automationapp.api.AppInstanceApi;
+import com.bytechef.cli.client.automationapp.api.AppNeedApi;
+import com.bytechef.cli.client.automationapp.api.AppPreviewApi;
+import com.bytechef.cli.client.automationapp.api.AppReleaseApi;
 import com.bytechef.cli.client.automationapp.api.AppWorkflowBindingApi;
 import com.bytechef.cli.client.automationapp.api.WorkspaceConnectionApi;
 import com.bytechef.cli.client.automationdatatable.api.DataTableApi;
@@ -131,17 +134,20 @@ final class AutomationClientFactory {
         return new AppApi(appApiClient(config));
     }
 
-    static AppDeploymentApi appDeploymentApi(CliConfig config) {
-        return new AppDeploymentApi(appApiClient(config));
+    static AppDraftApi appDraftApi(CliConfig config) {
+        return new AppDraftApi(appApiClient(config));
     }
 
-    static AppDeploymentApi appDeploymentApi(CliConfig config, Duration timeout) {
-        com.bytechef.cli.client.automationapp.ApiClient apiClient = appApiClient(config);
+    static AppNeedApi appNeedApi(CliConfig config) {
+        return new AppNeedApi(appApiClient(config));
+    }
 
-        apiClient.setConnectTimeout(timeout.compareTo(CONNECT_TIMEOUT) < 0 ? timeout : CONNECT_TIMEOUT);
-        apiClient.setReadTimeout(timeout);
+    static AppPreviewApi appPreviewApi(CliConfig config) {
+        return new AppPreviewApi(appApiClient(config));
+    }
 
-        return new AppDeploymentApi(apiClient);
+    static AppReleaseApi appReleaseApi(CliConfig config) {
+        return new AppReleaseApi(appApiClient(config));
     }
 
     static AppInstanceApi appInstanceApi(CliConfig config) {

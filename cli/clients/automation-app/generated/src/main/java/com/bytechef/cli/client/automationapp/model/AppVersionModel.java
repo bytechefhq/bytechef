@@ -27,15 +27,14 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
 /**
- * A version of an app: a name for code that ByteChef does not hold.
+ * What one published version of the app&#39;s project holds of the app.
  */
 @JsonPropertyOrder({
   AppVersionModel.JSON_PROPERTY_ID,
   AppVersionModel.JSON_PROPERTY_APP_ID,
-  AppVersionModel.JSON_PROPERTY_NAME,
+  AppVersionModel.JSON_PROPERTY_PROJECT_VERSION,
   AppVersionModel.JSON_PROPERTY_GIT_REF,
   AppVersionModel.JSON_PROPERTY_GIT_COMMIT_SHA,
-  AppVersionModel.JSON_PROPERTY_DESCRIPTION,
   AppVersionModel.JSON_PROPERTY_CREATED_BY,
   AppVersionModel.JSON_PROPERTY_CREATED_DATE
 })
@@ -49,9 +48,9 @@ public class AppVersionModel {
   @jakarta.annotation.Nullable
   private Long appId;
 
-  public static final String JSON_PROPERTY_NAME = "name";
+  public static final String JSON_PROPERTY_PROJECT_VERSION = "projectVersion";
   @jakarta.annotation.Nullable
-  private String name;
+  private Integer projectVersion;
 
   public static final String JSON_PROPERTY_GIT_REF = "gitRef";
   @jakarta.annotation.Nullable
@@ -60,10 +59,6 @@ public class AppVersionModel {
   public static final String JSON_PROPERTY_GIT_COMMIT_SHA = "gitCommitSha";
   @jakarta.annotation.Nullable
   private String gitCommitSha;
-
-  public static final String JSON_PROPERTY_DESCRIPTION = "description";
-  @jakarta.annotation.Nullable
-  private String description;
 
   public static final String JSON_PROPERTY_CREATED_BY = "createdBy";
   @jakarta.annotation.Nullable
@@ -124,27 +119,27 @@ public class AppVersionModel {
   }
 
 
-  public AppVersionModel name(@jakarta.annotation.Nullable String name) {
-    this.name = name;
+  public AppVersionModel projectVersion(@jakarta.annotation.Nullable Integer projectVersion) {
+    this.projectVersion = projectVersion;
     return this;
   }
 
   /**
-   * Get name
-   * @return name
+   * The version of the app&#39;s project.
+   * @return projectVersion
    */
   @jakarta.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_NAME, required = false)
+  @JsonProperty(value = JSON_PROPERTY_PROJECT_VERSION, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public String getName() {
-    return name;
+  public Integer getProjectVersion() {
+    return projectVersion;
   }
 
 
-  @JsonProperty(value = JSON_PROPERTY_NAME, required = false)
+  @JsonProperty(value = JSON_PROPERTY_PROJECT_VERSION, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setName(@jakarta.annotation.Nullable String name) {
-    this.name = name;
+  public void setProjectVersion(@jakarta.annotation.Nullable Integer projectVersion) {
+    this.projectVersion = projectVersion;
   }
 
 
@@ -193,30 +188,6 @@ public class AppVersionModel {
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
   public void setGitCommitSha(@jakarta.annotation.Nullable String gitCommitSha) {
     this.gitCommitSha = gitCommitSha;
-  }
-
-
-  public AppVersionModel description(@jakarta.annotation.Nullable String description) {
-    this.description = description;
-    return this;
-  }
-
-  /**
-   * Get description
-   * @return description
-   */
-  @jakarta.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_DESCRIPTION, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public String getDescription() {
-    return description;
-  }
-
-
-  @JsonProperty(value = JSON_PROPERTY_DESCRIPTION, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setDescription(@jakarta.annotation.Nullable String description) {
-    this.description = description;
   }
 
 
@@ -282,17 +253,16 @@ public class AppVersionModel {
     AppVersionModel appVersion = (AppVersionModel) o;
     return Objects.equals(this.id, appVersion.id) &&
         Objects.equals(this.appId, appVersion.appId) &&
-        Objects.equals(this.name, appVersion.name) &&
+        Objects.equals(this.projectVersion, appVersion.projectVersion) &&
         Objects.equals(this.gitRef, appVersion.gitRef) &&
         Objects.equals(this.gitCommitSha, appVersion.gitCommitSha) &&
-        Objects.equals(this.description, appVersion.description) &&
         Objects.equals(this.createdBy, appVersion.createdBy) &&
         Objects.equals(this.createdDate, appVersion.createdDate);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, appId, name, gitRef, gitCommitSha, description, createdBy, createdDate);
+    return Objects.hash(id, appId, projectVersion, gitRef, gitCommitSha, createdBy, createdDate);
   }
 
   @Override
@@ -301,10 +271,9 @@ public class AppVersionModel {
     sb.append("class AppVersionModel {\n");
     sb.append("    id: ").append(toIndentedString(id)).append("\n");
     sb.append("    appId: ").append(toIndentedString(appId)).append("\n");
-    sb.append("    name: ").append(toIndentedString(name)).append("\n");
+    sb.append("    projectVersion: ").append(toIndentedString(projectVersion)).append("\n");
     sb.append("    gitRef: ").append(toIndentedString(gitRef)).append("\n");
     sb.append("    gitCommitSha: ").append(toIndentedString(gitCommitSha)).append("\n");
-    sb.append("    description: ").append(toIndentedString(description)).append("\n");
     sb.append("    createdBy: ").append(toIndentedString(createdBy)).append("\n");
     sb.append("    createdDate: ").append(toIndentedString(createdDate)).append("\n");
     sb.append("}");

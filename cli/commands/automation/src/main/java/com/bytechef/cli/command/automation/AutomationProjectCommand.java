@@ -21,10 +21,16 @@ import com.bytechef.cli.client.automation.api.ProjectApi;
 import com.bytechef.cli.client.automation.api.ProjectCodeWorkflowApi;
 import com.bytechef.cli.client.automation.api.ProjectWorkflowApi;
 import com.bytechef.cli.client.automation.model.ProjectBasicModel;
+import com.bytechef.cli.client.automation.model.ProjectModel;
+import com.bytechef.cli.client.automation.model.ProjectPullResultModel;
 import com.bytechef.cli.client.automation.model.ProjectWorkflowSummaryModel;
 import com.bytechef.cli.client.automation.model.ProjectWorkflowVersionModel;
 import com.bytechef.cli.client.automation.model.PublishProjectRequestModel;
 import com.bytechef.cli.client.automation.model.PublishProjectResponseModel;
+import com.bytechef.cli.client.automationapp.model.AppCommitModel;
+import com.bytechef.cli.client.automationapp.model.AppModel;
+import com.bytechef.cli.client.automationapp.model.AppPublishReviewModel;
+import com.bytechef.cli.client.automationapp.model.AppPublishReviewStateModel;
 import com.bytechef.cli.core.config.CliConfig;
 import com.bytechef.cli.core.config.Environment;
 import com.bytechef.cli.core.config.Overrides;
@@ -34,11 +40,16 @@ import com.bytechef.cli.core.output.OutputRenderer;
 import com.bytechef.cli.core.skeleton.Skeleton;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.File;
+import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
 import org.springframework.shell.core.command.annotation.Argument;
 import org.springframework.shell.core.command.annotation.Command;
 import org.springframework.shell.core.command.annotation.Option;
@@ -70,6 +81,24 @@ public class AutomationProjectCommand {
             description = "Make the published project live in the environment: create and enable its deployment, or "
                 + "move the existing one to the published version and enable it.",
             defaultValue = "false") boolean enable,
+        @Option(
+            longName = "allow-outdated-content",
+            description = "Deploy the last accepted version of each app that changed since it was accepted, and leave "
+                + "the changes out: lists each one and acknowledges exactly those.",
+            defaultValue = "false") boolean allowOutdatedContent,
+        @Option(
+            longName = "project-id",
+            description = "The project the file defines, when its name cannot be read from the file. Only used to look "
+                + "up the project's apps.") Long projectId,
+        @Option(
+            longName = "app-commit",
+            description = "Set the git commit of the app linked in this directory, or of --app-id, before deploying. "
+                + "DEVELOPMENT only. The app must be in the project the file defines.") String appCommit,
+        @Option(
+            longName = "app-ref",
+            description = "The git branch or tag of --app-commit. The ref the app already has is kept when it is not "
+                + "passed.") String appRef,
+        @Option(longName = "app-id") Long appId,
         @Option(longName = "profile") String profile,
         @Option(longName = "host") String host,
         @Option(longName = "token") String token,
@@ -84,12 +113,25 @@ public class AutomationProjectCommand {
         CliConfig config = resolve(profile, host, token, environment, workspaceId);
 
         long resolvedWorkspaceId = AppCommandSupport.requireWorkspaceId(config);
+
+        String commitNote = setAppCommit(
+            config, appId, appCommit, appRef, appModel -> checkAppProject(config, appModel, file));
+
+        List<String> acknowledgedContentKeys;
+
+        try {
+            acknowledgedContentKeys = acknowledgedContentKeysOfFile(
+                config, resolvedWorkspaceId, file, projectId, allowOutdatedContent);
+        } catch (CliException exception) {
+            throw AppCommandSupport.withNote(exception, commitNote);
+        }
+
         ProjectCodeWorkflowApi projectCodeWorkflowApi = AutomationClientFactory.projectCodeWorkflowApi(config);
 
         try {
-            projectCodeWorkflowApi.deployProject(resolvedWorkspaceId, file, null, enable);
+            projectCodeWorkflowApi.deployProject(resolvedWorkspaceId, file, null, enable, acknowledgedContentKeys);
         } catch (ApiException exception) {
-            throw AutomationClientFactory.toCliException(exception);
+            throw AppCommandSupport.withNote(AutomationClientFactory.toCliException(exception), commitNote);
         }
 
         System.out.println("Project deployed.");
@@ -125,15 +167,31 @@ public class AutomationProjectCommand {
         @Option(longName = "environment") String environment) {
 
         CliConfig config = resolve(profile, host, token, environment, null);
+        ProjectPullResultModel projectPullResultModel;
 
         try {
-            AutomationClientFactory.projectGitApi(config)
-                .pullProjectFromGit(id);
+            projectPullResultModel = AppCommandSupport.required(
+                AutomationClientFactory.projectGitApi(config)
+                    .pullProjectFromGit(id),
+                "the result of the pull of project " + id);
         } catch (ApiException exception) {
             throw AutomationClientFactory.toCliException(exception);
         }
 
-        System.out.println("Project pulled from git.");
+        out.println("Project pulled from git.");
+
+        List<String> publishBlockers = projectPullResultModel.getPublishBlockers();
+
+        if (publishBlockers == null || publishBlockers.isEmpty()) {
+            return;
+        }
+
+        for (String publishBlocker : publishBlockers) {
+            err.println(publishBlocker + ".");
+        }
+
+        throw new CliException(
+            2, "The pulled content was saved but not published. Accept or finish what is listed above, then publish.");
     }
 
     @Command(
@@ -144,6 +202,25 @@ public class AutomationProjectCommand {
         @Argument(
             index = 0, description = "The project directory, such as bytechef/workflows/orders.") String directory,
         @Option(longName = "description", description = "The description of the published version.") String description,
+        @Option(
+            longName = "allow-outdated-content",
+            description = "Publish the last accepted version of each app that changed since it was accepted, and leave "
+                + "the changes out: lists each one and acknowledges exactly those.",
+            defaultValue = "false") boolean allowOutdatedContent,
+        @Option(
+            longName = "allow-missing-workflows",
+            description = "Publish apps that need a workflow the version does not have: lists each one and "
+                + "acknowledges exactly those.",
+            defaultValue = "false") boolean allowMissingWorkflows,
+        @Option(
+            longName = "app-commit",
+            description = "Set the git commit of the app linked in this directory, or of --app-id, before publishing. "
+                + "DEVELOPMENT only. The app must be in the project.") String appCommit,
+        @Option(
+            longName = "app-ref",
+            description = "The git branch or tag of --app-commit. The ref the app already has is kept when it is not "
+                + "passed.") String appRef,
+        @Option(longName = "app-id") Long appId,
         @Option(longName = "profile") String profile,
         @Option(longName = "host") String host,
         @Option(longName = "token") String token,
@@ -160,7 +237,7 @@ public class AutomationProjectCommand {
             throw new CliException(
                 1, visualProject.display(WorkflowFiles.PROJECT_FILE_NAME) + " has no projectId, so there is nothing "
                     + "to publish. Run 'bytechef automation workflow apply " + visualProject.directoryArgument()
-                    + " --workspace-id <id>' first.");
+                    + " --project-id <id>' first, or with --workspace-id <id> to create a project.");
         }
 
         ProjectWorkflowApi projectWorkflowApi = AutomationClientFactory.projectWorkflowApi(config);
@@ -180,9 +257,19 @@ public class AutomationProjectCommand {
                     + "above.");
         }
 
+        String commitNote = setAppCommit(
+            config, appId, appCommit, appRef, appModel -> checkAppProject(appModel, projectId));
+
         PublishProjectRequestModel publishProjectRequestModel = new PublishProjectRequestModel();
 
         publishProjectRequestModel.setDescription(description);
+
+        try {
+            publishProjectRequestModel.setAcknowledgedContentKeys(
+                acknowledgedContentKeys(config, projectId, allowOutdatedContent, allowMissingWorkflows));
+        } catch (CliException exception) {
+            throw AppCommandSupport.withNote(exception, commitNote);
+        }
 
         PublishProjectResponseModel publishProjectResponseModel;
 
@@ -191,7 +278,18 @@ public class AutomationProjectCommand {
                 projectWorkflowApi.publishProject(projectId, null, publishProjectRequestModel),
                 "the published project");
         } catch (ApiException exception) {
-            throw AutomationWorkflowCommand.toConflictCliException(exception, "publishing project " + projectId);
+            String request = "publishing project " + projectId;
+
+            if (commitNote.isEmpty()) {
+                throw AutomationWorkflowCommand.toConflictCliException(exception, request);
+            }
+
+            if (exception.getCode() == 409) {
+                throw AutomationWorkflowCommand.toConflictCliException(
+                    exception, request, "Nothing was published." + commitNote);
+            }
+
+            throw AppCommandSupport.withNote(AutomationClientFactory.toCliException(exception), commitNote);
         }
 
         out.println("Published project " + projectId + " as version " + publishProjectResponseModel.getProjectVersion()
@@ -376,6 +474,237 @@ public class AutomationProjectCommand {
         }
 
         return decisions;
+    }
+
+    private List<String> acknowledgedContentKeysOfFile(
+        CliConfig config, long workspaceId, File projectFile, Long projectId, boolean allowOutdatedContent) {
+
+        Long reviewedProjectId = projectId;
+
+        if (reviewedProjectId == null) {
+            String projectName = readProjectName(projectFile);
+
+            if (projectName == null) {
+                String unreadable = "The project name in " + projectFile.getName() + " cannot be read, so ";
+
+                if (allowOutdatedContent) {
+                    throw new CliException(
+                        1,
+                        unreadable + "--allow-outdated-content cannot list the project's apps. Nothing was deployed. "
+                            + "Pass --project-id <id>.");
+                }
+
+                err.println(
+                    "Notice: " + unreadable + "apps that are left out of the version are not listed. Pass --project-id "
+                        + "<id> to list them.");
+
+                return List.of();
+            }
+
+            reviewedProjectId = findProjectId(config, workspaceId, projectName, allowOutdatedContent);
+        }
+
+        if (reviewedProjectId == null) {
+            return List.of();
+        }
+
+        return acknowledgedContentKeys(config, reviewedProjectId, allowOutdatedContent, false);
+    }
+
+    private Long findProjectId(CliConfig config, long workspaceId, String projectName, boolean required) {
+        List<ProjectBasicModel> projects;
+
+        try {
+            projects = AutomationClientFactory.projectApi(config)
+                .getProjects(workspaceId);
+        } catch (ApiException exception) {
+            if (required) {
+                throw AutomationClientFactory.toCliException(exception);
+            }
+
+            printReviewNotice(exception.getCode());
+
+            return null;
+        }
+
+        for (ProjectBasicModel project : projects == null ? List.<ProjectBasicModel>of() : projects) {
+            if (projectName.equalsIgnoreCase(project.getName())) {
+                return project.getId();
+            }
+        }
+
+        return null;
+    }
+
+    private List<String> acknowledgedContentKeys(
+        CliConfig config, long projectId, boolean allowOutdatedContent, boolean allowMissingWorkflows) {
+
+        List<AppPublishReviewModel> appPublishReviewModels;
+
+        try {
+            appPublishReviewModels = AutomationClientFactory.appApi(config)
+                .getProjectAppPublishReview(projectId, null);
+        } catch (com.bytechef.cli.client.automationapp.ApiException exception) {
+            if (allowOutdatedContent || allowMissingWorkflows) {
+                throw AutomationClientFactory.toCliException(exception);
+            }
+
+            printReviewNotice(exception.getCode());
+
+            return List.of();
+        }
+
+        List<String> contentKeys = new ArrayList<>();
+
+        for (AppPublishReviewModel appPublishReviewModel : appPublishReviewModels == null
+            ? List.<AppPublishReviewModel>of() : appPublishReviewModels) {
+
+            AppPublishReviewStateModel state = appPublishReviewModel.getState();
+            String appLabel = "app " + appPublishReviewModel.getAppId() + " '" + appPublishReviewModel.getName() + "'";
+
+            if (state == AppPublishReviewStateModel.LEFT_OUT) {
+                err.println(
+                    "Notice: " + appLabel + " is left out of the version, because no version of it was accepted yet.");
+
+                continue;
+            }
+
+            String contentKey = appPublishReviewModel.getContentKey();
+            boolean allowed = (state == AppPublishReviewStateModel.CHANGED && allowOutdatedContent) ||
+                (state == AppPublishReviewStateModel.WORKFLOW_MISSING && allowMissingWorkflows);
+
+            if (!allowed || contentKey == null) {
+                continue;
+            }
+
+            contentKeys.add(contentKey);
+
+            String details = appPublishReviewModel.getDetails() == null
+                ? "" : " (" + appPublishReviewModel.getDetails() + ")";
+
+            if (state == AppPublishReviewStateModel.CHANGED) {
+                out.println(
+                    "Publishing the last accepted version of " + appLabel + ". The changes made since are left out"
+                        + details + ".");
+
+                if (Boolean.TRUE.equals(appPublishReviewModel.getNeedsAcceptedAfterSource())) {
+                    err.println(
+                        "Warning: the needs of " + appLabel + " were accepted after its screen, so its last accepted "
+                            + "version may not fit together.");
+                }
+            } else {
+                out.println("Publishing " + appLabel + " although a workflow it needs is missing" + details + ".");
+            }
+        }
+
+        return contentKeys;
+    }
+
+    private void printReviewNotice(int status) {
+        if (status != 404) {
+            err.println(
+                "Notice: the apps of the project could not be read"
+                    + (status == 0 ? "" : " (HTTP " + status + ")")
+                    + ", so apps that are left out of the version are not listed.");
+        }
+    }
+
+    private String setAppCommit(
+        CliConfig config, Long appId, String appCommit, String appRef, Consumer<AppModel> appProjectChecker) {
+
+        if (appCommit == null) {
+            if (appRef != null) {
+                throw new CliException(1, "--app-ref needs --app-commit. Nothing was saved.");
+            }
+
+            return "";
+        }
+
+        if (config.environment() != Environment.DEVELOPMENT) {
+            throw new CliException(
+                1, "--app-commit works in DEVELOPMENT only, but the resolved environment is " + config.environment()
+                    + ". Nothing was saved.");
+        }
+
+        long resolvedAppId = AppCommandSupport.locateApp(workingDirectory, appId, config)
+            .appId();
+
+        try {
+            appProjectChecker.accept(
+                AppCommandSupport.required(
+                    AutomationClientFactory.appApi(config)
+                        .getApp(resolvedAppId, null),
+                    "app " + resolvedAppId));
+        } catch (com.bytechef.cli.client.automationapp.ApiException exception) {
+            throw AutomationClientFactory.toCliException(
+                exception, config.environment(), AutomationAppReleaseCommand.VIEW_PERMISSION);
+        }
+
+        AppCommitModel appCommitModel = AutomationAppNeedsCommand.setCommit(config, resolvedAppId, appRef, appCommit);
+
+        out.println("Set the commit of app " + resolvedAppId + " to " + appCommitModel.getGitCommitSha() + ".");
+
+        AutomationAppNeedsCommand.warnWithoutRef(err, resolvedAppId, appCommitModel);
+
+        return " The commit of app " + resolvedAppId + " stays set to " + appCommitModel.getGitCommitSha() + ".";
+    }
+
+    private static void checkAppProject(AppModel appModel, long projectId) {
+        if (!Long.valueOf(projectId)
+            .equals(appModel.getProjectId())) {
+
+            throw new CliException(
+                1, "App " + appModel.getId() + " belongs to project " + appModel.getProjectId() + ", not to project "
+                    + projectId + ". Nothing was saved.");
+        }
+    }
+
+    private static void checkAppProject(CliConfig config, AppModel appModel, File projectFile) {
+        if (!Objects.equals(appModel.getWorkspaceId(), config.workspaceId())) {
+            throw new CliException(
+                1, "App " + appModel.getId() + " is in workspace " + appModel.getWorkspaceId() + ", not in workspace "
+                    + config.workspaceId() + ". Nothing was saved.");
+        }
+
+        String projectName = readProjectName(projectFile);
+        String commitCommand = "'bytechef automation app commit set --app-id " + appModel.getId() + " --sha <sha>'";
+
+        if (projectName == null) {
+            throw new CliException(
+                1,
+                "The project name in " + projectFile.getName() + " cannot be read, so --app-commit cannot check that "
+                    + "app " + appModel.getId() + " is in that project. Nothing was saved. Run " + commitCommand
+                    + " first, then deploy without --app-commit.");
+        }
+
+        long projectId = AppCommandSupport.required(
+            appModel.getProjectId(), "the project of app " + appModel.getId());
+        ProjectModel projectModel;
+
+        try {
+            projectModel = AppCommandSupport.required(
+                AutomationClientFactory.projectApi(config)
+                    .getProject(projectId),
+                "project " + projectId);
+        } catch (ApiException exception) {
+            throw AutomationClientFactory.toCliException(exception);
+        }
+
+        if (!projectName.equalsIgnoreCase(projectModel.getName())) {
+            throw new CliException(
+                1, "App " + appModel.getId() + " is in project '" + projectModel.getName() + "', but "
+                    + projectFile.getName() + " seems to define project '" + projectName + "'. Nothing was saved. If "
+                    + "it is the same project, run " + commitCommand + " first, then deploy without --app-commit.");
+        }
+    }
+
+    private static String readProjectName(File projectFile) {
+        try {
+            return ProjectNameReader.read(projectFile.getName(), Files.readString(projectFile.toPath()))
+                .orElse(null);
+        } catch (IOException exception) {
+            return null;
+        }
     }
 
     void setConfigPath(Path configPath) {

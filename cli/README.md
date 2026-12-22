@@ -133,7 +133,9 @@ this checkout last applied, exported or published are kept in the git-ignored `.
 repository root (the nearest directory above that holds `.git`).
 
 ```bash
-# Apply the workflow files to their DRAFTs; the first apply of a new project creates it and needs --workspace-id
+# Apply the workflow files to their DRAFTs; the first apply uses an existing project, such as the one of an app
+bytechef automation workflow apply bytechef/workflows/orders --project-id 5
+# or creates the project
 bytechef automation workflow apply bytechef/workflows/orders --workspace-id 1
 bytechef automation workflow apply bytechef/workflows/orders --file orders.json
 
@@ -146,7 +148,8 @@ bytechef automation project publish bytechef/workflows/orders --description "Ord
 
 - Exit codes differ from the table below: 0 done; 1 ending in `Not applied (refused, fix and apply again: ...)`, a
   definition was refused (not JSON, an unknown kind, or a 422 with the problems printed: fix the file and apply again;
-  there is no separate validate step); 2 a person must decide: a first apply without `--workspace-id`, a leftover
+  there is no separate validate step); 2 a person must decide: a first apply without `--project-id` or
+  `--workspace-id`, a project of the same name in the workspace, a `--project-id` that cannot be used, a leftover
   workflow with the same label, a workflow ByteChef no longer has, a fresh clone applying onto an existing workflow, a
   version conflict (the workflow changed in ByteChef, or the project was published, since this checkout saw it), any
   other 409 (such as a workflow that is not the project's DRAFT), a file `export` would overwrite without `--overwrite`,
@@ -156,6 +159,14 @@ bytechef automation project publish bytechef/workflows/orders --description "Ord
 - `apply` goes on with the next file when one fails, printing the failure after the file's name, and exits with the
   highest code owed: 2 when any file needs a decision or authentication failed, otherwise 3 when the only failures
   were a 404, otherwise 1. Creating the project is the exception: when it fails, no file is applied.
+- `--project-id` is for a directory whose `project.json` has no `projectId`. The project must be in the workspace
+  (`--workspace-id` or the profile's; otherwise apply exits 3), have a DRAFT as its last version and not be a code
+  workflow project. Its id is recorded as if apply had created it. Workflows it already has are left alone, except that
+  one with the label of a file stops that file like a leftover. A different id in `project.json` is refused. Without
+  `--project-id`, apply creates a project named after the directory, and refuses when the projects of the workspace the
+  API key can see have one with that name, ignoring case, naming its id. A project the key cannot see, such as another
+  member's private project, is not checked. These refusals write nothing, except that when a leftover stops a file,
+  `project.json` already holds the project's id.
 - `export` exits 1 when the local file cannot be read or is not JSON, naming the file and, for JSON, the line and
   column, never its content; `--overwrite` replaces such a file with the ByteChef version.
 - A profile whose environment is not DEVELOPMENT makes these three commands exit 2; the app commands exit 1 for the
@@ -258,154 +269,199 @@ bytechef automation data-table row export --name orders --file ./export.csv
 ## App commands
 
 For an app made from the `create-bytechef-app` template, usually run by a coding agent (the template's `AGENTS.md`
-describes the whole loop). An app has instances, one per environment and possibly several; the key, the URL, the
-bindings and the sign-in mode belong to an instance. The commands address the instance recorded in
-`.bytechef/app.json`, or the one `--instance-id` names. `list`, `instance list` and `status` work in every
-environment; `create`, `link`, `instance create`, `instance update`, `instance deployment-settings set|clear`,
-`key rotate`, `bind` and
-`unbind` refuse any environment but
-DEVELOPMENT before sending a request, so use a profile whose token is an **automation API key created in DEVELOPMENT**
-(an automation API key works only in the environment it was created in). The server refuses the same operations
-outside DEVELOPMENT too. The version and deployment commands (`version create`, `version list`, `deployment deploy`,
-`deployment rollback`, `deployment cancel`, `deployment record`, `deployment list`) and
-`instance deployment-settings get` work in every environment: they are what a CI job runs to deploy the app or after
-it deployed the app.
+describes the whole loop). An app belongs to a project: it ships with the project's versions and runs wherever the
+project is deployed. Its draft (needs and commit) and its preview, the DEVELOPMENT instance, are changed in
+DEVELOPMENT; every deployment of the project has its own instance of the app, with its own key, URL, filled needs and
+sign-in mode. `create`, `link`, `needs set`, `needs list`, `commit set`, `preview set` and `key rotate --preview` refuse
+any environment but DEVELOPMENT before sending a request, so use a profile whose token is an **automation API key created in DEVELOPMENT** (an automation API key works
+only in the environment it was created in). The server refuses the same operations outside DEVELOPMENT too. `list`,
+`instance list`, `status`, `confirm`, `key rotate --project-deployment`, the release commands (`release record`,
+`release list`, `release retry`, `release cancel`), `instance update` and `instance deployment-settings set|get|clear`
+work in every environment: they are what a person or a CI job runs for a deployed app.
 
 ```bash
 bytechef configure --profile dev --host https://app.bytechef.io --token-file automation-api-key.txt \
   --environment DEVELOPMENT --workspace-id 1
 
-# In the app's directory
-bytechef automation app create --name my-app --profile dev
+# In the app's directory; the app goes into the project --project names, by id or by name
+bytechef automation app create --project Orders --name my-app --env-file .env.local --profile dev
 # or, with the optional fields
-bytechef automation app create --name my-app --description "Order tracker" --hosting-target SELF_HOSTED --profile dev
-# an app whose users do not sign in
-bytechef automation app create --name my-app --user-auth-mode NONE --profile dev
+bytechef automation app create --project 5 --name my-app --description "Order tracker" \
+  --hosting-target SELF_HOSTED --profile dev
 bytechef automation app link --app-id 42 --profile dev
 bytechef automation app list --profile dev
 bytechef automation app instance list --app-id 42 --profile dev
-bytechef automation app instance create --app-id 42 --name Partner --env-file .env.partner --profile dev
-# where the app runs; sign-in registers its callback from it, so set it before the first sign-in
-bytechef automation app instance update --url http://localhost:3000 --profile dev
-bytechef automation app instance update --app-id 42 --instance-id 8 --name Partner --profile dev
 bytechef automation app status --profile dev --output table
 bytechef automation connection list --component-name hubspot --profile dev
-bytechef automation app bind connection --binding-key crm --component-name hubspot \
-  --actions createContact,getContact --tools searchContacts --proxy GET --profile dev
-bytechef automation app bind workflow --workflow-key onboard-customer --deployment-id 7 \
-  --workflow-uuid 3f1c2a9e-0d4b-4c55-9a43-6a1f0e2b7c11 --profile dev
-bytechef automation app bind api-collection --api-collection-id 9 --profile dev
-bytechef automation app unbind connection --binding-key crm --profile dev
-bytechef automation app unbind workflow --workflow-key onboard-customer --profile dev
-bytechef automation app unbind api-collection --api-collection-id 9 --profile dev
-bytechef automation app key rotate --profile dev
-# an app with several instances in the profile's environment: name the instance
-bytechef automation app status --app-id 42 --instance-id 8 --profile dev
-bytechef automation app key rotate --app-id 42 --instance-id 8 --env-file .env.partner --profile dev
-# the hosting provider connection and settings ByteChef deploys the instance with
-bytechef automation app instance deployment-settings set --connection-id 12 --setting projectId=prj_1 \
-  --setting repository=acme/my-app --setting teamId=team_1 --profile dev
-bytechef automation app instance deployment-settings get --profile dev
-bytechef automation app instance deployment-settings clear --profile dev
 
-# In CI, ByteChef deploys the version through the instance's hosting provider and waits for the result
-bytechef automation app deployment deploy --app-id 42 --instance-id 9 --version 1.4.0 --commit "$GIT_SHA" \
-  --git-ref main --wait --timeout 900 --environment PRODUCTION
-bytechef automation app deployment rollback --app-id 42 --instance-id 9 --version 1.3.2 --wait --environment PRODUCTION
-bytechef automation app deployment cancel --app-id 42 --instance-id 9 --environment PRODUCTION
+# the app's needs, its commit and the preview's choices
+bytechef automation app needs set --file needs.json --accept --profile dev
+# or, for a connection need alone
+bytechef automation app needs set --connection crm=hubspot:1 --accept --profile dev
+bytechef automation app needs list --profile dev
+bytechef automation app commit set --sha "$GIT_SHA" --ref main --profile dev
+bytechef automation app preview set --connection crm=12 --table items=7 --deployment onboard=3 \
+  --api-collection orders=9 --sign-in REQUIRED --profile dev
+bytechef automation app key rotate --preview --env-file .env.local --profile dev
 
-# In CI, after deploying the app, with a profile or --host/--token/--environment of the target environment
-bytechef automation app version create --app-id 42 --name 1.4.0 --commit "$GIT_SHA" --git-ref main \
-  --description "Spring release" --environment PRODUCTION
-bytechef automation app version list --app-id 42 --environment PRODUCTION --limit 10
-# the versions of an instance your workspace hosts of an app another workspace owns
-bytechef automation app version list --app-id 42 --instance-id 9 --environment PRODUCTION
-bytechef automation app deployment record --app-id 42 --instance-id 9 --version 1.4.0 \
-  --url https://my-app.example.com --commit "$GIT_SHA" --environment PRODUCTION
-bytechef automation app deployment list --app-id 42 --instance-id 9 --environment PRODUCTION --output table
+# publish the project with the app's commit (the full hash) and its ref; accept the needs first
+bytechef automation project publish bytechef/workflows/orders --app-commit "$(git rev-parse HEAD)" --app-ref main \
+  --profile dev
+
+# in a project deployment, in its environment
+bytechef automation app confirm --app-id 42 --project-deployment 15 --version 4 --connection crm=31 --environment PRODUCTION
+bytechef automation app key rotate --project-deployment 15 --app-id 42 --environment PRODUCTION
+
+# where the deployed app runs; sign-in registers its callback from it
+bytechef automation app instance update --app-id 42 --project-deployment 15 --url https://my-app.example.com \
+  --environment PRODUCTION
+
+# the hosting provider connection and settings ByteChef releases the deployed app with; first set the app's hosting
+# target in ByteChef (Edit in the app's panel on the deployment's Apps tab), here to Vercel
+bytechef automation app instance deployment-settings set --app-id 42 --project-deployment 15 --connection-id 12 \
+  --setting projectId=prj_1 --setting repository=acme/my-app --setting teamId=team_1 --environment PRODUCTION
+bytechef automation app instance deployment-settings get --app-id 42 --project-deployment 15 --environment PRODUCTION
+bytechef automation app instance deployment-settings clear --app-id 42 --project-deployment 15 --environment PRODUCTION
+
+# In CI, after releasing the app, with a profile or --host/--token/--environment of the target environment
+bytechef automation app release record --app-id 42 --project-deployment 15 --commit "$GIT_SHA" \
+  --url https://my-app.example.com --environment PRODUCTION
+bytechef automation app release list --app-id 42 --project-deployment 15 --environment PRODUCTION --output table
+bytechef automation app release retry --app-id 42 --project-deployment 15 --environment PRODUCTION
+bytechef automation app release cancel --app-id 42 --project-deployment 15 --environment PRODUCTION
 ```
 
-- `create` writes `BYTECHEF_URL` and `BYTECHEF_APP_KEY` into `--env-file` (default `.env.local`) and
-  `.bytechef/app.json` (`id`, `uuid`, `instanceId`, `workspaceId`, `environment`, `host`; no secret, commit it) in the current
-  directory. It never prints the key. Only the two `BYTECHEF_*` lines change; every other line stays. The file is
-  written to an owner-only (`600`) temporary file and renamed into place, and the CLI warns when git does not ignore
-  it. If a write fails after the app was created, the error names the app id: `automation app link --app-id <id>`
-  restores `.bytechef/app.json` and `automation app key rotate` writes a new key.
-- `--hosting-target` is `VERCEL` (the default) or `SELF_HOSTED`; `--description` is optional.
-- `--user-auth-mode` is `NONE`, `OPTIONAL` or `REQUIRED` on `create` and `instance create`. Without it the CLI sends
-  no mode and the server picks one: `REQUIRED` when the OAuth2 authorization server is on, `NONE` when it is off; the
-  output's `userAuthMode` names the mode the instance got. When the server picked `NONE`, a warning on stderr says the
-  instance has no end-user sign-in and that anyone with the app's URL can open it. An explicit `OPTIONAL` or `REQUIRED`
-  with the server off answers 409 `APP_USER_AUTH_UNAVAILABLE` and the CLI suggests `--user-auth-mode NONE`.
-- `instance create` adds an instance to an existing app (`--app-id`, or the linked directory) in DEVELOPMENT.
-  `--workspace-id` is the workspace of the new instance and defaults to the profile's workspace; it may differ from the
-  app's, and the server decides whether you may. `--env-file` is required: the new instance's key is written there
-  and never printed, so it cannot overwrite the linked instance's key unless you name that file. `instance create`
-  never writes or changes `.bytechef/app.json`; run `link --app-id <id> --instance-id <id>` in another directory to
-  link the new instance. `instance list` shows each instance's id, name, environment, workspace, status, sign-in mode
-  and URL in the profile's environment.
-- `instance update` sets the URL (`--url`), the name (`--name`) or both of the linked instance, or of the one
-  `--app-id` and `--instance-id` name, in DEVELOPMENT; an option left out keeps its stored value. `create` and
-  `instance create` take no URL, so set it with `instance update` before the first sign-in: an instance that requires
-  sign-in has no sign-in client until its URL is set, and the app's `/auth/login` answers 503 with a message saying so.
-- `--instance-id` on `link`, `status`, `instance update`, `key rotate`, `bind` and `unbind` addresses one instance of the app named by
-  `--app-id` (or by the linked directory); it must be an instance in the profile's environment. Without it the linked
-  directory's instance is used, or the app's only instance in the profile's environment and workspace; an app with
-  several needs `--instance-id`. In a linked directory, `key rotate --instance-id` for another instance than the
-  linked one also needs an explicit `--env-file`. `--app-id` with the linked app's id also works when the profile's
-  environment is not the link's, which is how to read an app from STAGING or PRODUCTION inside its DEVELOPMENT directory.
-- The other commands find the app through `.bytechef/app.json`, walking up from the current directory like git, or
-  take `--app-id`. `--env-file` is relative to the directory holding `.bytechef/` when the app is found through it, and
-  to the current directory otherwise. A `.bytechef/app.json` written for another host, environment or workspace than
-  the resolved profile is an error. `create` and `link` refuse to run where one already exists.
-- An app named by `--app-id` rather than by a matching `.bytechef/app.json` is fetched first: `status`, `key rotate`, `bind` and
-  `unbind` need one instance in the profile's environment and workspace, or `--instance-id`. Inside a directory linked to another
-  app, `key rotate --app-id` also needs an explicit `--env-file`, so it cannot overwrite the linked app's key.
-- `bind connection` makes the binding exactly what it names: an omitted `--actions`, `--tools` or `--proxy` means
-  none. Without `--connection-id` the CLI uses the only usable connection of `--component-name` and otherwise lists
-  the candidates. Unknown action or tool names fail before anything is written, listing the allowed ones.
-- `status` lists every instance of the app with its sign-in mode, then the bindings of the one instance it addresses.
-- `deployment deploy` deploys `--version` of the app to an instance through the instance's hosting provider, with
-  the instance's deployment settings. A version name the app does not have yet is created only when `--commit` or
-  `--git-ref` says which code it is; without them the command fails (exit code 3) before deploying. An existing name
-  with another `--commit` is refused before anything is sent, also when another job created that name first. `deployment rollback` deploys an existing version again
-  and never creates one. Both print the deployment. With `--wait` they first write the deployment id and status to
-  stderr, then poll it until it is `READY`, `FAILED` or `CANCELED`, for at most `--timeout` seconds (default 600).
-  Each poll waits for its reply at most the time left (at least one second for the last poll). A poll that cannot reach
-  ByteChef, gets no reply in that time, or fails with HTTP 408, 429 or 5xx is retried until the timeout; a reply that
-  cannot be read, 401, 403 and 404 stop the wait at once. The exit code is 1 when the deployment ends `FAILED` or `CANCELED`, when the provider could not start it, and
-  when `--wait` times out or is interrupted, and 2 or 3 when a poll is refused or not found. Whenever the wait stops
-  early, the CLI prints the last known deployment and its id; the deployment keeps running on the server, and the
-  error names `deployment cancel --deployment-id <id>`. The server answers 409 when a deployment of the instance is already in progress
-  (`APP_DEPLOYMENT_IN_PROGRESS`), when no hosting provider serves the instance's hosting target, and when the instance
-  has no deployment connection; 400 when the deployment settings are not valid for the provider.
-- `deployment cancel` cancels `--deployment-id`, or without it the instance's one deployment in progress (exit code 3
-  when there is none). A canceled deployment stays in the history as `CANCELED`.
+- `create` creates the app in the project `--project` names: a number is always a project id, anything else a project
+  name in the workspace, compared ignoring case with the projects the API key can see. A name none of them has creates
+  that project, and a name several of them have is refused with their ids. It prints the project's id and the next
+  command: for a visual project the `workflow apply --project-id` command that puts the workflow files in it, for a code
+  workflow project the `project deploy --app-commit` command. The command repeats the `--workspace-id`, `--profile`,
+  `--host` and `--environment` you passed, never a token. For code workflows run `project deploy` first, then `app create
+  --project <id>`: `project deploy` refuses a project `create` made. When a later step fails, the message names the
+  project and the app that were created and the command that gets the preview's key. For a standalone app it then
+  rotates the key of the app's preview and prints it once, or with `--env-file` writes `BYTECHEF_URL` and
+  `BYTECHEF_APP_KEY` there without printing it. Only the two `BYTECHEF_*` lines change; every other line stays. The file
+  is written to an owner-only (`600`) temporary file and renamed into place, and the CLI warns when git does not ignore
+  it. An app run by ByteChef (`--hosting-target BYTECHEF`) has no key, so `--env-file` is refused for it. `create`
+  writes no `.bytechef/app.json`: run `link`.
+- `--hosting-target` only decides who runs the app, which cannot change later: `BYTECHEF` makes an app that runs in
+  ByteChef, `VERCEL` (the default) and `SELF_HOSTED` both make an app that runs on its own host. The host itself is set
+  in ByteChef for each project deployment, where a new app starts with Self-hosted. `--description` is optional.
+- `--env-file` refuses a file that holds another app's key, and a directory linked to another app. `--overwrite`
+  replaces the key anyway.
+- `link --app-id <id>` writes `.bytechef/app.json` (`id`, `uuid`, `instanceId`, `workspaceId`, `environment`, `host`;
+  no secret, commit it) for the app's preview, also when the project is deployed to DEVELOPMENT; `--project-deployment`
+  or `--instance-id` links the app of a deployment instead. The other commands find the app through it, walking up
+  from the current directory like git, or take `--app-id`. A `.bytechef/app.json` written for another host,
+  environment or workspace than the resolved profile is an error. `link` refuses to run where one already exists.
+- `instance update --url <url>` sets where the app of a project deployment runs. A deployed app that requires sign-in
+  has no sign-in client until its URL is set, and its `/auth/login` answers 503 with a message saying so. The preview
+  has no URL: it always accepts sign-in from `http://localhost:3000/auth/callback`, the address of `npm run dev`.
+- `needs set` replaces the needs of the app's draft with those of `--file` (`-` reads standard input) and of
+  `--connection key=component:version,...`. A key the CLI does not know is refused. `--connection` declares a need
+  without actions and tools, so the app can call nothing through it: use `--file` to name them. The needs stay unaccepted
+  until `--accept` or a person in ByteChef accepts them. The preview and the project's next version use only what was
+  accepted: an app that was never accepted is left out of the version, and one that changed since stops the publish.
+  `needs list` shows the draft: its needs, whether they are accepted and its commit. Both commands need `APP_MANAGE` in
+  DEVELOPMENT.
+
+  The file has up to four groups, each keyed by the key the app's code uses. An app that runs on its own host uses
+  `workflows`, `connections` and `apiCollections`:
+
+  ```json
+  {
+    "workflows": {
+      "onboard": {
+        "projectUuid": "0f7c1c5e-3d0b-4a53-9a0e-6f0f5b0c2d11",
+        "workflowUuid": "5b1f7a52-8a0d-4a0e-b1a4-2f8f7f3f9c22"
+      }
+    },
+    "connections": {
+      "crm": {
+        "componentName": "hubspot",
+        "connectionVersion": 1,
+        "actionNames": ["getContact", "createContact"],
+        "toolNames": []
+      }
+    },
+    "apiCollections": {
+      "orders": {
+        "name": "Orders",
+        "endpoints": ["getOrders"]
+      }
+    }
+  }
+  ```
+
+  `listAppCallableWorkflows` of the ByteChef management MCP server gives the `projectUuid` and `workflowUuid` of a
+  workflow; `bytechef automation project get --id <id>` prints a project's `uuid` too. `inputSchema` and `outputSchema`
+  of a workflow need are optional JSON objects. `endpoints` names the endpoints the app may call, and none when it is
+  empty. A connection need takes `proxyEnabled` and `proxyAllowedMethods` too.
+
+  An app that runs in ByteChef uses `workflows` and `tables`. A table need names its columns with their types and the
+  operations; the app reads, filters and sorts only by the named columns and `id`:
+
+  ```json
+  {
+    "tables": {
+      "items": {
+        "tableName": "items",
+        "columns": {"title": "STRING", "quantity": "INTEGER"},
+        "operations": ["READ", "CREATE"],
+        "writableColumns": ["title", "quantity"]
+      }
+    }
+  }
+  ```
+- `commit set --sha <sha> [--ref <branch or tag>]` sets the commit the draft ships with; `--app-commit <sha>` and
+  `--app-ref <ref>` on `project publish`, and on `project deploy`, which publishes in the same run, do the same before
+  publishing, in DEVELOPMENT only and only for an app of the project being published. `--app-id` names the app when the
+  directory is not linked. The commit is the full hash of 40 or 64 characters. It applies to the next version only when
+  the needs are accepted; otherwise it waits in the draft. A release on Vercel needs the ref: without one, the ref
+  stored on the draft is kept, and the commands say so when there is none. `project deploy` compares the app's project with
+  the `name` in the file, which it reads without running it. It reads the name only when the last value of a `.js` or
+  `.py` file is one plain literal with a string `name`, or a variable that is assigned that literal once and used
+  nowhere else. For every other file, a `.jar` included, it saves nothing and prints the `commit set` command to run
+  first. The commit stays set when the publish is refused afterwards, and the message says so.
+- `preview set` fills the preview's accepted needs (a key without an accepted need is refused), by key:
+  `--table key=dataTableId`, `--connection key=connectionId`, `--api-collection key=apiCollectionId` and `--deployment key=projectDeploymentId` for a workflow of another
+  project, each a comma-separated list. Choices not passed stay as they are. Workflows of the app's own project take no
+  choice: `--workflow-deployment <id>` names the DEVELOPMENT deployment of that project the preview calls them in, and
+  `--sign-in NONE|OPTIONAL|REQUIRED` sets the preview's sign-in mode. When the choices were saved and the sign-in mode
+  was not, the message says so.
+- `confirm --project-deployment <id> --version <project version>` confirms the app's needs in that deployment for that
+  version, filling each with `--table`, `--connection`, `--api-collection` and `--deployment` as in `preview set`. It
+  needs `APP_MANAGE` there. The app stays off until a person switches it on, on the **Apps** tab of the deployment; no
+  command does that.
+- `key rotate` takes `--preview` (the preview, DEVELOPMENT) or `--project-deployment <id>` (the app in that deployment,
+  its environment). The new key is printed once, or written to `--env-file` without printing.
+- `--project-deployment <id>` addresses the app's instance in that project deployment. Without it the release commands,
+  `instance update` and `instance deployment-settings` use the linked instance when it belongs to a deployment, or else
+  the app's only deployed instance in the profile's environment and workspace. They never address the preview.
+- `project publish --allow-outdated-content` and `--allow-missing-workflows` read the project's publish review, print
+  each app that changed since it was accepted, or that needs a workflow the version does not have, and acknowledge
+  exactly those apps. A changed app is published as it was last accepted: the changes made since are left out. Without
+  them such an app stops the publish with a conflict. `project deploy` takes `--allow-outdated-content` too, with
+  `--project-id` naming the project when the CLI cannot find it by its name. An app that was never accepted does not stop
+  the publish: it is left out of the version, and the command names it.
+- `project pull` never accepts a draft. When an app stops the publish, the pulled files are saved, nothing is published,
+  the command names the app and exits with code 2.
+- `status` lists the app's deployed instances with their sign-in modes, then what one instance may call: the linked one,
+  or in DEVELOPMENT the preview, unless `--project-deployment` or `--instance-id` names another.
+- `release record --commit <sha> [--url <url>]` records that the app was released to an instance by someone other than
+  ByteChef, and makes it the instance's current release. When the commit is not the one of the deployed version, the
+  command says so. `--url` must be an absolute `http` or `https` URL; an empty
+  `--url` (an unset CI variable) counts as absent. `release list` prints the newest 50, newest first; `--limit` asks
+  for 1 to 200. `release retry` releases the version the project deployment is on now again, on the
+  connected host; it exits with code 1 when that release fails at once. `release cancel` cancels `--release-id`, or without
+  it the instance's one release in progress (exit code 3 when there is none); a canceled release stays in the list as
+  `CANCELED`. None of the release commands writes a file, and none needs DEVELOPMENT; they need a role that may
+  deploy the app (`APP_DEPLOY`: record, retry, cancel) or view it (`APP_VIEW`: list) in the profile's environment, and
+  their 401 and 403 messages name that environment and permission.
 - `instance deployment-settings set` stores the hosting provider connection (`--connection-id`, required) and the
-  provider settings the instance is deployed with; repeat `--setting key=value` for each, the value being everything
-  after the first `=`. The settings replace the stored ones. `clear` removes both. Both are DEVELOPMENT only, like the
-  other instance changes; `get` shows them in every environment.
-- `deployment record` records that `--version` of the app was deployed to an instance by someone other than ByteChef,
-  and makes it the instance's current deployment. A version name the app does not have yet is created with
-  `--commit`; an existing name with another commit is refused (409 `APP_VERSION_COMMIT_MISMATCH`), so pick a new name.
-  `--url` must be an absolute `http` or `https` URL. An empty `--commit` or `--url` (an unset CI variable) counts as
-  absent. When two jobs record the same new version name at once, the loser gets 409
-  `APP_VERSION_NAME_ALREADY_EXISTS`; `deployment record` retries once on exactly that error.
-- The deployment commands address the instance like `status`: the linked directory's instance,
-  `--instance-id`, or the app's only instance in the profile's environment and workspace. In CI there is usually no
-  `.bytechef/app.json`: `--app-id` with `--instance-id` is enough. `version create` and `version list` need only the
-  app. `deployment deploy` and `deployment rollback` find `--version` through the instance
-  (`GET /app-instances/{id}/versions?name=`), and `version list` reads through the instance when `--instance-id` is
-  given or the directory is linked to one, so a workspace that hosts an instance of an app owned by another workspace
-  can deploy it and list its versions: it needs `APP_VIEW` on the instance, not on the app. When the app itself may not
-  be read, `--instance-id` is checked against the instance instead. Creating a version (`version create`, or `deployment
-  deploy` with a new name) still needs `APP_DEPLOY` on the app. None of the version and deployment commands writes a file, and none needs DEVELOPMENT; they need a role that
-  may deploy the app (`APP_DEPLOY`: deploy, rollback, cancel, record, create) or view it (`APP_VIEW`: list) in the
-  profile's environment, and their 401 and 403 messages name that environment and permission.
-- `deployment list` and `version list` print the newest 50, newest first; `--limit` asks for 1 to 200.
-- `status` shows each connection binding's component version as `none` (`null` in JSON output) when it cannot be resolved (the connection
-  can no longer be bound, or you are not a workspace admin). When your role may not list the connections, a notice on
-  stderr says that the versions are not shown.
+  provider settings the instance is released with; repeat `--setting key=value` for each, the value being everything
+  after the first `=`. The settings replace the stored ones. `clear` removes both and `get` shows them. All three work
+  in every environment, on the app of a project deployment; the preview has no such settings.
 - The client is generated from the server's own spec,
   `server/ee/libs/automation/automation-app/automation-app-public-rest/openapi-management.yaml`. When it changes, run
   `./gradlew :cli:clients:automation-app:generateClient`.

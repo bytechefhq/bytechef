@@ -23,7 +23,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * Who can see the app or the app instance. Neither supports every visibility.
+ * Who can see the app instance. It does not support every visibility.
  */
 public enum AppVisibilityModel {
   

@@ -17,9 +17,8 @@ import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
 import com.bytechef.cli.client.automationapp.model.AppInstanceModel;
+import com.bytechef.cli.client.automationapp.model.AppKindModel;
 import com.bytechef.cli.client.automationapp.model.AppStatusModel;
-import com.bytechef.cli.client.automationapp.model.AppVisibilityModel;
-import com.bytechef.cli.client.automationapp.model.ForeignAppInstanceModel;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
@@ -33,22 +32,22 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
 /**
- * An app. It lists the instances of the request&#39;s environment the caller may see, and the instances of that environment that live in other workspaces as reduced rows.
+ * An app. It lists the instances of the request&#39;s environment the caller may see.
  */
 @JsonPropertyOrder({
   AppModel.JSON_PROPERTY_ID,
   AppModel.JSON_PROPERTY_UUID,
   AppModel.JSON_PROPERTY_NAME,
   AppModel.JSON_PROPERTY_DESCRIPTION,
+  AppModel.JSON_PROPERTY_PROJECT_ID,
   AppModel.JSON_PROPERTY_WORKSPACE_ID,
+  AppModel.JSON_PROPERTY_KIND,
   AppModel.JSON_PROPERTY_OWNER_USER_ID,
   AppModel.JSON_PROPERTY_CATEGORY_ID,
   AppModel.JSON_PROPERTY_HAS_ICON,
   AppModel.JSON_PROPERTY_STATUS,
-  AppModel.JSON_PROPERTY_VISIBILITY,
   AppModel.JSON_PROPERTY_PORTAL_DISCOVERABLE,
   AppModel.JSON_PROPERTY_INSTANCES,
-  AppModel.JSON_PROPERTY_FOREIGN_INSTANCES,
   AppModel.JSON_PROPERTY_CREATED_BY,
   AppModel.JSON_PROPERTY_CREATED_DATE,
   AppModel.JSON_PROPERTY_LAST_MODIFIED_BY,
@@ -73,9 +72,17 @@ public class AppModel {
   @jakarta.annotation.Nullable
   private String description;
 
+  public static final String JSON_PROPERTY_PROJECT_ID = "projectId";
+  @jakarta.annotation.Nullable
+  private Long projectId;
+
   public static final String JSON_PROPERTY_WORKSPACE_ID = "workspaceId";
   @jakarta.annotation.Nullable
   private Long workspaceId;
+
+  public static final String JSON_PROPERTY_KIND = "kind";
+  @jakarta.annotation.Nullable
+  private AppKindModel kind;
 
   public static final String JSON_PROPERTY_OWNER_USER_ID = "ownerUserId";
   @jakarta.annotation.Nullable
@@ -93,10 +100,6 @@ public class AppModel {
   @jakarta.annotation.Nullable
   private AppStatusModel status;
 
-  public static final String JSON_PROPERTY_VISIBILITY = "visibility";
-  @jakarta.annotation.Nullable
-  private AppVisibilityModel visibility;
-
   public static final String JSON_PROPERTY_PORTAL_DISCOVERABLE = "portalDiscoverable";
   @jakarta.annotation.Nullable
   private Boolean portalDiscoverable;
@@ -104,10 +107,6 @@ public class AppModel {
   public static final String JSON_PROPERTY_INSTANCES = "instances";
   @jakarta.annotation.Nullable
   private List<AppInstanceModel> instances = new ArrayList<>();
-
-  public static final String JSON_PROPERTY_FOREIGN_INSTANCES = "foreignInstances";
-  @jakarta.annotation.Nullable
-  private List<ForeignAppInstanceModel> foreignInstances = new ArrayList<>();
 
   public static final String JSON_PROPERTY_CREATED_BY = "createdBy";
   @jakarta.annotation.Nullable
@@ -228,6 +227,30 @@ public class AppModel {
   }
 
 
+  public AppModel projectId(@jakarta.annotation.Nullable Long projectId) {
+    this.projectId = projectId;
+    return this;
+  }
+
+  /**
+   * Get projectId
+   * @return projectId
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_PROJECT_ID, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public Long getProjectId() {
+    return projectId;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_PROJECT_ID, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setProjectId(@jakarta.annotation.Nullable Long projectId) {
+    this.projectId = projectId;
+  }
+
+
   public AppModel workspaceId(@jakarta.annotation.Nullable Long workspaceId) {
     this.workspaceId = workspaceId;
     return this;
@@ -249,6 +272,30 @@ public class AppModel {
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
   public void setWorkspaceId(@jakarta.annotation.Nullable Long workspaceId) {
     this.workspaceId = workspaceId;
+  }
+
+
+  public AppModel kind(@jakarta.annotation.Nullable AppKindModel kind) {
+    this.kind = kind;
+    return this;
+  }
+
+  /**
+   * Get kind
+   * @return kind
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_KIND, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public AppKindModel getKind() {
+    return kind;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_KIND, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setKind(@jakarta.annotation.Nullable AppKindModel kind) {
+    this.kind = kind;
   }
 
 
@@ -348,30 +395,6 @@ public class AppModel {
   }
 
 
-  public AppModel visibility(@jakarta.annotation.Nullable AppVisibilityModel visibility) {
-    this.visibility = visibility;
-    return this;
-  }
-
-  /**
-   * Get visibility
-   * @return visibility
-   */
-  @jakarta.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_VISIBILITY, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public AppVisibilityModel getVisibility() {
-    return visibility;
-  }
-
-
-  @JsonProperty(value = JSON_PROPERTY_VISIBILITY, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setVisibility(@jakarta.annotation.Nullable AppVisibilityModel visibility) {
-    this.visibility = visibility;
-  }
-
-
   public AppModel portalDiscoverable(@jakarta.annotation.Nullable Boolean portalDiscoverable) {
     this.portalDiscoverable = portalDiscoverable;
     return this;
@@ -425,38 +448,6 @@ public class AppModel {
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
   public void setInstances(@jakarta.annotation.Nullable List<AppInstanceModel> instances) {
     this.instances = instances;
-  }
-
-
-  public AppModel foreignInstances(@jakarta.annotation.Nullable List<ForeignAppInstanceModel> foreignInstances) {
-    this.foreignInstances = foreignInstances;
-    return this;
-  }
-
-  public AppModel addForeignInstancesItem(ForeignAppInstanceModel foreignInstancesItem) {
-    if (this.foreignInstances == null) {
-      this.foreignInstances = new ArrayList<>();
-    }
-    this.foreignInstances.add(foreignInstancesItem);
-    return this;
-  }
-
-  /**
-   * Get foreignInstances
-   * @return foreignInstances
-   */
-  @jakarta.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_FOREIGN_INSTANCES, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public List<ForeignAppInstanceModel> getForeignInstances() {
-    return foreignInstances;
-  }
-
-
-  @JsonProperty(value = JSON_PROPERTY_FOREIGN_INSTANCES, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setForeignInstances(@jakarta.annotation.Nullable List<ForeignAppInstanceModel> foreignInstances) {
-    this.foreignInstances = foreignInstances;
   }
 
 
@@ -596,15 +587,15 @@ public class AppModel {
         Objects.equals(this.uuid, app.uuid) &&
         Objects.equals(this.name, app.name) &&
         Objects.equals(this.description, app.description) &&
+        Objects.equals(this.projectId, app.projectId) &&
         Objects.equals(this.workspaceId, app.workspaceId) &&
+        Objects.equals(this.kind, app.kind) &&
         Objects.equals(this.ownerUserId, app.ownerUserId) &&
         Objects.equals(this.categoryId, app.categoryId) &&
         Objects.equals(this.hasIcon, app.hasIcon) &&
         Objects.equals(this.status, app.status) &&
-        Objects.equals(this.visibility, app.visibility) &&
         Objects.equals(this.portalDiscoverable, app.portalDiscoverable) &&
         Objects.equals(this.instances, app.instances) &&
-        Objects.equals(this.foreignInstances, app.foreignInstances) &&
         Objects.equals(this.createdBy, app.createdBy) &&
         Objects.equals(this.createdDate, app.createdDate) &&
         Objects.equals(this.lastModifiedBy, app.lastModifiedBy) &&
@@ -614,7 +605,7 @@ public class AppModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, uuid, name, description, workspaceId, ownerUserId, categoryId, hasIcon, status, visibility, portalDiscoverable, instances, foreignInstances, createdBy, createdDate, lastModifiedBy, lastModifiedDate, version);
+    return Objects.hash(id, uuid, name, description, projectId, workspaceId, kind, ownerUserId, categoryId, hasIcon, status, portalDiscoverable, instances, createdBy, createdDate, lastModifiedBy, lastModifiedDate, version);
   }
 
   @Override
@@ -625,15 +616,15 @@ public class AppModel {
     sb.append("    uuid: ").append(toIndentedString(uuid)).append("\n");
     sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    description: ").append(toIndentedString(description)).append("\n");
+    sb.append("    projectId: ").append(toIndentedString(projectId)).append("\n");
     sb.append("    workspaceId: ").append(toIndentedString(workspaceId)).append("\n");
+    sb.append("    kind: ").append(toIndentedString(kind)).append("\n");
     sb.append("    ownerUserId: ").append(toIndentedString(ownerUserId)).append("\n");
     sb.append("    categoryId: ").append(toIndentedString(categoryId)).append("\n");
     sb.append("    hasIcon: ").append(toIndentedString(hasIcon)).append("\n");
     sb.append("    status: ").append(toIndentedString(status)).append("\n");
-    sb.append("    visibility: ").append(toIndentedString(visibility)).append("\n");
     sb.append("    portalDiscoverable: ").append(toIndentedString(portalDiscoverable)).append("\n");
     sb.append("    instances: ").append(toIndentedString(instances)).append("\n");
-    sb.append("    foreignInstances: ").append(toIndentedString(foreignInstances)).append("\n");
     sb.append("    createdBy: ").append(toIndentedString(createdBy)).append("\n");
     sb.append("    createdDate: ").append(toIndentedString(createdDate)).append("\n");
     sb.append("    lastModifiedBy: ").append(toIndentedString(lastModifiedBy)).append("\n");

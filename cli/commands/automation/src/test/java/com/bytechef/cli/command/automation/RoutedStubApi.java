@@ -34,6 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * An in-process HTTP stub that answers each {@code METHOD /path} with its own status and body and records every
@@ -49,6 +50,7 @@ final class RoutedStubApi implements AutoCloseable {
     private final Map<String, Queue<Response>> sequences = new ConcurrentHashMap<>();
     private final Consumer<Request> onRequest;
     private final List<Request> requests = new CopyOnWriteArrayList<>();
+    private volatile Function<Request, Response> responder = request -> null;
 
     private RoutedStubApi(HttpServer server, Map<String, Response> routes, Consumer<Request> onRequest) {
         this.server = server;
@@ -85,6 +87,14 @@ final class RoutedStubApi implements AutoCloseable {
 
         sequencedRoutes.forEach(
             (route, responses) -> stub.sequences.put(route, new ConcurrentLinkedQueue<>(responses)));
+
+        return stub;
+    }
+
+    static RoutedStubApi startWithResponder(Function<Request, Response> responder) throws IOException {
+        RoutedStubApi stub = start(Map.of());
+
+        stub.responder = responder;
 
         return stub;
     }
@@ -145,7 +155,7 @@ final class RoutedStubApi implements AutoCloseable {
 
         String route = method + " " + path;
         Queue<Response> sequence = sequences.get(route);
-        Response response = null;
+        Response response = responder.apply(request);
 
         if (sequence != null) {
             response = sequence.size() > 1 ? sequence.poll() : sequence.peek();

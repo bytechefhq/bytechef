@@ -23,19 +23,21 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * The status of an app instance. A suspended or terminated instance rejects every call made with its secret key; TERMINATED is final.
+ * Gets or Sets AppPublishReviewState
  */
-public enum AppInstanceStatusModel {
+public enum AppPublishReviewStateModel {
   
-  ACTIVE("ACTIVE"),
+  PUBLISHED("PUBLISHED"),
   
-  SUSPENDED("SUSPENDED"),
+  LEFT_OUT("LEFT_OUT"),
   
-  TERMINATED("TERMINATED");
+  CHANGED("CHANGED"),
+  
+  WORKFLOW_MISSING("WORKFLOW_MISSING");
 
   private String value;
 
-  AppInstanceStatusModel(String value) {
+  AppPublishReviewStateModel(String value) {
     this.value = value;
   }
 
@@ -50,8 +52,8 @@ public enum AppInstanceStatusModel {
   }
 
   @JsonCreator
-  public static AppInstanceStatusModel fromValue(String value) {
-    for (AppInstanceStatusModel b : AppInstanceStatusModel.values()) {
+  public static AppPublishReviewStateModel fromValue(String value) {
+    for (AppPublishReviewStateModel b : AppPublishReviewStateModel.values()) {
       if (b.value.equals(value)) {
         return b;
       }

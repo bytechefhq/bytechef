@@ -20,8 +20,8 @@ import com.bytechef.cli.client.automationapp.Pair;
 
 import com.bytechef.cli.client.automationapp.model.AppComponentOperationsModel;
 import com.bytechef.cli.client.automationapp.model.AppInputModel;
-import com.bytechef.cli.client.automationapp.model.AppInstanceSecretKeyModel;
 import com.bytechef.cli.client.automationapp.model.AppModel;
+import com.bytechef.cli.client.automationapp.model.AppPublishReviewModel;
 import com.bytechef.cli.client.automationapp.model.AppStatusUpdateModel;
 import com.bytechef.cli.client.automationapp.model.AppUpdateModel;
 import com.bytechef.cli.client.automationapp.model.EnvironmentModel;
@@ -171,57 +171,57 @@ public class AppApi {
 
   /**
    * Create an app
-   * Create an app and its first instance in the request&#39;s environment. The response carries the instance&#39;s secret key, which is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param workspaceId The id of a workspace. (required)
+   * Create an app in a project. The app gets an instance in each deployment of the project whose version has the app. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * @param projectId The id of the project the app belongs to. (required)
    * @param appInputModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return AppInstanceSecretKeyModel
+   * @return AppModel
    * @throws ApiException if fails to make API call
    */
-  public AppInstanceSecretKeyModel createApp(@jakarta.annotation.Nonnull Long workspaceId, @jakarta.annotation.Nonnull AppInputModel appInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return createApp(workspaceId, appInputModel, xEnvironment, null);
+  public AppModel createApp(@jakarta.annotation.Nonnull Long projectId, @jakarta.annotation.Nonnull AppInputModel appInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
+    return createApp(projectId, appInputModel, xEnvironment, null);
   }
 
   /**
    * Create an app
-   * Create an app and its first instance in the request&#39;s environment. The response carries the instance&#39;s secret key, which is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param workspaceId The id of a workspace. (required)
+   * Create an app in a project. The app gets an instance in each deployment of the project whose version has the app. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * @param projectId The id of the project the app belongs to. (required)
    * @param appInputModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
-   * @return AppInstanceSecretKeyModel
+   * @return AppModel
    * @throws ApiException if fails to make API call
    */
-  public AppInstanceSecretKeyModel createApp(@jakarta.annotation.Nonnull Long workspaceId, @jakarta.annotation.Nonnull AppInputModel appInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    ApiResponse<AppInstanceSecretKeyModel> localVarResponse = createAppWithHttpInfo(workspaceId, appInputModel, xEnvironment, headers);
+  public AppModel createApp(@jakarta.annotation.Nonnull Long projectId, @jakarta.annotation.Nonnull AppInputModel appInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    ApiResponse<AppModel> localVarResponse = createAppWithHttpInfo(projectId, appInputModel, xEnvironment, headers);
     return localVarResponse.getData();
   }
 
   /**
    * Create an app
-   * Create an app and its first instance in the request&#39;s environment. The response carries the instance&#39;s secret key, which is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param workspaceId The id of a workspace. (required)
+   * Create an app in a project. The app gets an instance in each deployment of the project whose version has the app. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * @param projectId The id of the project the app belongs to. (required)
    * @param appInputModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return ApiResponse&lt;AppInstanceSecretKeyModel&gt;
+   * @return ApiResponse&lt;AppModel&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<AppInstanceSecretKeyModel> createAppWithHttpInfo(@jakarta.annotation.Nonnull Long workspaceId, @jakarta.annotation.Nonnull AppInputModel appInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return createAppWithHttpInfo(workspaceId, appInputModel, xEnvironment, null);
+  public ApiResponse<AppModel> createAppWithHttpInfo(@jakarta.annotation.Nonnull Long projectId, @jakarta.annotation.Nonnull AppInputModel appInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
+    return createAppWithHttpInfo(projectId, appInputModel, xEnvironment, null);
   }
 
   /**
    * Create an app
-   * Create an app and its first instance in the request&#39;s environment. The response carries the instance&#39;s secret key, which is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param workspaceId The id of a workspace. (required)
+   * Create an app in a project. The app gets an instance in each deployment of the project whose version has the app. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * @param projectId The id of the project the app belongs to. (required)
    * @param appInputModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;AppInstanceSecretKeyModel&gt;
+   * @return ApiResponse&lt;AppModel&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<AppInstanceSecretKeyModel> createAppWithHttpInfo(@jakarta.annotation.Nonnull Long workspaceId, @jakarta.annotation.Nonnull AppInputModel appInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    HttpRequest.Builder localVarRequestBuilder = createAppRequestBuilder(workspaceId, appInputModel, xEnvironment, headers);
+  public ApiResponse<AppModel> createAppWithHttpInfo(@jakarta.annotation.Nonnull Long projectId, @jakarta.annotation.Nonnull AppInputModel appInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    HttpRequest.Builder localVarRequestBuilder = createAppRequestBuilder(projectId, appInputModel, xEnvironment, headers);
     try {
       HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
           localVarRequestBuilder.build(),
@@ -236,7 +236,7 @@ public class AppApi {
         }
         localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
         if (localVarResponseBody == null) {
-          return new ApiResponse<AppInstanceSecretKeyModel>(
+          return new ApiResponse<AppModel>(
               localVarResponse.statusCode(),
               localVarResponse.headers().map(),
               null
@@ -246,10 +246,10 @@ public class AppApi {
         
         
         String responseBody = new String(localVarResponseBody.readAllBytes());
-        AppInstanceSecretKeyModel responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<AppInstanceSecretKeyModel>() {});
+        AppModel responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<AppModel>() {});
         
 
-        return new ApiResponse<AppInstanceSecretKeyModel>(
+        return new ApiResponse<AppModel>(
             localVarResponse.statusCode(),
             localVarResponse.headers().map(),
             responseValue
@@ -268,10 +268,10 @@ public class AppApi {
     }
   }
 
-  private HttpRequest.Builder createAppRequestBuilder(@jakarta.annotation.Nonnull Long workspaceId, @jakarta.annotation.Nonnull AppInputModel appInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    // verify the required parameter 'workspaceId' is set
-    if (workspaceId == null) {
-      throw new ApiException(400, "Missing the required parameter 'workspaceId' when calling createApp");
+  private HttpRequest.Builder createAppRequestBuilder(@jakarta.annotation.Nonnull Long projectId, @jakarta.annotation.Nonnull AppInputModel appInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    // verify the required parameter 'projectId' is set
+    if (projectId == null) {
+      throw new ApiException(400, "Missing the required parameter 'projectId' when calling createApp");
     }
     // verify the required parameter 'appInputModel' is set
     if (appInputModel == null) {
@@ -285,8 +285,8 @@ public class AppApi {
     List<Pair> localVarQueryParams = new ArrayList<>();
     StringJoiner localVarQueryStringJoiner = new StringJoiner("&");
     String localVarQueryParameterBaseName;
-    localVarQueryParameterBaseName = "workspaceId";
-    localVarQueryParams.addAll(ApiClient.parameterToPairs("workspaceId", workspaceId));
+    localVarQueryParameterBaseName = "projectId";
+    localVarQueryParams.addAll(ApiClient.parameterToPairs("projectId", projectId));
 
     if (!localVarQueryParams.isEmpty() || localVarQueryStringJoiner.length() != 0) {
       StringJoiner queryJoiner = new StringJoiner("&");
@@ -324,7 +324,7 @@ public class AppApi {
 
   /**
    * Delete an app
-   * Delete an app together with its instances and their bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Delete an app together with its instances and their confirmed needs. An app that has versions is only removed from the draft of its project and keeps its versions and instances. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
    * @param id The id of an app. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @throws ApiException if fails to make API call
@@ -335,7 +335,7 @@ public class AppApi {
 
   /**
    * Delete an app
-   * Delete an app together with its instances and their bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Delete an app together with its instances and their confirmed needs. An app that has versions is only removed from the draft of its project and keeps its versions and instances. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
    * @param id The id of an app. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -347,7 +347,7 @@ public class AppApi {
 
   /**
    * Delete an app
-   * Delete an app together with its instances and their bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Delete an app together with its instances and their confirmed needs. An app that has versions is only removed from the draft of its project and keeps its versions and instances. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
    * @param id The id of an app. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @return ApiResponse&lt;Void&gt;
@@ -359,7 +359,7 @@ public class AppApi {
 
   /**
    * Delete an app
-   * Delete an app together with its instances and their bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * Delete an app together with its instances and their confirmed needs. An app that has versions is only removed from the draft of its project and keeps its versions and instances. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
    * @param id The id of an app. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -560,7 +560,7 @@ public class AppApi {
 
   /**
    * Get the operations of a component
-   * Get the names of the actions and agent tools a component version offers: the values the allow-lists of a connection binding accept.
+   * Get the names of the actions and agent tools a component version offers: the values actionNames and toolNames of a connection need accept.
    * @param componentName The name of a component. (required)
    * @param componentVersion The version of the component. (required)
    * @return AppComponentOperationsModel
@@ -572,7 +572,7 @@ public class AppApi {
 
   /**
    * Get the operations of a component
-   * Get the names of the actions and agent tools a component version offers: the values the allow-lists of a connection binding accept.
+   * Get the names of the actions and agent tools a component version offers: the values actionNames and toolNames of a connection need accept.
    * @param componentName The name of a component. (required)
    * @param componentVersion The version of the component. (required)
    * @param headers Optional headers to include in the request
@@ -586,7 +586,7 @@ public class AppApi {
 
   /**
    * Get the operations of a component
-   * Get the names of the actions and agent tools a component version offers: the values the allow-lists of a connection binding accept.
+   * Get the names of the actions and agent tools a component version offers: the values actionNames and toolNames of a connection need accept.
    * @param componentName The name of a component. (required)
    * @param componentVersion The version of the component. (required)
    * @return ApiResponse&lt;AppComponentOperationsModel&gt;
@@ -598,7 +598,7 @@ public class AppApi {
 
   /**
    * Get the operations of a component
-   * Get the names of the actions and agent tools a component version offers: the values the allow-lists of a connection binding accept.
+   * Get the names of the actions and agent tools a component version offers: the values actionNames and toolNames of a connection need accept.
    * @param componentName The name of a component. (required)
    * @param componentVersion The version of the component. (required)
    * @param headers Optional headers to include in the request
@@ -821,6 +821,131 @@ public class AppApi {
     } else {
       localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
     }
+
+    if (xEnvironment != null) {
+      localVarRequestBuilder.header("X-Environment", xEnvironment.toString());
+    }
+    localVarRequestBuilder.header("Accept", "application/json");
+
+    localVarRequestBuilder.method("GET", HttpRequest.BodyPublishers.noBody());
+    if (memberVarReadTimeout != null) {
+      localVarRequestBuilder.timeout(memberVarReadTimeout);
+    }
+    // Add custom headers if provided
+    localVarRequestBuilder = HttpRequestBuilderExtensions.withAdditionalHeaders(localVarRequestBuilder, headers);
+    if (memberVarInterceptor != null) {
+      memberVarInterceptor.accept(localVarRequestBuilder);
+    }
+    return localVarRequestBuilder;
+  }
+
+  /**
+   * Review the apps of a project before publishing it
+   * Review the apps of a project before it is published. Each app is PUBLISHED, LEFT_OUT (nothing accepted yet), CHANGED (changed since it was accepted) or WORKFLOW_MISSING (a needed workflow of the project is missing or cannot be called). A CHANGED or WORKFLOW_MISSING entry carries a contentKey: a publish stops with 409 unless its acknowledgedContentKeys hold that key. Acknowledging a CHANGED key publishes the last accepted version of the app; acknowledging a WORKFLOW_MISSING key publishes the app whose calls of that workflow then fail. Needs PROJECT_PUBLISH in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * @param id The id of a project. (required)
+   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+   * @return List&lt;AppPublishReviewModel&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public List<AppPublishReviewModel> getProjectAppPublishReview(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
+    return getProjectAppPublishReview(id, xEnvironment, null);
+  }
+
+  /**
+   * Review the apps of a project before publishing it
+   * Review the apps of a project before it is published. Each app is PUBLISHED, LEFT_OUT (nothing accepted yet), CHANGED (changed since it was accepted) or WORKFLOW_MISSING (a needed workflow of the project is missing or cannot be called). A CHANGED or WORKFLOW_MISSING entry carries a contentKey: a publish stops with 409 unless its acknowledgedContentKeys hold that key. Acknowledging a CHANGED key publishes the last accepted version of the app; acknowledging a WORKFLOW_MISSING key publishes the app whose calls of that workflow then fail. Needs PROJECT_PUBLISH in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * @param id The id of a project. (required)
+   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+   * @param headers Optional headers to include in the request
+   * @return List&lt;AppPublishReviewModel&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public List<AppPublishReviewModel> getProjectAppPublishReview(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    ApiResponse<List<AppPublishReviewModel>> localVarResponse = getProjectAppPublishReviewWithHttpInfo(id, xEnvironment, headers);
+    return localVarResponse.getData();
+  }
+
+  /**
+   * Review the apps of a project before publishing it
+   * Review the apps of a project before it is published. Each app is PUBLISHED, LEFT_OUT (nothing accepted yet), CHANGED (changed since it was accepted) or WORKFLOW_MISSING (a needed workflow of the project is missing or cannot be called). A CHANGED or WORKFLOW_MISSING entry carries a contentKey: a publish stops with 409 unless its acknowledgedContentKeys hold that key. Acknowledging a CHANGED key publishes the last accepted version of the app; acknowledging a WORKFLOW_MISSING key publishes the app whose calls of that workflow then fail. Needs PROJECT_PUBLISH in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * @param id The id of a project. (required)
+   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+   * @return ApiResponse&lt;List&lt;AppPublishReviewModel&gt;&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public ApiResponse<List<AppPublishReviewModel>> getProjectAppPublishReviewWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
+    return getProjectAppPublishReviewWithHttpInfo(id, xEnvironment, null);
+  }
+
+  /**
+   * Review the apps of a project before publishing it
+   * Review the apps of a project before it is published. Each app is PUBLISHED, LEFT_OUT (nothing accepted yet), CHANGED (changed since it was accepted) or WORKFLOW_MISSING (a needed workflow of the project is missing or cannot be called). A CHANGED or WORKFLOW_MISSING entry carries a contentKey: a publish stops with 409 unless its acknowledgedContentKeys hold that key. Acknowledging a CHANGED key publishes the last accepted version of the app; acknowledging a WORKFLOW_MISSING key publishes the app whose calls of that workflow then fail. Needs PROJECT_PUBLISH in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+   * @param id The id of a project. (required)
+   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+   * @param headers Optional headers to include in the request
+   * @return ApiResponse&lt;List&lt;AppPublishReviewModel&gt;&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public ApiResponse<List<AppPublishReviewModel>> getProjectAppPublishReviewWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    HttpRequest.Builder localVarRequestBuilder = getProjectAppPublishReviewRequestBuilder(id, xEnvironment, headers);
+    try {
+      HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
+          localVarRequestBuilder.build(),
+          HttpResponse.BodyHandlers.ofInputStream());
+      if (memberVarResponseInterceptor != null) {
+        memberVarResponseInterceptor.accept(localVarResponse);
+      }
+      InputStream localVarResponseBody = null;
+      try {
+        if (localVarResponse.statusCode()/ 100 != 2) {
+          throw getApiException("getProjectAppPublishReview", localVarResponse);
+        }
+        localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
+        if (localVarResponseBody == null) {
+          return new ApiResponse<List<AppPublishReviewModel>>(
+              localVarResponse.statusCode(),
+              localVarResponse.headers().map(),
+              null
+          );
+        }
+
+        
+        
+        String responseBody = new String(localVarResponseBody.readAllBytes());
+        List<AppPublishReviewModel> responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<List<AppPublishReviewModel>>() {});
+        
+
+        return new ApiResponse<List<AppPublishReviewModel>>(
+            localVarResponse.statusCode(),
+            localVarResponse.headers().map(),
+            responseValue
+        );
+      } finally {
+        if (localVarResponseBody != null) {
+          localVarResponseBody.close();
+        }
+      }
+    } catch (IOException e) {
+      throw new ApiException(e);
+    }
+    catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new ApiException(e);
+    }
+  }
+
+  private HttpRequest.Builder getProjectAppPublishReviewRequestBuilder(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    // verify the required parameter 'id' is set
+    if (id == null) {
+      throw new ApiException(400, "Missing the required parameter 'id' when calling getProjectAppPublishReview");
+    }
+
+    HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
+
+    String localVarPath = "/projects/{id}/app-publish-review"
+        .replace("{id}", ApiClient.urlEncode(id.toString()));
+
+    localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
 
     if (xEnvironment != null) {
       localVarRequestBuilder.header("X-Environment", xEnvironment.toString());

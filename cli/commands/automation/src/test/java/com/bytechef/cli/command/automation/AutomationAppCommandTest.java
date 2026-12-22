@@ -28,17 +28,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -56,11 +53,11 @@ class AutomationAppCommandTest {
 
     private static final String INSTANCE =
         """
-            {"id":7,"uuid":"instance-uuid","appId":42,"appName":"my-app","workspaceId":1,"environment":"DEVELOPMENT","name":"Development","status":"ACTIVE","url":"https://my-app.example","userAuthMode":"REQUIRED"}""";
+            {"id":7,"uuid":"instance-uuid","appId":42,"appName":"my-app","workspaceId":1,"environment":"DEVELOPMENT","name":"Development","projectDeploymentId":15,"enabled":true,"url":"https://my-app.example","userAuthMode":"REQUIRED"}""";
 
     private static final String SECOND_INSTANCE =
         """
-            {"id":8,"uuid":"second-instance-uuid","appId":42,"appName":"my-app","workspaceId":1,"environment":"DEVELOPMENT","name":"Partner","status":"ACTIVE","url":"https://partner.example","userAuthMode":"NONE"}""";
+            {"id":8,"uuid":"second-instance-uuid","appId":42,"appName":"my-app","workspaceId":1,"environment":"DEVELOPMENT","name":"Partner","projectDeploymentId":16,"enabled":true,"url":"https://partner.example","userAuthMode":"NONE"}""";
 
     private static final String APP_WITH_TWO_INSTANCES =
         """
@@ -71,15 +68,30 @@ class AutomationAppCommandTest {
     private static final String APP = """
         {"id":42,"uuid":"app-uuid","name":"my-app","workspaceId":1,"status":"ACTIVE","instances":[""" + INSTANCE + "]}";
 
-    private static final String OTHER_APP =
+    private static final String CREATED_APP =
         """
-            {"id":7,"uuid":"other-app-uuid","name":"other","workspaceId":1,"status":"ACTIVE","instances":[{"id":70,"uuid":"other-instance-uuid","appId":7,"appName":"other","workspaceId":1,"environment":"DEVELOPMENT","status":"ACTIVE"}]}""";
+            {"id":42,"uuid":"app-uuid","name":"my-app","projectId":5,"workspaceId":1,"kind":"STANDALONE","status":"DRAFT","instances":[]}""";
+
+    private static final String PREVIEW_INSTANCE =
+        """
+            {"id":9,"uuid":"preview-uuid","appId":42,"appName":"my-app","workspaceId":1,"environment":"DEVELOPMENT","name":"my-app","enabled":true,"hostingTarget":"SELF_HOSTED","userAuthMode":"OPTIONAL"}""";
+
+    private static final String PREVIEW =
+        "{\"appInstance\":" + PREVIEW_INSTANCE + ",\"missingNeeds\":[]}";
 
     private static final String SECRET_KEY = "bca_secret_value_never_printed";
 
-    private static final String CREATED = "{\"appInstance\":" + INSTANCE + ",\"secretKey\":\"" + SECRET_KEY + "\"}";
-
     private static final String APPS_PATH = "/api/automation/v1/apps";
+
+    private static final String PROJECTS_PATH = "/api/automation/v1/projects";
+
+    private static final String PROJECT_PATH = "/api/automation/v1/projects/5";
+
+    private static final String PREVIEW_PATH = "/api/automation/v1/apps/42/preview";
+
+    private static final String PREVIEW_KEY_PATH = "/api/automation/v1/apps/42/preview/secret-key";
+
+    private static final String DEPLOYMENT_APPS_PATH = "/api/automation/v1/project-deployments/15/apps";
 
     private static final String INSTANCES_PATH = "/api/automation/v1/app-instances";
 
@@ -97,7 +109,8 @@ class AutomationAppCommandTest {
 
     private static final String ROTATED_KEY = "bca_rotated_value_never_printed";
 
-    private static final String ROTATED = "{\"appInstance\":" + INSTANCE + ",\"secretKey\":\"" + ROTATED_KEY + "\"}";
+    private static final String ROTATED =
+        "{\"appInstance\":" + PREVIEW_INSTANCE + ",\"secretKey\":\"" + ROTATED_KEY + "\"}";
 
     @TempDir
     Path tempDir;
@@ -111,24 +124,17 @@ class AutomationAppCommandTest {
         void run(Commands commands, String host) throws Exception;
     }
 
-    record Commands(
-        AutomationAppCommand app, AutomationAppBindingCommand binding, AutomationAppInstanceCommand instance) {
+    record Commands(AutomationAppCommand app, AutomationAppInstanceCommand instance) {
     }
 
     private Commands commands(Path workingDirectory) {
-        AutomationAppBindingCommand automationAppBindingCommand = new AutomationAppBindingCommand();
-
-        automationAppBindingCommand.setConfigPath(tempDir.resolve("no-config"));
-        automationAppBindingCommand.setEnvironmentVariables(Map.of());
-        automationAppBindingCommand.setWorkingDirectory(workingDirectory);
-
         AutomationAppInstanceCommand automationAppInstanceCommand = new AutomationAppInstanceCommand();
 
         automationAppInstanceCommand.setConfigPath(tempDir.resolve("no-config"));
         automationAppInstanceCommand.setEnvironmentVariables(Map.of());
         automationAppInstanceCommand.setWorkingDirectory(workingDirectory);
 
-        return new Commands(command(workingDirectory), automationAppBindingCommand, automationAppInstanceCommand);
+        return new Commands(command(workingDirectory), automationAppInstanceCommand);
     }
 
     private AutomationAppCommand command(Path workingDirectory) {
@@ -168,69 +174,43 @@ class AutomationAppCommandTest {
             "GET " + INSTANCES_PATH + "/7/api-collections", RoutedStubApi.response(200, API_COLLECTION_BINDINGS));
     }
 
-    @Test
-    void testCreateWritesTheEnvFileAndAppJsonAndNeverPrintsTheKey() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
-
-            command(tempDir).create(
-                "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
-
-            RoutedStubApi.Request request = stub.lastRequest("POST", APPS_PATH)
-                .orElseThrow();
-            JsonNode requestBody = OBJECT_MAPPER.readTree(request.body());
-
-            assertEquals("workspaceId=1", request.query());
-            assertEquals("DEVELOPMENT", request.environment());
-            assertEquals("my-app", requestBody.get("name")
-                .asText());
-            assertEquals("VERCEL", requestBody.get("hostingTarget")
-                .asText());
-            assertEquals(
-                "BYTECHEF_URL=" + stub.host() + "\nBYTECHEF_APP_KEY=" + SECRET_KEY + "\n",
-                Files.readString(tempDir.resolve(".env.local")));
-            assertEquals(new AppLink(42, "instance-uuid", 7, 1, "DEVELOPMENT", stub.host()), AppLinkFile.read(tempDir));
-            assertFalse(printed().contains(SECRET_KEY), printed());
-
-            JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
-
-            assertEquals(42, result.get("id")
-                .asLong());
-            assertFalse(result.has("secretKey"));
-        }
+    private static Map<String, RoutedStubApi.Response> previewRoutes(String app) {
+        return Map.of(
+            "GET " + APPS_PATH + "/42", RoutedStubApi.response(200, app),
+            "GET " + PREVIEW_PATH, RoutedStubApi.response(200, PREVIEW),
+            "GET " + INSTANCES_PATH + "/9", RoutedStubApi.response(200, PREVIEW_INSTANCE),
+            "GET " + INSTANCES_PATH + "/9/connections", RoutedStubApi.response(200, "[]"),
+            "GET " + INSTANCES_PATH + "/9/bindable-connections", RoutedStubApi.response(200, "[]"),
+            "GET " + INSTANCES_PATH + "/9/workflows", RoutedStubApi.response(200, "[]"),
+            "GET " + INSTANCES_PATH + "/9/api-collections", RoutedStubApi.response(200, "[]"));
     }
 
-    @Test
-    void testCreateRefusesWhenAParentDirectoryAlreadyHoldsAnApp() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
+    private static Map<String, RoutedStubApi.Response> createRoutes() {
+        return createRoutes(false);
+    }
 
-            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
-            Path nestedDirectory = Files.createDirectories(appDirectory.resolve("src"));
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(nestedDirectory).create(
-                    "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
-                    "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("app.json"), cliException.getMessage());
-            assertTrue(stub.requests()
-                .isEmpty());
-        }
+    private static Map<String, RoutedStubApi.Response> createRoutes(boolean codeWorkflow) {
+        return Map.of(
+            "GET " + PROJECTS_PATH,
+            RoutedStubApi.response(
+                200, "[{\"id\":5,\"name\":\"Orders\",\"codeWorkflow\":" + codeWorkflow + ",\"lastVersion\":1}]"),
+            "GET " + PROJECT_PATH,
+            RoutedStubApi.response(
+                200, "{\"id\":5,\"name\":\"Orders\",\"codeWorkflow\":" + codeWorkflow + ",\"lastVersion\":1,"
+                    + "\"versions\":[{\"version\":1,\"status\":\"DRAFT\"}],\"workflows\":[]}"),
+            "POST " + APPS_PATH, RoutedStubApi.response(201, CREATED_APP),
+            "POST " + PREVIEW_KEY_PATH, RoutedStubApi.response(200, ROTATED));
     }
 
     @Test
     void testCreateIsRefusedOutsideDevelopmentBeforeAnyRequest() throws Exception {
         try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
+            createRoutes())) {
 
             CliException cliException = assertThrows(
                 CliException.class,
                 () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "PRODUCTION", 1L,
+                    "5", "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x", "PRODUCTION", 1L,
                     "json"));
 
             assertEquals(1, cliException.exitCode());
@@ -244,7 +224,7 @@ class AutomationAppCommandTest {
     @Test
     void testDevelopmentIsRequiredWhenTheEnvironmentComesFromTheEnvironmentVariable() throws Exception {
         try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
+            createRoutes())) {
 
             AutomationAppCommand automationAppCommand = command(tempDir);
 
@@ -253,7 +233,7 @@ class AutomationAppCommandTest {
             CliException cliException = assertThrows(
                 CliException.class,
                 () -> automationAppCommand.create(
-                    "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", null, 1L, "json"));
+                    "5", "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x", null, 1L, "json"));
 
             assertEquals(1, cliException.exitCode());
             assertTrue(cliException.getMessage()
@@ -264,82 +244,49 @@ class AutomationAppCommandTest {
     }
 
     @Test
-    void testCreateReportsTheAppIdWhenAppJsonCannotBeWritten() throws Exception {
-        Files.writeString(tempDir.resolve(".bytechef"), "a file where the directory should be");
+    void testCreateOfAStandaloneAppPrintsThePreviewKeyOnceAndWritesNoFile() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(createRoutes())) {
+            command(tempDir).create(
+                "5", "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x", "DEVELOPMENT", null, "json");
 
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
+            JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
 
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
-                    "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("Created app 42"), cliException.getMessage());
-            assertTrue(cliException.getMessage()
-                .contains("bytechef automation app link --app-id 42"), cliException.getMessage());
-            assertFalse(cliException.getMessage()
-                .contains(SECRET_KEY));
-            assertFalse(printed().contains(SECRET_KEY));
+            assertEquals(42, result.get("id")
+                .asLong());
+            assertEquals(5, result.get("projectId")
+                .asLong());
+            assertEquals("STANDALONE", result.get("kind")
+                .asText());
+            assertEquals(9, result.get("previewInstanceId")
+                .asLong());
+            assertEquals(ROTATED_KEY, result.get("secretKey")
+                .asText());
+            assertEquals(
+                List.of("POST " + APPS_PATH, "POST " + PREVIEW_KEY_PATH, "GET " + PROJECT_PATH),
+                stub.requests()
+                    .stream()
+                    .map(request -> request.method() + " " + request.path())
+                    .toList());
+            assertFalse(Files.exists(tempDir.resolve(".env.local")));
+            assertFalse(Files.exists(AppLinkFile.pathIn(tempDir)));
         }
     }
 
     @Test
-    void testCreateReportsKeyRotateWhenTheEnvFileCannotBeWritten() throws Exception {
-        String unwritableKey = "{\"appInstance\":" + INSTANCE + ",\"secretKey\":\"bca_split\\nkey\"}";
+    void testCreateOfAnAppRunByByteChefSendsItsKind() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(createRoutes())) {
+            command(tempDir).create(
+                "5", "my-app", null, "BYTECHEF", null, false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                "json");
 
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, unwritableKey)))) {
+            JsonNode requestBody = OBJECT_MAPPER.readTree(
+                stub.lastRequest("POST", APPS_PATH)
+                    .orElseThrow()
+                    .body());
 
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
-                    "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("bytechef automation app key rotate"), cliException.getMessage());
-            assertFalse(cliException.getMessage()
-                .contains("bca_split"));
-            assertEquals(42, AppLinkFile.read(tempDir)
-                .id());
-        }
-    }
-
-    @Test
-    void testCreateRefusesAnEnvFileInAMissingDirectoryBeforeCreatingTheApp() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", null, "missing/.env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
-                    "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(stub.requests()
-                .isEmpty());
-        }
-    }
-
-    @Test
-    void testCreateWithoutAWorkspaceExitsWithCode4() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", null,
-                    "json"));
-
-            assertEquals(4, cliException.exitCode());
-            assertTrue(stub.requests()
+            assertEquals("BYTECHEF", requestBody.get("kind")
+                .asText());
+            assertTrue(stub.lastRequest("POST", PREVIEW_KEY_PATH)
                 .isEmpty());
         }
     }
@@ -347,82 +294,18 @@ class AutomationAppCommandTest {
     @Test
     void testCreateRefusesAnUnknownHostingTargetBeforeAnyRequest() throws Exception {
         try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
+            createRoutes())) {
 
             CliException cliException = assertThrows(
                 CliException.class,
                 () -> command(tempDir).create(
-                    "my-app", null, "NETLIFY", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                    "5", "my-app", null, "NETLIFY", null, false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
                     "json"));
 
             assertTrue(cliException.getMessage()
-                .contains("VERCEL or SELF_HOSTED"), cliException.getMessage());
+                .contains("VERCEL, SELF_HOSTED or BYTECHEF"), cliException.getMessage());
             assertTrue(stub.requests()
                 .isEmpty());
-        }
-    }
-
-    @Test
-    void testCreateWarnsWhenTheEnvFileIsNotGitIgnored() throws Exception {
-        Path repository = GitTestRepository.create(tempDir.resolve("repository"), "!.env.local\n");
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
-
-            command(repository).create(
-                "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
-
-            assertTrue(stderr.toString(StandardCharsets.UTF_8)
-                .contains("is not git-ignored"), printed());
-        }
-    }
-
-    @Test
-    void testCreateIgnoresTheCliConfigDirectoryAbove() throws Exception {
-        Path homeDirectory = tempDir.resolve("home");
-
-        Files.createDirectories(homeDirectory.resolve(".bytechef"));
-        Files.writeString(homeDirectory.resolve(".bytechef/config"), "[default]\n");
-
-        Path projectDirectory = Files.createDirectories(homeDirectory.resolve("projects/my-app"));
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
-
-            command(projectDirectory).create(
-                "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
-
-            assertEquals(42, AppLinkFile.read(projectDirectory)
-                .id());
-            assertTrue(Files.isRegularFile(projectDirectory.resolve(".env.local")));
-        }
-    }
-
-    @Test
-    void testLinkWritesAppJsonWithoutAKey() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("GET " + APPS_PATH + "/42", RoutedStubApi.response(200, APP)))) {
-
-            command(tempDir).link(42L, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
-
-            assertEquals(new AppLink(42, "instance-uuid", 7, 1, "DEVELOPMENT", stub.host()), AppLinkFile.read(tempDir));
-            assertFalse(Files.exists(tempDir.resolve(".env.local")));
-        }
-    }
-
-    @Test
-    void testLinkRefusesAnAppOfAnotherEnvironment() throws Exception {
-        String productionApp = APP.replace("DEVELOPMENT", "PRODUCTION");
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("GET " + APPS_PATH + "/42", RoutedStubApi.response(200, productionApp)))) {
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(tempDir).link(42L, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertFalse(Files.exists(AppLinkFile.pathIn(tempDir)));
         }
     }
 
@@ -481,7 +364,7 @@ class AutomationAppCommandTest {
 
             Path workingDirectory = Files.createDirectories(tempDir.resolve("unlinked"));
 
-            command(workingDirectory).status(42L, null, null, stub.host(), "btc_x", "PRODUCTION", 1L, "json");
+            command(workingDirectory).status(42L, null, null, null, stub.host(), "btc_x", "PRODUCTION", 1L, "json");
 
             JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
 
@@ -511,7 +394,7 @@ class AutomationAppCommandTest {
                 () -> command(tempDir).appList(null, stub.host(), "btc_x", "PRODUCTION", 1L, "json"));
             CliException statusException = assertThrows(
                 CliException.class,
-                () -> command(tempDir).status(42L, null, null, stub.host(), "btc_x", "PRODUCTION", 1L, "json"));
+                () -> command(tempDir).status(42L, null, null, null, stub.host(), "btc_x", "PRODUCTION", 1L, "json"));
 
             assertTrue(listException.getMessage()
                 .contains("created in PRODUCTION"), listException.getMessage());
@@ -525,47 +408,16 @@ class AutomationAppCommandTest {
             refused(
                 "app create",
                 (commands, host) -> commands.app()
-                    .create("my-app", null, "VERCEL", null, ".env.local", null, host, "btc_x", "STAGING", 1L, "json")),
+                    .create("5", "my-app", null, "VERCEL", null, false, null, host, "btc_x", "STAGING", 1L,
+                        "json")),
             refused(
                 "app link",
                 (commands, host) -> commands.app()
-                    .link(42L, null, null, host, "btc_x", "PRODUCTION", 1L, "json")),
+                    .link(42L, null, null, null, host, "btc_x", "PRODUCTION", 1L, "json")),
             refused(
                 "app key rotate",
                 (commands, host) -> commands.app()
-                    .keyRotate(null, null, null, null, host, "btc_x", "PRODUCTION", 1L, "json")),
-            refused(
-                "app instance create",
-                (commands, host) -> commands.instance()
-                    .instanceCreate(42L, "Partner", "VERCEL", null, ".env.partner", null, host, "btc_x", "STAGING", 1L,
-                        "json")),
-            refused(
-                "app bind connection",
-                (commands, host) -> commands.binding()
-                    .bindConnection(
-                        "crm", "hubspot", 12L, null, null, null, null, null, null, host, "btc_x", "PRODUCTION", 1L,
-                        "json")),
-            refused(
-                "app bind workflow",
-                (commands, host) -> commands.binding()
-                    .bindWorkflow(
-                        "onboard-customer", 7L, "wf-uuid", null, null, null, host, "btc_x", "STAGING", 1L, "json")),
-            refused(
-                "app bind api-collection",
-                (commands, host) -> commands.binding()
-                    .bindApiCollection(9L, null, null, null, host, "btc_x", "PRODUCTION", 1L, "json")),
-            refused(
-                "app unbind connection",
-                (commands, host) -> commands.binding()
-                    .unbindConnection("crm", null, null, null, host, "btc_x", "STAGING", 1L, "json")),
-            refused(
-                "app unbind workflow",
-                (commands, host) -> commands.binding()
-                    .unbindWorkflow("onboard-customer", null, null, null, host, "btc_x", "PRODUCTION", 1L, "json")),
-            refused(
-                "app unbind api-collection",
-                (commands, host) -> commands.binding()
-                    .unbindApiCollection(9L, null, null, null, host, "btc_x", "STAGING", 1L, "json")));
+                    .keyRotate(null, null, true, null, null, host, "btc_x", "PRODUCTION", 1L, "json")));
     }
 
     private static Arguments refused(String name, RefusedInvocation refusedInvocation) {
@@ -577,10 +429,8 @@ class AutomationAppCommandTest {
     void testMutationsAreRefusedLocallyOutsideDevelopment(RefusedInvocation refusedInvocation) throws Exception {
         try (RoutedStubApi stub = RoutedStubApi.start(
             Map.of(
-                "POST " + APPS_PATH, RoutedStubApi.response(201, CREATED),
-                "POST " + APPS_PATH + "/42/instances", RoutedStubApi.response(201, CREATED),
-                "POST " + INSTANCES_PATH + "/7/secret-key", RoutedStubApi.response(200, ROTATED),
-                "PUT " + INSTANCES_PATH + "/7/connections/crm", RoutedStubApi.response(200, "{}")))) {
+                "POST " + APPS_PATH, RoutedStubApi.response(201, CREATED_APP),
+                "POST " + INSTANCES_PATH + "/7/secret-key", RoutedStubApi.response(200, ROTATED)))) {
 
             Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
             Commands commands = commands(appDirectory);
@@ -599,34 +449,12 @@ class AutomationAppCommandTest {
     }
 
     @Test
-    void testCreateWritesInstanceId() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
-
-            command(tempDir).create(
-                "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
-
-            AppLink appLink = AppLinkFile.read(tempDir);
-
-            assertEquals(42, appLink.id());
-            assertEquals(7, appLink.instanceId());
-            assertTrue(Files.readString(AppLinkFile.pathIn(tempDir))
-                .contains("\"instanceId\" : 7"));
-
-            JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
-
-            assertEquals(7, result.get("instanceId")
-                .asLong());
-        }
-    }
-
-    @Test
     void testStatusFindsTheAppByWalkingUpAndRendersJson() throws Exception {
         try (RoutedStubApi stub = RoutedStubApi.start(statusRoutes(200, BINDABLE_CONNECTIONS))) {
             Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
             Path nestedDirectory = Files.createDirectories(appDirectory.resolve("src/routes"));
 
-            command(nestedDirectory).status(null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+            command(nestedDirectory).status(null, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
 
             JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
             JsonNode connection = result.get("connections")
@@ -656,7 +484,7 @@ class AutomationAppCommandTest {
         try (RoutedStubApi stub = RoutedStubApi.start(statusRoutes(200, BINDABLE_CONNECTIONS))) {
             Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
 
-            command(appDirectory).status(null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+            command(appDirectory).status(null, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
 
             JsonNode apiCollection = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8))
                 .get("apiCollections")
@@ -673,7 +501,7 @@ class AutomationAppCommandTest {
 
             stdout.reset();
 
-            command(appDirectory).status(null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "table");
+            command(appDirectory).status(null, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "table");
 
             String rendered = stdout.toString(StandardCharsets.UTF_8);
 
@@ -690,7 +518,7 @@ class AutomationAppCommandTest {
         try (RoutedStubApi stub = RoutedStubApi.start(statusRoutes(403, forbidden))) {
             Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
 
-            command(appDirectory).status(null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+            command(appDirectory).status(null, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
 
             JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
 
@@ -710,7 +538,7 @@ class AutomationAppCommandTest {
         try (RoutedStubApi stub = RoutedStubApi.start(statusRoutes(200, BINDABLE_CONNECTIONS))) {
             Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
 
-            command(appDirectory).status(null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+            command(appDirectory).status(null, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
 
             assertFalse(
                 stderr.toString(StandardCharsets.UTF_8)
@@ -727,7 +555,7 @@ class AutomationAppCommandTest {
         try (RoutedStubApi stub = RoutedStubApi.start(statusRoutes(403, forbidden))) {
             Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
 
-            command(appDirectory).status(null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "table");
+            command(appDirectory).status(null, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "table");
 
             String rendered = stdout.toString(StandardCharsets.UTF_8);
 
@@ -745,7 +573,8 @@ class AutomationAppCommandTest {
 
             CliException cliException = assertThrows(
                 CliException.class,
-                () -> command(appDirectory).status(null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
+                () -> command(appDirectory).status(null, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                    "json"));
 
             assertEquals(1, cliException.exitCode());
             assertTrue(cliException.getMessage()
@@ -760,7 +589,7 @@ class AutomationAppCommandTest {
         try (RoutedStubApi stub = RoutedStubApi.start(statusRoutes(200, BINDABLE_CONNECTIONS))) {
             CliException cliException = assertThrows(
                 CliException.class,
-                () -> command(tempDir).status(null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
+                () -> command(tempDir).status(null, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
 
             assertEquals(1, cliException.exitCode());
             assertTrue(cliException.getMessage()
@@ -777,7 +606,7 @@ class AutomationAppCommandTest {
 
             CliException cliException = assertThrows(
                 CliException.class,
-                () -> command(tempDir).link(42L, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
+                () -> command(tempDir).link(42L, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
 
             assertEquals(1, cliException.exitCode());
             assertTrue(cliException.getMessage()
@@ -788,422 +617,8 @@ class AutomationAppCommandTest {
     }
 
     @Test
-    void testCreateRefusesASymbolicLinkEnvFileBeforeCreatingTheApp() throws Exception {
-        Path realFile = Files.writeString(tempDir.resolve("real.env"), "OTHER=1\n");
-
-        Files.createSymbolicLink(tempDir.resolve(".env.local"), realFile);
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
-                    "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("symbolic link"), cliException.getMessage());
-            assertTrue(stub.requests()
-                .isEmpty());
-            assertEquals("OTHER=1\n", Files.readString(realFile));
-        }
-    }
-
-    @Test
-    void testCreateReportsAnUnusableKeyWithoutEchoingIt() throws Exception {
-        String badKey = "bca_bad\\nkey";
-        String created = "{\"appInstance\":" + INSTANCE + ",\"secretKey\":\"" + badKey + "\"}";
-
-        try (RoutedStubApi stub =
-            RoutedStubApi.start(Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, created)))) {
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
-                    "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("Created app 42"), cliException.getMessage());
-            assertTrue(cliException.getMessage()
-                .contains("bytechef automation app key rotate"), cliException.getMessage());
-            assertFalse(cliException.getMessage()
-                .contains("bca_bad"));
-            assertFalse(printed().contains("bca_bad"));
-            assertFalse(Files.exists(tempDir.resolve(".env.local")));
-        }
-    }
-
-    @Test
-    void testKeyRotateRewritesTheEnvFileInTheAppDirectoryAndNeverPrintsTheKey() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + INSTANCES_PATH + "/7/secret-key", RoutedStubApi.response(200, ROTATED)))) {
-
-            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
-            Path nestedDirectory = Files.createDirectories(appDirectory.resolve("src/routes"));
-
-            Files.writeString(appDirectory.resolve(".env.local"), "OTHER=1\nBYTECHEF_APP_KEY=old\n");
-
-            command(nestedDirectory).keyRotate(
-                null, null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
-
-            assertEquals(
-                "OTHER=1\nBYTECHEF_APP_KEY=" + ROTATED_KEY + "\nBYTECHEF_URL=" + stub.host() + "\n",
-                Files.readString(appDirectory.resolve(".env.local")));
-            assertFalse(Files.exists(nestedDirectory.resolve(".env.local")));
-            assertFalse(printed().contains(ROTATED_KEY), printed());
-
-            if (appDirectory.getFileSystem()
-                .supportedFileAttributeViews()
-                .contains("posix")) {
-
-                assertEquals(
-                    PosixFilePermissions.fromString("rw-------"),
-                    Files.getPosixFilePermissions(appDirectory.resolve(".env.local")));
-            }
-        }
-    }
-
-    @Test
-    void testKeyRotateWriteFailureNamesTheNextStepWithoutTheKey() throws Exception {
-        String unwritableKey = "{\"appInstance\":" + INSTANCE + ",\"secretKey\":\"bca_split\\nkey\"}";
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + INSTANCES_PATH + "/7/secret-key", RoutedStubApi.response(200, unwritableKey)))) {
-
-            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(appDirectory).keyRotate(
-                    null, null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("bytechef automation app key rotate"), cliException.getMessage());
-            assertTrue(cliException.getMessage()
-                .contains("may already be rotated"), cliException.getMessage());
-            assertFalse(cliException.getMessage()
-                .contains("bca_split"), cliException.getMessage());
-            assertFalse(printed().contains("bca_split"), printed());
-        }
-    }
-
-    @Test
-    void testKeyRotateWithoutAKeyInTheResponseNamesTheNextStep() throws Exception {
-        for (String body : new String[] {
-            "{\"appInstance\":" + INSTANCE + "}", ""
-        }) {
-            try (RoutedStubApi stub = RoutedStubApi.start(
-                Map.of("POST " + INSTANCES_PATH + "/7/secret-key", RoutedStubApi.response(200, body)))) {
-
-                Path appDirectory = linkedAppDirectory(tempDir.resolve("app" + body.length()), stub.host());
-
-                CliException cliException = assertThrows(
-                    CliException.class,
-                    () -> command(appDirectory).keyRotate(
-                        null, null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
-
-                assertEquals(1, cliException.exitCode());
-                assertTrue(cliException.getMessage()
-                    .contains("bytechef automation app key rotate --app-id 42 --instance-id 7 --env-file .env.local"),
-                    cliException.getMessage());
-                assertTrue(cliException.getMessage()
-                    .contains("may already be rotated"), cliException.getMessage());
-                assertFalse(Files.exists(appDirectory.resolve(".env.local")));
-            }
-        }
-    }
-
-    @Test
-    void testKeyRotateRefusesADirectoryEnvFileBeforeAnyRequest() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + INSTANCES_PATH + "/7/secret-key", RoutedStubApi.response(200, ROTATED)))) {
-
-            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
-
-            Files.createDirectories(appDirectory.resolve("env-dir/inside"));
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(appDirectory).keyRotate(
-                    null, null, "env-dir", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("is a directory"), cliException.getMessage());
-            assertTrue(stub.requests()
-                .isEmpty());
-        }
-    }
-
-    @Test
-    void testCreateRefusesADirectoryEnvFileBeforeAnyRequest() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
-
-            Files.createDirectories(tempDir.resolve("env-dir"));
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", null, "env-dir", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(stub.requests()
-                .isEmpty());
-        }
-    }
-
-    @Test
-    void testKeyRotateAndCreateRefuseAnUnwritableEnvFileBeforeAnyRequest() throws Exception {
-        Path readOnlyDirectory = Files.createDirectories(tempDir.resolve("app/read-only"));
-        Path unwritableFile = Files.writeString(tempDir.resolve("app/locked.env"), "BYTECHEF_APP_KEY=old\n");
-
-        Assumptions.assumeTrue(
-            readOnlyDirectory.getFileSystem()
-                .supportedFileAttributeViews()
-                .contains("posix"));
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of(
-                "POST " + INSTANCES_PATH + "/7/secret-key", RoutedStubApi.response(200, ROTATED),
-                "POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
-
-            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
-
-            Files.setPosixFilePermissions(readOnlyDirectory, PosixFilePermissions.fromString("r-x------"));
-            Files.setPosixFilePermissions(unwritableFile, PosixFilePermissions.fromString("r--------"));
-
-            try {
-                Assumptions.assumeFalse(Files.isWritable(readOnlyDirectory));
-
-                CliException directoryFailure = assertThrows(
-                    CliException.class,
-                    () -> command(appDirectory).keyRotate(
-                        null, null, "read-only/.env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
-                CliException fileFailure = assertThrows(
-                    CliException.class,
-                    () -> command(appDirectory).keyRotate(
-                        null, null, "locked.env", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
-                CliException createFailure = assertThrows(
-                    CliException.class,
-                    () -> command(tempDir.resolve("fresh")).create(
-                        "my-app", null, "VERCEL", null, "../app/read-only/.env.local", null, stub.host(), "btc_x",
-                        "DEVELOPMENT", 1L, "json"));
-
-                assertTrue(directoryFailure.getMessage()
-                    .contains("cannot be written"), directoryFailure.getMessage());
-                assertTrue(fileFailure.getMessage()
-                    .contains("cannot be written"), fileFailure.getMessage());
-                assertEquals(1, createFailure.exitCode());
-                assertTrue(stub.requests()
-                    .isEmpty());
-            } finally {
-                Files.setPosixFilePermissions(readOnlyDirectory, PosixFilePermissions.fromString("rwx------"));
-                Files.setPosixFilePermissions(unwritableFile, PosixFilePermissions.fromString("rw-------"));
-            }
-        }
-    }
-
-    @Test
-    void testKeyRotateIsRefusedOutsideDevelopmentBeforeAnyRequest() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + INSTANCES_PATH + "/7/secret-key", RoutedStubApi.response(200, ROTATED)))) {
-
-            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(appDirectory).keyRotate(
-                    null, null, ".env.local", null, stub.host(), "btc_x", "PRODUCTION", 1L, "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(stub.requests()
-                .isEmpty());
-        }
-    }
-
-    @Test
-    void testKeyRotateRefusesAProductionAppIdBeforeRotating() throws Exception {
-        String productionApp = APP.replace("DEVELOPMENT", "PRODUCTION");
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of(
-                "GET " + APPS_PATH + "/42", RoutedStubApi.response(200, productionApp),
-                "POST " + INSTANCES_PATH + "/7/secret-key", RoutedStubApi.response(200, ROTATED)))) {
-
-            Path workingDirectory = Files.createDirectories(tempDir.resolve("unlinked"));
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(workingDirectory).keyRotate(
-                    42L, null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("no instance in DEVELOPMENT"), cliException.getMessage());
-            assertTrue(stub.lastRequest("POST", INSTANCES_PATH + "/7/secret-key")
-                .isEmpty());
-            assertEquals(List.of("GET"), stub.requests()
-                .stream()
-                .map(RoutedStubApi.Request::method)
-                .toList());
-            assertFalse(Files.exists(workingDirectory.resolve(".env.local")));
-        }
-    }
-
-    @Test
-    void testKeyRotateRefusesAnAppIdOfAnotherWorkspaceBeforeRotating() throws Exception {
-        String otherWorkspaceApp = APP.replace("\"workspaceId\":1", "\"workspaceId\":2");
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of(
-                "GET " + APPS_PATH + "/42", RoutedStubApi.response(200, otherWorkspaceApp),
-                "POST " + INSTANCES_PATH + "/7/secret-key", RoutedStubApi.response(200, ROTATED)))) {
-
-            Path workingDirectory = Files.createDirectories(tempDir.resolve("unlinked"));
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(workingDirectory).keyRotate(
-                    42L, null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
-
-            assertTrue(cliException.getMessage()
-                .contains("no instance in DEVELOPMENT in workspace 1"), cliException.getMessage());
-            assertTrue(stub.lastRequest("POST", INSTANCES_PATH + "/7/secret-key")
-                .isEmpty());
-        }
-    }
-
-    @Test
-    void testStatusRefusesAnAppIdOfAnotherWorkspaceAfterFetchingOnlyTheApp() throws Exception {
-        String otherWorkspaceApp = APP.replace("\"workspaceId\":1", "\"workspaceId\":2");
-
-        Map<String, RoutedStubApi.Response> routes = new HashMap<>(statusRoutes(200, BINDABLE_CONNECTIONS));
-
-        routes.put("GET " + APPS_PATH + "/42", RoutedStubApi.response(200, otherWorkspaceApp));
-
-        try (RoutedStubApi stub = RoutedStubApi.start(routes)) {
-            Path workingDirectory = Files.createDirectories(tempDir.resolve("unlinked"));
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(workingDirectory).status(42L, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
-                    "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("no instance in DEVELOPMENT in workspace 1"), cliException.getMessage());
-            assertEquals(List.of("GET " + APPS_PATH + "/42"), stub.requests()
-                .stream()
-                .map(request -> request.method() + " " + request.path())
-                .toList());
-        }
-    }
-
-    @Test
-    void testKeyRotateOfAnUnlinkedDevelopmentAppIdWritesTheEnvFileInTheWorkingDirectory() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of(
-                "GET " + APPS_PATH + "/42", RoutedStubApi.response(200, APP),
-                "POST " + INSTANCES_PATH + "/7/secret-key", RoutedStubApi.response(200, ROTATED)))) {
-
-            Path workingDirectory = Files.createDirectories(tempDir.resolve("unlinked"));
-
-            command(workingDirectory).keyRotate(42L, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
-
-            assertTrue(Files.readString(workingDirectory.resolve(".env.local"))
-                .contains("BYTECHEF_APP_KEY=" + ROTATED_KEY));
-            assertFalse(printed().contains(ROTATED_KEY), printed());
-        }
-    }
-
-    @Test
-    void testKeyRotateRefusesAnAppIdThatDiffersFromTheLinkedAppWithoutAnEnvFile() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of(
-                "GET " + APPS_PATH + "/7", RoutedStubApi.response(200, OTHER_APP),
-                "POST " + INSTANCES_PATH + "/70/secret-key", RoutedStubApi.response(200, ROTATED)))) {
-
-            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
-
-            Files.writeString(appDirectory.resolve(".env.local"), "BYTECHEF_APP_KEY=app-42-key\n");
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(appDirectory).keyRotate(
-                    7L, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("--env-file"), cliException.getMessage());
-            assertTrue(stub.requests()
-                .isEmpty());
-            assertEquals("BYTECHEF_APP_KEY=app-42-key\n", Files.readString(appDirectory.resolve(".env.local")));
-        }
-    }
-
-    @Test
-    void testKeyRotateOfAnotherAppIdInALinkedDirectoryUsesTheExplicitEnvFile() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of(
-                "GET " + APPS_PATH + "/7", RoutedStubApi.response(200, OTHER_APP),
-                "POST " + INSTANCES_PATH + "/70/secret-key", RoutedStubApi.response(200, ROTATED)))) {
-
-            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
-
-            Files.writeString(appDirectory.resolve(".env.local"), "BYTECHEF_APP_KEY=app-42-key\n");
-
-            command(appDirectory).keyRotate(7L, null, "other.env", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
-                "json");
-
-            assertEquals("BYTECHEF_APP_KEY=app-42-key\n", Files.readString(appDirectory.resolve(".env.local")));
-            assertTrue(Files.readString(appDirectory.resolve("other.env"))
-                .contains("BYTECHEF_APP_KEY=" + ROTATED_KEY));
-        }
-    }
-
-    @Test
-    void testCreateLeavesTheEnvFileAloneWhenAnotherRunLinksTheDirectoryFirst() throws Exception {
-        AppLink otherAppLink = new AppLink(7, "other-uuid", 9, 1, "DEVELOPMENT", "http://localhost:9555");
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)),
-            request -> {
-                try {
-                    AppLinkFile.write(tempDir, otherAppLink);
-                } catch (IOException exception) {
-                    throw new UncheckedIOException(exception);
-                }
-            })) {
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
-                    "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("Created app 42"), cliException.getMessage());
-            assertTrue(cliException.getMessage()
-                .contains("another app"), cliException.getMessage());
-            assertFalse(cliException.getMessage()
-                .contains("link --app-id 42' in " + tempDir), cliException.getMessage());
-            assertFalse(cliException.getMessage()
-                .contains(SECRET_KEY));
-            assertFalse(printed().contains(SECRET_KEY));
-            assertFalse(Files.exists(tempDir.resolve(".env.local")));
-            assertEquals(otherAppLink, AppLinkFile.read(tempDir));
-        }
-    }
-
-    @Test
     void testCreateWithAnUnreadableReplySaysTheAppMayExistWithoutTheKey() throws Exception {
-        String unreadable = "{\"appInstance\":{\"id\":\"" + SECRET_KEY + "\"},\"secretKey\":\"" + SECRET_KEY + "\"}";
+        String unreadable = "{\"id\":\"" + SECRET_KEY + "\"}";
 
         try (RoutedStubApi stub = RoutedStubApi.start(
             Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, unreadable)))) {
@@ -1211,14 +626,12 @@ class AutomationAppCommandTest {
             CliException cliException = assertThrows(
                 CliException.class,
                 () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                    "5", "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
                     "json"));
 
             assertEquals(1, cliException.exitCode());
             assertTrue(cliException.getMessage()
                 .contains("bytechef automation app list"), cliException.getMessage());
-            assertTrue(cliException.getMessage()
-                .contains("automation app link --app-id <id>"), cliException.getMessage());
             assertFalse(cliException.getMessage()
                 .contains(SECRET_KEY), cliException.getMessage());
             assertFalse(printed().contains(SECRET_KEY));
@@ -1238,37 +651,13 @@ class AutomationAppCommandTest {
         CliException cliException = assertThrows(
             CliException.class,
             () -> command(tempDir).create(
-                "my-app", null, "VERCEL", null, ".env.local", null, host, "btc_x", "DEVELOPMENT", 1L, "json"));
+                "5", "my-app", null, "VERCEL", null, false, null, host, "btc_x", "DEVELOPMENT", 1L, "json"));
 
         assertEquals(1, cliException.exitCode());
         assertTrue(cliException.getMessage()
             .startsWith("Cannot reach ByteChef: "), cliException.getMessage());
         assertFalse(cliException.getMessage()
             .contains("app list"), cliException.getMessage());
-    }
-
-    @Test
-    void testKeyRotateWithAnUnreadableReplySaysTheKeyMayBeRotatedWithoutTheKey() throws Exception {
-        String unreadable = "{\"appInstance\":{\"id\":\"" + ROTATED_KEY + "\"},\"secretKey\":\"" + ROTATED_KEY + "\"}";
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + INSTANCES_PATH + "/7/secret-key", RoutedStubApi.response(200, unreadable)))) {
-
-            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(appDirectory).keyRotate(
-                    null, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("may already be rotated"), cliException.getMessage());
-            assertFalse(cliException.getMessage()
-                .contains(ROTATED_KEY), cliException.getMessage());
-            assertFalse(printed().contains(ROTATED_KEY));
-            assertFalse(Files.exists(appDirectory.resolve(".env.local")));
-        }
     }
 
     @Test
@@ -1282,7 +671,7 @@ class AutomationAppCommandTest {
             CliException cliException = assertThrows(
                 CliException.class,
                 () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                    "5", "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
                     "json"));
 
             assertEquals(1, cliException.exitCode());
@@ -1306,7 +695,7 @@ class AutomationAppCommandTest {
             CliException cliException = assertThrows(
                 CliException.class,
                 () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                    "5", "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
                     "json"));
 
             assertEquals(2, cliException.exitCode());
@@ -1325,7 +714,7 @@ class AutomationAppCommandTest {
             CliException cliException = assertThrows(
                 CliException.class,
                 () -> command(appDirectory.getParent()).status(
-                    null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
+                    null, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
 
             String message = cliException.getMessage();
 
@@ -1333,187 +722,6 @@ class AutomationAppCommandTest {
             assertEquals(message.indexOf("Cannot read"), message.lastIndexOf("Cannot read"), message);
             assertTrue(stub.requests()
                 .isEmpty());
-        }
-    }
-
-    @Test
-    void testCreateLeavesTheUserAuthModeToTheServerByDefault() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
-
-            command(tempDir).create(
-                "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
-
-            JsonNode requestBody = OBJECT_MAPPER.readTree(
-                stub.lastRequest("POST", APPS_PATH)
-                    .orElseThrow()
-                    .body());
-
-            assertFalse(requestBody.hasNonNull("userAuthMode"), requestBody.toString());
-
-            JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
-
-            assertEquals("REQUIRED", result.get("userAuthMode")
-                .asText());
-        }
-    }
-
-    @Test
-    void testCreatePrintsTheSignInModeTheServerPickedWithoutSignInAvailable() throws Exception {
-        String createdWithoutSignIn = CREATED.replace("\"userAuthMode\":\"REQUIRED\"", "\"userAuthMode\":\"NONE\"");
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, createdWithoutSignIn)))) {
-
-            command(tempDir).create(
-                "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
-
-            JsonNode requestBody = OBJECT_MAPPER.readTree(
-                stub.lastRequest("POST", APPS_PATH)
-                    .orElseThrow()
-                    .body());
-
-            assertFalse(requestBody.hasNonNull("userAuthMode"), requestBody.toString());
-
-            JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
-
-            assertEquals("NONE", result.get("userAuthMode")
-                .asText());
-        }
-    }
-
-    @Test
-    void testCreateWarnsOnStderrWhenTheServerPickedNoSignIn() throws Exception {
-        String createdWithoutSignIn = CREATED.replace("\"userAuthMode\":\"REQUIRED\"", "\"userAuthMode\":\"NONE\"");
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, createdWithoutSignIn)))) {
-
-            command(tempDir).create(
-                "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
-
-            String errorOutput = stderr.toString(StandardCharsets.UTF_8);
-
-            assertTrue(errorOutput.contains(
-                "The instance has no end-user sign-in because this ByteChef server has no authorization server "
-                    + "enabled; anyone with the app's URL can open it."),
-                errorOutput);
-            assertFalse(stdout.toString(StandardCharsets.UTF_8)
-                .contains("end-user sign-in"));
-        }
-    }
-
-    @Test
-    void testCreateDoesNotWarnWhenTheServerPickedSignIn() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
-
-            command(tempDir).create(
-                "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
-
-            assertFalse(stderr.toString(StandardCharsets.UTF_8)
-                .contains("end-user sign-in"));
-        }
-    }
-
-    @Test
-    void testCreateDoesNotWarnWhenNoSignInWasAskedFor() throws Exception {
-        String createdWithoutSignIn = CREATED.replace("\"userAuthMode\":\"REQUIRED\"", "\"userAuthMode\":\"NONE\"");
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, createdWithoutSignIn)))) {
-
-            command(tempDir).create(
-                "my-app", null, "VERCEL", "NONE", ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
-                "json");
-
-            assertFalse(stderr.toString(StandardCharsets.UTF_8)
-                .contains("end-user sign-in"));
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-        "NONE", "OPTIONAL", "REQUIRED", "none"
-    })
-    void testCreateSendsTheChosenUserAuthMode(String userAuthMode) throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
-
-            command(tempDir).create(
-                "my-app", null, "VERCEL", userAuthMode, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
-                "json");
-
-            JsonNode requestBody = OBJECT_MAPPER.readTree(
-                stub.lastRequest("POST", APPS_PATH)
-                    .orElseThrow()
-                    .body());
-
-            assertEquals(userAuthMode.toUpperCase(Locale.ROOT), requestBody.get("userAuthMode")
-                .asText());
-        }
-    }
-
-    @Test
-    void testCreateRefusesAnUnknownUserAuthModeBeforeAnyRequest() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(201, CREATED)))) {
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", "ALWAYS", ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
-                    "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("NONE, OPTIONAL or REQUIRED"), cliException.getMessage());
-            assertTrue(stub.requests()
-                .isEmpty());
-        }
-    }
-
-    @Test
-    void testCreateNamesTheNoneOptionWhenSignInIsUnavailable() throws Exception {
-        String unavailable =
-            """
-                {"code":"APP_USER_AUTH_UNAVAILABLE","message":"App instance sign-in mode REQUIRED needs the authorization server; set bytechef.oauth2.authorization-server.enabled=true or use NONE"}""";
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(409, unavailable)))) {
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
-                    "json"));
-
-            String message = cliException.getMessage();
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(message.contains("bytechef.oauth2.authorization-server.enabled"), message);
-            assertTrue(message.contains("--user-auth-mode NONE"), message);
-            assertFalse(Files.exists(AppLinkFile.pathIn(tempDir)));
-            assertFalse(Files.exists(tempDir.resolve(".env.local")));
-        }
-    }
-
-    @Test
-    void testCreateDoesNotSuggestNoneForOtherConflicts() throws Exception {
-        String conflict = """
-            {"code":"APP_INSTANCE_NAME_ALREADY_EXISTS","message":"An instance with this name exists"}""";
-
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + APPS_PATH, RoutedStubApi.response(409, conflict)))) {
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(tempDir).create(
-                    "my-app", null, "VERCEL", null, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
-                    "json"));
-
-            assertFalse(cliException.getMessage()
-                .contains("--user-auth-mode"), cliException.getMessage());
         }
     }
 
@@ -1526,7 +734,7 @@ class AutomationAppCommandTest {
         try (RoutedStubApi stub = RoutedStubApi.start(routes)) {
             Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
 
-            command(appDirectory).status(null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+            command(appDirectory).status(null, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
 
             JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
             JsonNode instances = result.get("instances");
@@ -1550,7 +758,7 @@ class AutomationAppCommandTest {
 
             stdout.reset();
 
-            command(appDirectory).status(null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "table");
+            command(appDirectory).status(null, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "table");
 
             String rendered = stdout.toString(StandardCharsets.UTF_8);
 
@@ -1579,7 +787,7 @@ class AutomationAppCommandTest {
         try (RoutedStubApi stub = RoutedStubApi.start(routes)) {
             Path workingDirectory = Files.createDirectories(tempDir.resolve("unlinked"));
 
-            command(workingDirectory).status(42L, 8L, null, stub.host(), "btc_x", "PRODUCTION", 1L, "json");
+            command(workingDirectory).status(42L, null, 8L, null, stub.host(), "btc_x", "PRODUCTION", 1L, "json");
 
             JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
 
@@ -1593,26 +801,7 @@ class AutomationAppCommandTest {
     }
 
     @Test
-    void testSeveralInstancesInDevelopmentSuggestLinkingOrInstanceId() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("GET " + APPS_PATH + "/42", RoutedStubApi.response(200, APP_WITH_TWO_INSTANCES)))) {
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(tempDir).status(42L, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
-
-            String message = cliException.getMessage();
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(message.contains("instance 7 Development"), message);
-            assertTrue(message.contains("instance 8 Partner"), message);
-            assertTrue(message.contains("--instance-id"), message);
-            assertTrue(message.contains("bytechef automation app link --app-id 42 --instance-id"), message);
-        }
-    }
-
-    @Test
-    void testSeveralInstancesOutsideDevelopmentOnlySuggestInstanceId() throws Exception {
+    void testSeveralInstancesSuggestTheDeploymentOrTheInstanceId() throws Exception {
         String productionApp = APP_WITH_TWO_INSTANCES.replace("DEVELOPMENT", "PRODUCTION");
 
         try (RoutedStubApi stub = RoutedStubApi.start(
@@ -1620,24 +809,28 @@ class AutomationAppCommandTest {
 
             CliException cliException = assertThrows(
                 CliException.class,
-                () -> command(tempDir).status(42L, null, null, stub.host(), "btc_x", "PRODUCTION", 1L, "json"));
+                () -> command(tempDir).status(42L, null, null, null, stub.host(), "btc_x", "PRODUCTION", 1L, "json"));
 
             String message = cliException.getMessage();
 
             assertTrue(message.contains("--instance-id"), message);
+            assertTrue(message.contains("--project-deployment"), message);
             assertFalse(message.contains("app link"), message);
-            assertTrue(message.contains("DEVELOPMENT only"), message);
         }
     }
 
     @Test
     void testInstanceIdOfAnotherAppIsRefusedWithTheInstancesOfThisApp() throws Exception {
         try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("GET " + APPS_PATH + "/42", RoutedStubApi.response(200, APP_WITH_TWO_INSTANCES)))) {
+            Map.of(
+                "GET " + APPS_PATH + "/42", RoutedStubApi.response(200, APP_WITH_TWO_INSTANCES),
+                "GET " + INSTANCES_PATH + "/99",
+                RoutedStubApi.response(
+                    404, "{\"code\":\"APP_INSTANCE_NOT_FOUND\",\"message\":\"App instance 99 not found\"}")))) {
 
             CliException cliException = assertThrows(
                 CliException.class,
-                () -> command(tempDir).status(42L, 99L, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
+                () -> command(tempDir).status(42L, null, 99L, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
 
             String message = cliException.getMessage();
 
@@ -1652,55 +845,12 @@ class AutomationAppCommandTest {
         try (RoutedStubApi stub = RoutedStubApi.start(
             Map.of("GET " + APPS_PATH + "/42", RoutedStubApi.response(200, APP_WITH_TWO_INSTANCES)))) {
 
-            command(tempDir).link(42L, 8L, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+            command(tempDir).link(42L, null, 8L, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
 
             AppLink appLink = AppLinkFile.read(tempDir);
 
             assertEquals(8, appLink.instanceId());
             assertEquals("second-instance-uuid", appLink.uuid());
-        }
-    }
-
-    @Test
-    void testKeyRotateWithInstanceIdRotatesThatInstanceIntoTheNamedFile() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of(
-                "GET " + APPS_PATH + "/42", RoutedStubApi.response(200, APP_WITH_TWO_INSTANCES),
-                "POST " + INSTANCES_PATH + "/8/secret-key", RoutedStubApi.response(200, ROTATED)))) {
-
-            Path workingDirectory = Files.createDirectories(tempDir.resolve("unlinked"));
-
-            command(workingDirectory).keyRotate(
-                42L, 8L, "partner.env", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
-
-            assertTrue(stub.lastRequest("POST", INSTANCES_PATH + "/8/secret-key")
-                .isPresent());
-            assertEquals(
-                "BYTECHEF_URL=" + stub.host() + "\nBYTECHEF_APP_KEY=" + ROTATED_KEY + "\n",
-                Files.readString(workingDirectory.resolve("partner.env")));
-            assertFalse(printed().contains(ROTATED_KEY));
-        }
-    }
-
-    @Test
-    void testKeyRotateRefusesTheDefaultEnvFileForAnotherInstanceThanTheLinkedOne() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of(
-                "GET " + APPS_PATH + "/42", RoutedStubApi.response(200, APP_WITH_TWO_INSTANCES),
-                "POST " + INSTANCES_PATH + "/8/secret-key", RoutedStubApi.response(200, ROTATED)))) {
-
-            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
-
-            CliException cliException = assertThrows(
-                CliException.class,
-                () -> command(appDirectory).keyRotate(
-                    null, 8L, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
-
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("--env-file"), cliException.getMessage());
-            assertTrue(stub.requests()
-                .isEmpty());
         }
     }
 
@@ -1715,7 +865,7 @@ class AutomationAppCommandTest {
         try (RoutedStubApi stub = RoutedStubApi.start(routes)) {
             Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
 
-            command(appDirectory).status(42L, null, null, stub.host(), "btc_x", "PRODUCTION", 1L, "json");
+            command(appDirectory).status(42L, null, null, null, stub.host(), "btc_x", "PRODUCTION", 1L, "json");
 
             JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
 
@@ -1726,69 +876,639 @@ class AutomationAppCommandTest {
     }
 
     @Test
-    void testKeyRotateWithAnIgnoredLinkRefusesTheDefaultEnvFileForAnotherWorkspace() throws Exception {
-        try (RoutedStubApi stub = RoutedStubApi.start(Map.of())) {
+    void testCreateByProjectNameUsesTheExistingProject() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PROJECTS_PATH, RoutedStubApi.response(200, "[{\"id\":4,\"name\":\"Other\"},"
+                    + "{\"id\":5,\"name\":\"Orders\"}]"),
+                "POST " + APPS_PATH, RoutedStubApi.response(201, CREATED_APP),
+                "POST " + PREVIEW_KEY_PATH, RoutedStubApi.response(200, ROTATED)))) {
+
+            command(tempDir).create(
+                "Orders", "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
+
+            assertEquals(5, result.get("projectId")
+                .asLong());
+            assertTrue(stub.requests()
+                .stream()
+                .noneMatch(request -> "POST".equals(request.method()) && request.path()
+                    .endsWith("/projects")));
+        }
+    }
+
+    @Test
+    void testCreateWithAnEnvFileWritesThePreviewKeyWithoutPrintingIt() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(createRoutes())) {
+            command(tempDir).create(
+                "5", "my-app", null, "VERCEL", ".env.local", false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                "json");
+
+            assertTrue(Files.readString(tempDir.resolve(".env.local"))
+                .contains("BYTECHEF_APP_KEY=" + ROTATED_KEY));
+            assertFalse(printed().contains(ROTATED_KEY), printed());
+        }
+    }
+
+    @Test
+    void testCreateRefusesToReplaceTheKeyOfAnotherApp() throws Exception {
+        Path envFile = Files.writeString(tempDir.resolve(".env.local"), "OTHER=1\nBYTECHEF_APP_KEY=old\n");
+
+        try (RoutedStubApi stub = RoutedStubApi.start(createRoutes())) {
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command(tempDir).create(
+                    "5", "my-app", null, "VERCEL", ".env.local", false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                    "json"));
+
+            assertTrue(cliException.getMessage()
+                .contains("--overwrite"), cliException.getMessage());
+            assertTrue(stub.requests()
+                .isEmpty());
+            assertEquals("OTHER=1\nBYTECHEF_APP_KEY=old\n", Files.readString(envFile));
+
+            command(tempDir).create(
+                "5", "my-app", null, "VERCEL", ".env.local", true, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                "json");
+
+            assertTrue(Files.readString(envFile)
+                .contains("BYTECHEF_APP_KEY=" + ROTATED_KEY));
+        }
+    }
+
+    @Test
+    void testCreateFillsAnEmptyKeyOfTheEnvFile() throws Exception {
+        Path envFile = Files.writeString(tempDir.resolve(".env.local"), "BYTECHEF_APP_KEY=\n");
+
+        try (RoutedStubApi stub = RoutedStubApi.start(createRoutes())) {
+            command(tempDir).create(
+                "5", "my-app", null, "VERCEL", ".env.local", false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                "json");
+
+            assertTrue(Files.readString(envFile)
+                .contains("BYTECHEF_APP_KEY=" + ROTATED_KEY));
+        }
+    }
+
+    @Test
+    void testCreateWithAnEnvFileInADirectoryLinkedToAnotherAppIsRefused() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(createRoutes())) {
             Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
 
-            Files.writeString(appDirectory.resolve(".env.local"), "BYTECHEF_APP_KEY=linked-key\n");
-
             CliException cliException = assertThrows(
                 CliException.class,
-                () -> command(appDirectory).keyRotate(
-                    42L, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 2L, "json"));
+                () -> command(appDirectory).create(
+                    "5", "my-app", null, "VERCEL", ".env.local", false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                    "json"));
 
-            assertEquals(1, cliException.exitCode());
             assertTrue(cliException.getMessage()
-                .contains("instance 7"), cliException.getMessage());
-            assertTrue(cliException.getMessage()
-                .contains("--env-file"), cliException.getMessage());
+                .contains("links this directory to another app"), cliException.getMessage());
             assertTrue(stub.requests()
                 .isEmpty());
-            assertEquals("BYTECHEF_APP_KEY=linked-key\n", Files.readString(appDirectory.resolve(".env.local")));
         }
     }
 
     @Test
-    void testKeyRotateWithAnIgnoredLinkRefusesTheDefaultEnvFileForAnotherHost() throws Exception {
+    void testKeyRotateOfThePreviewPrintsTheKeyOnce() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("POST " + PREVIEW_KEY_PATH, RoutedStubApi.response(200, ROTATED)))) {
+
+            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
+
+            command(appDirectory).keyRotate(
+                null, null, true, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
+
+            assertEquals(42, result.get("id")
+                .asLong());
+            assertEquals(9, result.get("instanceId")
+                .asLong());
+            assertEquals(ROTATED_KEY, result.get("secretKey")
+                .asText());
+            assertFalse(Files.exists(appDirectory.resolve(".env.local")));
+        }
+    }
+
+    @Test
+    void testKeyRotateIntoAnEnvFileWritesItInTheAppDirectoryAndNeverPrintsTheKey() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("POST " + PREVIEW_KEY_PATH, RoutedStubApi.response(200, ROTATED)))) {
+
+            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
+            Path nestedDirectory = Files.createDirectories(appDirectory.resolve("src/routes"));
+
+            Files.writeString(appDirectory.resolve(".env.local"), "OTHER=1\nBYTECHEF_APP_KEY=old\n");
+
+            command(nestedDirectory).keyRotate(
+                null, null, true, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            assertEquals(
+                "OTHER=1\nBYTECHEF_APP_KEY=" + ROTATED_KEY + "\nBYTECHEF_URL=" + stub.host() + "\n",
+                Files.readString(appDirectory.resolve(".env.local")));
+            assertFalse(Files.exists(nestedDirectory.resolve(".env.local")));
+            assertFalse(printed().contains(ROTATED_KEY), printed());
+
+            if (appDirectory.getFileSystem()
+                .supportedFileAttributeViews()
+                .contains("posix")) {
+
+                assertEquals(
+                    PosixFilePermissions.fromString("rw-------"),
+                    Files.getPosixFilePermissions(appDirectory.resolve(".env.local")));
+            }
+        }
+    }
+
+    @Test
+    void testKeyRotateWriteFailureNamesTheNextStepWithoutTheKey() throws Exception {
+        String unwritableKey = "{\"appInstance\":" + INSTANCE + ",\"secretKey\":\"bca_split\\nkey\"}";
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("POST " + PREVIEW_KEY_PATH, RoutedStubApi.response(200, unwritableKey)))) {
+
+            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
+
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command(appDirectory).keyRotate(
+                    null, null, true, ".env.local", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
+
+            assertEquals(1, cliException.exitCode());
+            assertTrue(cliException.getMessage()
+                .contains("run the command again"), cliException.getMessage());
+            assertFalse(cliException.getMessage()
+                .contains("bca_split"), cliException.getMessage());
+            assertFalse(printed().contains("bca_split"), printed());
+        }
+    }
+
+    @Test
+    void testKeyRotateRefusesADirectoryEnvFileBeforeAnyRequest() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("POST " + PREVIEW_KEY_PATH, RoutedStubApi.response(200, ROTATED)))) {
+
+            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
+
+            Files.createDirectories(appDirectory.resolve("env-dir/inside"));
+
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command(appDirectory).keyRotate(
+                    null, null, true, "env-dir", null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
+
+            assertEquals(1, cliException.exitCode());
+            assertTrue(cliException.getMessage()
+                .contains("is a directory"), cliException.getMessage());
+            assertTrue(stub.requests()
+                .isEmpty());
+        }
+    }
+
+    @Test
+    void testKeyRotateNeedsEitherThePreviewOrAProjectDeployment() throws Exception {
         try (RoutedStubApi stub = RoutedStubApi.start(Map.of())) {
-            Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), "http://other.example");
-
-            Files.writeString(appDirectory.resolve(".env.local"), "BYTECHEF_APP_KEY=linked-key\n");
-
-            CliException cliException = assertThrows(
+            CliException neither = assertThrows(
                 CliException.class,
-                () -> command(appDirectory).keyRotate(
-                    42L, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
+                () -> command(tempDir).keyRotate(
+                    42L, null, false, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
+            CliException both = assertThrows(
+                CliException.class,
+                () -> command(tempDir).keyRotate(
+                    42L, 15L, true, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
 
-            assertEquals(1, cliException.exitCode());
-            assertTrue(cliException.getMessage()
-                .contains("--env-file"), cliException.getMessage());
+            assertTrue(neither.getMessage()
+                .contains("--preview or --project-deployment"), neither.getMessage());
+            assertTrue(both.getMessage()
+                .contains("--preview or --project-deployment"), both.getMessage());
             assertTrue(stub.requests()
                 .isEmpty());
-            assertEquals("BYTECHEF_APP_KEY=linked-key\n", Files.readString(appDirectory.resolve(".env.local")));
         }
     }
 
     @Test
-    void testKeyRotateWithAnIgnoredLinkAndAnEnvFileWritesOnlyThatFile() throws Exception {
-        String otherWorkspaceInstance = INSTANCE.replace("\"workspaceId\":1,", "\"workspaceId\":2,");
-        String otherWorkspaceApp = APP.replace(INSTANCE, otherWorkspaceInstance);
+    void testKeyRotateOfAProjectDeploymentWorksInProduction() throws Exception {
+        String deploymentApps =
+            "[{\"id\":6,\"appId\":41,\"environment\":\"PRODUCTION\"},{\"id\":7,\"appId\":42,"
+                + "\"environment\":\"PRODUCTION\",\"projectDeploymentId\":15}]";
 
         try (RoutedStubApi stub = RoutedStubApi.start(
             Map.of(
-                "GET " + APPS_PATH + "/42", RoutedStubApi.response(200, otherWorkspaceApp),
-                "POST " + INSTANCES_PATH + "/7/secret-key", RoutedStubApi.response(200, ROTATED)))) {
+                "GET " + DEPLOYMENT_APPS_PATH, RoutedStubApi.response(200, deploymentApps),
+                "POST " + INSTANCES_PATH + "/7/secret-key",
+                RoutedStubApi.response(200, ROTATED.replace(PREVIEW_INSTANCE, INSTANCE))))) {
+
+            command(tempDir).keyRotate(
+                42L, 15L, false, null, null, stub.host(), "btc_x", "PRODUCTION", 1L, "json");
+
+            JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
+
+            assertEquals(ROTATED_KEY, result.get("secretKey")
+                .asText());
+            assertEquals("PRODUCTION", stub.lastRequest("POST", INSTANCES_PATH + "/7/secret-key")
+                .orElseThrow()
+                .environment());
+        }
+    }
+
+    @Test
+    void testKeyRotateWithAnUnreadableReplySaysTheKeyMayBeRotatedWithoutTheKey() throws Exception {
+        String unreadable = "{\"appInstance\":{\"id\":\"" + ROTATED_KEY + "\"},\"secretKey\":\"" + ROTATED_KEY + "\"}";
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("POST " + PREVIEW_KEY_PATH, RoutedStubApi.response(200, unreadable)))) {
 
             Path appDirectory = linkedAppDirectory(tempDir.resolve("app"), stub.host());
 
-            Files.writeString(appDirectory.resolve(".env.local"), "BYTECHEF_APP_KEY=linked-key\n");
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command(appDirectory).keyRotate(
+                    null, null, true, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
 
-            command(appDirectory).keyRotate(
-                42L, null, "other.env", null, stub.host(), "btc_x", "DEVELOPMENT", 2L, "json");
+            assertEquals(1, cliException.exitCode());
+            assertTrue(cliException.getMessage()
+                .contains("may already be rotated"), cliException.getMessage());
+            assertFalse(cliException.getMessage()
+                .contains(ROTATED_KEY), cliException.getMessage());
+            assertFalse(printed().contains(ROTATED_KEY));
+        }
+    }
 
-            assertEquals("BYTECHEF_APP_KEY=linked-key\n", Files.readString(appDirectory.resolve(".env.local")));
-            assertTrue(Files.readString(appDirectory.resolve("other.env"))
-                .contains(ROTATED_KEY));
+    @Test
+    void testLinkOfANewAppLinksItsPreviewWithoutAKey() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(previewRoutes(CREATED_APP))) {
+            command(tempDir).link(42L, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            assertEquals(new AppLink(42, "preview-uuid", 9, 1, "DEVELOPMENT", stub.host()), AppLinkFile.read(tempDir));
+            assertFalse(Files.exists(tempDir.resolve(".env.local")));
+        }
+    }
+
+    @Test
+    void testLinkOfADeployedAppStillLinksItsPreview() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(previewRoutes(APP))) {
+            command(tempDir).link(42L, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            assertEquals(9, AppLinkFile.read(tempDir)
+                .instanceId());
+        }
+    }
+
+    @Test
+    void testLinkWithTheInstanceIdOfThePreviewLinksIt() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(previewRoutes(CREATED_APP))) {
+            command(tempDir).link(42L, null, 9L, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            assertEquals(9, AppLinkFile.read(tempDir)
+                .instanceId());
+        }
+    }
+
+    @Test
+    void testLinkWithAProjectDeploymentLinksItsInstance() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("GET " + DEPLOYMENT_APPS_PATH, RoutedStubApi.response(200, "[" + INSTANCE + "]")))) {
+
+            command(tempDir).link(42L, 15L, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            assertEquals(new AppLink(42, "instance-uuid", 7, 1, "DEVELOPMENT", stub.host()), AppLinkFile.read(tempDir));
+        }
+    }
+
+    @Test
+    void testLinkOfAnAppTheServerRefusesWritesNothing() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PREVIEW_PATH,
+                RoutedStubApi.response(404, "{\"code\":\"APP_NOT_FOUND\",\"message\":\"App 42 not found\"}")))) {
+
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command(tempDir).link(42L, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json"));
+
+            assertTrue(cliException.getMessage()
+                .contains("APP_NOT_FOUND"), cliException.getMessage());
+            assertFalse(Files.exists(AppLinkFile.pathIn(tempDir)));
+        }
+    }
+
+    @Test
+    void testStatusOfANewAppShowsItsPreview() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(previewRoutes(CREATED_APP))) {
+            command(tempDir).status(42L, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            JsonNode result = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
+
+            assertEquals(9, result.get("app")
+                .get("instanceId")
+                .asLong());
+            assertEquals(0, result.get("instances")
+                .size());
+        }
+    }
+
+    @Test
+    void testStatusOfADeployedAppShowsThePreviewUnlessADeploymentIsNamed() throws Exception {
+        Map<String, RoutedStubApi.Response> routes = new HashMap<>(statusRoutes(200, BINDABLE_CONNECTIONS));
+
+        routes.putAll(previewRoutes(APP));
+        routes.put("GET " + DEPLOYMENT_APPS_PATH, RoutedStubApi.response(200, "[" + INSTANCE + "]"));
+
+        try (RoutedStubApi stub = RoutedStubApi.start(routes)) {
+            command(tempDir).status(42L, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            assertEquals(9, OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8))
+                .at("/app/instanceId")
+                .asLong());
+
+            stdout.reset();
+
+            command(tempDir).status(42L, 15L, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            assertEquals(7, OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8))
+                .at("/app/instanceId")
+                .asLong());
+        }
+    }
+
+    @Test
+    void testStatusWithTheInstanceIdOfThePreviewShowsIt() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(previewRoutes(CREATED_APP))) {
+            command(tempDir).status(42L, null, 9L, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            assertEquals(9, OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8))
+                .at("/app/instanceId")
+                .asLong());
+        }
+    }
+
+    @Test
+    void testStatusRefusesAnAppIdOfAnotherWorkspaceAfterFetchingOnlyThePreview() throws Exception {
+        String otherWorkspacePreview = PREVIEW.replace("\"workspaceId\":1", "\"workspaceId\":2");
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("GET " + PREVIEW_PATH, RoutedStubApi.response(200, otherWorkspacePreview)))) {
+
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command(tempDir).status(42L, null, null, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                    "json"));
+
+            assertEquals(1, cliException.exitCode());
+            assertTrue(cliException.getMessage()
+                .contains("is in workspace 2"), cliException.getMessage());
+            assertEquals(List.of("GET " + PREVIEW_PATH), stub.requests()
+                .stream()
+                .map(request -> request.method() + " " + request.path())
+                .toList());
+        }
+    }
+
+    @Test
+    void testCreateByProjectNameIgnoresTheCaseLikeTheServer() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PROJECTS_PATH, RoutedStubApi.response(200, "[{\"id\":5,\"name\":\"Sales\"}]"),
+                "POST " + PROJECTS_PATH, RoutedStubApi.response(200, "{\"projectId\":6}"),
+                "POST " + APPS_PATH, RoutedStubApi.response(201, CREATED_APP),
+                "POST " + PREVIEW_KEY_PATH, RoutedStubApi.response(200, ROTATED)))) {
+
+            command(tempDir).create(
+                "sales", "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            assertEquals(5, OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8))
+                .get("projectId")
+                .asLong());
+            assertTrue(stub.lastRequest("POST", PROJECTS_PATH)
+                .isEmpty());
+        }
+    }
+
+    @Test
+    void testCreateRefusesAProjectNameThatSeveralProjectsHave() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PROJECTS_PATH,
+                RoutedStubApi.response(
+                    200, "[{\"id\":5,\"name\":\"Sales\"},{\"id\":8,\"name\":\"sales\"},"
+                        + "{\"id\":9,\"name\":\"Other\"}]"),
+                "POST " + APPS_PATH, RoutedStubApi.response(201, CREATED_APP),
+                "POST " + PREVIEW_KEY_PATH, RoutedStubApi.response(200, ROTATED)))) {
+
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command(tempDir).create(
+                    "Sales", "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                    "json"));
+
+            assertEquals(1, cliException.exitCode());
+            assertTrue(cliException.getMessage()
+                .contains("5, 8"), cliException.getMessage());
+            assertTrue(cliException.getMessage()
+                .contains("--project"), cliException.getMessage());
+            assertTrue(stub.requests()
+                .stream()
+                .allMatch(request -> "GET".equals(request.method())));
+        }
+    }
+
+    @Test
+    void testCreateNamesTheCreatedProjectWhenTheAppIsRefused() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PROJECTS_PATH, RoutedStubApi.response(200, "[]"),
+                "POST " + PROJECTS_PATH, RoutedStubApi.response(200, "{\"projectId\":5}"),
+                "POST " + APPS_PATH,
+                RoutedStubApi.response(403, "{\"code\":\"ACCESS_DENIED\",\"message\":\"Access Denied\"}")))) {
+
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command(tempDir).create(
+                    "Sales", "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                    "json"));
+
+            assertEquals(2, cliException.exitCode());
+            assertTrue(cliException.getMessage()
+                .contains("ACCESS_DENIED"), cliException.getMessage());
+            assertTrue(cliException.getMessage()
+                .contains("Project 5 'Sales' was created"), cliException.getMessage());
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(ints = {
+        403, 500, 200
+    })
+    void testCreateNamesTheCreatedProjectAndAppWhenTheKeyFails(int status) throws Exception {
+        String body = status == 200 ? "{\"appInstance\":{\"id\":9}}"
+            : "{\"code\":\"KEY_REFUSED\",\"message\":\"No key\"}";
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PROJECTS_PATH, RoutedStubApi.response(200, "[]"),
+                "POST " + PROJECTS_PATH, RoutedStubApi.response(200, "{\"projectId\":5}"),
+                "POST " + APPS_PATH, RoutedStubApi.response(201, CREATED_APP),
+                "POST " + PREVIEW_KEY_PATH, RoutedStubApi.response(status, body)))) {
+
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command(tempDir).create(
+                    "Sales", "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                    "json"));
+
+            String message = cliException.getMessage();
+
+            assertTrue(message.contains("Project 5 'Sales' was created"), message);
+            assertTrue(message.contains("App 42 'my-app' was created"), message);
+            assertTrue(message.contains("bytechef automation app key rotate --app-id 42 --preview"), message);
+            assertFalse(printed().contains("null"), printed());
+        }
+    }
+
+    @Test
+    void testCreateWithAnUnwritableEnvFileDoesNotSpeakOfAPreviousKey() throws Exception {
+        String unwritableKey = "{\"appInstance\":" + PREVIEW_INSTANCE + ",\"secretKey\":\"bca_split\\nkey\"}";
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "POST " + APPS_PATH, RoutedStubApi.response(201, CREATED_APP),
+                "POST " + PREVIEW_KEY_PATH, RoutedStubApi.response(200, unwritableKey)))) {
+
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command(tempDir).create(
+                    "5", "my-app", null, "VERCEL", ".env.local", false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                    "json"));
+
+            String message = cliException.getMessage();
+
+            assertFalse(message.contains("previous key"), message);
+            assertFalse(message.contains("bca_split"), message);
+            assertTrue(message.contains("App 42 'my-app' was created"), message);
+            assertTrue(
+                message.contains("bytechef automation app key rotate --app-id 42 --preview --env-file .env.local"),
+                message);
+        }
+    }
+
+    @Test
+    void testCreateRefusesAnEnvFileForAnAppRunByByteChefBeforeAnyRequest() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(createRoutes())) {
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command(tempDir).create(
+                    "5", "my-app", null, "BYTECHEF", ".env.local", false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L,
+                    "json"));
+
+            assertTrue(cliException.getMessage()
+                .contains("--env-file"), cliException.getMessage());
+            assertTrue(stub.requests()
+                .isEmpty());
+        }
+    }
+
+    @Test
+    void testCreatePrintsTheProjectIdAndTheCommandThatAppliesWorkflowsToIt() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(createRoutes())) {
+            command(tempDir).create(
+                "5", "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            assertEquals(5, OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8))
+                .get("projectId")
+                .asLong());
+
+            String hint = stderr.toString(StandardCharsets.UTF_8);
+
+            assertTrue(
+                hint.contains(
+                    "'bytechef automation workflow apply bytechef/workflows/<project> --project-id 5 --workspace-id 1 "
+                        + "--host " + stub.host() + " --environment DEVELOPMENT'"),
+                hint);
+            assertTrue(hint.contains("--token"), hint);
+            assertFalse(hint.contains("btc_x"), hint);
+        }
+    }
+
+    @Test
+    void testCreateLeavesFlagsThatWereNotPassedOutOfTheCommand() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(createRoutes())) {
+            AutomationAppCommand automationAppCommand = command(tempDir);
+
+            automationAppCommand.setEnvironmentVariables(
+                Map.of(
+                    "BYTECHEF_HOST", stub.host(), "BYTECHEF_TOKEN", "btc_x", "BYTECHEF_ENVIRONMENT", "DEVELOPMENT"));
+            automationAppCommand.create(
+                "5", "my-app", null, "VERCEL", null, false, null, null, null, null, null, "json");
+
+            String hint = stderr.toString(StandardCharsets.UTF_8);
+
+            assertTrue(
+                hint.contains(
+                    "'bytechef automation workflow apply bytechef/workflows/<project> --project-id 5'"),
+                hint);
+            assertFalse(hint.contains("--token"), hint);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+        "5", "Orders"
+    })
+    void testCreateInACodeWorkflowProjectDoesNotPointToWorkflowApply(String project) throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(createRoutes(true))) {
+            command(tempDir).create(
+                project, "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            String hint = stderr.toString(StandardCharsets.UTF_8);
+
+            assertFalse(hint.contains("workflow apply"), hint);
+            assertTrue(
+                hint.contains(
+                    "'bytechef automation project deploy --project-file <file> --app-id 42 --app-commit <sha> "
+                        + "--workspace-id 1 --host " + stub.host() + " --environment DEVELOPMENT'"),
+                hint);
+            assertFalse(hint.contains("btc_x"), hint);
+        }
+    }
+
+    @Test
+    void testCreateSucceedsWithoutACommandWhenTheProjectCannotBeRead() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PROJECT_PATH, RoutedStubApi.response(500, "{}"),
+                "POST " + APPS_PATH, RoutedStubApi.response(201, CREATED_APP),
+                "POST " + PREVIEW_KEY_PATH, RoutedStubApi.response(200, ROTATED)))) {
+
+            command(tempDir).create(
+                "5", "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x", "DEVELOPMENT", 1L, "json");
+
+            assertEquals(42, OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8))
+                .get("id")
+                .asLong());
+
+            String hint = stderr.toString(StandardCharsets.UTF_8);
+
+            assertTrue(hint.contains("The app is in project 5."), hint);
+            assertFalse(hint.contains("workflow apply"), hint);
+        }
+    }
+
+    @Test
+    void testCreateRefusesAProjectIdThatIsTooLargeBeforeAnyRequest() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(createRoutes())) {
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command(tempDir).create(
+                    "99999999999999999999", "my-app", null, "VERCEL", null, false, null, stub.host(), "btc_x",
+                    "DEVELOPMENT",
+                    1L, "json"));
+
+            assertEquals(1, cliException.exitCode());
+            assertTrue(cliException.getMessage()
+                .contains("--project 99999999999999999999 is not a project id"), cliException.getMessage());
+            assertTrue(stub.requests()
+                .isEmpty());
         }
     }
 }
