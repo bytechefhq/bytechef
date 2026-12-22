@@ -1,11 +1,11 @@
 import Button from '@/components/Button/Button';
 import {ComboBoxItemType} from '@/components/ComboBox';
-import {Skeleton} from '@/components/ui/skeleton';
 import ProjectDialog from '@/pages/automation/projects/components/ProjectDialog';
 import ComponentRow from '@/pages/automation/template/components/ComponentRow';
 import OrganizationTemplateNotFound from '@/pages/automation/template/components/OrganizationTemplateNotFound';
 import TemplateLayoutContainer from '@/pages/automation/template/components/TemplateLayoutContainer';
 import TemplateLoadError from '@/pages/automation/template/components/TemplateLoadError';
+import TemplateSkeleton from '@/pages/automation/template/components/TemplateSkeleton';
 import WorkflowTemplatePreview from '@/pages/automation/template/components/WorkflowTemplatePreview';
 import {useTemplateImportRefusal} from '@/pages/automation/template/hooks/useTemplateImportRefusal';
 import {toPreviewWorkflow} from '@/pages/automation/template/utils/toPreviewWorkflow';
@@ -46,7 +46,7 @@ const WorkflowTemplate = ({fromInternalFlow, source}: WorkflowTemplateProps) => 
         error,
         isError,
         isFetching,
-        isLoading,
+        isPending,
         refetch,
     } = useWorkflowTemplateQuery(
         {
@@ -105,8 +105,8 @@ const WorkflowTemplate = ({fromInternalFlow, source}: WorkflowTemplateProps) => 
           }
         : '/automation/projects';
 
-    if (isLoading) {
-        return <WorkflowTemplateSkeleton fromInternalFlow={fromInternalFlow} />;
+    if (isPending) {
+        return <TemplateSkeleton fromInternalFlow={fromInternalFlow} />;
     }
 
     if (organizationSource && isOrganizationTemplateNotFoundError(error)) {
@@ -205,27 +205,5 @@ const WorkflowTemplate = ({fromInternalFlow, source}: WorkflowTemplateProps) => 
         </TemplateLayoutContainer>
     );
 };
-
-const WorkflowTemplateSkeleton = ({fromInternalFlow}: {fromInternalFlow?: boolean}) => (
-    <TemplateLayoutContainer fromInternalFlow={fromInternalFlow}>
-        <div aria-busy="true" className="flex w-7/12 flex-col space-y-5 p-5" role="status">
-            <span className="sr-only">Loading template</span>
-
-            <Skeleton className="h-6 w-1/2" />
-
-            <Skeleton className="h-10 w-full" />
-
-            <Skeleton className="h-20 w-full" />
-
-            <Skeleton className="h-20 w-full" />
-        </div>
-
-        <div className="flex w-5/12 flex-col items-center gap-6 bg-muted p-10">
-            <Skeleton className="h-14 w-48" />
-
-            <Skeleton className="h-14 w-48" />
-        </div>
-    </TemplateLayoutContainer>
-);
 
 export default WorkflowTemplate;

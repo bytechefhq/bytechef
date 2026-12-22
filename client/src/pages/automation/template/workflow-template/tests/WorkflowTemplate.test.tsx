@@ -1,13 +1,22 @@
 import {TemplateSource} from '@/shared/middleware/graphql';
 import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
-import {render, screen, userEvent} from '@/shared/util/test-utils';
+import {act, render, screen, userEvent} from '@/shared/util/test-utils';
+import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import WorkflowTemplate from '../WorkflowTemplate';
 
+interface ImportVariablesI {
+    projectId: string;
+}
+
+type ImportSuccessHandlerType = (data: {importWorkflowTemplate: string}, variables: ImportVariablesI) => void;
+
 const hoisted = vi.hoisted(() => ({
     captureProjectWorkflowCreatedFromTemplate: vi.fn(),
+    completeImport: (() => {}) as ImportSuccessHandlerType,
+    importDeferred: false,
     importPending: false,
     importSucceeded: false,
     isTenantAdmin: true,
@@ -39,11 +48,19 @@ vi.mock('@/shared/hooks/useAnalytics', () => ({
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
-    useImportWorkflowTemplateMutation: (options: {onSuccess: (data: {importWorkflowTemplate: string}) => void}) => ({
-        isPending: hoisted.importPending,
-        isSuccess: hoisted.importSucceeded,
-        mutate: hoisted.mutate.mockImplementation(() => options.onSuccess({importWorkflowTemplate: 'workflow-9'})),
-    }),
+    useImportWorkflowTemplateMutation: (options: {onSuccess: ImportSuccessHandlerType}) => {
+        hoisted.completeImport = options.onSuccess;
+
+        return {
+            isPending: hoisted.importPending,
+            isSuccess: hoisted.importSucceeded,
+            mutate: hoisted.mutate.mockImplementation((variables: ImportVariablesI) => {
+                if (!hoisted.importDeferred) {
+                    options.onSuccess({importWorkflowTemplate: 'workflow-9'}, variables);
+                }
+            }),
+        };
+    },
     useWorkflowTemplateQuery: hoisted.useWorkflowTemplateQuery,
 }));
 
@@ -51,13 +68,22 @@ vi.mock('@/shared/queries/automation/projects.queries', () => ({
     useGetProjectQuery: () => ({data: {id: 3, name: 'Target Project'}}),
 }));
 
-vi.mock('@/pages/automation/projects/components/ProjectDialog', () => ({default: () => null}));
+vi.mock('@/pages/automation/projects/components/ProjectDialog', () => ({
+    default: ({triggerNode}: {triggerNode: ReactNode}) => triggerNode,
+}));
 
-vi.mock('@/pages/automation/template/workflow-template/components/ProjectsComboBox', () => ({default: () => null}));
+vi.mock('@/pages/automation/template/workflow-template/components/ProjectsComboBox', () => ({
+    default: ({disabled, onChange}: {disabled?: boolean; onChange: (item: {value: number}) => void}) =>
+        [5, 6].map((projectId) => (
+            <button disabled={disabled} key={projectId} onClick={() => onChange({value: projectId})} type="button">
+                {`Project ${projectId}`}
+            </button>
+        )),
+}));
 
-const renderWorkflowTemplate = (source = TemplateSource.Prebuilt) =>
+const renderWorkflowTemplate = (source = TemplateSource.Prebuilt, state?: {templatesSearch: string}) =>
     render(
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[{pathname: '/', state}]}>
             <WorkflowTemplate fromInternalFlow source={source} />
         </MemoryRouter>
     );
@@ -66,6 +92,7 @@ describe('WorkflowTemplate', () => {
     beforeEach(() => {
         vi.clearAllMocks();
 
+        hoisted.importDeferred = false;
         hoisted.importPending = false;
         hoisted.importSucceeded = false;
         hoisted.isTenantAdmin = true;
@@ -182,12 +209,16 @@ describe('WorkflowTemplate', () => {
         expect(screen.getByRole('link', {name: label})).toHaveAttribute('href', href);
     });
 
-    it('should announce that the template is loading and offer no import', () => {
-        hoisted.useWorkflowTemplateQuery.mockReturnValue({data: undefined, isLoading: true});
+    it.each([
+        {isLoading: true, state: 'loading'},
+        {isLoading: false, state: 'paused offline'},
+    ])('should announce that the template is loading and offer no import while the query is $state', ({isLoading}) => {
+        hoisted.useWorkflowTemplateQuery.mockReturnValue({data: undefined, isLoading, isPending: true});
 
         renderWorkflowTemplate();
 
         expect(screen.getByRole('status')).toHaveTextContent('Loading template');
+        expect(screen.queryByText('Template not found')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Import now'})).not.toBeInTheDocument();
     });
 
@@ -202,6 +233,45 @@ describe('WorkflowTemplate', () => {
 
         expect(screen.getByText('Template description')).toBeInTheDocument();
         expect(screen.queryByText("Couldn't load this template")).not.toBeInTheDocument();
+    });
+
+    it('should replace an organization template already shown once it is unpublished', () => {
+        hoisted.params = {projectId: '3', uuid: 'workflow-uuid'};
+
+        const {rerender} = renderWorkflowTemplate(TemplateSource.Organization);
+
+        expect(screen.getByRole('button', {name: 'Import now'})).toBeEnabled();
+
+        hoisted.useWorkflowTemplateQuery.mockReturnValue({
+            data: {workflowTemplate: {components: [], description: 'Template description', workflow: null}},
+            error: new GraphQLResponseError('Not found', {errorCode: 'error.project.115'}),
+            isError: true,
+        });
+
+        rerender(
+            <MemoryRouter>
+                <WorkflowTemplate fromInternalFlow source={TemplateSource.Organization} />
+            </MemoryRouter>
+        );
+
+        expect(screen.getByText('Template not found')).toBeInTheDocument();
+        expect(screen.queryByText('Template description')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Import now'})).not.toBeInTheDocument();
+    });
+
+    it.each([
+        {error: new GraphQLResponseError('Not found', {errorCode: 'error.project.115'})},
+        {error: new Error('Failed to fetch')},
+    ])('should return to the gallery with the filters it was opened from after "$error.message"', ({error}) => {
+        hoisted.params = {projectId: '3', uuid: 'workflow-uuid'};
+        hoisted.useWorkflowTemplateQuery.mockReturnValue({data: undefined, error, isError: true});
+
+        renderWorkflowTemplate(TemplateSource.Organization, {templatesSearch: '?category=sales&q=lead'});
+
+        expect(screen.getByRole('link', {name: 'Back to workflow templates'})).toHaveAttribute(
+            'href',
+            '/automation/projects/3/templates?category=sales&q=lead'
+        );
     });
 
     it.each([
