@@ -1,4 +1,3 @@
-import {ResponseError} from '@/shared/middleware/platform/workflow/test';
 import {toast} from 'sonner';
 
 const reportedErrors = new WeakSet<object>();
@@ -14,7 +13,5 @@ export const reportFailedTestRunStop = (error: unknown) => {
 
     console.error('Failed to stop the test run:', error);
 
-    if (!(error instanceof ResponseError)) {
-        toast.error('Failed to stop the test run. It may still be running.');
-    }
+    toast.error('Failed to stop the test run. It may still be running.');
 };

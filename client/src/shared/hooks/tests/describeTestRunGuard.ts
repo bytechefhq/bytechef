@@ -135,6 +135,8 @@ export const describeTestRunGuard = (useHeader: UseHeaderType, blocker: BlockerI
         });
 
         afterEach(async () => {
+            vi.useRealTimers();
+
             await act(async () => cleanup());
 
             vi.unstubAllGlobals();
@@ -234,9 +236,13 @@ export const describeTestRunGuard = (useHeader: UseHeaderType, blocker: BlockerI
 
             const page = await renderPageWithRun(true);
 
-            await confirmLeave(page);
+            vi.useFakeTimers();
 
-            expectNothingShown();
+            await confirmLeave(page);
+            await act(async () => vi.advanceTimersByTimeAsync(60000));
+
+            expect(server.stoppedUrls).toEqual(Array(4).fill(STOP_URL));
+            expect(useWorkflowEditorStore.getState().workflowIsRunning).toBe(false);
         });
 
         it.each([

@@ -5,8 +5,9 @@ import ApprovalRequestMessage, {
 } from '@/shared/components/ai-chat/messages/ApprovalRequestMessage';
 import {createTestRunServer} from '@/shared/hooks/tests/createTestRunServer';
 import {useSSE} from '@/shared/hooks/useSSE';
+import {clearTestRunStops} from '@/shared/util/createTestRunStop';
 import {AppendMessage, DataMessagePartProps, useExternalStoreRuntime} from '@assistant-ui/react';
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {ReactNode, StrictMode} from 'react';
 import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -93,6 +94,13 @@ function createAttachmentMessage(text: string) {
 
 describe('AiAgentTestRuntimeProvider', () => {
     beforeEach(() => {
+        clearTestRunStops();
+
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response(null, {status: 200}))
+        );
+
         vi.mocked(useSSE).mockReturnValue({
             close: vi.fn(),
             connectionState: 'CLOSED',
@@ -105,7 +113,9 @@ describe('AiAgentTestRuntimeProvider', () => {
         useTestingModeStore.setState({jobKey: null});
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+        await act(async () => cleanup());
+
         vi.restoreAllMocks();
         vi.clearAllMocks();
         vi.unstubAllGlobals();
@@ -446,7 +456,11 @@ describe('AiAgentTestRuntimeProvider', () => {
             vi.stubGlobal('fetch', vi.fn(server.fetch));
         });
 
-        afterEach(() => {
+        afterEach(async () => {
+            vi.useRealTimers();
+
+            await act(async () => cleanup());
+
             vi.mocked(useSSE).mockReset();
         });
 
@@ -1191,36 +1205,29 @@ describe('AiAgentTestRuntimeProvider', () => {
             }
         );
 
-        it('says that a run could not be stopped when the request does not reach the server', async () => {
+        it.each([
+            ['gets no answer', new TypeError('Failed to fetch'), 4],
+            ['is answered with a server error', 500, 4],
+            ['is refused', 404, 1],
+        ])('says once that a run could not be stopped when the request %s', async (_, failure, attempts) => {
             vi.spyOn(console, 'error').mockImplementation(() => undefined);
-            server.failStops(new TypeError('Failed to fetch'));
+            server.failStops(failure);
 
-            renderChat();
+            const {unmount} = renderChat();
 
             await sendMessage('Send it');
             await startRun();
-            await cancel();
 
-            await waitFor(() =>
-                expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-                    'Failed to stop the test run. It may still be running.'
-                )
+            vi.useFakeTimers();
+
+            unmount();
+
+            await vi.advanceTimersByTimeAsync(60000);
+
+            expect(server.stoppedUrls).toEqual(Array(attempts).fill(STOP_URL));
+            expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+                'Failed to stop the test run. It may still be running.'
             );
-        });
-
-        it('leaves the toast of a refused stop to the fetch interceptor', async () => {
-            const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-
-            server.failStops(500);
-
-            renderChat();
-
-            await sendMessage('Send it');
-            await startRun();
-            await cancel();
-
-            await waitFor(() => expect(consoleErrorSpy).toHaveBeenCalledTimes(1));
-            expect(toast.error).not.toHaveBeenCalled();
         });
 
         it.each([

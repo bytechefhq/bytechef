@@ -13,6 +13,7 @@ export const createTestRunServer = () => {
 
     let releaseHeldStops: (() => void) | undefined;
     let stopFailure: Error | number | undefined;
+    let stopFailureCount = 0;
     let stopsHeld: Promise<void> | undefined;
 
     const fetch = async (url: string, init: RequestInit = {}) => {
@@ -21,15 +22,17 @@ export const createTestRunServer = () => {
 
             await stopsHeld;
 
+            if (stopFailureCount === 0) {
+                return new Response(null, {status: 200});
+            }
+
+            stopFailureCount--;
+
             if (stopFailure instanceof Error) {
                 throw stopFailure;
             }
 
-            if (stopFailure) {
-                return new Response(null, {status: stopFailure});
-            }
-
-            return new Response(null, {status: 200});
+            return new Response(null, {status: stopFailure});
         }
 
         const streamRequest: StreamRequestI = {body: init.body ? JSON.parse(String(init.body)) : {}, url};
@@ -78,8 +81,9 @@ export const createTestRunServer = () => {
         breakStream: (streamIndex = -1) =>
             streamRequests.at(streamIndex)!.controller!.error(new TypeError('Failed to fetch')),
         end: (streamIndex = -1) => streamRequests.at(streamIndex)!.controller!.close(),
-        failStops: (failure: Error | number) => {
+        failStops: (failure: Error | number, count = Infinity) => {
             stopFailure = failure;
+            stopFailureCount = count;
         },
         fetch,
         holdNextStream: () => streamResponses.push(new Promise<never>(() => undefined)),

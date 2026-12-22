@@ -131,6 +131,8 @@ describe('useProjectHeader with a test chat', () => {
     });
 
     afterEach(async () => {
+        vi.useRealTimers();
+
         await act(async () => cleanup());
 
         vi.unstubAllGlobals();
@@ -200,9 +202,17 @@ describe('useProjectHeader with a test chat', () => {
         server.failStops(new TypeError('Failed to fetch'));
 
         await startChatRun();
+
+        vi.useFakeTimers();
+
         await act(async () => useWorkflowDataStore.setState({workflow: {id: 'workflow-2', nodeNames: []}}));
 
-        await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+        expect(toast.error).not.toHaveBeenCalled();
+
+        await act(async () => vi.advanceTimersByTimeAsync(60000));
+
+        expect(server.stoppedUrls).toHaveLength(4);
+        expect(toast.error).toHaveBeenCalledOnce();
     });
 
     it('stops a lost run that the header attached to before the chat starts the next one', async () => {

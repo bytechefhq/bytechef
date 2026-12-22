@@ -12,7 +12,7 @@ import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {clearWorkflowTestRunStops} from '@/shared/util/stopWorkflowTestRun';
 import {getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {AppendMessage, DataMessagePartProps, useExternalStoreRuntime} from '@assistant-ui/react';
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {ReactNode, StrictMode, createRef} from 'react';
 import {type MockInstance, afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -421,7 +421,11 @@ describe('WorkflowTestChatRuntimeProvider', () => {
             localStorage.clear();
         });
 
-        afterEach(() => {
+        afterEach(async () => {
+            vi.useRealTimers();
+
+            await act(async () => cleanup());
+
             stopWorkflowTestSpy.mockRestore();
             vi.unstubAllGlobals();
         });

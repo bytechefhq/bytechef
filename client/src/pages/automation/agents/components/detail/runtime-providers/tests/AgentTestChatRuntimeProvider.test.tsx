@@ -9,7 +9,7 @@ import {clearWorkflowTestRunStops} from '@/shared/util/stopWorkflowTestRun';
 import {windowResizeObserver} from '@/shared/util/test-utils';
 import {getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {AppendMessage, ThreadMessageLike} from '@assistant-ui/react';
-import {act, fireEvent, render, renderHook, screen, waitFor} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, renderHook, screen, waitFor} from '@testing-library/react';
 import {StrictMode} from 'react';
 import {type MockInstance, afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -304,7 +304,9 @@ describe('AgentTestChatRuntimeProvider', () => {
         vi.stubGlobal('fetch', vi.fn(server.fetch));
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+        await act(async () => cleanup());
+
         stopWorkflowTestSpy.mockRestore();
         vi.unstubAllGlobals();
         mockUseSSE.mockReset();
