@@ -18,12 +18,14 @@ package com.bytechef.security.web.rememberme;
 
 import com.bytechef.commons.util.RandomUtils;
 import com.bytechef.platform.security.web.authentication.TenantWebAuthenticationDetails;
+import com.bytechef.platform.security.web.config.TwoFactorAuthenticationCustomizer;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.PersistentTokenService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.config.RememberMeKey;
 import com.bytechef.security.web.authentication.TenantUser;
+import com.bytechef.security.web.authentication.TwoFactorSuccessHandler;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.service.TenantService;
@@ -40,6 +42,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.dao.DataAccessException;
@@ -83,7 +86,8 @@ import org.springframework.stereotype.Service;
  * @author Ivica Cardic
  */
 @Service
-public class PersistentTokenRememberMeServices extends AbstractRememberMeServices implements ApplicationContextAware {
+public class PersistentTokenRememberMeServices extends AbstractRememberMeServices
+    implements TwoFactorSuccessHandler, ApplicationContextAware {
 
     private static final Logger log = LoggerFactory.getLogger(PersistentTokenRememberMeServices.class);
 
@@ -92,6 +96,8 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
     private static final String ISSUED_TOKEN_ATTRIBUTE =
         PersistentTokenRememberMeServices.class.getName() + ".ISSUED_TOKEN";
     private static final ReentrantLock LOCK = new ReentrantLock();
+    private static final String REMEMBER_ME_PENDING_ATTRIBUTE =
+        PersistentTokenRememberMeServices.class.getName() + ".REMEMBER_ME_PENDING";
     // Token is valid for one month
     private static final int TOKEN_VALIDITY_DAYS = PersistentToken.VALIDITY_DAYS;
     private static final int TOKEN_VALIDITY_SECONDS = 60 * 60 * 24 * TOKEN_VALIDITY_DAYS;
@@ -102,16 +108,19 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
     private final PersistentTokenCache<UpgradedRememberMeToken> upgradedTokenCache;
     private final PersistentTokenService persistentTokenService;
     private final TenantService tenantService;
+    private final ObjectProvider<TwoFactorAuthenticationCustomizer> twoFactorAuthenticationCustomizerProvider;
 
     @SuppressFBWarnings("EI")
     public PersistentTokenRememberMeServices(
         RememberMeKey rememberMeKey, UserDetailsService userDetailsService,
-        PersistentTokenService persistentTokenService, TenantService tenantService) {
+        PersistentTokenService persistentTokenService, TenantService tenantService,
+        ObjectProvider<TwoFactorAuthenticationCustomizer> twoFactorAuthenticationCustomizerProvider) {
 
         super(rememberMeKey.getKey(), userDetailsService);
 
         this.persistentTokenService = persistentTokenService;
         this.tenantService = tenantService;
+        this.twoFactorAuthenticationCustomizerProvider = twoFactorAuthenticationCustomizerProvider;
         this.upgradedTokenCache = new PersistentTokenCache<>(UPGRADED_TOKEN_VALIDITY_MILLIS);
     }
 
@@ -144,6 +153,13 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
                 }
 
                 login = user.getLogin();
+
+                if (!token.isTwoFactorVerified() && isTwoFactorRequired(user)) {
+                    deletePersistentToken(token, tenantId);
+
+                    throw new RememberMeAuthenticationException(
+                        "Remember-me login was issued without the two-factor code");
+                }
 
                 // Token also matches, so login is valid. Update the token value, keeping the *same* series number.
                 log.debug("Refreshing persistent login token for user '{}', series '{}'", login, token.getSeries());
@@ -207,8 +223,45 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
     }
 
     @Override
+    public void loginSuccess(
+        HttpServletRequest request, HttpServletResponse response, Authentication successfulAuthentication) {
+
+        clearPendingRememberMe(request);
+
+        super.loginSuccess(request, response, successfulAuthentication);
+    }
+
+    @Override
+    public void onTwoFactorSuccess(
+        HttpServletRequest request, HttpServletResponse response, Authentication successfulAuthentication) {
+
+        if (clearPendingRememberMe(request)) {
+            createPersistentLogin(request, response, successfulAuthentication, true);
+        }
+    }
+
+    @Override
     protected void onLoginSuccess(
         HttpServletRequest request, HttpServletResponse response, Authentication successfulAuthentication) {
+
+        createPersistentLogin(request, response, successfulAuthentication, false);
+    }
+
+    private static boolean clearPendingRememberMe(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+
+        if (session == null || session.getAttribute(REMEMBER_ME_PENDING_ATTRIBUTE) == null) {
+            return false;
+        }
+
+        session.removeAttribute(REMEMBER_ME_PENDING_ATTRIBUTE);
+
+        return true;
+    }
+
+    private void createPersistentLogin(
+        HttpServletRequest request, HttpServletResponse response, Authentication successfulAuthentication,
+        boolean twoFactorVerified) {
 
         String login = successfulAuthentication.getName();
 
@@ -233,21 +286,27 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
             optionalUser = getUserService().fetchUserByLogin(login);
         }
 
-        PersistentToken token = optionalUser
-            .map(u -> {
-                PersistentToken t = new PersistentToken();
+        User user = optionalUser.orElseThrow(
+            () -> new UsernameNotFoundException("User " + login + " was not found in the database"));
 
-                t.setNew(true);
-                t.setSeries(RandomUtils.generateRandomAlphanumericString());
-                t.setUser(u);
-                t.setTokenValue(RandomUtils.generateRandomAlphanumericString());
-                t.setTokenDate(LocalDate.now());
-                t.setIpAddress(request.getRemoteAddr());
-                t.setUserAgent(request.getHeader("User-Agent"));
+        if (!twoFactorVerified && isTwoFactorRequired(user)) {
+            HttpSession session = request.getSession();
 
-                return t;
-            })
-            .orElseThrow(() -> new UsernameNotFoundException("User " + login + " was not found in the database"));
+            session.setAttribute(REMEMBER_ME_PENDING_ATTRIBUTE, Boolean.TRUE);
+
+            return;
+        }
+
+        PersistentToken token = new PersistentToken();
+
+        token.setNew(true);
+        token.setSeries(RandomUtils.generateRandomAlphanumericString());
+        token.setUser(user);
+        token.setTokenValue(RandomUtils.generateRandomAlphanumericString());
+        token.setTokenDate(LocalDate.now());
+        token.setIpAddress(request.getRemoteAddr());
+        token.setTwoFactorVerified(twoFactorVerified);
+        token.setUserAgent(request.getHeader("User-Agent"));
 
         try {
             if (multiTenantEnabled) {
@@ -389,6 +448,14 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
         return cookieTokens[0] + ":" + cookieTokens[1];
     }
 
+    private void deletePersistentToken(PersistentToken token, String tenantId) {
+        if (tenantService.isMultiTenantEnabled()) {
+            TenantContext.runWithTenantId(tenantId, () -> persistentTokenService.delete(token.getSeries()));
+        } else {
+            persistentTokenService.delete(token.getSeries());
+        }
+    }
+
     private void addCookie(
         PersistentToken token, String tenantId, HttpServletRequest request, HttpServletResponse response) {
 
@@ -410,6 +477,10 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
         }
 
         return userService;
+    }
+
+    private boolean isTwoFactorRequired(User user) {
+        return user.isTotpEnabled() && twoFactorAuthenticationCustomizerProvider.getIfAvailable() != null;
     }
 
     private Optional<String> fetchAuthenticatedTenantId(

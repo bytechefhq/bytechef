@@ -17,6 +17,9 @@
 package com.bytechef.security.web.filter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -24,11 +27,13 @@ import static org.mockito.Mockito.when;
 import com.bytechef.platform.user.exception.TotpLockedException;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TwoFactorAuthentication;
+import com.bytechef.security.web.authentication.TwoFactorSuccessHandler;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -47,9 +52,11 @@ class TwoFactorVerificationFilterTest {
     private static final String CODE = "123456";
     private static final String LOGIN = "user";
 
+    private final TwoFactorSuccessHandler twoFactorSuccessHandler = mock(
+        TwoFactorSuccessHandler.class);
     private final UserService userService = mock(UserService.class);
     private final TwoFactorVerificationFilter twoFactorVerificationFilter = new TwoFactorVerificationFilter(
-        new ObjectMapper(), userService);
+        new ObjectMapper(), twoFactorSuccessHandler, userService);
 
     private Authentication primaryAuthentication;
     private TwoFactorAuthentication twoFactorAuthentication;
@@ -81,6 +88,8 @@ class TwoFactorVerificationFilterTest {
         assertThat(response.getStatus()).isEqualTo(429);
         assertThat(response.getContentAsString()).contains("Try again later");
         assertThat(getCurrentAuthentication()).isSameAs(twoFactorAuthentication);
+
+        verifyNoInteractions(twoFactorSuccessHandler);
     }
 
     @Test
@@ -91,6 +100,8 @@ class TwoFactorVerificationFilterTest {
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(getCurrentAuthentication()).isSameAs(twoFactorAuthentication);
+
+        verifyNoInteractions(twoFactorSuccessHandler);
     }
 
     @Test
@@ -101,12 +112,27 @@ class TwoFactorVerificationFilterTest {
 
         assertThat(response.getStatus()).isEqualTo(401);
 
-        verifyNoInteractions(userService);
+        verifyNoInteractions(twoFactorSuccessHandler, userService);
     }
 
     @Test
     void testValidCodeRestoresThePrimaryAuthentication() throws Exception {
         when(userService.verifyTotpCode(LOGIN, CODE)).thenReturn(true);
+
+        MockHttpServletResponse response = verify();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(getCurrentAuthentication()).isSameAs(primaryAuthentication);
+
+        Mockito.verify(twoFactorSuccessHandler)
+            .onTwoFactorSuccess(any(), any(), same(primaryAuthentication));
+    }
+
+    @Test
+    void testFailedPersistentLoginKeepsTheVerifiedSignIn() throws Exception {
+        when(userService.verifyTotpCode(LOGIN, CODE)).thenReturn(true);
+        doThrow(new IllegalStateException("persistent login failed")).when(twoFactorSuccessHandler)
+            .onTwoFactorSuccess(any(), any(), any());
 
         MockHttpServletResponse response = verify();
 
