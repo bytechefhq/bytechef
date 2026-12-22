@@ -21,8 +21,10 @@ interface OrganizationTemplatesI {
     allOrganizationTemplates: OrganizationTemplateItemType[];
     isEnterpriseEdition: boolean;
     isError: boolean;
+    isFetching: boolean;
     isLoading: boolean;
     organizationTemplates: OrganizationTemplateItemType[];
+    refetch: () => void;
     searchMatches: OrganizationTemplateItemType[];
 }
 
@@ -35,7 +37,10 @@ export const useOrganizationTemplates = ({
 }: UseOrganizationTemplatesPropsI): OrganizationTemplatesI => {
     const isEnterpriseEdition = useApplicationInfoStore((state) => state.application?.edition === EditionType.EE);
 
-    const {data, isError, isPending} = useOrganizationTemplatesQuery({type}, {enabled: isEnterpriseEdition, retry: 1});
+    const {data, isError, isFetching, isPending, refetch} = useOrganizationTemplatesQuery(
+        {type},
+        {enabled: isEnterpriseEdition, retry: 1}
+    );
 
     const allOrganizationTemplates = useMemo(() => data?.organizationTemplates ?? [], [data]);
 
@@ -73,8 +78,10 @@ export const useOrganizationTemplates = ({
         allOrganizationTemplates,
         isEnterpriseEdition,
         isError: isError && !data,
+        isFetching,
         isLoading: isEnterpriseEdition && isPending,
         organizationTemplates,
+        refetch: () => void refetch(),
         searchMatches,
     };
 };

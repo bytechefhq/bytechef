@@ -1,6 +1,7 @@
 import EmptyList from '@/components/EmptyList';
 import {Skeleton} from '@/components/ui/skeleton';
 import {OrganizationTemplateItemType} from '@/ee/pages/automation/templates/hooks/useOrganizationTemplates';
+import TemplateRetryButton from '@/pages/automation/template/components/TemplateRetryButton';
 import {TemplateCard} from '@/pages/automation/templates/components/TemplateCard';
 import {useTemplatesEnabled} from '@/pages/automation/templates/hooks/useTemplatesEnabled';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
@@ -10,14 +11,18 @@ import {useId, useMemo} from 'react';
 interface OrganizationTemplatesSectionProps {
     hasOrganizationTemplates: boolean;
     isError: boolean;
+    isFetching: boolean;
     isLoading: boolean;
+    onRetry: () => void;
     organizationTemplates: OrganizationTemplateItemType[];
 }
 
 const OrganizationTemplatesSection = ({
     hasOrganizationTemplates,
     isError,
+    isFetching,
     isLoading,
+    onRetry,
     organizationTemplates,
 }: OrganizationTemplatesSectionProps) => {
     const {catalogEnabled} = useTemplatesEnabled();
@@ -70,6 +75,7 @@ const OrganizationTemplatesSection = ({
                 </h2>
 
                 <EmptyList
+                    button={<TemplateRetryButton isFetching={isFetching} onRetry={onRetry} />}
                     icon={<CircleAlertIcon className="size-12 text-content-destructive-primary" />}
                     title="Couldn't load your organization's templates"
                 />

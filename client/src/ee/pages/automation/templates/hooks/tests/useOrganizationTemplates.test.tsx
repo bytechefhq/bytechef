@@ -2,7 +2,7 @@ import {useOrganizationTemplates} from '@/ee/pages/automation/templates/hooks/us
 import {OrganizationTemplateType} from '@/shared/middleware/graphql';
 import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {renderHook, waitFor} from '@testing-library/react';
+import {act, renderHook, waitFor} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -31,6 +31,7 @@ const COMPONENT_DEFINITIONS = [
 ];
 
 let componentDefinitionsAvailable: boolean;
+let organizationTemplatesAvailable: boolean;
 
 const fetchMock = vi.fn();
 
@@ -38,7 +39,7 @@ const getRequestedUrls = (path: string) =>
     fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes(path));
 
 const renderOrganizationTemplates = () => {
-    const queryClient = new QueryClient();
+    const queryClient = new QueryClient({defaultOptions: {queries: {retryDelay: 0}}});
 
     return renderHook(
         (props: {category?: string; query?: string}) =>
@@ -60,6 +61,10 @@ describe('useOrganizationTemplates', () => {
         fetchMock.mockReset();
         fetchMock.mockImplementation(async (url: string) => {
             if (!url.includes('/component-definitions')) {
+                if (!organizationTemplatesAvailable) {
+                    throw new Error('Failed to fetch');
+                }
+
                 return {json: async () => ({data: {organizationTemplates: ORGANIZATION_TEMPLATES}}), ok: true};
             }
 
@@ -69,6 +74,7 @@ describe('useOrganizationTemplates', () => {
         });
 
         componentDefinitionsAvailable = true;
+        organizationTemplatesAvailable = true;
 
         vi.stubGlobal('fetch', fetchMock);
     });
@@ -136,6 +142,56 @@ describe('useOrganizationTemplates', () => {
         });
 
         expect(getRequestedUrls('/component-definitions')).toHaveLength(1);
+    });
+
+    it('reports a failed first load and loads the templates on a retry', async () => {
+        organizationTemplatesAvailable = false;
+
+        applicationInfoStore.setState({application: {edition: EditionType.EE}});
+
+        const {result} = renderOrganizationTemplates();
+
+        await waitFor(() => {
+            expect(result.current.isError).toBe(true);
+        });
+
+        expect(result.current.isLoading).toBe(false);
+        expect(result.current.allOrganizationTemplates).toEqual([]);
+
+        organizationTemplatesAvailable = true;
+
+        act(() => result.current.refetch());
+
+        await waitFor(() => {
+            expect(result.current.allOrganizationTemplates).toHaveLength(3);
+        });
+
+        expect(result.current.isError).toBe(false);
+    });
+
+    it('keeps the loaded templates without an error when a refetch fails', async () => {
+        applicationInfoStore.setState({application: {edition: EditionType.EE}});
+
+        const {result} = renderOrganizationTemplates();
+
+        await waitFor(() => {
+            expect(result.current.allOrganizationTemplates).toHaveLength(3);
+        });
+
+        organizationTemplatesAvailable = false;
+
+        act(() => result.current.refetch());
+
+        await waitFor(() => {
+            expect(getRequestedUrls('/graphql')).toHaveLength(3);
+        });
+
+        await waitFor(() => {
+            expect(result.current.isFetching).toBe(false);
+        });
+
+        expect(result.current.isError).toBe(false);
+        expect(result.current.allOrganizationTemplates).toHaveLength(3);
     });
 
     it('finds templates by the component names while the titles are not loaded', async () => {

@@ -4,6 +4,8 @@ import {Skeleton} from '@/components/ui/skeleton';
 import OrganizationTemplatesSection from '@/ee/pages/automation/templates/components/OrganizationTemplatesSection';
 import {useOrganizationTemplates} from '@/ee/pages/automation/templates/hooks/useOrganizationTemplates';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import TemplateRetryButton from '@/pages/automation/template/components/TemplateRetryButton';
+import {getLoadErrorMessage} from '@/pages/automation/template/utils/getLoadErrorMessage';
 import {getTemplateCategoryLabel} from '@/pages/automation/templates/constants/templateCategories';
 import {useTemplatesEnabled} from '@/pages/automation/templates/hooks/useTemplatesEnabled';
 import {useTemplatesFilters} from '@/pages/automation/templates/hooks/useTemplatesFilters';
@@ -23,7 +25,7 @@ import {OrganizationTemplateType, usePreBuiltProjectTemplatesQuery} from '@/shar
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {CircleAlertIcon, LayoutTemplateIcon, Loader2Icon, RefreshCwIcon, SearchIcon} from 'lucide-react';
+import {CircleAlertIcon, LayoutTemplateIcon, SearchIcon} from 'lucide-react';
 import {useEffect, useId, useMemo, useRef, useState} from 'react';
 import {Link, useLocation, useNavigate} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
@@ -92,18 +94,22 @@ const ProjectTemplates = () => {
     const {
         data: {preBuiltProjectTemplates} = {},
         error,
-        isError,
+        isError: isQueryError,
         isFetching,
         isLoading,
         refetch,
     } = usePreBuiltProjectTemplatesQuery(undefined, {enabled: catalogEnabled, retry: 1});
 
+    const isError = isQueryError && !preBuiltProjectTemplates;
+
     const {
         allOrganizationTemplates,
         isEnterpriseEdition,
         isError: isOrganizationTemplatesError,
+        isFetching: isOrganizationTemplatesFetching,
         isLoading: isOrganizationTemplatesLoading,
         organizationTemplates,
+        refetch: refetchOrganizationTemplates,
         searchMatches: organizationSearchMatches,
     } = useOrganizationTemplates({category, query: searchText, type: OrganizationTemplateType.Project});
 
@@ -122,11 +128,8 @@ const ProjectTemplates = () => {
     );
 
     const templates = useMemo(
-        () =>
-            isError
-                ? []
-                : (preBuiltProjectTemplates ?? []).filter((template) => template.id).map(toGalleryProjectTemplate),
-        [isError, preBuiltProjectTemplates]
+        () => (preBuiltProjectTemplates ?? []).filter((template) => template.id).map(toGalleryProjectTemplate),
+        [preBuiltProjectTemplates]
     );
 
     const searchMatches = useMemo(
@@ -317,13 +320,7 @@ const ProjectTemplates = () => {
                     <EmptyList
                         button={
                             <div className="flex flex-wrap items-center justify-center gap-3">
-                                <Button
-                                    disabled={isFetching}
-                                    icon={isFetching ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
-                                    label={isFetching ? 'Trying again…' : 'Try again'}
-                                    onClick={() => void refetch()}
-                                    variant="outline"
-                                />
+                                <TemplateRetryButton isFetching={isFetching} onRetry={() => void refetch()} />
 
                                 <Link className="text-sm text-content-brand-primary hover:underline" to={PROJECTS_PATH}>
                                     Back to Projects
@@ -331,11 +328,7 @@ const ProjectTemplates = () => {
                             </div>
                         }
                         icon={<CircleAlertIcon className="size-10 text-content-destructive-primary" />}
-                        message={
-                            error instanceof Error && error.message
-                                ? `${error.message.replace(/\.$/, '')}. Check your connection and try again.`
-                                : 'Check your connection and try again.'
-                        }
+                        message={getLoadErrorMessage(error)}
                         title="Couldn't load project templates"
                     />
                 </div>
@@ -437,7 +430,9 @@ const ProjectTemplates = () => {
                                 <OrganizationTemplatesSection
                                     hasOrganizationTemplates={allOrganizationTemplates.length > 0}
                                     isError={isOrganizationTemplatesError}
+                                    isFetching={isOrganizationTemplatesFetching}
                                     isLoading={isOrganizationTemplatesLoading}
+                                    onRetry={refetchOrganizationTemplates}
                                     organizationTemplates={organizationTemplates}
                                 />
                             </div>

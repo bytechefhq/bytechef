@@ -2,7 +2,7 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import OrganizationTemplatesSection from '@/ee/pages/automation/templates/components/OrganizationTemplatesSection';
 import {OrganizationTemplateType, OrganizationTemplatesQuery} from '@/shared/middleware/graphql';
 import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {render, screen} from '@/shared/util/test-utils';
+import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -46,7 +46,9 @@ const makeTemplate = (overrides: Partial<OrganizationTemplateItemType> = {}): Or
 const renderSection = ({
     hasOrganizationTemplates = false,
     isError = false,
+    isFetching = false,
     isLoading = false,
+    onRetry = vi.fn(),
     organizationTemplates = [] as OrganizationTemplateItemType[],
     url = '/automation/projects/templates',
 } = {}) => {
@@ -54,7 +56,9 @@ const renderSection = ({
         <OrganizationTemplatesSection
             hasOrganizationTemplates={hasOrganizationTemplates || organizationTemplates.length > 0}
             isError={isError}
+            isFetching={isFetching}
             isLoading={isLoading}
+            onRetry={onRetry}
             organizationTemplates={organizationTemplates}
         />
     );
@@ -127,6 +131,27 @@ describe('OrganizationTemplatesSection', () => {
         expect(screen.getByRole('region', {name: 'Your organization'})).toHaveTextContent(
             "Couldn't load your organization's templates"
         );
+    });
+
+    it.each([{catalogEnabled: true}, {catalogEnabled: false}])(
+        'offers to load the templates again after a failure: $catalogEnabled',
+        async ({catalogEnabled}) => {
+            applicationInfoStore.setState({workflowTemplates: {enabled: catalogEnabled}});
+
+            const onRetry = vi.fn();
+
+            renderSection({isError: true, onRetry});
+
+            await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
+
+            expect(onRetry).toHaveBeenCalledTimes(1);
+        }
+    );
+
+    it('shows the retry in progress', () => {
+        renderSection({isError: true, isFetching: true});
+
+        expect(screen.getByRole('button', {name: 'Trying again…'})).toBeDisabled();
     });
 
     describe('with the catalog off', () => {
