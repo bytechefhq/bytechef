@@ -7,10 +7,11 @@ import userEvent from '@testing-library/user-event';
 import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-vi.mock('sonner', () => ({toast: {success: vi.fn()}}));
+vi.mock('sonner', () => ({toast: {info: vi.fn(), success: vi.fn()}}));
 
 describe('AiHubFirstPageMessage', () => {
     beforeEach(() => {
+        vi.mocked(toast.info).mockClear();
         vi.mocked(toast.success).mockClear();
 
         environmentStore.setState({currentEnvironmentId: DEVELOPMENT_ENVIRONMENT});
@@ -37,10 +38,12 @@ describe('AiHubFirstPageMessage', () => {
         expect(screen.getByRole('region', {name: 'First page'})).toBeInTheDocument();
     });
 
-    it('stays closed after it is dismissed', async () => {
+    it('stays closed after it is dismissed and says where to set it later', async () => {
         const {unmount} = render(<AiHubFirstPageMessage />);
 
         await userEvent.click(screen.getByRole('button', {name: 'Dismiss'}));
+
+        expect(toast.info).toHaveBeenCalledExactlyOnceWith('You can set this later in Your account → Appearance.');
 
         unmount();
         render(<AiHubFirstPageMessage />);

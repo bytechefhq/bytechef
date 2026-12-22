@@ -31,8 +31,14 @@ const AiHubFirstPageMessage = () => {
                 label: 'Undo',
                 onClick: () => setFirstPage(false),
             },
-            description: 'You can change this in Appearance.',
+            description: 'You can change this in Your account → Appearance.',
         });
+    };
+
+    const handleDismissClick = () => {
+        setFirstPageMessageDismissed(true);
+
+        toast.info('You can set this later in Your account → Appearance.');
     };
 
     return (
@@ -51,13 +57,13 @@ const AiHubFirstPageMessage = () => {
             </div>
 
             <div className="flex items-center gap-1">
-                <Button label="Make it my first page" onClick={handleAcceptClick} size="sm" />
+                <Button label="Make it my first page" onClick={handleAcceptClick} size="sm" variant="outline" />
 
                 <Button
                     aria-label="Dismiss"
                     className="text-muted-foreground"
                     icon={<XIcon />}
-                    onClick={() => setFirstPageMessageDismissed(true)}
+                    onClick={handleDismissClick}
                     size="iconXs"
                     variant="ghost"
                 />
