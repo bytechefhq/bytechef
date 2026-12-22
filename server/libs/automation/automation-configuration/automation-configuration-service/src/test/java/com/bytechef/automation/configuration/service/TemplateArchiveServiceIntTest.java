@@ -320,6 +320,20 @@ public class TemplateArchiveServiceIntTest {
     }
 
     @Test
+    void testCreateProjectArchiveTellsWhetherItHasTheCodeWorkflowSource() {
+        projectFacade.publishProject(projectId, "v1", false);
+
+        when(projectCodeWorkflowInfoSupplier.fetchCodeWorkflowSource(projectId, 2))
+            .thenReturn(Optional.of(new CodeWorkflowSource("JAVASCRIPT", "second")));
+
+        TemplateArchiveDTO firstTemplateArchiveDTO = templateArchiveService.createProjectArchive(projectId, 1, null);
+        TemplateArchiveDTO secondTemplateArchiveDTO = templateArchiveService.createProjectArchive(projectId, 2, null);
+
+        assertThat(firstTemplateArchiveDTO.codeWorkflowSourceIncluded()).isFalse();
+        assertThat(secondTemplateArchiveDTO.codeWorkflowSourceIncluded()).isTrue();
+    }
+
+    @Test
     void testCreateProjectArchiveUnknownVersionThrows() {
         assertThatThrownBy(() -> templateArchiveService.createProjectArchive(projectId, 7, null))
             .isInstanceOf(ConfigurationException.class)

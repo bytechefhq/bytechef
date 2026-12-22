@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.configuration.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -91,10 +92,13 @@ import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import com.bytechef.workflow.definition.TaskDefinition;
+import com.bytechef.workflow.definition.WorkflowDefinition;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -170,12 +174,23 @@ class OrganizationTemplateFacadeIntTest {
     private static final String CHANGED_MEANWHILE =
         "Someone else has just changed or unpublished this template. Reload the page and try again";
     private static final String CODE_WORKFLOW_ENTRY_NAME = "code-workflow.JAVASCRIPT";
+    private static final String CODE_WORKFLOW_ONLY_WITH_PROJECT =
+        "A code workflow can only be published together with its whole project";
+    private static final String CODE_WORKFLOW_SOURCE_MISSING =
+        "This project contains code workflows whose source cannot be included in a template";
     private static final String DESCRIPTION = "Routes new leads";
     private static final String NAME = "Lead routing template";
     private static final String NOT_IN_LAST_PUBLISHED_VERSION =
         "Publish the project first: this workflow is not in its last published version";
     private static final String NOT_PUBLISHED = "Publish the project first: it has no published version";
     private static final String ONLY_REGULAR_WORKFLOWS = "Only regular workflows can be published as templates";
+    private static final String PERFORM_TASK = """
+        {
+          "name": "perform_1",
+          "type": "codeWorkflow/v1/perform",
+          "parameters": {"codeWorkflowContainerUuid": "0b0cbb0c-6a4e-4f0b-8f0e-3f3f6c1f7a10"}
+        }
+        """;
     private static final String SOURCE_GONE = "The source of this template no longer exists";
     private static final String UNKNOWN_UUID = "6f0a7c0e-5f3c-4c0e-9f0d-0d6f1c2b3a41";
 
@@ -441,7 +456,7 @@ class OrganizationTemplateFacadeIntTest {
     }
 
     @Test
-    void testPublishWorkflowNotInLastPublishedVersionRefused() {
+    void testPublishWorkflowNotInLastPublishedVersionRefused() throws IOException {
         Source source = createPublishedSource();
 
         String draftWorkflowUuid = addWorkflow(source.projectId(), getDefinition("Draft only", "text"));
@@ -452,7 +467,7 @@ class OrganizationTemplateFacadeIntTest {
     }
 
     @Test
-    void testPublishWorkflowOfAnotherProjectRefused() {
+    void testPublishWorkflowOfAnotherProjectRefused() throws IOException {
         Source source = createPublishedSource();
         Source otherSource = createPublishedSource("Other project");
 
@@ -460,7 +475,7 @@ class OrganizationTemplateFacadeIntTest {
     }
 
     @Test
-    void testPublishProjectNeverPublishedRefused() {
+    void testPublishProjectNeverPublishedRefused() throws IOException {
         Source source = createSource("Lead project");
 
         assertThatThrownBy(() -> publishProject(source.projectId()))
@@ -474,7 +489,7 @@ class OrganizationTemplateFacadeIntTest {
     }
 
     @Test
-    void testPublishOfUnknownProjectRefused() {
+    void testPublishOfUnknownProjectRefused() throws IOException {
         String message = "Project id=%s not found".formatted(Long.MAX_VALUE);
 
         assertThatThrownBy(() -> publishProject(Long.MAX_VALUE))
@@ -485,7 +500,7 @@ class OrganizationTemplateFacadeIntTest {
     }
 
     @Test
-    void testPublishAgentWorkflowRefused() {
+    void testPublishAgentWorkflowRefused() throws IOException {
         Source source = createSource("Lead project");
 
         for (ProjectWorkflowType projectWorkflowType : List.of(
@@ -747,6 +762,111 @@ class OrganizationTemplateFacadeIntTest {
 
         assertThat(getProjectTemplateEntries(uuid)).containsOnlyKeys(
             "template.json", "project.json", "workflow-" + source.workflowUuid() + ".json");
+    }
+
+    @Test
+    void testPublishJavaProjectRefused() throws IOException {
+        long projectId = createPublishedCodeProject("Java project", Language.JAVA);
+
+        assertPublishProjectRefused(projectId, CODE_WORKFLOW_SOURCE_MISSING);
+        assertPublishWorkflowRefused(
+            projectId, getCodeWorkflowUuid(projectId), CODE_WORKFLOW_ONLY_WITH_PROJECT);
+    }
+
+    @Test
+    void testPublishDuplicateOfJavaProjectRefused() throws IOException {
+        long projectId = createPublishedCodeProject("Java project", Language.JAVA);
+
+        ProjectDTO projectDTO = projectFacade.duplicateProject(projectId);
+
+        long duplicatedProjectId = projectDTO.id();
+
+        projectFacade.publishProject(duplicatedProjectId, "first", false);
+
+        assertPublishProjectRefused(duplicatedProjectId, CODE_WORKFLOW_SOURCE_MISSING);
+    }
+
+    @Test
+    void testPublishSingleWorkflowOfJavaScriptProjectRefused() throws IOException {
+        long projectId = createPublishedCodeProject("JavaScript project", Language.JAVASCRIPT);
+
+        assertPublishWorkflowRefused(
+            projectId, getCodeWorkflowUuid(projectId), CODE_WORKFLOW_ONLY_WITH_PROJECT);
+    }
+
+    @Test
+    void testPublishJavaScriptProjectWithCodeWorkflow() {
+        long projectId = createPublishedCodeProject("JavaScript project", Language.JAVASCRIPT);
+
+        assertThat(organizationTemplateFacade.getPublishRefusalReason(TemplateType.PROJECT, projectId, null)).isNull();
+
+        String uuid = publishProject(projectId);
+
+        assertThat(getCodeWorkflowSource(uuid)).isEqualTo("source");
+        assertThat(getProjectTemplateEntries(uuid))
+            .containsKey("workflow-" + getCodeWorkflowUuid(projectId) + ".json");
+
+        organizationTemplateFacade.republishOrganizationTemplate(uuid);
+
+        assertThat(getCodeWorkflowSource(uuid)).isEqualTo("source");
+    }
+
+    @Test
+    void testPublishOrdinaryProjectWithNestedCodeWorkflowTaskRefused() throws IOException {
+        for (String nestedDefinition : getNestedPerformTaskDefinitions()) {
+            long projectId = projectFacade.createProject(
+                ProjectDTO.builder()
+                    .name("Ordinary project " + UUID.randomUUID())
+                    .workspaceId(workspace.getId())
+                    .build());
+
+            String workflowUuid = addWorkflow(projectId, nestedDefinition);
+
+            projectFacade.publishProject(projectId, "first", false);
+
+            assertPublishProjectRefused(projectId, CODE_WORKFLOW_SOURCE_MISSING);
+            assertPublishWorkflowRefused(projectId, workflowUuid, CODE_WORKFLOW_ONLY_WITH_PROJECT);
+        }
+    }
+
+    @Test
+    void testPublishWithCodeWorkflowTaskOnlyInTheDraft() {
+        Source source = createPublishedSource();
+
+        updateDraftWorkflow(source, getDefinitionWithTask(PERFORM_TASK));
+
+        assertThat(publishProject(source.projectId())).isNotNull();
+        assertThat(publishWorkflow(source)).isNotNull();
+    }
+
+    @Test
+    void testRepublishWithCodeWorkflowWithoutItsSourceRefused() throws IOException {
+        Source source = createPublishedSource();
+
+        String projectTemplateUuid = publishProject(source.projectId());
+        String workflowTemplateUuid = publishWorkflow(source);
+
+        updateDraftWorkflow(source, getDefinitionWithTask(PERFORM_TASK));
+
+        projectFacade.publishProject(source.projectId(), "second", false);
+
+        List<Path> storedFilePaths = getStoredFilePaths();
+
+        assertRefused(
+            () -> organizationTemplateFacade.republishOrganizationTemplate(projectTemplateUuid),
+            CODE_WORKFLOW_SOURCE_MISSING);
+        assertRefused(
+            () -> organizationTemplateFacade.republishOrganizationTemplate(workflowTemplateUuid),
+            CODE_WORKFLOW_ONLY_WITH_PROJECT);
+        assertRefused(() -> publishProject(source.projectId()), CODE_WORKFLOW_SOURCE_MISSING);
+        assertRefused(() -> publishWorkflow(source), CODE_WORKFLOW_ONLY_WITH_PROJECT);
+
+        assertThat(getStoredFilePaths()).isEqualTo(storedFilePaths);
+        assertThat(getTemplateWorkflowDefinition(workflowTemplateUuid, source.workflowUuid()))
+            .isEqualTo(getDefinition("Lead routing", "first text"));
+        assertThat(organizationTemplateRepository.findAll())
+            .extracting(OrganizationTemplate::getSourceProjectVersion)
+            .containsOnly(1);
     }
 
     @Test
@@ -1159,8 +1279,23 @@ class OrganizationTemplateFacadeIntTest {
         persistenceAuditEventRepository.deleteAll();
     }
 
-    private void assertPublishWorkflowRefused(long projectId, String workflowUuid, String message) {
+    private void assertPublishProjectRefused(long projectId, String message) throws IOException {
         long count = organizationTemplateRepository.count();
+        List<Path> storedFilePaths = getStoredFilePaths();
+
+        assertRefused(() -> publishProject(projectId), message);
+
+        assertThat(organizationTemplateFacade.getPublishRefusalReason(TemplateType.PROJECT, projectId, null))
+            .isEqualTo(message);
+        assertThat(organizationTemplateRepository.count()).isEqualTo(count);
+        assertThat(getStoredFilePaths()).isEqualTo(storedFilePaths);
+    }
+
+    private void assertPublishWorkflowRefused(long projectId, String workflowUuid, String message)
+        throws IOException {
+
+        long count = organizationTemplateRepository.count();
+        List<Path> storedFilePaths = getStoredFilePaths();
 
         assertRefused(
             () -> organizationTemplateFacade.publishWorkflow(projectId, workflowUuid, NAME, DESCRIPTION, CATEGORIES),
@@ -1169,6 +1304,7 @@ class OrganizationTemplateFacadeIntTest {
         assertThat(organizationTemplateFacade.getPublishRefusalReason(TemplateType.WORKFLOW, projectId, workflowUuid))
             .isEqualTo(message);
         assertThat(organizationTemplateRepository.count()).isEqualTo(count);
+        assertThat(getStoredFilePaths()).isEqualTo(storedFilePaths);
     }
 
     private static void assertRefused(ThrowingCallable call, String message) {
@@ -1182,6 +1318,30 @@ class OrganizationTemplateFacadeIntTest {
             new SecurityContextImpl(
                 new UsernamePasswordAuthenticationToken(
                     ADMIN_LOGIN, "n/a", List.of(new SimpleGrantedAuthority(authority)))));
+    }
+
+    private long createPublishedCodeProject(String projectName, Language language) {
+        long projectId = projectFacade.createProject(
+            ProjectDTO.builder()
+                .name(projectName)
+                .workspaceId(workspace.getId())
+                .build());
+
+        TaskDefinition taskDefinition = mock(TaskDefinition.class);
+
+        when(taskDefinition.getName()).thenReturn("perform_1");
+
+        WorkflowDefinition workflowDefinition = mock(WorkflowDefinition.class);
+
+        when(workflowDefinition.getName()).thenReturn("workflow");
+        doReturn(Optional.of(List.of(taskDefinition))).when(workflowDefinition)
+            .getTasks();
+
+        saveCodeWorkflowDraft(projectId, "source", language, List.of(workflowDefinition));
+
+        projectFacade.publishProject(projectId, "first", false);
+
+        return projectId;
     }
 
     private Source createPublishedSource() {
@@ -1310,6 +1470,56 @@ class OrganizationTemplateFacadeIntTest {
         return getProjectTemplateEntries(uuid).get(CODE_WORKFLOW_ENTRY_NAME);
     }
 
+    private String getCodeWorkflowUuid(long projectId) {
+        List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(projectId, 1);
+
+        assertThat(projectWorkflows).hasSize(1);
+
+        ProjectWorkflow projectWorkflow = projectWorkflows.getFirst();
+
+        Workflow workflow = workflowService.getWorkflow(projectWorkflow.getWorkflowId());
+
+        assertThat(workflow.getDefinition()).contains("codeWorkflow/v1/perform", "codeWorkflowContainerUuid");
+
+        return projectWorkflow.getUuidAsString();
+    }
+
+    private static String getDefinitionWithTask(String task) {
+        String definition = """
+            {"label": "Code", "triggers": [], "tasks": [$task]}
+            """;
+
+        return definition.replace("$task", task);
+    }
+
+    private static List<String> getNestedPerformTaskDefinitions() {
+        String loopTask = """
+            {"name": "loop_1", "type": "loop/v1", "parameters": {"items": [1], "iteratee": [$task]}}
+            """;
+        String branchTask = """
+            {
+              "name": "branch_1",
+              "type": "branch/v1",
+              "parameters": {"expression": "a", "cases": [{"key": "a", "tasks": [$task]}], "default": []}
+            }
+            """;
+
+        String nestedLoopTask = loopTask.replace("$task", PERFORM_TASK);
+        String nestedBranchTask = branchTask.replace("$task", PERFORM_TASK);
+
+        return Stream.of(nestedLoopTask, nestedBranchTask, branchTask.replace("$task", nestedLoopTask))
+            .map(OrganizationTemplateFacadeIntTest::getDefinitionWithTask)
+            .toList();
+    }
+
+    private static List<Path> getStoredFilePaths() throws IOException {
+        try (Stream<Path> paths = Files.walk(tempDirPath)) {
+            return paths.filter(Files::isRegularFile)
+                .sorted()
+                .toList();
+        }
+    }
+
     private ProjectWorkflow getDraftProjectWorkflow(Source source) {
         return projectWorkflowService.getLastProjectWorkflow(source.projectId(), source.workflowUuid());
     }
@@ -1375,15 +1585,21 @@ class OrganizationTemplateFacadeIntTest {
     }
 
     private void saveCodeWorkflowDraft(long projectId, String source) {
+        saveCodeWorkflowDraft(projectId, source, Language.JAVASCRIPT, List.of());
+    }
+
+    private void saveCodeWorkflowDraft(
+        long projectId, String source, Language language, List<WorkflowDefinition> workflowDefinitions) {
+
         ProjectDefinition projectDefinition = mock(ProjectDefinition.class);
 
         when(projectDefinition.getName()).thenReturn("Code project");
         when(projectDefinition.getVersion()).thenReturn("1");
-        when(projectDefinition.getWorkflows()).thenReturn(List.of());
+        when(projectDefinition.getWorkflows()).thenReturn(workflowDefinitions);
 
         projectCodeWorkflowDraftFacade.saveDraft(
             projectService.getProject(projectId), projectDefinition, source.getBytes(StandardCharsets.UTF_8),
-            Language.JAVASCRIPT);
+            language);
     }
 
     private void updateDraftWorkflow(Source source, String definition) {

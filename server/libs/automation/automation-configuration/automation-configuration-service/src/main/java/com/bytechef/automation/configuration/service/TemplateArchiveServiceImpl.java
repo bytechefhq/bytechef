@@ -39,6 +39,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.zip.ZipEntry;
@@ -113,7 +114,7 @@ public class TemplateArchiveServiceImpl implements TemplateArchiveService {
         entries.put(
             "template.json", toJsonBytes(new WorkflowTemplateFile(description, projectVersion)));
 
-        return new TemplateArchiveDTO(toZip(entries), getComponentNames(List.of(workflow)), 1);
+        return new TemplateArchiveDTO(toZip(entries), getComponentNames(List.of(workflow)), 1, false);
     }
 
     private TemplateArchiveDTO createProjectArchive(
@@ -137,10 +138,11 @@ public class TemplateArchiveServiceImpl implements TemplateArchiveService {
         ProjectCodeWorkflowInfoSupplier projectCodeWorkflowInfoSupplier =
             projectCodeWorkflowInfoSupplierProvider.getIfAvailable();
 
-        if (projectCodeWorkflowInfoSupplier != null) {
-            projectCodeWorkflowInfoSupplier.fetchCodeWorkflowSource(projectId, projectVersion)
-                .ifPresent(source -> putCodeWorkflowEntry(entries, source));
-        }
+        Optional<CodeWorkflowSource> codeWorkflowSource = projectCodeWorkflowInfoSupplier == null
+            ? Optional.empty()
+            : projectCodeWorkflowInfoSupplier.fetchCodeWorkflowSource(projectId, projectVersion);
+
+        codeWorkflowSource.ifPresent(source -> putCodeWorkflowEntry(entries, source));
 
         List<Workflow> workflows = new ArrayList<>();
 
@@ -162,7 +164,8 @@ public class TemplateArchiveServiceImpl implements TemplateArchiveService {
             entries.putAll(projectContentContributor.exportProjectContent(projectId, projectVersion));
         }
 
-        return new TemplateArchiveDTO(toZip(entries), getComponentNames(workflows), workflows.size());
+        return new TemplateArchiveDTO(
+            toZip(entries), getComponentNames(workflows), workflows.size(), codeWorkflowSource.isPresent());
     }
 
     private static List<String> getComponentNames(List<Workflow> workflows) {

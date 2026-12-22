@@ -23,5 +23,7 @@ import java.util.List;
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("EI")
-public record TemplateArchiveDTO(byte[] data, List<String> componentNames, int workflowCount) {
+public record TemplateArchiveDTO(
+    byte[] data, List<String> componentNames, int workflowCount, boolean codeWorkflowSourceIncluded) {
+
 }
