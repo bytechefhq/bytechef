@@ -71,7 +71,7 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @ActiveProfiles("testint")
 @SpringBootTest(classes = AppAuthorizationTestConfiguration.class, properties = "bytechef.edition=ee")
-class AppDeploymentFacadeAuthorizationTest {
+class AppDeploymentFacadeAuthorizationIntTest {
 
     private static final long DEVELOPMENT_APP_INSTANCE = 34L;
 

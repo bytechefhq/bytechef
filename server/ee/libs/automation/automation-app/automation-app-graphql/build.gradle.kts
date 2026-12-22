@@ -13,7 +13,7 @@ dependencies {
     testImplementation("org.mockito:mockito-core")
     testImplementation("org.mockito:mockito-junit-jupiter")
 
-    // AppFacadeAuthorizationTest, AppWorkflowFacadeAuthorizationTest and AppApiCollectionFacadeAuthorizationTest run
+    // AppFacadeAuthorizationIntTest, AppWorkflowFacadeAuthorizationIntTest and AppApiCollectionFacadeAuthorizationIntTest run
     // the REAL app facade guards through the EE PermissionServiceImpl. They live here, not in automation-app-service or
     // automation-configuration-service, because this module has no Liquibase-backed IntTests: putting the
     // configuration services on the app service's test classpath (or the app service on theirs) adds changelogs that

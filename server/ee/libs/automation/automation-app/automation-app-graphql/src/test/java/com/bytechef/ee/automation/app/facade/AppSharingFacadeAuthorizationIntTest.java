@@ -64,7 +64,7 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @ActiveProfiles("testint")
 @SpringBootTest(classes = AppAuthorizationTestConfiguration.class, properties = "bytechef.edition=ee")
-class AppSharingFacadeAuthorizationTest {
+class AppSharingFacadeAuthorizationIntTest {
 
     private static final String APP_EXPRESSION = "@permissionService.isResourceOwner('App', #appId) || " +
         "hasPermission(#appId, 'App', 'APP_MANAGE')";

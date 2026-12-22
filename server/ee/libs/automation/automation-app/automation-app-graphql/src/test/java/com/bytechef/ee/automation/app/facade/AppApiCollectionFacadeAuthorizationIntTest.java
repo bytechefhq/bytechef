@@ -10,7 +10,6 @@ package com.bytechef.ee.automation.app.facade;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP_INSTANCE;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.EDITOR;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.OUTSIDER;
-import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PRODUCTION_VIEWER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.VIEWER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_A;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_ADMIN;
@@ -19,15 +18,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
+import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
-import com.bytechef.ee.automation.app.service.AppWorkflowService;
-import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
+import com.bytechef.ee.automation.app.workflow.AppApiCollectionResolver;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.service.ConnectionService;
@@ -43,7 +41,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
- * Runs the {@code @PreAuthorize} guards on {@link AppWorkflowFacadeImpl} through real Spring method security; see
+ * Runs the {@code @PreAuthorize} guards on {@link AppApiCollectionFacadeImpl} through real Spring method security; see
  * {@link AppAuthorizationTestConfiguration} for what is real and {@link AppAuthorizationFixture} for the tenant. Every
  * denial is paired with an allowance on the same guard.
  *
@@ -53,22 +51,22 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @ActiveProfiles("testint")
 @SpringBootTest(classes = AppAuthorizationTestConfiguration.class, properties = "bytechef.edition=ee")
-class AppWorkflowFacadeAuthorizationTest {
+class AppApiCollectionFacadeAuthorizationIntTest {
 
     @Autowired
-    private AppCallableWorkflowResolver appCallableWorkflowResolver;
+    private AppApiCollectionFacade appApiCollectionFacade;
+
+    @Autowired
+    private AppApiCollectionResolver appApiCollectionResolver;
+
+    @Autowired
+    private AppApiCollectionService appApiCollectionService;
 
     @Autowired
     private AppInstanceService appInstanceService;
 
     @Autowired
     private AppService appService;
-
-    @Autowired
-    private AppWorkflowFacade appWorkflowFacade;
-
-    @Autowired
-    private AppWorkflowService appWorkflowService;
 
     @Autowired
     private ConnectionService connectionService;
@@ -98,22 +96,22 @@ class AppWorkflowFacadeAuthorizationTest {
     class AppView {
 
         @Test
-        void testViewerCanGetWorkflowBindings() {
+        void testViewerCanGetApiCollectionBindings() {
             authenticate(VIEWER);
 
-            assertThat(appWorkflowFacade.getWorkflowBindings(APP_INSTANCE)).isEmpty();
+            assertThat(appApiCollectionFacade.getApiCollectionBindings(APP_INSTANCE)).isEmpty();
 
-            verify(appWorkflowService).getBindings(APP_INSTANCE);
+            verify(appApiCollectionService).getBindings(APP_INSTANCE);
         }
 
         @Test
-        void testMemberOfAnotherWorkspaceIsDeniedGetWorkflowBindings() {
+        void testMemberOfAnotherWorkspaceIsDeniedGetApiCollectionBindings() {
             authenticate(OUTSIDER);
 
-            assertThatThrownBy(() -> appWorkflowFacade.getWorkflowBindings(APP_INSTANCE))
+            assertThatThrownBy(() -> appApiCollectionFacade.getApiCollectionBindings(APP_INSTANCE))
                 .isInstanceOf(AccessDeniedException.class);
 
-            verify(appWorkflowService, never()).getBindings(anyLong());
+            verify(appApiCollectionService, never()).getBindings(anyLong());
         }
     }
 
@@ -121,91 +119,71 @@ class AppWorkflowFacadeAuthorizationTest {
     class AppManage {
 
         @Test
-        void testViewerIsDeniedBindWorkflow() {
+        void testViewerIsDeniedGetBindableApiCollections() {
             authenticate(VIEWER);
 
-            assertThatThrownBy(() -> appWorkflowFacade.bindWorkflow(APP_INSTANCE, "sync", 30L, "workflow-uuid"))
+            assertThatThrownBy(() -> appApiCollectionFacade.getBindableApiCollections(APP_INSTANCE))
                 .isInstanceOf(AccessDeniedException.class);
 
-            verify(appWorkflowService, never()).bind(any(), anyString(), anyLong(), anyString());
+            verify(appApiCollectionResolver, never()).getBindableApiCollections(anyLong(), any());
         }
 
         @Test
-        void testEditorIsDeniedBindWorkflow() {
+        void testWorkspaceAdminCanGetBindableApiCollections() {
+            authenticate(WORKSPACE_ADMIN);
+
+            assertThat(appApiCollectionFacade.getBindableApiCollections(APP_INSTANCE)).isEmpty();
+
+            verify(appApiCollectionResolver).getBindableApiCollections(WORKSPACE_A, Environment.PRODUCTION);
+        }
+
+        @Test
+        void testViewerIsDeniedBindApiCollection() {
+            authenticate(VIEWER);
+
+            assertThatThrownBy(() -> appApiCollectionFacade.bindApiCollection(APP_INSTANCE, 21L))
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(appApiCollectionService, never()).bind(anyLong(), anyLong());
+        }
+
+        @Test
+        void testEditorIsDeniedBindApiCollection() {
             authenticate(EDITOR);
 
-            assertThatThrownBy(() -> appWorkflowFacade.bindWorkflow(APP_INSTANCE, "sync", 30L, "workflow-uuid"))
+            assertThatThrownBy(() -> appApiCollectionFacade.bindApiCollection(APP_INSTANCE, 21L))
                 .isInstanceOf(AccessDeniedException.class);
 
-            verify(appWorkflowService, never()).bind(any(), anyString(), anyLong(), anyString());
+            verify(appApiCollectionService, never()).bind(anyLong(), anyLong());
         }
 
         @Test
-        void testViewerIsDeniedUnbindWorkflow() {
-            authenticate(VIEWER);
-
-            assertThatThrownBy(() -> appWorkflowFacade.unbindWorkflow(APP_INSTANCE, "sync"))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(appWorkflowService, never()).unbind(anyLong(), anyString());
-        }
-
-        @Test
-        void testWorkspaceAdminCanUnbindWorkflow() {
+        void testWorkspaceAdminPassesTheBindApiCollectionGuard() {
             authenticate(WORKSPACE_ADMIN);
 
-            appWorkflowFacade.unbindWorkflow(APP_INSTANCE, "sync");
+            assertThatThrownBy(() -> appApiCollectionFacade.bindApiCollection(APP_INSTANCE, 21L))
+                .isNotInstanceOf(AccessDeniedException.class);
 
-            verify(appWorkflowService).unbind(APP_INSTANCE, "sync");
+            verify(appApiCollectionResolver).getBindableApiCollections(WORKSPACE_A, Environment.PRODUCTION);
         }
 
         @Test
-        void testViewerIsDeniedGetBindableWorkflows() {
+        void testViewerIsDeniedUnbindApiCollection() {
             authenticate(VIEWER);
 
-            assertThatThrownBy(() -> appWorkflowFacade.getBindableWorkflows(APP_INSTANCE))
+            assertThatThrownBy(() -> appApiCollectionFacade.unbindApiCollection(APP_INSTANCE, 21L))
                 .isInstanceOf(AccessDeniedException.class);
 
-            verify(appCallableWorkflowResolver, never()).getBindableWorkflows(anyLong(), any());
+            verify(appApiCollectionService, never()).unbind(anyLong(), anyLong());
         }
 
         @Test
-        void testWorkspaceAdminCanGetBindableWorkflows() {
+        void testWorkspaceAdminCanUnbindApiCollection() {
             authenticate(WORKSPACE_ADMIN);
 
-            assertThat(appWorkflowFacade.getBindableWorkflows(APP_INSTANCE)).isEmpty();
+            appApiCollectionFacade.unbindApiCollection(APP_INSTANCE, 21L);
 
-            verify(appCallableWorkflowResolver).getBindableWorkflows(WORKSPACE_A, Environment.PRODUCTION);
-        }
-    }
-
-    @Nested
-    class DeploymentView {
-
-        @Test
-        void testViewerCanGetCallableWorkflows() {
-            authenticate(VIEWER);
-
-            assertThat(appWorkflowFacade.getCallableWorkflows(WORKSPACE_A, null)).isEmpty();
-        }
-
-        /**
-         * The guard pins DEVELOPMENT: a member who is only a viewer in PRODUCTION still lists callable workflows,
-         * because the listing reads DEVELOPMENT deployments, where they are an admin.
-         */
-        @Test
-        void testProductionViewerCanGetCallableWorkflowsBecauseTheGuardIsDevelopment() {
-            authenticate(PRODUCTION_VIEWER);
-
-            assertThat(appWorkflowFacade.getCallableWorkflows(WORKSPACE_A, null)).isEmpty();
-        }
-
-        @Test
-        void testMemberOfAnotherWorkspaceIsDeniedGetCallableWorkflows() {
-            authenticate(OUTSIDER);
-
-            assertThatThrownBy(() -> appWorkflowFacade.getCallableWorkflows(WORKSPACE_A, null))
-                .isInstanceOf(AccessDeniedException.class);
+            verify(appApiCollectionService).unbind(APP_INSTANCE, 21L);
         }
     }
 }
