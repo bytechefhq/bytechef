@@ -411,12 +411,16 @@ class ClusterElementToolCallbacksTest {
     @Test
     void testAnInterruptedToolEndsTheCallAndKeepsTheInterrupt() {
         for (ClusterElementToolCallbacks currentToolCallbacks : createWithAndWithoutEnforcers()) {
+            IllegalStateException toolException = new IllegalStateException(
+                "Unable to execute HTTP request", new InterruptedException());
+
             ToolCallback toolCallback = buildFacadeTool(currentToolCallbacks, toolInput -> {
-                throw new IllegalStateException("Unable to execute HTTP request", new InterruptedException());
+                throw toolException;
             });
 
             try {
-                assertThatThrownBy(() -> toolCallback.call("{}")).isInstanceOf(CancellationException.class);
+                assertThatThrownBy(() -> toolCallback.call("{}")).isInstanceOf(CancellationException.class)
+                    .hasCause(toolException);
             } finally {
                 assertThat(Thread.interrupted()).isTrue();
             }
