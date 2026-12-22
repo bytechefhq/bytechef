@@ -339,6 +339,10 @@ class AiAgentTestStreamBridge implements SseStreamBridge {
         }
     }
 
+    private static boolean isAbortedEvent(String name, Object data) {
+        return name.equals("error") && data.equals(ABORTED_MESSAGE);
+    }
+
     private boolean isCancelled() {
         CompletableFuture<WorkflowTestExecutionDTO> currentFuture = future;
 
@@ -352,7 +356,7 @@ class AiAgentTestStreamBridge implements SseStreamBridge {
                     .name(name)
                     .data(data instanceof String ? JsonUtils.write(data) : data));
         } catch (Exception exception) {
-            if (WARNED_EVENTS.contains(name) && !ABORTED_MESSAGE.equals(data)) {
+            if (WARNED_EVENTS.contains(name) && !isAbortedEvent(name, data)) {
                 log.warn("Failed to send SSE '{}' event", name, exception);
             } else if (log.isTraceEnabled()) {
                 log.trace("Failed to send SSE '{}' event: {}", name, exception.getMessage(), exception);
