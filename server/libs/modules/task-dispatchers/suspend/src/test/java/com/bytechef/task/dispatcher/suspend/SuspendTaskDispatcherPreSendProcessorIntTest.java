@@ -71,7 +71,7 @@ class SuspendTaskDispatcherPreSendProcessorIntTest {
     private final InMemoryTaskStateFacade taskStateFacade = new InMemoryTaskStateFacade();
     private final TriggerScheduler triggerScheduler = mock(TriggerScheduler.class);
 
-    private long jobId;
+    private volatile long jobId;
     private JobResumeId jobResumeId;
 
     @BeforeEach
