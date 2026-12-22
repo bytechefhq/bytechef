@@ -865,6 +865,20 @@ describe('AiAgentTestRuntimeProvider', () => {
             await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
             expect(getRuntimeOptions().isRunning).toBe(true);
             expect(server.streamRequests).toHaveLength(2);
+
+            await startRun('42');
+
+            await act(async () => {
+                server.send('stream', 'Late text', 0);
+                server.send('stream', 'Sending it later.', 1);
+            });
+
+            await screen.findByText('Sending it later.');
+
+            expect(screen.getByTestId('user')).toHaveTextContent(/^Send it later$/);
+            expect(screen.getByTestId('assistant')).toHaveTextContent(/^Sending it later\.$/);
+            expect(useTestingModeStore.getState().jobKey).toBe('42');
+            expect(server.stoppedUrls).toHaveLength(1);
         });
 
         it('drops the chat from an edited later message on', async () => {
