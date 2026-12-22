@@ -1,7 +1,9 @@
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import {usePersistJobId} from '@/shared/hooks/usePersistJobId';
 import {JobStatusEnum, WorkflowTestExecution} from '@/shared/middleware/platform/workflow/test';
+import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
 import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
+import {dropWorkflowTestRuns} from '@/shared/util/workflowTestRunDrops';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useBlocker} from 'react-router-dom';
 import {useShallow} from 'zustand/react/shallow';
@@ -43,7 +45,7 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
 
         persistJobId(null);
 
-        await stopWorkflowTestRun(jobId);
+        await stopWorkflowTestRun(jobId).catch(reportFailedTestRunStop);
     }, [getPersistedJobId, persistJobId]);
 
     // Block SPA navigation when a workflow execution is active and show the same leave dialog
@@ -59,7 +61,11 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
     const confirmLeave = useCallback(async () => {
         setShowLeaveDialog(false);
 
-        await stopWorkingRun();
+        const stopRequest = stopWorkingRun();
+
+        dropWorkflowTestRuns();
+
+        await stopRequest;
 
         if (pendingAction === 'reload') {
             latestRunningRef.current = false;

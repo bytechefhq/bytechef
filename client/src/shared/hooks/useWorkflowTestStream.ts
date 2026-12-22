@@ -20,6 +20,7 @@ import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {extractStreamChunk} from '@/shared/util/stream-utils';
 import {withStopOnAbandonedStart} from '@/shared/util/testRunRequest';
 import {getTestWorkflowAttachRequest} from '@/shared/util/testWorkflow-utils';
+import {registerWorkflowTestRunDrop} from '@/shared/util/workflowTestRunDrops';
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -578,6 +579,8 @@ export function useWorkflowTestStream({
         },
         [dropRun, runKey]
     );
+
+    useEffect(() => registerWorkflowTestRunDrop(dropRun), [dropRun]);
 
     return {
         attachToRun,
