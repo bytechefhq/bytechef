@@ -77,6 +77,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -1060,6 +1061,44 @@ class WorkflowTestApiControllerIntTest {
     }
 
     @Test
+    void testStopOfARunThatEndsDuringTheCancelReachesTheExecutor() throws Exception {
+        long jobId = 1012L;
+
+        TestStream testStream = startRun(jobId, new CompletableFuture<>() {
+
+            @Override
+            public boolean cancel(boolean mayInterruptIfRunning) {
+                complete(null);
+
+                return super.cancel(mayInterruptIfRunning);
+            }
+        });
+
+        performStop(jobId);
+
+        verify(testWorkflowExecutor).stop(jobId);
+        assertThat(testStream.future()).isNotCancelled();
+        assertNoStreamRegistered(jobId);
+    }
+
+    @Test
+    void testStopOfARunningRunSendsOneError() throws Exception {
+        long jobId = 1013L;
+
+        TestStream testStream = startRun(jobId);
+        CompletableFuture<WorkflowTestExecutionDTO> future = testStream.future();
+        SseStreamBridge sseStreamBridge = testStream.sseStreamBridge();
+
+        future.whenComplete(
+            (result, throwable) -> sseStreamBridge.onEvent(Map.of("event", "error", "payload", "Aborted")));
+
+        performStop(jobId);
+
+        assertThat(StringUtils.countMatches(getBody(testStream.mvcResult()), "event:error")).isEqualTo(1);
+        verify(testWorkflowExecutor, never()).stop(jobId);
+    }
+
+    @Test
     void testLosingResumeLeavesTheWinningStreamRegistered() throws Exception {
         long jobId = 1009L;
 
@@ -1240,9 +1279,12 @@ class WorkflowTestApiControllerIntTest {
     }
 
     private TestStream startRun(long jobId) throws Exception {
+        return startRun(jobId, new CompletableFuture<>());
+    }
+
+    private TestStream startRun(long jobId, CompletableFuture<WorkflowTestExecutionDTO> future) throws Exception {
         String key = TenantCacheKeyUtils.getKey(jobId);
         String workflowId = "wf-" + jobId;
-        CompletableFuture<WorkflowTestExecutionDTO> future = new CompletableFuture<>();
         AtomicReference<SseStreamBridge> sseStreamBridgeReference = new AtomicReference<>();
 
         doAnswer(invocation -> {

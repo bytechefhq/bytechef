@@ -222,9 +222,7 @@ public class WorkflowTestApiController implements WorkflowTestApi {
 
         CompletableFuture<WorkflowTestExecutionDTO> future = workflowExecutions.getIfPresent(key);
 
-        if (future != null && !future.isDone()) {
-            future.cancel(true);
-        } else {
+        if (future == null || !future.cancel(true)) {
             testWorkflowExecutor.stop(Long.parseLong(jobId));
 
             try {
