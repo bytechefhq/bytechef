@@ -215,7 +215,7 @@ public final class ToolUtils {
 
         List<PropertyDecorator> propertyDecorators = PropertyDecorator.toPropertyDecorators(properties);
 
-        return generateObjectValue(propertyDecorators, "", "\"");
+        return generateObjectValue(propertyDecorators);
     }
 
     /**
@@ -299,24 +299,15 @@ public final class ToolUtils {
     }
 
     /**
-     * Generates a JSON object representation from a list of property decorators. Its {@code metadata} entry holds the
-     * display condition and the required flag of the object, and is left out when it has neither.
+     * Generates a JSON object representation from a list of property decorators.
      *
      * @param properties the list of property decorators
      * @return JSON object string representation
      */
-    static String generateObjectValue(
-        List<PropertyDecorator> properties, String displayCondition, String required) {
-
+    static String generateObjectValue(List<PropertyDecorator> properties) {
         StringJoiner parameters = new StringJoiner(", ", "{ ", " }");
 
         parameters.setEmptyValue("{}");
-
-        String metadata = displayCondition.trim() + required;
-
-        if (!metadata.equals("\"")) {
-            parameters.add("\"metadata\": \"" + metadata);
-        }
 
         for (var property : properties) {
             parameters.add("\"" + property.getName() + "\": " + generateSampleValue(property));
@@ -326,30 +317,30 @@ public final class ToolUtils {
     }
 
     /**
-     * Generates a sample value representation for a property decorator.
+     * Generates a sample value representation for a property decorator. The display condition and the required flag are
+     * noted inside a text sample and after an object, never as a field that could be taken for a parameter.
      *
      * @param property the property decorator
      * @return string representation of the sample value
      */
     static String generateSampleValue(PropertyDecorator property) {
-        String required = property.getRequired() ? " (required)\"" : "\"";
         String displayCondition = property.getDisplayCondition() == null ? "" : " @" + property.displayCondition + "@";
+
+        String notes = displayCondition + (property.getRequired() ? " (required)" : "");
 
         String sampleValue = switch (property.getType()) {
             case PropertyDecorator.Type.ARRAY -> generateArrayValue(property.getItems());
-            case PropertyDecorator.Type.BOOLEAN -> "\"boolean" + displayCondition + required;
-            case PropertyDecorator.Type.DATE -> "\"date" + displayCondition + required;
-            case PropertyDecorator.Type.DATE_TIME -> "\"datetime" + displayCondition + required;
-            case PropertyDecorator.Type.DYNAMIC_PROPERTIES -> "{}" + displayCondition + required;
-            case PropertyDecorator.Type.INTEGER -> "\"integer" + displayCondition + required;
-            case PropertyDecorator.Type.NUMBER -> "\"number" + displayCondition + required;
-            case PropertyDecorator.Type.OBJECT ->
-                generateObjectValue(property.getObjectProperties(), displayCondition, required);
-            case PropertyDecorator.Type.FILE_ENTRY ->
-                generateObjectValue(property.getFileEntryProperties(), displayCondition, required);
-            case PropertyDecorator.Type.TIME -> "\"time" + displayCondition + required;
-            case PropertyDecorator.Type.TASK -> "\"task" + displayCondition + required;
-            default -> "\"string" + displayCondition + required;
+            case PropertyDecorator.Type.BOOLEAN -> "\"boolean" + notes + "\"";
+            case PropertyDecorator.Type.DATE -> "\"date" + notes + "\"";
+            case PropertyDecorator.Type.DATE_TIME -> "\"datetime" + notes + "\"";
+            case PropertyDecorator.Type.INTEGER -> "\"integer" + notes + "\"";
+            case PropertyDecorator.Type.NUMBER -> "\"number" + notes + "\"";
+            case PropertyDecorator.Type.TASK -> "\"task" + notes + "\"";
+            case PropertyDecorator.Type.TIME -> "\"time" + notes + "\"";
+            case PropertyDecorator.Type.DYNAMIC_PROPERTIES -> "{}" + notes;
+            case PropertyDecorator.Type.OBJECT -> generateObjectValue(property.getObjectProperties()) + notes;
+            case PropertyDecorator.Type.FILE_ENTRY -> generateObjectValue(property.getFileEntryProperties()) + notes;
+            default -> "\"string" + notes + "\"";
         };
 
         return appendLookupMetadata(property, sampleValue);
