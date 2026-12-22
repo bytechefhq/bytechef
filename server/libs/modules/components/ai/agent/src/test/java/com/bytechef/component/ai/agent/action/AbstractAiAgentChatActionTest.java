@@ -47,6 +47,7 @@ import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListen
 import com.bytechef.component.ai.agent.tool.AgentToolSuspension;
 import com.bytechef.component.ai.agent.tool.ConversationState;
 import com.bytechef.component.ai.agent.tool.PendingToolCall;
+import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
 import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsApprovalGate;
 import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsAskUserQuestionTool;
 import com.bytechef.component.ai.llm.advisor.CodeFenceStrippingAdvisor;
@@ -1585,21 +1586,21 @@ class AbstractAiAgentChatActionTest {
     private static final class ScriptedToolCallChatModel implements ChatModel {
 
         private final List<Prompt> prompts = new ArrayList<>();
-        private final List<AssistantMessage.ToolCall> toolCalls;
+        private final List<List<AssistantMessage.ToolCall>> toolCallRounds;
 
-        private ScriptedToolCallChatModel(List<AssistantMessage.ToolCall> toolCalls) {
-            this.toolCalls = toolCalls;
+        private ScriptedToolCallChatModel(List<List<AssistantMessage.ToolCall>> toolCallRounds) {
+            this.toolCallRounds = toolCallRounds;
         }
 
         @Override
         public ChatResponse call(Prompt prompt) {
             prompts.add(prompt);
 
-            AssistantMessage assistantMessage = prompts.size() > 1
+            AssistantMessage assistantMessage = prompts.size() > toolCallRounds.size()
                 ? new AssistantMessage("done")
                 : AssistantMessage.builder()
                     .content("")
-                    .toolCalls(toolCalls)
+                    .toolCalls(toolCallRounds.get(prompts.size() - 1))
                     .build();
 
             return new ChatResponse(List.of(new Generation(assistantMessage)));
@@ -3610,6 +3611,75 @@ class AbstractAiAgentChatActionTest {
         }
 
         @Test
+        void testSecondGatedCallAsksAgainAfterADeniedFirstCall() throws Exception {
+            String secondToolInput = "{\"to\":\"jane\"}";
+
+            ScriptedToolCallChatModel chatModel = stubGatedTestRun(
+                List.of(
+                    List.of(
+                        new AssistantMessage.ToolCall("call-1", "function", GATED_TOOL_NAME, GATED_TOOL_INPUT),
+                        new AssistantMessage.ToolCall("call-2", "function", SECOND_GATED_TOOL_NAME, secondToolInput)),
+                    List.of(
+                        new AssistantMessage.ToolCall(
+                            "call-3", "function", SECOND_GATED_TOOL_NAME, secondToolInput))));
+
+            when(secondToolCallback.call(eq(secondToolInput), any(ToolContext.class))).thenReturn("email sent: id=7");
+
+            ActionContext.Suspend firstSuspend = pauseTestRun();
+
+            assertThat(getInteraction(firstSuspend)).containsEntry("toolName", GATED_TOOL_NAME);
+
+            AtomicReference<ActionContext.@Nullable Suspend> secondSuspendReference = new AtomicReference<>();
+
+            resumeTestRun(firstSuspend, Map.of("approved", false, "comment", "not now"), secondSuspendReference);
+
+            List<Prompt> prompts = chatModel.getPrompts();
+
+            assertThat(prompts).hasSize(2);
+
+            List<ToolResponseMessage.ToolResponse> toolResponses = getLastToolResponses(prompts.getLast());
+
+            assertThat(toolResponses).hasSize(2);
+
+            ToolResponseMessage.ToolResponse deniedToolResponse = toolResponses.getFirst();
+
+            assertThat(deniedToolResponse.id()).isEqualTo("call-1");
+            assertThat(deniedToolResponse.responseData())
+                .contains("\"denied\":true")
+                .contains("Denied by reviewer: not now");
+            assertThat(toolResponses.getLast()).isEqualTo(
+                new ToolResponseMessage.ToolResponse(
+                    "call-2", SECOND_GATED_TOOL_NAME, SuspendableToolCallingManager.NOT_EXECUTED_TOOL_RESULT));
+
+            ActionContext.Suspend secondSuspend = Objects.requireNonNull(secondSuspendReference.get());
+
+            assertThat(getInteraction(secondSuspend))
+                .containsEntry("type", "approval_request")
+                .containsEntry("toolName", SECOND_GATED_TOOL_NAME)
+                .containsEntry("toolInput", secondToolInput);
+
+            verify(toolCallback, never()).call(anyString(), any());
+            verify(secondToolCallback, never()).call(anyString(), any());
+
+            AtomicReference<ActionContext.@Nullable Suspend> thirdSuspendReference = new AtomicReference<>();
+
+            ChatResponse chatResponse = resumeTestRun(secondSuspend, Map.of("approved", true), thirdSuspendReference);
+
+            assertThat(getText(chatResponse)).isEqualTo("done");
+            assertThat(thirdSuspendReference.get()).isNull();
+            assertThat(prompts).hasSize(3);
+            assertThat(getLastToolResponses(prompts.getLast()))
+                .singleElement()
+                .satisfies(toolResponse -> {
+                    assertThat(toolResponse.id()).isEqualTo("call-3");
+                    assertThat(toolResponse.responseData()).contains("email sent: id=7");
+                });
+
+            verify(toolCallback, never()).call(anyString(), any());
+            verify(secondToolCallback).call(eq(secondToolInput), any(ToolContext.class));
+        }
+
+        @Test
         void testAnswerResumesTheTool() throws Exception {
             ClusterElementDefinition<ToolCallbackProviderFunction> askUserQuestionToolDefinition =
                 AiAgentUtilsAskUserQuestionTool.of(mock(JobService.class));
@@ -3721,7 +3791,13 @@ class AbstractAiAgentChatActionTest {
         }
 
         private ScriptedToolCallChatModel stubTestRunModel(AssistantMessage.ToolCall... toolCalls) throws Exception {
-            ScriptedToolCallChatModel chatModel = new ScriptedToolCallChatModel(List.of(toolCalls));
+            return stubTestRunModel(List.of(List.of(toolCalls)));
+        }
+
+        private ScriptedToolCallChatModel stubTestRunModel(List<List<AssistantMessage.ToolCall>> toolCallRounds)
+            throws Exception {
+
+            ScriptedToolCallChatModel chatModel = new ScriptedToolCallChatModel(toolCallRounds);
             ModelFunction modelFunction = mock(ModelFunction.class);
 
             when(clusterElementDefinitionService.<ModelFunction>getClusterElement("testComponent", 1, "testModel"))
@@ -3732,9 +3808,15 @@ class AbstractAiAgentChatActionTest {
         }
 
         private ScriptedToolCallChatModel stubGatedTestRun(AssistantMessage.ToolCall... toolCalls) throws Exception {
+            return stubGatedTestRun(List.of(List.of(toolCalls)));
+        }
+
+        private ScriptedToolCallChatModel stubGatedTestRun(List<List<AssistantMessage.ToolCall>> toolCallRounds)
+            throws Exception {
+
             stubApprovalGate();
 
-            ScriptedToolCallChatModel chatModel = stubTestRunModel(toolCalls);
+            ScriptedToolCallChatModel chatModel = stubTestRunModel(toolCallRounds);
 
             when(clusterElementDefinitionService.getClusterElement("email", 1, "send"))
                 .thenReturn(mock(MultipleConnectionsToolFunction.class));
@@ -3885,19 +3967,21 @@ class AbstractAiAgentChatActionTest {
 
             assertThat(prompts).hasSize(2);
 
-            Prompt prompt = prompts.getLast();
-
-            List<Message> messages = prompt.getInstructions();
-
-            ToolResponseMessage toolResponseMessage = (ToolResponseMessage) messages.getLast();
-
-            List<ToolResponseMessage.ToolResponse> toolResponses = toolResponseMessage.getResponses();
+            List<ToolResponseMessage.ToolResponse> toolResponses = getLastToolResponses(prompts.getLast());
 
             assertThat(toolResponses).hasSize(1);
 
             ToolResponseMessage.ToolResponse toolResponse = toolResponses.getFirst();
 
             return toolResponse.responseData();
+        }
+
+        private static List<ToolResponseMessage.ToolResponse> getLastToolResponses(Prompt prompt) {
+            List<Message> messages = prompt.getInstructions();
+
+            ToolResponseMessage toolResponseMessage = (ToolResponseMessage) messages.getLast();
+
+            return toolResponseMessage.getResponses();
         }
 
         private static @Nullable String getText(ChatResponse chatResponse) {
