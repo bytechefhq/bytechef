@@ -106,13 +106,17 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         setIsRunning(true);
     };
 
-    const endTurn = () => {
+    const closeTurn = () => {
         awaitingStreamEventRef.current = false;
         turnActiveRef.current = false;
 
-        onRunEnded();
         setIsRunning(false);
         setStreamRequest(null);
+    };
+
+    const endTurn = () => {
+        onRunEnded();
+        closeTurn();
     };
 
     const failTurn = (errorMessage: string) => {
@@ -125,6 +129,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         eventHandlers: interactionEventHandlers,
         isQuestionPending,
         isTestRunActive,
+        onConnectionLost,
         onRequestAbort,
         onRequestError,
         onRequestSuccess,
@@ -136,7 +141,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
     } = useTestRunInteractions({
         closeStream: () => closeStream(),
         getResumeRequest,
-        onPaused: endTurn,
+        onPaused: closeTurn,
         onResumed: beginTurn,
         placeAssistantContent: (content) => {
             interactionShownRef.current = true;
@@ -236,7 +241,8 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
                 setLastAssistantMessageError('The response ended unexpectedly.');
             }
 
-            endTurn();
+            onConnectionLost();
+            closeTurn();
         },
         onRequestAbort,
         onRequestError: (status, _request, errorCode) => {
@@ -246,7 +252,8 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
 
             const reason = status === null ? 'Connection error occurred' : `HTTP ${status}`;
 
-            failTurn(`Connection to the AI agent test failed: ${reason}`);
+            setLastAssistantMessageError(`Connection to the AI agent test failed: ${reason}`);
+            closeTurn();
         },
         onRequestSuccess,
     });

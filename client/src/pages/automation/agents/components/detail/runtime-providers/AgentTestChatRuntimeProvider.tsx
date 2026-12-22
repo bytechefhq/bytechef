@@ -110,6 +110,7 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
         answerQuestion,
         eventHandlers: interactionEventHandlers,
         isTestRunActive,
+        onConnectionLost,
         onRequestAbort,
         onRequestError,
         onRequestSuccess,
@@ -177,7 +178,7 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
 
     const {close: closeStream, connectionState} = useSSE(streamRequest, {
         eventHandlers,
-        onClose: onRunEnded,
+        onClose: onConnectionLost,
         onRequestAbort,
         onRequestError: (status, _request, errorCode) => {
             if (onRequestError(status, errorCode)) {

@@ -794,6 +794,70 @@ describe('WorkflowTestChatRuntimeProvider', () => {
                 expect(server.stoppedUrls).toHaveLength(1);
             });
 
+            describe.each([
+                ['a started run', startWorkingRun],
+                ['an approved run', startRunResumedByApproval],
+                ['an answered run', startRunResumedByAnswer],
+            ])('and the connection of %s is lost', (_, startRun) => {
+                describe.each([
+                    ['by a network error', () => server.breakStream(), 'The request failed: Connection error occurred'],
+                    ['by the end of its stream', () => server.end(), 'The response ended unexpectedly.'],
+                ])('%s', (_, loseConnection, errorMessage) => {
+                    it.each([
+                        ['the chat is reset', resetChat],
+                        ['the chat is closed', closeChat],
+                        ['the next message is sent', () => sendMessage('Next')],
+                    ])('is stopped once when %s', async (_, endChat) => {
+                        const chat = await startRun();
+
+                        await act(async () => loseConnection());
+                        await waitFor(() => expect(getRuntimeOptions().isRunning).toBe(false));
+
+                        expect(useWorkflowTestChatStore.getState().messages.at(-1)!.content).toBe(errorMessage);
+                        expect(server.stoppedUrls).toEqual([]);
+
+                        await act(async () => endChat(chat));
+
+                        await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+                        expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
+
+                        chat.unmount();
+
+                        expect(server.stoppedUrls).toHaveLength(1);
+                    });
+                });
+            });
+
+            it('leaves the next run alone when the stop of a lost run is answered late', async () => {
+                await startWorkingRun();
+                await act(async () => server.breakStream());
+                await waitFor(() => expect(getRuntimeOptions().isRunning).toBe(false));
+
+                server.holdStops();
+
+                await sendMessage('Next');
+                await act(async () => server.send('start', {jobId: '42'}));
+                await waitFor(() => expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe('42'));
+                await act(async () => server.releaseStops());
+
+                expect(server.stoppedUrls).toEqual([STOP_URL]);
+                expect(server.streamRequests[1].disconnected).toBeUndefined();
+                expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe('42');
+                expect(getRuntimeOptions().isRunning).toBe(true);
+            });
+
+            it('is not stopped when its connection is lost before it started', async () => {
+                const {unmount} = renderChat();
+
+                await sendMessage('Send it');
+                await act(async () => server.breakStream());
+                await waitFor(() => expect(getRuntimeOptions().isRunning).toBe(false));
+
+                unmount();
+
+                expect(stopWorkflowTestSpy).not.toHaveBeenCalled();
+            });
+
             it('ends in the chat when the environment is switched', async () => {
                 await startWorkingRun();
 
@@ -815,7 +879,6 @@ describe('WorkflowTestChatRuntimeProvider', () => {
             it.each([
                 ['a result', () => server.send('result', {job: {outputs: {message: 'Done'}, status: 'COMPLETED'}})],
                 ['an error', () => server.send('error', 'No connection')],
-                ['the end of its stream', () => server.end()],
             ])('is not stopped after %s', async (_, endRun) => {
                 const {providerRef, unmount} = await startWorkingRun();
 

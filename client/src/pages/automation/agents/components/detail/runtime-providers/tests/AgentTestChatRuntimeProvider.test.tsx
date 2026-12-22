@@ -519,10 +519,73 @@ describe('AgentTestChatRuntimeProvider', () => {
             expect(server.stoppedUrls).toHaveLength(1);
         });
 
+        describe.each([
+            ['a started run', startWorkingRun],
+            ['an approved run', startRunResumedByApproval],
+            ['an answered run', startRunResumedByAnswer],
+        ])('and the connection of %s is lost', (_, startRun) => {
+            describe.each([
+                ['by a network error', () => server.breakStream()],
+                ['by the end of its stream', () => server.end()],
+            ])('%s', (_, loseConnection) => {
+                it.each([
+                    ['the chat is cleared', clearChat],
+                    ['the chat is closed', closeChat],
+                    ['the next message is sent', () => sendMessage('Next')],
+                ])('stops it once when %s', async (_, endChat) => {
+                    const view = await startRun();
+
+                    await act(async () => loseConnection());
+                    await waitUntilNotRunning();
+
+                    expect(server.stoppedUrls).toEqual([]);
+
+                    await act(async () => endChat(view));
+
+                    await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+
+                    view.unmount();
+
+                    expect(server.stoppedUrls).toHaveLength(1);
+                });
+            });
+        });
+
+        it('leaves the next run alone when the stop of a lost run is answered late', async () => {
+            await startWorkingRun();
+            await act(async () => server.breakStream());
+            await screen.findByText('The connection to the agent was lost.');
+
+            server.holdStops();
+
+            await sendMessage('Next');
+            await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+            await act(async () => server.send('start', {jobId: '42'}));
+            await act(async () => server.releaseStops());
+            await act(async () => server.send('stream', 'Next answer.'));
+
+            await screen.findByText('Next answer.');
+
+            expect(server.stoppedUrls).toEqual([STOP_URL]);
+            expect(server.streamRequests[1].disconnected).toBeUndefined();
+        });
+
+        it('stops nothing when the connection is lost before the run started', async () => {
+            const {unmount} = render(toChat());
+
+            await sendMessage('Send it');
+            await waitFor(() => expect(server.streamRequests).toHaveLength(1));
+            await act(async () => server.breakStream());
+            await waitUntilNotRunning();
+
+            unmount();
+
+            expect(stopWorkflowTestSpy).not.toHaveBeenCalled();
+        });
+
         it.each([
             ['a result', () => server.send('result', {job: {outputs: {message: 'Done'}, status: 'COMPLETED'}})],
             ['an error', () => server.send('error', 'No connection')],
-            ['the end of its stream', () => server.end()],
         ])('does not stop a run after %s', async (_, endRun) => {
             const {unmount} = await startWorkingRun();
 

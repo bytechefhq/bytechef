@@ -959,6 +959,102 @@ describe('AiAgentTestRuntimeProvider', () => {
             expect(server.stoppedUrls).toHaveLength(1);
         });
 
+        describe.each([
+            ['a started run', undefined],
+            ['an approved run', APPROVAL_EVENT],
+            ['an answered run', QUESTION_EVENT],
+        ])('when the connection of %s is lost', (_, pauseEvent) => {
+            const startWorkingRun = async () => {
+                if (!pauseEvent) {
+                    const view = renderChat();
+
+                    await sendMessage('Send it');
+                    await startRun();
+
+                    return view;
+                }
+
+                const view = await startPausedRun(pauseEvent);
+
+                if (pauseEvent === APPROVAL_EVENT) {
+                    await clickButton('Approve');
+                } else {
+                    await sendMessage('Blue');
+                }
+
+                await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+                await act(async () => server.send('start', {resumed: true, testId: JOB_ID}));
+
+                return view;
+            };
+
+            describe.each([
+                [
+                    'by a network error',
+                    () => server.breakStream(),
+                    'Connection to the AI agent test failed: Connection error occurred',
+                ],
+                ['by the end of its stream', () => server.end(), 'The response ended unexpectedly.'],
+            ])('%s', (_, loseConnection, error) => {
+                it.each([
+                    ['the chat is cancelled', () => cancel()],
+                    ['the chat is closed', async (view: ReturnType<typeof render>) => view.unmount()],
+                    ['the next message is sent', () => sendMessage('Next')],
+                ])('stops it once when %s', async (_, endChat) => {
+                    const view = await startWorkingRun();
+
+                    await act(async () => loseConnection());
+                    await waitUntilNotRunning();
+
+                    expect(getMessages().at(-1)).toMatchObject({status: {error}});
+                    expect(server.stoppedUrls).toEqual([]);
+
+                    await endChat(view);
+
+                    await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+
+                    view.unmount();
+
+                    expect(server.stoppedUrls).toHaveLength(1);
+                });
+            });
+        });
+
+        it('leaves the next run alone when the stop of a lost run is answered late', async () => {
+            renderChat();
+
+            await sendMessage('Send it');
+            await startRun();
+            await act(async () => server.breakStream());
+            await waitUntilNotRunning();
+
+            server.holdStops();
+
+            await sendMessage('Next');
+            await startRun('42');
+            await act(async () => server.releaseStops());
+            await act(async () => server.send('stream', 'Next answer.'));
+
+            await screen.findByText('Next answer.');
+
+            expect(server.stoppedUrls).toEqual([STOP_URL]);
+            expect(server.streamRequests[1].disconnected).toBeUndefined();
+            expect(getRuntimeOptions().isRunning).toBe(true);
+            expect(useTestingModeStore.getState().jobKey).toBe('42');
+        });
+
+        it('stops nothing when the connection is lost before the run started', async () => {
+            const {unmount} = renderChat();
+
+            await sendMessage('Send it');
+            await act(async () => server.breakStream());
+            await waitUntilNotRunning();
+
+            unmount();
+
+            expect(server.stoppedUrls).toEqual([]);
+        });
+
         it('stops a running run once when the chat is closed', async () => {
             const {unmount} = renderChat();
 
