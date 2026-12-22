@@ -347,7 +347,7 @@ class AiAgentTestStreamBridge implements SseStreamBridge {
                     .name(name)
                     .data(data instanceof String ? JsonUtils.write(data) : data));
         } catch (Exception exception) {
-            if (WARNED_EVENTS.contains(name)) {
+            if (WARNED_EVENTS.contains(name) && !ABORTED_MESSAGE.equals(data)) {
                 log.warn("Failed to send SSE '{}' event", name, exception);
             } else if (log.isTraceEnabled()) {
                 log.trace("Failed to send SSE '{}' event: {}", name, exception.getMessage(), exception);
