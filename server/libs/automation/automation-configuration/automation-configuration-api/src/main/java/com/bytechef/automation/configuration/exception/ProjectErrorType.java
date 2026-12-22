@@ -40,6 +40,7 @@ public class ProjectErrorType extends AbstractErrorType {
     public static final ProjectErrorType UPDATE_PROJECT = new ProjectErrorType(113);
     public static final ProjectErrorType ORGANIZATION_TEMPLATES_NOT_AVAILABLE = new ProjectErrorType(114);
     public static final ProjectErrorType ORGANIZATION_TEMPLATE_NOT_FOUND = new ProjectErrorType(115);
+    public static final ProjectErrorType IMPORT_PERMISSION_MISSING = new ProjectErrorType(116);
 
     private ProjectErrorType(int errorKey) {
         super(Project.class, errorKey);
