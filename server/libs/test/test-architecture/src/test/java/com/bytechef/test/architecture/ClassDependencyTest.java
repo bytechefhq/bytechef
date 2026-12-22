@@ -22,7 +22,6 @@ import static com.bytechef.test.architecture.ServerClasses.REPOSITORY_PACKAGE;
 import static com.bytechef.test.architecture.ServerClasses.SERVICE_PACKAGE;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
-import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 import org.junit.jupiter.api.Test;
 
@@ -98,10 +97,10 @@ class ClassDependencyTest {
     @Test
     void testPackagesAreFreeOfCycles() {
         ServerClasses.checkFrozen(
-            slices()
-                .matching("com.bytechef.(**)")
-                .should()
-                .beFreeOfCycles()
+            classes()
+                .that()
+                .resideInAPackage("com.bytechef.*..")
+                .should(PackageCycles.notBeLinkedInACycle())
                 .as("Packages do not depend on each other in a cycle."));
     }
 
