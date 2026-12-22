@@ -21,6 +21,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
@@ -75,6 +76,22 @@ public final class AgentStopSignal {
 
     public static @Nullable AgentStopSignal fetchCurrent() {
         return CURRENT.get();
+    }
+
+    public static void throwIfStopped(@Nullable AgentStopSignal agentStopSignal) {
+        throwIfStopped(agentStopSignal, "The tool was not run, because the agent was stopped.");
+    }
+
+    static void throwIfStopped(@Nullable AgentStopSignal agentStopSignal, String message) {
+        Thread thread = Thread.currentThread();
+
+        if (!thread.isInterrupted() && (agentStopSignal == null || !agentStopSignal.isStopped())) {
+            return;
+        }
+
+        thread.interrupt();
+
+        throw new CancellationException(message);
     }
 
     public void addStopListener(Runnable stopListener) {
