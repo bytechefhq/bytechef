@@ -1,6 +1,7 @@
 import ImportApp from '@/ImportApp';
 import AiHubEnabled from '@/ee/pages/automation/ai-hub/AiHubEnabled';
 import AiHubPageSkeleton from '@/ee/pages/automation/ai-hub/AiHubPageSkeleton';
+import useAiHubSettingsStore from '@/ee/pages/automation/ai-hub/stores/useAiHubSettingsStore';
 import AppEventListSkeleton from '@/ee/pages/embedded/app-events2/components/AppEventListSkeleton';
 import DevelopmentAutomationConfigurationsRedirect from '@/ee/pages/embedded/automation-configurations/DevelopmentAutomationConfigurationsRedirect';
 import ConnectedUserListSkeleton from '@/ee/pages/embedded/connected-users2/components/ConnectedUserListSkeleton';
@@ -66,7 +67,7 @@ import {
 } from '@/shared/navigation/settingsPaths';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {EnvironmentKeys} from '@/shared/queries/platform/environments.queries';
-import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import redirectOutsideDevelopmentEnvironment from '@/shared/util/redirectOutsideDevelopmentEnvironment';
@@ -863,8 +864,31 @@ export const loadEnvironments = async (queryClient: QueryClient) => {
     }
 };
 
-export const redirectAutomationIndex = async (queryClient: QueryClient) =>
-    redirect(await loadAutomationIndexRedirect(queryClient));
+const isAiHubFirstPage = async () => {
+    if (!useAiHubSettingsStore.getState().firstPage) {
+        return false;
+    }
+
+    try {
+        await ensureApplicationInfoLoaded();
+    } catch {
+        return false;
+    }
+
+    const {ai, application} = applicationInfoStore.getState();
+
+    return application?.edition === EditionType.EE && ai.hub.enabled;
+};
+
+export const redirectAutomationIndex = async (queryClient: QueryClient) => {
+    const automationIndexRedirectPath = await loadAutomationIndexRedirect(queryClient);
+
+    if (automationIndexRedirectPath !== AUTOMATION_GETTING_STARTED_ROUTE_PATH && (await isAiHubFirstPage())) {
+        return redirect('ai-hub');
+    }
+
+    return redirect(automationIndexRedirectPath);
+};
 
 export const redirectWhenAssetFilesDisabled = async () => {
     await ensureApplicationInfoLoaded();

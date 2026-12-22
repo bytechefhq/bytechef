@@ -4,8 +4,12 @@ import {devtools, persist} from 'zustand/middleware';
 interface AiHubSettingsStateI {
     artifactsCardCollapsed: boolean;
     artifactsCardHidden: boolean;
+    firstPage: boolean;
+    firstPageMessageDismissed: boolean;
     setArtifactsCardCollapsed: (artifactsCardCollapsed: boolean) => void;
     setArtifactsCardHidden: (artifactsCardHidden: boolean) => void;
+    setFirstPage: (firstPage: boolean) => void;
+    setFirstPageMessageDismissed: (firstPageMessageDismissed: boolean) => void;
 }
 
 const useAiHubSettingsStore = create<AiHubSettingsStateI>()(
@@ -14,10 +18,16 @@ const useAiHubSettingsStore = create<AiHubSettingsStateI>()(
             (set) => ({
                 artifactsCardCollapsed: false,
                 artifactsCardHidden: true,
+                firstPage: false,
+                firstPageMessageDismissed: false,
 
                 setArtifactsCardCollapsed: (artifactsCardCollapsed) => set({artifactsCardCollapsed}),
 
                 setArtifactsCardHidden: (artifactsCardHidden) => set({artifactsCardHidden}),
+
+                setFirstPage: (firstPage) => set({firstPage}),
+
+                setFirstPageMessageDismissed: (firstPageMessageDismissed) => set({firstPageMessageDismissed}),
             }),
             {
                 migrate: (persistedState, version) => {
