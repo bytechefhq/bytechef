@@ -32,7 +32,7 @@ describe('useNewLayout', () => {
     it('returns to the original page with its query when the new layout is turned off', () => {
         const {result} = renderNewLayout('/automation/projects2?categoryId=3');
 
-        expect(result.current.newLayout.canDisable).toBe(true);
+        expect(result.current.newLayout.active).toBe(true);
 
         act(() => result.current.newLayout.disable());
 
@@ -52,14 +52,13 @@ describe('useNewLayout', () => {
         const {result} = renderNewLayout('/automation/projects2');
 
         expect(result.current.flagEnabled).toBe(true);
-        expect(result.current.newLayout.canDisable).toBe(true);
-        expect(result.current.newLayout.canEnable).toBe(false);
+        expect(result.current.newLayout.active).toBe(true);
 
         act(() => result.current.newLayout.disable());
 
         expect(result.current.flagEnabled).toBe(false);
         expect(result.current.location.pathname).toBe('/automation/projects');
-        expect(result.current.newLayout.canEnable).toBe(true);
+        expect(result.current.newLayout.active).toBe(false);
         expect(result.current.newLayout.showCard).toBe(true);
 
         act(() => result.current.newLayout.enable());
@@ -83,7 +82,6 @@ describe('useNewLayout', () => {
 
         const {result} = renderNewLayout('/automation/projects');
 
-        expect(result.current.newLayout.canDisable).toBe(false);
-        expect(result.current.newLayout.canEnable).toBe(false);
+        expect(result.current.newLayout.available).toBe(false);
     });
 });

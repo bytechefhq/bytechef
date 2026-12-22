@@ -50,8 +50,8 @@ const useNewLayout = () => {
     };
 
     return {
-        canDisable: active,
-        canEnable: inactive,
+        active,
+        available: active || inactive,
         disable,
         dismissCard: () => setCardDismissed(true),
         dismissSwitchBackCard: () => setSwitchBackCardDismissed(true),
