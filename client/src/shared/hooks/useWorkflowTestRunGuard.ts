@@ -32,6 +32,7 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
     const isUnloadingRef = useRef(false);
     const latestRunningRef = useRef<boolean>(workflowIsRunning);
     const suppressBeforeUnloadPromptRef = useRef(false);
+    const workingBeforeUnloadRef = useRef(false);
     const workflowTestJobIdRef = useRef<string | undefined>(workingJobId);
 
     const blocker = useBlocker(workflowIsRunning);
@@ -86,6 +87,8 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
     }, [blocker, pendingAction, stopWorkingRun]);
 
     const onBeforeUnload = useCallback((event: BeforeUnloadEvent) => {
+        workingBeforeUnloadRef.current = latestRunningRef.current || hasWorkingWorkflowTestRun();
+
         if (!latestRunningRef.current) {
             return;
         }
@@ -118,7 +121,7 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
     const onPageHide = useCallback(() => {
         isUnloadingRef.current = true;
 
-        if (latestRunningRef.current || hasWorkingWorkflowTestRun()) {
+        if (workingBeforeUnloadRef.current || latestRunningRef.current || hasWorkingWorkflowTestRun()) {
             stopWorkingRun();
         }
     }, [stopWorkingRun]);
