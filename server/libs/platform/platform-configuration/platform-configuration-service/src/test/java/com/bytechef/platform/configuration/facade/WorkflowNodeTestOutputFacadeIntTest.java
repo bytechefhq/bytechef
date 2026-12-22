@@ -65,6 +65,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.domain.OutputResponse;
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
@@ -144,6 +145,9 @@ class WorkflowNodeTestOutputFacadeIntTest {
 
     @Autowired
     private WorkflowTestConfigurationService workflowTestConfigurationService;
+
+    @MockitoBean
+    private WorkflowVariablesResolver workflowVariablesResolver;
 
     @AfterEach
     void afterEach() {
@@ -317,6 +321,55 @@ class WorkflowNodeTestOutputFacadeIntTest {
         assertThat(workflowNodeTestOutputService.fetchWorkflowTestNodeOutput(
             workflow.getId(), "trigger_2", ENVIRONMENT_ID)).isEmpty();
         assertThat(webhookTriggerTestFacade.isWorkflowEnabled(workflowExecutionId)).isTrue();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testSaveClusterElementTestOutputResolvesVariablesInTheElementAndItsSource() {
+        Workflow workflow = createClusterElementVariablesWorkflow();
+
+        when(clusterElementDefinitionService.getClusterElementType("dataStream", 1, "PROCESSOR"))
+            .thenReturn(new ClusterElementType("PROCESSOR", "processor", "Processor"));
+        when(scriptCodeEditorInputProvider.getRootComponentName()).thenReturn("dataStream");
+        when(scriptCodeEditorInputProvider.getScriptInputParameters(
+            anyInt(), anyString(), anyInt(), anyString(), any(), any())).thenReturn(Map.of("row", "value"));
+
+        workflowNodeTestOutputFacade.saveClusterElementTestOutput(
+            workflow.getId(), "dataStream_1", "PROCESSOR", "script_1", ENVIRONMENT_ID);
+
+        ArgumentCaptor<Map<String, ?>> inputParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<String, ?>> sourceInputParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(actionDefinitionFacade).executePerform(
+            eq("script"), eq(1), eq("javascript"), any(), any(), any(), any(), any(),
+            inputParametersArgumentCaptor.capture(), anyMap(), anyMap(), any(), any(), anyBoolean(), any(), any(),
+            any());
+        verify(scriptCodeEditorInputProvider).getScriptInputParameters(
+            eq(1), eq("postgresql"), eq(1), eq("read"), sourceInputParametersArgumentCaptor.capture(), any());
+
+        assertThat(inputParametersArgumentCaptor.getValue()
+            .get("region")).isEqualTo("eu-west-1");
+        assertThat(sourceInputParametersArgumentCaptor.getValue()
+            .get("schema")).isEqualTo("sales");
+    }
+
+    @Test
+    void testSaveWorkflowNodeTestOutputResolvesVariablesInTheClusterElements() {
+        Workflow workflow = createClusterElementVariablesWorkflow();
+
+        workflowNodeTestOutputFacade.saveWorkflowNodeTestOutput(workflow.getId(), "dataStream_1", ENVIRONMENT_ID);
+
+        assertClusterElementVariablesResolved();
+    }
+
+    @Test
+    void testSaveWorkflowNodeTestOutputWithInputParametersResolvesVariablesInTheClusterElements() {
+        Workflow workflow = createClusterElementVariablesWorkflow();
+
+        workflowNodeTestOutputFacade.saveWorkflowNodeTestOutput(
+            workflow.getId(), "dataStream_1", Map.of("key", "value"), ENVIRONMENT_ID);
+
+        assertClusterElementVariablesResolved();
     }
 
     @Test
@@ -721,6 +774,51 @@ class WorkflowNodeTestOutputFacadeIntTest {
         when(triggerDefinition.isOutputSchemaDefined()).thenReturn(outputSchemaDefined);
         when(triggerDefinition.isOutputFunctionDefined()).thenReturn(outputFunctionDefined);
         when(triggerDefinitionService.getTriggerDefinition("webhook", 1, triggerName)).thenReturn(triggerDefinition);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void assertClusterElementVariablesResolved() {
+        ArgumentCaptor<Map<String, ?>> extensionsArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(actionDefinitionFacade).executePerform(
+            eq("dataStream"), eq(1), eq("sync"), any(), any(), any(), any(), any(), anyMap(), anyMap(),
+            extensionsArgumentCaptor.capture(), any(), any(), anyBoolean(), any(), any(), any());
+
+        assertThat(String.valueOf(extensionsArgumentCaptor.getValue()))
+            .contains("schema=sales", "region=eu-west-1")
+            .doesNotContain("vars.");
+    }
+
+    private Workflow createClusterElementVariablesWorkflow() {
+        Workflow workflow = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {
+                            "name": "dataStream_1",
+                            "type": "dataStream/v1/sync",
+                            "parameters": {},
+                            "clusterElements": {
+                                "source": {
+                                    "name": "postgresql_1",
+                                    "type": "postgresql/v1/read",
+                                    "parameters": {"schema": "${vars.SCHEMA}"}
+                                },
+                                "processor": {
+                                    "name": "script_1",
+                                    "type": "script/v1/javascript",
+                                    "parameters": {"region": "${vars.REGION}"}
+                                }
+                            }
+                        }
+                    ]
+                }
+                """);
+
+        when(workflowVariablesResolver.resolveForWorkflow(workflow.getId(), ENVIRONMENT_ID))
+            .thenReturn(Map.of("REGION", "eu-west-1", "SCHEMA", "sales"));
+
+        return workflow;
     }
 
     private Workflow createWorkflow(String definition) {

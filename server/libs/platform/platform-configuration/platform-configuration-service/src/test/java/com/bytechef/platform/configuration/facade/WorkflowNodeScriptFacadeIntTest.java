@@ -47,6 +47,7 @@ import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -221,6 +222,9 @@ class WorkflowNodeScriptFacadeIntTest {
     @Autowired
     private WorkflowTestConfigurationService workflowTestConfigurationService;
 
+    @MockitoBean
+    private WorkflowVariablesResolver workflowVariablesResolver;
+
     @AfterEach
     void afterEach() {
         SecurityContextHolder.clearContext();
@@ -394,6 +398,45 @@ class WorkflowNodeScriptFacadeIntTest {
         assertThat(componentConnection).isNotNull();
         assertThat(componentConnection.connectionId()).isEqualTo(20L);
         assertThat(scriptInput).isEqualTo(Map.of("key", "value"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testGetClusterElementScriptInputResolvesVariablesInTheSource() {
+        Workflow workflow = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {
+                            "name": "dataStream_1",
+                            "type": "dataStream/v1",
+                            "parameters": {},
+                            "clusterElements": {
+                                "source": {
+                                    "name": "postgresql_1",
+                                    "type": "postgresql/v1/read",
+                                    "parameters": {"schema": "${vars.SCHEMA}"}
+                                }
+                            }
+                        }
+                    ]
+                }
+                """);
+
+        when(workflowVariablesResolver.resolveForWorkflow(workflow.getId(), ENVIRONMENT_ID))
+            .thenReturn(Map.of("SCHEMA", "sales"));
+        when(scriptCodeEditorInputProvider.getRootComponentName()).thenReturn("dataStream");
+
+        workflowNodeScriptFacade.getClusterElementScriptInput(
+            workflow.getId(), "dataStream_1", "processor", "script_1", ENVIRONMENT_ID);
+
+        ArgumentCaptor<Map<String, ?>> sourceInputParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(scriptCodeEditorInputProvider).getScriptInputParameters(
+            eq(1), eq("postgresql"), eq(1), eq("read"), sourceInputParametersArgumentCaptor.capture(), any());
+
+        assertThat(sourceInputParametersArgumentCaptor.getValue()
+            .get("schema")).isEqualTo("sales");
     }
 
     @SuppressWarnings("unchecked")
