@@ -15,13 +15,9 @@ const DOCS = {
 const hoisted = vi.hoisted(() => ({
     authorities: [] as string[],
     canCreateProject: false,
-    canDisableNewLayout: false,
-    canEnableNewLayout: false,
     currentType: 0,
-    disableNewLayoutMock: vi.fn(),
     docs: {} as Record<string, string | undefined>,
     edition: 'CE',
-    enableNewLayoutMock: vi.fn(),
     logoutMock: vi.fn(() => Promise.resolve()),
     userGuidingEnabled: false,
 }));
@@ -36,15 +32,6 @@ vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
 
 vi.mock('@/shared/stores/useFeatureFlagsStore', () => ({
     useFeatureFlagsStore: () => () => false,
-}));
-
-vi.mock('../hooks/useNewLayout', () => ({
-    default: () => ({
-        canDisable: hoisted.canDisableNewLayout,
-        canEnable: hoisted.canEnableNewLayout,
-        disable: hoisted.disableNewLayoutMock,
-        enable: hoisted.enableNewLayoutMock,
-    }),
 }));
 
 vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
@@ -104,8 +91,6 @@ describe('AppSidebarFooter', () => {
 
         hoisted.authorities = [];
         hoisted.canCreateProject = false;
-        hoisted.canDisableNewLayout = false;
-        hoisted.canEnableNewLayout = false;
         hoisted.currentType = 0;
         hoisted.docs = {...DOCS};
         hoisted.edition = 'CE';
@@ -137,52 +122,6 @@ describe('AppSidebarFooter', () => {
         expect(screen.getByText('Log Out')).toBeInTheDocument();
         // Email appears in both the trigger and the open menu.
         expect(screen.getAllByText('user@localhost.com').length).toBeGreaterThanOrEqual(2);
-    });
-
-    it('switches back to the old layout only while the new one is on', async () => {
-        const user = userEvent.setup();
-
-        const {unmount} = render(
-            <MemoryRouter>
-                <AppSidebarFooter />
-            </MemoryRouter>
-        );
-
-        await user.click(screen.getByRole('button', {name: 'User menu'}));
-
-        expect(screen.queryByText('Switch to the old layout')).not.toBeInTheDocument();
-
-        unmount();
-
-        hoisted.canDisableNewLayout = true;
-
-        render(
-            <MemoryRouter>
-                <AppSidebarFooter />
-            </MemoryRouter>
-        );
-
-        await user.click(screen.getByRole('button', {name: 'User menu'}));
-        await user.click(screen.getByText('Switch to the old layout'));
-
-        expect(hoisted.disableNewLayoutMock).toHaveBeenCalledOnce();
-    });
-
-    it('switches to the new layout while the old one is on', async () => {
-        hoisted.canEnableNewLayout = true;
-
-        const user = userEvent.setup();
-
-        render(
-            <MemoryRouter>
-                <AppSidebarFooter />
-            </MemoryRouter>
-        );
-
-        await user.click(screen.getByRole('button', {name: 'User menu'}));
-        await user.click(screen.getByText('Switch to the new layout'));
-
-        expect(hoisted.enableNewLayoutMock).toHaveBeenCalledOnce();
     });
 
     it('no longer offers Approval Tasks in the user menu', async () => {

@@ -2,9 +2,8 @@ import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {useSidebar} from '@/components/ui/sidebar';
+import useNewLayout from '@/shared/hooks/useNewLayout';
 import {SparklesIcon, XIcon} from 'lucide-react';
-
-import useNewLayout from './hooks/useNewLayout';
 
 const AppSidebarNewLayoutCard = () => {
     const {isMobile, state, toggleSidebar} = useSidebar();

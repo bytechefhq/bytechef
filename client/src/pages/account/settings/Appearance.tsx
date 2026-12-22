@@ -2,6 +2,7 @@ import Switch from '@/components/Switch/Switch';
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {RadioGroup, RadioGroupItem} from '@/components/ui/radio-group';
 import useAiHubSettingsStore from '@/ee/pages/automation/ai-hub/stores/useAiHubSettingsStore';
+import useNewLayout from '@/shared/hooks/useNewLayout';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useTheme} from '@/shared/providers/theme-provider';
@@ -31,6 +32,13 @@ export default function Appearance() {
         (state) => state.application?.edition === EditionType.EE && state.ai.hub.enabled
     );
 
+    const {
+        active: newLayoutActive,
+        available: newLayoutAvailable,
+        disable: disableNewLayout,
+        enable: enableNewLayout,
+    } = useNewLayout();
+
     const {setTheme, theme} = useTheme();
 
     const form = useForm<AppearanceFormValuesType>({
@@ -43,6 +51,14 @@ export default function Appearance() {
     const handleFirstPageChange = (checked: boolean) => {
         setFirstPage(checked);
         setFirstPageMessageDismissed(true);
+    };
+
+    const handleNewLayoutChange = (checked: boolean) => {
+        if (checked) {
+            enableNewLayout();
+        } else {
+            disableNewLayout();
+        }
     };
 
     return (
@@ -178,6 +194,15 @@ export default function Appearance() {
                             description="Automation starts on the AI Hub instead of Projects or Deployments."
                             label="Open the AI Hub first"
                             onCheckedChange={handleFirstPageChange}
+                        />
+                    )}
+
+                    {newLayoutAvailable && (
+                        <Switch
+                            checked={newLayoutActive}
+                            description="Shows the redesigned pages for connections, executions, settings and more."
+                            label="Use the new layout"
+                            onCheckedChange={handleNewLayoutChange}
                         />
                     )}
                 </form>
