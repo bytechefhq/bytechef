@@ -10,8 +10,10 @@ package com.bytechef.ee.automation.configuration.service;
 import com.bytechef.automation.configuration.domain.TemplateType;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.ee.automation.configuration.domain.OrganizationTemplate;
+import com.bytechef.ee.automation.configuration.exception.OrganizationTemplateErrorType;
 import com.bytechef.ee.automation.configuration.file.storage.OrganizationTemplateFileStorage;
 import com.bytechef.ee.automation.configuration.repository.OrganizationTemplateRepository;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,6 +43,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class OrganizationTemplateServiceImpl implements OrganizationTemplateService {
 
     private static final Logger log = LoggerFactory.getLogger(OrganizationTemplateServiceImpl.class);
+
+    private static final int MAX_LOG_LENGTH = 200;
 
     private final OrganizationTemplateFileStorage organizationTemplateFileStorage;
     private final OrganizationTemplateRepository organizationTemplateRepository;
@@ -125,7 +130,19 @@ public class OrganizationTemplateServiceImpl implements OrganizationTemplateServ
     @Override
     @Transactional(readOnly = true)
     public byte[] getTemplateData(OrganizationTemplate organizationTemplate) {
-        return organizationTemplateFileStorage.readFileToBytes(organizationTemplate.getTemplate());
+        try {
+            return organizationTemplateFileStorage.readFileToBytes(organizationTemplate.getTemplate());
+        } catch (RuntimeException exception) {
+            log.error(
+                "Failed to read organization template file, uuid={}, error={}", organizationTemplate.getUuid(),
+                toLogMessage(exception));
+
+            throw new ConfigurationException(
+                "The template content could not be read. Try again. If it keeps failing, ask an organization admin to "
+                    +
+                    "republish or remove the template.",
+                OrganizationTemplateErrorType.TEMPLATE_NOT_READABLE);
+        }
     }
 
     @Override
@@ -164,7 +181,9 @@ public class OrganizationTemplateServiceImpl implements OrganizationTemplateServ
         try {
             organizationTemplateFileStorage.deleteFile(fileEntry);
         } catch (RuntimeException exception) {
-            log.error("Failed to delete organization template file, fileEntry={}", fileEntry, exception);
+            log.error(
+                "Failed to delete organization template file, name={}, url={}, error={}", fileEntry.getName(),
+                StringUtils.abbreviate(fileEntry.getUrl(), MAX_LOG_LENGTH), toLogMessage(exception));
         }
     }
 
@@ -195,10 +214,18 @@ public class OrganizationTemplateServiceImpl implements OrganizationTemplateServ
             public void afterCompletion(int status) {
                 if (status == STATUS_ROLLED_BACK) {
                     deleteFile(fileEntry);
+                } else if (status == STATUS_UNKNOWN) {
+                    log.warn(
+                        "Kept the organization template file because the commit outcome is unknown, url={}",
+                        StringUtils.abbreviate(fileEntry.getUrl(), MAX_LOG_LENGTH));
                 }
             }
         });
 
         return fileEntry;
+    }
+
+    private static String toLogMessage(RuntimeException exception) {
+        return StringUtils.abbreviate(exception.toString(), MAX_LOG_LENGTH);
     }
 }
