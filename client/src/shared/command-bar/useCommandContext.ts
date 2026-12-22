@@ -12,6 +12,7 @@ import {useStore} from 'zustand';
 export function useCommandContext(): CommandContextI {
     const featureFlagsRef = useRef<((featureFlag: string) => boolean) | undefined>(undefined);
 
+    const assetFileEnabled = useApplicationInfoStore((state) => state.assetFile.enabled);
     const currentType = usePlatformTypeStore((state) => state.currentType);
     const edition = useApplicationInfoStore((state) => state.application?.edition);
     const knowledgeBaseEnabled = useApplicationInfoStore((state) => state.ai.knowledgeBase.enabled);
@@ -36,7 +37,25 @@ export function useCommandContext(): CommandContextI {
     const platformMode = resolvePlatformMode(pathname, currentType);
 
     return useMemo(
-        () => ({edition, environmentId, isFeatureEnabled, knowledgeBaseEnabled, pathname, platformMode, workspaceId}),
-        [edition, environmentId, isFeatureEnabled, knowledgeBaseEnabled, pathname, platformMode, workspaceId]
+        () => ({
+            assetFileEnabled,
+            edition,
+            environmentId,
+            isFeatureEnabled,
+            knowledgeBaseEnabled,
+            pathname,
+            platformMode,
+            workspaceId,
+        }),
+        [
+            assetFileEnabled,
+            edition,
+            environmentId,
+            isFeatureEnabled,
+            knowledgeBaseEnabled,
+            pathname,
+            platformMode,
+            workspaceId,
+        ]
     );
 }

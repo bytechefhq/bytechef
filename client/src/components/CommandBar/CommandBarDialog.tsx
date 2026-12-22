@@ -19,27 +19,35 @@ import {useCommandContext} from '@/shared/command-bar/useCommandContext';
 import {useCommandRecentsStore} from '@/shared/command-bar/useCommandRecentsStore';
 import {collectCommands, useCommandSourceRegistry} from '@/shared/command-bar/useCommandSourceRegistry';
 import {useResolvedChildren} from '@/shared/command-bar/useResolvedChildren';
+import {useRootSearch} from '@/shared/command-bar/useRootSearch';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {defaultFilter} from 'cmdk';
 import {ArrowRightIcon, XIcon} from 'lucide-react';
-import {type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef} from 'react';
+import {type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 
 const UNGROUPED = 'Commands';
 
+const MIN_SEARCH_RESULT_SCORE = 0.0001;
+
 const GROUP_ORDER = [
     'Node',
     'Workflow Editor',
-    'Workflows',
     'Projects',
+    'Workflows',
+    'Agents',
+    'Data Syncs',
     'Connections',
     'Data Tables',
     'Deployments',
     'API Platform',
     'Knowledge Base',
+    'Files',
     UNGROUPED,
     'Navigation',
 ];
+
+const NO_COMMANDS: CommandType[] = [];
 
 function compareGroups(first: string, second: string): number {
     const firstIndex = GROUP_ORDER.indexOf(first);
@@ -51,8 +59,14 @@ function compareGroups(first: string, second: string): number {
     );
 }
 
+function getSearchResultValuePrefix(query: string): string {
+    return `search:${query}:`;
+}
+
 function filterByKeywords(value: string, search: string, keywords?: string[]): number {
-    return defaultFilter(keywords?.join(' ') ?? '', search);
+    const score = defaultFilter(keywords?.join(' ') ?? '', search);
+
+    return value.startsWith(getSearchResultValuePrefix(search)) ? Math.max(score, MIN_SEARCH_RESULT_SCORE) : score;
 }
 
 function getSearchKeywords(command: CommandType): string[] {
@@ -60,7 +74,11 @@ function getSearchKeywords(command: CommandType): string[] {
 }
 
 const CommandBarDialog = () => {
+    const [selectedValue, setSelectedValue] = useState('');
+
+    const commandRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    const selectionMovedRef = useRef(false);
 
     const navigate = useNavigate();
 
@@ -83,13 +101,19 @@ const CommandBarDialog = () => {
 
     const activeCommand = stack.at(-1);
 
+    const rootSearch = useRootSearch(sources, context);
+
     const {
         children: resolvedChildren,
         failed,
         isBelowMinimum,
         isLoading,
         minQueryLength,
-    } = useResolvedChildren(activeCommand?.children, query);
+        resolvedQuery = '',
+    } = useResolvedChildren(activeCommand?.children ?? rootSearch, query);
+
+    const searchResults = activeCommand ? NO_COMMANDS : resolvedChildren;
+    const isRootSearchPending = query.trim().length >= minQueryLength && resolvedQuery !== query;
 
     const commands = useMemo(() => collectCommands(sources, context), [context, sources]);
 
@@ -100,7 +124,10 @@ const CommandBarDialog = () => {
 
         const commandsById = new Map(commands.map((command) => [command.id, command]));
 
+        const searchResultIds = new Set(searchResults.map((searchResult) => searchResult.id));
+
         return (recentsByUserId[String(userId)] ?? [])
+            .filter((recent) => !searchResultIds.has(recent.id))
             .filter((recent) => commandsById.has(recent.id) || commandsById.has(getOriginCommandId(recent.id)))
             .map((recent) => ({
                 actions: recent.actions,
@@ -108,19 +135,27 @@ const CommandBarDialog = () => {
                 id: recent.id,
                 title: recent.title,
             }));
-    }, [commands, recentsByUserId, userId]);
+    }, [commands, recentsByUserId, searchResults, userId]);
 
     const groupedCommands = useMemo(() => {
-        const groups = new Map<string, CommandType[]>();
+        const groups = new Map<string, {command: CommandType; value: string}[]>();
 
-        for (const command of commands) {
-            const group = command.group || UNGROUPED;
+        const entries = [
+            ...searchResults.map((command) => ({
+                command,
+                value: `${getSearchResultValuePrefix(resolvedQuery)}${command.id}`,
+            })),
+            ...commands.map((command) => ({command, value: command.id})),
+        ];
 
-            groups.set(group, [...(groups.get(group) ?? []), command]);
+        for (const entry of entries) {
+            const group = entry.command.group || UNGROUPED;
+
+            groups.set(group, [...(groups.get(group) ?? []), entry]);
         }
 
         return [...groups.entries()].sort(([first], [second]) => compareGroups(first, second));
-    }, [commands]);
+    }, [commands, resolvedQuery, searchResults]);
 
     const handleSelect = useCallback(
         (command: CommandType) => {
@@ -147,6 +182,10 @@ const CommandBarDialog = () => {
 
     const handleKeyDown = useCallback(
         (event: ReactKeyboardEvent<HTMLInputElement>) => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                selectionMovedRef.current = true;
+            }
+
             if (event.key === 'Backspace' && query === '' && stack.length > 0) {
                 event.preventDefault();
 
@@ -154,6 +193,15 @@ const CommandBarDialog = () => {
             }
         },
         [popCommand, query, stack.length]
+    );
+
+    const handleQueryChange = useCallback(
+        (value: string) => {
+            selectionMovedRef.current = false;
+
+            setQuery(value);
+        },
+        [setQuery]
     );
 
     const handleEscapeKeyDown = useCallback(
@@ -215,9 +263,37 @@ const CommandBarDialog = () => {
         return failed ? 'Search failed. Try again.' : 'No results found.';
     }, [failed, isBelowMinimum, isLoading, minQueryLength, resolvedChildren.length]);
 
+    const rootStatusMessage = useMemo(() => {
+        if (isRootSearchPending) {
+            return 'Searching...';
+        }
+
+        return failed ? 'Search failed. Try again.' : 'No results found.';
+    }, [failed, isRootSearchPending]);
+
     useEffect(() => {
         inputRef.current?.focus();
     }, [activeCommand]);
+
+    useEffect(() => {
+        if (searchResults.length === 0) {
+            return;
+        }
+
+        const animationFrameId = requestAnimationFrame(() => {
+            const firstItem = commandRef.current?.querySelector('[cmdk-item]');
+
+            if (!firstItem || selectionMovedRef.current) {
+                return;
+            }
+
+            setSelectedValue(firstItem.getAttribute('data-value') ?? '');
+
+            firstItem.closest('[cmdk-group]')?.scrollIntoView({block: 'nearest'});
+        });
+
+        return () => cancelAnimationFrame(animationFrameId);
+    }, [searchResults]);
 
     return (
         <Dialog onOpenChange={setOpen} open={open}>
@@ -228,15 +304,16 @@ const CommandBarDialog = () => {
                     <Command
                         className="pb-2 **:data-[slot=command-input-wrapper]:h-12 **:data-[slot=command-input-wrapper]:pr-10 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5"
                         filter={filterByKeywords}
+                        onValueChange={setSelectedValue}
+                        ref={commandRef}
                         shouldFilter={!activeCommand}
+                        value={selectedValue}
                     >
                         <CommandInput
                             className="border-none ring-0"
                             onKeyDown={handleKeyDown}
-                            onValueChange={setQuery}
-                            placeholder={
-                                activeCommand ? activeCommand.children.placeholder : 'Type a command or search...'
-                            }
+                            onValueChange={handleQueryChange}
+                            placeholder={(activeCommand?.children ?? rootSearch).placeholder}
                             ref={inputRef}
                             value={query}
                         />
@@ -254,7 +331,7 @@ const CommandBarDialog = () => {
 
                             {!activeCommand && (
                                 <>
-                                    <CommandEmpty>No results found.</CommandEmpty>
+                                    <CommandEmpty>{rootStatusMessage}</CommandEmpty>
 
                                     {recentCommands.length > 0 && (
                                         <CommandGroup heading="Recent">
@@ -266,7 +343,7 @@ const CommandBarDialog = () => {
 
                                     {groupedCommands.map(([group, groupCommands]) => (
                                         <CommandGroup heading={group} key={group}>
-                                            {groupCommands.map((command) => renderCommandItem(command))}
+                                            {groupCommands.map(({command, value}) => renderCommandItem(command, value))}
                                         </CommandGroup>
                                     ))}
                                 </>

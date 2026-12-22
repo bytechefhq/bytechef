@@ -7,6 +7,7 @@ const hoisted = vi.hoisted(() => {
     return {
         storeState: {
             application: {edition: 'CE'} as {edition: string} | null,
+            assetFileEnabled: false,
             currentType: undefined as PlatformType | undefined,
             flags: {} as Record<string, boolean>,
             knowledgeBaseEnabled: false,
@@ -19,6 +20,7 @@ const hoisted = vi.hoisted(() => {
 interface ApplicationInfoStateI {
     ai: {knowledgeBase: {enabled: boolean}};
     application: {edition: string} | null;
+    assetFile: {enabled: boolean};
     featureFlags: Record<string, boolean>;
 }
 
@@ -27,6 +29,7 @@ vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
         selector({
             ai: {knowledgeBase: {enabled: hoisted.storeState.knowledgeBaseEnabled}},
             application: hoisted.storeState.application,
+            assetFile: {enabled: hoisted.storeState.assetFileEnabled},
             featureFlags: hoisted.storeState.localFeatureFlags,
         }),
 }));
@@ -56,6 +59,7 @@ const {featureFlagsStore} = await import('@/shared/stores/useFeatureFlagsStore')
 
 beforeEach(() => {
     hoisted.storeState.application = {edition: 'CE'};
+    hoisted.storeState.assetFileEnabled = false;
     hoisted.storeState.currentType = undefined;
     hoisted.storeState.flags = {};
     hoisted.storeState.knowledgeBaseEnabled = false;
@@ -131,6 +135,14 @@ describe('useCommandContext', () => {
         const {result} = renderHook(() => useCommandContext());
 
         expect(result.current.platformMode).toBe(PlatformType.EMBEDDED);
+    });
+
+    it('exposes whether files are enabled', () => {
+        hoisted.storeState.assetFileEnabled = true;
+
+        const {result} = renderHook(() => useCommandContext());
+
+        expect(result.current.assetFileEnabled).toBe(true);
     });
 
     it('exposes whether the knowledge base is enabled', () => {

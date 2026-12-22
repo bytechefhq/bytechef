@@ -1,11 +1,11 @@
 import CommandBarDialog from '@/components/CommandBar/CommandBarDialog';
 import {usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
-import {type CommandType, type ParentCommandI} from '@/shared/command-bar/types';
+import {type CommandSourceI, type CommandType, type ParentCommandI} from '@/shared/command-bar/types';
 import {useCommandBarStore} from '@/shared/command-bar/useCommandBarStore';
 import {useCommandRecentsStore} from '@/shared/command-bar/useCommandRecentsStore';
 import {registerCommandSource, useCommandSourceRegistry} from '@/shared/command-bar/useCommandSourceRegistry';
 import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
-import {render, screen} from '@testing-library/react';
+import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {DatabaseIcon, type LucideIcon, ZapIcon} from 'lucide-react';
 import {MemoryRouter} from 'react-router-dom';
@@ -619,5 +619,149 @@ describe('CommandBarDialog', () => {
         const headings = [...document.querySelectorAll('[cmdk-group-heading]')].map((heading) => heading.textContent);
 
         expect(headings).toEqual(['Recent', 'Node', 'Workflow Editor', 'Workflows', 'Commands']);
+    });
+
+    describe('root search', () => {
+        const workflowResult: CommandType = {
+            actions: [{to: WORKFLOW_RESULT_ROUTE, type: 'navigate'}],
+            group: 'Workflows',
+            id: 'resource.WORKFLOW.2',
+            subtitle: 'Acme',
+            title: 'Send invoice',
+        };
+
+        const registerSearch = (search: CommandSourceI['search'], commands: CommandType[] = []) =>
+            registerCommandSource({getCommands: () => commands, id: 'test', search});
+
+        const typeQuery = (query: string) =>
+            userEvent.type(screen.getByPlaceholderText('Type a command or search...'), query);
+
+        it('shows resources while typing, without opening a sub-mode', async () => {
+            const search = vi.fn(async () => [workflowResult]);
+
+            registerSearch(search);
+            renderDialog();
+
+            await typeQuery('acme');
+
+            expect(await screen.findByText('Send invoice')).toBeInTheDocument();
+            expect(screen.getByText('Workflows')).toBeInTheDocument();
+            expect(useCommandBarStore.getState().stack).toHaveLength(0);
+            expect(search).toHaveBeenLastCalledWith('acme', expect.any(AbortSignal), expect.anything());
+        });
+
+        it('keeps a result the server matched on text that is not displayed', async () => {
+            registerSearch(async () => [workflowResult]);
+            renderDialog();
+
+            await typeQuery('zzz');
+
+            expect(await screen.findByText('Send invoice')).toBeInTheDocument();
+        });
+
+        it('selects the first result, so Enter opens it instead of a weaker command match', async () => {
+            registerSearch(
+                async () => [workflowResult],
+                [{actions: [{to: '/other', type: 'navigate'}], group: 'Navigation', id: 'nav', title: 'Acme settings'}]
+            );
+            renderDialog();
+
+            await typeQuery('acme');
+            await screen.findByText('Send invoice');
+            await waitFor(() =>
+                expect(screen.getByRole('option', {name: /Send invoice/})).toHaveAttribute('aria-selected', 'true')
+            );
+            await userEvent.keyboard('{Enter}');
+
+            expect(navigateMock).toHaveBeenCalledWith(WORKFLOW_RESULT_ROUTE);
+        });
+
+        it('keeps the selection the user moved to when results arrive', async () => {
+            let resolveSearch: (commands: CommandType[]) => void = () => {};
+
+            const search = vi.fn(() => new Promise<CommandType[]>((resolve) => (resolveSearch = resolve)));
+
+            registerSearch(search, [
+                {actions: [{to: '/first', type: 'navigate'}], id: 'first', title: 'Acme first'},
+                {actions: [{to: '/second', type: 'navigate'}], id: 'second', title: 'Acme second'},
+            ]);
+            renderDialog();
+
+            await typeQuery('acme');
+            await userEvent.keyboard('{ArrowDown}');
+            await waitFor(() => expect(search).toHaveBeenCalled());
+
+            resolveSearch([workflowResult]);
+
+            await screen.findByText('Send invoice');
+            await userEvent.keyboard('{Enter}');
+
+            expect(navigateMock).toHaveBeenCalledWith('/second');
+        });
+
+        it('hides the results of the previous query while the next search runs', async () => {
+            registerSearch((query) =>
+                query === 'acme' ? Promise.resolve([workflowResult]) : new Promise<CommandType[]>(() => {})
+            );
+            renderDialog();
+
+            await typeQuery('acme');
+
+            expect(await screen.findByText('Send invoice')).toBeInTheDocument();
+
+            await userEvent.clear(screen.getByPlaceholderText('Type a command or search...'));
+            await typeQuery('support');
+
+            expect(screen.queryByText('Send invoice')).not.toBeInTheDocument();
+            expect(screen.getByText('Searching...')).toBeInTheDocument();
+        });
+
+        it('does not search below two characters', async () => {
+            const search = vi.fn(async () => [workflowResult]);
+
+            registerSearch(search);
+            renderDialog();
+
+            await typeQuery('a ');
+
+            expect(await screen.findByText('No results found.')).toBeInTheDocument();
+            expect(search).not.toHaveBeenCalled();
+        });
+
+        it('shows that the search is running, then that nothing was found', async () => {
+            registerSearch(async () => []);
+            renderDialog();
+
+            await typeQuery('acme');
+
+            expect(screen.getByText('Searching...')).toBeInTheDocument();
+            expect(await screen.findByText('No results found.')).toBeInTheDocument();
+        });
+
+        it('tells the user when the search failed', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            registerSearch(async () => {
+                throw new Error('network down');
+            });
+            renderDialog();
+
+            await typeQuery('acme');
+
+            expect(await screen.findByText('Search failed. Try again.')).toBeInTheDocument();
+        });
+
+        it('shows a recent that is also a result only once', async () => {
+            addWorkflowRecent();
+
+            registerSearch(async () => [{...workflowResult, title: 'My workflow'}], [openWorkflowCommand()]);
+            renderDialog();
+
+            await typeQuery('my workflow');
+
+            await waitFor(() => expect(screen.queryByText('Recent')).not.toBeInTheDocument());
+
+            expect(screen.getAllByText('My workflow')).toHaveLength(1);
+        });
     });
 });
