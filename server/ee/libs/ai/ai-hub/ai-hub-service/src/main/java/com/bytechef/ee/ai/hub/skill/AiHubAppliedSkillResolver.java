@@ -9,7 +9,7 @@ package com.bytechef.ee.ai.hub.skill;
 
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
-import com.bytechef.platform.ai.skill.facade.AiSkillApiFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
@@ -37,14 +37,14 @@ public class AiHubAppliedSkillResolver {
     private static final String SKILL_FILE_PATH = "SKILL.md";
     private static final String FRONTMATTER_DELIMITER = "---";
 
-    private final AiSkillApiFacade aiSkillApiFacade;
+    private final AiSkillFacade aiSkillFacade;
     private final SecurityContextRehydrator securityContextRehydrator;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public AiHubAppliedSkillResolver(
-        AiSkillApiFacade aiSkillApiFacade, SecurityContextRehydrator securityContextRehydrator) {
+        AiSkillFacade aiSkillFacade, SecurityContextRehydrator securityContextRehydrator) {
 
-        this.aiSkillApiFacade = aiSkillApiFacade;
+        this.aiSkillFacade = aiSkillFacade;
         this.securityContextRehydrator = securityContextRehydrator;
     }
 
@@ -74,7 +74,7 @@ public class AiHubAppliedSkillResolver {
         }
 
         return securityContextRehydrator.withUserSecurityContext(
-            userId, () -> aiSkillApiFacade.getAiSkillFileContent(skillId, path));
+            userId, () -> aiSkillFacade.getAiSkillFileContent(skillId, path));
     }
 
     public static String stripFrontmatter(String skillMd) {
@@ -101,9 +101,9 @@ public class AiHubAppliedSkillResolver {
     }
 
     private AiHubAppliedSkill read(long skillId) {
-        AiSkill aiSkill = aiSkillApiFacade.getAiSkill(skillId);
+        AiSkill aiSkill = aiSkillFacade.getAiSkill(skillId);
 
-        String body = stripFrontmatter(aiSkillApiFacade.getAiSkillFileContent(skillId, SKILL_FILE_PATH));
+        String body = stripFrontmatter(aiSkillFacade.getAiSkillFileContent(skillId, SKILL_FILE_PATH));
 
         boolean truncated = body.length() > MAX_INSTRUCTIONS_LENGTH;
 
