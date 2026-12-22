@@ -536,6 +536,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         @AuditData(key = "workflowId", value = "#workflowId"),
         @AuditData(key = "enabled", value = "#enable")
     })
+    @PreAuthorize("hasPermission(#projectDeploymentId, 'ProjectDeployment', 'DEPLOYMENT_PUSH')")
     public void enableProjectDeploymentWorkflow(long projectDeploymentId, String workflowId, boolean enable) {
         ProjectDeploymentWorkflow projectDeploymentWorkflow =
             projectDeploymentWorkflowService.getProjectDeploymentWorkflow(projectDeploymentId, workflowId);
@@ -553,6 +554,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         @AuditData(key = "environment", value = "#environment"),
         @AuditData(key = "enabled", value = "#enable")
     })
+    @PreAuthorize("hasPermission(#projectId, 'Project', 'DEPLOYMENT_PUSH')")
     public void enableProjectDeploymentWorkflow(
         long projectId, String workflowId, boolean enable, Environment environment) {
 
@@ -571,6 +573,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 
     @Override
     @Transactional(readOnly = true)
+    @PreAuthorize("hasPermission(#id, 'ProjectDeployment', 'WORKFLOW_VIEW')")
     public ProjectDeploymentDTO getProjectDeployment(long id) {
         ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(id);
 
@@ -641,6 +644,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#id, 'Workspace', 'WORKFLOW_VIEW')")
     public List<ProjectDeploymentDTO> getWorkspaceProjectDeployments(
         long id, Long environmentId, Long projectId, Long tagId, boolean includeAllFields) {
 
@@ -824,6 +828,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#id, 'ProjectDeployment', 'DEPLOYMENT_PUSH')")
     public void updateProjectDeploymentTags(long id, List<Tag> tags) {
         projectDeploymentService.update(id, CollectionUtils.map(checkTags(tags), Tag::getId));
     }
@@ -922,6 +927,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#projectDeploymentWorkflow.projectDeploymentId, 'ProjectDeployment', 'DEPLOYMENT_PUSH')")
     public void updateProjectDeploymentWorkflow(ProjectDeploymentWorkflow projectDeploymentWorkflow) {
         ProjectDeploymentWorkflow oldProjectDeploymentWorkflow =
             projectDeploymentWorkflowService.getProjectDeploymentWorkflow(
