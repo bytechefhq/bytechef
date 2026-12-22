@@ -1,24 +1,28 @@
 # ByteChef app
 
-A TanStack Start app that calls ByteChef — actions, tools, workflows and HTTP through bound connections — with one
-app key. Third-party systems are reached only through ByteChef; this app holds no vendor credentials.
+A TanStack Start app that calls ByteChef — actions, tools, workflows and HTTP through the connections it needs — with
+one app key. Third-party systems are reached only through ByteChef; this app holds no vendor credentials.
 
 ## Run
 
 Requires Node.js 22.18 or newer (24 recommended): the development server fails on older Node.js 22 releases.
 
-1. Run `bytechef automation app create --name my-app` here (it creates the app in ByteChef's DEVELOPMENT environment
-   and writes `BYTECHEF_URL` and `BYTECHEF_APP_KEY` into `.env.local` and the app's id and instance id into
-   `.bytechef/app.json`; its first instance requires sign-in unless you pass `--user-auth-mode NONE`, and gets `NONE`
-   when the OAuth2 authorization server is off; see `AGENTS.md`), or copy `.env.example` to
-   `.env.local` and set both, taking the key from an app instance in ByteChef (Rotate key). The shell environment wins over
+1. Run `bytechef automation app create --project <id or name> --name my-app --env-file .env.local` here (it creates
+   the app in that project, in ByteChef's DEVELOPMENT environment, and the project when no project has that name, and
+   writes `BYTECHEF_URL` and the key of the app's preview into `.env.local`), then
+   `bytechef automation app link --app-id <id>` (it writes the app's id and the preview's instance id into
+   `.bytechef/app.json`; see `AGENTS.md`). The app ships only with the project it is in: the first
+   `bytechef automation workflow apply` takes `--project-id <id>`, the project id `app create` printed, and an app
+   whose workflows are code workflows is created after their first `bytechef automation project deploy`, with
+   `--project <id>`. Or, without the CLI, copy `.env.example` to `.env.local` and set both, taking the key from
+   the **Preview** tab of the app in ByteChef (**Create Development key**, or **Rotate Development key** when it has one).
+   The shell environment wins over
    `.env.local`: an exported `BYTECHEF_APP_KEY` replaces the file's value. The scaffolder also wrote a random
    `BYTECHEF_SESSION_SECRET` into `.env.local`; if you copied `.env.example`, set it yourself
    (`openssl rand -base64 48`). It seals the session cookie of signed-in users, stays on the server and is never
    committed.
-   Before the first sign-in, set where the app runs:
-   `bytechef automation app instance update --url http://localhost:3000`. Until the instance has a URL it has no
-   sign-in client, and `/auth/login` answers 503 saying so.
+   Users sign in to the preview through `http://localhost:3000/auth/callback`, so keep the development server on port
+   3000; there is no URL to set.
    On a local ByteChef server, sign-in redirects to the dev `public-url` (`http://127.0.0.1:5173`, the Studio client dev
    server), so that client dev server must be running.
 2. `npm run dev` — in development the home page lists what this app may call and lets you try an action.
@@ -52,7 +56,8 @@ resolve the transitive dependencies afresh.
 The ByteChef workflows behind the app's API endpoints, schedules and background runs are files in this repository,
 under `bytechef/workflows/`, and the repository is their source of truth: change a file, then apply it to ByteChef's
 DEVELOPMENT environment with the `bytechef` CLI. A visual workflow is applied with
-`bytechef automation workflow apply bytechef/workflows/<project>` and published with
+`bytechef automation workflow apply bytechef/workflows/<project>` (the first time with `--project-id <id>`, the app's
+project) and published with
 `bytechef automation project publish bytechef/workflows/<project>`; a code workflow is deployed with
 `bytechef automation project deploy`. `bytechef/workflows/README.md` describes the files. Commit them, but never
 `.bytechef/applied.json`, this checkout's apply state (`.gitignore` already leaves it out). See `AGENTS.md` for the
@@ -84,32 +89,38 @@ and "Try it" are never part of a production build.
   build prints `package-lock.json does not match this npm version` and falls back to `npm install`, which keeps the
   locked versions.
 - After rotating the key in ByteChef, update the host's variable and redeploy.
-- The instance URL registered in ByteChef must be the app's public URL: sign-in returns to `<that URL>/auth/callback`.
+- The URL of the app in its project deployment must be the app's public URL: sign-in returns to
+  `<that URL>/auth/callback`, and until it is set `/auth/login` answers 503 saying so. Set it in ByteChef or with
+  `bytechef automation app instance update --app-id <id> --project-deployment <id> --url <url>`.
 
 ### Tell ByteChef about the deployment
 
-Every command below needs a profile (`--profile`, or `--host` and `--token`) and addresses an app instance: from the
-linked directory, or with `--app-id` and `--instance-id`. `list` and `status` work in every environment; so do the
-deployment commands, with `APP_DEPLOY` in that environment.
+The app ships with its project: publishing the project writes the app's version, with the accepted commit
+of its draft (`bytechef automation app commit set --sha <full sha> --ref <branch>`, or `--app-commit <full sha>` and
+`--app-ref <branch>` on `bytechef automation project publish`; accept the app's needs first),
+and deploying the project creates the app's instance there. A person confirms the app's needs in that deployment and
+switches the app on, on the **Apps** tab of the deployment. Every command below needs a profile (`--profile`, or
+`--host` and `--token`) and addresses an app instance: from the linked directory in DEVELOPMENT, or with `--app-id` and
+`--project-deployment`, which every other environment needs. `list` and `status` work in every environment; so do the
+release commands, with `APP_DEPLOY` in that environment.
 
-- **Record what CI deployed** (any host): `bytechef automation app deployment record --version <name> --commit <sha>
-  --url <url>`. Recording an existing version name with a different commit is refused. List them with
-  `bytechef automation app deployment list`, and the versions with `bytechef automation app version list`.
-- **Let ByteChef deploy it:** set the instance's hosting target and its deployment connection and settings in ByteChef
-  (a Vercel instance needs a Vercel connection and `projectId` and `repository`; a self-hosted instance needs an HTTP
+- **Record what CI released** (any host): `bytechef automation app release record --app-id <id>
+  --project-deployment <id> --commit <sha> --url <url>`. List the releases with `bytechef automation app release list`.
+- **Connect the host:** open the app on the **Apps** tab of the project deployment. A new app starts with the hosting
+  target Self-hosted; set Vercel with **Edit** first when Vercel hosts it. Then set the connection and the settings under
+  **Deployment settings** (a Vercel instance needs a Vercel connection and `projectId` and `repository`; a self-hosted instance needs an HTTP
   Client connection and `deployUrl`; the CLI sets them with `bytechef automation app instance deployment-settings set
-  --connection-id <id> --setting key=value`, in DEVELOPMENT only), then run `bytechef automation app deployment deploy
-  --version <name> --commit <sha> --wait`. `--wait` polls until the deployment is READY, FAILED or CANCELED (up to
-  `--timeout` seconds, default 600) and exits 1 on a failure. `deployment rollback --version <name>` deploys an earlier
-  version again and `deployment cancel` stops one in progress.
+  --app-id <id> --project-deployment <id> --connection-id <id> --setting key=value`). `release cancel` stops a release
+  in progress and `release retry` releases the deployed version again.
 - **Self-hosted without writing an endpoint:** `npm run deploy-agent` runs the reference deploy agent
   (`scripts/deploy-agent.mjs`, one app on one machine). Set `DEPLOY_AGENT_TOKEN` (at least 32 characters) and
   `DEPLOY_COMMAND`, put it behind HTTPS, and use its URL as the instance's `deployUrl`; `AGENTS.md` describes the rest.
 
 ### Reaching people
 
-Members of the instance's workspace open a published app from the App Portal in ByteChef (an administrator turns on
-"Show in App Portal" on the app, and the instance needs an `ACTIVE` status and a URL). The portal lists only apps the
+Members of the instance's workspace open a deployed app from the App Portal in ByteChef. An administrator turns on
+"Show in App Portal" on the app. The app must be active, switched on in a project deployment that is on, and have a URL
+there. The portal lists only apps the
 member may use, so who can open the app follows the instance's visibility and the `APP_USE` scope.
 
 See `AGENTS.md` for how features are built.
