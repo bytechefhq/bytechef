@@ -7,7 +7,6 @@
 
 package com.bytechef.ee.automation.app.facade;
 
-import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 
 /**
@@ -18,6 +17,4 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 public interface ByteChefAppPublishFacade {
 
     ByteChefAppSourceDTO getPublishedSource(long appInstanceId);
-
-    AppDeploymentDTO publish(long appInstanceId, String versionName, String acceptedSha256);
 }

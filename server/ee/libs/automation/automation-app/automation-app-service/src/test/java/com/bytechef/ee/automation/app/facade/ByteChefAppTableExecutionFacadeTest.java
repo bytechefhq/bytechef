@@ -14,17 +14,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.automation.app.domain.App;
-import com.bytechef.ee.automation.app.domain.AppDataTable;
-import com.bytechef.ee.automation.app.domain.AppDataTableOperation;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
+import com.bytechef.ee.automation.app.reach.AppReach;
+import com.bytechef.ee.automation.app.reach.AppReach.TableReach;
+import com.bytechef.ee.automation.app.reach.AppReachResolver;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppUser;
-import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.exception.ConfigurationException;
@@ -33,7 +34,9 @@ import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
-import java.util.Optional;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -64,23 +67,26 @@ class ByteChefAppTableExecutionFacadeTest {
         when(appInstance.getAppId()).thenReturn(1L);
         when(appInstance.getId()).thenReturn(2L);
         when(appInstance.getHostingTarget()).thenReturn(AppHostingTarget.BYTECHEF);
-        when(appInstance.getStatus()).thenReturn(AppInstanceStatus.ACTIVE);
+        when(appInstance.isEnabled()).thenReturn(true);
+        when(appInstance.isInVersion()).thenReturn(true);
+        when(appInstance.isProjectDeploymentEnabled()).thenReturn(true);
 
         App app = mock(App.class);
 
         when(app.getStatus()).thenReturn(AppStatus.ACTIVE);
 
-        AppDataTable binding = mock(AppDataTable.class);
+        TableNeed tableNeed = new TableNeed(
+            "requests", Map.of(), Set.of(AppDataTableOperation.READ), null, List.of(), Map.of());
 
-        when(binding.allows(AppDataTableOperation.READ)).thenReturn(true);
-        when(binding.getKey()).thenReturn("requests");
+        AppReach appReach = new AppReach(
+            List.of(), List.of(), List.of(new TableReach(1L, "requests", tableNeed, 5L)), List.of());
 
-        AppDataTableService appDataTableService = mock(AppDataTableService.class);
         AppInstanceService appInstanceService = mock(AppInstanceService.class);
+        AppReachResolver appReachResolver = mock(AppReachResolver.class);
         AppService appService = mock(AppService.class);
         ExternalInvocationRecorder externalInvocationRecorder = mock(ExternalInvocationRecorder.class);
 
-        when(appDataTableService.fetchBinding(2L, "requests")).thenReturn(Optional.of(binding));
+        when(appReachResolver.getReach(appInstance)).thenReturn(appReach);
         when(appInstanceService.getAppInstance(2L)).thenReturn(appInstance);
         when(appService.getApp(1L)).thenReturn(app);
 
@@ -92,7 +98,7 @@ class ByteChefAppTableExecutionFacadeTest {
             DataTableService.class);
 
         ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade = new ByteChefAppTableExecutionFacadeImpl(
-            appDataTableService, appInstanceService, appService, dataTableRowFacadeProvider,
+            appInstanceService, appReachResolver, appService, dataTableRowFacadeProvider,
             dataTableRowServiceProvider, dataTableServiceProvider, externalInvocationRecorder,
             mock(PlatformTransactionManager.class));
 

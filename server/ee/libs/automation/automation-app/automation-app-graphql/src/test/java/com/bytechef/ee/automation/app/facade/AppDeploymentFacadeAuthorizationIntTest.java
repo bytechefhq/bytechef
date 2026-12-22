@@ -11,6 +11,7 @@ import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP_INSTANCE;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.DEVELOPMENT_ADMIN;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.EDITOR;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.FOREIGN_APP;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.FOREIGN_APP_INSTANCE;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.OUTSIDER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PRODUCTION_ONLY_VIEWER;
@@ -18,20 +19,23 @@ import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PROD
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.VIEWER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_A;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_ADMIN;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.assertErrorType;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticate;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticateAnonymously;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.newAppInstance;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
@@ -39,20 +43,26 @@ import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.access.AccessDeniedException;
@@ -70,10 +80,16 @@ import org.springframework.test.context.ActiveProfiles;
  * @author Ivica Cardic
  */
 @ActiveProfiles("testint")
+@ExtendWith(ObjectMapperSetupExtension.class)
 @SpringBootTest(classes = AppAuthorizationTestConfiguration.class, properties = "bytechef.edition=ee")
 class AppDeploymentFacadeAuthorizationIntTest {
 
+    private static final long APP_VERSION = 50L;
     private static final long DEVELOPMENT_APP_INSTANCE = 34L;
+    private static final long FOREIGN_APP_VERSION = 51L;
+
+    private static final List<Long> BATCH_APP_INSTANCES = List.of(
+        APP_INSTANCE, FOREIGN_APP_INSTANCE, DEVELOPMENT_APP_INSTANCE);
 
     @Autowired
     private AppDeploymentFacade appDeploymentFacade;
@@ -94,6 +110,12 @@ class AppDeploymentFacadeAuthorizationIntTest {
     private ConnectionService connectionService;
 
     @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private ProjectService projectService;
+
+    @Autowired
     private UserService userService;
 
     @Autowired
@@ -105,8 +127,8 @@ class AppDeploymentFacadeAuthorizationIntTest {
     @BeforeEach
     void beforeEach() {
         AppAuthorizationFixture.stubTenant(
-            appInstanceService, appService, connectionService, userService, workspaceConnectionRepository,
-            workspaceUserRepository);
+            appInstanceService, appService, connectionService, projectRepository, projectService, userService,
+            workspaceConnectionRepository, workspaceUserRepository);
 
         AppInstance developmentAppInstance = newAppInstance(
             DEVELOPMENT_APP_INSTANCE, APP, WORKSPACE_A, WORKSPACE_ADMIN);
@@ -118,16 +140,13 @@ class AppDeploymentFacadeAuthorizationIntTest {
             .thenReturn(Optional.of(developmentAppInstance));
         when(appInstanceService.getAppInstance(DEVELOPMENT_APP_INSTANCE)).thenReturn(developmentAppInstance);
 
-        when(appVersionService.fetchAppVersion(anyLong(), anyString())).thenReturn(Optional.empty());
-        when(appVersionService.create(any())).thenAnswer(invocation -> {
-            AppVersion appVersion = invocation.getArgument(0);
+        for (AppVersion appVersion : List.of(
+            newAppVersion(APP_VERSION, APP), newAppVersion(FOREIGN_APP_VERSION, FOREIGN_APP))) {
 
-            appVersion.setId(50L);
-            appVersion.setCreatedBy(WORKSPACE_ADMIN);
-            appVersion.setCreatedDate(Instant.now());
+            when(appVersionService.getAppVersion(appVersion.getId())).thenReturn(appVersion);
+            when(appVersionService.fetchAppVersion(appVersion.getAppId(), 1)).thenReturn(Optional.of(appVersion));
+        }
 
-            return appVersion;
-        });
         when(appDeploymentService.create(any())).thenAnswer(invocation -> {
             AppDeployment appDeployment = invocation.getArgument(0);
 
@@ -138,7 +157,6 @@ class AppDeploymentFacadeAuthorizationIntTest {
             return appDeployment;
         });
         when(appDeploymentService.getAppDeployments(anyLong(), anyInt())).thenReturn(List.of());
-        when(appVersionService.getAppVersions(anyLong(), anyInt())).thenReturn(List.of());
     }
 
     @AfterEach
@@ -202,8 +220,8 @@ class AppDeploymentFacadeAuthorizationIntTest {
     void testListingDeploymentsNeedsViewOnTheInstance() {
         authenticate(OUTSIDER);
 
-        assertThatThrownBy(() -> appDeploymentFacade.getDeployments(APP_INSTANCE, 50))
-            .isInstanceOf(AccessDeniedException.class);
+        assertErrorType(
+            () -> appDeploymentFacade.getDeployments(APP_INSTANCE, 50), AppErrorType.APP_INSTANCE_NOT_FOUND);
 
         verify(appDeploymentService, never()).getAppDeployments(anyLong(), anyInt());
 
@@ -216,8 +234,8 @@ class AppDeploymentFacadeAuthorizationIntTest {
     void testReadingTheCurrentDeploymentNeedsViewOnTheInstance() {
         authenticate(OUTSIDER);
 
-        assertThatThrownBy(() -> appDeploymentFacade.getCurrentDeployment(APP_INSTANCE))
-            .isInstanceOf(AccessDeniedException.class);
+        assertErrorType(
+            () -> appDeploymentFacade.getCurrentDeployment(APP_INSTANCE), AppErrorType.APP_INSTANCE_NOT_FOUND);
 
         verify(appDeploymentService, never()).getAppDeployment(anyLong());
 
@@ -227,49 +245,79 @@ class AppDeploymentFacadeAuthorizationIntTest {
     }
 
     @Test
-    void testEditorMayCreateVersionAndViewerMayNot() {
-        authenticate(VIEWER);
+    void testListingTheDeploymentsOfSeveralInstancesLeavesOutTheInstancesTheCallerMayNotSee() {
+        stubBatchReads();
 
-        assertThatThrownBy(() -> appDeploymentFacade.createVersion(APP, "1.0", null, null, null))
-            .isInstanceOf(AccessDeniedException.class);
+        authenticate(WORKSPACE_ADMIN);
 
-        verify(appVersionService, never()).create(any());
-
-        assertThat(appDeploymentFacade.getVersions(APP, 50)).isEmpty();
-
-        authenticate(EDITOR);
-
-        assertThat(appDeploymentFacade.createVersion(APP, "1.0", null, null, null)
-            .id()).isEqualTo(50L);
-    }
-
-    @Test
-    void testCreateVersionPassesOnDeployHeldInOneEnvironmentOnly() {
-        authenticate(PRODUCTION_ONLY_VIEWER);
-
-        assertThatThrownBy(() -> appDeploymentFacade.createVersion(APP, "1.0", null, null, null))
-            .isInstanceOf(AccessDeniedException.class);
-
-        verify(appVersionService, never()).create(any());
+        assertThat(appDeploymentFacade.getDeployments(BATCH_APP_INSTANCES, 50))
+            .containsOnlyKeys(APP_INSTANCE, FOREIGN_APP_INSTANCE, DEVELOPMENT_APP_INSTANCE);
 
         authenticate(DEVELOPMENT_ADMIN);
 
-        assertThat(appDeploymentFacade.createVersion(APP, "1.0", null, null, null)
-            .id()).isEqualTo(50L);
+        assertThat(appDeploymentFacade.getDeployments(BATCH_APP_INSTANCES, 50))
+            .containsOnlyKeys(DEVELOPMENT_APP_INSTANCE);
+
+        authenticate(OUTSIDER);
+
+        assertThat(appDeploymentFacade.getDeployments(BATCH_APP_INSTANCES, 50))
+            .containsOnlyKeys(FOREIGN_APP_INSTANCE);
+        assertThat(appDeploymentFacade.getDeployments(BATCH_APP_INSTANCES, 50)
+            .get(FOREIGN_APP_INSTANCE)).extracting(AppDeploymentDTO::appInstanceId)
+                .containsOnly(FOREIGN_APP_INSTANCE);
+
+        authenticate(PRODUCTION_ONLY_VIEWER);
+
+        assertThat(appDeploymentFacade.getDeployments(BATCH_APP_INSTANCES, 50)).containsOnlyKeys(APP_INSTANCE);
     }
 
     @Test
-    void testListingVersionsNeedsViewOnTheApp() {
+    void testReadingTheCurrentDeploymentsOfSeveralInstancesLeavesOutTheInstancesTheCallerMayNotSee() {
+        stubBatchReads();
+
+        authenticate(WORKSPACE_ADMIN);
+
+        assertThat(appDeploymentFacade.getCurrentDeployments(BATCH_APP_INSTANCES))
+            .containsOnlyKeys(APP_INSTANCE, FOREIGN_APP_INSTANCE, DEVELOPMENT_APP_INSTANCE);
+
+        authenticate(DEVELOPMENT_ADMIN);
+
+        assertThat(appDeploymentFacade.getCurrentDeployments(BATCH_APP_INSTANCES))
+            .containsOnlyKeys(DEVELOPMENT_APP_INSTANCE);
+
         authenticate(OUTSIDER);
 
-        assertThatThrownBy(() -> appDeploymentFacade.getVersions(APP, 50))
+        assertThat(appDeploymentFacade.getCurrentDeployments(BATCH_APP_INSTANCES))
+            .containsOnlyKeys(FOREIGN_APP_INSTANCE);
+
+        authenticateAnonymously();
+
+        assertThatThrownBy(() -> appDeploymentFacade.getCurrentDeployments(BATCH_APP_INSTANCES))
             .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> appDeploymentFacade.getDeployments(BATCH_APP_INSTANCES, 50))
+            .isInstanceOf(AccessDeniedException.class);
+    }
 
-        verify(appVersionService, never()).getAppVersions(anyLong(), anyInt());
+    @Test
+    void testBatchDeploymentReadsMatchTheSingleInstanceReadsForEveryCaller() {
+        stubBatchReads();
 
-        authenticate(VIEWER);
+        for (String login : List.of(
+            VIEWER, EDITOR, WORKSPACE_ADMIN, PRODUCTION_VIEWER, OUTSIDER, DEVELOPMENT_ADMIN, PRODUCTION_ONLY_VIEWER)) {
 
-        assertThat(appDeploymentFacade.getVersions(APP, 50)).isEmpty();
+            authenticate(login);
+
+            List<Long> visibleAppInstanceIds = BATCH_APP_INSTANCES.stream()
+                .filter(this::isVisibleOnItsOwn)
+                .toList();
+
+            assertThat(appDeploymentFacade.getDeployments(BATCH_APP_INSTANCES, 50)
+                .keySet()).as(login)
+                    .containsExactlyInAnyOrderElementsOf(visibleAppInstanceIds);
+            assertThat(appDeploymentFacade.getCurrentDeployments(BATCH_APP_INSTANCES)
+                .keySet()).as(login)
+                    .containsExactlyInAnyOrderElementsOf(visibleAppInstanceIds);
+        }
     }
 
     @Test
@@ -278,27 +326,18 @@ class AppDeploymentFacadeAuthorizationIntTest {
 
         appDeployment.setId(60L);
         appDeployment.setAppInstanceId(APP_INSTANCE);
-        appDeployment.setAppVersionId(50L);
+        appDeployment.setAppVersionId(APP_VERSION);
         appDeployment.setProvider(AppDeploymentProviderType.VERCEL);
         appDeployment.setStatus(AppDeploymentStatus.BUILDING);
         appDeployment.setCreatedBy(WORKSPACE_ADMIN);
         appDeployment.setCreatedDate(Instant.now());
 
-        AppVersion appVersion = new AppVersion();
-
-        appVersion.setId(50L);
-        appVersion.setAppId(APP);
-        appVersion.setName("1.0");
-        appVersion.setCreatedBy(WORKSPACE_ADMIN);
-        appVersion.setCreatedDate(Instant.now());
-
         when(appDeploymentService.getAppDeployment(60L)).thenReturn(appDeployment);
-        when(appVersionService.getAppVersion(50L)).thenReturn(appVersion);
 
         authenticate(OUTSIDER);
 
-        assertThatThrownBy(() -> appDeploymentFacade.getDeployment(APP_INSTANCE, 60L))
-            .isInstanceOf(AccessDeniedException.class);
+        assertErrorType(
+            () -> appDeploymentFacade.getDeployment(APP_INSTANCE, 60L), AppErrorType.APP_INSTANCE_NOT_FOUND);
 
         verify(appDeploymentService, never()).getAppDeployment(anyLong());
 
@@ -306,51 +345,6 @@ class AppDeploymentFacadeAuthorizationIntTest {
 
         assertThat(appDeploymentFacade.getDeployment(APP_INSTANCE, 60L)
             .id()).isEqualTo(60L);
-    }
-
-    @Test
-    void testFetchingAVersionByNameNeedsViewOnTheApp() {
-        authenticate(OUTSIDER);
-
-        assertThatThrownBy(() -> appDeploymentFacade.fetchVersion(APP, "1.0"))
-            .isInstanceOf(AccessDeniedException.class);
-
-        verify(appVersionService, never()).fetchAppVersion(anyLong(), anyString());
-
-        authenticate(VIEWER);
-
-        assertThat(appDeploymentFacade.fetchVersion(APP, "1.0")).isEmpty();
-    }
-
-    @Test
-    void testHostWorkspaceMemberReadsTheVersionsThroughTheInstanceOnly() {
-        authenticate(OUTSIDER);
-
-        assertThatThrownBy(() -> appDeploymentFacade.getVersions(APP, 50))
-            .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> appDeploymentFacade.fetchVersion(APP, "1.0"))
-            .isInstanceOf(AccessDeniedException.class);
-
-        assertThat(appDeploymentFacade.getVersionsForInstance(FOREIGN_APP_INSTANCE, 50)).isEmpty();
-        assertThat(appDeploymentFacade.fetchVersionForInstance(FOREIGN_APP_INSTANCE, "1.0")).isEmpty();
-
-        verify(appVersionService).getAppVersions(APP, 50);
-        verify(appVersionService).fetchAppVersion(APP, "1.0");
-    }
-
-    @Test
-    void testReadingVersionsThroughAnInstanceNeedsViewOnTheInstance() {
-        authenticate(VIEWER);
-
-        assertThatThrownBy(() -> appDeploymentFacade.getVersionsForInstance(FOREIGN_APP_INSTANCE, 50))
-            .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> appDeploymentFacade.fetchVersionForInstance(FOREIGN_APP_INSTANCE, "1.0"))
-            .isInstanceOf(AccessDeniedException.class);
-
-        verify(appVersionService, never()).getAppVersions(anyLong(), anyInt());
-        verify(appVersionService, never()).fetchAppVersion(anyLong(), anyString());
-
-        assertThat(appDeploymentFacade.getVersionsForInstance(APP_INSTANCE, 50)).isEmpty();
     }
 
     @Test
@@ -365,7 +359,78 @@ class AppDeploymentFacadeAuthorizationIntTest {
         assertThat(appDeploymentFacade.isDeploymentProviderAvailable(AppHostingTarget.VERCEL)).isFalse();
     }
 
+    private static AppDeployment newAppDeployment(long id, long appInstanceId) {
+        AppDeployment appDeployment = new AppDeployment();
+
+        appDeployment.setId(id);
+        appDeployment.setAppInstanceId(appInstanceId);
+        appDeployment.setAppVersionId(APP_VERSION);
+        appDeployment.setProvider(AppDeploymentProviderType.VERCEL);
+        appDeployment.setStatus(AppDeploymentStatus.READY);
+        appDeployment.setCreatedBy(WORKSPACE_ADMIN);
+        appDeployment.setCreatedDate(Instant.now());
+
+        return appDeployment;
+    }
+
+    private static AppVersion newAppVersion(long id, long appId) {
+        AppVersion appVersion = new AppVersion();
+
+        appVersion.setId(id);
+        appVersion.setAppId(appId);
+        appVersion.setNeeds(AppNeeds.empty());
+        appVersion.setCreatedBy(WORKSPACE_ADMIN);
+        appVersion.setCreatedDate(Instant.now());
+
+        return appVersion;
+    }
+
+    private boolean isVisibleOnItsOwn(long appInstanceId) {
+        try {
+            appDeploymentFacade.getDeployments(appInstanceId, 50);
+
+            return true;
+        } catch (AccessDeniedException | ConfigurationException exception) {
+            return false;
+        }
+    }
+
+    private void stubBatchReads() {
+        when(appInstanceService.getAppInstancesByIds(any())).thenAnswer(invocation -> {
+            Collection<Long> appInstanceIds = invocation.getArgument(0);
+
+            return appInstanceIds.stream()
+                .map(appInstanceService::fetchAppInstance)
+                .flatMap(Optional::stream)
+                .map(appInstance -> {
+                    appInstance.setCurrentAppDeploymentId(appInstance.getId() + 100);
+
+                    return appInstance;
+                })
+                .toList();
+        });
+        when(appDeploymentService.getAppDeployments(anyCollection())).thenAnswer(invocation -> {
+            Collection<Long> appDeploymentIds = invocation.getArgument(0);
+
+            return appDeploymentIds.stream()
+                .map(appDeploymentId -> newAppDeployment(appDeploymentId, appDeploymentId - 100))
+                .toList();
+        });
+        when(appDeploymentService.getLatestAppDeployments(anyCollection(), anyInt())).thenAnswer(invocation -> {
+            Collection<Long> appInstanceIds = invocation.getArgument(0);
+
+            return appInstanceIds.stream()
+                .map(appInstanceId -> newAppDeployment(appInstanceId + 100, appInstanceId))
+                .toList();
+        });
+        when(appVersionService.getAppVersionsByIds(any())).thenReturn(List.of(newAppVersion(APP_VERSION, APP)));
+    }
+
     private AppDeploymentDTO recordDeployment(long appInstanceId) {
-        return appDeploymentFacade.recordDeployment(appInstanceId, "1.0", "https://crm.example.com", "abc123");
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        appInstance.setProjectVersion(1);
+
+        return appDeploymentFacade.recordDeployment(appInstanceId, "a".repeat(40), "https://crm.example.com");
     }
 }

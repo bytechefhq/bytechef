@@ -12,10 +12,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.file.storage.domain.FileEntry;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -60,7 +61,8 @@ class AppRepositoryIntTest {
             .orElseThrow();
 
         assertThat(found.getStatus()).isEqualTo(AppStatus.ACTIVE);
-        assertThat(found.getVisibility()).isEqualTo(ResourceVisibility.WORKSPACE);
+        assertThat(found.getKind()).isEqualTo(AppKind.STANDALONE);
+        assertThat(found.getProjectId()).isEqualTo(1L);
         assertThat(found.isPortalDiscoverable()).isTrue();
         assertThat(found.getIcon()).isEqualTo(new FileEntry("icon.png", "base64:///app_icons/icon.png"));
         assertThat(found.getCategoryId()).isNull();
@@ -103,52 +105,128 @@ class AppRepositoryIntTest {
     }
 
     @Test
-    void findsByWorkspaceAndOrdersByName() {
+    void findByIdFillsTheWorkspaceOfTheProjectAndSaveDoesNotWriteIt() {
+        App saved = appRepository.save(newApp("crm-dashboard"));
+
+        App found = appRepository.findById(saved.getId())
+            .orElseThrow();
+
+        assertThat(found.getWorkspaceId()).isEqualTo(1L);
+
+        found.setWorkspaceId(2L);
+        found.setDescription("changed");
+
+        appRepository.save(found);
+
+        App reloaded = appRepository.findById(saved.getId())
+            .orElseThrow();
+
+        assertThat(reloaded.getDescription()).isEqualTo("changed");
+        assertThat(reloaded.getWorkspaceId()).isEqualTo(1L);
+    }
+
+    @Test
+    void everyFinderFillsTheWorkspaceAndTheTags() {
+        Long tagId = jdbcTemplate.queryForObject(
+            """
+                INSERT INTO tag (name, created_date, created_by, last_modified_date, last_modified_by, version)
+                VALUES ('crm', now(), 'test', now(), 'test', 0)
+                RETURNING id
+                """,
+            Long.class);
+
+        try {
+            App app = newApp("crm-dashboard");
+
+            app.setTagIds(List.of(Objects.requireNonNull(tagId)));
+
+            App saved = appRepository.save(app);
+
+            List<App> foundApps = new ArrayList<>();
+
+            foundApps.add(
+                appRepository.findById(saved.getId())
+                    .orElseThrow());
+            foundApps.add(
+                appRepository.findByProjectIdAndUuid(1L, saved.getUuid())
+                    .orElseThrow());
+            foundApps.add(
+                appRepository.findInDraftByProjectIdAndName(1L, "crm-dashboard")
+                    .orElseThrow());
+            foundApps.addAll(appRepository.findAll());
+            foundApps.addAll(appRepository.findAllById(List.of(saved.getId())));
+            foundApps.addAll(appRepository.findAllByProjectId(1L));
+            foundApps.addAll(appRepository.findAllInDraftByProjectId(1L));
+            foundApps.addAll(appRepository.findAllInDraftByWorkspaceId(1L));
+
+            assertThat(foundApps).hasSize(8)
+                .allSatisfy(foundApp -> {
+                    assertThat(foundApp.getId()).isEqualTo(saved.getId());
+                    assertThat(foundApp.getWorkspaceId()).isEqualTo(1L);
+                    assertThat(foundApp.getTagIds()).containsExactly(tagId);
+                });
+        } finally {
+            appRepository.deleteAll();
+
+            jdbcTemplate.update("DELETE FROM tag WHERE id = ?", tagId);
+        }
+    }
+
+    @Test
+    void findsByWorkspaceAndProjectOrderedByName() {
         appRepository.save(newApp("zeta"));
         appRepository.save(newApp("alpha"));
 
-        App otherWorkspace = newApp("beta");
+        App otherProject = newApp("beta");
 
-        otherWorkspace.setWorkspaceId(2L);
+        otherProject.setProjectId(2L);
 
-        appRepository.save(otherWorkspace);
+        appRepository.save(otherProject);
 
-        List<App> apps = appRepository.findAllByWorkspaceIdOrderByName(1L);
-
-        assertThat(apps).extracting(App::getName)
+        assertThat(appRepository.findAllInDraftByWorkspaceId(1L)).extracting(App::getName)
             .containsExactly("alpha", "zeta");
+        assertThat(appRepository.findAllInDraftByProjectId(1L)).extracting(App::getName)
+            .containsExactly("alpha", "zeta");
+        assertThat(appRepository.findAllInDraftByProjectId(2L)).extracting(App::getName)
+            .containsExactly("beta");
     }
 
     @Test
-    void findsByUuidAndByWorkspaceAndName() {
+    void testSameUuidInTwoProjects() {
         App saved = appRepository.save(newApp("crm-dashboard"));
 
-        assertThat(appRepository.findByUuid(saved.getUuid())).get()
-            .extracting(App::getId)
-            .isEqualTo(saved.getId());
-        assertThat(appRepository.findByUuid(UUID.randomUUID()
-            .toString())).isEmpty();
-        assertThat(appRepository.findByWorkspaceIdAndName(1L, "crm-dashboard")).get()
-            .extracting(App::getId)
-            .isEqualTo(saved.getId());
-        assertThat(appRepository.findByWorkspaceIdAndName(2L, "crm-dashboard")).isEmpty();
+        App otherProject = newApp("crm-dashboard");
+
+        otherProject.setProjectId(2L);
+        otherProject.setUuid(saved.getUuid());
+
+        App otherSaved = appRepository.save(otherProject);
+
+        assertThat(appRepository.findByProjectIdAndUuid(1L, saved.getUuid())).contains(saved);
+        assertThat(appRepository.findByProjectIdAndUuid(2L, saved.getUuid())).contains(otherSaved);
+
+        App sameProject = newApp("support-portal");
+
+        sameProject.setUuid(saved.getUuid());
+
+        assertThatThrownBy(() -> appRepository.save(sameProject)).hasStackTraceContaining("uk_app_uuid");
     }
 
     @Test
-    void rejectsDuplicateNameInSameWorkspace() {
-        appRepository.save(newApp("crm-dashboard"));
+    void rejectsDuplicateNameInTheDraftOfAProject() {
+        App removed = appRepository.save(newApp("crm-dashboard"));
 
-        App duplicate = newApp("crm-dashboard");
+        assertThatThrownBy(() -> appRepository.save(newApp("crm-dashboard")))
+            .hasStackTraceContaining("uk_app_project_name");
 
-        assertThatThrownBy(() -> appRepository.save(duplicate))
-            .hasStackTraceContaining("uk_app_workspace_name");
+        removed.setRemovedId(removed.getId());
 
-        App otherWorkspace = newApp("crm-dashboard");
+        appRepository.save(removed);
 
-        otherWorkspace.setWorkspaceId(2L);
+        App successor = appRepository.save(newApp("crm-dashboard"));
 
-        assertThat(appRepository.save(otherWorkspace)
-            .getId()).isNotNull();
+        assertThat(appRepository.findInDraftByProjectIdAndName(1L, "crm-dashboard")).contains(successor);
+        assertThat(appRepository.findAllByProjectId(1L)).containsExactly(removed, successor);
     }
 
     static App newApp(String name) {
@@ -157,10 +235,10 @@ class AppRepositoryIntTest {
         app.setUuid(UUID.randomUUID()
             .toString());
         app.setName(name);
-        app.setWorkspaceId(1L);
+        app.setProjectId(1L);
         app.setOwnerUserId(1L);
         app.setStatus(AppStatus.DRAFT);
-        app.setVisibility(ResourceVisibility.WORKSPACE);
+        app.setKind(AppKind.STANDALONE);
 
         return app;
     }

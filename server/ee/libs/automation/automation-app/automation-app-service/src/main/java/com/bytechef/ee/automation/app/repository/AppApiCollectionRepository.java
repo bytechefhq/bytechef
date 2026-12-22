@@ -21,9 +21,11 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface AppApiCollectionRepository extends ListCrudRepository<AppApiCollection, Long> {
 
+    List<AppApiCollection> findAllByAppInstanceIdOrderById(long appInstanceId);
+
+    List<AppApiCollection> findAllByAppInstanceIdAndKeyOrderById(long appInstanceId, String key);
+
     List<AppApiCollection> findAllByApiCollectionId(long apiCollectionId);
 
-    List<AppApiCollection> findAllByAppInstanceIdOrderByApiCollectionId(long appInstanceId);
-
-    Optional<AppApiCollection> findByAppInstanceIdAndApiCollectionId(long appInstanceId, long apiCollectionId);
+    Optional<AppApiCollection> findByAppInstanceIdAndKeyAndNeedHash(long appInstanceId, String key, String needHash);
 }

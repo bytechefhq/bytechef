@@ -7,9 +7,16 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.ConflictException;
 import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.file.storage.exception.FileStorageException;
+import java.io.ByteArrayInputStream;
+import java.io.UncheckedIOException;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -46,6 +53,21 @@ final class ByteChefAppSourceFiles {
         });
     }
 
+    ByteChefAppSourceContent read(
+        long appId, FileEntry sourceFile, @Nullable String sourceHash, String description) {
+
+        ByteChefAppSourceContent content = read(appId, sourceFile, description);
+
+        if (sourceHash == null || !content.hasSha256(sourceHash)) {
+            log.warn("A stored source of app {} does not match its hash", appId);
+
+            throw new ConflictException(
+                "%s does not match its hash".formatted(description), AppErrorType.SOURCE_CHANGED);
+        }
+
+        return content;
+    }
+
     FileEntry store(long appId, ByteChefAppSourceContent content) {
         FileEntry sourceFile = appFileStorage.storeSource(content.getBytes());
 
@@ -63,6 +85,19 @@ final class ByteChefAppSourceFiles {
         });
 
         return sourceFile;
+    }
+
+    private ByteChefAppSourceContent read(long appId, FileEntry sourceFile, String description) {
+        try {
+            return ByteChefAppSourceContent.read(new ByteArrayInputStream(appFileStorage.readSource(sourceFile)));
+        } catch (FileStorageException | UncheckedIOException exception) {
+            Class<?> exceptionClass = exception.getClass();
+
+            log.warn("A stored source of app {} cannot be read ({})", appId, exceptionClass.getName());
+
+            throw new ConfigurationException(
+                "%s cannot be read".formatted(description), AppErrorType.SOURCE_FILE_NOT_FOUND);
+        }
     }
 
     private void delete(long appId, List<FileEntry> sourceFiles) {

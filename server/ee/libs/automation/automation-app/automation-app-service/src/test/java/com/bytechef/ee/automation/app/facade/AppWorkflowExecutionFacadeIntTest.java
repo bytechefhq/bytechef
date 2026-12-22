@@ -7,12 +7,14 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import static com.bytechef.ee.automation.app.AppTestFixture.confirmWorkflow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -33,20 +35,31 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.AppTestFixture;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppDeployment;
+import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
+import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.domain.AppVersion;
+import com.bytechef.ee.automation.app.domain.AppWorkflow;
 import com.bytechef.ee.automation.app.dto.AppWorkflowDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunStatus;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.repository.AppRepository;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppUser;
+import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
@@ -62,7 +75,6 @@ import com.bytechef.platform.external.invocation.ExternalInvocationKind;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
@@ -75,6 +87,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeoutException;
@@ -108,6 +121,9 @@ import org.springframework.test.jdbc.JdbcTestUtils;
 @Import(PostgreSQLContainerConfiguration.class)
 class AppWorkflowExecutionFacadeIntTest {
 
+    @Autowired
+    private AppVersionService appVersionService;
+
     private static final Duration DEFAULT_WAIT = Duration.ofSeconds(30);
     private static final long DEPLOYMENT_ID = 11L;
     private static final String CLOSED_INPUT_SCHEMA =
@@ -118,6 +134,7 @@ class AppWorkflowExecutionFacadeIntTest {
     private static final String LEGACY_WORKFLOW_KEY = "legacy_flow";
     private static final long USER_ID = 41L;
     private static final long OTHER_USER_ID = 42L;
+    private static final String PROJECT_UUID = "3c3b6a8e-0000-4000-8000-000000000003";
     private static final String LEGACY_WORKFLOW_UUID = "5d6c1e2f-7a8b-4c9d-9e0f-1a2b3c4d5e6f";
     private static final String OUTPUT_SCHEMA = "{\"type\": \"object\"}";
     private static final String TENANT_ID = "public";
@@ -127,6 +144,9 @@ class AppWorkflowExecutionFacadeIntTest {
 
     @MockitoSpyBean
     private AppCallableWorkflowResolver appCallableWorkflowResolver;
+
+    @Autowired
+    private AppDeploymentService appDeploymentService;
 
     @Autowired
     private AppRepository appRepository;
@@ -206,8 +226,7 @@ class AppWorkflowExecutionFacadeIntTest {
         when(jobService.getJob(JOB_ID)).thenReturn(job);
         when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
 
-        appWorkflowService.bind(appInstanceService.getAppInstance(appInstanceIdA), WORKFLOW_KEY, DEPLOYMENT_ID,
-            WORKFLOW_UUID);
+        bindWorkflow(appInstanceIdA, WORKFLOW_KEY, WORKFLOW_UUID);
 
         authenticateAs(appIdA);
     }
@@ -445,17 +464,59 @@ class AppWorkflowExecutionFacadeIntTest {
 
     @Test
     void testUnparseableInputSchemaIsUnavailable() {
-        doReturn(
-            Optional.of(
-                new CallableWorkflow(
-                    WORKFLOW_ID, "trigger_1", "Approve refund", null, "{not json", null, Map.of())))
-                        .when(appCallableWorkflowResolver)
-                        .resolve(1L, Environment.PRODUCTION, DEPLOYMENT_ID, WORKFLOW_UUID);
+        doReturn(new CallableWorkflow(WORKFLOW_ID, "trigger_1", "Approve refund", null, "{not json", null, Map.of()))
+            .when(appCallableWorkflowResolver)
+            .getCallableWorkflow(eq(1L), eq(Environment.PRODUCTION), any());
 
         assertConfigurationError(() -> executeWorkflow(null), AppErrorType.APP_WORKFLOW_UNAVAILABLE);
         assertThatThrownBy(() -> executeWorkflow(null)).hasCauseInstanceOf(IllegalArgumentException.class);
 
         verifyNoInteractions(principalJobFacade);
+    }
+
+    @Test
+    void testWorkflowOfTheReleasedVersionRunsOnlyWhileItsReleaseRuns() {
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceIdA);
+        AppWorkflow onlineBinding = appWorkflowService.fetchBinding(appInstanceIdA, WORKFLOW_KEY)
+            .orElseThrow();
+
+        WorkflowNeed onlineNeed = JsonUtils.read(onlineBinding.getNeed(), WorkflowNeed.class);
+        WorkflowNeed releasedNeed = new WorkflowNeed(onlineNeed.projectUuid(), LEGACY_WORKFLOW_UUID, null, null);
+
+        int projectVersion = Objects.requireNonNull(appInstance.getProjectVersion());
+
+        AppVersion onlineAppVersion = appVersionService.fetchAppVersion(appIdA, projectVersion)
+            .orElseThrow();
+        AppVersion releasedAppVersion = newAppTestFixture().publish(
+            appIdA, new AppNeeds(Map.of(WORKFLOW_KEY, releasedNeed), Map.of(), Map.of(), Map.of()),
+            projectVersion + 1);
+
+        appWorkflowService.confirm(appInstanceIdA, WORKFLOW_KEY, releasedNeed, DEPLOYMENT_ID);
+
+        jdbcTemplate.update("UPDATE app_instance SET deployment_connection_id = 99 WHERE id = ?", appInstanceIdA);
+
+        AppDeployment onlineAppDeployment = createAppDeployment(onlineAppVersion, AppDeploymentStatus.READY);
+
+        appInstanceService.updateCurrentAppDeployment(appInstanceIdA, onlineAppDeployment.getId());
+
+        AppDeployment release = createAppDeployment(releasedAppVersion, AppDeploymentStatus.QUEUED);
+
+        when(projectWorkflowService.fetchProjectWorkflowWorkflowId(DEPLOYMENT_ID, WORKFLOW_UUID))
+            .thenReturn(Optional.empty());
+        when(projectWorkflowService.fetchProjectWorkflowWorkflowId(DEPLOYMENT_ID, LEGACY_WORKFLOW_UUID))
+            .thenReturn(Optional.of(WORKFLOW_ID));
+
+        assertConfigurationError(() -> executeWorkflow(null), AppErrorType.APP_WORKFLOW_UNAVAILABLE);
+
+        appDeploymentService.updateStatus(release.getId(), AppDeploymentStatus.BUILDING, null, null);
+
+        assertThat(executeWorkflow(null).workflowKey()).isEqualTo(WORKFLOW_KEY);
+        assertThat(appWorkflowExecutionFacade.getWorkflows()).extracting(AppWorkflowDTO::available)
+            .containsExactly(true);
+
+        appDeploymentService.updateStatus(release.getId(), AppDeploymentStatus.FAILED, null, null);
+
+        assertConfigurationError(() -> executeWorkflow(null), AppErrorType.APP_WORKFLOW_UNAVAILABLE);
     }
 
     @Test
@@ -568,8 +629,7 @@ class AppWorkflowExecutionFacadeIntTest {
         when(projectWorkflowService.fetchProjectWorkflowWorkflowId(DEPLOYMENT_ID, LEGACY_WORKFLOW_UUID))
             .thenReturn(Optional.of(WORKFLOW_ID));
 
-        appWorkflowService.bind(appInstanceService.getAppInstance(appInstanceIdA), LEGACY_WORKFLOW_KEY, DEPLOYMENT_ID,
-            LEGACY_WORKFLOW_UUID);
+        bindWorkflow(appInstanceIdA, LEGACY_WORKFLOW_KEY, LEGACY_WORKFLOW_UUID);
 
         when(projectWorkflowService.fetchProjectWorkflowWorkflowId(DEPLOYMENT_ID, LEGACY_WORKFLOW_UUID))
             .thenReturn(Optional.empty());
@@ -598,70 +658,6 @@ class AppWorkflowExecutionFacadeIntTest {
 
         assertThat(appWorkflowExecutionFacade.getWorkflows()).containsExactly(
             new AppWorkflowDTO(WORKFLOW_KEY, "Approve refund", "Asks a manager", null, null, false));
-    }
-
-    @Test
-    void testBindingRefusesWorkflowWithoutSchema() {
-        long appInstanceId = createByteChefAppInstance("no-schema");
-
-        when(workflowService.fetchWorkflow(WORKFLOW_ID)).thenReturn(Optional.of(workflow(null, null)));
-
-        assertConfigurationError(
-            () -> appWorkflowService.bind(
-                appInstanceService.getAppInstance(appInstanceId), WORKFLOW_KEY, DEPLOYMENT_ID, WORKFLOW_UUID),
-            AppErrorType.WORKFLOW_SCHEMA_NOT_CLOSED);
-
-        assertThat(countRows("app_workflow")).isEqualTo(1L);
-    }
-
-    @Test
-    void testBindingRefusesNestedOpenObject() {
-        long appInstanceId = createByteChefAppInstance("nested-open");
-
-        when(workflowService.fetchWorkflow(WORKFLOW_ID)).thenReturn(
-            Optional.of(
-                workflow(
-                    "{\"type\": \"object\", \"additionalProperties\": false, " +
-                        "\"properties\": {\"item\": {\"type\": \"object\"}}}",
-                    null)));
-
-        assertThatThrownBy(
-            () -> appWorkflowService.bind(
-                appInstanceService.getAppInstance(appInstanceId), WORKFLOW_KEY, DEPLOYMENT_ID, WORKFLOW_UUID))
-                    .isInstanceOf(ConfigurationException.class)
-                    .hasMessageContaining("#/properties/item")
-                    .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
-                    .isEqualTo(AppErrorType.WORKFLOW_SCHEMA_NOT_CLOSED.getErrorKey());
-    }
-
-    @Test
-    void testBindingRefusesWorkflowDeclaringTheCaller() {
-        long appInstanceId = createByteChefAppInstance("declares-caller");
-
-        when(workflowService.fetchWorkflow(WORKFLOW_ID)).thenReturn(
-            Optional.of(
-                workflow(
-                    "{\"type\": \"object\", \"additionalProperties\": false, " +
-                        "\"properties\": {\"__caller\": {\"type\": \"string\"}}}",
-                    null)));
-
-        assertConfigurationError(
-            () -> appWorkflowService.bind(
-                appInstanceService.getAppInstance(appInstanceId), WORKFLOW_KEY, DEPLOYMENT_ID, WORKFLOW_UUID),
-            AppErrorType.WORKFLOW_SCHEMA_DECLARES_CALLER);
-    }
-
-    @Test
-    void testBindingAcceptsClosedSchemaOfAByteChefInstance() {
-        long appInstanceId = createByteChefAppInstance("closed");
-
-        when(workflowService.fetchWorkflow(WORKFLOW_ID))
-            .thenReturn(Optional.of(workflow(CLOSED_INPUT_SCHEMA, OUTPUT_SCHEMA)));
-
-        appWorkflowService.bind(
-            appInstanceService.getAppInstance(appInstanceId), WORKFLOW_KEY, DEPLOYMENT_ID, WORKFLOW_UUID);
-
-        assertThat(appWorkflowService.fetchBinding(appInstanceId, WORKFLOW_KEY)).isPresent();
     }
 
     @Test
@@ -892,10 +888,32 @@ class AppWorkflowExecutionFacadeIntTest {
         when(workflowService.fetchWorkflow(WORKFLOW_ID))
             .thenReturn(Optional.of(workflow(CLOSED_INPUT_SCHEMA, OUTPUT_SCHEMA)));
 
-        appWorkflowService.bind(
-            appInstanceService.getAppInstance(appInstanceId), WORKFLOW_KEY, DEPLOYMENT_ID, WORKFLOW_UUID);
+        bindWorkflow(appInstanceId, WORKFLOW_KEY, WORKFLOW_UUID);
 
         return appInstanceId;
+    }
+
+    private void bindWorkflow(long appInstanceId, String workflowKey, String workflowUuid) {
+        confirmWorkflow(
+            appWorkflowService, appInstanceId, workflowKey,
+            new WorkflowNeed(UUID.fromString(PROJECT_UUID), workflowUuid, null, null), DEPLOYMENT_ID);
+
+        newAppTestFixture().nameConfirmedNeeds(appInstanceId);
+    }
+
+    private AppDeployment createAppDeployment(AppVersion appVersion, AppDeploymentStatus status) {
+        AppDeployment appDeployment = new AppDeployment();
+
+        appDeployment.setAppInstanceId(appInstanceIdA);
+        appDeployment.setAppVersionId(appVersion.getId());
+        appDeployment.setProvider(AppDeploymentProviderType.VERCEL);
+        appDeployment.setStatus(status);
+
+        return appDeploymentService.create(appDeployment);
+    }
+
+    private AppTestFixture newAppTestFixture() {
+        return new AppTestFixture(appInstanceService, appService, appVersionService, jdbcTemplate);
     }
 
     private long createByteChefAppInstance(String name) {
@@ -927,8 +945,9 @@ class AppWorkflowExecutionFacadeIntTest {
         long appId = Objects.requireNonNull(appService.create(newApp(name))
             .getId());
 
-        TenantContext.callWithTenantId(TENANT_ID,
-            () -> appInstanceService.create(newAppInstance(appId, hostingTarget)));
+        AppTestFixture appTestFixture = newAppTestFixture();
+
+        appTestFixture.insertAppInstance(appId, Environment.PRODUCTION, hostingTarget);
 
         return appId;
     }
@@ -952,6 +971,7 @@ class AppWorkflowExecutionFacadeIntTest {
         Project project = new Project();
 
         project.setId(3L);
+        project.setUuid(PROJECT_UUID);
         project.setWorkspaceId(1L);
 
         ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
@@ -962,7 +982,11 @@ class AppWorkflowExecutionFacadeIntTest {
         projectDeploymentWorkflow.setWorkflowId(WORKFLOW_ID);
 
         when(projectDeploymentService.fetchProjectDeployment(DEPLOYMENT_ID)).thenReturn(Optional.of(projectDeployment));
+        lenient().when(projectDeploymentService.getProjectDeployment(DEPLOYMENT_ID))
+            .thenReturn(projectDeployment);
         when(projectService.fetchProject(3L)).thenReturn(Optional.of(project));
+        lenient().when(projectService.getProject(3L))
+            .thenReturn(project);
         when(projectWorkflowService.fetchProjectWorkflowWorkflowId(DEPLOYMENT_ID, WORKFLOW_UUID))
             .thenReturn(Optional.of(WORKFLOW_ID));
         when(projectDeploymentWorkflowService.fetchProjectDeploymentWorkflow(DEPLOYMENT_ID, WORKFLOW_ID))
@@ -982,24 +1006,10 @@ class AppWorkflowExecutionFacadeIntTest {
         App app = new App();
 
         app.setName(name);
-        app.setWorkspaceId(1L);
+        app.setProjectId(1L);
         app.setOwnerUserId(1L);
-        app.setVisibility(ResourceVisibility.WORKSPACE);
 
         return app;
-    }
-
-    private static AppInstance newAppInstance(long appId, AppHostingTarget hostingTarget) {
-        AppInstance appInstance = new AppInstance();
-
-        appInstance.setAppId(appId);
-        appInstance.setName("Production");
-        appInstance.setWorkspaceId(1L);
-        appInstance.setEnvironment(Environment.PRODUCTION);
-        appInstance.setOwnerUserId(1L);
-        appInstance.setHostingTarget(hostingTarget);
-
-        return appInstance;
     }
 
     private static Workflow workflow(@Nullable String inputSchema, @Nullable String outputSchema) {

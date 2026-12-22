@@ -149,9 +149,8 @@ public class DeployHookAppDeploymentProvider implements AppDeploymentProvider {
         String gitRef = StringUtils.trimToNull(request.gitRef());
         String gitCommitSha = StringUtils.trimToNull(request.gitCommitSha());
 
-        if (gitRef == null && gitCommitSha == null) {
-            throw new IllegalArgumentException(
-                "A deploy hook deployment needs an app version with a git reference or a git commit");
+        if (gitCommitSha == null) {
+            throw new IllegalArgumentException("A deploy hook deployment needs an app version with a git commit");
         }
 
         Map<String, Object> requestBody = new LinkedHashMap<>();
@@ -162,9 +161,7 @@ public class DeployHookAppDeploymentProvider implements AppDeploymentProvider {
             requestBody.put(REQUEST_GIT_REF, gitRef);
         }
 
-        if (gitCommitSha != null) {
-            requestBody.put(REQUEST_GIT_COMMIT_SHA, gitCommitSha);
-        }
+        requestBody.put(REQUEST_GIT_COMMIT_SHA, gitCommitSha);
 
         String versionName = StringUtils.trimToNull(request.versionName());
 

@@ -16,7 +16,6 @@ import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppCateg
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppHostingTargetModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceSecretKeyModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceStatusModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppStatusModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppUserAuthModeModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppVisibilityModel;
@@ -73,8 +72,10 @@ final class AppManagementModels {
             .environment(EnvironmentModel.valueOf(environment.name()))
             .name(appInstance.name())
             .ownerUserId(appInstance.ownerUserId())
-            .status(AppInstanceStatusModel.valueOf(appInstance.status()
-                .name()))
+            .projectDeploymentId(appInstance.projectDeploymentId())
+            .enabled(appInstance.enabled())
+            .inVersion(appInstance.inVersion())
+            .projectVersion(appInstance.projectVersion())
             .visibility(AppVisibilityModel.valueOf(visibility.name()))
             .hostingTarget(AppHostingTargetModel.valueOf(appInstance.hostingTarget()
                 .name()))

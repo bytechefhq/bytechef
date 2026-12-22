@@ -16,20 +16,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.event.WorkspaceUserRemovedEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
-import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.service.AppFavoriteService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
-import com.bytechef.ee.automation.app.service.AppService;
-import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
 import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.domain.ResourceVisibility;
@@ -73,33 +68,22 @@ class AppWorkspaceUserRemovalListenerTest {
     private AppInstanceUsageService appInstanceUsageService;
 
     @Mock
-    private AppService appService;
-
-    @Mock
     private ResourceGrantService resourceGrantService;
-
-    @Mock
-    private WorkspaceUserService workspaceUserService;
 
     @InjectMocks
     private AppWorkspaceUserRemovalListener listener;
 
     @Test
-    void testRemovalRevokesAppAndInstanceGrantsOfThatWorkspaceOnly() {
-        App app = newApp(100L, OTHER_USER_ID, ResourceVisibility.WORKSPACE);
-        App otherApp = newApp(101L, OTHER_USER_ID, ResourceVisibility.PRIVATE);
+    void testRemovalRevokesInstanceGrantsOfThatWorkspaceOnly() {
         AppInstance instance = newAppInstance(200L, 100L, OTHER_USER_ID, ResourceVisibility.WORKSPACE);
-        AppInstance foreignAppInstance = newAppInstance(201L, 300L, OTHER_USER_ID, ResourceVisibility.PRIVATE);
+        AppInstance otherAppInstance = newAppInstance(201L, 300L, OTHER_USER_ID, ResourceVisibility.PRIVATE);
 
-        when(appService.getApps(WORKSPACE_ID)).thenReturn(List.of(app, otherApp));
-        stubWorkspaceAppInstances(Environment.PRODUCTION, List.of(instance, foreignAppInstance));
+        stubWorkspaceAppInstances(Environment.PRODUCTION, List.of(instance, otherAppInstance));
 
         listener
             .onWorkspaceUserRemoved(new WorkspaceUserRemovedEvent(WORKSPACE_ID, REMOVED_USER_ID, "gone@example.com"));
 
-        verify(resourceGrantService).revokeUserGrants("App", REMOVED_USER_ID, List.of(100L, 101L));
         verify(resourceGrantService).revokeUserGrants("AppInstance", REMOVED_USER_ID, List.of(200L, 201L));
-        verify(appService).getApps(WORKSPACE_ID);
 
         for (Environment environment : Environment.values()) {
             verify(appInstanceService).getWorkspaceAppInstances(WORKSPACE_ID, environment);
@@ -112,11 +96,9 @@ class AppWorkspaceUserRemovalListenerTest {
     void testRemovalDeletesTheUsersFavoritesAndUsageOfTheWorkspacesInstancesOnly() {
         AppInstance instance = newAppInstance(200L, 100L, OTHER_USER_ID, ResourceVisibility.WORKSPACE);
         AppInstance siblingInstance = newAppInstance(201L, 100L, OTHER_USER_ID, ResourceVisibility.WORKSPACE);
-        AppInstance foreignAppInstance = newAppInstance(202L, 300L, OTHER_USER_ID, ResourceVisibility.PRIVATE);
+        AppInstance otherAppInstance = newAppInstance(202L, 300L, OTHER_USER_ID, ResourceVisibility.PRIVATE);
 
-        when(appService.getApps(WORKSPACE_ID))
-            .thenReturn(List.of(newApp(101L, OTHER_USER_ID, ResourceVisibility.WORKSPACE)));
-        stubWorkspaceAppInstances(Environment.PRODUCTION, List.of(instance, siblingInstance, foreignAppInstance));
+        stubWorkspaceAppInstances(Environment.PRODUCTION, List.of(instance, siblingInstance, otherAppInstance));
 
         listener
             .onWorkspaceUserRemoved(new WorkspaceUserRemovedEvent(WORKSPACE_ID, REMOVED_USER_ID, "gone@example.com"));
@@ -127,71 +109,13 @@ class AppWorkspaceUserRemovalListenerTest {
     }
 
     @Test
-    void testRemovalKeepsAFavoriteOfAnAppStillReachableThroughAnotherWorkspace() {
-        AppInstance instance = newAppInstance(200L, 100L, OTHER_USER_ID, ResourceVisibility.WORKSPACE);
-        AppInstance foreignAppInstance = newAppInstance(202L, 300L, OTHER_USER_ID, ResourceVisibility.WORKSPACE);
-        AppInstance otherWorkspaceInstance = newAppInstance(210L, 100L, OTHER_USER_ID, ResourceVisibility.WORKSPACE);
-
-        instance.setStatus(AppInstanceStatus.ACTIVE);
-        foreignAppInstance.setStatus(AppInstanceStatus.ACTIVE);
-        otherWorkspaceInstance.setStatus(AppInstanceStatus.ACTIVE);
-        otherWorkspaceInstance.setWorkspaceId(OTHER_WORKSPACE_ID);
-
-        when(appService.getApps(WORKSPACE_ID)).thenReturn(List.of());
-        stubWorkspaceAppInstances(Environment.PRODUCTION, List.of(instance, foreignAppInstance));
-        when(appInstanceService.getAppInstances(100L)).thenReturn(List.of(instance, otherWorkspaceInstance));
-        when(appInstanceService.getAppInstances(300L)).thenReturn(List.of(foreignAppInstance));
-        when(workspaceUserService.isWorkspaceMember(REMOVED_USER_ID, OTHER_WORKSPACE_ID)).thenReturn(true);
-
-        listener
-            .onWorkspaceUserRemoved(new WorkspaceUserRemovedEvent(WORKSPACE_ID, REMOVED_USER_ID, "gone@example.com"));
-
-        verify(appInstanceUsageService).deleteUsages(REMOVED_USER_ID, List.of(200L, 202L));
-        verify(appFavoriteService).deleteFavorites(REMOVED_USER_ID, List.of(300L));
-        verify(workspaceUserService, never()).isWorkspaceMember(REMOVED_USER_ID, WORKSPACE_ID);
-    }
-
-    @Test
-    void testRemovalDeletesAFavoriteWhenNoOtherWorkspaceOfTheUserHostsAnActiveInstanceOfTheApp() {
-        AppInstance instance = newAppInstance(200L, 100L, OTHER_USER_ID, ResourceVisibility.WORKSPACE);
-        AppInstance suspendedInstance = newAppInstance(210L, 100L, OTHER_USER_ID, ResourceVisibility.WORKSPACE);
-        AppInstance nonMemberWorkspaceInstance = newAppInstance(
-            211L, 100L, OTHER_USER_ID, ResourceVisibility.WORKSPACE);
-
-        instance.setStatus(AppInstanceStatus.ACTIVE);
-        suspendedInstance.setStatus(AppInstanceStatus.SUSPENDED);
-        suspendedInstance.setWorkspaceId(OTHER_WORKSPACE_ID);
-        nonMemberWorkspaceInstance.setStatus(AppInstanceStatus.ACTIVE);
-        nonMemberWorkspaceInstance.setWorkspaceId(NON_MEMBER_WORKSPACE_ID);
-
-        when(appService.getApps(WORKSPACE_ID)).thenReturn(List.of());
-        stubWorkspaceAppInstances(Environment.PRODUCTION, List.of(instance));
-        when(appInstanceService.getAppInstances(100L))
-            .thenReturn(List.of(instance, suspendedInstance, nonMemberWorkspaceInstance));
-        lenient().when(workspaceUserService.isWorkspaceMember(REMOVED_USER_ID, OTHER_WORKSPACE_ID))
-            .thenReturn(true);
-        when(workspaceUserService.isWorkspaceMember(REMOVED_USER_ID, NON_MEMBER_WORKSPACE_ID)).thenReturn(false);
-
-        listener
-            .onWorkspaceUserRemoved(new WorkspaceUserRemovedEvent(WORKSPACE_ID, REMOVED_USER_ID, "gone@example.com"));
-
-        verify(appInstanceUsageService).deleteUsages(REMOVED_USER_ID, List.of(200L));
-        verify(appFavoriteService).deleteFavorites(REMOVED_USER_ID, List.of(100L));
-    }
-
-    @Test
-    void testOwnerLeavingPublishesOwnerLeftForPrivateAppsAndInstancesOnly() {
-        App privateOwnedApp = newApp(100L, REMOVED_USER_ID, ResourceVisibility.PRIVATE);
-        App workspaceOwnedApp = newApp(101L, REMOVED_USER_ID, ResourceVisibility.WORKSPACE);
-        App privateForeignOwnedApp = newApp(102L, OTHER_USER_ID, ResourceVisibility.PRIVATE);
+    void testOwnerLeavingPublishesOwnerLeftForPrivateInstancesOnly() {
         AppInstance privateOwnedInstance = newAppInstance(200L, 100L, REMOVED_USER_ID, ResourceVisibility.PRIVATE);
         AppInstance workspaceOwnedInstance =
             newAppInstance(201L, 100L, REMOVED_USER_ID, ResourceVisibility.WORKSPACE);
         AppInstance privateForeignOwnedInstance =
             newAppInstance(202L, 100L, OTHER_USER_ID, ResourceVisibility.PRIVATE);
 
-        when(appService.getApps(WORKSPACE_ID))
-            .thenReturn(List.of(privateOwnedApp, workspaceOwnedApp, privateForeignOwnedApp));
         stubWorkspaceAppInstances(Environment.DEVELOPMENT,
             List.of(privateOwnedInstance, workspaceOwnedInstance, privateForeignOwnedInstance));
 
@@ -199,12 +123,8 @@ class AppWorkspaceUserRemovalListenerTest {
             .onWorkspaceUserRemoved(new WorkspaceUserRemovedEvent(WORKSPACE_ID, REMOVED_USER_ID, "gone@example.com"));
 
         verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_OWNER_LEFT, 100L, Map.of("userId", REMOVED_USER_ID, "workspaceId", WORKSPACE_ID));
-        verify(appAuditPublisher).publish(
             AppAuditEvent.APP_INSTANCE_OWNER_LEFT, 100L,
             Map.of("appInstanceId", 200L, "userId", REMOVED_USER_ID, "workspaceId", WORKSPACE_ID));
-        verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_OWNER_LEFT), eq(101L), any());
-        verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_OWNER_LEFT), eq(102L), any());
         verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_INSTANCE_OWNER_LEFT), anyLong(), eq(
             Map.of("appInstanceId", 201L, "userId", REMOVED_USER_ID, "workspaceId", WORKSPACE_ID)));
         verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_INSTANCE_OWNER_LEFT), anyLong(), eq(
@@ -213,22 +133,16 @@ class AppWorkspaceUserRemovalListenerTest {
 
     @Test
     void testOwnerLeavingDoesNotChangeVisibilityOrOwner() {
-        App app = newApp(100L, REMOVED_USER_ID, ResourceVisibility.PRIVATE);
         AppInstance appInstance = newAppInstance(200L, 100L, REMOVED_USER_ID, ResourceVisibility.PRIVATE);
 
-        when(appService.getApps(WORKSPACE_ID)).thenReturn(List.of(app));
         stubWorkspaceAppInstances(Environment.PRODUCTION, List.of(appInstance));
 
         listener
             .onWorkspaceUserRemoved(new WorkspaceUserRemovedEvent(WORKSPACE_ID, REMOVED_USER_ID, "gone@example.com"));
 
-        assertThat(app.getOwnerUserId()).isEqualTo(REMOVED_USER_ID);
-        assertThat(app.getVisibility()).isEqualTo(ResourceVisibility.PRIVATE);
         assertThat(appInstance.getOwnerUserId()).isEqualTo(REMOVED_USER_ID);
         assertThat(appInstance.getVisibility()).isEqualTo(ResourceVisibility.PRIVATE);
 
-        verify(appService, never()).updateVisibility(anyLong(), any());
-        verify(appService, never()).update(anyLong(), any(), any());
         verify(appInstanceService, never()).updateVisibility(anyLong(), any());
     }
 
@@ -239,7 +153,6 @@ class AppWorkspaceUserRemovalListenerTest {
 
         registeredInstance.setRegisteredClientId("app-registered");
 
-        when(appService.getApps(WORKSPACE_ID)).thenReturn(List.of());
         stubWorkspaceAppInstances(Environment.STAGING, List.of(registeredInstance, unregisteredInstance));
 
         TransactionSynchronizationManager.initSynchronization();
@@ -269,7 +182,6 @@ class AppWorkspaceUserRemovalListenerTest {
 
         registeredInstance.setRegisteredClientId("app-registered");
 
-        when(appService.getApps(WORKSPACE_ID)).thenReturn(List.of());
         stubWorkspaceAppInstances(Environment.STAGING, List.of(registeredInstance));
 
         TransactionSynchronizationManager.initSynchronization();
@@ -295,17 +207,6 @@ class AppWorkspaceUserRemovalListenerTest {
             lenient().when(appInstanceService.getWorkspaceAppInstances(WORKSPACE_ID, environment))
                 .thenReturn(environment == populatedEnvironment ? appInstances : List.of());
         }
-    }
-
-    private static App newApp(long id, long ownerUserId, ResourceVisibility visibility) {
-        App app = new App();
-
-        app.setId(id);
-        app.setOwnerUserId(ownerUserId);
-        app.setVisibility(visibility);
-        app.setWorkspaceId(WORKSPACE_ID);
-
-        return app;
     }
 
     private static AppInstance newAppInstance(long id, long appId, long ownerUserId, ResourceVisibility visibility) {

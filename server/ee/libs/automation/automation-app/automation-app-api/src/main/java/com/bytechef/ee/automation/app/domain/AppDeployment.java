@@ -50,6 +50,9 @@ public class AppDeployment {
     @Column("finished_date")
     private @Nullable Instant finishedDate;
 
+    @Column("git_commit_sha")
+    private @Nullable String gitCommitSha;
+
     @Id
     private Long id;
 
@@ -61,6 +64,9 @@ public class AppDeployment {
 
     @Column("provider_deployment_id")
     private @Nullable String providerDeploymentId;
+
+    @Column("started_date")
+    private @Nullable Instant startedDate;
 
     @Column
     private int status;
@@ -146,6 +152,14 @@ public class AppDeployment {
         this.finishedDate = finishedDate;
     }
 
+    public @Nullable String getGitCommitSha() {
+        return gitCommitSha;
+    }
+
+    public void setGitCommitSha(@Nullable String gitCommitSha) {
+        this.gitCommitSha = gitCommitSha;
+    }
+
     public Long getId() {
         return id;
     }
@@ -160,6 +174,14 @@ public class AppDeployment {
 
     public void setProviderDeploymentId(@Nullable String providerDeploymentId) {
         this.providerDeploymentId = providerDeploymentId;
+    }
+
+    public @Nullable Instant getStartedDate() {
+        return startedDate;
+    }
+
+    public void setStartedDate(@Nullable Instant startedDate) {
+        this.startedDate = startedDate;
     }
 
     public @Nullable String getUrl() {

@@ -14,7 +14,6 @@ import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
-import com.bytechef.ee.automation.app.domain.AppConnection;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppKeyAccess;
 import com.bytechef.ee.automation.app.domain.AppOperationType;
@@ -24,14 +23,17 @@ import com.bytechef.ee.automation.app.dto.AppContextDTO;
 import com.bytechef.ee.automation.app.dto.AppCurrentUserDTO;
 import com.bytechef.ee.automation.app.dto.AppToolDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.proxy.AppProxyExecutor;
 import com.bytechef.ee.automation.app.proxy.ProxyRequest;
 import com.bytechef.ee.automation.app.proxy.ProxyResponse;
 import com.bytechef.ee.automation.app.proxy.ProxyStorageException;
+import com.bytechef.ee.automation.app.reach.AppReach;
+import com.bytechef.ee.automation.app.reach.AppReach.ConnectionReach;
+import com.bytechef.ee.automation.app.reach.AppReachResolver;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.security.AppUserTokenVerifier;
-import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -66,11 +68,14 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -114,11 +119,11 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
     private static final Pattern METHOD_PATTERN = Pattern.compile("[A-Za-z]{1,16}");
 
     private final ActionDefinitionFacade actionDefinitionFacade;
-    private final AppConnectionService appConnectionService;
     private final AppInstanceService appInstanceService;
     private final AppInstanceUsageService appInstanceUsageService;
     private final ApplicationProperties applicationProperties;
     private final AppProxyExecutor appProxyExecutor;
+    private final AppReachResolver appReachResolver;
     private final AppService appService;
     private final AppUserTokenVerifier appUserTokenVerifier;
     private final ObjectProvider<AuthorizationServerSettings> authorizationServerSettingsProvider;
@@ -138,9 +143,10 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
         "EI", "EI2", "CT_CONSTRUCTOR_THROW"
     })
     public AppExecutionFacadeImpl(
-        ActionDefinitionFacade actionDefinitionFacade, AppConnectionService appConnectionService,
-        AppInstanceService appInstanceService, AppInstanceUsageService appInstanceUsageService,
-        ApplicationProperties applicationProperties, AppProxyExecutor appProxyExecutor, AppService appService,
+        ActionDefinitionFacade actionDefinitionFacade, AppInstanceService appInstanceService,
+        AppInstanceUsageService appInstanceUsageService,
+        ApplicationProperties applicationProperties, AppProxyExecutor appProxyExecutor,
+        AppReachResolver appReachResolver, AppService appService,
         AppUserTokenVerifier appUserTokenVerifier,
         ObjectProvider<AuthorizationServerSettings> authorizationServerSettingsProvider,
         ClusterElementDefinitionFacade clusterElementDefinitionFacade,
@@ -152,11 +158,11 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
         WorkspaceConnectionService workspaceConnectionService, WorkspaceUserService workspaceUserService) {
 
         this.actionDefinitionFacade = actionDefinitionFacade;
-        this.appConnectionService = appConnectionService;
         this.appInstanceService = appInstanceService;
         this.appInstanceUsageService = appInstanceUsageService;
         this.applicationProperties = applicationProperties;
         this.appProxyExecutor = appProxyExecutor;
+        this.appReachResolver = appReachResolver;
         this.appService = appService;
         this.appUserTokenVerifier = appUserTokenVerifier;
         this.authorizationServerSettingsProvider = authorizationServerSettingsProvider;
@@ -218,18 +224,18 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
 
     @Override
     public List<AppActionDTO> getActions() {
-        AppInstance appInstance = resolveApp().appInstance();
+        AppReach appReach = getReach(resolveApp().appInstance());
 
         List<AppActionDTO> actions = new ArrayList<>();
 
-        for (AppConnection binding : appConnectionService.getBindings(appInstance.getId())) {
-            List<String> allowedActionNames = binding.getOperationNames(AppOperationType.ACTION);
+        for (ConnectionReach connectionReach : getFirstOfEachKey(appReach.getConnections())) {
+            List<String> allowedActionNames = getOperationNames(appReach, connectionReach, AppOperationType.ACTION);
 
             if (allowedActionNames.isEmpty()) {
                 continue;
             }
 
-            Connection connection = connectionService.getConnection(binding.getConnectionId());
+            Connection connection = connectionService.getConnection(connectionReach.connectionId());
 
             Optional<ComponentDefinition> componentDefinition = componentDefinitionService.fetchComponentDefinition(
                 connection.getComponentName(), null);
@@ -247,7 +253,7 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
 
                 actions.add(
                     new AppActionDTO(
-                        binding.getBindingKey(), connection.getComponentName(), definition.getName(),
+                        connectionReach.key(), connection.getComponentName(), definition.getName(),
                         definition.getDescription(),
                         generateActionInputSchema(connection.getComponentName(), definition)));
             }
@@ -260,14 +266,19 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
     public List<AppBindingDTO> getBindings() {
         AppInstance appInstance = resolveApp().appInstance();
 
-        return appConnectionService.getBindings(appInstance.getId())
+        AppReach appReach = getReach(appInstance);
+
+        return getFirstOfEachKey(appReach.getConnections())
             .stream()
-            .map(binding -> {
-                Connection connection = connectionService.getConnection(binding.getConnectionId());
+            .map(connectionReach -> {
+                Connection connection = connectionService.getConnection(connectionReach.connectionId());
 
                 Integer componentVersion = fetchLatestVersion(connection.getComponentName()).orElse(null);
 
-                return AppBindingDTO.of(binding, connection, componentVersion);
+                return AppBindingDTO.of(
+                    appInstance.getId(), connectionReach, connection, componentVersion,
+                    getOperationNames(appReach, connectionReach, AppOperationType.ACTION),
+                    getOperationNames(appReach, connectionReach, AppOperationType.TOOL));
             })
             .toList();
     }
@@ -332,18 +343,18 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
 
     @Override
     public List<AppToolDTO> getTools() {
-        AppInstance appInstance = resolveApp().appInstance();
+        AppReach appReach = getReach(resolveApp().appInstance());
 
         List<AppToolDTO> tools = new ArrayList<>();
 
-        for (AppConnection binding : appConnectionService.getBindings(appInstance.getId())) {
-            List<String> allowedToolNames = binding.getOperationNames(AppOperationType.TOOL);
+        for (ConnectionReach connectionReach : getFirstOfEachKey(appReach.getConnections())) {
+            List<String> allowedToolNames = getOperationNames(appReach, connectionReach, AppOperationType.TOOL);
 
             if (allowedToolNames.isEmpty()) {
                 continue;
             }
 
-            Connection connection = connectionService.getConnection(binding.getConnectionId());
+            Connection connection = connectionService.getConnection(connectionReach.connectionId());
 
             Optional<Integer> version = fetchLatestVersion(connection.getComponentName());
 
@@ -360,7 +371,7 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
 
                 tools.add(
                     new AppToolDTO(
-                        flatToolName(binding.getBindingKey(), definition.getName()), binding.getBindingKey(),
+                        flatToolName(connectionReach.key(), definition.getName()), connectionReach.key(),
                         connection.getComponentName(), definition.getName(), definition.getDescription(),
                         generateToolInputSchema(connection.getComponentName(), definition)));
             }
@@ -371,7 +382,7 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
 
     @Override
     public ProxyResponse proxy(String bindingKey, ProxyRequest request) {
-        ResolvedBinding resolved = resolveProxyBinding(bindingKey);
+        ResolvedBinding resolved = resolveProxyBinding(bindingKey, request.method());
 
         String operation = proxyOperationName(request);
 
@@ -440,9 +451,11 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
      * ({@code ClusterElementDefinitionFacadeImpl}) does not validate connection status itself, so a connection that is
      * not ACTIVE must be refused here.
      */
-    private Connection checkAvailable(AppInstance appInstance, AppConnection binding) {
-        Connection connection = connectionService.fetchConnection(binding.getConnectionId())
-            .orElseThrow(() -> unavailable(binding));
+    private Connection checkAvailable(AppInstance appInstance, ConnectionReach connectionReach) {
+        Connection connection = connectionService.fetchConnection(connectionReach.connectionId())
+            .orElseThrow(() -> unavailable(connectionReach));
+
+        ConnectionNeed need = connectionReach.need();
 
         boolean inWorkspace = workspaceConnectionService
             .getWorkspaceConnections(appInstance.getWorkspaceId())
@@ -451,9 +464,11 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
             .anyMatch(workspaceConnectionId -> Objects.equals(workspaceConnectionId, connection.getId()));
 
         if (!inWorkspace || connection.getEnvironmentId() != appInstance.getEnvironmentId()
-            || connection.getStatus() != ConnectionStatus.ACTIVE) {
+            || connection.getStatus() != ConnectionStatus.ACTIVE
+            || !Objects.equals(connection.getComponentName(), need.componentName())
+            || connection.getConnectionVersion() != need.connectionVersion()) {
 
-            throw unavailable(binding);
+            throw unavailable(connectionReach);
         }
 
         return connection;
@@ -492,7 +507,10 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
      */
     private ProxyResponse executeProxy(ResolvedBinding resolved, ProxyRequest request) {
         try {
-            return appProxyExecutor.execute(resolved.binding(), resolved.connection(), request);
+            AppInstance appInstance = resolved.appInstance();
+
+            return appProxyExecutor.execute(
+                appInstance.getId(), resolved.connectionReach(), resolved.connection(), request);
         } catch (ConfigurationException configurationException) {
             throw configurationException;
         } catch (ProxyStorageException proxyStorageException) {
@@ -515,11 +533,11 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
 
     private static void logProxyFailure(String message, ResolvedBinding resolved, Exception exception) {
         AppInstance appInstance = resolved.appInstance();
-        AppConnection binding = resolved.binding();
+        ConnectionReach connectionReach = resolved.connectionReach();
         Connection connection = resolved.connection();
 
         log.warn(
-            "{} for app {}, binding '{}', connection {}", message, appInstance.getAppId(), binding.getBindingKey(),
+            "{} for app {}, binding '{}', connection {}", message, appInstance.getAppId(), connectionReach.key(),
             connection.getId(), exception);
     }
 
@@ -582,7 +600,7 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
         AppInstance appInstance = appInstanceService.getAppInstance(principal.appInstanceId());
         App app = appService.getApp(appInstance.getAppId());
 
-        if (!AppKeyAccess.isAllowed(app.getStatus(), appInstance.getStatus())) {
+        if (!AppKeyAccess.isAllowed(app.getStatus(), appInstance)) {
             throw new ConfigurationException("App is disabled", AppErrorType.APP_DISABLED);
         }
 
@@ -593,38 +611,59 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
         ResolvedApp resolvedApp = resolveApp();
         AppInstance appInstance = resolvedApp.appInstance();
 
-        AppConnection binding = appConnectionService.fetchBinding(appInstance.getId(), bindingKey)
-            .orElseThrow(() -> new ConfigurationException(
-                "Binding '%s' not found".formatted(bindingKey), AppErrorType.APP_CONNECTION_NOT_FOUND));
+        AppReach appReach = getReach(appInstance);
 
-        if (!binding.allows(type, operationName)) {
-            List<String> allowedOperationNames = binding.getOperationNames(type);
+        List<ConnectionReach> connectionReaches = appReach.getConnections(bindingKey);
 
-            throw new ConfigurationException(
-                "'%s' is not allowed on binding '%s'; allowed %s: %s".formatted(
-                    operationName, bindingKey, type == AppOperationType.ACTION ? "actions" : "tools",
-                    allowedOperationNames.isEmpty() ? "none" : String.join(", ", allowedOperationNames)),
-                AppErrorType.APP_OPERATION_NOT_ALLOWED);
+        if (connectionReaches.isEmpty()) {
+            throw newBindingNotFoundException(bindingKey);
         }
 
+        ConnectionReach connectionReach = connectionReaches.stream()
+            .filter(candidateConnectionReach -> candidateConnectionReach.allows(type, operationName))
+            .findFirst()
+            .orElseThrow(() -> {
+                List<String> allowedOperationNames = getOperationNames(appReach, connectionReaches.getFirst(), type);
+
+                return new ConfigurationException(
+                    "'%s' is not allowed on binding '%s'; allowed %s: %s".formatted(
+                        operationName, bindingKey, type == AppOperationType.ACTION ? "actions" : "tools",
+                        allowedOperationNames.isEmpty() ? "none" : String.join(", ", allowedOperationNames)),
+                    AppErrorType.APP_OPERATION_NOT_ALLOWED);
+            });
+
         return new ResolvedBinding(
-            resolvedApp.principal(), appInstance, binding, checkAvailable(appInstance, binding));
+            resolvedApp.principal(), appInstance, connectionReach, checkAvailable(appInstance, connectionReach));
     }
 
     /**
      * Unlike {@link #resolveBinding}, no action or tool allow-list applies: the proxy executor owns the binding's proxy
      * switch and method allow-list, and answers a refusal with the same message format.
      */
-    private ResolvedBinding resolveProxyBinding(String bindingKey) {
+    private ResolvedBinding resolveProxyBinding(String bindingKey, @Nullable String requestMethod) {
         ResolvedApp resolvedApp = resolveApp();
         AppInstance appInstance = resolvedApp.appInstance();
 
-        AppConnection binding = appConnectionService.fetchBinding(appInstance.getId(), bindingKey)
-            .orElseThrow(() -> new ConfigurationException(
-                "Binding '%s' not found".formatted(bindingKey), AppErrorType.APP_CONNECTION_NOT_FOUND));
+        AppReach appReach = getReach(appInstance);
+
+        List<ConnectionReach> connectionReaches = appReach.getConnections(bindingKey);
+
+        if (connectionReaches.isEmpty()) {
+            throw newBindingNotFoundException(bindingKey);
+        }
+
+        String method = requestMethod == null ? "" : requestMethod.toUpperCase(Locale.ROOT);
+
+        ConnectionReach connectionReach = connectionReaches.stream()
+            .filter(candidateConnectionReach -> allowsProxyMethod(candidateConnectionReach, method))
+            .findFirst()
+            .or(() -> connectionReaches.stream()
+                .filter(AppExecutionFacadeImpl::isProxyEnabled)
+                .findFirst())
+            .orElse(connectionReaches.getFirst());
 
         return new ResolvedBinding(
-            resolvedApp.principal(), appInstance, binding, checkAvailable(appInstance, binding));
+            resolvedApp.principal(), appInstance, connectionReach, checkAvailable(appInstance, connectionReach));
     }
 
     /**
@@ -783,16 +822,63 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
         return new ConfigurationException(message, new TimeoutException(message), AppErrorType.APP_EXECUTION_TIMEOUT);
     }
 
-    private static ConfigurationException unavailable(AppConnection binding) {
+    private static ConfigurationException unavailable(ConnectionReach connectionReach) {
         return new ConfigurationException(
-            "Connection of binding '%s' is unavailable".formatted(binding.getBindingKey()),
+            "Connection of binding '%s' is unavailable".formatted(connectionReach.key()),
             AppErrorType.APP_CONNECTION_UNAVAILABLE);
+    }
+
+    private static boolean allowsProxyMethod(ConnectionReach connectionReach, String method) {
+        ConnectionNeed need = connectionReach.need();
+
+        List<String> proxyAllowedMethods = need.proxyAllowedMethods();
+
+        return need.proxyEnabled() && proxyAllowedMethods.contains(method);
+    }
+
+    private static boolean isProxyEnabled(ConnectionReach connectionReach) {
+        ConnectionNeed need = connectionReach.need();
+
+        return need.proxyEnabled();
+    }
+
+    private static List<ConnectionReach> getFirstOfEachKey(List<ConnectionReach> connectionReaches) {
+        Map<String, ConnectionReach> firstConnectionReaches = new LinkedHashMap<>();
+
+        for (ConnectionReach connectionReach : connectionReaches) {
+            firstConnectionReaches.putIfAbsent(connectionReach.key(), connectionReach);
+        }
+
+        return List.copyOf(firstConnectionReaches.values());
+    }
+
+    private static List<String> getOperationNames(
+        AppReach appReach, ConnectionReach connectionReach, AppOperationType type) {
+
+        Set<String> operationNames = new TreeSet<>();
+
+        for (ConnectionReach candidateConnectionReach : appReach.getConnections(connectionReach.key())) {
+            if (candidateConnectionReach.connectionId() == connectionReach.connectionId()) {
+                operationNames.addAll(candidateConnectionReach.getOperationNames(type));
+            }
+        }
+
+        return List.copyOf(operationNames);
+    }
+
+    private AppReach getReach(AppInstance appInstance) {
+        return appReachResolver.getReach(appInstance);
+    }
+
+    private static ConfigurationException newBindingNotFoundException(String bindingKey) {
+        return new ConfigurationException(
+            "Binding '%s' not found".formatted(bindingKey), AppErrorType.APP_CONNECTION_NOT_FOUND);
     }
 
     private record ResolvedApp(AppPrincipal principal, AppInstance appInstance) {
     }
 
     private record ResolvedBinding(
-        AppPrincipal principal, AppInstance appInstance, AppConnection binding, Connection connection) {
+        AppPrincipal principal, AppInstance appInstance, ConnectionReach connectionReach, Connection connection) {
     }
 }

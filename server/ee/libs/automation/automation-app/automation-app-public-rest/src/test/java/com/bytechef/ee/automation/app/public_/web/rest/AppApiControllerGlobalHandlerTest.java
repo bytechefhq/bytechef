@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppFacade;
+import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -50,7 +51,7 @@ class AppApiControllerGlobalHandlerTest {
         };
 
         mockMvc = MockMvcBuilders
-            .standaloneSetup(new AppApiController(appFacade, environmentService))
+            .standaloneSetup(new AppApiController(appFacade, mock(AppPublishReviewFacade.class), environmentService))
             .setControllerAdvice(new GlobalResponseEntityExceptionHandler())
             .build();
     }

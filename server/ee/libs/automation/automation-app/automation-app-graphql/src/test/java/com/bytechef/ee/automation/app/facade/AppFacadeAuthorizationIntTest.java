@@ -8,18 +8,21 @@
 package com.bytechef.ee.automation.app.facade;
 
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP;
-import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP_INSTANCE;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.DEVELOPMENT_ADMIN;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.EDITOR;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.OUTSIDER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PRIVATE_APP;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PRODUCTION_ONLY_VIEWER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PRODUCTION_VIEWER;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PROJECT;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.TENANT_ADMIN;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.VIEWER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_A;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_ADMIN;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.assertErrorType;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticate;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticateAnonymously;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.newApp;
-import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.newAppInstance;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -28,11 +31,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.domain.App;
-import com.bytechef.ee.automation.app.domain.AppHostingTarget;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
-import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
+import com.bytechef.ee.automation.app.dto.AppDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -40,13 +46,16 @@ import com.bytechef.ee.automation.configuration.repository.WorkspaceUserReposito
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.service.ConnectionService;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.user.service.UserService;
 import java.io.ByteArrayInputStream;
+import java.util.List;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.access.AccessDeniedException;
@@ -87,6 +96,12 @@ class AppFacadeAuthorizationIntTest {
     private ConnectionService connectionService;
 
     @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private ProjectService projectService;
+
+    @Autowired
     private UserService userService;
 
     @Autowired
@@ -98,8 +113,8 @@ class AppFacadeAuthorizationIntTest {
     @BeforeEach
     void beforeEach() {
         AppAuthorizationFixture.stubTenant(
-            appInstanceService, appService, connectionService, userService, workspaceConnectionRepository,
-            workspaceUserRepository);
+            appInstanceService, appService, connectionService, projectRepository, projectService, userService,
+            workspaceConnectionRepository, workspaceUserRepository);
     }
 
     @AfterEach
@@ -141,7 +156,7 @@ class AppFacadeAuthorizationIntTest {
         void testMemberOfAnotherWorkspaceIsDeniedGetApp() {
             authenticate(OUTSIDER);
 
-            assertThatThrownBy(() -> appFacade.getApp(APP)).isInstanceOf(AccessDeniedException.class);
+            assertErrorType(() -> appFacade.getApp(APP), AppErrorType.APP_NOT_FOUND);
 
             verify(appService, never()).getApp(anyLong());
         }
@@ -152,6 +167,16 @@ class AppFacadeAuthorizationIntTest {
 
             assertThatThrownBy(() -> appFacade.getApps(WORKSPACE_A))
                 .isInstanceOf(AccessDeniedException.class);
+        }
+
+        @Test
+        void testViewerCanGetProjectApps() {
+            authenticate(VIEWER);
+
+            when(appService.getProjectApps(PROJECT)).thenReturn(List.of(newApp(APP)));
+
+            assertThat(appFacade.getProjectApps(PROJECT)).extracting(AppDTO::id)
+                .containsExactly(APP);
         }
 
         @Test
@@ -168,7 +193,7 @@ class AppFacadeAuthorizationIntTest {
         void testViewerIsDeniedAColleaguesPrivateApp() {
             authenticate(VIEWER);
 
-            assertThatThrownBy(() -> appFacade.getApp(PRIVATE_APP)).isInstanceOf(AccessDeniedException.class);
+            assertErrorType(() -> appFacade.getApp(PRIVATE_APP), AppErrorType.APP_NOT_FOUND);
         }
 
         @Test
@@ -183,7 +208,7 @@ class AppFacadeAuthorizationIntTest {
         void testUnknownAppIsDenied() {
             authenticate(WORKSPACE_ADMIN);
 
-            assertThatThrownBy(() -> appFacade.getApp(999L)).isInstanceOf(AccessDeniedException.class);
+            assertErrorType(() -> appFacade.getApp(999L), AppErrorType.APP_NOT_FOUND);
         }
     }
 
@@ -205,7 +230,7 @@ class AppFacadeAuthorizationIntTest {
 
             appFacade.deleteApp(APP);
 
-            verify(appService).delete(APP);
+            verify(appService).removeFromDraft(APP);
         }
 
         @Test
@@ -214,7 +239,7 @@ class AppFacadeAuthorizationIntTest {
 
             appFacade.deleteApp(APP);
 
-            verify(appService).delete(APP);
+            verify(appService).removeFromDraft(APP);
         }
 
         @Test
@@ -228,18 +253,13 @@ class AppFacadeAuthorizationIntTest {
         }
 
         @Test
-        void testAdminInDevelopmentButViewerInProductionIsDeniedDeleteApp() {
+        void testAdminInDevelopmentRemovesAnAppWhateverItsRoleInProduction() {
             authenticate(PRODUCTION_VIEWER);
-
-            assertThatThrownBy(() -> appFacade.deleteApp(APP)).isInstanceOf(AccessDeniedException.class);
-
-            verify(appService, never()).delete(anyLong());
-
-            authenticate(WORKSPACE_ADMIN);
 
             appFacade.deleteApp(APP);
 
-            verify(appService).delete(APP);
+            verify(appService).removeFromDraft(APP);
+            verify(appService, never()).delete(anyLong());
         }
 
         @Test
@@ -254,7 +274,7 @@ class AppFacadeAuthorizationIntTest {
             authenticate(WORKSPACE_ADMIN);
 
             when(appService.updateStatus(APP, AppStatus.SUSPENDED))
-                .thenReturn(newApp(APP, ResourceVisibility.WORKSPACE));
+                .thenReturn(newApp(APP));
 
             appFacade.updateAppStatus(APP, AppStatus.SUSPENDED);
 
@@ -265,7 +285,7 @@ class AppFacadeAuthorizationIntTest {
         void testWorkspaceAdminCanUpdateAppStatus() {
             authenticate(WORKSPACE_ADMIN);
 
-            App app = newApp(APP, ResourceVisibility.WORKSPACE);
+            App app = newApp(APP);
 
             app.setStatus(AppStatus.SUSPENDED);
 
@@ -285,26 +305,60 @@ class AppFacadeAuthorizationIntTest {
             verify(appService, never()).update(anyLong(), any(), any());
         }
 
-        @Test
-        void testViewerIsDeniedCreateApp() {
-            authenticate(VIEWER);
+        @ParameterizedTest
+        @ValueSource(strings = {
+            VIEWER, EDITOR, PRODUCTION_ONLY_VIEWER
+        })
+        void testChangesNeedAppManageInDevelopment(String login) {
+            authenticate(login);
 
-            assertThatThrownBy(() -> appFacade.createApp(
-                WORKSPACE_A, Environment.PRODUCTION, "crm", null, AppHostingTarget.VERCEL,
-                ResourceVisibility.WORKSPACE, AppUserAuthMode.NONE, null, true))
-                    .isInstanceOf(AccessDeniedException.class);
+            for (ThrowingCallable change : getChanges()) {
+                assertThatThrownBy(change).isInstanceOf(AccessDeniedException.class);
+            }
 
             verify(appService, never()).create(any());
+            verify(appService, never()).delete(anyLong());
+            verify(appService, never()).updateIcon(anyLong(), any());
+            verify(appService, never()).update(anyLong(), any(), any());
+            verify(appService, never()).updateTags(anyLong(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            DEVELOPMENT_ADMIN, PRODUCTION_VIEWER, TENANT_ADMIN, WORKSPACE_ADMIN
+        })
+        void testAppManageInDevelopmentAloneMayChangeTheApp(String login) throws Throwable {
+            authenticate(login);
+
+            when(appInstanceService.getAppInstances(APP)).thenReturn(List.of());
+            when(appService.create(any())).thenReturn(newApp(APP));
+            when(appService.update(APP, "renamed", null)).thenReturn(newApp(APP));
+            when(appService.updateTags(anyLong(), any())).thenReturn(newApp(APP));
+
+            for (ThrowingCallable change : getChanges()) {
+                change.call();
+            }
+
+            verify(appService).create(any());
+            verify(appService).delete(APP);
+            verify(appService).update(APP, "renamed", null);
+        }
+
+        private List<ThrowingCallable> getChanges() {
+            return List.of(
+                () -> appFacade.createApp(PROJECT, "crm", null, AppKind.STANDALONE, null, true),
+                () -> appFacade.updateApp(APP, "renamed", null, null, null),
+                () -> appFacade.updateAppTags(APP, List.of()), () -> appFacade.deleteAppIcon(APP),
+                () -> appFacade.deleteApp(APP));
         }
 
         @Test
-        void testAdminInDevelopmentButViewerInProductionIsDeniedCreateAppInProduction() {
-            authenticate(PRODUCTION_VIEWER);
+        void testOutsiderCannotCreateAnAppInAProjectOfAnotherWorkspace() {
+            authenticate(OUTSIDER);
 
-            assertThatThrownBy(() -> appFacade.createApp(
-                WORKSPACE_A, Environment.PRODUCTION, "crm", null, AppHostingTarget.VERCEL,
-                ResourceVisibility.WORKSPACE, AppUserAuthMode.NONE, null, true))
-                    .isInstanceOf(AccessDeniedException.class);
+            assertErrorType(
+                () -> appFacade.createApp(PROJECT, "crm", null, AppKind.STANDALONE, null, true),
+                AppErrorType.APP_PROJECT_NOT_FOUND);
 
             verify(appService, never()).create(any());
         }
@@ -313,8 +367,8 @@ class AppFacadeAuthorizationIntTest {
         void testOutsiderIsDeniedUpdateApp() {
             authenticate(OUTSIDER);
 
-            assertThatThrownBy(() -> appFacade.updateApp(APP, "renamed", null, null, true))
-                .isInstanceOf(AccessDeniedException.class);
+            assertErrorType(
+                () -> appFacade.updateApp(APP, "renamed", null, null, true), AppErrorType.APP_NOT_FOUND);
 
             verify(appService, never()).update(anyLong(), any(), any());
         }
@@ -323,7 +377,7 @@ class AppFacadeAuthorizationIntTest {
         void testWorkspaceAdminCanPublishAnAppToThePortal() {
             authenticate(WORKSPACE_ADMIN);
 
-            App app = newApp(APP, ResourceVisibility.WORKSPACE);
+            App app = newApp(APP);
 
             when(appService.update(APP, null, null)).thenReturn(app);
             when(appService.updatePortalDiscoverable(APP, true)).thenReturn(app);
@@ -340,21 +394,6 @@ class AppFacadeAuthorizationIntTest {
             assertThat(appFacade.getAppCategories(WORKSPACE_A)).isEmpty();
 
             verify(appService).getApps(WORKSPACE_A);
-        }
-
-        @Test
-        void testWorkspaceAdminCanCreateApp() {
-            authenticate(WORKSPACE_ADMIN);
-
-            when(appService.create(any())).thenReturn(newApp(APP, ResourceVisibility.WORKSPACE));
-            when(appInstanceService.create(any()))
-                .thenReturn(new AppInstanceService.CreatedAppInstance(
-                    newAppInstance(APP_INSTANCE, APP, WORKSPACE_A, WORKSPACE_ADMIN), "secret"));
-
-            assertThat(appFacade.createApp(
-                WORKSPACE_A, Environment.PRODUCTION, "crm", null, AppHostingTarget.VERCEL,
-                ResourceVisibility.WORKSPACE, AppUserAuthMode.NONE, null, true)
-                .secretKey()).isEqualTo("secret");
         }
     }
 
@@ -380,8 +419,8 @@ class AppFacadeAuthorizationIntTest {
         void testOutsiderIsDeniedUpdateAppIcon() {
             authenticate(OUTSIDER);
 
-            assertThatThrownBy(() -> appFacade.updateAppIcon(APP, new ByteArrayInputStream(PNG)))
-                .isInstanceOf(AccessDeniedException.class);
+            assertErrorType(
+                () -> appFacade.updateAppIcon(APP, new ByteArrayInputStream(PNG)), AppErrorType.APP_NOT_FOUND);
 
             verify(appFileStorage, never()).storeIcon(any(), any());
         }
@@ -430,7 +469,7 @@ class AppFacadeAuthorizationIntTest {
         void testMemberOfAnotherWorkspaceIsDeniedGetAppIcon() {
             authenticate(OUTSIDER);
 
-            assertThatThrownBy(() -> appFacade.getAppIcon(APP)).isInstanceOf(AccessDeniedException.class);
+            assertErrorType(() -> appFacade.getAppIcon(APP), AppErrorType.APP_NOT_FOUND);
 
             verify(appService, never()).getApp(anyLong());
         }
@@ -439,7 +478,7 @@ class AppFacadeAuthorizationIntTest {
         void testViewerIsDeniedTheIconOfAColleaguesPrivateApp() {
             authenticate(VIEWER);
 
-            assertThatThrownBy(() -> appFacade.getAppIcon(PRIVATE_APP)).isInstanceOf(AccessDeniedException.class);
+            assertErrorType(() -> appFacade.getAppIcon(PRIVATE_APP), AppErrorType.APP_NOT_FOUND);
 
             verify(appService, never()).getApp(anyLong());
         }

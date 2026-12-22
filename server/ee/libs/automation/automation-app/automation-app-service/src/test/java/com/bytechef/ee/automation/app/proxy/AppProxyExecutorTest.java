@@ -34,14 +34,16 @@ import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.exception.HttpResponseTooLargeException;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
-import com.bytechef.ee.automation.app.domain.AppConnection;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.reach.AppReach.ConnectionReach;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -69,10 +71,13 @@ import org.mockito.quality.Strictness;
  *
  * @author Ivica Cardic
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({
+    MockitoExtension.class, ObjectMapperSetupExtension.class
+})
 @MockitoSettings(strictness = Strictness.LENIENT)
 class AppProxyExecutorTest {
 
+    private static final long APP_INSTANCE_ID = 1L;
     private static final String BASE_URI = "https://api.example.com/v2";
     private static final String COMPONENT_NAME = "crm";
 
@@ -101,7 +106,7 @@ class AppProxyExecutorTest {
 
     private final ApplicationProperties applicationProperties = new ApplicationProperties();
 
-    private AppConnection binding;
+    private ConnectionReach binding;
     private Http.Executor executor;
     private AppProxyExecutor appProxyExecutor;
 
@@ -115,12 +120,7 @@ class AppProxyExecutorTest {
         proxy.setMaxResponseBytes(1024);
         proxy.setTimeout(Duration.ofSeconds(30));
 
-        binding = new AppConnection();
-
-        binding.setAppInstanceId(1L);
-        binding.setBindingKey("crm");
-        binding.setProxyEnabled(true);
-        binding.setProxyAllowedMethodList(List.of("GET", "POST"));
+        setProxy(true, List.of("GET", "POST"));
 
         when(connection.getAuthorizationType()).thenReturn(AuthorizationType.BEARER_TOKEN);
         when(connection.getComponentName()).thenReturn(COMPONENT_NAME);
@@ -161,28 +161,30 @@ class AppProxyExecutorTest {
 
     @Test
     void testRejectsMethodNotAllowedOnBinding() {
-        binding.setProxyAllowedMethodList(List.of("GET"));
+        setProxy(true, List.of("GET"));
 
-        assertThatThrownBy(() -> appProxyExecutor.execute(binding, connection, request("POST", "/items")))
-            .isInstanceOfSatisfying(ConfigurationException.class, exception -> {
-                assertThat(exception.getErrorKey()).isEqualTo(AppErrorType.APP_OPERATION_NOT_ALLOWED.getErrorKey());
-                assertThat(exception.getMessage())
-                    .isEqualTo("POST is not allowed on binding 'crm'; allowed proxy methods: GET");
-            });
+        assertThatThrownBy(
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("POST", "/items")))
+                .isInstanceOfSatisfying(ConfigurationException.class, exception -> {
+                    assertThat(exception.getErrorKey()).isEqualTo(AppErrorType.APP_OPERATION_NOT_ALLOWED.getErrorKey());
+                    assertThat(exception.getMessage())
+                        .isEqualTo("POST is not allowed on binding 'crm'; allowed proxy methods: GET");
+                });
 
         verifyNoInteractions(contextFactory);
     }
 
     @Test
     void testRejectsEveryMethodWhenProxyIsDisabled() {
-        binding.setProxyEnabled(false);
+        setProxy(false, List.of());
 
-        assertThatThrownBy(() -> appProxyExecutor.execute(binding, connection, request("get", "/items")))
-            .isInstanceOfSatisfying(ConfigurationException.class, exception -> {
-                assertThat(exception.getErrorKey()).isEqualTo(AppErrorType.APP_OPERATION_NOT_ALLOWED.getErrorKey());
-                assertThat(exception.getMessage())
-                    .isEqualTo("GET is not allowed on binding 'crm'; allowed proxy methods: none");
-            });
+        assertThatThrownBy(
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("get", "/items")))
+                .isInstanceOfSatisfying(ConfigurationException.class, exception -> {
+                    assertThat(exception.getErrorKey()).isEqualTo(AppErrorType.APP_OPERATION_NOT_ALLOWED.getErrorKey());
+                    assertThat(exception.getMessage())
+                        .isEqualTo("GET is not allowed on binding 'crm'; allowed proxy methods: none");
+                });
 
         verifyNoInteractions(contextFactory);
     }
@@ -190,11 +192,12 @@ class AppProxyExecutorTest {
     @Test
     void testRejectsMalformedMethodWithoutEchoingIt() {
         assertAppError(
-            () -> appProxyExecutor.execute(binding, connection, request("GET\r\nX-Evil: 1", "/items")),
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET\r\nX-Evil: 1", "/items")),
             AppErrorType.APP_PROXY_REQUEST_INVALID);
 
-        assertThatThrownBy(() -> appProxyExecutor.execute(binding, connection, request("GET\r\nX-Evil: 1", "/items")))
-            .hasMessageNotContaining("Evil");
+        assertThatThrownBy(
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET\r\nX-Evil: 1", "/items")))
+                .hasMessageNotContaining("Evil");
 
         verifyNoInteractions(contextFactory);
     }
@@ -204,7 +207,7 @@ class AppProxyExecutorTest {
         when(connection.getAuthorizationType()).thenReturn(null);
 
         assertAppError(
-            () -> appProxyExecutor.execute(binding, connection, request("GET", "/items")),
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items")),
             AppErrorType.APP_PROXY_UNSUPPORTED);
 
         verifyNoInteractions(contextFactory);
@@ -217,7 +220,7 @@ class AppProxyExecutorTest {
                 .thenReturn(Optional.empty());
 
         assertAppError(
-            () -> appProxyExecutor.execute(binding, connection, request("GET", "/items")),
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items")),
             AppErrorType.APP_PROXY_UNSUPPORTED);
 
         verifyNoInteractions(http);
@@ -230,7 +233,7 @@ class AppProxyExecutorTest {
                 .thenReturn(Optional.of("https://user@api.example.com/v2"));
 
         assertAppError(
-            () -> appProxyExecutor.execute(binding, connection, request("GET", "/items")),
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items")),
             AppErrorType.APP_PROXY_PATH_REJECTED);
 
         verifyNoInteractions(http);
@@ -239,7 +242,7 @@ class AppProxyExecutorTest {
     @Test
     void testRejectsPathEscapeBeforeAnyCall() {
         assertAppError(
-            () -> appProxyExecutor.execute(binding, connection, request("GET", "/a/../../admin")),
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/a/../../admin")),
             AppErrorType.APP_PROXY_PATH_REJECTED);
 
         verifyNoInteractions(contextFactory, http);
@@ -251,7 +254,8 @@ class AppProxyExecutorTest {
             "GET", "/items", Map.of("x", List.of("a\r\nb")), Map.of(), null, BodyEncoding.UTF8, null);
 
         assertAppError(
-            () -> appProxyExecutor.execute(binding, connection, request), AppErrorType.APP_PROXY_PATH_REJECTED);
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request),
+            AppErrorType.APP_PROXY_PATH_REJECTED);
 
         verifyNoInteractions(contextFactory, http);
     }
@@ -262,7 +266,8 @@ class AppProxyExecutorTest {
             "GET", "/items", Map.of("x\ny", List.of("a")), Map.of(), null, BodyEncoding.UTF8, null);
 
         assertAppError(
-            () -> appProxyExecutor.execute(binding, connection, request), AppErrorType.APP_PROXY_PATH_REJECTED);
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request),
+            AppErrorType.APP_PROXY_PATH_REJECTED);
 
         verifyNoInteractions(contextFactory, http);
     }
@@ -277,7 +282,7 @@ class AppProxyExecutorTest {
             "POST", "/items", Map.of(), Map.of(), "12345", BodyEncoding.UTF8, "text/plain");
 
         assertAppError(
-            () -> appProxyExecutor.execute(binding, connection, request),
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request),
             AppErrorType.APP_PROXY_REQUEST_TOO_LARGE);
 
         verifyNoInteractions(contextFactory, http);
@@ -300,7 +305,7 @@ class AppProxyExecutorTest {
 
         assertAppError(
             () -> appProxyExecutor.execute(
-                binding, connection,
+                APP_INSTANCE_ID, binding, connection,
                 new ProxyRequest("POST", "/items", Map.of(), Map.of(), fiveBytes, BodyEncoding.BASE64, null)),
             AppErrorType.APP_PROXY_REQUEST_TOO_LARGE);
 
@@ -311,7 +316,7 @@ class AppProxyExecutorTest {
         stubExecute(response(200, Map.of(), null));
 
         ProxyResponse proxyResponse = appProxyExecutor.execute(
-            binding, connection,
+            APP_INSTANCE_ID, binding, connection,
             new ProxyRequest("POST", "/items", Map.of(), Map.of(), fourBytes, BodyEncoding.BASE64, null));
 
         assertThat(proxyResponse.status()).isEqualTo(200);
@@ -323,7 +328,8 @@ class AppProxyExecutorTest {
             "POST", "/items", Map.of(), Map.of(), "not base64!", BodyEncoding.BASE64, null);
 
         assertAppError(
-            () -> appProxyExecutor.execute(binding, connection, request), AppErrorType.APP_PROXY_REQUEST_INVALID);
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request),
+            AppErrorType.APP_PROXY_REQUEST_INVALID);
 
         verifyNoInteractions(contextFactory, http);
     }
@@ -337,7 +343,7 @@ class AppProxyExecutorTest {
             ProxyRequest request = new ProxyRequest(
                 "POST", "/items", Map.of(), Map.of(), "e30=", BodyEncoding.BASE64, contentType);
 
-            assertThatThrownBy(() -> appProxyExecutor.execute(binding, connection, request))
+            assertThatThrownBy(() -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request))
                 .as(contentType)
                 .isInstanceOfSatisfying(ConfigurationException.class, exception -> {
                     assertThat(exception.getErrorKey())
@@ -351,7 +357,7 @@ class AppProxyExecutorTest {
             null);
 
         assertAppError(
-            () -> appProxyExecutor.execute(binding, connection, malformedHeader),
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, malformedHeader),
             AppErrorType.APP_PROXY_REQUEST_INVALID);
 
         verifyNoInteractions(contextFactory, http, file);
@@ -363,7 +369,7 @@ class AppProxyExecutorTest {
             ProxyRequest request = new ProxyRequest(
                 "POST", "/items", Map.of(), Map.of(name, List.of("1")), "e30=", BodyEncoding.BASE64, null);
 
-            assertThatThrownBy(() -> appProxyExecutor.execute(binding, connection, request))
+            assertThatThrownBy(() -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request))
                 .as("header name '%s'", name)
                 .isInstanceOfSatisfying(ConfigurationException.class, exception -> {
                     assertThat(exception.getErrorKey())
@@ -377,7 +383,7 @@ class AppProxyExecutorTest {
             ProxyRequest request = new ProxyRequest(
                 "GET", "/items", Map.of(), Map.of("X-Custom", List.of("fine", value)), null, BodyEncoding.UTF8, null);
 
-            assertThatThrownBy(() -> appProxyExecutor.execute(binding, connection, request))
+            assertThatThrownBy(() -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request))
                 .as("header value")
                 .isInstanceOfSatisfying(ConfigurationException.class, exception -> assertThat(
                     exception.getErrorKey()).isEqualTo(AppErrorType.APP_PROXY_REQUEST_INVALID.getErrorKey()));
@@ -394,7 +400,7 @@ class AppProxyExecutorTest {
             "GET", "/items", Map.of(), Map.of("X-A1!#$%&'*+.^_`|~", List.of("a\tb c", "\u00e9")), null,
             BodyEncoding.UTF8, null);
 
-        assertThat(appProxyExecutor.execute(binding, connection, request)
+        assertThat(appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request)
             .status()).isEqualTo(200);
     }
 
@@ -413,10 +419,11 @@ class AppProxyExecutorTest {
 
         stubExecute(response(200, Map.of("content-type", List.of("text/plain")), responseSpool));
 
-        assertThatThrownBy(() -> appProxyExecutor.execute(binding, connection, request("GET", "/items")))
-            .isInstanceOf(ProxyStorageException.class)
-            .hasMessage("Unable to read the proxied response body")
-            .hasRootCauseInstanceOf(IOException.class);
+        assertThatThrownBy(
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items")))
+                .isInstanceOf(ProxyStorageException.class)
+                .hasMessage("Unable to read the proxied response body")
+                .hasRootCauseInstanceOf(IOException.class);
 
         verifyDeleted(responseSpool);
     }
@@ -430,8 +437,9 @@ class AppProxyExecutorTest {
 
         stubExecute(response(200, Map.of("content-type", List.of("text/plain")), responseSpool));
 
-        assertThatThrownBy(() -> appProxyExecutor.execute(binding, connection, request("GET", "/items")))
-            .isInstanceOf(ProxyStorageException.class);
+        assertThatThrownBy(
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items")))
+                .isInstanceOf(ProxyStorageException.class);
 
         verifyDeleted(responseSpool);
     }
@@ -444,7 +452,7 @@ class AppProxyExecutorTest {
             "POST", "/items", Map.of(), Map.of(), "a", BodyEncoding.UTF8,
             "multipart/form-data; boundary=\"x y\"; charset=utf-8");
 
-        appProxyExecutor.execute(binding, connection, request);
+        appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request);
 
         verify(executor).body(Http.Body.of("a", "multipart/form-data; boundary=\"x y\"; charset=utf-8"));
     }
@@ -469,7 +477,7 @@ class AppProxyExecutorTest {
 
         stubExecute(response(200, responseHeaders, responseSpool));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request);
+        ProxyResponse proxyResponse = appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request);
 
         ArgumentCaptor<ComponentConnection> componentConnectionCaptor = ArgumentCaptor.forClass(
             ComponentConnection.class);
@@ -542,7 +550,7 @@ class AppProxyExecutorTest {
         stubExecute(response(200, Map.of(), null));
 
         appProxyExecutor.execute(
-            binding, connection,
+            APP_INSTANCE_ID, binding, connection,
             new ProxyRequest("GET", "/items", query, requestHeaders, null, BodyEncoding.UTF8, null));
 
         ArgumentCaptor<Map<String, List<String>>> headersCaptor = ArgumentCaptor.forClass(Map.class);
@@ -563,7 +571,8 @@ class AppProxyExecutorTest {
 
         stubExecute(response(422, Map.of("content-type", List.of("application/json")), responseSpool));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        ProxyResponse proxyResponse =
+            appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         assertThat(proxyResponse.status()).isEqualTo(422);
         assertThat(proxyResponse.headers()).containsEntry("content-type", List.of("application/json"));
@@ -577,7 +586,8 @@ class AppProxyExecutorTest {
     void testReturnsUpstreamNotFoundBody() throws Exception {
         stubExecute(response(404, Map.of("content-type", List.of("text/plain")), storedBody("no such item")));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        ProxyResponse proxyResponse =
+            appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         assertThat(proxyResponse.status()).isEqualTo(404);
         assertThat(proxyResponse.body()).isEqualTo("no such item");
@@ -587,7 +597,8 @@ class AppProxyExecutorTest {
     void testReturnsUpstreamRetryAfter() throws Exception {
         stubExecute(response(429, Map.of("retry-after", List.of("5")), storedBody("")));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        ProxyResponse proxyResponse =
+            appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         assertThat(proxyResponse.status()).isEqualTo(429);
         assertThat(proxyResponse.headers()).containsExactly(Map.entry("retry-after", List.of("5")));
@@ -612,7 +623,8 @@ class AppProxyExecutorTest {
             response(401, Map.of("content-type", List.of("application/json")), unauthorizedSpool),
             response(200, Map.of("content-type", List.of("application/json")), successSpool));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        ProxyResponse proxyResponse =
+            appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         assertThat(proxyResponse.status()).isEqualTo(200);
         assertThat(proxyResponse.body()).isEqualTo("{\"ok\":true}");
@@ -638,7 +650,8 @@ class AppProxyExecutorTest {
     void testDoesNotRefreshNonRefreshableCredentials() throws Exception {
         stubExecute(response(401, Map.of(), storedBody("")));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        ProxyResponse proxyResponse =
+            appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         assertThat(proxyResponse.status()).isEqualTo(401);
 
@@ -652,7 +665,8 @@ class AppProxyExecutorTest {
 
         stubExecute(response(403, Map.of(), storedBody("")));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        ProxyResponse proxyResponse =
+            appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         assertThat(proxyResponse.status()).isEqualTo(403);
 
@@ -667,7 +681,8 @@ class AppProxyExecutorTest {
 
         stubExecute(response(401, Map.of(), storedBody("")), response(401, Map.of(), storedBody("still expired")));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        ProxyResponse proxyResponse =
+            appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         assertThat(proxyResponse.status()).isEqualTo(401);
         assertThat(Base64.getDecoder()
@@ -687,11 +702,12 @@ class AppProxyExecutorTest {
 
         stubExecute(response(401, Map.of("content-type", List.of("application/json")), unauthorizedSpool));
 
-        assertThatThrownBy(() -> appProxyExecutor.execute(binding, connection, request("GET", "/items")))
-            .isInstanceOf(ConfigurationException.class)
-            .hasMessage("Connection of binding 'crm' is unavailable")
-            .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
-            .isEqualTo(AppErrorType.APP_CONNECTION_UNAVAILABLE.getErrorKey());
+        assertThatThrownBy(
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items")))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage("Connection of binding 'crm' is unavailable")
+                .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AppErrorType.APP_CONNECTION_UNAVAILABLE.getErrorKey());
 
         verify(http, times(1)).exchange(anyString(), any(Http.RequestMethod.class));
 
@@ -709,7 +725,7 @@ class AppProxyExecutorTest {
         when(executor.execute()).thenThrow(unreachable);
 
         assertThatThrownBy(() -> appProxyExecutor.execute(
-            binding, connection,
+            APP_INSTANCE_ID, binding, connection,
             new ProxyRequest("POST", "/items", Map.of(), Map.of(), "AAEC", BodyEncoding.BASE64, null)))
                 .isSameAs(unreachable);
 
@@ -726,7 +742,7 @@ class AppProxyExecutorTest {
         stubExecute(response(500, Map.of("content-type", List.of("text/plain")), responseSpool));
 
         ProxyResponse proxyResponse = appProxyExecutor.execute(
-            binding, connection,
+            APP_INSTANCE_ID, binding, connection,
             new ProxyRequest("POST", "/items", Map.of(), Map.of(), "AAEC", BodyEncoding.BASE64, null));
 
         assertThat(proxyResponse.status()).isEqualTo(500);
@@ -743,7 +759,8 @@ class AppProxyExecutorTest {
 
         stubExecute(response(200, Map.of("content-type", List.of("text/plain")), storedBody("ok")));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        ProxyResponse proxyResponse =
+            appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         assertThat(proxyResponse.body()).isEqualTo("ok");
     }
@@ -752,7 +769,8 @@ class AppProxyExecutorTest {
     void testReturnsRedirectWithoutFollowingIt() throws Exception {
         stubExecute(response(302, Map.of("location", List.of("https://evil.example.com/steal")), storedBody("")));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        ProxyResponse proxyResponse =
+            appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         assertThat(proxyResponse.status()).isEqualTo(302);
         assertThat(proxyResponse.headers())
@@ -768,7 +786,8 @@ class AppProxyExecutorTest {
 
         stubExecute(response(204, Map.of(), emptySpool));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        ProxyResponse proxyResponse =
+            appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         assertThat(proxyResponse.status()).isEqualTo(204);
         assertThat(proxyResponse.body()).isNull();
@@ -786,7 +805,8 @@ class AppProxyExecutorTest {
 
         stubExecute(response(200, Map.of("content-type", List.of("application/octet-stream")), storedBody(bytes)));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        ProxyResponse proxyResponse =
+            appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         assertThat(proxyResponse.bodyEncoding()).isEqualTo(BodyEncoding.BASE64);
         assertThat(Base64.getDecoder()
@@ -800,7 +820,8 @@ class AppProxyExecutorTest {
                 200, Map.of("Content-Type", List.of("application/problem+json; charset=utf-8")),
                 storedBody("{\"title\":\"ünïcode\"}")));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        ProxyResponse proxyResponse =
+            appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         assertThat(proxyResponse.bodyEncoding()).isEqualTo(BodyEncoding.UTF8);
         assertThat(proxyResponse.body()).isEqualTo("{\"title\":\"ünïcode\"}");
@@ -813,7 +834,8 @@ class AppProxyExecutorTest {
         stubExecute(
             response(200, Map.of("content-type", List.of("text/plain; charset=iso-8859-1")), storedBody(latin1)));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        ProxyResponse proxyResponse =
+            appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         assertThat(proxyResponse.bodyEncoding()).isEqualTo(BodyEncoding.BASE64);
         assertThat(Base64.getDecoder()
@@ -831,7 +853,7 @@ class AppProxyExecutorTest {
         stubExecute(response(200, Map.of("content-type", List.of("text/plain")), responseSpool));
 
         assertAppError(
-            () -> appProxyExecutor.execute(binding, connection, request("GET", "/items")),
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items")),
             AppErrorType.APP_PROXY_RESPONSE_TOO_LARGE);
 
         verifyDeleted(responseSpool);
@@ -850,7 +872,7 @@ class AppProxyExecutorTest {
         stubExecute(response(200, Map.of("content-type", List.of("text/plain")), responseSpool));
 
         assertAppError(
-            () -> appProxyExecutor.execute(binding, connection, request("GET", "/items")),
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items")),
             AppErrorType.APP_PROXY_RESPONSE_TOO_LARGE);
 
         verifyDeleted(responseSpool);
@@ -862,7 +884,7 @@ class AppProxyExecutorTest {
 
         stubExecute(response(200, Map.of("content-type", List.of("application/json")), responseSpool));
 
-        appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         ArgumentCaptor<Http.Configuration.ConfigurationBuilder> configurationCaptor = ArgumentCaptor.forClass(
             Http.Configuration.ConfigurationBuilder.class);
@@ -881,7 +903,7 @@ class AppProxyExecutorTest {
             new RuntimeException("Unable to execute HTTP request", new HttpResponseTooLargeException(1024)));
 
         assertAppError(
-            () -> appProxyExecutor.execute(binding, connection, request("GET", "/items")),
+            () -> appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items")),
             AppErrorType.APP_PROXY_RESPONSE_TOO_LARGE);
     }
 
@@ -895,7 +917,7 @@ class AppProxyExecutorTest {
 
         assertAppError(
             () -> appProxyExecutor.execute(
-                binding, connection,
+                APP_INSTANCE_ID, binding, connection,
                 new ProxyRequest("POST", "/items", Map.of(), Map.of(), "AAEC", BodyEncoding.BASE64, null)),
             AppErrorType.APP_PROXY_RESPONSE_TOO_LARGE);
 
@@ -914,7 +936,7 @@ class AppProxyExecutorTest {
 
         stubExecute(response(201, Map.of(), null));
 
-        ProxyResponse proxyResponse = appProxyExecutor.execute(binding, connection, request);
+        ProxyResponse proxyResponse = appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request);
 
         verify(executor).body(Http.Body.of("{\"a\":1}", "application/json"));
         verify(executor).headers(Map.of("Accept", List.of("*/*"), "Authorization", List.of("Bearer secret")));
@@ -939,7 +961,7 @@ class AppProxyExecutorTest {
         stubExecute(response(200, Map.of(), null));
 
         appProxyExecutor.execute(
-            binding, connection,
+            APP_INSTANCE_ID, binding, connection,
             new ProxyRequest(
                 "POST", "/items", Map.of(), Map.of(), Base64.getEncoder()
                     .encodeToString(bytes),
@@ -965,8 +987,8 @@ class AppProxyExecutorTest {
         ProxyRequest request = new ProxyRequest(
             "POST", "/items", Map.of(), Map.of(), "AAEC", BodyEncoding.BASE64, null);
 
-        appProxyExecutor.execute(binding, connection, request);
-        appProxyExecutor.execute(binding, connection, request);
+        appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request);
+        appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request);
 
         List<String> names = nameCaptor.getAllValues();
 
@@ -982,8 +1004,8 @@ class AppProxyExecutorTest {
             invocation -> response(
                 200, Map.of("content-disposition", List.of("attachment; filename=\"report.pdf\"")), null));
 
-        appProxyExecutor.execute(binding, connection, request("GET", "/items"));
-        appProxyExecutor.execute(binding, connection, request("GET", "/items"));
+        appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
+        appProxyExecutor.execute(APP_INSTANCE_ID, binding, connection, request("GET", "/items"));
 
         ArgumentCaptor<Http.Configuration.ConfigurationBuilder> configurationCaptor = ArgumentCaptor.forClass(
             Http.Configuration.ConfigurationBuilder.class);
@@ -1060,5 +1082,11 @@ class AppProxyExecutorTest {
 
         verify(tempFileStorage).deleteFile(argThat(deleted -> deleted.getUrl()
             .equals(url)));
+    }
+
+    private void setProxy(boolean proxyEnabled, List<String> methods) {
+        ConnectionNeed need = new ConnectionNeed("http", 1, List.of(), List.of(), proxyEnabled, methods);
+
+        binding = new ConnectionReach(1L, "crm", need, 7L);
     }
 }

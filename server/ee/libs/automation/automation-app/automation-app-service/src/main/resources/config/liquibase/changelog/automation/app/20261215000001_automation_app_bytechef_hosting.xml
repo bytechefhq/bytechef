@@ -7,13 +7,15 @@
     <changeSet id="20261215000001-1" author="Ivica Cardic">
         <addColumn tableName="app">
             <column name="source_asset_file_id" type="BIGINT"/>
+            <column name="accepted_source_file" type="TEXT"/>
             <column name="accepted_source_hash" type="VARCHAR(64)"/>
+            <column name="accepted_source_needs_hash" type="VARCHAR(64)"/>
+            <column name="accepted_source_revision" type="VARCHAR(64)"/>
         </addColumn>
 
         <addColumn tableName="app_version">
             <column name="source_file" type="TEXT"/>
             <column name="runtime_major_version" type="INT"/>
-            <column name="binding_set" type="TEXT"/>
         </addColumn>
 
         <addColumn tableName="app_workflow_run">
@@ -25,8 +27,6 @@
             <column name="user_id"/>
         </createIndex>
 
-        <dropNotNullConstraint tableName="app_instance" columnName="secret_key_hash" columnDataType="VARCHAR(64)"/>
-        <dropNotNullConstraint tableName="app_instance" columnName="secret_key_hint" columnDataType="VARCHAR(16)"/>
     </changeSet>
 
     <changeSet id="20261215000001-2" author="Ivica Cardic">
@@ -43,14 +43,10 @@
             <column name="data_table_id" type="BIGINT">
                 <constraints nullable="false"/>
             </column>
-            <column name="operations" type="INT" defaultValueNumeric="0">
+            <column name="need" type="TEXT">
                 <constraints nullable="false"/>
             </column>
-            <column name="owner_column" type="VARCHAR(256)"/>
-            <column name="writable_columns" type="TEXT">
-                <constraints nullable="false"/>
-            </column>
-            <column name="server_set_values" type="TEXT">
+            <column name="need_hash" type="VARCHAR(64)">
                 <constraints nullable="false"/>
             </column>
             <column name="created_by" type="VARCHAR(50)">
@@ -66,7 +62,7 @@
             </column>
         </createTable>
 
-        <addUniqueConstraint tableName="app_data_table" columnNames="app_instance_id, key"
+        <addUniqueConstraint tableName="app_data_table" columnNames="app_instance_id, key, need_hash"
             constraintName="uk_app_data_table_app_instance_key"/>
 
         <addForeignKeyConstraint

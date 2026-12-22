@@ -10,7 +10,6 @@ package com.bytechef.ee.automation.app.facade;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP_INSTANCE;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.CONNECTION_A;
-import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.CONNECTION_B;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.DEVELOPMENT_ADMIN;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.EDITOR;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.FOREIGN_APP_INSTANCE;
@@ -22,36 +21,28 @@ import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.TWO_
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.VIEWER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_A;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_ADMIN;
-import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_B;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.assertErrorType;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticate;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.newAppInstance;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.userId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.domain.App;
-import com.bytechef.ee.automation.app.domain.AppConnection;
-import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
-import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
-import com.bytechef.ee.automation.app.dto.AppBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
-import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
-import com.bytechef.ee.automation.app.dto.ForeignAppInstanceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
@@ -63,8 +54,6 @@ import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
-import java.lang.reflect.RecordComponent;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -117,6 +106,12 @@ class AppInstanceFacadeAuthorizationIntTest {
     private ConnectionService connectionService;
 
     @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private ProjectService projectService;
+
+    @Autowired
     private UserService userService;
 
     @Autowired
@@ -128,8 +123,8 @@ class AppInstanceFacadeAuthorizationIntTest {
     @BeforeEach
     void beforeEach() {
         AppAuthorizationFixture.stubTenant(
-            appInstanceService, appService, connectionService, userService, workspaceConnectionRepository,
-            workspaceUserRepository);
+            appInstanceService, appService, connectionService, projectRepository, projectService, userService,
+            workspaceConnectionRepository, workspaceUserRepository);
     }
 
     @AfterEach
@@ -138,67 +133,45 @@ class AppInstanceFacadeAuthorizationIntTest {
     }
 
     @Nested
-    class Create {
+    class SwitchOnAndOff {
 
         @Test
-        void testAppWithoutEnvironmentRoleCannotCreateProductionInstance() {
+        void testAnEditorMaySwitchAnAppOffAndAViewerMayNot() {
+            when(appInstanceService.updateEnabled(APP_INSTANCE, false))
+                .thenReturn(newAppInstance(APP_INSTANCE, APP, WORKSPACE_A, WORKSPACE_ADMIN));
+
+            authenticate(VIEWER);
+
+            assertThatThrownBy(() -> appInstanceFacade.enableAppInstance(APP_INSTANCE, false))
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(appInstanceService, never()).updateEnabled(anyLong(), anyBoolean());
+
+            authenticate(EDITOR);
+
+            appInstanceFacade.enableAppInstance(APP_INSTANCE, false);
+
+            verify(appInstanceService).updateEnabled(APP_INSTANCE, false);
+        }
+
+        @Test
+        void testAppDeployIsCheckedInTheEnvironmentOfTheDeployment() {
             authenticate(PRODUCTION_VIEWER);
 
-            assertThatThrownBy(() -> createAppInstance(WORKSPACE_A, Environment.PRODUCTION))
+            assertThatThrownBy(() -> appInstanceFacade.enableAppInstance(APP_INSTANCE, false))
                 .isInstanceOf(AccessDeniedException.class);
 
-            verify(appInstanceService, never()).create(any());
-
-            stubCreate(WORKSPACE_A, Environment.DEVELOPMENT);
-
-            assertThat(createAppInstance(WORKSPACE_A, Environment.DEVELOPMENT).secretKey()).isEqualTo("secret");
+            verify(appInstanceService, never()).updateEnabled(anyLong(), anyBoolean());
         }
 
         @Test
-        void testCreateInOtherWorkspaceNeedsManageOnAppAndInTargetWorkspace() {
-            authenticate(TWO_WORKSPACE_ADMIN);
-
-            stubCreate(WORKSPACE_B, Environment.PRODUCTION);
-
-            assertThat(createAppInstance(WORKSPACE_B, Environment.PRODUCTION).appInstance()
-                .workspaceId()).isEqualTo(WORKSPACE_B);
-        }
-
-        @Test
-        void testManageOnAppAloneIsRefused() {
-            authenticate(WORKSPACE_ADMIN);
-
-            assertThatThrownBy(() -> createAppInstance(WORKSPACE_B, Environment.PRODUCTION))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(appInstanceService, never()).create(any());
-        }
-
-        @Test
-        void testManageInTargetWorkspaceAloneIsRefused() {
+        void testAdminOfAnotherWorkspaceIsRefused() {
             authenticate(OUTSIDER);
 
-            assertThatThrownBy(() -> createAppInstance(WORKSPACE_B, Environment.PRODUCTION))
-                .isInstanceOf(AccessDeniedException.class);
+            assertErrorType(
+                () -> appInstanceFacade.enableAppInstance(APP_INSTANCE, false), AppErrorType.APP_INSTANCE_NOT_FOUND);
 
-            verify(appInstanceService, never()).create(any());
-        }
-
-        private void stubCreate(long workspaceId, Environment environment) {
-            AppInstance appInstance = newAppInstance(40L, APP, workspaceId, WORKSPACE_ADMIN);
-
-            appInstance.setEnvironment(environment);
-
-            when(appInstanceService.create(any()))
-                .thenReturn(new AppInstanceService.CreatedAppInstance(appInstance, "secret"));
-        }
-
-        private AppSecretKeyDTO createAppInstance(
-            long workspaceId, Environment environment) {
-
-            return appInstanceFacade.createAppInstance(
-                APP, workspaceId, environment, "Croatia", AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-                AppUserAuthMode.NONE);
+            verify(appInstanceService, never()).updateEnabled(anyLong(), anyBoolean());
         }
     }
 
@@ -220,8 +193,8 @@ class AppInstanceFacadeAuthorizationIntTest {
         void testMemberOfAnotherWorkspaceIsDeniedGetBindings() {
             authenticate(OUTSIDER);
 
-            assertThatThrownBy(() -> appInstanceFacade.getBindings(APP_INSTANCE))
-                .isInstanceOf(AccessDeniedException.class);
+            assertErrorType(
+                () -> appInstanceFacade.getBindings(APP_INSTANCE), AppErrorType.APP_INSTANCE_NOT_FOUND);
 
             verify(appConnectionService, never()).getBindings(anyLong());
         }
@@ -230,41 +203,15 @@ class AppInstanceFacadeAuthorizationIntTest {
         void testViewerIsDeniedAColleaguesPrivateInstance() {
             authenticate(VIEWER);
 
-            assertThatThrownBy(() -> appInstanceFacade.getAppInstance(PRIVATE_APP_INSTANCE))
-                .isInstanceOf(AccessDeniedException.class);
+            assertErrorType(
+                () -> appInstanceFacade.getAppInstance(PRIVATE_APP_INSTANCE), AppErrorType.APP_INSTANCE_NOT_FOUND);
         }
 
         @Test
         void testUnknownInstanceIsDenied() {
             authenticate(WORKSPACE_ADMIN);
 
-            assertThatThrownBy(() -> appInstanceFacade.getAppInstance(999L))
-                .isInstanceOf(AccessDeniedException.class);
-        }
-
-        @Test
-        void testOwningWorkspaceSeesForeignInstanceWithoutBindingsOrKeyHint() {
-            authenticate(VIEWER);
-
-            AppDTO appDTO = appFacade.getApp(APP);
-
-            assertThat(appDTO.instances())
-                .extracting(AppInstanceDTO::id, AppInstanceDTO::workspaceId, AppInstanceDTO::secretKeyHint)
-                .containsExactly(tuple(APP_INSTANCE, WORKSPACE_A, String.valueOf(APP_INSTANCE)));
-            assertThat(appDTO.foreignInstances()).containsExactly(
-                new ForeignAppInstanceDTO(
-                    FOREIGN_APP_INSTANCE, "Germany", WORKSPACE_B, Environment.PRODUCTION, AppInstanceStatus.ACTIVE,
-                    null));
-            assertThat(Arrays.stream(ForeignAppInstanceDTO.class.getRecordComponents())
-                .map(RecordComponent::getName))
-                    .containsExactly("id", "name", "workspaceId", "environment", "status", "currentAppDeploymentId");
-
-            assertThatThrownBy(() -> appInstanceFacade.getBindings(FOREIGN_APP_INSTANCE))
-                .isInstanceOf(AccessDeniedException.class);
-            assertThatThrownBy(() -> appInstanceFacade.getAppInstance(FOREIGN_APP_INSTANCE))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(appConnectionService, never()).getBindings(anyLong());
+            assertErrorType(() -> appInstanceFacade.getAppInstance(999L), AppErrorType.APP_INSTANCE_NOT_FOUND);
         }
 
         @Test
@@ -385,22 +332,17 @@ class AppInstanceFacadeAuthorizationIntTest {
 
         @Test
         void testWorkspaceAdminCanDeleteAppInstance() {
+            AppInstance dormantAppInstance = newAppInstance(APP_INSTANCE, APP, WORKSPACE_A, WORKSPACE_ADMIN);
+
+            dormantAppInstance.setInVersion(false);
+
+            when(appInstanceService.getAppInstance(APP_INSTANCE)).thenReturn(dormantAppInstance);
+
             authenticate(WORKSPACE_ADMIN);
 
             appInstanceFacade.deleteAppInstance(APP_INSTANCE);
 
             verify(appInstanceService).delete(APP_INSTANCE);
-        }
-
-        @Test
-        void testViewerIsDeniedUpdateAppInstanceStatus() {
-            authenticate(VIEWER);
-
-            assertThatThrownBy(
-                () -> appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE, AppInstanceStatus.SUSPENDED))
-                    .isInstanceOf(AccessDeniedException.class);
-
-            verify(appInstanceService, never()).updateStatus(anyLong(), any());
         }
 
         @Test
@@ -441,16 +383,6 @@ class AppInstanceFacadeAuthorizationIntTest {
         }
 
         @Test
-        void testViewerIsDeniedUnbindConnection() {
-            authenticate(VIEWER);
-
-            assertThatThrownBy(() -> appInstanceFacade.unbindConnection(APP_INSTANCE, "crm"))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(appConnectionService, never()).unbind(anyLong(), anyString());
-        }
-
-        @Test
         void testViewerIsDeniedGetBindableConnections() {
             authenticate(VIEWER);
 
@@ -461,123 +393,18 @@ class AppInstanceFacadeAuthorizationIntTest {
         }
 
         @Test
-        void testAppWorkspaceAdminCannotManageForeignInstance() {
+        void testInstanceOfAnotherWorkspaceIsManagedOnlyWithItsOwnRole() {
             authenticate(WORKSPACE_ADMIN);
 
             assertThatThrownBy(() -> appInstanceFacade.rotateSecretKey(FOREIGN_APP_INSTANCE))
                 .isInstanceOf(AccessDeniedException.class);
 
             verify(appInstanceService, never()).rotateSecretKey(anyLong());
-        }
 
-        @Test
-        void testTargetWorkspaceAdminManagesInstanceButCannotUpdateApp() {
-            authenticate(OUTSIDER);
-
-            AppInstance renamedAppInstance = newAppInstance(FOREIGN_APP_INSTANCE, APP, WORKSPACE_B, OUTSIDER);
-
-            renamedAppInstance.setName("Deutschland");
-
-            when(appInstanceService.update(FOREIGN_APP_INSTANCE, "Deutschland", null, null))
-                .thenReturn(renamedAppInstance);
-            when(appInstanceService.rotateSecretKey(FOREIGN_APP_INSTANCE))
-                .thenReturn(new AppInstanceService.RotatedKey(renamedAppInstance, "new-key"));
-
-            assertThat(appInstanceFacade.updateAppInstance(FOREIGN_APP_INSTANCE, "Deutschland", null, null)
-                .name()).isEqualTo("Deutschland");
-            assertThat(appInstanceFacade.rotateSecretKey(FOREIGN_APP_INSTANCE)
-                .secretKey()).isEqualTo("new-key");
-
-            assertThatThrownBy(() -> appFacade.updateApp(APP, "renamed", null, null, null))
-                .isInstanceOf(AccessDeniedException.class);
-            assertThatThrownBy(() -> appFacade.updateAppStatus(APP, AppStatus.SUSPENDED))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(appService, never()).update(anyLong(), any(), any());
-            verify(appService, never()).updateStatus(anyLong(), any());
-        }
-    }
-
-    @Nested
-    class ConnectionUse {
-
-        @Test
-        void testViewerIsDeniedBindConnection() {
-            authenticate(VIEWER);
-
-            assertThatThrownBy(() -> bindConnection(APP_INSTANCE, CONNECTION_A))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verifyNeverBound();
-        }
-
-        @Test
-        void testEditorWithConnectionUseButNotAppManageIsDeniedBindConnection() {
             authenticate(EDITOR);
 
-            assertThatThrownBy(() -> bindConnection(APP_INSTANCE, CONNECTION_A))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verifyNeverBound();
-        }
-
-        @Test
-        void testAppManagerWithoutConnectionUseIsDeniedBindConnection() {
-            authenticate(WORKSPACE_ADMIN);
-
-            assertThatThrownBy(() -> bindConnection(APP_INSTANCE, CONNECTION_B))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verifyNeverBound();
-        }
-
-        @Test
-        void testAppManagerWithConnectionUseCanBindConnection() {
-            authenticate(WORKSPACE_ADMIN);
-
-            stubBind(APP_INSTANCE, CONNECTION_A);
-
-            assertThat(bindConnection(APP_INSTANCE, CONNECTION_A).bindingKey()).isEqualTo("crm");
-        }
-
-        @Test
-        void testForeignInstanceBindsOnlyConnectionsOfItsOwnWorkspace() {
-            authenticate(OUTSIDER);
-
-            assertThatThrownBy(() -> bindConnection(FOREIGN_APP_INSTANCE, CONNECTION_A))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verifyNeverBound();
-
-            stubBind(FOREIGN_APP_INSTANCE, CONNECTION_B);
-
-            AppBindingDTO appBindingDTO = bindConnection(FOREIGN_APP_INSTANCE, CONNECTION_B);
-
-            assertThat(appBindingDTO.appInstanceId()).isEqualTo(FOREIGN_APP_INSTANCE);
-            assertThat(appBindingDTO.connectionId()).isEqualTo(CONNECTION_B);
-        }
-
-        private AppBindingDTO bindConnection(long appInstanceId, long connectionId) {
-            return appInstanceFacade.bindConnection(
-                appInstanceId, "crm", connectionId, List.of("send_message"), List.of(), false, List.of());
-        }
-
-        private void stubBind(long appInstanceId, long connectionId) {
-            AppConnection appConnection = new AppConnection();
-
-            appConnection.setId(1L);
-            appConnection.setAppInstanceId(appInstanceId);
-            appConnection.setBindingKey("crm");
-            appConnection.setConnectionId(connectionId);
-
-            when(appConnectionService.bind(
-                any(), eq("crm"), eq(connectionId), anyList(), anyList(), anyBoolean(), anyList()))
-                    .thenReturn(appConnection);
-        }
-
-        private void verifyNeverBound() {
-            verify(appConnectionService, never()).bind(
-                any(), anyString(), anyLong(), anyList(), anyList(), anyBoolean(), anyList());
+            assertErrorType(
+                () -> appInstanceFacade.rotateSecretKey(FOREIGN_APP_INSTANCE), AppErrorType.APP_INSTANCE_NOT_FOUND);
         }
     }
 

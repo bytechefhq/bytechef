@@ -7,14 +7,17 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
-import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,8 +35,8 @@ final class AppInstanceByteChefRules {
             appInstance.getEnvironment() != Environment.DEVELOPMENT) {
 
             throw new ConfigurationException(
-                ("The bindings of app instance %s change only in the Development environment; publish a version there "
-                    + "and promote it").formatted(appInstance.getId()),
+                "The bindings of app instance %s change only in the Development environment".formatted(
+                    appInstance.getId()),
                 AppErrorType.APP_OPERATION_DEVELOPMENT_ONLY);
         }
     }
@@ -42,6 +45,22 @@ final class AppInstanceByteChefRules {
         if (appInstance.getHostingTarget() != AppHostingTarget.BYTECHEF) {
             throw newNotAllowedException(
                 "App instance %s is not run by ByteChef and cannot have %s".formatted(appInstance.getId(), operation));
+        }
+    }
+
+    static void checkGitCommit(App app) {
+        if (app.getKind() == AppKind.BYTECHEF) {
+            throw newNotAllowedException(
+                "App %s is run by ByteChef and cannot have a commit".formatted(app.getId()));
+        }
+    }
+
+    static void checkHostingTarget(App app, AppHostingTarget hostingTarget) {
+        AppKind appKind = app.getKind();
+
+        if (!appKind.supports(hostingTarget)) {
+            throw newNotAllowedException(
+                "The hosting target %s does not fit app %s of kind %s".formatted(hostingTarget, app.getId(), appKind));
         }
     }
 
@@ -57,6 +76,28 @@ final class AppInstanceByteChefRules {
         }
     }
 
+    static void checkNeeds(App app, AppNeeds needs) {
+        if (app.getKind() == AppKind.BYTECHEF) {
+            Map<String, ?> connections = needs.connections();
+            Map<String, ?> apiCollections = needs.apiCollections();
+
+            if (!connections.isEmpty() || !apiCollections.isEmpty()) {
+                throw newNotAllowedException(
+                    "App %s is run by ByteChef and cannot need connections or API collections"
+                        .formatted(app.getId()));
+            }
+
+            return;
+        }
+
+        Map<String, ?> tables = needs.tables();
+
+        if (!tables.isEmpty()) {
+            throw newNotAllowedException(
+                "App %s is not run by ByteChef and cannot need data tables".formatted(app.getId()));
+        }
+    }
+
     static void checkNotByteChef(AppInstance appInstance, String operation) {
         if (appInstance.getHostingTarget() == AppHostingTarget.BYTECHEF) {
             throw newNotAllowedException(
@@ -64,13 +105,13 @@ final class AppInstanceByteChefRules {
         }
     }
 
-    static void checkVersionCreation(long appId, List<AppInstance> appInstances) {
-        boolean runByByteChef = !appInstances.isEmpty() && appInstances.stream()
-            .allMatch(appInstance -> appInstance.getHostingTarget() == AppHostingTarget.BYTECHEF);
+    static void checkSource(App app) {
+        AppKind appKind = app.getKind();
 
-        if (runByByteChef) {
+        if (appKind != AppKind.BYTECHEF) {
             throw newNotAllowedException(
-                "App %s is run by ByteChef and gets its versions by publishing".formatted(appId));
+                "App %s of kind %s is not run by ByteChef and cannot have a source draft".formatted(
+                    app.getId(), appKind));
         }
     }
 
@@ -82,20 +123,14 @@ final class AppInstanceByteChefRules {
         }
     }
 
-    static AppUserAuthMode resolveUserAuthMode(
-        AppHostingTarget hostingTarget, @Nullable AppUserAuthMode userAuthMode,
-        AppInstanceClients appInstanceClients) {
+    static AppUserAuthMode resolveDefaultUserAuthMode(
+        AppHostingTarget hostingTarget, AppInstanceClients appInstanceClients) {
 
         if (hostingTarget == AppHostingTarget.BYTECHEF) {
             return AppUserAuthMode.REQUIRED;
         }
 
-        AppUserAuthMode resolvedUserAuthMode =
-            userAuthMode == null ? appInstanceClients.getDefaultUserAuthMode() : userAuthMode;
-
-        appInstanceClients.checkAvailable(resolvedUserAuthMode);
-
-        return resolvedUserAuthMode;
+        return appInstanceClients.getDefaultUserAuthMode();
     }
 
     private static ConfigurationException newNotAllowedException(String message) {

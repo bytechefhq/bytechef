@@ -18,6 +18,6 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public record AppCallableWorkflowDTO(
-    long projectDeploymentId, String workflowUuid, String workflowName, long projectId, String projectName,
-    @Nullable String inputSchema) {
+    long projectDeploymentId, String workflowUuid, String workflowName, long projectId, String projectUuid,
+    String projectName, @Nullable String inputSchema) {
 }

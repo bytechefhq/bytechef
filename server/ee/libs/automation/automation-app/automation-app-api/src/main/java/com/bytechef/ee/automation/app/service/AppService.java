@@ -9,11 +9,13 @@ package com.bytechef.ee.automation.app.service;
 
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.domain.AppVersion;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.file.storage.domain.FileEntry;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,12 +25,17 @@ import org.jspecify.annotations.Nullable;
  */
 public interface AppService {
 
+    App acceptNeeds(long id);
+
+    App acceptSource(long id, FileEntry sourceFile, String sourceHash, String sourceRevision);
+
+    App clearAcceptance(long id);
+
     void clearSourceAssetFile(long assetFileId);
 
-    void clearSourceAssetFiles(long workspaceId);
-
     /**
-     * Generates the uuid and starts the app as {@link AppStatus#DRAFT}; the name is unique per workspace.
+     * Generates the uuid unless the app has one, and starts the app as {@link AppStatus#DRAFT}; the name is unique in
+     * the draft of the project.
      */
     App create(App app);
 
@@ -39,30 +46,48 @@ public interface AppService {
 
     Optional<App> fetchApp(long id);
 
+    Optional<App> fetchApp(long projectId, String uuid);
+
     /**
      * @throws com.bytechef.exception.ConfigurationException with {@code APP_NOT_FOUND} when there is no such app
      */
     App getApp(long id);
 
+    List<App> getAllProjectApps(long projectId);
+
     List<App> getApps(long workspaceId);
 
     List<App> getAppsByIds(Collection<Long> ids);
+
+    List<App> getProjectApps(long projectId);
+
+    Set<Long> getProjectIdsWithAcceptedApps(Collection<Long> projectIds);
 
     boolean isSourceAssetFile(long assetFileId);
 
     void lockApp(long id);
 
-    void lockAppReference(long id);
+    void lockApps(Collection<Long> ids);
+
+    void lockProject(long projectId);
 
     void lockSourceAssetFile(long assetFileId);
 
+    App removeFromDraft(long id);
+
+    App restore(
+        long id, AppVersion appVersion, @Nullable FileEntry sourceFile, @Nullable Long sourceAssetFileId,
+        @Nullable String sourceRevision);
+
+    App returnToDraft(long id, String name);
+
     /**
      * Updates name and description. A {@code null} field keeps the stored value; an empty description clears it. A
-     * given name must not be blank and must be unused in the app's workspace.
+     * given name must not be blank and must be unused in the draft of the app's project.
      */
     App update(long id, @Nullable String name, @Nullable String description);
 
-    App updateAcceptedSourceHash(long id, String acceptedSourceHash);
+    App updateAcceptedSourceRevision(long id, String sourceRevision);
 
     /**
      * Sets the category of the app; {@code null} clears it. The category must exist.
@@ -79,11 +104,13 @@ public interface AppService {
      */
     App updateIcon(long id, @Nullable FileEntry icon);
 
+    App updateGitCommit(long id, @Nullable String gitRef, @Nullable String gitCommitSha);
+
+    App updateNeeds(long id, AppNeeds needs);
+
     App updatePortalDiscoverable(long id, boolean portalDiscoverable);
 
     App updateSourceAssetFileId(long id, long sourceAssetFileId);
 
     App updateStatus(long id, AppStatus status);
-
-    App updateVisibility(long id, ResourceVisibility visibility);
 }

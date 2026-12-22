@@ -16,14 +16,17 @@ import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORK
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
+import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -52,8 +55,6 @@ import org.springframework.test.context.ActiveProfiles;
 @SpringBootTest(classes = AppAuthorizationTestConfiguration.class, properties = "bytechef.edition=ee")
 class ByteChefAppSourceFacadeAuthorizationIntTest {
 
-    private static final String SHA256 = "0".repeat(64);
-
     @Autowired
     private AppInstanceService appInstanceService;
 
@@ -67,6 +68,12 @@ class ByteChefAppSourceFacadeAuthorizationIntTest {
     private ConnectionService connectionService;
 
     @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private ProjectService projectService;
+
+    @Autowired
     private UserService userService;
 
     @Autowired
@@ -78,8 +85,8 @@ class ByteChefAppSourceFacadeAuthorizationIntTest {
     @BeforeEach
     void beforeEach() {
         AppAuthorizationFixture.stubTenant(
-            appInstanceService, appService, connectionService, userService, workspaceConnectionRepository,
-            workspaceUserRepository);
+            appInstanceService, appService, connectionService, projectRepository, projectService, userService,
+            workspaceConnectionRepository, workspaceUserRepository);
     }
 
     @AfterEach
@@ -89,20 +96,7 @@ class ByteChefAppSourceFacadeAuthorizationIntTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        VIEWER, EDITOR, OUTSIDER
-    })
-    void testAcceptRequiresAppManage(String login) {
-        authenticate(login);
-
-        assertThatThrownBy(() -> byteChefAppSourceFacade.accept(APP, SHA256))
-            .isInstanceOf(AccessDeniedException.class);
-
-        verify(appService, never()).updateAcceptedSourceHash(anyLong(), any());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-        VIEWER, EDITOR, OUTSIDER
+        VIEWER, EDITOR
     })
     void testGetDraftDiffRequiresAppManage(String login) {
         authenticate(login);
@@ -113,7 +107,7 @@ class ByteChefAppSourceFacadeAuthorizationIntTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        VIEWER, EDITOR, OUTSIDER
+        VIEWER, EDITOR
     })
     void testGetRunnableDraftRequiresAppManage(String login) {
         authenticate(login);
@@ -125,7 +119,7 @@ class ByteChefAppSourceFacadeAuthorizationIntTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        VIEWER, EDITOR, OUTSIDER
+        VIEWER, EDITOR
     })
     void testSetDraftRequiresAppManage(String login) {
         authenticate(login);
@@ -137,13 +131,23 @@ class ByteChefAppSourceFacadeAuthorizationIntTest {
     }
 
     @Test
-    void testUnknownAppAndInstanceAreDenied() {
+    void testAppsOutsideTheProjectsOfTheCallerAreNotFound() {
+        authenticate(OUTSIDER);
+
+        assertErrorType(() -> byteChefAppSourceFacade.getDraftDiff(APP), AppErrorType.APP_NOT_FOUND);
+        assertErrorType(() -> byteChefAppSourceFacade.setDraft(APP, 7L), AppErrorType.APP_NOT_FOUND);
+        assertErrorType(
+            () -> byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE), AppErrorType.APP_INSTANCE_NOT_FOUND);
+
+        verify(appService, never()).updateSourceAssetFileId(anyLong(), anyLong());
+    }
+
+    @Test
+    void testUnknownAppAndInstanceAreNotFound() {
         authenticate(WORKSPACE_ADMIN);
 
-        assertThatThrownBy(() -> byteChefAppSourceFacade.setDraft(999L, 7L))
-            .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> byteChefAppSourceFacade.getRunnableDraft(999L))
-            .isInstanceOf(AccessDeniedException.class);
+        assertErrorType(() -> byteChefAppSourceFacade.setDraft(999L, 7L), AppErrorType.APP_NOT_FOUND);
+        assertErrorType(() -> byteChefAppSourceFacade.getRunnableDraft(999L), AppErrorType.APP_INSTANCE_NOT_FOUND);
     }
 
     @Test
@@ -152,10 +156,13 @@ class ByteChefAppSourceFacadeAuthorizationIntTest {
 
         appInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
 
+        App app = appService.getApp(APP);
+
+        app.setKind(AppKind.BYTECHEF);
+
         authenticate(WORKSPACE_ADMIN);
 
         assertThat(byteChefAppSourceFacade.getDraftDiff(APP)).isNull();
-        assertErrorType(() -> byteChefAppSourceFacade.accept(APP, SHA256), AppErrorType.SOURCE_FILE_NOT_FOUND);
         assertErrorType(
             () -> byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE), AppErrorType.SOURCE_NOT_ACCEPTED);
         assertErrorType(() -> byteChefAppSourceFacade.setDraft(APP, 7L), AppErrorType.SOURCE_FILE_NOT_FOUND);

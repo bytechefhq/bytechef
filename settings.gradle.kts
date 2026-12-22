@@ -685,7 +685,6 @@ include("server:ee:libs:automation:automation-app:automation-app-deployment:auto
 include("server:ee:libs:automation:automation-app:automation-app-file-storage:automation-app-file-storage-api")
 include("server:ee:libs:automation:automation-app:automation-app-file-storage:automation-app-file-storage-impl")
 include("server:ee:libs:automation:automation-app:automation-app-graphql")
-include("server:ee:libs:automation:automation-app:automation-app-promotion")
 include("server:ee:libs:automation:automation-app:automation-app-public-rest")
 include("server:ee:libs:automation:automation-app:automation-app-rest")
 include("server:ee:libs:automation:automation-app:automation-app-service")

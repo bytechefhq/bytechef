@@ -8,8 +8,6 @@
 package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.automation.assetfile.domain.AssetFile;
-import com.bytechef.automation.assetfile.domain.AssetFileVersion;
-import com.bytechef.automation.assetfile.exception.AssetFileNotFoundException;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
@@ -19,21 +17,18 @@ import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.exception.ConfigurationException;
-import com.bytechef.file.storage.exception.FileStorageException;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.io.UncheckedIOException;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -51,62 +46,34 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
 
-    private static final Logger log = LoggerFactory.getLogger(ByteChefAppSourceFacadeImpl.class);
-
-    private static final int MAX_COMPARED_VERSIONS = 50;
-
     private final AppAuditPublisher appAuditPublisher;
     private final AppInstanceService appInstanceService;
     private final AppService appService;
     private final ByteChefAppSourceDraftReader byteChefAppSourceDraftReader;
+    private final ByteChefAppSourceFiles byteChefAppSourceFiles;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public ByteChefAppSourceFacadeImpl(
-        AppAuditPublisher appAuditPublisher, AppInstanceService appInstanceService, AppService appService,
-        ObjectProvider<AssetFileFacade> assetFileFacadeProvider, UserService userService) {
+        AppAuditPublisher appAuditPublisher, AppFileStorage appFileStorage, AppInstanceService appInstanceService,
+        AppService appService, ObjectProvider<AssetFileFacade> assetFileFacadeProvider, UserService userService) {
 
         this.appAuditPublisher = appAuditPublisher;
         this.appInstanceService = appInstanceService;
         this.appService = appService;
         this.byteChefAppSourceDraftReader = new ByteChefAppSourceDraftReader(assetFileFacadeProvider);
+        this.byteChefAppSourceFiles = new ByteChefAppSourceFiles(appFileStorage);
         this.userService = userService;
     }
 
     @Override
-    @PreAuthorize("hasPermission(#appId, 'App', 'APP_MANAGE')")
-    public void accept(long appId, String sha256) {
-        appService.lockApp(appId);
-
-        App app = appService.getApp(appId);
-
-        Long assetFileId = app.getSourceAssetFileId();
-
-        if (assetFileId == null) {
-            throw new ConfigurationException(
-                "App %s has no source draft".formatted(appId), AppErrorType.SOURCE_FILE_NOT_FOUND);
-        }
-
-        ByteChefAppSourceContent content = byteChefAppSourceDraftReader.readContent(app, assetFileId);
-
-        content.checkValid();
-
-        if (!content.hasSha256(sha256)) {
-            throw new ConfigurationException(
-                "The source draft of app %s changed since it was reviewed".formatted(appId),
-                AppErrorType.SOURCE_CHANGED);
-        }
-
-        appService.updateAcceptedSourceHash(appId, content.getSha256());
-
-        publish(AppAuditEvent.APP_SOURCE_ACCEPTED, appId, assetFileId, content);
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#appId, 'App', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public @Nullable ByteChefAppSourceDiffDTO getDraftDiff(long appId) {
         App app = appService.getApp(appId);
+
+        AppDraftChecks.checkInDraft(app);
 
         Long assetFileId = app.getSourceAssetFileId();
 
@@ -114,20 +81,17 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
             return null;
         }
 
-        ByteChefAppSourceContent content = byteChefAppSourceDraftReader.readContent(app, assetFileId);
+        AssetFile assetFile = byteChefAppSourceDraftReader.getAssetFile(app, assetFileId);
+
+        ByteChefAppSourceContent content = byteChefAppSourceDraftReader.readContent(assetFile, assetFileId);
 
         String currentSource = content.toText();
         String acceptedSha256 = app.getAcceptedSourceHash();
 
-        boolean accepted = acceptedSha256 != null && content.hasSha256(acceptedSha256);
+        boolean sameText = acceptedSha256 != null && content.hasSha256(acceptedSha256);
+        boolean accepted = sameText && ByteChefAppDraftFiles.isAccepted(app, assetFile);
 
-        String acceptedSource = null;
-
-        if (accepted) {
-            acceptedSource = currentSource;
-        } else if (acceptedSha256 != null) {
-            acceptedSource = fetchAcceptedVersionSource(assetFileId, acceptedSha256);
-        }
+        String acceptedSource = sameText ? currentSource : fetchAcceptedSource(app);
 
         return new ByteChefAppSourceDiffDTO(
             assetFileId, currentSource, content.getSha256(), accepted, acceptedSha256, acceptedSource,
@@ -135,19 +99,22 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and hasPermission(#appInstanceId, " +
+        "'AppInstance', 'APP_MANAGE')")
     @Transactional(readOnly = true)
     public ByteChefAppSourceDTO getRunnableDraft(long appInstanceId) {
         AppInstance appInstance = appInstanceService.fetchAppInstance(appInstanceId)
             .filter(currentAppInstance -> currentAppInstance.getHostingTarget() == AppHostingTarget.BYTECHEF)
             .orElseThrow(() -> new AccessDeniedException("Access denied"));
 
-        if (appInstance.getEnvironment() != Environment.DEVELOPMENT) {
+        if (!appInstance.isPreview()) {
             throw ByteChefAppSourceDraftReader
-                .newNotAcceptedException("The source draft of an app runs only in the Development environment");
+                .newNotAcceptedException("The source draft of an app runs only in its preview");
         }
 
         App app = appService.getApp(appInstance.getAppId());
+
+        AppDraftChecks.checkInDraft(app);
 
         ByteChefAppSourceContent content = byteChefAppSourceDraftReader.readAcceptedContent(app);
 
@@ -155,12 +122,17 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#appId, 'App', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     public void setDraft(long appId, long assetFileId) {
         appService.lockSourceAssetFile(assetFileId);
         appService.lockApp(appId);
 
         App app = appService.getApp(appId);
+
+        AppDraftChecks.checkInDraft(app);
+        AppInstanceByteChefRules.checkSource(app);
+
         AssetFile assetFile = byteChefAppSourceDraftReader.getAssetFile(app, assetFileId);
 
         if (assetFile.getEnvironment() != Environment.DEVELOPMENT) {
@@ -179,64 +151,40 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
 
         content.checkValid();
 
+        String acceptedSha256 = app.getAcceptedSourceHash();
+
+        if (acceptedSha256 != null && content.hasSha256(acceptedSha256) &&
+            !ByteChefAppDraftFiles.isAccepted(app, assetFile)) {
+
+            appService.updateAcceptedSourceRevision(appId, ByteChefAppDraftFiles.getRevision(assetFile));
+        }
+
         if (Objects.equals(app.getSourceAssetFileId(), assetFileId)) {
             return;
         }
 
         appService.updateSourceAssetFileId(appId, assetFileId);
 
-        publish(AppAuditEvent.APP_SOURCE_DRAFT_SET, appId, assetFileId, content);
-    }
-
-    private @Nullable String fetchAcceptedVersionSource(long assetFileId, String acceptedSha256) {
-        List<AssetFileVersion> comparedVersions = getVersions(assetFileId)
-            .stream()
-            .filter(version -> !ByteChefAppSourceContent.isTooLarge(version.getSizeBytes()))
-            .limit(MAX_COMPARED_VERSIONS)
-            .toList();
-
-        for (AssetFileVersion comparedVersion : comparedVersions) {
-            ByteChefAppSourceContent content = fetchVersionContent(assetFileId, comparedVersion.getId());
-
-            if (content != null && content.hasSha256(acceptedSha256)) {
-                return content.toText();
-            }
-        }
-
-        return null;
-    }
-
-    private @Nullable ByteChefAppSourceContent fetchVersionContent(long assetFileId, long versionId) {
-        AssetFileFacade assetFileFacade = byteChefAppSourceDraftReader.getAssetFileFacade(assetFileId);
-
-        try {
-            return ByteChefAppSourceContent.read(assetFileFacade.downloadVersionContent(assetFileId, versionId));
-        } catch (AssetFileNotFoundException assetFileNotFoundException) {
-            return null;
-        } catch (FileStorageException | UncheckedIOException exception) {
-            Class<?> exceptionClass = exception.getClass();
-
-            log.warn(
-                "Version {} of asset file {} cannot be read: {}", versionId, assetFileId, exceptionClass.getName());
-
-            return null;
-        }
-    }
-
-    private List<AssetFileVersion> getVersions(long assetFileId) {
-        AssetFileFacade assetFileFacade = byteChefAppSourceDraftReader.getAssetFileFacade(assetFileId);
-
-        try {
-            return assetFileFacade.getVersions(assetFileId);
-        } catch (AssetFileNotFoundException assetFileNotFoundException) {
-            throw ByteChefAppSourceDraftReader.newFileNotFoundException(assetFileId);
-        }
-    }
-
-    private void publish(
-        AppAuditEvent appAuditEvent, long appId, long assetFileId, ByteChefAppSourceContent content) {
-
         appAuditPublisher.publish(
-            appAuditEvent, appId, Map.of("assetFileId", assetFileId, "sha256", content.getSha256()));
+            AppAuditEvent.APP_SOURCE_DRAFT_SET, appId,
+            Map.of("assetFileId", assetFileId, "sha256", content.getSha256()));
+    }
+
+    private @Nullable String fetchAcceptedSource(App app) {
+        FileEntry acceptedSourceFile = app.getAcceptedSourceFile();
+
+        if (acceptedSourceFile == null) {
+            return null;
+        }
+
+        try {
+            ByteChefAppSourceContent content = byteChefAppSourceFiles.read(
+                app.getId(), acceptedSourceFile, app.getAcceptedSourceHash(),
+                "The accepted source of app %s".formatted(app.getId()));
+
+            return content.toText();
+        } catch (ConfigurationException configurationException) {
+            return null;
+        }
     }
 }

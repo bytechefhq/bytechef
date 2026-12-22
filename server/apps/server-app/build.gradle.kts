@@ -330,7 +330,6 @@ dependencies {
     implementation(project(":server:ee:libs:automation:automation-app:automation-app-deployment:automation-app-deployment-vercel"))
     implementation(project(":server:ee:libs:automation:automation-app:automation-app-file-storage:automation-app-file-storage-impl"))
     implementation(project(":server:ee:libs:automation:automation-app:automation-app-graphql"))
-    implementation(project(":server:ee:libs:automation:automation-app:automation-app-promotion"))
     implementation(project(":server:ee:libs:automation:automation-app:automation-app-public-rest"))
     implementation(project(":server:ee:libs:automation:automation-app:automation-app-rest"))
     implementation(project(":server:ee:libs:automation:automation-app:automation-app-service"))

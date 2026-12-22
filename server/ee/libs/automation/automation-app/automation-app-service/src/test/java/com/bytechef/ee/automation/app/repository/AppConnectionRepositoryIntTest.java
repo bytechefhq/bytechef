@@ -10,11 +10,14 @@ package com.bytechef.ee.automation.app.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConnection;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppOperationType;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Objects;
@@ -55,15 +58,15 @@ class AppConnectionRepositoryIntTest {
     }
 
     @Test
-    void roundTripsBindingWithOperationsAndFindsByAppBindingKeyAndConnection() {
-        AppInstance appInstance = saveAppInstance("crm-dashboard", "a".repeat(64));
+    void roundTripsANeedAndFindsByAppBindingKeyAndConnection() {
+        AppInstance appInstance = saveAppInstance("crm-dashboard");
         long connectionId = insertConnection("slack");
 
-        AppConnection appConnection = newBinding(appInstance, connectionId, "sales-slack");
-
-        appConnection.setOperations(List.of("send_message", "list_channels"), List.of("SEND_MESSAGE"));
-        appConnection.setProxyEnabled(true);
-        appConnection.setProxyAllowedMethodList(List.of("GET", "POST"));
+        AppConnection appConnection = newBinding(
+            appInstance, connectionId, "sales-slack",
+            new ConnectionNeed(
+                "slack", 1, List.of("send_message", "list_channels"), List.of("SEND_MESSAGE"), true,
+                List.of("GET", "POST")));
 
         AppConnection saved = appConnectionRepository.save(appConnection);
 
@@ -73,6 +76,7 @@ class AppConnectionRepositoryIntTest {
         assertThat(found.getAppInstanceId()).isEqualTo(appInstance.getId());
         assertThat(found.getConnectionId()).isEqualTo(connectionId);
         assertThat(found.getBindingKey()).isEqualTo("sales-slack");
+        assertThat(found.getNeedHash()).isEqualTo(saved.getNeedHash());
         assertThat(found.isProxyEnabled()).isTrue();
         assertThat(found.getProxyAllowedMethodList()).containsExactly("GET", "POST");
         assertThat(found.getOperationNames(AppOperationType.ACTION)).containsExactly("list_channels", "send_message");
@@ -81,63 +85,66 @@ class AppConnectionRepositoryIntTest {
         assertThat(found.allows(AppOperationType.TOOL, "send_message")).isFalse();
         assertThat(found.allows(AppOperationType.ACTION, "delete_channel")).isFalse();
 
-        AppConnection second = newBinding(appInstance, connectionId, "alerts-slack");
+        appConnectionRepository.save(
+            newBinding(
+                appInstance, connectionId, "sales-slack",
+                new ConnectionNeed("slack", 1, List.of("send_message"), List.of(), false, List.of())));
+        appConnectionRepository.save(
+            newBinding(
+                appInstance, connectionId, "alerts-slack",
+                new ConnectionNeed("slack", 1, List.of(), List.of(), false, List.of())));
 
-        appConnectionRepository.save(second);
-
-        assertThat(appConnectionRepository.findAllByAppInstanceIdOrderByBindingKey(appInstance.getId()))
+        assertThat(appConnectionRepository.findAllByAppInstanceIdOrderById(appInstance.getId()))
             .extracting(AppConnection::getBindingKey)
-            .containsExactly("alerts-slack", "sales-slack");
-        assertThat(appConnectionRepository.findByAppInstanceIdAndBindingKey(appInstance.getId(), "sales-slack")).get()
-            .extracting(AppConnection::getId)
-            .isEqualTo(saved.getId());
-        assertThat(appConnectionRepository.findByAppInstanceIdAndBindingKey(appInstance.getId(), "missing")).isEmpty();
-        assertThat(appConnectionRepository.findAllByConnectionId(connectionId)).hasSize(2);
+            .containsExactly("sales-slack", "sales-slack", "alerts-slack");
+        assertThat(
+            appConnectionRepository.findAllByAppInstanceIdAndBindingKeyOrderById(appInstance.getId(), "sales-slack"))
+                .hasSize(2);
+        assertThat(
+            appConnectionRepository.findByAppInstanceIdAndBindingKeyAndNeedHash(
+                appInstance.getId(), "sales-slack", saved.getNeedHash())).get()
+                    .extracting(AppConnection::getId)
+                    .isEqualTo(saved.getId());
+        assertThat(appConnectionRepository.findAllByConnectionId(connectionId)).hasSize(3);
         assertThat(appConnectionRepository.findAllByConnectionId(connectionId + 1000)).isEmpty();
     }
 
     @Test
-    void replacingOperationsRewritesTheAllowList() {
-        AppInstance appInstance = saveAppInstance("crm-dashboard", "a".repeat(64));
-        AppConnection appConnection = newBinding(appInstance, insertConnection("slack"), "sales-slack");
+    void aKeyHoldsEachNeedOnce() {
+        AppInstance appInstance = saveAppInstance("crm-dashboard");
+        long connectionId = insertConnection("slack");
+        ConnectionNeed need = new ConnectionNeed("slack", 1, List.of("send_message"), List.of(), false, List.of());
 
-        appConnection.setOperations(List.of("send_message"), List.of());
+        appConnectionRepository.save(newBinding(appInstance, connectionId, "sales-slack", need));
 
-        AppConnection saved = appConnectionRepository.save(appConnection);
+        AppConnection duplicate = newBinding(appInstance, connectionId, "sales-slack", need);
 
-        saved.setOperations(List.of(), List.of("LIST_CHANNELS"));
-
-        appConnectionRepository.save(saved);
-
-        AppConnection found = appConnectionRepository.findById(saved.getId())
-            .orElseThrow();
-
-        assertThat(found.getOperationNames(AppOperationType.ACTION)).isEmpty();
-        assertThat(found.getOperationNames(AppOperationType.TOOL)).containsExactly("LIST_CHANNELS");
+        assertThatThrownBy(() -> appConnectionRepository.save(duplicate))
+            .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
-    void deletingTheAppCascadesBindingsAndOperations() {
-        AppInstance appInstance = saveAppInstance("crm-dashboard", "a".repeat(64));
-        AppConnection appConnection = newBinding(appInstance, insertConnection("slack"), "sales-slack");
-
-        appConnection.setOperations(List.of("send_message"), List.of("SEND_MESSAGE"));
-
-        AppConnection saved = appConnectionRepository.save(appConnection);
+    void deletingTheAppCascadesBindings() {
+        AppInstance appInstance = saveAppInstance("crm-dashboard");
+        AppConnection saved = appConnectionRepository.save(
+            newBinding(
+                appInstance, insertConnection("slack"), "sales-slack",
+                new ConnectionNeed("slack", 1, List.of("send_message"), List.of(), false, List.of())));
 
         appRepository.deleteById(appInstance.getAppId());
 
         assertThat(appConnectionRepository.findById(saved.getId())).isEmpty();
-        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM app_connection_operation", Long.class))
-            .isZero();
     }
 
     @Test
     void deletingABoundConnectionIsRefused() {
-        AppInstance appInstance = saveAppInstance("crm-dashboard", "a".repeat(64));
+        AppInstance appInstance = saveAppInstance("crm-dashboard");
         long connectionId = insertConnection("slack");
 
-        appConnectionRepository.save(newBinding(appInstance, connectionId, "sales-slack"));
+        appConnectionRepository.save(
+            newBinding(
+                appInstance, connectionId, "sales-slack",
+                new ConnectionNeed("slack", 1, List.of(), List.of(), false, List.of())));
 
         assertThatThrownBy(() -> jdbcTemplate.update("DELETE FROM connection WHERE id = ?", connectionId))
             .isInstanceOf(DataIntegrityViolationException.class)
@@ -158,19 +165,22 @@ class AppConnectionRepositoryIntTest {
         return Objects.requireNonNull(connectionId);
     }
 
-    private static AppConnection newBinding(AppInstance appInstance, long connectionId, String bindingKey) {
+    private static AppConnection newBinding(
+        AppInstance appInstance, long connectionId, String bindingKey, ConnectionNeed need) {
+
         AppConnection appConnection = new AppConnection();
 
         appConnection.setAppInstanceId(appInstance.getId());
         appConnection.setConnectionId(connectionId);
         appConnection.setBindingKey(bindingKey);
+        appConnection.setNeed(JsonUtils.write(need), AppNeedRules.hash(need));
 
         return appConnection;
     }
 
-    private AppInstance saveAppInstance(String name, String hash) {
+    private AppInstance saveAppInstance(String name) {
         App app = appRepository.save(AppRepositoryIntTest.newApp(name));
 
-        return appInstanceRepository.save(AppInstanceRepositoryIntTest.newAppInstance(app.getId(), name, hash));
+        return appInstanceRepository.save(AppInstanceRepositoryIntTest.newAppInstance(app.getId(), null, null));
     }
 }

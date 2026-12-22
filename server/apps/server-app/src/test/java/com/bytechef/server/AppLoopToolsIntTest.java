@@ -45,20 +45,27 @@ import com.bytechef.ee.automation.ai.tool.AppLoopTools.DeployedWorkflow;
 import com.bytechef.ee.automation.apiplatform.configuration.domain.ApiCollectionEndpoint.HttpMethod;
 import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionEndpointDTO;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
-import com.bytechef.ee.automation.app.domain.App;
-import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
+import com.bytechef.ee.automation.app.dto.AppDTO;
+import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowBindingDTO;
-import com.bytechef.ee.automation.app.facade.AppApiCollectionFacade;
+import com.bytechef.ee.automation.app.facade.AppConfirmedNeedsFacade;
+import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.AppFacade;
+import com.bytechef.ee.automation.app.facade.AppInstanceFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowFacade;
+import com.bytechef.ee.automation.app.needs.AppNeedChoices;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
-import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
+import com.bytechef.exception.ConflictException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.constant.AuthorityConstants;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -166,16 +173,19 @@ class AppLoopToolsIntTest {
     private ApiCollectionFacade apiCollectionFacade;
 
     @Autowired
-    private AppApiCollectionFacade appApiCollectionFacade;
+    private AppConfirmedNeedsFacade appConfirmedNeedsFacade;
+
+    @Autowired
+    private AppDraftFacade appDraftFacade;
 
     @Autowired
     private AppFacade appFacade;
 
     @Autowired
-    private AppInstanceService appInstanceService;
+    private AppInstanceFacade appInstanceFacade;
 
     @Autowired
-    private AppService appService;
+    private AppInstanceService appInstanceService;
 
     @Autowired
     @Qualifier("appLoopMcpContributor")
@@ -230,7 +240,7 @@ class AppLoopToolsIntTest {
     }
 
     @Test
-    void testBuildPublishDeployBindCallAndARebuildKeepsTheBinding() {
+    void testBuildPublishDeployConfirmCallAndARebuildKeepsTheConfirmedNeed() {
         long projectId = projectFacade.createProject(
             ProjectDTO.builder()
                 .name("App loop " + UUID.randomUUID())
@@ -250,6 +260,8 @@ class AppLoopToolsIntTest {
         assertThat(buildWorkflow.call(buildWorkflowInput(workflowId)))
             .contains("App-callable: " + workflowId);
 
+        long appId = createApp(projectId, workflowNeeds(projectId, workflowId));
+
         projectFacade.publishProject(projectId, "v1", false);
 
         AppLoopTools appLoopTools = new AppLoopTools(
@@ -266,22 +278,14 @@ class AppLoopToolsIntTest {
             .getFirst();
 
         assertThat(deployedWorkflow.appCallable()).isTrue();
-        assertThat(deployedWorkflow.bindCommand())
-            .contains("--workflow-uuid " + deployedWorkflow.workflowUuid());
+        assertThat(firstDeployment.message()).contains("bytechef automation app preview set");
 
         long projectDeploymentId = Objects.requireNonNull(firstDeployment.projectDeploymentId());
 
-        App app = appService.create(newApp());
-
-        long appId = Objects.requireNonNull(app.getId());
-
-        AppInstanceService.CreatedAppInstance createdAppInstance = appInstanceService.create(newAppInstance(appId));
+        CreatedAppInstance createdAppInstance = switchOnApp(appId, projectDeploymentId);
 
         long appInstanceId = Objects.requireNonNull(createdAppInstance.appInstance()
             .getId());
-
-        appWorkflowFacade.bindWorkflow(appInstanceId, WORKFLOW_KEY, projectDeploymentId,
-            deployedWorkflow.workflowUuid());
 
         RestClient restClient = appRestClient(createdAppInstance.secretKey());
 
@@ -368,17 +372,21 @@ class AppLoopToolsIntTest {
 
         assertThat(textField(apiEndpointNode, "status")).isEqualTo("deployed");
 
-        App app = appService.create(newApp());
+        AppNeeds apiCollectionNeeds = new AppNeeds(
+            Map.of(), Map.of(), Map.of(), Map.of("orders", new ApiCollectionNeed("orders", List.of("listOrders"))));
 
-        long appId = Objects.requireNonNull(app.getId());
+        long appId = createApp(projectId, apiCollectionNeeds);
 
-        AppInstanceService.CreatedAppInstance createdAppInstance = appInstanceService.create(newAppInstance(appId));
+        projectFacade.publishProject(projectId, "with app", false);
 
-        AppInstance appInstance = createdAppInstance.appInstance();
+        DeployProjectResult deployment = newAppLoopTools().deployProject(
+            projectId, null, null, null, null, toolContext);
 
-        long appInstanceId = Objects.requireNonNull(appInstance.getId());
+        assertThat(deployment.status()).isEqualTo("deployed");
 
-        appApiCollectionFacade.bindApiCollection(appInstanceId, apiCollectionId);
+        CreatedAppInstance createdAppInstance = switchOnApp(
+            appId, Objects.requireNonNull(deployment.projectDeploymentId()),
+            new AppNeedChoices(Map.of(), Map.of(), Map.of(), Map.of("orders", apiCollectionId)));
 
         RestClient restClient = appRestClient(createdAppInstance.secretKey());
 
@@ -406,47 +414,22 @@ class AppLoopToolsIntTest {
     }
 
     @Test
-    void testBindRefusesWorkflowThatIsNotAppCallable() {
+    void testAnAppCannotNeedAWorkflowThatIsNotAppCallable() {
         long projectId = projectFacade.createProject(
             ProjectDTO.builder()
-                .name("App loop bind " + UUID.randomUUID())
+                .name("App loop need " + UUID.randomUUID())
                 .workspaceId(Workspace.DEFAULT_WORKSPACE_ID)
                 .build());
 
-        projectWorkflowFacade.addWorkflow(projectId, MANUAL_DEFINITION);
+        String workflowId = projectWorkflowFacade.addWorkflow(projectId, MANUAL_DEFINITION)
+            .getWorkflowId();
 
-        projectFacade.publishProject(projectId, "v1", false);
+        long appId = createApp(projectId);
 
-        AppLoopTools appLoopTools = newAppLoopTools();
+        AppNeeds workflowNeeds = workflowNeeds(projectId, workflowId);
 
-        DeployProjectResult firstDeployment = appLoopTools.deployProject(
-            projectId, null, null, null, null, developmentToolContext());
-
-        DeployedWorkflow notCallableWorkflow = firstDeployment.workflows()
-            .getFirst();
-
-        assertThat(notCallableWorkflow.appCallable()).isFalse();
-
-        DeployProjectResult secondDeployment = appLoopTools.deployProject(
-            projectId, null, List.of(notCallableWorkflow.workflowUuid()), null, null, developmentToolContext());
-
-        assertThat(secondDeployment.status()).isEqualTo("deployed");
-
-        long projectDeploymentId = Objects.requireNonNull(secondDeployment.projectDeploymentId());
-
-        AppInstanceService.CreatedAppInstance createdAppInstance = appInstanceService.create(
-            newAppInstance(Objects.requireNonNull(appService.create(newApp())
-                .getId())));
-
-        long appInstanceId = Objects.requireNonNull(createdAppInstance.appInstance()
-            .getId());
-
-        assertThatThrownBy(
-            () -> appWorkflowFacade.bindWorkflow(
-                appInstanceId, WORKFLOW_KEY, projectDeploymentId, notCallableWorkflow.workflowUuid()))
-                    .hasMessageContaining("cannot be bound to app instance")
-                    .hasMessageContaining("Call-workflow");
-        assertThat(appWorkflowFacade.getWorkflowBindings(appInstanceId)).isEmpty();
+        assertThatThrownBy(() -> appDraftFacade.updateNeeds(appId, workflowNeeds))
+            .hasMessageContaining("cannot be called by an app");
     }
 
     @Test
@@ -501,14 +484,17 @@ class AppLoopToolsIntTest {
     }
 
     @Test
-    void testDeployProjectRechecksTheKindSoABoundWorkflowThatBreaksItIsUnavailable() {
+    void testPublishingAVersionThatBreaksANeededWorkflowIsRefusedAndTheDeployedVersionStaysAvailable() {
         long projectId = projectFacade.createProject(
             ProjectDTO.builder()
                 .name("App loop deploy " + UUID.randomUUID())
                 .workspaceId(Workspace.DEFAULT_WORKSPACE_ID)
                 .build());
 
-        projectWorkflowFacade.addWorkflow(projectId, callableDefinition("v1"));
+        String workflowId = projectWorkflowFacade.addWorkflow(projectId, callableDefinition("v1"))
+            .getWorkflowId();
+
+        long appId = createApp(projectId, workflowNeeds(projectId, workflowId));
 
         projectFacade.publishProject(projectId, "v1", false);
 
@@ -526,15 +512,10 @@ class AppLoopToolsIntTest {
 
         long projectDeploymentId = Objects.requireNonNull(firstDeployment.projectDeploymentId());
 
-        AppInstanceService.CreatedAppInstance createdAppInstance = appInstanceService.create(
-            newAppInstance(Objects.requireNonNull(appService.create(newApp())
-                .getId())));
+        CreatedAppInstance createdAppInstance = switchOnApp(appId, projectDeploymentId);
 
         long appInstanceId = Objects.requireNonNull(createdAppInstance.appInstance()
             .getId());
-
-        appWorkflowFacade.bindWorkflow(
-            appInstanceId, WORKFLOW_KEY, projectDeploymentId, deployedWorkflow.workflowUuid());
 
         String draftWorkflowId = Objects.requireNonNull(deployedWorkflow.draftWorkflowId());
 
@@ -544,26 +525,15 @@ class AppLoopToolsIntTest {
 
         projectWorkflowFacade.updateWorkflow(draftWorkflowId, MANUAL_DEFINITION, draftWorkflow.getVersion());
 
-        projectFacade.publishProject(projectId, "v2", false);
+        assertThatThrownBy(() -> projectFacade.publishProject(projectId, "v2", false))
+            .isInstanceOf(ConflictException.class)
+            .hasMessageContaining("cannot be called");
 
-        DeployProjectResult secondDeployment = appLoopTools.deployProject(
-            projectId, null, null, null, null, developmentToolContext());
-
-        DeployedWorkflow brokenWorkflow = secondDeployment.workflows()
-            .getFirst();
-
-        assertThat(brokenWorkflow.appCallable()).isFalse();
-        assertThat(brokenWorkflow.bindCommand()).isNull();
         assertThat(appWorkflowFacade.getWorkflowBindings(appInstanceId))
             .singleElement()
             .extracting(AppWorkflowBindingDTO::available)
-            .isEqualTo(false);
-
-        RestClient restClient = appRestClient(createdAppInstance.secretKey());
-
-        assertThat(isAvailable(restClient)).isFalse();
-        assertThatThrownBy(() -> runGreeting(restClient)).hasMessageContaining("APP_WORKFLOW_UNAVAILABLE")
-            .hasMessageContaining("no longer triggered by Call workflow");
+            .isEqualTo(true);
+        assertThat(isAvailable(appRestClient(createdAppInstance.secretKey()))).isTrue();
     }
 
     private JsonNode callAppLoopTool(String toolName, Map<String, Object> arguments) {
@@ -645,28 +615,49 @@ class AppLoopToolsIntTest {
         return false;
     }
 
-    private static App newApp() {
-        App app = new App();
-
-        app.setName("agent-loop-" + UUID.randomUUID());
-        app.setOwnerUserId(1L);
-        app.setVisibility(ResourceVisibility.WORKSPACE);
-        app.setWorkspaceId(Workspace.DEFAULT_WORKSPACE_ID);
-
-        return app;
+    private long createApp(long projectId) {
+        return createApp(projectId, AppNeeds.empty());
     }
 
-    private static AppInstance newAppInstance(long appId) {
-        AppInstance appInstance = new AppInstance();
+    private long createApp(long projectId, AppNeeds needs) {
+        AppDTO app = appFacade.createApp(
+            projectId, "agent-loop-" + UUID.randomUUID(), null, AppKind.STANDALONE, null, false);
 
-        appInstance.setAppId(appId);
-        appInstance.setEnvironment(Environment.DEVELOPMENT);
-        appInstance.setHostingTarget(AppHostingTarget.VERCEL);
-        appInstance.setName("Development");
-        appInstance.setOwnerUserId(1L);
-        appInstance.setWorkspaceId(Workspace.DEFAULT_WORKSPACE_ID);
+        appDraftFacade.updateNeeds(app.id(), needs);
 
-        return appInstance;
+        return app.id();
+    }
+
+    private AppNeeds workflowNeeds(long projectId, String workflowId) {
+        ProjectDTO project = projectFacade.getProject(projectId);
+        ProjectWorkflowDTO projectWorkflow = projectWorkflowFacade.getProjectWorkflow(workflowId);
+
+        WorkflowNeed workflowNeed = new WorkflowNeed(
+            UUID.fromString(project.uuid()), projectWorkflow.getWorkflowUuid(), null, null);
+
+        return new AppNeeds(Map.of(WORKFLOW_KEY, workflowNeed), Map.of(), Map.of(), Map.of());
+    }
+
+    private CreatedAppInstance switchOnApp(long appId, long projectDeploymentId) {
+        return switchOnApp(appId, projectDeploymentId, AppNeedChoices.empty());
+    }
+
+    private CreatedAppInstance switchOnApp(long appId, long projectDeploymentId, AppNeedChoices appNeedChoices) {
+        AppInstance appInstance = appInstanceService.fetchAppInstance(appId, projectDeploymentId)
+            .orElseThrow();
+
+        long appInstanceId = Objects.requireNonNull(appInstance.getId());
+
+        appConfirmedNeedsFacade.confirm(
+            appInstanceId, Objects.requireNonNull(appInstance.getProjectVersion()), appNeedChoices);
+
+        appInstanceFacade.updateAppInstanceUserAuth(appInstanceId, AppUserAuthMode.NONE);
+
+        AppSecretKeyDTO appSecretKey = appInstanceFacade.rotateSecretKey(appInstanceId);
+
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        return new CreatedAppInstance(appInstanceService.getAppInstance(appInstanceId), appSecretKey.secretKey());
     }
 
     private String runGreeting(RestClient restClient) {
@@ -729,5 +720,8 @@ class AppLoopToolsIntTest {
             this.definition = definition;
             this.workflowId = workflowId;
         }
+    }
+
+    private record CreatedAppInstance(AppInstance appInstance, String secretKey) {
     }
 }

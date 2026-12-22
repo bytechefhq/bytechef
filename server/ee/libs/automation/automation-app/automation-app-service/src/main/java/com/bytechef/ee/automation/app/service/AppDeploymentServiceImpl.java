@@ -9,7 +9,6 @@ package com.bytechef.ee.automation.app.service;
 
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
-import com.bytechef.ee.automation.app.event.AppDeploymentFinishedEvent;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.repository.AppDeploymentRepository;
 import com.bytechef.ee.automation.app.repository.AppInstanceRepository;
@@ -21,9 +20,9 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,16 +46,13 @@ public class AppDeploymentServiceImpl implements AppDeploymentService {
 
     private final AppDeploymentRepository appDeploymentRepository;
     private final AppInstanceRepository appInstanceRepository;
-    private final ApplicationEventPublisher applicationEventPublisher;
 
     @SuppressFBWarnings("EI")
     public AppDeploymentServiceImpl(
-        AppDeploymentRepository appDeploymentRepository, AppInstanceRepository appInstanceRepository,
-        ApplicationEventPublisher applicationEventPublisher) {
+        AppDeploymentRepository appDeploymentRepository, AppInstanceRepository appInstanceRepository) {
 
         this.appDeploymentRepository = appDeploymentRepository;
         this.appInstanceRepository = appInstanceRepository;
-        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     @Override
@@ -72,7 +68,7 @@ public class AppDeploymentServiceImpl implements AppDeploymentService {
         appDeployment.setStatus(AppDeploymentStatus.CANCELED);
         appDeployment.setFinishedDate(Instant.now());
 
-        return Optional.of(saveFinished(appDeployment));
+        return Optional.of(appDeploymentRepository.save(appDeployment));
     }
 
     @Override
@@ -84,6 +80,31 @@ public class AppDeploymentServiceImpl implements AppDeploymentService {
                 "App instance %s already has a deployment in progress".formatted(appInstanceId),
                 AppErrorType.APP_DEPLOYMENT_IN_PROGRESS);
         }
+    }
+
+    @Override
+    public Optional<AppDeployment> claimQueued(long appInstanceId) {
+        appInstanceRepository.lockAppInstance(appInstanceId);
+
+        if (appDeploymentRepository.existsByAppInstanceIdAndStatus(
+            appInstanceId, AppDeploymentStatus.BUILDING.ordinal())) {
+
+            return Optional.empty();
+        }
+
+        Optional<AppDeployment> queuedAppDeployment = appDeploymentRepository
+            .findFirstByAppInstanceIdAndStatusOrderByIdAsc(appInstanceId, AppDeploymentStatus.QUEUED.ordinal());
+
+        if (queuedAppDeployment.isEmpty()) {
+            return Optional.empty();
+        }
+
+        AppDeployment appDeployment = queuedAppDeployment.get();
+
+        appDeployment.setStartedDate(Instant.now());
+        appDeployment.setStatus(AppDeploymentStatus.BUILDING);
+
+        return Optional.of(appDeploymentRepository.save(appDeployment));
     }
 
     @Override
@@ -103,14 +124,28 @@ public class AppDeploymentServiceImpl implements AppDeploymentService {
                 appDeployment.setFinishedDate(Instant.now());
             }
         } else {
-            checkNoDeploymentInProgress(appDeployment.getAppInstanceId());
+            checkNoOtherDeployment(appDeployment.getAppInstanceId(), status);
+
+            if (status != AppDeploymentStatus.QUEUED && appDeployment.getStartedDate() == null) {
+                appDeployment.setStartedDate(Instant.now());
+            }
         }
 
-        AppDeployment savedAppDeployment = appDeploymentRepository.save(appDeployment);
+        return appDeploymentRepository.save(appDeployment);
+    }
 
-        publishFinishedEvent(savedAppDeployment);
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AppDeployment> fetchQueuedAppDeployment(long appInstanceId) {
+        return appDeploymentRepository.findFirstByAppInstanceIdAndStatusOrderByIdAsc(
+            appInstanceId, AppDeploymentStatus.QUEUED.ordinal());
+    }
 
-        return savedAppDeployment;
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AppDeployment> fetchStartedAppDeployment(long appInstanceId) {
+        return appDeploymentRepository.findFirstByAppInstanceIdAndStatusOrderByIdDesc(
+            appInstanceId, AppDeploymentStatus.BUILDING.ordinal());
     }
 
     @Override
@@ -135,15 +170,28 @@ public class AppDeploymentServiceImpl implements AppDeploymentService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<AppDeployment> getLatestAppDeployments(Collection<Long> appInstanceIds, int limit) {
+        if (appInstanceIds.isEmpty()) {
+            return List.of();
+        }
+
+        return appDeploymentRepository.findLatestByAppInstanceIds(appInstanceIds, limit);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<AppDeployment> getNonTerminalAppDeployments() {
         return appDeploymentRepository.findAllByStatusInOrderById(NON_TERMINAL_STATUSES);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public boolean hasReadyAppDeployment(long appInstanceId, long appVersionId) {
-        return appDeploymentRepository.existsByAppInstanceIdAndAppVersionIdAndStatus(
-            appInstanceId, appVersionId, AppDeploymentStatus.READY.ordinal());
+    public Set<Long> getUsedAppVersionIds(Collection<Long> appVersionIds) {
+        if (appVersionIds.isEmpty()) {
+            return Set.of();
+        }
+
+        return Set.copyOf(appDeploymentRepository.findUsedAppVersionIds(appVersionIds, NON_TERMINAL_STATUSES));
     }
 
     @Override
@@ -163,6 +211,12 @@ public class AppDeploymentServiceImpl implements AppDeploymentService {
 
         AppDeployment appDeployment = getNonTerminalAppDeployment(id);
 
+        if (appDeployment.getStatus() == AppDeploymentStatus.QUEUED && status == AppDeploymentStatus.BUILDING) {
+            checkNoOtherDeployment(appDeployment.getAppInstanceId(), status);
+
+            appDeployment.setStartedDate(Instant.now());
+        }
+
         appDeployment.setStatus(status);
 
         if (providerDeploymentId != null) {
@@ -181,7 +235,21 @@ public class AppDeploymentServiceImpl implements AppDeploymentService {
             appDeployment.setFinishedDate(Instant.now());
         }
 
-        return saveFinished(appDeployment);
+        return appDeploymentRepository.save(appDeployment);
+    }
+
+    private void checkNoOtherDeployment(long appInstanceId, AppDeploymentStatus status) {
+        appInstanceRepository.lockAppInstance(appInstanceId);
+
+        AppDeploymentStatus otherStatus = status == AppDeploymentStatus.QUEUED
+            ? AppDeploymentStatus.QUEUED : AppDeploymentStatus.BUILDING;
+
+        if (appDeploymentRepository.existsByAppInstanceIdAndStatus(appInstanceId, otherStatus.ordinal())) {
+            throw new ConfigurationException(
+                "App instance %s already has a %s deployment".formatted(
+                    appInstanceId, otherStatus == AppDeploymentStatus.QUEUED ? "waiting" : "started"),
+                AppErrorType.APP_DEPLOYMENT_IN_PROGRESS);
+        }
     }
 
     private AppDeployment getNonTerminalAppDeployment(long id) {
@@ -196,25 +264,6 @@ public class AppDeploymentServiceImpl implements AppDeploymentService {
         }
 
         return appDeployment;
-    }
-
-    private void publishFinishedEvent(AppDeployment appDeployment) {
-        AppDeploymentStatus status = appDeployment.getStatus();
-
-        if (status.isTerminal()) {
-            applicationEventPublisher.publishEvent(
-                new AppDeploymentFinishedEvent(
-                    appDeployment.getAppInstanceId(), appDeployment.getId(), appDeployment.getAppVersionId(),
-                    status));
-        }
-    }
-
-    private AppDeployment saveFinished(AppDeployment appDeployment) {
-        AppDeployment savedAppDeployment = appDeploymentRepository.save(appDeployment);
-
-        publishFinishedEvent(savedAppDeployment);
-
-        return savedAppDeployment;
     }
 
     private static void checkLength(String fieldName, @Nullable String value, int maxLength) {

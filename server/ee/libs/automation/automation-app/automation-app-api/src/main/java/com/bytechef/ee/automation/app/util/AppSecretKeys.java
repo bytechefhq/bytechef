@@ -9,9 +9,6 @@ package com.bytechef.ee.automation.app.util;
 
 import com.bytechef.tenant.domain.TenantKey;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 
 /**
  * Generates and hashes app secret keys. The key is a {@link TenantKey} so the tenant can be read from it before any
@@ -36,14 +33,7 @@ public final class AppSecretKeys {
     }
 
     public static String hash(String key) {
-        try {
-            MessageDigest messageDigest = MessageDigest.getInstance("SHA-256");
-
-            return HexFormat.of()
-                .formatHex(messageDigest.digest(key.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException noSuchAlgorithmException) {
-            throw new IllegalStateException("SHA-256 is not available", noSuchAlgorithmException);
-        }
+        return AppHashes.toSha256(key.getBytes(StandardCharsets.UTF_8));
     }
 
     public static String hint(String key) {

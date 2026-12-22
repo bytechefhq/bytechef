@@ -16,7 +16,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.data.method.annotation.Argument;
-import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
 
@@ -57,21 +56,6 @@ class AppWorkflowGraphQlController {
             .toList();
     }
 
-    @MutationMapping
-    public AppWorkflowBindingResponse
-        bindAppWorkflow(@Argument long appInstanceId, @Argument AppWorkflowBindingInput input) {
-        return toResponse(
-            appWorkflowFacade.bindWorkflow(appInstanceId, input.workflowKey(), input.projectDeploymentId(),
-                input.workflowUuid()));
-    }
-
-    @MutationMapping
-    public boolean unbindAppWorkflow(@Argument long appInstanceId, @Argument String workflowKey) {
-        appWorkflowFacade.unbindWorkflow(appInstanceId, workflowKey);
-
-        return true;
-    }
-
     private AppWorkflowBindingResponse toResponse(AppWorkflowBindingDTO binding) {
         return new AppWorkflowBindingResponse(
             binding.id(), binding.appInstanceId(), binding.workflowKey(), binding.projectDeploymentId(),
@@ -84,11 +68,8 @@ class AppWorkflowGraphQlController {
             workflow.workflowUuid(), workflow.workflowName(), workflow.description());
     }
 
-    public record AppWorkflowBindingInput(String workflowKey, long projectDeploymentId, String workflowUuid) {
-    }
-
     public record AppWorkflowBindingResponse(
-        long id, long appInstanceId, String workflowKey, long projectDeploymentId,
+        long id, long appInstanceId, String workflowKey, @Nullable Long projectDeploymentId,
         @Nullable String projectDeploymentName,
         String workflowUuid, @Nullable String workflowName, boolean available) {
     }

@@ -67,6 +67,7 @@ class AppUserTokenVerifierTest {
     private static final long APP_INSTANCE_ID = 11L;
     private static final long USER_ID = 5L;
 
+    private final AppProjectAccess appProjectAccess = mock(AppProjectAccess.class);
     private final AuthorityService authorityService = mock(AuthorityService.class);
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final PermissionService permissionService = mock(PermissionService.class);
@@ -95,6 +96,7 @@ class AppUserTokenVerifierTest {
         appInstance = new AppInstance();
 
         appInstance.setId(APP_INSTANCE_ID);
+        appInstance.setProjectDeploymentId(90L);
         appInstance.setRegisteredClientId(CLIENT_ID);
         appInstance.setUserAuthMode(AppUserAuthMode.REQUIRED);
 
@@ -303,7 +305,7 @@ class AppUserTokenVerifierTest {
         ApplicationProperties applicationProperties = new ApplicationProperties();
 
         AppUserTokenVerifier verifierWithoutIssuer = new AppUserTokenVerifier(
-            applicationProperties, authorityService, provider(jwtDecoder), permissionService,
+            appProjectAccess, applicationProperties, authorityService, provider(jwtDecoder), permissionService,
             provider(revocationChecker), userService, provider(meterRegistry));
 
         assertThat(verifierWithoutIssuer.getIssuer()).isNull();
@@ -582,7 +584,7 @@ class AppUserTokenVerifierTest {
         applicationProperties.setPublicUrl(ISSUER);
 
         AppUserTokenVerifier verifierWithoutRegistry = new AppUserTokenVerifier(
-            applicationProperties, authorityService, provider(jwtDecoder), permissionService,
+            appProjectAccess, applicationProperties, authorityService, provider(jwtDecoder), permissionService,
             provider(revocationChecker), userService, provider(null));
 
         assertThatThrownBy(() -> verifierWithoutRegistry.authenticate(appInstance, TENANT_ID, "not-a-jwt"))
@@ -606,7 +608,7 @@ class AppUserTokenVerifierTest {
         applicationProperties.setPublicUrl(ISSUER);
 
         AppUserTokenVerifier verifierWithThrowingRegistry = new AppUserTokenVerifier(
-            applicationProperties, authorityService, provider(jwtDecoder), permissionService,
+            appProjectAccess, applicationProperties, authorityService, provider(jwtDecoder), permissionService,
             provider(revocationChecker), userService, provider(throwingRegistry));
 
         assertThatThrownBy(() -> verifierWithThrowingRegistry.authenticate(appInstance, TENANT_ID, "not-a-jwt"))
@@ -660,7 +662,7 @@ class AppUserTokenVerifierTest {
         applicationProperties.setPublicUrl(ISSUER + "/");
 
         return new AppUserTokenVerifier(
-            applicationProperties, authorityService, provider(decoder), permissionService,
+            appProjectAccess, applicationProperties, authorityService, provider(decoder), permissionService,
             provider(selfIssuedTokenRevocationChecker), userService, provider(meterRegistry));
     }
 

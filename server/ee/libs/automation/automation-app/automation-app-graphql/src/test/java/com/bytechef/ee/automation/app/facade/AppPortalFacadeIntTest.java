@@ -37,29 +37,29 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.domain.App;
-import com.bytechef.ee.automation.app.domain.AppDeployment;
-import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppFavorite;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppKeyAccess;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
+import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppIconDTO;
 import com.bytechef.ee.automation.app.dto.PortalAppDTO;
 import com.bytechef.ee.automation.app.dto.PortalAppInstanceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.security.AppInstanceClientAccessChecker;
-import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppFavoriteService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.service.CustomRoleScopeResolver;
@@ -133,7 +133,7 @@ class AppPortalFacadeIntTest {
     private static final long INSTANCE_IN_B = 53L;
     private static final long SUSPENDED_INSTANCE = 54L;
     private static final long INSTANCE_WITHOUT_URL = 55L;
-    private static final long TERMINATED_INSTANCE = 56L;
+    private static final long DORMANT_INSTANCE = 56L;
     private static final long HIDDEN_APP_INSTANCE = 57L;
     private static final long DRAFT_APP_INSTANCE = 58L;
     private static final long SUSPENDED_APP_INSTANCE = 59L;
@@ -147,8 +147,8 @@ class AppPortalFacadeIntTest {
     private static final long BYTECHEF_INSTANCE = 70L;
     private static final long PRIVATE_BYTECHEF_INSTANCE = 71L;
     private static final long DEVELOPMENT_BYTECHEF_INSTANCE = 72L;
-    private static final long BYTECHEF_INSTANCE_WITHOUT_DEPLOYMENT = 73L;
-    private static final long BYTECHEF_INSTANCE_WITH_FAILED_DEPLOYMENT = 74L;
+    private static final long BYTECHEF_INSTANCE_WITHOUT_DEPLOYMENT_VERSION = 73L;
+    private static final long BYTECHEF_INSTANCE_WITHOUT_SOURCE = 74L;
     private static final long SUSPENDED_BYTECHEF_INSTANCE = 75L;
     private static final long BYTECHEF_INSTANCE_IN_B = 76L;
     private static final long UNKNOWN_INSTANCE = 404L;
@@ -172,9 +172,6 @@ class AppPortalFacadeIntTest {
         WORKSPACE_A, "Alpha", WORKSPACE_B, "Beta", WORKSPACE_C, "Gamma");
 
     @Autowired
-    private AppDeploymentService appDeploymentService;
-
-    @Autowired
     private AppFavoriteService appFavoriteService;
 
     @Autowired
@@ -196,7 +193,16 @@ class AppPortalFacadeIntTest {
     private AppService appService;
 
     @Autowired
+    private AppVersionService appVersionService;
+
+    @Autowired
     private ConnectionService connectionService;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private ProjectService projectService;
 
     @Autowired
     private CustomRoleScopeResolver customRoleScopeResolver;
@@ -223,7 +229,7 @@ class AppPortalFacadeIntTest {
     private WorkspaceUserService workspaceUserService;
 
     private final Map<Long, App> apps = new LinkedHashMap<>();
-    private final Map<Long, AppDeployment> appDeployments = new LinkedHashMap<>();
+    private final Map<Integer, AppVersion> appVersions = new LinkedHashMap<>();
     private final Map<Long, AppInstance> appInstances = new LinkedHashMap<>();
 
     private Set<AppAuthorizationFixture.Grant> grants;
@@ -231,8 +237,8 @@ class AppPortalFacadeIntTest {
     @BeforeEach
     void beforeEach() {
         AppAuthorizationFixture.stubTenant(
-            appInstanceService, appService, connectionService, userService, workspaceConnectionRepository,
-            workspaceUserRepository);
+            appInstanceService, appService, connectionService, projectRepository, projectService, userService,
+            workspaceConnectionRepository, workspaceUserRepository);
         AppAuthorizationFixture.stubMembership(workspaceUserService);
 
         grants = AppAuthorizationFixture.stubGrants(resourceGrantService);
@@ -257,11 +263,11 @@ class AppPortalFacadeIntTest {
         addAppInstance(DEVELOPMENT_INSTANCE, DISCOVERABLE_APP, WORKSPACE_A, Environment.DEVELOPMENT, WORKSPACE_ADMIN);
         addAppInstance(INSTANCE_IN_B, DISCOVERABLE_APP, WORKSPACE_B, Environment.PRODUCTION, OUTSIDER);
         addAppInstance(SUSPENDED_INSTANCE, DISCOVERABLE_APP, WORKSPACE_A, Environment.PRODUCTION, WORKSPACE_ADMIN)
-            .setStatus(AppInstanceStatus.SUSPENDED);
+            .setEnabled(false);
         addAppInstance(INSTANCE_WITHOUT_URL, DISCOVERABLE_APP, WORKSPACE_A, Environment.PRODUCTION, WORKSPACE_ADMIN)
             .setUrl(null);
-        addAppInstance(TERMINATED_INSTANCE, DISCOVERABLE_APP, WORKSPACE_A, Environment.PRODUCTION, WORKSPACE_ADMIN)
-            .setStatus(AppInstanceStatus.TERMINATED);
+        addAppInstance(DORMANT_INSTANCE, DISCOVERABLE_APP, WORKSPACE_A, Environment.PRODUCTION, WORKSPACE_ADMIN)
+            .setInVersion(false);
         addAppInstance(HIDDEN_APP_INSTANCE, HIDDEN_APP, WORKSPACE_A, Environment.PRODUCTION, WORKSPACE_ADMIN);
         addAppInstance(DRAFT_APP_INSTANCE, DRAFT_APP, WORKSPACE_A, Environment.PRODUCTION, WORKSPACE_ADMIN);
         addAppInstance(SUSPENDED_APP_INSTANCE, SUSPENDED_APP, WORKSPACE_A, Environment.PRODUCTION, WORKSPACE_ADMIN);
@@ -411,10 +417,10 @@ class AppPortalFacadeIntTest {
         assertThat(getInstanceIds(appPortalFacade.getPortalApps(Environment.PRODUCTION)))
             .contains(BYTECHEF_INSTANCE)
             .doesNotContain(
-                BYTECHEF_INSTANCE_WITHOUT_DEPLOYMENT, BYTECHEF_INSTANCE_WITH_FAILED_DEPLOYMENT);
+                BYTECHEF_INSTANCE_WITHOUT_DEPLOYMENT_VERSION, BYTECHEF_INSTANCE_WITHOUT_SOURCE);
 
         for (long appInstanceId : List.of(
-            BYTECHEF_INSTANCE_WITHOUT_DEPLOYMENT, BYTECHEF_INSTANCE_WITH_FAILED_DEPLOYMENT)) {
+            BYTECHEF_INSTANCE_WITHOUT_DEPLOYMENT_VERSION, BYTECHEF_INSTANCE_WITHOUT_SOURCE)) {
 
             assertThatThrownBy(() -> appPortalFacade.recordAppLaunch(appInstanceId))
                 .isInstanceOf(AccessDeniedException.class);
@@ -699,7 +705,7 @@ class AppPortalFacadeIntTest {
 
         for (long appInstanceId : List.of(
             HIDDEN_APP_INSTANCE, SUSPENDED_APP_INSTANCE, INSTANCE_WITHOUT_URL, DRAFT_APP_INSTANCE,
-            ARCHIVED_APP_INSTANCE, SUSPENDED_INSTANCE, TERMINATED_INSTANCE)) {
+            ARCHIVED_APP_INSTANCE, SUSPENDED_INSTANCE, DORMANT_INSTANCE)) {
 
             Throwable refusal = catchThrowable(() -> appPortalFacade.recordAppLaunch(appInstanceId));
 
@@ -729,40 +735,40 @@ class AppPortalFacadeIntTest {
     private void addByteChefAppInstances() {
         addApp(BYTECHEF_APP, WORKSPACE_A, AppStatus.ACTIVE, true);
 
-        addByteChefAppInstance(BYTECHEF_INSTANCE, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY);
-        addByteChefAppInstance(PRIVATE_BYTECHEF_INSTANCE, WORKSPACE_A, Environment.PRODUCTION,
-            AppDeploymentStatus.READY)
-                .setVisibility(ResourceVisibility.PRIVATE);
+        addByteChefAppInstance(BYTECHEF_INSTANCE, WORKSPACE_A, Environment.PRODUCTION, true);
+        addByteChefAppInstance(PRIVATE_BYTECHEF_INSTANCE, WORKSPACE_A, Environment.PRODUCTION, true)
+            .setVisibility(ResourceVisibility.PRIVATE);
+        addByteChefAppInstance(DEVELOPMENT_BYTECHEF_INSTANCE, WORKSPACE_A, Environment.DEVELOPMENT, true);
         addByteChefAppInstance(
-            DEVELOPMENT_BYTECHEF_INSTANCE, WORKSPACE_A, Environment.DEVELOPMENT, AppDeploymentStatus.READY);
-        addByteChefAppInstance(
-            BYTECHEF_INSTANCE_WITHOUT_DEPLOYMENT, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY)
-                .setCurrentAppDeploymentId(null);
-        addByteChefAppInstance(
-            BYTECHEF_INSTANCE_WITH_FAILED_DEPLOYMENT, WORKSPACE_A, Environment.PRODUCTION,
-            AppDeploymentStatus.FAILED);
-        addByteChefAppInstance(SUSPENDED_BYTECHEF_INSTANCE, WORKSPACE_A, Environment.PRODUCTION,
-            AppDeploymentStatus.READY)
-                .setStatus(AppInstanceStatus.SUSPENDED);
-        addByteChefAppInstance(BYTECHEF_INSTANCE_IN_B, WORKSPACE_B, Environment.PRODUCTION, AppDeploymentStatus.READY);
+            BYTECHEF_INSTANCE_WITHOUT_DEPLOYMENT_VERSION, WORKSPACE_A, Environment.PRODUCTION, true)
+                .setProjectVersion(null);
+        addByteChefAppInstance(BYTECHEF_INSTANCE_WITHOUT_SOURCE, WORKSPACE_A, Environment.PRODUCTION, false);
+        addByteChefAppInstance(SUSPENDED_BYTECHEF_INSTANCE, WORKSPACE_A, Environment.PRODUCTION, true)
+            .setEnabled(false);
+        addByteChefAppInstance(BYTECHEF_INSTANCE_IN_B, WORKSPACE_B, Environment.PRODUCTION, true);
 
         stubAppsAndInstances();
     }
 
     private AppInstance addByteChefAppInstance(
-        long id, long workspaceId, Environment environment, AppDeploymentStatus deploymentStatus) {
+        long id, long workspaceId, Environment environment, boolean published) {
 
         AppInstance appInstance = addAppInstance(id, BYTECHEF_APP, workspaceId, environment, WORKSPACE_ADMIN);
 
-        AppDeployment appDeployment = new AppDeployment();
+        int projectVersion = (int) id;
 
-        appDeployment.setId(id + 1000);
-        appDeployment.setAppInstanceId(id);
-        appDeployment.setStatus(deploymentStatus);
+        AppVersion appVersion = new AppVersion();
 
-        appDeployments.put(appDeployment.getId(), appDeployment);
+        appVersion.setAppId(BYTECHEF_APP);
+        appVersion.setProjectVersion(projectVersion);
 
-        appInstance.setCurrentAppDeploymentId(appDeployment.getId());
+        if (published) {
+            appVersion.setSourceFile(new FileEntry("source.html", "base64:///app_sources/" + id + ".html"));
+        }
+
+        appVersions.put(projectVersion, appVersion);
+
+        appInstance.setProjectVersion(projectVersion);
         appInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
         appInstance.setRegisteredClientId(null);
         appInstance.setUrl(null);
@@ -771,7 +777,7 @@ class AppPortalFacadeIntTest {
     }
 
     private App addApp(long id, long workspaceId, AppStatus status, boolean portalDiscoverable) {
-        App app = AppAuthorizationFixture.newApp(id, ResourceVisibility.WORKSPACE);
+        App app = AppAuthorizationFixture.newApp(id);
 
         app.setWorkspaceId(workspaceId);
         app.setStatus(status);
@@ -794,7 +800,10 @@ class AppPortalFacadeIntTest {
         appInstance.setWorkspaceId(workspaceId);
         appInstance.setEnvironment(environment);
         appInstance.setOwnerUserId(userId(ownerLogin));
-        appInstance.setStatus(AppInstanceStatus.ACTIVE);
+        appInstance.setEnabled(true);
+        appInstance.setInVersion(true);
+        appInstance.setProjectDeploymentEnabled(true);
+        appInstance.setProjectDeploymentId(1L);
         appInstance.setVisibility(ResourceVisibility.WORKSPACE);
         appInstance.setHostingTarget(AppHostingTarget.VERCEL);
         appInstance.setUrl("https://" + id + ".example.com");
@@ -856,7 +865,7 @@ class AppPortalFacadeIntTest {
     private boolean isUsableWithoutSignIn(AppInstance appInstance) {
         App app = apps.get(appInstance.getAppId());
 
-        return AppKeyAccess.isAllowed(app.getStatus(), appInstance.getStatus()) &&
+        return AppKeyAccess.isAllowed(app.getStatus(), appInstance) &&
             permissionService.hasResourceScope(appInstance.getId(), "AppInstance", "APP_USE");
     }
 
@@ -914,12 +923,12 @@ class AppPortalFacadeIntTest {
                 .thenReturn(Optional.of(appInstance));
         }
 
-        when(appDeploymentService.getAppDeployments(anyCollection())).thenAnswer(invocation -> {
-            Collection<Long> ids = invocation.getArgument(0);
+        when(appVersionService.getDeployedAppVersions(anyCollection())).thenAnswer(invocation -> {
+            Collection<Long> appInstanceIds = invocation.getArgument(0);
 
-            return ids.stream()
-                .map(appDeployments::get)
-                .filter(Objects::nonNull)
+            return appVersions.values()
+                .stream()
+                .filter(appVersion -> appInstanceIds.contains((long) appVersion.getProjectVersion()))
                 .toList();
         });
 

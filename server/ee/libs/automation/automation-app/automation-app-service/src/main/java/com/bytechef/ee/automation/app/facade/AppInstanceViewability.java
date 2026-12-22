@@ -53,7 +53,7 @@ class AppInstanceViewability {
      * The ids of the given instances of the workspace whose visibility admits the caller. Instances of other workspaces
      * are not considered.
      */
-    Set<Long> getVisibleIds(long workspaceId, List<AppInstance> appInstances) {
+    private Set<Long> getVisibleIds(long workspaceId, List<AppInstance> appInstances) {
         List<AppInstance> workspaceAppInstances = appInstances.stream()
             .filter(appInstance -> Objects.equals(appInstance.getWorkspaceId(), workspaceId))
             .toList();
@@ -90,22 +90,5 @@ class AppInstanceViewability {
                 environment -> permissionService.hasWorkspaceScope(workspaceId, APP_VIEW, environment)))
             .map(AppInstance::getId)
             .collect(Collectors.toSet());
-    }
-
-    /**
-     * The given instances the caller may see, whichever workspaces they live in.
-     */
-    List<AppInstance> filterViewable(List<AppInstance> appInstances) {
-        Map<Long, List<AppInstance>> appInstancesByWorkspaceId = appInstances.stream()
-            .collect(Collectors.groupingBy(AppInstance::getWorkspaceId));
-
-        Set<Long> viewableAppInstanceIds = appInstancesByWorkspaceId.entrySet()
-            .stream()
-            .flatMap(entry -> getViewableIds(entry.getKey(), entry.getValue()).stream())
-            .collect(Collectors.toSet());
-
-        return appInstances.stream()
-            .filter(appInstance -> viewableAppInstanceIds.contains(appInstance.getId()))
-            .toList();
     }
 }

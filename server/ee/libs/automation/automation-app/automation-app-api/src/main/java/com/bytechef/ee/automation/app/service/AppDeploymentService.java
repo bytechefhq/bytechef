@@ -12,6 +12,7 @@ import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -34,11 +35,17 @@ public interface AppDeploymentService {
      */
     void checkNoDeploymentInProgress(long appInstanceId);
 
+    Optional<AppDeployment> claimQueued(long appInstanceId);
+
     /**
-     * Refuses a deployment that is not terminal with {@code APP_DEPLOYMENT_IN_PROGRESS} while another deployment of the
-     * same instance is not terminal either.
+     * Refuses a waiting deployment with {@code APP_DEPLOYMENT_IN_PROGRESS} while the instance has another waiting one,
+     * and a started deployment while the instance has another started one.
      */
     AppDeployment create(AppDeployment appDeployment);
+
+    Optional<AppDeployment> fetchQueuedAppDeployment(long appInstanceId);
+
+    Optional<AppDeployment> fetchStartedAppDeployment(long appInstanceId);
 
     AppDeployment getAppDeployment(long id);
 
@@ -46,9 +53,11 @@ public interface AppDeploymentService {
 
     List<AppDeployment> getAppDeployments(long appInstanceId, int limit);
 
+    List<AppDeployment> getLatestAppDeployments(Collection<Long> appInstanceIds, int limit);
+
     List<AppDeployment> getNonTerminalAppDeployments();
 
-    boolean hasReadyAppDeployment(long appInstanceId, long appVersionId);
+    Set<Long> getUsedAppVersionIds(Collection<Long> appVersionIds);
 
     AppDeployment updateStatus(
         long id, AppDeploymentStatus status, @Nullable String url, @Nullable String errorMessage);

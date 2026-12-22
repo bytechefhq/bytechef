@@ -11,38 +11,42 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.assetfile.domain.AssetFile;
-import com.bytechef.automation.assetfile.domain.AssetFileVersion;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.assetfile.facade.AssetFileSystemFacade;
-import com.bytechef.automation.assetfile.service.AssetFileVersionService;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.AppTestFixture;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.repository.AppRepository;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
-import com.bytechef.ee.automation.app.service.AppInstanceService.CreatedAppInstance;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.file.storage.base64.service.Base64FileStorageService;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
-import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -101,6 +105,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import(PostgreSQLContainerConfiguration.class)
 class ByteChefAppSourceFacadeIntTest {
 
+    @Autowired
+    private AppVersionService appVersionService;
+
     private static final int DEVELOPMENT = Environment.DEVELOPMENT.ordinal();
     private static final int MAX_SOURCE_BYTES = 262144;
     private static final long OTHER_WORKSPACE_ID = 2L;
@@ -111,6 +118,9 @@ class ByteChefAppSourceFacadeIntTest {
 
     @MockitoSpyBean
     private AppAuditPublisher appAuditPublisher;
+
+    @Autowired
+    private AppDraftFacade appDraftFacade;
 
     @Autowired
     private AppInstanceService appInstanceService;
@@ -129,9 +139,6 @@ class ByteChefAppSourceFacadeIntTest {
 
     @Autowired
     private AssetFileSystemFacade assetFileSystemFacade;
-
-    @MockitoSpyBean
-    private AssetFileVersionService assetFileVersionService;
 
     @Autowired
     private ByteChefAppSourceFacade byteChefAppSourceFacade;
@@ -179,7 +186,7 @@ class ByteChefAppSourceFacadeIntTest {
             .thenReturn(List.of(newWorkspace(WORKSPACE_ID), newWorkspace(OTHER_WORKSPACE_ID)));
 
         appId = createApp("requests-app", WORKSPACE_ID);
-        appInstanceId = createAppInstance(appId, Environment.DEVELOPMENT, AppHostingTarget.BYTECHEF);
+        appInstanceId = createPreview(appId);
     }
 
     @AfterEach
@@ -188,7 +195,7 @@ class ByteChefAppSourceFacadeIntTest {
 
         jdbcTemplate.update("DELETE FROM workspace");
 
-        Mockito.reset(appAuditPublisher, assetFileVersionService, userService, workspaceFacade);
+        Mockito.reset(appAuditPublisher, userService, workspaceFacade);
     }
 
     @Test
@@ -200,7 +207,7 @@ class ByteChefAppSourceFacadeIntTest {
         assertErrorType(
             () -> byteChefAppSourceFacade.getRunnableDraft(appInstanceId), AppErrorType.SOURCE_NOT_ACCEPTED);
 
-        byteChefAppSourceFacade.accept(appId, sha256(SOURCE));
+        accept(sha256(SOURCE));
 
         ByteChefAppSourceDTO runnableDraft = byteChefAppSourceFacade.getRunnableDraft(appInstanceId);
 
@@ -213,12 +220,15 @@ class ByteChefAppSourceFacadeIntTest {
         long assetFileId = createFile(SOURCE);
 
         byteChefAppSourceFacade.setDraft(appId, assetFileId);
-        byteChefAppSourceFacade.accept(appId, sha256(SOURCE));
+        accept(sha256(SOURCE));
 
-        Map<String, Object> data = Map.of("assetFileId", assetFileId, "sha256", sha256(SOURCE));
-
-        verify(appAuditPublisher).publish(AppAuditEvent.APP_SOURCE_DRAFT_SET, appId, data);
-        verify(appAuditPublisher).publish(AppAuditEvent.APP_SOURCE_ACCEPTED, appId, data);
+        verify(appAuditPublisher).publish(
+            AppAuditEvent.APP_SOURCE_DRAFT_SET, appId, Map.of("assetFileId", assetFileId, "sha256", sha256(SOURCE)));
+        verify(appAuditPublisher).publish(
+            AppAuditEvent.APP_DRAFT_ACCEPTED, appId,
+            Map.of(
+                "assetFileId", assetFileId, "needsSha256", AppNeedRules.hash(AppNeeds.empty()), "sha256",
+                sha256(SOURCE)));
     }
 
     @Test
@@ -230,7 +240,7 @@ class ByteChefAppSourceFacadeIntTest {
         assertErrorType(
             () -> byteChefAppSourceFacade.getRunnableDraft(appInstanceId), AppErrorType.SOURCE_NOT_ACCEPTED);
 
-        byteChefAppSourceFacade.accept(appId, sha256("changed"));
+        accept(sha256("changed"));
 
         ByteChefAppSourceDTO runnableDraft = byteChefAppSourceFacade.getRunnableDraft(appInstanceId);
 
@@ -277,13 +287,13 @@ class ByteChefAppSourceFacadeIntTest {
         updateFile(assetFileId, "changed after the review");
 
         assertErrorType(
-            () -> byteChefAppSourceFacade.accept(appId, draftDiff.currentSha256()), AppErrorType.SOURCE_CHANGED);
+            () -> accept(draftDiff.currentSha256()), AppErrorType.SOURCE_CHANGED);
 
         assertThat(getAcceptedSourceHash()).isNull();
         assertErrorType(
             () -> byteChefAppSourceFacade.getRunnableDraft(appInstanceId), AppErrorType.SOURCE_NOT_ACCEPTED);
         verify(appAuditPublisher, never()).publish(
-            Mockito.eq(AppAuditEvent.APP_SOURCE_ACCEPTED), anyLong(), any());
+            Mockito.eq(AppAuditEvent.APP_DRAFT_ACCEPTED), anyLong(), any());
     }
 
     @Test
@@ -293,7 +303,7 @@ class ByteChefAppSourceFacadeIntTest {
         updateFile(assetFileId, "changed");
 
         assertErrorType(
-            () -> byteChefAppSourceFacade.accept(appId, sha256(SOURCE)), AppErrorType.SOURCE_CHANGED);
+            () -> accept(sha256(SOURCE)), AppErrorType.SOURCE_CHANGED);
 
         assertThat(getAcceptedSourceHash()).isEqualTo(sha256(SOURCE));
     }
@@ -301,7 +311,7 @@ class ByteChefAppSourceFacadeIntTest {
     @Test
     void testAcceptWithoutDraftRefused() {
         assertErrorType(
-            () -> byteChefAppSourceFacade.accept(appId, sha256(SOURCE)), AppErrorType.SOURCE_FILE_NOT_FOUND);
+            () -> accept(sha256(SOURCE)), AppErrorType.SOURCE_FILE_NOT_FOUND);
     }
 
     @Test
@@ -317,7 +327,7 @@ class ByteChefAppSourceFacadeIntTest {
         updateFile(assetFileId, invalidBytes);
 
         assertErrorType(
-            () -> byteChefAppSourceFacade.accept(appId, sha256(invalidBytes)), AppErrorType.SOURCE_INVALID);
+            () -> accept(sha256(invalidBytes)), AppErrorType.SOURCE_INVALID);
 
         byte[] largeBytes = new byte[MAX_SOURCE_BYTES + 1];
 
@@ -326,7 +336,7 @@ class ByteChefAppSourceFacadeIntTest {
         updateFile(assetFileId, largeBytes);
 
         assertErrorType(
-            () -> byteChefAppSourceFacade.accept(appId, sha256(largeBytes)), AppErrorType.SOURCE_TOO_LARGE);
+            () -> accept(sha256(largeBytes)), AppErrorType.SOURCE_TOO_LARGE);
         assertThat(getAcceptedSourceHash()).isNull();
     }
 
@@ -412,15 +422,17 @@ class ByteChefAppSourceFacadeIntTest {
     }
 
     @Test
-    void testSettingADifferentFileClearsTheAcceptedHash() {
+    void testSettingADifferentFileKeepsTheAcceptedSource() {
         setAcceptedDraft(SOURCE);
 
-        long otherAssetFileId = createFile(SOURCE);
+        long otherAssetFileId = createFile("other");
 
         byteChefAppSourceFacade.setDraft(appId, otherAssetFileId);
 
         assertThat(getSourceAssetFileId()).isEqualTo(otherAssetFileId);
-        assertThat(getAcceptedSourceHash()).isNull();
+        assertThat(getDraftDiff()).isEqualTo(
+            new ByteChefAppSourceDiffDTO(
+                otherAssetFileId, "other", sha256("other"), false, sha256(SOURCE), SOURCE, true));
         assertErrorType(
             () -> byteChefAppSourceFacade.getRunnableDraft(appInstanceId), AppErrorType.SOURCE_NOT_ACCEPTED);
     }
@@ -459,7 +471,7 @@ class ByteChefAppSourceFacadeIntTest {
     }
 
     @Test
-    void testDraftDiffTakesTheAcceptedTextFromTheVersionWithItsHash() {
+    void testDraftDiffShowsTheAcceptedText() {
         long assetFileId = setAcceptedDraft(SOURCE);
 
         updateFile(assetFileId, "second");
@@ -471,7 +483,7 @@ class ByteChefAppSourceFacadeIntTest {
     }
 
     @Test
-    void testDraftDiffWithoutTheAcceptedVersion() {
+    void testDraftDiffDoesNotNeedTheAcceptedVersionOfTheFile() {
         ApplicationProperties.AssetFile assetFile = applicationProperties.getAssetFile();
 
         assetFile.setMaxVersionsPerFile(1);
@@ -483,52 +495,40 @@ class ByteChefAppSourceFacadeIntTest {
 
         assertThat(getDraftDiff()).isEqualTo(
             new ByteChefAppSourceDiffDTO(
-                assetFileId, "third", sha256("third"), false, sha256(SOURCE), null, false));
-    }
-
-    @Test
-    void testDraftDiffSkipsAVersionPrunedAfterTheListing() {
-        long assetFileId = setAcceptedDraft(SOURCE);
-
-        updateFile(assetFileId, "second");
-        updateFile(assetFileId, "third");
-
-        long secondVersionId = getVersionId(assetFileId, 0);
-
-        doReturn(Optional.empty()).when(assetFileVersionService)
-            .fetchAssetFileVersion(secondVersionId);
-
-        assertThat(getDraftDiff()).isEqualTo(
-            new ByteChefAppSourceDiffDTO(
                 assetFileId, "third", sha256("third"), false, sha256(SOURCE), SOURCE, true));
     }
 
     @Test
-    void testDraftDiffSkipsAVersionWithoutStoredContent(CapturedOutput capturedOutput) {
+    void testDraftDiffWhenTheAcceptedSourceCannotBeRead(CapturedOutput capturedOutput) {
         long assetFileId = setAcceptedDraft(SOURCE);
 
         updateFile(assetFileId, "second");
-        updateFile(assetFileId, "third");
 
-        long secondVersionId = getVersionId(assetFileId, 0);
-
-        breakStoredContent(secondVersionId);
+        jdbcTemplate.update(
+            "UPDATE app SET accepted_source_file = "
+                + "replace(accepted_source_file, 'base64://', 'missing://stored-content/') WHERE id = ?",
+            appId);
 
         assertThat(getDraftDiff()).isEqualTo(
             new ByteChefAppSourceDiffDTO(
-                assetFileId, "third", sha256("third"), false, sha256(SOURCE), SOURCE, true));
+                assetFileId, "second", sha256("second"), false, sha256(SOURCE), null, false));
         assertThat(capturedOutput.getAll())
-            .contains("Version %s of asset file %s cannot be read".formatted(secondVersionId, assetFileId))
+            .contains("A stored source of app %s cannot be read".formatted(appId))
             .doesNotContain("stored-content");
     }
 
     @Test
-    void testDraftDiffWhenTheStoredContentOfTheAcceptedVersionIsMissing() {
+    void testDraftDiffDoesNotShowAnAcceptedSourceThatDoesNotMatchItsHash() {
         long assetFileId = setAcceptedDraft(SOURCE);
 
         updateFile(assetFileId, "second");
 
-        breakStoredContent(getVersionId(assetFileId, 0));
+        Base64FileStorageService fileStorageService = new Base64FileStorageService();
+
+        FileEntry otherFile = fileStorageService.storeFileContent("app_sources", "app.jsx", "other");
+
+        jdbcTemplate.update(
+            "UPDATE app SET accepted_source_file = ? WHERE id = ?", JsonUtils.write(otherFile), appId);
 
         assertThat(getDraftDiff()).isEqualTo(
             new ByteChefAppSourceDiffDTO(
@@ -559,7 +559,7 @@ class ByteChefAppSourceFacadeIntTest {
         long assetFileId = createFile(WORKSPACE_ID, DEVELOPMENT, bytes);
 
         byteChefAppSourceFacade.setDraft(appId, assetFileId);
-        byteChefAppSourceFacade.accept(appId, sha256(bytes));
+        accept(sha256(bytes));
 
         ByteChefAppSourceDTO runnableDraft = byteChefAppSourceFacade.getRunnableDraft(appInstanceId);
 
@@ -576,7 +576,7 @@ class ByteChefAppSourceFacadeIntTest {
         deleteFileBeforeItsContentIsRead(assetFileId);
 
         assertErrorType(
-            () -> byteChefAppSourceFacade.accept(appId, sha256(SOURCE)), AppErrorType.SOURCE_FILE_NOT_FOUND);
+            () -> accept(sha256(SOURCE)), AppErrorType.SOURCE_FILE_NOT_FOUND);
     }
 
     @Test
@@ -727,7 +727,7 @@ class ByteChefAppSourceFacadeIntTest {
         assetFileFacade.delete(assetFileId);
 
         assertThat(getSourceAssetFileId()).isNull();
-        assertThat(getAcceptedSourceHash()).isNull();
+        assertThat(getAcceptedSourceHash()).isEqualTo(sha256(SOURCE));
         assertThat(byteChefAppSourceFacade.getDraftDiff(appId)).isNull();
         assertErrorType(
             () -> byteChefAppSourceFacade.getRunnableDraft(appInstanceId), AppErrorType.SOURCE_NOT_ACCEPTED);
@@ -740,7 +740,7 @@ class ByteChefAppSourceFacadeIntTest {
         assetFileSystemFacade.deleteInWorkspace(assetFileId, WORKSPACE_ID, DEVELOPMENT);
 
         assertThat(getSourceAssetFileId()).isNull();
-        assertThat(getAcceptedSourceHash()).isNull();
+        assertThat(getAcceptedSourceHash()).isEqualTo(sha256(SOURCE));
     }
 
     @Test
@@ -753,34 +753,44 @@ class ByteChefAppSourceFacadeIntTest {
         assertThat(getAcceptedSourceHash()).isEqualTo(sha256(SOURCE));
     }
 
-    @Test
-    void testDeletedWorkspaceClearsTheDraftsOfItsAppsOnly() {
-        setAcceptedDraft(SOURCE);
-
-        long otherAppId = createApp("other-app", OTHER_WORKSPACE_ID);
-        long otherAssetFileId = createFile(OTHER_WORKSPACE_ID, DEVELOPMENT, SOURCE.getBytes(StandardCharsets.UTF_8));
-
-        byteChefAppSourceFacade.setDraft(otherAppId, otherAssetFileId);
-
-        jdbcAggregateOperations.deleteById(WORKSPACE_ID, Workspace.class);
-
-        assertThat(getSourceAssetFileId()).isNull();
-        assertThat(getAcceptedSourceHash()).isNull();
-
-        App otherApp = appService.getApp(otherAppId);
-
-        assertThat(otherApp.getSourceAssetFileId()).isEqualTo(otherAssetFileId);
-    }
-
     @ParameterizedTest
-    @EnumSource(value = Environment.class, mode = EnumSource.Mode.EXCLUDE, names = "DEVELOPMENT")
-    void testRunnableDraftOutsideDevelopmentRefused(Environment environment) {
+    @EnumSource(Environment.class)
+    void testRunnableDraftOfADeploymentRefused(Environment environment) {
         setAcceptedDraft(SOURCE);
 
-        long otherAppInstanceId = createAppInstance(appId, environment, AppHostingTarget.BYTECHEF);
+        long otherAppInstanceId = insertAppInstance(appId, environment, AppHostingTarget.BYTECHEF);
 
         assertErrorType(
             () -> byteChefAppSourceFacade.getRunnableDraft(otherAppInstanceId), AppErrorType.SOURCE_NOT_ACCEPTED);
+    }
+
+    @Test
+    void testSourceOfAnAppThatRunsElsewhereRefused() {
+        long assetFileId = createFile(WORKSPACE_ID, DEVELOPMENT, SOURCE.getBytes(StandardCharsets.UTF_8));
+        long standaloneAppId = createApp("standalone-app", WORKSPACE_ID);
+
+        jdbcTemplate.update("UPDATE app SET kind = ? WHERE id = ?", AppKind.STANDALONE.ordinal(), standaloneAppId);
+
+        assertErrorType(
+            () -> byteChefAppSourceFacade.setDraft(standaloneAppId, assetFileId),
+            AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
+
+        App standaloneApp = appService.getApp(standaloneAppId);
+
+        assertThat(standaloneApp.getSourceAssetFileId()).isNull();
+        assertThat(byteChefAppSourceFacade.getDraftDiff(standaloneAppId)).isNull();
+    }
+
+    @Test
+    void testSourceOfARemovedAppIsNotFound() {
+        setAcceptedDraft(SOURCE);
+
+        long assetFileId = Objects.requireNonNull(getSourceAssetFileId());
+
+        appService.removeFromDraft(appId);
+
+        assertErrorType(() -> byteChefAppSourceFacade.getDraftDiff(appId), AppErrorType.APP_NOT_FOUND);
+        assertErrorType(() -> byteChefAppSourceFacade.setDraft(appId, assetFileId), AppErrorType.APP_NOT_FOUND);
     }
 
     @Test
@@ -789,13 +799,17 @@ class ByteChefAppSourceFacadeIntTest {
 
         long selfHostedAppId = createApp("self-hosted-app", WORKSPACE_ID);
         long selfHostedAppInstanceId =
-            createAppInstance(selfHostedAppId, Environment.DEVELOPMENT, AppHostingTarget.SELF_HOSTED);
+            insertAppInstance(selfHostedAppId, Environment.DEVELOPMENT, AppHostingTarget.SELF_HOSTED);
 
         for (long deniedAppInstanceId : List.of(selfHostedAppInstanceId, 987654321L)) {
             assertThatThrownBy(() -> byteChefAppSourceFacade.getRunnableDraft(deniedAppInstanceId))
                 .isInstanceOf(AccessDeniedException.class)
                 .hasMessage("Access denied");
         }
+    }
+
+    private void accept(String sourceSha256) {
+        appDraftFacade.accept(appId, sourceSha256, AppNeedRules.hash(AppNeeds.empty()));
     }
 
     private static void assertErrorType(ThrowingCallable throwingCallable, AppErrorType appErrorType) {
@@ -813,40 +827,38 @@ class ByteChefAppSourceFacadeIntTest {
         }
     }
 
-    private void breakStoredContent(long assetFileVersionId) {
-        jdbcTemplate.update(
-            "UPDATE asset_file_version SET file = replace(file, 'base64://', 'missing://stored-content/') "
-                + "WHERE id = ?",
-            assetFileVersionId);
-    }
-
     private long createApp(String name, long workspaceId) {
         App app = new App();
 
         app.setName(name);
         app.setOwnerUserId(USER_ID);
-        app.setVisibility(ResourceVisibility.WORKSPACE);
-        app.setWorkspaceId(workspaceId);
+        app.setProjectId(workspaceId);
 
         App createdApp = appService.create(app);
 
         return Objects.requireNonNull(createdApp.getId());
     }
 
-    private long createAppInstance(long appId, Environment environment, AppHostingTarget hostingTarget) {
+    private long insertAppInstance(long appId, Environment environment, AppHostingTarget hostingTarget) {
+        AppTestFixture appTestFixture = new AppTestFixture(
+            appInstanceService, appService, appVersionService, jdbcTemplate);
+
+        AppInstance createdInstance = appTestFixture.insertAppInstance(appId, environment, hostingTarget);
+
+        return Objects.requireNonNull(createdInstance.getId());
+    }
+
+    private long createPreview(long appId) {
         AppInstance appInstance = new AppInstance();
 
         appInstance.setAppId(appId);
-        appInstance.setEnvironment(environment);
-        appInstance.setHostingTarget(hostingTarget);
-        appInstance.setName(environment.name());
+        appInstance.setEnabled(true);
+        appInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
         appInstance.setOwnerUserId(USER_ID);
-        appInstance.setWorkspaceId(WORKSPACE_ID);
+        appInstance.setUserAuthMode(AppUserAuthMode.NONE);
+        appInstance.setVisibility(ResourceVisibility.WORKSPACE);
 
-        CreatedAppInstance createdAppInstance = TenantContext.callWithTenantId(
-            TENANT_ID, () -> appInstanceService.create(appInstance));
-
-        AppInstance createdInstance = createdAppInstance.appInstance();
+        AppInstance createdInstance = appInstanceService.create(appInstance);
 
         return Objects.requireNonNull(createdInstance.getId());
     }
@@ -910,14 +922,6 @@ class ByteChefAppSourceFacadeIntTest {
         return app.getSourceAssetFileId();
     }
 
-    private long getVersionId(long assetFileId, int index) {
-        List<AssetFileVersion> assetFileVersions = assetFileFacade.getVersions(assetFileId);
-
-        AssetFileVersion assetFileVersion = assetFileVersions.get(index);
-
-        return Objects.requireNonNull(assetFileVersion.getId());
-    }
-
     private static Workspace newWorkspace(long id) {
         Workspace workspace = new Workspace();
 
@@ -930,7 +934,7 @@ class ByteChefAppSourceFacadeIntTest {
         long assetFileId = createFile(source);
 
         byteChefAppSourceFacade.setDraft(appId, assetFileId);
-        byteChefAppSourceFacade.accept(appId, sha256(source));
+        accept(sha256(source));
 
         return assetFileId;
     }

@@ -26,19 +26,19 @@ import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppCategoryDTO;
 import com.bytechef.ee.automation.app.dto.AppComponentOperationsDTO;
 import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
-import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
-import com.bytechef.ee.automation.app.dto.ForeignAppInstanceDTO;
+import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppApiCollectionFacade;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppInstanceFacade;
+import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowFacade;
 import com.bytechef.ee.automation.app.public_.web.rest.config.AppManagementRestTestConfiguration;
 import com.bytechef.exception.AbstractErrorType;
@@ -91,6 +91,9 @@ class AppApiControllerIntTest {
     private AppFacade appFacade;
 
     @MockitoBean
+    private AppPublishReviewFacade appPublishReviewFacade;
+
+    @MockitoBean
     private AppInstanceFacade appInstanceFacade;
 
     @MockitoBean
@@ -101,6 +104,33 @@ class AppApiControllerIntTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Test
+    void testGetProjectAppPublishReviewListsEachAppWithItsContentKey() throws Exception {
+        when(appPublishReviewFacade.review(5L)).thenReturn(
+            List.of(
+                new AppPublishReviewDTO(
+                    1L, "Sales", AppPublishReviewDTO.State.CHANGED, "The draft changed", "source", "needs", true,
+                    "app:uuid-1:outdated")));
+
+        mockMvc.perform(get("/v1/projects/5/app-publish-review").header("X-Environment", "DEVELOPMENT"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].appId").value(1))
+            .andExpect(jsonPath("$[0].name").value("Sales"))
+            .andExpect(jsonPath("$[0].state").value("CHANGED"))
+            .andExpect(jsonPath("$[0].details").value("The draft changed"))
+            .andExpect(jsonPath("$[0].needsAcceptedAfterSource").value(true))
+            .andExpect(jsonPath("$[0].contentKey").value("app:uuid-1:outdated"));
+    }
+
+    @Test
+    void testGetProjectAppPublishReviewOutsideDevelopmentIs403() throws Exception {
+        mockMvc.perform(get("/v1/projects/5/app-publish-review").header("X-Environment", "PRODUCTION"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("APP_OPERATION_DEVELOPMENT_ONLY"));
+
+        verifyNoInteractions(appPublishReviewFacade);
+    }
 
     @Test
     void testGetAppComponentOperationsReturnsActionAndToolNames() throws Exception {
@@ -187,10 +217,9 @@ class AppApiControllerIntTest {
             .andExpect(jsonPath("$.length()").value(2))
             .andExpect(jsonPath("$[0].name").value("Sales"))
             .andExpect(jsonPath("$[0].status").value("ACTIVE"))
-            .andExpect(jsonPath("$[0].visibility").value("WORKSPACE"))
             .andExpect(jsonPath("$[0].instances.length()").value(1))
             .andExpect(jsonPath("$[0].instances[0].environment").value("STAGING"))
-            .andExpect(jsonPath("$[0].instances[0].status").value("ACTIVE"))
+            .andExpect(jsonPath("$[0].instances[0].enabled").value(true))
             .andExpect(jsonPath("$[0].instances[0].hostingTarget").value("VERCEL"))
             .andExpect(jsonPath("$[0].instances[0].appId").value(1))
             .andExpect(jsonPath("$[1].status").value("DRAFT"))
@@ -198,12 +227,11 @@ class AppApiControllerIntTest {
     }
 
     @Test
-    void testGetAppReturnsTheAppWithForeignInstancesOfTheRequestEnvironment() throws Exception {
+    void testGetAppReturnsTheAppWithItsProjectAndKind() throws Exception {
         when(appFacade.getApp(1L)).thenReturn(
             appDto(
-                AppStatus.ACTIVE, List.of(appInstanceDto(Environment.PRODUCTION)),
-                List.of(
-                    foreignAppInstanceDto(Environment.PRODUCTION), foreignAppInstanceDto(Environment.STAGING))));
+                AppStatus.ACTIVE,
+                List.of(appInstanceDto(Environment.PRODUCTION), appInstanceDto(Environment.STAGING))));
 
         mockMvc.perform(get("/v1/apps/1"))
             .andExpect(status().isOk())
@@ -212,19 +240,17 @@ class AppApiControllerIntTest {
             .andExpect(jsonPath("$.instances[0].appHasIcon").value(false))
             .andExpect(jsonPath("$.workspaceId").value(7))
             .andExpect(jsonPath("$.instances.length()").value(1))
-            .andExpect(jsonPath("$.foreignInstances.length()").value(1))
-            .andExpect(jsonPath("$.foreignInstances[0].workspaceId").value(8))
-            .andExpect(jsonPath("$.foreignInstances[0].environment").value("PRODUCTION"))
-            .andExpect(jsonPath("$.foreignInstances[0].status").value("ACTIVE"));
+            .andExpect(jsonPath("$.projectId").value(9))
+            .andExpect(jsonPath("$.kind").value("STANDALONE"))
+            .andExpect(jsonPath("$.visibility").doesNotExist());
     }
 
     @Test
     void testGetAppTellsWhetherTheAppHasAnIconWithoutTheStoredFile() throws Exception {
         when(appFacade.getApp(1L)).thenReturn(
             new AppDTO(
-                1L, "uuid-1", "Sales", "desc", 7L, 3L, null, List.of(), true, AppStatus.ACTIVE,
-                ResourceVisibility.WORKSPACE,
-                false, List.of(), List.of(), "admin", CREATED_DATE, "admin", CREATED_DATE, 0));
+                1L, "uuid-1", "Sales", "desc", 9L, 7L, AppKind.STANDALONE, 3L, null, List.of(), true, AppStatus.ACTIVE,
+                false, List.of(), "admin", CREATED_DATE, "admin", CREATED_DATE, 0));
 
         mockMvc.perform(get("/v1/apps/1"))
             .andExpect(status().isOk())
@@ -243,100 +269,67 @@ class AppApiControllerIntTest {
     }
 
     @Test
-    void testCreateAppReturnsCreatedWithTheFirstInstanceAndItsSecretKey() throws Exception {
-        when(
-            appFacade.createApp(
-                7L, Environment.DEVELOPMENT, "Sales", "desc", AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-                null, null, false))
-                    .thenReturn(new AppSecretKeyDTO(appInstanceDto(Environment.DEVELOPMENT), "secret"));
+    void testCreateAppReturnsTheCreatedApp() throws Exception {
+        when(appFacade.createApp(9L, "Sales", "desc", AppKind.STANDALONE, null, false))
+            .thenReturn(appDto(AppStatus.DRAFT, List.of()));
 
         mockMvc
             .perform(
-                post("/v1/apps").param("workspaceId", "7")
+                post("/v1/apps").param("projectId", "9")
                     .header("X-Environment", "DEVELOPMENT")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"name\":\"Sales\",\"description\":\"desc\",\"hostingTarget\":\"VERCEL\"}"))
+                    .content("{\"name\":\"Sales\",\"description\":\"desc\",\"kind\":\"STANDALONE\"}"))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.secretKey").value("secret"))
-            .andExpect(jsonPath("$.appInstance.appId").value(1))
-            .andExpect(jsonPath("$.appInstance.environment").value("DEVELOPMENT"))
-            .andExpect(jsonPath("$.appInstance.secretKeyHint").value("hint1234"));
+            .andExpect(jsonPath("$.id").value(1))
+            .andExpect(jsonPath("$.projectId").value(9))
+            .andExpect(jsonPath("$.kind").value("STANDALONE"))
+            .andExpect(jsonPath("$.instances.length()").value(0));
 
-        verify(appFacade).createApp(
-            7L, Environment.DEVELOPMENT, "Sales", "desc", AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE, null,
-            null, false);
+        verify(appFacade).createApp(9L, "Sales", "desc", AppKind.STANDALONE, null, false);
         verifyNoMoreInteractions(appFacade);
     }
 
     @Test
-    void testCreateAppPassesTheRequestedVisibility() throws Exception {
-        when(
-            appFacade.createApp(
-                7L, Environment.DEVELOPMENT, "Sales", null, AppHostingTarget.SELF_HOSTED, ResourceVisibility.PRIVATE,
-                null, null, false))
-                    .thenReturn(new AppSecretKeyDTO(appInstanceDto(Environment.DEVELOPMENT), "secret"));
-
-        mockMvc
-            .perform(
-                post("/v1/apps").param("workspaceId", "7")
-                    .header("X-Environment", "DEVELOPMENT")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"name\":\"Sales\",\"hostingTarget\":\"SELF_HOSTED\",\"visibility\":\"PRIVATE\"}"))
-            .andExpect(status().isCreated());
-    }
-
-    @Test
-    void testCreateAppPassesTheRequestedSignInMode() throws Exception {
-        when(
-            appFacade.createApp(
-                7L, Environment.DEVELOPMENT, "Sales", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-                AppUserAuthMode.NONE, null, false))
-                    .thenReturn(new AppSecretKeyDTO(appInstanceDto(Environment.DEVELOPMENT), "secret"));
-
-        mockMvc
-            .perform(
-                post("/v1/apps").param("workspaceId", "7")
-                    .header("X-Environment", "DEVELOPMENT")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"name\":\"Sales\",\"hostingTarget\":\"VERCEL\",\"userAuthMode\":\"NONE\"}"))
-            .andExpect(status().isCreated());
-
-        verify(appFacade).createApp(
-            7L, Environment.DEVELOPMENT, "Sales", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-            AppUserAuthMode.NONE, null, false);
-    }
-
-    @Test
     void testCreateAppPassesTheCategoryAndPortalVisibility() throws Exception {
-        when(
-            appFacade.createApp(
-                7L, Environment.DEVELOPMENT, "Sales", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-                null, new AppCategoryDTO(null, "Finance"), true))
-                    .thenReturn(new AppSecretKeyDTO(appInstanceDto(Environment.DEVELOPMENT), "secret"));
+        AppCategoryDTO category = new AppCategoryDTO(null, "Finance");
+
+        when(appFacade.createApp(9L, "Sales", null, AppKind.BYTECHEF, category, true))
+            .thenReturn(appDto(AppStatus.DRAFT, List.of()));
 
         mockMvc
             .perform(
-                post("/v1/apps").param("workspaceId", "7")
+                post("/v1/apps").param("projectId", "9")
                     .header("X-Environment", "DEVELOPMENT")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
-                        "{\"name\":\"Sales\",\"hostingTarget\":\"VERCEL\",\"category\":{\"name\":\"Finance\"}," +
+                        "{\"name\":\"Sales\",\"kind\":\"BYTECHEF\",\"category\":{\"name\":\"Finance\"}," +
                             "\"portalDiscoverable\":true}"))
             .andExpect(status().isCreated());
 
-        verify(appFacade).createApp(
-            7L, Environment.DEVELOPMENT, "Sales", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE, null,
-            new AppCategoryDTO(null, "Finance"), true);
+        verify(appFacade).createApp(9L, "Sales", null, AppKind.BYTECHEF, category, true);
+    }
+
+    @Test
+    void testCreateAppWithoutAKindIsRejectedBeforeTheFacade() throws Exception {
+        mockMvc
+            .perform(
+                post("/v1/apps").param("projectId", "9")
+                    .header("X-Environment", "DEVELOPMENT")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"name\":\"Sales\"}"))
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(appFacade);
     }
 
     @Test
     void testCreateAppWithANameLongerThanTheColumnIsRejectedBeforeTheFacade() throws Exception {
         mockMvc
             .perform(
-                post("/v1/apps").param("workspaceId", "7")
+                post("/v1/apps").param("projectId", "9")
                     .header("X-Environment", "DEVELOPMENT")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"name\":\"" + "x".repeat(257) + "\",\"hostingTarget\":\"VERCEL\"}"))
+                    .content("{\"name\":\"" + "x".repeat(257) + "\",\"kind\":\"STANDALONE\"}"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
             .andExpect(jsonPath("$.message").value(containsString("name")));
@@ -348,9 +341,9 @@ class AppApiControllerIntTest {
     void testCreateAppWithoutAnEnvironmentHeaderIsRefusedAsProduction() throws Exception {
         mockMvc
             .perform(
-                post("/v1/apps").param("workspaceId", "7")
+                post("/v1/apps").param("projectId", "9")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"name\":\"Sales\",\"hostingTarget\":\"VERCEL\"}"))
+                    .content("{\"name\":\"Sales\",\"kind\":\"STANDALONE\"}"))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("APP_OPERATION_DEVELOPMENT_ONLY"));
 
@@ -418,10 +411,10 @@ class AppApiControllerIntTest {
     void testCreateAppOutsideDevelopmentIs403(String requestEnvironment) throws Exception {
         mockMvc
             .perform(
-                post("/v1/apps").param("workspaceId", "7")
+                post("/v1/apps").param("projectId", "9")
                     .header("X-Environment", requestEnvironment)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"name\":\"Sales\",\"hostingTarget\":\"VERCEL\"}"))
+                    .content("{\"name\":\"Sales\",\"kind\":\"STANDALONE\"}"))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("APP_OPERATION_DEVELOPMENT_ONLY"));
     }
@@ -597,10 +590,10 @@ class AppApiControllerIntTest {
             new Route("deleteApp", environment -> delete("/v1/apps/1").header("X-Environment", environment)),
             new Route(
                 "createApp",
-                environment -> post("/v1/apps").param("workspaceId", "7")
+                environment -> post("/v1/apps").param("projectId", "9")
                     .header("X-Environment", environment)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"name\":\"Sales\",\"hostingTarget\":\"VERCEL\"}")))
+                    .content("{\"name\":\"Sales\",\"kind\":\"STANDALONE\"}")))
             .flatMap(route -> nonDevelopmentEnvironments().map(environment -> Arguments.of(route, environment)));
     }
 
@@ -641,8 +634,8 @@ class AppApiControllerIntTest {
             Arguments.of(AppErrorType.APP_WORKFLOW_NOT_BINDABLE, 400, "APP_WORKFLOW_NOT_BINDABLE"),
             Arguments.of(AppErrorType.APP_PROXY_STORAGE_FAILED, 500, "APP_PROXY_STORAGE_FAILED"),
             Arguments.of(AppErrorType.APP_INSTANCE_NOT_FOUND, 404, "APP_INSTANCE_NOT_FOUND"),
-            Arguments.of(AppErrorType.APP_INSTANCE_NAME_ALREADY_EXISTS, 409, "APP_INSTANCE_NAME_ALREADY_EXISTS"),
-            Arguments.of(AppErrorType.APP_INSTANCE_TERMINATED, 409, "APP_INSTANCE_TERMINATED"),
+            Arguments.of(AppErrorType.APP_NEEDS_NOT_CONFIRMED, 409, "APP_NEEDS_NOT_CONFIRMED"),
+            Arguments.of(AppErrorType.APP_SWITCHED_ON, 409, "APP_SWITCHED_ON"),
             Arguments.of(
                 AppErrorType.APP_INSTANCE_CONFIGURATION_INVALID, 400, "APP_INSTANCE_CONFIGURATION_INVALID"),
             Arguments.of(
@@ -654,8 +647,9 @@ class AppApiControllerIntTest {
             Arguments.of(AppErrorType.APP_USER_FORBIDDEN, 403, "APP_USER_FORBIDDEN"),
             Arguments.of(AppErrorType.APP_VERSION_NOT_FOUND, 404, "APP_VERSION_NOT_FOUND"),
             Arguments.of(AppErrorType.APP_DEPLOYMENT_NOT_FOUND, 404, "APP_DEPLOYMENT_NOT_FOUND"),
-            Arguments.of(AppErrorType.APP_VERSION_NAME_ALREADY_EXISTS, 409, "APP_VERSION_NAME_ALREADY_EXISTS"),
-            Arguments.of(AppErrorType.APP_VERSION_COMMIT_MISMATCH, 409, "APP_VERSION_COMMIT_MISMATCH"),
+            Arguments.of(AppErrorType.APP_DRAFT_NOT_ACCEPTED, 409, "APP_DRAFT_NOT_ACCEPTED"),
+            Arguments.of(AppErrorType.APP_VERSION_IN_USE, 409, "APP_VERSION_IN_USE"),
+            Arguments.of(AppErrorType.APP_FILE_INVALID, 400, "APP_FILE_INVALID"),
             Arguments.of(AppErrorType.APP_DEPLOYMENT_TERMINAL, 409, "APP_DEPLOYMENT_TERMINAL"),
             Arguments.of(AppErrorType.APP_DEPLOYMENT_URL_INVALID, 400, "APP_DEPLOYMENT_URL_INVALID"),
             Arguments.of(AppErrorType.APP_LIST_LIMIT_INVALID, 400, "APP_LIST_LIMIT_INVALID"),
@@ -680,29 +674,18 @@ class AppApiControllerIntTest {
     }
 
     private static AppDTO appDto(AppStatus status, List<AppInstanceDTO> appInstances) {
-        return appDto(status, appInstances, List.of());
-    }
-
-    private static AppDTO appDto(
-        AppStatus status, List<AppInstanceDTO> appInstances, List<ForeignAppInstanceDTO> foreignAppInstances) {
-
         return new AppDTO(
-            1L, "uuid-1", "Sales", "desc", 7L, 3L, null, List.of(), false, status, ResourceVisibility.WORKSPACE, false,
-            appInstances, foreignAppInstances, "admin", CREATED_DATE, "admin", CREATED_DATE, 0);
+            1L, "uuid-1", "Sales", "desc", 9L, 7L, AppKind.STANDALONE, 3L, null, List.of(), false, status, false,
+            appInstances, "admin", CREATED_DATE, "admin", CREATED_DATE, 0);
     }
 
     private static AppInstanceDTO appInstanceDto(Environment environment) {
         return new AppInstanceDTO(
             APP_INSTANCE_ID + environment.ordinal(), "instance-uuid-" + environment.ordinal(),
             new AppInstanceDTO.AppSummary(1L, "Sales", "desc", null, false, AppStatus.ACTIVE), 7L, environment,
-            environment.name(), 3L, AppInstanceStatus.ACTIVE, ResourceVisibility.WORKSPACE, AppHostingTarget.VERCEL,
+            environment.name(), 3L, 31L, true, true, 1, ResourceVisibility.WORKSPACE, AppHostingTarget.VERCEL,
             null, "hint1234", null, AppUserAuthMode.NONE, Map.of(), null, null, Map.of(), "admin", CREATED_DATE,
             "admin", CREATED_DATE, 0);
-    }
-
-    private static ForeignAppInstanceDTO foreignAppInstanceDto(Environment environment) {
-        return new ForeignAppInstanceDTO(
-            40L + environment.ordinal(), "Hosted", 8L, environment, AppInstanceStatus.ACTIVE, null);
     }
 
     private record Route(String name, Function<String, MockHttpServletRequestBuilder> requestFactory) {

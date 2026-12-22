@@ -1,0 +1,232 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.automation.app.web.graphql;
+
+import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.dto.AppCommitDTO;
+import com.bytechef.ee.automation.app.dto.AppDraftDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppDraftFacade;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import com.bytechef.ee.automation.app.web.graphql.AppDataTableGraphQlController.AppServerSetValueInput;
+import com.bytechef.ee.automation.app.web.graphql.AppDataTableGraphQlController.AppServerSetValueResponse;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.data.table.domain.ColumnType;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
+import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.stereotype.Controller;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@Controller
+@ConditionalOnEEVersion
+@ConditionalOnCoordinator
+class AppDraftGraphQlController {
+
+    private final AppDraftFacade appDraftFacade;
+
+    @SuppressFBWarnings("EI")
+    AppDraftGraphQlController(AppDraftFacade appDraftFacade) {
+        this.appDraftFacade = appDraftFacade;
+    }
+
+    @MutationMapping
+    public AppDraftResponse acceptAppDraft(
+        @Argument long appId, @Argument @Nullable String sourceSha256, @Argument String needsSha256) {
+
+        return toResponse(appDraftFacade.accept(appId, sourceSha256, needsSha256));
+    }
+
+    @QueryMapping
+    public AppDraftResponse appDraft(@Argument long appId) {
+        return toResponse(appDraftFacade.getDraft(appId));
+    }
+
+    @MutationMapping
+    public AppCommitDTO setAppCommit(
+        @Argument long appId, @Argument @Nullable String gitRef, @Argument String gitCommitSha) {
+
+        return appDraftFacade.setCommit(appId, gitRef, gitCommitSha);
+    }
+
+    @MutationMapping
+    public AppDraftResponse updateAppNeeds(@Argument long appId, @Argument AppNeedsInput needs) {
+        return toResponse(appDraftFacade.updateNeeds(appId, toNeeds(needs)));
+    }
+
+    private static <E, N> Map<String, N> toMap(
+        List<E> entries, Function<E, String> getKey, Function<E, N> toNeed) {
+
+        Map<String, N> needs = new LinkedHashMap<>();
+
+        for (E entry : entries) {
+            String key = getKey.apply(entry);
+
+            if (needs.put(key, toNeed.apply(entry)) != null) {
+                throw new ConfigurationException(
+                    "The key '%s' is listed more than once".formatted(key),
+                    AppErrorType.APP_BINDING_KEY_ALREADY_EXISTS);
+            }
+        }
+
+        return needs;
+    }
+
+    private static <E, N> List<E> toList(Map<String, N> needs, BiFunction<String, N, E> toEntry) {
+        Map<String, N> sortedNeeds = new TreeMap<>(needs);
+
+        return sortedNeeds.entrySet()
+            .stream()
+            .map(entry -> toEntry.apply(entry.getKey(), entry.getValue()))
+            .toList();
+    }
+
+    private static AppNeeds toNeeds(AppNeedsInput needs) {
+        return new AppNeeds(
+            toMap(
+                needs.workflows(), AppWorkflowNeed::key,
+                need -> new WorkflowNeed(
+                    toProjectUuid(need.projectUuid()), need.workflowUuid(), need.inputSchema(), need.outputSchema())),
+            toMap(needs.tables(), AppDataTableNeedInput::key, AppDraftGraphQlController::toTableNeed),
+            toMap(
+                needs.connections(), AppConnectionNeed::key,
+                need -> new ConnectionNeed(
+                    need.componentName(), need.connectionVersion(), need.actionNames(), need.toolNames(),
+                    need.proxyEnabled(), need.proxyAllowedMethods())),
+            toMap(
+                needs.apiCollections(), AppApiCollectionNeed::key,
+                need -> new ApiCollectionNeed(need.name(), need.endpoints())));
+    }
+
+    private static UUID toProjectUuid(String projectUuid) {
+        try {
+            return UUID.fromString(projectUuid);
+        } catch (IllegalArgumentException illegalArgumentException) {
+            throw new ConfigurationException(
+                "Project %s not found".formatted(projectUuid), AppErrorType.APP_PROJECT_NOT_FOUND);
+        }
+    }
+
+    private static AppDraftResponse toResponse(AppDraftDTO appDraft) {
+        AppNeeds acceptedNeeds = appDraft.acceptedNeeds();
+
+        return new AppDraftResponse(
+            appDraft.appId(), appDraft.kind(), appDraft.accepted(),
+            AppGraphQlMapper.toDateString(appDraft.acceptedDate()), toResponse(appDraft.needs()),
+            appDraft.needsSha256(), appDraft.needsAccepted(),
+            acceptedNeeds == null ? null : toResponse(acceptedNeeds), appDraft.sourceSha256(),
+            appDraft.sourceAccepted(), appDraft.acceptedSourceSha256(), appDraft.gitRef(), appDraft.gitCommitSha(),
+            appDraft.acceptedGitRef(), appDraft.acceptedGitCommitSha());
+    }
+
+    private static AppNeedsResponse toResponse(AppNeeds needs) {
+        return new AppNeedsResponse(
+            toList(
+                needs.workflows(),
+                (key, need) -> new AppWorkflowNeed(
+                    key, String.valueOf(need.projectUuid()), need.workflowUuid(), need.inputSchema(),
+                    need.outputSchema())),
+            toList(needs.tables(), AppDraftGraphQlController::toResponse),
+            toList(
+                needs.connections(),
+                (key, need) -> new AppConnectionNeed(
+                    key, need.componentName(), need.connectionVersion(), need.actionNames(), need.toolNames(),
+                    need.proxyEnabled(), need.proxyAllowedMethods())),
+            toList(
+                needs.apiCollections(),
+                (key, need) -> new AppApiCollectionNeed(key, need.name(), need.endpoints())));
+    }
+
+    private static AppDataTableNeedResponse toResponse(String key, TableNeed need) {
+        return new AppDataTableNeedResponse(
+            key, need.tableName(), toList(need.columns(), AppDataTableNeedColumn::new),
+            List.copyOf(new TreeSet<>(need.operations())), need.ownerColumn(), need.writableColumns(),
+            AppDataTableGraphQlController.toServerSetValueResponses(need.serverSetValues()));
+    }
+
+    private static TableNeed toTableNeed(AppDataTableNeedInput need) {
+        return new TableNeed(
+            need.tableName(), toMap(need.columns(), AppDataTableNeedColumn::name, AppDataTableNeedColumn::type),
+            new LinkedHashSet<>(need.operations()), need.ownerColumn(), need.writableColumns(),
+            AppDataTableGraphQlController.toServerSetValues(need.serverSetValues()));
+    }
+
+    @SuppressFBWarnings("EI")
+    public record AppApiCollectionNeed(String key, String name, List<String> endpoints) {
+    }
+
+    @SuppressFBWarnings("EI")
+    public record AppConnectionNeed(
+        String key, String componentName, int connectionVersion, List<String> actionNames, List<String> toolNames,
+        boolean proxyEnabled, List<String> proxyAllowedMethods) {
+    }
+
+    public record AppDataTableNeedColumn(String name, ColumnType type) {
+    }
+
+    @SuppressFBWarnings("EI")
+    public record AppDataTableNeedInput(
+        String key, String tableName, List<AppDataTableNeedColumn> columns, List<AppDataTableOperation> operations,
+        @Nullable String ownerColumn, List<String> writableColumns, List<AppServerSetValueInput> serverSetValues) {
+    }
+
+    @SuppressFBWarnings("EI")
+    public record AppDataTableNeedResponse(
+        String key, String tableName, List<AppDataTableNeedColumn> columns, List<AppDataTableOperation> operations,
+        @Nullable String ownerColumn, List<String> writableColumns, List<AppServerSetValueResponse> serverSetValues) {
+    }
+
+    @SuppressFBWarnings("EI")
+    public record AppDraftResponse(
+        long appId, AppKind kind, boolean accepted, @Nullable String acceptedDate, AppNeedsResponse needs,
+        String needsSha256, boolean needsAccepted, @Nullable AppNeedsResponse acceptedNeeds,
+        @Nullable String sourceSha256, boolean sourceAccepted, @Nullable String acceptedSourceSha256,
+        @Nullable String gitRef, @Nullable String gitCommitSha, @Nullable String acceptedGitRef,
+        @Nullable String acceptedGitCommitSha) {
+    }
+
+    @SuppressFBWarnings("EI")
+    public record AppNeedsInput(
+        List<AppWorkflowNeed> workflows, List<AppDataTableNeedInput> tables, List<AppConnectionNeed> connections,
+        List<AppApiCollectionNeed> apiCollections) {
+    }
+
+    @SuppressFBWarnings("EI")
+    public record AppNeedsResponse(
+        List<AppWorkflowNeed> workflows, List<AppDataTableNeedResponse> tables, List<AppConnectionNeed> connections,
+        List<AppApiCollectionNeed> apiCollections) {
+    }
+
+    @SuppressFBWarnings("EI")
+    public record AppWorkflowNeed(
+        String key, String projectUuid, String workflowUuid, @Nullable Map<String, ?> inputSchema,
+        @Nullable Map<String, ?> outputSchema) {
+    }
+}

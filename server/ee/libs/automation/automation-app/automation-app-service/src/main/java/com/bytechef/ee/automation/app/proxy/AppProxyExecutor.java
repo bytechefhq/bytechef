@@ -15,8 +15,9 @@ import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.exception.HttpResponseTooLargeException;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.config.ApplicationProperties;
-import com.bytechef.ee.automation.app.domain.AppConnection;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.reach.AppReach.ConnectionReach;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.ComponentConnection;
@@ -115,12 +116,14 @@ public class AppProxyExecutor {
         this.tempFileStorage = tempFileStorage;
     }
 
-    public ProxyResponse execute(AppConnection binding, Connection connection, ProxyRequest request) {
+    public ProxyResponse execute(
+        long appInstanceId, ConnectionReach binding, Connection connection, ProxyRequest request) {
+
         String method = checkMethodAllowed(binding, request.method());
 
         if (connection.getAuthorizationType() == null) {
             throw new ConfigurationException(
-                "Connection of binding '%s' has no authorization to apply".formatted(binding.getBindingKey()),
+                "Connection of binding '%s' has no authorization to apply".formatted(binding.key()),
                 AppErrorType.APP_PROXY_UNSUPPORTED);
         }
 
@@ -176,13 +179,13 @@ public class AppProxyExecutor {
             }
 
             Exchange exchange = new Exchange(
-                binding.getBindingKey(), method, path, getForwardedHeaders(request.headers()), queryParameters, body,
+                binding.key(), method, path, getForwardedHeaders(request.headers()), queryParameters, body,
                 timeout, proxy.getMaxResponseBytes());
 
             UpstreamResponse upstreamResponse = send(exchange, componentConnection, context);
 
             if (shouldRefresh(componentConnection, upstreamResponse)) {
-                componentConnection = refresh(binding, componentConnection);
+                componentConnection = refresh(appInstanceId, binding, componentConnection);
 
                 context = contextFactory.createContext(componentName, componentConnection);
 
@@ -269,17 +272,19 @@ public class AppProxyExecutor {
      * unusable. It is reported with a fixed message: the refresh exception's own message can carry the token endpoint's
      * response body. The cause is logged, never returned.
      */
-    private ComponentConnection refresh(AppConnection binding, ComponentConnection componentConnection) {
+    private ComponentConnection refresh(
+        long appInstanceId, ConnectionReach binding, ComponentConnection componentConnection) {
+
         try {
             return connectionDefinitionService.executeConnectionRefresh(componentConnection);
         } catch (RuntimeException runtimeException) {
             log.warn(
                 "Credential refresh failed for app instance {}, binding '{}', connection {}",
-                binding.getAppInstanceId(),
-                binding.getBindingKey(), componentConnection.getConnectionId(), runtimeException);
+                appInstanceId,
+                binding.key(), componentConnection.getConnectionId(), runtimeException);
 
             throw new ConfigurationException(
-                "Connection of binding '%s' is unavailable".formatted(binding.getBindingKey()), runtimeException,
+                "Connection of binding '%s' is unavailable".formatted(binding.key()), runtimeException,
                 AppErrorType.APP_CONNECTION_UNAVAILABLE);
         }
     }
@@ -334,7 +339,7 @@ public class AppProxyExecutor {
         }
     }
 
-    private static String checkMethodAllowed(AppConnection binding, @Nullable String requestMethod) {
+    private static String checkMethodAllowed(ConnectionReach binding, @Nullable String requestMethod) {
         if (requestMethod == null || !METHOD_PATTERN.matcher(requestMethod)
             .matches()) {
 
@@ -343,12 +348,14 @@ public class AppProxyExecutor {
         }
 
         String method = requestMethod.toUpperCase(Locale.ROOT);
-        List<String> allowedMethods = binding.isProxyEnabled() ? binding.getProxyAllowedMethodList() : List.of();
+        ConnectionNeed need = binding.need();
+
+        List<String> allowedMethods = need.proxyEnabled() ? need.proxyAllowedMethods() : List.of();
 
         if (!allowedMethods.contains(method)) {
             throw new ConfigurationException(
                 "%s is not allowed on binding '%s'; allowed proxy methods: %s".formatted(
-                    method, binding.getBindingKey(),
+                    method, binding.key(),
                     allowedMethods.isEmpty() ? "none" : String.join(", ", allowedMethods)),
                 AppErrorType.APP_OPERATION_NOT_ALLOWED);
         }

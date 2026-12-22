@@ -21,5 +21,48 @@
             <column name="id" valueNumeric="2"/>
             <column name="name" value="second"/>
         </insert>
+
+        <createTable tableName="project">
+            <column name="id" type="BIGINT">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="uuid" type="VARCHAR(36)"/>
+        </createTable>
+
+        <insert tableName="project">
+            <column name="id" valueNumeric="1"/>
+            <column name="workspace_id" valueNumeric="1"/>
+            <column name="uuid" value="00000000-0000-0000-0000-000000000001"/>
+        </insert>
+
+        <insert tableName="project">
+            <column name="id" valueNumeric="2"/>
+            <column name="workspace_id" valueNumeric="2"/>
+            <column name="uuid" value="00000000-0000-0000-0000-000000000002"/>
+        </insert>
+
+        <createTable tableName="project_deployment">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="project_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_version" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(256)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="enabled" type="BOOLEAN">
+                <constraints nullable="false"/>
+            </column>
+            <column name="environment" type="INT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
     </changeSet>
 </databaseChangeLog>

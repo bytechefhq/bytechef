@@ -103,14 +103,6 @@ public class AppDeploymentSynchronizerImpl implements AppDeploymentSynchronizer 
             (scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"));
     }
 
-    public static Optional<AppDeploymentProviderType> toProviderType(AppHostingTarget hostingTarget) {
-        return switch (hostingTarget) {
-            case VERCEL -> Optional.of(AppDeploymentProviderType.VERCEL);
-            case SELF_HOSTED -> Optional.of(AppDeploymentProviderType.DEPLOY_HOOK);
-            case BYTECHEF -> Optional.empty();
-        };
-    }
-
     @Override
     public AppDeployment applyProviderDeployment(long appDeploymentId, ProviderDeployment providerDeployment) {
         AppDeployment appDeployment = appDeploymentService.getAppDeployment(appDeploymentId);
@@ -124,6 +116,15 @@ public class AppDeploymentSynchronizerImpl implements AppDeploymentSynchronizer 
         }
 
         AppDeploymentStatus status = providerDeployment.status();
+
+        if (status == AppDeploymentStatus.READY) {
+            appInstanceService.lockAppInstance(appDeployment.getAppInstanceId());
+        }
+
+        if (status == AppDeploymentStatus.QUEUED) {
+            status = AppDeploymentStatus.BUILDING;
+        }
+
         String url = toUrl(appDeploymentId, providerDeployment.url());
         String providerDeploymentId = providerDeployment.id();
 
@@ -142,6 +143,8 @@ public class AppDeploymentSynchronizerImpl implements AppDeploymentSynchronizer 
             markCurrent(
                 getAppId(updatedAppDeployment), updatedAppDeployment,
                 appVersionService.getAppVersion(updatedAppDeployment.getAppVersionId()));
+
+            putDeployedVersionOnline(updatedAppDeployment);
         } else if (status == AppDeploymentStatus.FAILED) {
             publish(AppAuditEvent.APP_DEPLOYMENT_FAILED, updatedAppDeployment);
 
@@ -268,7 +271,7 @@ public class AppDeploymentSynchronizerImpl implements AppDeploymentSynchronizer 
         data.put("appInstanceId", appDeployment.getAppInstanceId());
         data.put("appDeploymentId", appDeployment.getId());
         data.put("appVersionId", appVersion.getId());
-        data.put("versionName", appVersion.getName());
+        data.put("projectVersion", appVersion.getProjectVersion());
         data.put("provider", provider.name());
 
         String sourceHash = appVersion.getSourceHash();
@@ -277,13 +280,28 @@ public class AppDeploymentSynchronizerImpl implements AppDeploymentSynchronizer 
             data.put("sha256", sourceHash);
         }
 
-        if (provider == AppDeploymentProviderType.BYTECHEF && isRollback(appDeployment)) {
-            data.put(ROLLBACK, true);
-        }
-
         appAuditPublisher.publish(AppAuditEvent.APP_DEPLOYMENT_COMPLETED, appId, data);
 
         countTerminal(appDeployment, AppDeploymentStatus.READY);
+    }
+
+    @Override
+    public void putOnline(AppDeployment onlineAppDeployment, AppVersion appVersion) {
+        if (Objects.equals(onlineAppDeployment.getAppVersionId(), appVersion.getId())) {
+            return;
+        }
+
+        AppDeployment appDeployment = new AppDeployment();
+
+        appDeployment.setAppInstanceId(onlineAppDeployment.getAppInstanceId());
+        appDeployment.setAppVersionId(appVersion.getId());
+        appDeployment.setGitCommitSha(onlineAppDeployment.getGitCommitSha());
+        appDeployment.setProvider(onlineAppDeployment.getProvider());
+        appDeployment.setProviderDeploymentId(onlineAppDeployment.getProviderDeploymentId());
+        appDeployment.setStatus(AppDeploymentStatus.READY);
+        appDeployment.setUrl(onlineAppDeployment.getUrl());
+
+        markCurrent(appVersion.getAppId(), appDeploymentService.create(appDeployment), appVersion);
     }
 
     private void countTerminal(AppDeployment appDeployment, AppDeploymentStatus status) {
@@ -328,12 +346,6 @@ public class AppDeploymentSynchronizerImpl implements AppDeploymentSynchronizer 
         return appInstance.getAppId();
     }
 
-    private static boolean isRollback(AppDeployment appDeployment) {
-        Map<String, ?> metadata = appDeployment.getMetadata();
-
-        return Boolean.TRUE.equals(metadata.get(ROLLBACK));
-    }
-
     private void publish(AppAuditEvent appAuditEvent, AppDeployment appDeployment) {
         AppDeploymentProviderType provider = appDeployment.getProvider();
 
@@ -345,6 +357,20 @@ public class AppDeploymentSynchronizerImpl implements AppDeploymentSynchronizer 
         data.put("provider", provider.name());
 
         appAuditPublisher.publish(appAuditEvent, getAppId(appDeployment), data);
+    }
+
+    private void putDeployedVersionOnline(AppDeployment onlineAppDeployment) {
+        AppInstance appInstance = appInstanceService.getAppInstance(onlineAppDeployment.getAppInstanceId());
+
+        Integer projectVersion = appInstance.getProjectVersion();
+
+        if (projectVersion == null || !appInstance.isEnabled() || !appInstance.isInVersion()) {
+            return;
+        }
+
+        appVersionService.fetchAppVersion(appInstance.getAppId(), projectVersion)
+            .filter(appVersion -> AppReleaseQueue.isOfCommit(onlineAppDeployment, appVersion))
+            .ifPresent(appVersion -> putOnline(onlineAppDeployment, appVersion));
     }
 
     private static String toFailedMessage(@Nullable String providerErrorMessage) {

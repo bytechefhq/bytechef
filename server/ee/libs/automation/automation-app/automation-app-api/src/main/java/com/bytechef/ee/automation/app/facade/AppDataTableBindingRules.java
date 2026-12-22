@@ -7,12 +7,13 @@
 
 package com.bytechef.ee.automation.app.facade;
 
-import com.bytechef.ee.automation.app.domain.AppDataTableOperation;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppServerSetValue;
-import com.bytechef.ee.automation.app.domain.AppServerSetValueType;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
+import com.bytechef.ee.automation.app.needs.AppServerSetValue;
+import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn;
@@ -20,8 +21,10 @@ import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.ColumnValues;
+import com.bytechef.platform.data.table.domain.DataTableNames;
 import com.bytechef.platform.data.table.domain.DateColumnValues;
 import com.bytechef.platform.data.table.domain.ReservedColumns;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -33,6 +36,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -45,6 +50,7 @@ public final class AppDataTableBindingRules {
     private static final Set<ColumnType> CALLER_ID_COLUMN_TYPES = Set.of(ColumnType.NUMBER, ColumnType.STRING);
     private static final Set<ColumnType> NOW_COLUMN_TYPES = Set.of(ColumnType.DATE, ColumnType.DATE_TIME);
 
+    private static final Pattern COLUMN_NAME_PATTERN = Pattern.compile("[a-z_][a-z0-9_]*");
     private static final java.sql.Date MIN_DATE = java.sql.Date.valueOf(LocalDate.of(1, 1, 1));
     private static final java.sql.Date MAX_DATE = java.sql.Date.valueOf(LocalDate.of(9999, 12, 31));
 
@@ -74,9 +80,24 @@ public final class AppDataTableBindingRules {
     private static void checkNoLinkColumns(DataTableInfo dataTableInfo) {
         for (ColumnSpec columnSpec : dataTableInfo.columns()) {
             if (columnSpec.type() == ColumnType.LINK) {
-                throw newInvalidException(
-                    "Data table '%s' has the link column '%s' and cannot be bound"
-                        .formatted(dataTableInfo.name(), columnSpec.name()));
+                throw newLinkColumnException(dataTableInfo.name(), columnSpec.name());
+            }
+        }
+    }
+
+    public static void checkColumns(DataTableInfo dataTableInfo, Map<String, ColumnType> columns) {
+        Map<String, ColumnType> columnTypes = new HashMap<>();
+
+        for (ColumnSpec columnSpec : dataTableInfo.columns()) {
+            columnTypes.put(toColumnKey(columnSpec.name()), columnSpec.type());
+        }
+
+        for (Map.Entry<String, ColumnType> column : columns.entrySet()) {
+            if (columnTypes.get(toColumnKey(column.getKey())) != column.getValue()) {
+                throw new ConfigurationException(
+                    "Data table '%s' has no column '%s' of type %s".formatted(
+                        dataTableInfo.name(), column.getKey(), column.getValue()),
+                    AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
             }
         }
     }
@@ -153,6 +174,71 @@ public final class AppDataTableBindingRules {
         return new AppDataTableBindingDTO(
             binding.key(), binding.dataTableId(), operations, ownerColumn, writableColumns,
             serverSetValues);
+    }
+
+    public static Map<String, TableNeed> normalizeNeeds(Map<String, TableNeed> tableNeeds) {
+        Map<String, TableNeed> normalizedNeeds = new LinkedHashMap<>();
+        Map<String, List<AppDataTableBindingDTO>> bindingsByTableName = new HashMap<>();
+
+        for (Map.Entry<String, TableNeed> entry : tableNeeds.entrySet()) {
+            TableNeed tableNeed = entry.getValue();
+
+            String tableName = DataTableNames.normalize(tableNeed.tableName());
+
+            AppDataTableBindingDTO binding = normalize(
+                toDataTableInfo(tableName, tableNeed.columns()),
+                new AppDataTableBindingDTO(
+                    entry.getKey(), 0, tableNeed.operations(), tableNeed.ownerColumn(), tableNeed.writableColumns(),
+                    tableNeed.serverSetValues()));
+
+            List<AppDataTableBindingDTO> bindingsOfTable = bindingsByTableName.computeIfAbsent(
+                tableName, key -> new ArrayList<>());
+
+            checkOwnerColumnConflicts(binding, bindingsOfTable);
+
+            bindingsOfTable.add(binding);
+
+            normalizedNeeds.put(
+                entry.getKey(),
+                new TableNeed(
+                    tableName, tableNeed.columns(), binding.operations(), binding.ownerColumn(),
+                    binding.writableColumns(), binding.serverSetValues()));
+        }
+
+        return normalizedNeeds;
+    }
+
+    private static DataTableInfo toDataTableInfo(String tableName, Map<String, ColumnType> columns) {
+        List<ColumnSpec> columnSpecs = new ArrayList<>();
+
+        for (Map.Entry<String, ColumnType> entry : columns.entrySet()) {
+            String columnName = entry.getKey();
+
+            if (entry.getValue() == ColumnType.LINK) {
+                throw newLinkColumnException(tableName, columnName);
+            }
+
+            if (ReservedColumns.isReserved(columnName)) {
+                throw newInvalidException("Column '%s' is a built-in column".formatted(columnName));
+            }
+
+            Matcher matcher = COLUMN_NAME_PATTERN.matcher(columnName);
+
+            if (!matcher.matches()) {
+                throw newInvalidException(
+                    "Column '%s' of data table '%s' must match %s".formatted(
+                        columnName, tableName, COLUMN_NAME_PATTERN.pattern()));
+            }
+
+            columnSpecs.add(new ColumnSpec(columnName, entry.getValue()));
+        }
+
+        return new DataTableInfo(0L, tableName, null, null, columnSpecs, Instant.EPOCH);
+    }
+
+    private static ConfigurationException newLinkColumnException(String tableName, String columnName) {
+        return newInvalidException(
+            "Data table '%s' has the link column '%s' and cannot be bound".formatted(tableName, columnName));
     }
 
     private static void checkServerSetValue(ColumnSpec columnSpec, @Nullable AppServerSetValue serverSetValue) {

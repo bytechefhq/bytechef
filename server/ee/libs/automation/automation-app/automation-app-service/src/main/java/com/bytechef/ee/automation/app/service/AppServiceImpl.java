@@ -8,18 +8,21 @@
 package com.bytechef.ee.automation.app.service;
 
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.repository.AppRepository;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Validate;
@@ -39,8 +42,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class AppServiceImpl implements AppService {
 
     private static final int MAX_CAUSE_DEPTH = 16;
+    private static final int MAX_GIT_REF_LENGTH = 256;
     private static final int MAX_NAME_LENGTH = 256;
-    private static final String NAME_UNIQUE_CONSTRAINT = "uk_app_workspace_name";
+    private static final String NAME_UNIQUE_CONSTRAINT = "uk_app_project_name";
 
     private final AppRepository appRepository;
 
@@ -55,8 +59,30 @@ public class AppServiceImpl implements AppService {
     }
 
     @Override
-    public void clearSourceAssetFiles(long workspaceId) {
-        appRepository.clearSourceAssetFiles(workspaceId);
+    public App acceptNeeds(long id) {
+        App app = getApp(id);
+
+        app.acceptNeeds();
+
+        return appRepository.save(app);
+    }
+
+    @Override
+    public App acceptSource(long id, FileEntry sourceFile, String sourceHash, String sourceRevision) {
+        App app = getApp(id);
+
+        app.acceptSource(sourceFile, sourceHash, sourceRevision);
+
+        return appRepository.save(app);
+    }
+
+    @Override
+    public App clearAcceptance(long id) {
+        App app = getApp(id);
+
+        app.clearAcceptance();
+
+        return appRepository.save(app);
     }
 
     @Override
@@ -64,7 +90,10 @@ public class AppServiceImpl implements AppService {
         checkLength("name", app.getName(), MAX_NAME_LENGTH);
         checkNameAvailable(app);
 
-        app.setUuid(String.valueOf(UUID.randomUUID()));
+        if (app.getUuid() == null) {
+            app.setUuid(String.valueOf(UUID.randomUUID()));
+        }
+
         app.setStatus(AppStatus.DRAFT);
 
         return saveTranslatingNameConflict(app);
@@ -73,6 +102,12 @@ public class AppServiceImpl implements AppService {
     @Override
     public void delete(long id) {
         appRepository.deleteById(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<App> fetchApp(long projectId, String uuid) {
+        return appRepository.findByProjectIdAndUuid(projectId, uuid);
     }
 
     @Override
@@ -91,8 +126,14 @@ public class AppServiceImpl implements AppService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<App> getAllProjectApps(long projectId) {
+        return appRepository.findAllByProjectId(projectId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<App> getApps(long workspaceId) {
-        return appRepository.findAllByWorkspaceIdOrderByName(workspaceId);
+        return appRepository.findAllInDraftByWorkspaceId(workspaceId);
     }
 
     @Override
@@ -107,6 +148,23 @@ public class AppServiceImpl implements AppService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<App> getProjectApps(long projectId) {
+        return appRepository.findAllInDraftByProjectId(projectId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> getProjectIdsWithAcceptedApps(Collection<Long> projectIds) {
+        if (projectIds.isEmpty()) {
+            return Set.of();
+        }
+
+        return Set.copyOf(
+            appRepository.findProjectIdsWithAcceptedContent(projectIds, AppKind.STANDALONE.ordinal()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean isSourceAssetFile(long assetFileId) {
         return appRepository.existsBySourceAssetFileId(assetFileId);
     }
@@ -117,13 +175,60 @@ public class AppServiceImpl implements AppService {
     }
 
     @Override
-    public void lockAppReference(long id) {
-        appRepository.lockAppReference(id);
+    public void lockApps(Collection<Long> ids) {
+        List<Long> sortedIds = ids.stream()
+            .distinct()
+            .sorted()
+            .toList();
+
+        for (long id : sortedIds) {
+            appRepository.lockApp(id);
+        }
+    }
+
+    @Override
+    public void lockProject(long projectId) {
+        appRepository.lockProject(projectId);
     }
 
     @Override
     public void lockSourceAssetFile(long assetFileId) {
         appRepository.lockSourceAssetFile(assetFileId);
+    }
+
+    @Override
+    public App removeFromDraft(long id) {
+        App app = getApp(id);
+
+        app.setRemovedId(id);
+
+        return appRepository.save(app);
+    }
+
+    @Override
+    public App restore(
+        long id, AppVersion appVersion, @Nullable FileEntry sourceFile, @Nullable Long sourceAssetFileId,
+        @Nullable String sourceRevision) {
+
+        App app = getApp(id);
+
+        app.restore(appVersion, sourceFile, sourceAssetFileId, sourceRevision);
+
+        return appRepository.save(app);
+    }
+
+    @Override
+    public App returnToDraft(long id, String name) {
+        checkLength("name", name, MAX_NAME_LENGTH);
+
+        App app = getApp(id);
+
+        app.setName(name);
+        app.setRemovedId(0);
+
+        checkNameAvailable(app);
+
+        return saveTranslatingNameConflict(app);
     }
 
     @Override
@@ -150,10 +255,10 @@ public class AppServiceImpl implements AppService {
     }
 
     @Override
-    public App updateAcceptedSourceHash(long id, String acceptedSourceHash) {
+    public App updateAcceptedSourceRevision(long id, String sourceRevision) {
         App app = getApp(id);
 
-        app.setAcceptedSourceHash(acceptedSourceHash);
+        app.setAcceptedSourceRevision(sourceRevision);
 
         return appRepository.save(app);
     }
@@ -186,6 +291,26 @@ public class AppServiceImpl implements AppService {
     }
 
     @Override
+    public App updateGitCommit(long id, @Nullable String gitRef, @Nullable String gitCommitSha) {
+        checkLength("gitRef", gitRef, MAX_GIT_REF_LENGTH);
+
+        App app = getApp(id);
+
+        app.setGitCommit(gitRef, gitCommitSha);
+
+        return appRepository.save(app);
+    }
+
+    @Override
+    public App updateNeeds(long id, AppNeeds needs) {
+        App app = getApp(id);
+
+        app.setNeeds(needs);
+
+        return appRepository.save(app);
+    }
+
+    @Override
     public App updatePortalDiscoverable(long id, boolean portalDiscoverable) {
         App app = getApp(id);
 
@@ -197,10 +322,6 @@ public class AppServiceImpl implements AppService {
     @Override
     public App updateSourceAssetFileId(long id, long sourceAssetFileId) {
         App app = getApp(id);
-
-        if (!Objects.equals(app.getSourceAssetFileId(), sourceAssetFileId)) {
-            app.setAcceptedSourceHash(null);
-        }
 
         app.setSourceAssetFileId(sourceAssetFileId);
 
@@ -218,15 +339,6 @@ public class AppServiceImpl implements AppService {
         return appRepository.save(app);
     }
 
-    @Override
-    public App updateVisibility(long id, ResourceVisibility visibility) {
-        App app = getApp(id);
-
-        app.setVisibility(visibility);
-
-        return appRepository.save(app);
-    }
-
     private static void checkLength(String fieldName, @Nullable String value, int maxLength) {
         if (value != null && value.length() > maxLength) {
             throw new ConfigurationException(
@@ -236,11 +348,11 @@ public class AppServiceImpl implements AppService {
     }
 
     private void checkNameAvailable(App app) {
-        Long workspaceId = Validate.notNull(app.getWorkspaceId(), "workspaceId");
+        Long projectId = Validate.notNull(app.getProjectId(), "projectId");
 
         Validate.notBlank(app.getName(), "name");
 
-        appRepository.findByWorkspaceIdAndName(workspaceId, app.getName())
+        appRepository.findInDraftByProjectIdAndName(projectId, app.getName())
             .filter(existing -> !Objects.equals(existing.getId(), app.getId()))
             .ifPresent(existing -> {
                 throw nameAlreadyExists(app, null);

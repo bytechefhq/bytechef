@@ -11,13 +11,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.audit.AppAuditDataAssertions;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
@@ -47,9 +53,12 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.scheduling.TaskScheduler;
 
 /**
  * @version ee
@@ -71,9 +80,11 @@ class AppDeploymentStatusJobTest {
     private final AppConnectionService appConnectionService = mock(AppConnectionService.class);
     private final AppDeploymentService appDeploymentService = mock(AppDeploymentService.class);
     private final AppInstanceService appInstanceService = mock(AppInstanceService.class);
+    private final AppReleaseStarter appReleaseStarter = mock(AppReleaseStarter.class);
     private final AppVersionService appVersionService = mock(AppVersionService.class);
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final RecordingAppExecutor recordingAppExecutor = new RecordingAppExecutor();
+    private final TaskScheduler taskScheduler = mock(TaskScheduler.class);
     private final FakeAppDeploymentProvider fakeAppDeploymentProvider = new FakeAppDeploymentProvider();
     private AppDeploymentSynchronizer appDeploymentSynchronizer;
 
@@ -102,7 +113,7 @@ class AppDeploymentStatusJobTest {
 
         appVersion.setId(APP_VERSION_ID);
         appVersion.setAppId(APP_ID);
-        appVersion.setName("1.2");
+        appVersion.setProjectVersion(3);
 
         lenient().when(appInstanceService.getAppInstance(APP_INSTANCE_ID))
             .thenReturn(appInstance);
@@ -147,7 +158,7 @@ class AppDeploymentStatusJobTest {
             AppAuditEvent.APP_DEPLOYMENT_COMPLETED, APP_ID,
             Map.of(
                 "appInstanceId", APP_INSTANCE_ID, "appDeploymentId", APP_DEPLOYMENT_ID, "appVersionId",
-                APP_VERSION_ID, "versionName", "1.2", "provider", "VERCEL"));
+                APP_VERSION_ID, "projectVersion", 3, "provider", "VERCEL"));
     }
 
     @Test
@@ -305,13 +316,12 @@ class AppDeploymentStatusJobTest {
     }
 
     @Test
-    void testJobDeadlineWithoutAProviderIdDoesNotCallTheProvider() {
+    void testAStartWithoutAnAnswerForMinutesFailsWithItsOwnMessageAndIsNotRestarted() {
         AppDeployment expiredAppDeployment = buildingDeployment(
             Instant.now()
-                .minus(Duration.ofMinutes(31)));
+                .minus(Duration.ofMinutes(6)));
 
         expiredAppDeployment.setProviderDeploymentId(null);
-        expiredAppDeployment.setStatus(AppDeploymentStatus.QUEUED);
 
         AppDeployment failedAppDeployment = withStatus(buildingDeployment(Instant.now()), AppDeploymentStatus.FAILED);
 
@@ -325,10 +335,92 @@ class AppDeploymentStatusJobTest {
         newJob(tenantServiceProvider(null)).pollDeployments();
 
         verify(appDeploymentService).updateStatus(
-            APP_DEPLOYMENT_ID, AppDeploymentStatus.FAILED, null, "The deployment did not finish within 30 minutes");
+            APP_DEPLOYMENT_ID, AppDeploymentStatus.FAILED, null,
+            "The hosting provider's answer was not received. It may have accepted the release: check there before " +
+                "you retry it");
+        verify(appReleaseStarter, never()).startQueued(anyLong());
 
         assertThat(fakeAppDeploymentProvider.cancelAttempts).isZero();
         assertThat(fakeAppDeploymentProvider.polledRefs).isEmpty();
+    }
+
+    @Test
+    void testAStartThatWaitsForItsAnswerIsLeftAlone() {
+        AppDeployment startingAppDeployment = buildingDeployment(
+            Instant.now()
+                .minus(Duration.ofMinutes(2)));
+
+        startingAppDeployment.setProviderDeploymentId(null);
+
+        when(appDeploymentService.getNonTerminalAppDeployments()).thenReturn(List.of(startingAppDeployment));
+
+        newJob(tenantServiceProvider(null)).pollDeployments();
+
+        verify(appDeploymentService, never()).updateStatus(anyLong(), any(), any(), any());
+
+        assertThat(fakeAppDeploymentProvider.polledRefs).isEmpty();
+    }
+
+    @Test
+    void testJobStartsAWaitingReleaseInsteadOfFailingIt() {
+        AppDeployment waitingAppDeployment = buildingDeployment(
+            Instant.now()
+                .minus(Duration.ofMinutes(31)));
+
+        waitingAppDeployment.setProviderDeploymentId(null);
+        waitingAppDeployment.setStartedDate(null);
+        waitingAppDeployment.setStatus(AppDeploymentStatus.QUEUED);
+
+        when(appDeploymentService.getNonTerminalAppDeployments()).thenReturn(List.of(waitingAppDeployment));
+
+        newJob(tenantServiceProvider(null)).pollDeployments();
+
+        verify(appReleaseStarter).startQueued(APP_INSTANCE_ID);
+        verify(appDeploymentService, never()).updateStatus(anyLong(), any(), any(), any());
+
+        assertThat(fakeAppDeploymentProvider.polledRefs).isEmpty();
+        assertThat(recordingAppExecutor.executedTasks).isZero();
+    }
+
+    @Test
+    void testJobStartsTheWaitingReleaseAfterFollowingTheStartedOne() {
+        AppDeployment startedAppDeployment = buildingDeployment(Instant.now());
+        AppDeployment waitingAppDeployment = buildingDeployment(Instant.now());
+
+        waitingAppDeployment.setId(APP_DEPLOYMENT_ID + 1);
+        waitingAppDeployment.setProviderDeploymentId(null);
+        waitingAppDeployment.setStartedDate(null);
+        waitingAppDeployment.setStatus(AppDeploymentStatus.QUEUED);
+
+        when(appDeploymentService.getNonTerminalAppDeployments())
+            .thenReturn(List.of(startedAppDeployment, waitingAppDeployment));
+        when(appDeploymentService.getAppDeployment(APP_DEPLOYMENT_ID)).thenReturn(startedAppDeployment);
+
+        newJob(tenantServiceProvider(null)).pollDeployments();
+
+        assertThat(fakeAppDeploymentProvider.polledRefs).hasSize(1);
+
+        verify(appReleaseStarter).startQueued(APP_INSTANCE_ID);
+    }
+
+    @Test
+    void testJobMeasuresTheDeadlineFromTheStartOfTheRelease() {
+        AppDeployment appDeployment = buildingDeployment(
+            Instant.now()
+                .minus(Duration.ofMinutes(45)));
+
+        appDeployment.setStartedDate(
+            Instant.now()
+                .minus(Duration.ofMinutes(5)));
+
+        when(appDeploymentService.getNonTerminalAppDeployments()).thenReturn(List.of(appDeployment));
+        when(appDeploymentService.getAppDeployment(APP_DEPLOYMENT_ID)).thenReturn(appDeployment);
+
+        newJob(tenantServiceProvider(null)).pollDeployments();
+
+        verify(appDeploymentService, never()).updateStatus(anyLong(), any(), any(), any());
+
+        assertThat(fakeAppDeploymentProvider.polledRefs).hasSize(1);
     }
 
     @Test
@@ -401,19 +493,87 @@ class AppDeploymentStatusJobTest {
     }
 
     @Test
-    void testJobDoesNothingWithoutTheAppExecutor() {
+    void testJobStartsAndFollowsNothingAndDoesNotWarnWithoutTheAppExecutorWhenNothingWaits() {
         TenantService tenantService = mock(TenantService.class);
 
-        @SuppressWarnings("unchecked")
-        ObjectProvider<AsyncTaskExecutor> appExecutorProvider = mock(ObjectProvider.class);
+        when(tenantService.getTenantIds()).thenReturn(List.of("tenant1", "tenant2"));
+        when(appDeploymentService.getNonTerminalAppDeployments()).thenReturn(List.of(buildingDeployment(
+            Instant.now()
+                .minus(Duration.ofHours(1)))));
 
-        AppDeploymentStatusJob appDeploymentStatusJob = new AppDeploymentStatusJob(
-            appExecutorProvider, applicationProperties(), appDeploymentService, appDeploymentSynchronizer,
-            appInstanceService, tenantServiceProvider(tenantService));
+        List<ILoggingEvent> warnings = captureWarnings(
+            () -> newJobWithoutTheAppExecutor(tenantServiceProvider(tenantService)).pollDeployments());
 
-        appDeploymentStatusJob.pollDeployments();
+        assertThat(warnings).isEmpty();
+        assertThat(fakeAppDeploymentProvider.polledRefs).isEmpty();
 
-        verifyNoInteractions(appDeploymentService, tenantService);
+        verify(appDeploymentService, never()).updateStatus(anyLong(), any(), any(), any());
+        verifyNoInteractions(appReleaseStarter);
+    }
+
+    @Test
+    void testJobWarnsOnceWhenReleasesWaitWithoutTheAppExecutor() {
+        TenantService tenantService = mock(TenantService.class);
+
+        when(tenantService.getTenantIds()).thenReturn(List.of("tenant1", "tenant2"));
+        when(appDeploymentService.getNonTerminalAppDeployments()).thenReturn(List.of(waitingDeployment()));
+
+        List<ILoggingEvent> warnings = captureWarnings(
+            () -> newJobWithoutTheAppExecutor(tenantServiceProvider(tenantService)).pollDeployments());
+
+        assertThat(warnings).singleElement()
+            .satisfies(warning -> assertThat(warning.getFormattedMessage()).contains("appExecutor"));
+
+        verifyNoInteractions(appReleaseStarter);
+    }
+
+    @Test
+    void testRequestedStartsRunInOneSchedulerRunUnderTheirTenantsAndNotOnTheAppExecutor() {
+        AppDeploymentStatusJob appDeploymentStatusJob = newJob(tenantServiceProvider(null));
+        List<String> startTenantIds = new ArrayList<>();
+
+        doAnswer(invocation -> startTenantIds.add(TenantContext.getCurrentTenantId())).when(appReleaseStarter)
+            .startQueued(anyLong());
+
+        TenantContext.runWithTenantId("tenant1", () -> appDeploymentStatusJob.requestStart(APP_INSTANCE_ID));
+        TenantContext.runWithTenantId("tenant2", () -> appDeploymentStatusJob.requestStart(APP_INSTANCE_ID + 1));
+
+        verifyNoInteractions(appReleaseStarter);
+
+        ArgumentCaptor<Runnable> runCaptor = ArgumentCaptor.forClass(Runnable.class);
+
+        verify(taskScheduler).schedule(runCaptor.capture(), any(Instant.class));
+
+        runCaptor.getValue()
+            .run();
+
+        verify(appReleaseStarter).startQueued(APP_INSTANCE_ID);
+        verify(appReleaseStarter).startQueued(APP_INSTANCE_ID + 1);
+
+        assertThat(startTenantIds).containsExactly("tenant1", "tenant2");
+        assertThat(recordingAppExecutor.executedTasks).isZero();
+
+        appDeploymentStatusJob.requestStart(APP_INSTANCE_ID);
+
+        verify(taskScheduler, times(2)).schedule(any(Runnable.class), any(Instant.class));
+    }
+
+    @Test
+    void testARequestedStartWithoutTheAppExecutorStartsNothingAndWarns() {
+        AppDeploymentStatusJob appDeploymentStatusJob = newJobWithoutTheAppExecutor(tenantServiceProvider(null));
+
+        appDeploymentStatusJob.requestStart(APP_INSTANCE_ID);
+
+        ArgumentCaptor<Runnable> runCaptor = ArgumentCaptor.forClass(Runnable.class);
+
+        verify(taskScheduler).schedule(runCaptor.capture(), any(Instant.class));
+
+        List<ILoggingEvent> warnings = captureWarnings(runCaptor.getValue());
+
+        assertThat(warnings).singleElement()
+            .satisfies(warning -> assertThat(warning.getFormattedMessage()).contains("appExecutor"));
+
+        verifyNoInteractions(appReleaseStarter);
     }
 
     @Test
@@ -503,7 +663,54 @@ class AppDeploymentStatusJobTest {
 
         return new AppDeploymentStatusJob(
             appExecutorProvider, applicationProperties(timeout), appDeploymentService, appDeploymentSynchronizer,
-            appInstanceService, tenantServiceProvider);
+            appInstanceService, appReleaseStarter, taskSchedulerProvider(taskScheduler), tenantServiceProvider);
+    }
+
+    private AppDeploymentStatusJob newJobWithoutTheAppExecutor(ObjectProvider<TenantService> tenantServiceProvider) {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<AsyncTaskExecutor> appExecutorProvider = mock(ObjectProvider.class);
+
+        return new AppDeploymentStatusJob(
+            appExecutorProvider, applicationProperties(), appDeploymentService, appDeploymentSynchronizer,
+            appInstanceService, appReleaseStarter, taskSchedulerProvider(taskScheduler), tenantServiceProvider);
+    }
+
+    private static List<ILoggingEvent> captureWarnings(Runnable runnable) {
+        Logger logger = (Logger) LoggerFactory.getLogger(AppDeploymentStatusJob.class);
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+
+        listAppender.start();
+
+        logger.addAppender(listAppender);
+
+        try {
+            runnable.run();
+        } finally {
+            logger.detachAppender(listAppender);
+        }
+
+        return listAppender.list.stream()
+            .filter(loggingEvent -> loggingEvent.getLevel() == Level.WARN)
+            .toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<TaskScheduler> taskSchedulerProvider(TaskScheduler taskScheduler) {
+        ObjectProvider<TaskScheduler> taskSchedulerProvider = mock(ObjectProvider.class);
+
+        when(taskSchedulerProvider.getIfUnique()).thenReturn(taskScheduler);
+
+        return taskSchedulerProvider;
+    }
+
+    private static AppDeployment waitingDeployment() {
+        AppDeployment appDeployment = buildingDeployment(Instant.now());
+
+        appDeployment.setProviderDeploymentId(null);
+        appDeployment.setStartedDate(null);
+        appDeployment.setStatus(AppDeploymentStatus.QUEUED);
+
+        return appDeployment;
     }
 
     private static ApplicationProperties applicationProperties() {
@@ -558,6 +765,7 @@ class AppDeploymentStatusJobTest {
         appDeployment.setStatus(AppDeploymentStatus.BUILDING);
         appDeployment.setCreatedBy("editor");
         appDeployment.setCreatedDate(createdDate);
+        appDeployment.setStartedDate(createdDate);
 
         return appDeployment;
     }

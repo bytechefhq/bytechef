@@ -27,11 +27,6 @@ class AppSecretKeyRedactionTest {
     }
 
     @Test
-    void createdAppInstanceToStringRedactsTheKey() {
-        assertRedacted(new AppInstanceService.CreatedAppInstance(new AppInstance(), SECRET_KEY).toString());
-    }
-
-    @Test
     void rotatedKeyToStringRedactsTheKey() {
         assertRedacted(new AppInstanceService.RotatedKey(new AppInstance(), SECRET_KEY).toString());
     }

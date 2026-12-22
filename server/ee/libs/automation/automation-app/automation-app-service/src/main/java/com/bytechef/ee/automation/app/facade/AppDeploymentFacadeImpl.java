@@ -7,24 +7,22 @@
 
 package com.bytechef.ee.automation.app.facade;
 
-import com.bytechef.ee.automation.app.audit.AppAuditEvent;
-import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentProvider;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizer;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizerImpl;
-import com.bytechef.ee.automation.app.deployment.ProviderDeployment;
+import com.bytechef.ee.automation.app.deployment.AppReleaseQueue;
 import com.bytechef.ee.automation.app.deployment.ProviderDeploymentRef;
-import com.bytechef.ee.automation.app.deployment.ProviderDeploymentRequest;
+import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppVersionDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -32,11 +30,14 @@ import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
@@ -59,42 +60,39 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
 
-    private static final String DEPLOYMENT_START_FAILED = "The deployment could not be started";
     private static final int MAX_CANCEL_ATTEMPTS = 3;
-    private static final String NO_DEPLOYMENT_CONNECTION = "The app instance has no deployment connection";
-    private static final String NO_DEPLOYMENT_PROVIDER =
-        "No deployment provider is available for the app instance's hosting target";
-    private static final String PROVIDER_RESPONSE_REJECTED =
-        "The hosting provider returned a deployment that could not be stored";
-    private static final String PROVIDER_START_FAILED = "The hosting provider could not start the deployment";
 
     private static final Logger log = LoggerFactory.getLogger(AppDeploymentFacadeImpl.class);
 
-    private final AppAuditPublisher appAuditPublisher;
     private final AppDeploymentService appDeploymentService;
     private final AppDeploymentSynchronizer appDeploymentSynchronizer;
     private final AppInstanceService appInstanceService;
+    private final AppInstanceViewability appInstanceViewability;
+    private final AppProjectAccess appProjectAccess;
+    private final AppReleaseQueue appReleaseQueue;
     private final AppService appService;
     private final AppVersionService appVersionService;
-    private final ByteChefAppDeployer byteChefAppDeployer;
 
     @SuppressFBWarnings("EI")
     public AppDeploymentFacadeImpl(
-        AppAuditPublisher appAuditPublisher, AppDeploymentService appDeploymentService,
+        AppDeploymentService appDeploymentService,
         AppDeploymentSynchronizer appDeploymentSynchronizer, AppInstanceService appInstanceService,
-        AppService appService, AppVersionService appVersionService, ByteChefAppDeployer byteChefAppDeployer) {
+        AppInstanceViewability appInstanceViewability, AppProjectAccess appProjectAccess,
+        AppReleaseQueue appReleaseQueue, AppService appService, AppVersionService appVersionService) {
 
-        this.appAuditPublisher = appAuditPublisher;
         this.appDeploymentService = appDeploymentService;
         this.appDeploymentSynchronizer = appDeploymentSynchronizer;
         this.appInstanceService = appInstanceService;
+        this.appInstanceViewability = appInstanceViewability;
+        this.appProjectAccess = appProjectAccess;
+        this.appReleaseQueue = appReleaseQueue;
         this.appService = appService;
         this.appVersionService = appVersionService;
-        this.byteChefAppDeployer = byteChefAppDeployer;
     }
 
     @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and hasPermission(#appInstanceId, " +
+        "'AppInstance', 'APP_DEPLOY')")
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public AppDeploymentDTO cancel(long appInstanceId, long appDeploymentId) {
         for (int attempt = 0; attempt < MAX_CANCEL_ATTEMPTS; attempt++) {
@@ -132,6 +130,8 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
             if (canceledAppDeployment.isPresent()) {
                 AppDeployment canceled = canceledAppDeployment.get();
 
+                appReleaseQueue.scheduleStart(appInstanceId);
+
                 AppVersion appVersion = appVersionService.getAppVersion(canceled.getAppVersionId());
 
                 return AppDeploymentDTO.of(canceled, AppVersionDTO.of(appVersion), false);
@@ -144,90 +144,8 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')")
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public AppDeploymentDTO deploy(long appInstanceId, long appVersionId) {
-        AppInstance appInstance = getDeployableAppInstance(appInstanceId);
-
-        AppInstanceByteChefRules.checkNotByteChef(appInstance, "deployments other than its published source");
-
-        checkProviderAvailable(appInstance);
-
-        AppVersion appVersion = getAppVersion(appInstance, appVersionId);
-
-        return startDeployment(appInstance, appVersion, false);
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')")
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public AppDeploymentDTO rollback(long appInstanceId, long appVersionId) {
-        AppInstance appInstance = getDeployableAppInstance(appInstanceId);
-
-        if (appInstance.getHostingTarget() == AppHostingTarget.BYTECHEF) {
-            return byteChefAppDeployer.rollback(appInstanceId, appVersionId);
-        }
-
-        checkProviderAvailable(appInstance);
-
-        AppVersion appVersion = getAppVersion(appInstance, appVersionId);
-
-        if (!appDeploymentService.hasReadyAppDeployment(appInstanceId, appVersionId)) {
-            throw new ConfigurationException(
-                "App version %s was never deployed to app instance %s".formatted(appVersionId, appInstanceId),
-                AppErrorType.APP_VERSION_NOT_FOUND);
-        }
-
-        return startDeployment(appInstance, appVersion, true);
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#appId, 'App', 'APP_DEPLOY')")
-    public AppVersionDTO createVersion(
-        long appId, String name, @Nullable String gitRef, @Nullable String gitCommitSha,
-        @Nullable String description) {
-
-        String versionName = AppVersionNames.normalize(name);
-
-        appService.getApp(appId);
-
-        AppInstanceByteChefRules.checkVersionCreation(appId, appInstanceService.getAppInstances(appId));
-
-        AppVersion appVersion = new AppVersion();
-
-        appVersion.setAppId(appId);
-        appVersion.setName(versionName);
-        appVersion.setGitRef(StringUtils.trimToNull(gitRef));
-        appVersion.setGitCommitSha(StringUtils.trimToNull(gitCommitSha));
-        appVersion.setDescription(StringUtils.isBlank(description) ? null : description);
-
-        return AppVersionDTO.of(appVersionService.create(appVersion));
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#appId, 'App', 'APP_VIEW')")
-    @Transactional(readOnly = true)
-    public Optional<AppVersionDTO> fetchVersion(long appId, String name) {
-        String versionName = AppVersionNames.normalize(name);
-
-        return appVersionService.fetchAppVersion(appId, versionName)
-            .map(AppVersionDTO::of);
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')")
-    @Transactional(readOnly = true)
-    public Optional<AppVersionDTO> fetchVersionForInstance(long appInstanceId, String name) {
-        String versionName = AppVersionNames.normalize(name);
-
-        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
-
-        return appVersionService.fetchAppVersion(appInstance.getAppId(), versionName)
-            .map(AppVersionDTO::of);
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and hasPermission(#appInstanceId, " +
+        "'AppInstance', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public AppDeploymentDTO getDeployment(long appInstanceId, long appDeploymentId) {
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
@@ -256,7 +174,8 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and hasPermission(#appInstanceId, " +
+        "'AppInstance', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public Optional<AppDeploymentDTO> getCurrentDeployment(long appInstanceId) {
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
@@ -283,7 +202,53 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')")
+    @PreAuthorize("isAuthenticated()")
+    @Transactional(readOnly = true)
+    public Map<Long, AppDeploymentDTO> getCurrentDeployments(Collection<Long> appInstanceIds) {
+        Map<Long, Long> appInstanceIdsByCurrentAppDeploymentId = new HashMap<>();
+
+        for (AppInstance appInstance : getViewableAppInstances(appInstanceIds)) {
+            Long currentAppDeploymentId = appInstance.getCurrentAppDeploymentId();
+
+            if (currentAppDeploymentId != null) {
+                appInstanceIdsByCurrentAppDeploymentId.put(currentAppDeploymentId, appInstance.getId());
+            }
+        }
+
+        if (appInstanceIdsByCurrentAppDeploymentId.isEmpty()) {
+            return Map.of();
+        }
+
+        List<AppDeployment> appDeployments = appDeploymentService
+            .getAppDeployments(appInstanceIdsByCurrentAppDeploymentId.keySet())
+            .stream()
+            .filter(appDeployment -> Objects.equals(
+                appInstanceIdsByCurrentAppDeploymentId.get(appDeployment.getId()), appDeployment.getAppInstanceId()))
+            .toList();
+
+        Map<Long, AppVersionDTO> appVersions = getAppVersions(appDeployments);
+
+        return appDeployments.stream()
+            .collect(
+                Collectors.toMap(
+                    AppDeployment::getAppInstanceId,
+                    appDeployment -> AppDeploymentDTO.of(
+                        appDeployment, appVersions.get(appDeployment.getAppVersionId()), true)));
+    }
+
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasPermission(#appId, 'App', 'APP_VIEW')")
+    @Transactional(readOnly = true)
+    public List<AppVersionDTO> getAppVersions(long appId) {
+        return appVersionService.getAppVersions(appId)
+            .stream()
+            .map(AppVersionDTO::of)
+            .toList();
+    }
+
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and hasPermission(#appInstanceId, " +
+        "'AppInstance', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public List<AppDeploymentDTO> getDeployments(long appInstanceId, int limit) {
         validateLimit(limit);
@@ -296,15 +261,7 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
             return List.of();
         }
 
-        List<Long> appVersionIds = appDeployments.stream()
-            .map(AppDeployment::getAppVersionId)
-            .distinct()
-            .toList();
-
-        Map<Long, AppVersionDTO> appVersions = appVersionService.getAppVersionsByIds(appVersionIds)
-            .stream()
-            .map(AppVersionDTO::of)
-            .collect(Collectors.toMap(AppVersionDTO::id, Function.identity()));
+        Map<Long, AppVersionDTO> appVersions = getAppVersions(appDeployments);
 
         Long currentAppDeploymentId = appInstance.getCurrentAppDeploymentId();
 
@@ -316,54 +273,71 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#appId, 'App', 'APP_VIEW')")
+    @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
-    public List<AppVersionDTO> getVersions(long appId, int limit) {
+    public Map<Long, List<AppDeploymentDTO>> getDeployments(Collection<Long> appInstanceIds, int limit) {
         validateLimit(limit);
 
-        return appVersionService.getAppVersions(appId, limit)
-            .stream()
-            .map(AppVersionDTO::of)
-            .toList();
+        Map<Long, Long> currentAppDeploymentIds = new HashMap<>();
+
+        for (AppInstance appInstance : getViewableAppInstances(appInstanceIds)) {
+            currentAppDeploymentIds.put(appInstance.getId(), appInstance.getCurrentAppDeploymentId());
+        }
+
+        if (currentAppDeploymentIds.isEmpty()) {
+            return Map.of();
+        }
+
+        List<AppDeployment> appDeployments = appDeploymentService.getLatestAppDeployments(
+            currentAppDeploymentIds.keySet(), limit);
+
+        Map<Long, AppVersionDTO> appVersions = getAppVersions(appDeployments);
+
+        Map<Long, List<AppDeploymentDTO>> deployments = new HashMap<>();
+
+        for (long appInstanceId : currentAppDeploymentIds.keySet()) {
+            deployments.put(appInstanceId, new ArrayList<>());
+        }
+
+        for (AppDeployment appDeployment : appDeployments) {
+            List<AppDeploymentDTO> appInstanceDeployments = deployments.get(appDeployment.getAppInstanceId());
+
+            if (appInstanceDeployments != null) {
+                appInstanceDeployments.add(
+                    AppDeploymentDTO.of(
+                        appDeployment, appVersions.get(appDeployment.getAppVersionId()),
+                        Objects.equals(
+                            appDeployment.getId(), currentAppDeploymentIds.get(appDeployment.getAppInstanceId()))));
+            }
+        }
+
+        return deployments;
     }
 
     @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')")
-    @Transactional(readOnly = true)
-    public List<AppVersionDTO> getVersionsForInstance(long appInstanceId, int limit) {
-        validateLimit(limit);
-
-        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
-
-        return appVersionService.getAppVersions(appInstance.getAppId(), limit)
-            .stream()
-            .map(AppVersionDTO::of)
-            .toList();
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')")
-    public AppDeploymentDTO recordDeployment(
-        long appInstanceId, String versionName, @Nullable String url, @Nullable String gitCommitSha) {
-
-        String normalizedVersionName = AppVersionNames.normalize(versionName);
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and hasPermission(#appInstanceId, " +
+        "'AppInstance', 'APP_DEPLOY')")
+    public AppDeploymentDTO recordDeployment(long appInstanceId, String gitCommitSha, @Nullable String url) {
         String deploymentUrl = validateUrl(StringUtils.trimToNull(url));
-        String normalizedGitCommitSha = StringUtils.trimToNull(gitCommitSha);
+        String normalizedGitCommitSha = AppGitCommits.normalize(gitCommitSha);
 
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
         AppInstanceByteChefRules.checkNotByteChef(appInstance, "deployments other than its published source");
 
-        checkNotTerminated(appInstance);
+        AppInstanceStatusChecks.checkNotPreview(appInstance);
 
         long appId = appInstance.getAppId();
 
-        AppVersion appVersion = resolveAppVersion(appId, normalizedVersionName, normalizedGitCommitSha);
+        appService.lockApp(appId);
+
+        AppVersion appVersion = getDeploymentAppVersion(appInstance);
 
         AppDeployment appDeployment = new AppDeployment();
 
         appDeployment.setAppInstanceId(appInstanceId);
         appDeployment.setAppVersionId(appVersion.getId());
+        appDeployment.setGitCommitSha(normalizedGitCommitSha);
         appDeployment.setProvider(AppDeploymentProviderType.EXTERNAL);
         appDeployment.setStatus(AppDeploymentStatus.READY);
         appDeployment.setUrl(deploymentUrl);
@@ -375,15 +349,39 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
         return AppDeploymentDTO.of(recordedAppDeployment, AppVersionDTO.of(appVersion), true);
     }
 
-    private static void checkNotTerminated(AppInstance appInstance) {
-        if (appInstance.getStatus() == AppInstanceStatus.TERMINATED) {
-            throw new ConfigurationException(
-                "App instance %s is terminated".formatted(appInstance.getId()), AppErrorType.APP_INSTANCE_TERMINATED);
-        }
-    }
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and hasPermission(#appInstanceId, " +
+        "'AppInstance', 'APP_DEPLOY')")
+    public AppDeploymentDTO retry(long appInstanceId) {
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
-    private static ConfigurationException providerUnavailable(String message) {
-        return new ConfigurationException(message, AppErrorType.APP_DEPLOYMENT_PROVIDER_UNAVAILABLE);
+        AppInstanceByteChefRules.checkNotByteChef(appInstance, "releases by a hosting provider");
+
+        AppInstanceStatusChecks.checkNotPreview(appInstance);
+
+        appService.lockApp(appInstance.getAppId());
+
+        appInstanceService.lockAppInstance(appInstanceId);
+
+        AppInstance lockedAppInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        if (!AppReleaseQueue.isReleasable(lockedAppInstance)) {
+            throw new ConfigurationException(
+                "App instance %s has no deployment connection to release it with".formatted(appInstanceId),
+                AppErrorType.APP_DEPLOYMENT_PROVIDER_UNAVAILABLE);
+        }
+
+        AppVersion appVersion = getDeploymentAppVersion(lockedAppInstance);
+
+        if (!lockedAppInstance.isEnabled()) {
+            throw new ConfigurationException(
+                "App instance %s is switched off; switch it on to release it".formatted(appInstanceId),
+                AppErrorType.APP_DISABLED);
+        }
+
+        AppDeployment appDeployment = appReleaseQueue.queue(lockedAppInstance, appVersion);
+
+        return AppDeploymentDTO.of(appDeployment, AppVersionDTO.of(appVersion), false);
     }
 
     private void cancelAtProvider(long appInstanceId, AppDeployment appDeployment, String providerDeploymentId) {
@@ -430,187 +428,68 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
         }
     }
 
-    private void checkProviderAvailable(AppInstance appInstance) {
-        AppHostingTarget hostingTarget = appInstance.getHostingTarget();
-
-        if (appDeploymentSynchronizer.fetchProvider(hostingTarget)
-            .isEmpty()) {
-
-            throw providerUnavailable(
-                "No deployment provider is available for the %s hosting target".formatted(hostingTarget));
+    private Map<Long, AppVersionDTO> getAppVersions(List<AppDeployment> appDeployments) {
+        if (appDeployments.isEmpty()) {
+            return Map.of();
         }
 
-        if (appInstance.getDeploymentConnectionId() == null) {
-            throw providerUnavailable(
-                "App instance %s has no deployment connection".formatted(appInstance.getId()));
-        }
+        List<Long> appVersionIds = appDeployments.stream()
+            .map(AppDeployment::getAppVersionId)
+            .distinct()
+            .toList();
+
+        return appVersionService.getAppVersionsByIds(appVersionIds)
+            .stream()
+            .map(AppVersionDTO::of)
+            .collect(Collectors.toMap(AppVersionDTO::id, Function.identity()));
     }
 
-    private AppVersion getAppVersion(AppInstance appInstance, long appVersionId) {
-        AppVersion appVersion = appVersionService.getAppVersion(appVersionId);
+    private AppVersion getDeploymentAppVersion(AppInstance appInstance) {
+        Integer projectVersion = appInstance.getProjectVersion();
 
-        if (!Objects.equals(appVersion.getAppId(), appInstance.getAppId())) {
-            throw new ConfigurationException(
-                "App version %s not found".formatted(appVersionId), AppErrorType.APP_VERSION_NOT_FOUND);
-        }
+        Optional<AppVersion> appVersion = appInstance.isInVersion() && projectVersion != null
+            ? appVersionService.fetchAppVersion(appInstance.getAppId(), projectVersion)
+            : Optional.empty();
 
-        return appVersion;
+        return appVersion.orElseThrow(() -> new ConfigurationException(
+            "The version of the project deployment does not have app instance %s".formatted(appInstance.getId()),
+            AppErrorType.APP_VERSION_NOT_FOUND));
     }
 
-    private AppInstance getDeployableAppInstance(long appInstanceId) {
-        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+    private List<AppInstance> getViewableAppInstances(Collection<Long> appInstanceIds) {
+        Map<Long, List<AppInstance>> appInstancesByWorkspaceId = appInstanceService.getAppInstancesByIds(
+            appInstanceIds)
+            .stream()
+            .collect(Collectors.groupingBy(AppInstance::getWorkspaceId));
 
-        checkNotTerminated(appInstance);
+        List<AppInstance> viewableAppInstances = new ArrayList<>();
 
-        return appInstance;
-    }
+        for (Map.Entry<Long, List<AppInstance>> entry : appInstancesByWorkspaceId.entrySet()) {
+            long workspaceId = entry.getKey();
+            List<AppInstance> workspaceAppInstances = entry.getValue();
 
-    private AppDeploymentDTO startDeployment(AppInstance appInstance, AppVersion appVersion, boolean rollback) {
-        AppDeploymentProviderType providerType = AppDeploymentSynchronizerImpl.toProviderType(
-            appInstance.getHostingTarget())
-            .orElseThrow(() -> providerUnavailable(
-                "The %s hosting target has no deployment provider".formatted(appInstance.getHostingTarget())));
+            Set<Long> appIds = workspaceAppInstances.stream()
+                .map(AppInstance::getAppId)
+                .collect(Collectors.toSet());
 
-        AppDeployment appDeployment = new AppDeployment();
+            Set<Long> accessibleAppIds = appProjectAccess.filterAccessible(workspaceId, appService.getAppsByIds(appIds))
+                .stream()
+                .map(App::getId)
+                .collect(Collectors.toSet());
 
-        appDeployment.setAppInstanceId(appInstance.getId());
-        appDeployment.setAppVersionId(appVersion.getId());
-        appDeployment.setProvider(providerType);
-        appDeployment.setStatus(AppDeploymentStatus.QUEUED);
+            List<AppInstance> accessibleAppInstances = workspaceAppInstances.stream()
+                .filter(appInstance -> accessibleAppIds.contains(appInstance.getAppId()))
+                .toList();
 
-        if (rollback) {
-            appDeployment.setMetadata(Map.of("rollback", true));
+            Set<Long> viewableAppInstanceIds = appInstanceViewability.getViewableIds(
+                workspaceId, accessibleAppInstances);
+
+            accessibleAppInstances.stream()
+                .filter(appInstance -> viewableAppInstanceIds.contains(appInstance.getId()))
+                .forEach(viewableAppInstances::add);
         }
 
-        AppDeployment queuedAppDeployment = appDeploymentService.create(appDeployment);
-
-        long appDeploymentId = queuedAppDeployment.getId();
-
-        ProviderStart providerStart = prepareProviderStart(
-            appInstance, appVersion, appDeploymentId, providerType, rollback);
-
-        String startFailureMessage = providerStart.failureMessage();
-
-        if (startFailureMessage != null) {
-            return toDeploymentDTO(failOrGet(appDeploymentId, startFailureMessage), appVersion);
-        }
-
-        AppDeploymentProvider appDeploymentProvider = Objects.requireNonNull(providerStart.appDeploymentProvider());
-
-        ProviderDeployment providerDeployment;
-
-        try {
-            providerDeployment = appDeploymentProvider.deploy(Objects.requireNonNull(providerStart.request()));
-        } catch (RuntimeException exception) {
-            log.warn(
-                "The deployment provider could not start app deployment {} ({})", appDeploymentId,
-                exception.getClass()
-                    .getName());
-
-            return toDeploymentDTO(failOrGet(appDeploymentId, PROVIDER_START_FAILED), appVersion);
-        }
-
-        AppDeployment appliedAppDeployment;
-
-        try {
-            appliedAppDeployment = appDeploymentSynchronizer.applyProviderDeployment(
-                appDeploymentId, providerDeployment);
-        } catch (RuntimeException exception) {
-            log.warn(
-                "Could not store what the deployment provider returned for app deployment {} ({})", appDeploymentId,
-                exception.getClass()
-                    .getName());
-
-            appliedAppDeployment = failOrGet(appDeploymentId, PROVIDER_RESPONSE_REJECTED);
-        }
-
-        String answeredProviderDeploymentId = providerDeployment.id();
-        AppDeploymentStatus appliedStatus = appliedAppDeployment.getStatus();
-
-        if (appliedStatus.isTerminal()
-            && !answeredProviderDeploymentId.equals(appliedAppDeployment.getProviderDeploymentId())) {
-
-            appDeploymentSynchronizer.cancelAtProvider(appliedAppDeployment, answeredProviderDeploymentId);
-        }
-
-        return toDeploymentDTO(appliedAppDeployment, appVersion);
-    }
-
-    private ProviderStart prepareProviderStart(
-        AppInstance appInstance, AppVersion appVersion, long appDeploymentId, AppDeploymentProviderType providerType,
-        boolean rollback) {
-
-        try {
-            Map<String, Object> auditData = new HashMap<>();
-
-            auditData.put("appInstanceId", appInstance.getId());
-            auditData.put("appDeploymentId", appDeploymentId);
-            auditData.put("appVersionId", appVersion.getId());
-            auditData.put("versionName", appVersion.getName());
-            auditData.put("provider", providerType.name());
-
-            if (rollback) {
-                auditData.put("rollback", true);
-            }
-
-            appAuditPublisher.publish(AppAuditEvent.APP_DEPLOYMENT_INITIATED, appInstance.getAppId(), auditData);
-
-            AppInstance deployingAppInstance = appInstanceService.getAppInstance(appInstance.getId());
-
-            Long deploymentConnectionId = deployingAppInstance.getDeploymentConnectionId();
-
-            if (deploymentConnectionId == null) {
-                return ProviderStart.failed(NO_DEPLOYMENT_CONNECTION);
-            }
-
-            AppHostingTarget hostingTarget = deployingAppInstance.getHostingTarget();
-
-            Optional<AppDeploymentProvider> appDeploymentProvider = appDeploymentSynchronizer.fetchProvider(
-                hostingTarget);
-
-            if (appDeploymentProvider.isEmpty() ||
-                !Optional.of(providerType)
-                    .equals(AppDeploymentSynchronizerImpl.toProviderType(hostingTarget))) {
-
-                return ProviderStart.failed(NO_DEPLOYMENT_PROVIDER);
-            }
-
-            if (!appDeploymentSynchronizer.isConnectionOfProviderComponent(
-                appDeploymentProvider.get(), deploymentConnectionId)) {
-
-                return ProviderStart.failed(AppDeploymentSynchronizer.CONNECTION_COMPONENT_MISMATCH_MESSAGE);
-            }
-
-            ProviderDeploymentRequest providerDeploymentRequest = new ProviderDeploymentRequest(
-                deploymentConnectionId, deployingAppInstance.getDeploymentSettings(), appVersion.getGitRef(),
-                appVersion.getGitCommitSha(), deployingAppInstance.getEnvironment(), appVersion.getName());
-
-            return new ProviderStart(appDeploymentProvider.get(), providerDeploymentRequest, null);
-        } catch (RuntimeException exception) {
-            log.warn(
-                "Could not prepare app deployment {} for its provider ({})", appDeploymentId, exception.getClass()
-                    .getName());
-
-            return ProviderStart.failed(DEPLOYMENT_START_FAILED);
-        }
-    }
-
-    private AppDeployment failOrGet(long appDeploymentId, String errorMessage) {
-        try {
-            return appDeploymentSynchronizer.fail(appDeploymentId, errorMessage)
-                .orElseGet(() -> appDeploymentService.getAppDeployment(appDeploymentId));
-        } catch (RuntimeException exception) {
-            log.warn(
-                "Could not mark app deployment {} as failed ({})", appDeploymentId, exception.getClass()
-                    .getName());
-
-            throw exception;
-        }
-    }
-
-    private static AppDeploymentDTO toDeploymentDTO(AppDeployment appDeployment, AppVersion appVersion) {
-        return AppDeploymentDTO.of(
-            appDeployment, AppVersionDTO.of(appVersion), appDeployment.getStatus() == AppDeploymentStatus.READY);
+        return viewableAppInstances;
     }
 
     private static void validateLimit(int limit) {
@@ -635,39 +514,5 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     private static ConfigurationException invalidUrl() {
         return new ConfigurationException(
             "The deployment url must be an absolute http or https URL", AppErrorType.APP_DEPLOYMENT_URL_INVALID);
-    }
-
-    private AppVersion resolveAppVersion(long appId, String versionName, @Nullable String gitCommitSha) {
-        Optional<AppVersion> appVersionOptional = appVersionService.fetchAppVersion(appId, versionName);
-
-        if (appVersionOptional.isEmpty()) {
-            AppVersion appVersion = new AppVersion();
-
-            appVersion.setAppId(appId);
-            appVersion.setName(versionName);
-            appVersion.setGitCommitSha(gitCommitSha);
-
-            return appVersionService.create(appVersion);
-        }
-
-        AppVersion appVersion = appVersionOptional.get();
-
-        if (gitCommitSha != null && !StringUtils.equalsIgnoreCase(gitCommitSha, appVersion.getGitCommitSha())) {
-            throw new ConfigurationException(
-                "App version '%s' is commit %s, not %s".formatted(
-                    versionName, Objects.toString(appVersion.getGitCommitSha(), "unknown"), gitCommitSha),
-                AppErrorType.APP_VERSION_COMMIT_MISMATCH);
-        }
-
-        return appVersion;
-    }
-
-    private record ProviderStart(
-        @Nullable AppDeploymentProvider appDeploymentProvider, @Nullable ProviderDeploymentRequest request,
-        @Nullable String failureMessage) {
-
-        static ProviderStart failed(String failureMessage) {
-            return new ProviderStart(null, null, failureMessage);
-        }
     }
 }

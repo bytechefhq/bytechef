@@ -8,6 +8,8 @@
 package com.bytechef.ee.automation.app.domain;
 
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -63,39 +65,28 @@ public class AppDataTable {
     private Instant lastModifiedDate;
 
     @Column
-    private int operations;
+    private String need = "{}";
 
-    @Column("owner_column")
-    private @Nullable String ownerColumn;
-
-    @Column("server_set_values")
-    private String serverSetValues = "{}";
+    @Column("need_hash")
+    private String needHash;
 
     @Version
     private int version;
 
-    @Column("writable_columns")
-    private String writableColumns = "[]";
-
     public AppDataTable() {
     }
 
-    public AppDataTable(
-        long appInstanceId, String key, long dataTableId, Set<AppDataTableOperation> operations,
-        @Nullable String ownerColumn, List<String> writableColumns,
-        Map<String, AppServerSetValue> serverSetValues) {
-
+    public AppDataTable(long appInstanceId, String key, long dataTableId, String need, String needHash) {
         setAppInstanceId(appInstanceId);
         setKey(key);
         setDataTableId(dataTableId);
-        setOperations(operations);
-        setOwnerColumn(ownerColumn);
-        setWritableColumns(writableColumns);
-        setServerSetValues(serverSetValues);
+        setNeed(need, needHash);
     }
 
     public boolean allows(AppDataTableOperation operation) {
-        return (operations & (1 << operation.ordinal())) != 0;
+        Set<AppDataTableOperation> operations = getOperations();
+
+        return operations.contains(operation);
     }
 
     public Long getAppInstanceId() {
@@ -162,42 +153,52 @@ public class AppDataTable {
         this.lastModifiedDate = lastModifiedDate;
     }
 
-    public Set<AppDataTableOperation> getOperations() {
-        Set<AppDataTableOperation> result = EnumSet.noneOf(AppDataTableOperation.class);
+    public String getNeed() {
+        return need;
+    }
 
-        for (AppDataTableOperation operation : AppDataTableOperation.values()) {
-            if (allows(operation)) {
-                result.add(operation);
+    public String getNeedHash() {
+        return needHash;
+    }
+
+    public void setNeed(String need, String needHash) {
+        this.need = need;
+        this.needHash = needHash;
+    }
+
+    public Set<AppDataTableOperation> getOperations() {
+        Map<String, ?> needMap = JsonUtils.readMap(need);
+
+        Set<AppDataTableOperation> operations = EnumSet.noneOf(AppDataTableOperation.class);
+
+        if (needMap.get("operations") instanceof List<?> operationNames) {
+            for (Object operationName : operationNames) {
+                operations.add(AppDataTableOperation.valueOf(String.valueOf(operationName)));
             }
         }
 
-        return Collections.unmodifiableSet(result);
-    }
-
-    public void setOperations(Set<AppDataTableOperation> operations) {
-        int bits = 0;
-
-        for (AppDataTableOperation operation : operations) {
-            bits |= 1 << operation.ordinal();
-        }
-
-        this.operations = bits;
+        return Collections.unmodifiableSet(operations);
     }
 
     public @Nullable String getOwnerColumn() {
-        return ownerColumn;
-    }
+        Map<String, ?> needMap = JsonUtils.readMap(need);
 
-    public void setOwnerColumn(@Nullable String ownerColumn) {
-        this.ownerColumn = ownerColumn;
+        Object ownerColumn = needMap.get("ownerColumn");
+
+        return ownerColumn == null ? null : String.valueOf(ownerColumn);
     }
 
     public Map<String, AppServerSetValue> getServerSetValues() {
-        return Collections.unmodifiableMap(JsonUtils.readMap(serverSetValues, AppServerSetValue.class));
-    }
+        Map<String, ?> needMap = JsonUtils.readMap(need);
 
-    public void setServerSetValues(Map<String, AppServerSetValue> serverSetValues) {
-        this.serverSetValues = JsonUtils.write(serverSetValues);
+        Object serverSetValues = needMap.get("serverSetValues");
+
+        if (serverSetValues == null) {
+            return Map.of();
+        }
+
+        return Collections.unmodifiableMap(
+            JsonUtils.readMap(JsonUtils.write(serverSetValues), AppServerSetValue.class));
     }
 
     public int getVersion() {
@@ -209,11 +210,15 @@ public class AppDataTable {
     }
 
     public List<String> getWritableColumns() {
-        return JsonUtils.readList(writableColumns, String.class);
-    }
+        Map<String, ?> needMap = JsonUtils.readMap(need);
 
-    public void setWritableColumns(List<String> writableColumns) {
-        this.writableColumns = JsonUtils.write(writableColumns);
+        if (!(needMap.get("writableColumns") instanceof List<?> writableColumns)) {
+            return List.of();
+        }
+
+        return writableColumns.stream()
+            .map(String::valueOf)
+            .toList();
     }
 
     @Override

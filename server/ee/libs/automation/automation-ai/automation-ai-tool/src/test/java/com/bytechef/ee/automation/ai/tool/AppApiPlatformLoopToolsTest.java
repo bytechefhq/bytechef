@@ -111,7 +111,7 @@ class AppApiPlatformLoopToolsTest {
     }
 
     @Test
-    void testCreateAppApiCollectionEnablesDeploymentAndReturnsBindCommand() {
+    void testCreateAppApiCollectionEnablesDeploymentAndPointsAtConfirmAppNeeds() {
         when(projectFacade.getProject(PROJECT_ID)).thenReturn(project());
         when(apiCollectionFacade.createApiCollection(any())).thenReturn(apiCollection(Environment.DEVELOPMENT));
 
@@ -122,8 +122,8 @@ class AppApiPlatformLoopToolsTest {
         assertThat(apiCollectionResult.apiCollectionId()).isEqualTo(API_COLLECTION_ID);
         assertThat(apiCollectionResult.contextPath()).isEqualTo("orders");
         assertThat(apiCollectionResult.collectionVersion()).isEqualTo(1);
-        assertThat(apiCollectionResult.bindCommand())
-            .isEqualTo("bytechef automation app bind api-collection --api-collection-id 7");
+        assertThat(apiCollectionResult.message()).contains("bytechef automation app preview set", "endpoints")
+            .doesNotContain("confirmAppNeeds");
 
         ArgumentCaptor<ApiCollectionDTO> apiCollectionDTOArgumentCaptor = ArgumentCaptor.forClass(
             ApiCollectionDTO.class);
@@ -171,9 +171,8 @@ class AppApiPlatformLoopToolsTest {
 
         assertThat(apiCollectionResult.status()).isEqualTo(AppLoopTools.STATUS_ARMING_FAILED);
         assertThat(apiCollectionResult.apiCollectionId()).isEqualTo(API_COLLECTION_ID);
-        assertThat(apiCollectionResult.message()).contains("DEPLOYMENT_EDIT", "bindCommand", "409");
-        assertThat(apiCollectionResult.bindCommand())
-            .isEqualTo("bytechef automation app bind api-collection --api-collection-id 7");
+        assertThat(apiCollectionResult.message()).contains("DEPLOYMENT_EDIT", "bytechef automation app preview set",
+            "409");
     }
 
     @Test
@@ -189,8 +188,6 @@ class AppApiPlatformLoopToolsTest {
 
         assertThat(apiCollectionResult.status()).isEqualTo(AppLoopTools.STATUS_ARMING_FAILED);
         assertThat(apiCollectionResult.message()).contains("trigger rejected");
-        assertThat(apiCollectionResult.bindCommand())
-            .isEqualTo("bytechef automation app bind api-collection --api-collection-id 7");
     }
 
     @Test

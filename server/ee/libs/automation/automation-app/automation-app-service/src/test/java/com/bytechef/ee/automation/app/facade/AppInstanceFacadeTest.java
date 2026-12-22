@@ -11,13 +11,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -26,49 +23,44 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.audit.AppAuditDataAssertions;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentProvider;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSettingsException;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizer;
+import com.bytechef.ee.automation.app.deployment.AppReleaseQueue;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConnection;
-import com.bytechef.ee.automation.app.domain.AppDeployment;
-import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstancePromotion;
-import com.bytechef.ee.automation.app.domain.AppInstancePromotionStatus;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppBindableConnectionDTO;
 import com.bytechef.ee.automation.app.dto.AppBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
-import com.bytechef.ee.automation.app.dto.AppInstancePromotionDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.security.AppConnectionUsabilityImpl;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
-import com.bytechef.ee.automation.app.security.AppInstanceVisibilityPolicy;
-import com.bytechef.ee.automation.app.service.AppApiCollectionService;
+import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
-import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
-import com.bytechef.ee.automation.app.service.AppInstancePromotionHook;
-import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
-import com.bytechef.ee.automation.app.service.AppWorkflowService;
 import com.bytechef.ee.automation.app.util.AppSecretKeys;
 import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
 import com.bytechef.exception.ConfigurationException;
@@ -80,12 +72,9 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.domain.Connection.CredentialStatus;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.oauth2.authorizationserver.domain.ClientRegistrationRequest;
-import com.bytechef.platform.oauth2.authorizationserver.exception.RegisteredClientErrorType;
 import com.bytechef.platform.oauth2.authorizationserver.service.OAuth2AuthorizationGrantService;
 import com.bytechef.platform.oauth2.authorizationserver.service.RegisteredClientService;
 import com.bytechef.platform.security.domain.ResourceVisibility;
-import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
-import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.lang.reflect.Method;
@@ -96,8 +85,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
-import java.util.function.Consumer;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -108,10 +96,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * @version ee
@@ -123,6 +107,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 })
 class AppInstanceFacadeTest {
 
+    private static final long PROJECT_DEPLOYMENT_ID = 31L;
+
     private static final long APP_ID = 1L;
     private static final long APP_INSTANCE_ID = 11L;
     private static final long WORKSPACE_ID = 7L;
@@ -132,10 +118,18 @@ class AppInstanceFacadeTest {
     private static final String CONNECTION_CREDENTIAL = "connection-credential-sentinel";
 
     @Mock
-    private AppApiCollectionService appApiCollectionService;
+    private AppFileStorage appFileStorage;
 
     @Mock
-    private AppDataTableService appDataTableService;
+    private AppNeedFillings appNeedFillings;
+
+    @Mock
+    private AppReleaseQueue appReleaseQueue;
+
+    private AppRemover appRemover;
+
+    @Mock
+    private AppVersionService appVersionService;
 
     @Mock
     private AppAuditPublisher appAuditPublisher;
@@ -156,25 +150,13 @@ class AppInstanceFacadeTest {
     private AppDeploymentSynchronizer appDeploymentSynchronizer;
 
     @Mock
-    private AppInstancePromotionHook appInstancePromotionHook;
-
-    @Mock
-    private ObjectProvider<AppInstancePromotionHook> appInstancePromotionHookProvider;
-
-    @Mock
-    private AppInstancePromotionService appInstancePromotionService;
-
-    @Mock
     private AppInstanceService appInstanceService;
 
     @Mock
+    private AppProjectAccess appProjectAccess;
+
+    @Mock
     private AppService appService;
-
-    @Mock
-    private AppVersionService appVersionService;
-
-    @Mock
-    private AppWorkflowService appWorkflowService;
 
     @Mock
     private ComponentDefinitionService componentDefinitionService;
@@ -204,20 +186,26 @@ class AppInstanceFacadeTest {
 
     @BeforeEach
     void beforeEach() {
-        appInstanceFacade = new AppInstanceFacadeImpl(
-            appApiCollectionService, appAuditPublisher, appConnectionService,
-            new AppConnectionUsabilityImpl(appConnectionService, permissionService), appDataTableService,
+        appRemover = new AppRemover(
+            appAuditPublisher, appDeploymentService, appFileStorage,
             new AppInstanceClients(authorizationGrantServiceProvider, registeredClientServiceProvider),
-            appDeploymentService, appDeploymentSynchronizer, appInstancePromotionService, appInstanceService,
-            new AppInstanceViewability(permissionService, resourceVisibilityResolver), appService, appVersionService,
-            appWorkflowService, componentDefinitionService, connectionService, permissionService,
-            resourceGrantService, new ResourceVisibilityPolicyRegistry(List.of(new AppInstanceVisibilityPolicy())),
-            resourceVisibilityResolver, userService, appInstancePromotionHookProvider);
+            appInstanceService, appService, appVersionService, resourceGrantService);
+
+        appInstanceFacade = new AppInstanceFacadeImpl(
+            appAuditPublisher, appConnectionService, new AppConnectionUsabilityImpl(permissionService),
+            appDeploymentService, appDeploymentSynchronizer,
+            new AppInstanceClients(authorizationGrantServiceProvider, registeredClientServiceProvider),
+            appInstanceService, appNeedFillings, appProjectAccess, appReleaseQueue, appRemover, appService,
+            appVersionService, componentDefinitionService, connectionService, permissionService,
+            resourceVisibilityResolver);
 
         lenient().when(appInstanceService.getAppInstance(APP_INSTANCE_ID))
             .thenReturn(persistedInstance(APP_INSTANCE_ID));
         lenient().when(appService.getApp(APP_ID))
             .thenReturn(persistedApp());
+
+        lenient().when(appProjectAccess.isAppInstanceAccessible(any()))
+            .thenReturn(true);
 
         enableAuthorizationServer(true);
     }
@@ -232,50 +220,43 @@ class AppInstanceFacadeTest {
 
     @Test
     void testEveryFacadeMethodIsGated() throws Exception {
-        assertThat(
-            preAuthorize(
-                "createAppInstance", long.class, long.class, Environment.class, String.class,
-                AppHostingTarget.class, ResourceVisibility.class, AppUserAuthMode.class))
-                    .isEqualTo(
-                        "hasPermission(#appId, 'App', 'APP_MANAGE') and " +
-                            "hasWorkspaceScopeInEnvironment(#workspaceId, 'APP_MANAGE', #environment)");
+        assertThat(preAuthorize("enableAppInstance", long.class, boolean.class))
+            .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#id) and " +
+                "hasPermission(#id, 'AppInstance', 'APP_DEPLOY')");
         assertThat(preAuthorize("getAppInstance", long.class))
-            .isEqualTo("hasPermission(#id, 'AppInstance', 'APP_VIEW')");
+            .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#id) and " +
+                "hasPermission(#id, 'AppInstance', 'APP_VIEW')");
         assertThat(preAuthorize("getBindings", long.class))
-            .isEqualTo("hasPermission(#id, 'AppInstance', 'APP_VIEW')");
+            .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#id) and " +
+                "hasPermission(#id, 'AppInstance', 'APP_VIEW')");
         assertThat(preAuthorize("getBindableConnections", long.class, String.class))
-            .isEqualTo("hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
+            .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#id) and " +
+                "hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
         assertThat(
-            preAuthorize("updateAppInstance", long.class, String.class, AppHostingTarget.class, String.class))
-                .isEqualTo("hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
+            preAuthorize("updateAppInstance", long.class, AppHostingTarget.class, String.class))
+                .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#id) and " +
+                    "hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
         assertThat(
             preAuthorize(
-                "updateAppInstance", long.class, String.class, AppHostingTarget.class, String.class, Object.class))
-                    .isEqualTo("hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
+                "updateAppInstance", long.class, AppHostingTarget.class, String.class, Object.class))
+                    .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#id) and " +
+                        "hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
         assertThat(preAuthorize("updateAppInstanceConfiguration", long.class, Object.class))
-            .isEqualTo("hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
-        assertThat(preAuthorize("updateAppInstanceStatus", long.class, AppInstanceStatus.class))
-            .isEqualTo("hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
+            .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#id) and " +
+                "hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
         assertThat(preAuthorize("updateAppInstanceUserAuth", long.class, AppUserAuthMode.class))
-            .isEqualTo("hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
+            .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#id) and " +
+                "hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
         assertThat(preAuthorize("rotateSecretKey", long.class))
-            .isEqualTo("hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
+            .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#id) and " +
+                "hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
         assertThat(preAuthorize("deleteAppInstance", long.class))
-            .isEqualTo("hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
-        assertThat(preAuthorize("getHostedAppInstances", long.class, Environment.class))
-            .isEqualTo("hasWorkspaceScopeInEnvironment(#workspaceId, 'APP_VIEW', #environment)");
-        assertThat(preAuthorize("unbindConnection", long.class, String.class))
-            .isEqualTo("hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
-        assertThat(
-            preAuthorize(
-                "bindConnection", long.class, String.class, long.class, List.class, List.class, boolean.class,
-                List.class))
-                    .isEqualTo(
-                        "hasPermission(#id, 'AppInstance', 'APP_MANAGE') and " +
-                            "hasPermission(#connectionId, 'Connection', 'CONNECTION_EDIT')");
+            .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#id) and " +
+                "hasPermission(#id, 'AppInstance', 'APP_MANAGE')");
         assertThat(preAuthorize("updateAppInstanceDeploymentSettings", long.class, Long.class, Map.class))
             .isEqualTo(
-                "hasPermission(#id, 'AppInstance', 'APP_MANAGE') and (#deploymentConnectionId == null or " +
+                "@appProjectAccess.checkAppInstanceAccess(#id) and " +
+                    "hasPermission(#id, 'AppInstance', 'APP_MANAGE') and (#deploymentConnectionId == null or " +
                     "(hasPermission(#deploymentConnectionId, 'Connection', 'CONNECTION_EDIT') && " +
                     "(isResourceOwner(#deploymentConnectionId, 'Connection') || isTenantAdmin())))");
 
@@ -353,109 +334,6 @@ class AppInstanceFacadeTest {
     }
 
     @Test
-    void testGetHostedAppInstancesListsVisibleInstancesOfAppsOwnedElsewhere() {
-        App foreignApp = persistedApp();
-
-        foreignApp.setId(2L);
-        foreignApp.setWorkspaceId(99L);
-
-        AppInstance ownAppInstance = persistedInstance(APP_INSTANCE_ID);
-        AppInstance hostedAppInstance = persistedInstance(12L);
-        AppInstance hiddenAppInstance = persistedInstance(13L);
-
-        hostedAppInstance.setAppId(2L);
-        hiddenAppInstance.setAppId(2L);
-
-        when(appInstanceService.getWorkspaceAppInstances(WORKSPACE_ID, Environment.PRODUCTION))
-            .thenReturn(List.of(ownAppInstance, hostedAppInstance, hiddenAppInstance));
-        when(resourceVisibilityResolver.filterVisibleIds(eq("AppInstance"), eq(WORKSPACE_ID), anyCollection()))
-            .thenReturn(Set.of(APP_INSTANCE_ID, 12L));
-        when(appService.getApp(2L)).thenReturn(foreignApp);
-
-        List<AppInstanceDTO> hostedAppInstances = appInstanceFacade.getHostedAppInstances(
-            WORKSPACE_ID, Environment.PRODUCTION);
-
-        assertThat(hostedAppInstances).extracting(AppInstanceDTO::id)
-            .containsExactly(12L);
-        assertThat(hostedAppInstances.getFirst()
-            .app()
-            .id()).isEqualTo(2L);
-
-        verify(appService).getApp(2L);
-    }
-
-    @Test
-    void testGetHostedAppInstancesOfAnEmptyWorkspaceReadsNothingElse() {
-        when(appInstanceService.getWorkspaceAppInstances(WORKSPACE_ID, Environment.PRODUCTION)).thenReturn(List.of());
-
-        assertThat(appInstanceFacade.getHostedAppInstances(WORKSPACE_ID, Environment.PRODUCTION)).isEmpty();
-
-        verifyNoInteractions(resourceVisibilityResolver);
-    }
-
-    @Test
-    void testCreatorBecomesInstanceOwner() {
-        User user = new User();
-
-        user.setId(42L);
-
-        when(userService.getCurrentUser()).thenReturn(user);
-        when(appInstanceService.create(any())).thenAnswer(invocation -> {
-            AppInstance appInstance = invocation.getArgument(0);
-
-            appInstance.setId(12L);
-            appInstance.setSecretKeyHash(CREATED_KEY.hash());
-            appInstance.setSecretKeyHint(CREATED_KEY.hint());
-
-            return new AppInstanceService.CreatedAppInstance(appInstance, CREATED_KEY.key());
-        });
-
-        AppSecretKeyDTO result = appInstanceFacade.createAppInstance(
-            APP_ID, 8L, Environment.STAGING, "Croatia", AppHostingTarget.SELF_HOSTED, ResourceVisibility.PRIVATE,
-            AppUserAuthMode.NONE);
-
-        ArgumentCaptor<AppInstance> appInstanceCaptor = ArgumentCaptor.forClass(AppInstance.class);
-
-        verify(appInstanceService).create(appInstanceCaptor.capture());
-
-        AppInstance createdAppInstance = appInstanceCaptor.getValue();
-
-        assertThat(createdAppInstance.getOwnerUserId()).isEqualTo(42L);
-        assertThat(createdAppInstance.getOwnerUserId()).isNotEqualTo(persistedApp().getOwnerUserId());
-        assertThat(createdAppInstance.getAppId()).isEqualTo(APP_ID);
-        assertThat(createdAppInstance.getWorkspaceId()).isEqualTo(8L);
-        assertThat(createdAppInstance.getEnvironment()).isEqualTo(Environment.STAGING);
-        assertThat(createdAppInstance.getName()).isEqualTo("Croatia");
-        assertThat(createdAppInstance.getHostingTarget()).isEqualTo(AppHostingTarget.SELF_HOSTED);
-        assertThat(createdAppInstance.getVisibility()).isEqualTo(ResourceVisibility.PRIVATE);
-
-        AppInstanceDTO appInstanceDTO = result.appInstance();
-
-        assertThat(result.secretKey()).isEqualTo(CREATED_KEY.key());
-        assertThat(appInstanceDTO.ownerUserId()).isEqualTo(42L);
-        assertThat(appInstanceDTO.secretKeyHint()).isEqualTo(CREATED_KEY.hint());
-        assertThat(appInstanceDTO.app()
-            .name()).isEqualTo("crm");
-
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_INSTANCE_CREATED, APP_ID,
-            Map.of("appInstanceId", 12L, "name", "Croatia", "workspaceId", 8L, "environment", "STAGING"));
-    }
-
-    @Test
-    void testCreateRejectsOrganizationVisibility() {
-        assertThatThrownBy(
-            () -> appInstanceFacade.createAppInstance(
-                APP_ID, WORKSPACE_ID, Environment.STAGING, "Croatia", AppHostingTarget.VERCEL,
-                ResourceVisibility.ORGANIZATION, AppUserAuthMode.NONE))
-                    .isInstanceOf(ConfigurationException.class)
-                    .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
-                    .isEqualTo(AppErrorType.APP_VISIBILITY_UNSUPPORTED.getErrorKey());
-
-        verify(appInstanceService, never()).create(any());
-    }
-
-    @Test
     void testGetAppInstanceCarriesTheAppSummary() {
         App app = persistedApp();
 
@@ -477,393 +355,6 @@ class AppInstanceFacadeTest {
     }
 
     @Test
-    void testTerminateRemovesBindingsAndKeepsRow() {
-        AppInstance terminated = persistedInstance(APP_INSTANCE_ID);
-
-        terminated.setStatus(AppInstanceStatus.TERMINATED);
-
-        when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED)).thenReturn(terminated);
-
-        AppInstanceDTO result = appInstanceFacade.updateAppInstanceStatus(
-            APP_INSTANCE_ID, AppInstanceStatus.TERMINATED);
-
-        assertThat(result.id()).isEqualTo(APP_INSTANCE_ID);
-        assertThat(result.status()).isEqualTo(AppInstanceStatus.TERMINATED);
-
-        verify(appConnectionService).deleteBindings(APP_INSTANCE_ID);
-        verify(appWorkflowService).deleteBindings(APP_INSTANCE_ID);
-        verify(appApiCollectionService).deleteBindings(APP_INSTANCE_ID);
-        verify(appDataTableService).deleteBindings(APP_INSTANCE_ID);
-        verify(appInstanceService, never()).delete(anyLong());
-        verify(resourceGrantService, never()).deleteGrants(any(), anyLong());
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_INSTANCE_TERMINATED, APP_ID, Map.of("appInstanceId", APP_INSTANCE_ID));
-    }
-
-    @Test
-    void testTerminateFailsTheOpenPromotionOnlyAfterCommit() {
-        AppInstance terminated = persistedInstance(APP_INSTANCE_ID);
-
-        terminated.setStatus(AppInstanceStatus.TERMINATED);
-
-        when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED)).thenReturn(terminated);
-
-        stubTerminationHook();
-
-        TransactionSynchronizationManager.initSynchronization();
-
-        try {
-            appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED);
-
-            verify(appInstancePromotionHook, never()).onAppInstanceTerminating(anyLong());
-
-            for (TransactionSynchronization transactionSynchronization : TransactionSynchronizationManager
-                .getSynchronizations()) {
-
-                transactionSynchronization.afterCommit();
-            }
-        } finally {
-            TransactionSynchronizationManager.clearSynchronization();
-        }
-
-        verify(appInstancePromotionHook).onAppInstanceTerminating(APP_INSTANCE_ID);
-    }
-
-    @Test
-    void testATerminationHookErrorDoesNotBlockTermination() {
-        AppInstance terminated = persistedInstance(APP_INSTANCE_ID);
-
-        terminated.setStatus(AppInstanceStatus.TERMINATED);
-
-        when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED)).thenReturn(terminated);
-
-        stubTerminationHook();
-
-        doThrow(new IllegalStateException("promotion bookkeeping failed")).when(appInstancePromotionHook)
-            .onAppInstanceTerminating(APP_INSTANCE_ID);
-
-        AppInstanceDTO result = appInstanceFacade.updateAppInstanceStatus(
-            APP_INSTANCE_ID, AppInstanceStatus.TERMINATED);
-
-        assertThat(result.status()).isEqualTo(AppInstanceStatus.TERMINATED);
-
-        verify(appConnectionService).deleteBindings(APP_INSTANCE_ID);
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_INSTANCE_TERMINATED, APP_ID, Map.of("appInstanceId", APP_INSTANCE_ID));
-    }
-
-    @Test
-    void testSuspendLeavesTheOpenPromotionAlone() {
-        when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED))
-            .thenReturn(persistedInstance(APP_INSTANCE_ID));
-
-        appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED);
-
-        verify(appInstancePromotionHookProvider, never()).ifAvailable(any());
-    }
-
-    @Test
-    void testDropPendingPromotionCallsTheHookWithoutATransactionOrALock() throws NoSuchMethodException {
-        stubTerminationHook();
-
-        appInstanceFacade.dropPendingPromotion(APP_INSTANCE_ID);
-
-        verify(appInstancePromotionHook).dropPendingPromotion(APP_INSTANCE_ID);
-        verify(appInstanceService, never()).lockAppInstance(anyLong());
-
-        Method method = AppInstanceFacadeImpl.class.getMethod("dropPendingPromotion", long.class);
-
-        Transactional transactional = Objects.requireNonNull(method.getAnnotation(Transactional.class));
-
-        assertThat(transactional.propagation()).isEqualTo(Propagation.NOT_SUPPORTED);
-        assertThat(preAuthorize("dropPendingPromotion", long.class))
-            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')");
-    }
-
-    @Test
-    void testDropPendingPromotionDoesNothingWithoutThePromotionModule() {
-        appInstanceFacade.dropPendingPromotion(APP_INSTANCE_ID);
-
-        verifyNoInteractions(appInstancePromotionHook);
-        verify(appInstanceService, never()).lockAppInstance(anyLong());
-    }
-
-    @Test
-    void testGetPendingPromotionIsEmptyWithoutAVisiblePromotion() throws NoSuchMethodException {
-        when(appInstancePromotionService.fetchPendingPromotion(APP_INSTANCE_ID)).thenReturn(Optional.empty());
-
-        assertThat(appInstanceFacade.getPendingPromotion(APP_INSTANCE_ID)).isEmpty();
-        assertThat(preAuthorize("getPendingPromotion", long.class))
-            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')");
-    }
-
-    @Test
-    void testGetPendingPromotionMapsTheRowItsVersionAndItsDeployment() {
-        AppInstancePromotion appInstancePromotion = promotion(
-            3L, APP_INSTANCE_ID, AppInstancePromotionStatus.DEPLOYING);
-
-        appInstancePromotion.setAppDeploymentId(31L);
-
-        AppInstance appInstance = persistedInstance(APP_INSTANCE_ID);
-
-        appInstance.setCurrentAppDeploymentId(31L);
-
-        AppDeployment appDeployment = new AppDeployment();
-
-        appDeployment.setId(31L);
-        appDeployment.setAppInstanceId(APP_INSTANCE_ID);
-        appDeployment.setAppVersionId(7L);
-        appDeployment.setStatus(AppDeploymentStatus.BUILDING);
-
-        AppVersion appVersion = new AppVersion();
-
-        appVersion.setId(7L);
-        appVersion.setAppId(APP_ID);
-        appVersion.setName("1.0");
-
-        when(appInstancePromotionService.fetchPendingPromotion(APP_INSTANCE_ID))
-            .thenReturn(Optional.of(appInstancePromotion));
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
-        when(appDeploymentService.getAppDeployment(31L)).thenReturn(appDeployment);
-        when(appVersionService.getAppVersion(7L)).thenReturn(appVersion);
-
-        AppInstancePromotionDTO appInstancePromotionDTO = appInstanceFacade.getPendingPromotion(APP_INSTANCE_ID)
-            .orElseThrow();
-
-        assertThat(appInstancePromotionDTO.id()).isEqualTo(3L);
-        assertThat(appInstancePromotionDTO.version()
-            .name()).isEqualTo("1.0");
-        assertThat(appInstancePromotionDTO.deployment()).isNotNull();
-        assertThat(appInstancePromotionDTO.deployment()
-            .id()).isEqualTo(31L);
-        assertThat(appInstancePromotionDTO.deployment()
-            .current()).isTrue();
-        assertThat(appInstancePromotionDTO.status()).isEqualTo(AppInstancePromotionStatus.DEPLOYING);
-    }
-
-    @Test
-    void testGetLatestCompletedPromotionIsEmptyWithoutACompletedPromotion() throws NoSuchMethodException {
-        when(appInstancePromotionService.fetchLatestCompletedPromotion(APP_INSTANCE_ID))
-            .thenReturn(Optional.empty());
-
-        assertThat(appInstanceFacade.getLatestCompletedPromotion(APP_INSTANCE_ID)).isEmpty();
-        assertThat(preAuthorize("getLatestCompletedPromotion", long.class))
-            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')");
-    }
-
-    @Test
-    void testGetLatestCompletedPromotionMapsTheRowAndItsVersion() {
-        AppInstancePromotion appInstancePromotion = promotion(
-            3L, APP_INSTANCE_ID, AppInstancePromotionStatus.COMPLETED);
-
-        AppVersion appVersion = new AppVersion();
-
-        appVersion.setId(7L);
-        appVersion.setAppId(APP_ID);
-        appVersion.setName("1.0");
-
-        when(appInstancePromotionService.fetchLatestCompletedPromotion(APP_INSTANCE_ID))
-            .thenReturn(Optional.of(appInstancePromotion));
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(persistedInstance(APP_INSTANCE_ID));
-        when(appVersionService.getAppVersion(7L)).thenReturn(appVersion);
-
-        AppInstancePromotionDTO appInstancePromotionDTO = appInstanceFacade
-            .getLatestCompletedPromotion(APP_INSTANCE_ID)
-            .orElseThrow();
-
-        assertThat(appInstancePromotionDTO.id()).isEqualTo(3L);
-        assertThat(appInstancePromotionDTO.status()).isEqualTo(AppInstancePromotionStatus.COMPLETED);
-        assertThat(appInstancePromotionDTO.version()
-            .name()).isEqualTo("1.0");
-    }
-
-    @Test
-    void testDismissMarksAFailedPromotionAfterLockingTheInstance() throws NoSuchMethodException {
-        AppInstancePromotion appInstancePromotion = promotion(
-            3L, APP_INSTANCE_ID, AppInstancePromotionStatus.FAILED);
-
-        when(appInstancePromotionService.getPromotion(3L)).thenReturn(appInstancePromotion);
-
-        appInstanceFacade.dismissPromotion(APP_INSTANCE_ID, 3L);
-
-        assertThat(appInstancePromotion.isDismissed()).isTrue();
-
-        InOrder inOrder = inOrder(appInstanceService, appInstancePromotionService);
-
-        inOrder.verify(appInstanceService)
-            .lockAppInstance(APP_INSTANCE_ID);
-        inOrder.verify(appInstancePromotionService)
-            .update(appInstancePromotion);
-
-        assertThat(preAuthorize("dismissPromotion", long.class, long.class))
-            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')");
-    }
-
-    @Test
-    void testDismissRefusesAPromotionOfAnotherInstanceLikeAMissingOne() {
-        when(appInstancePromotionService.getPromotion(3L))
-            .thenReturn(promotion(3L, APP_INSTANCE_ID + 1, AppInstancePromotionStatus.FAILED));
-
-        assertThatThrownBy(() -> appInstanceFacade.dismissPromotion(APP_INSTANCE_ID, 3L))
-            .isInstanceOfSatisfying(
-                ConfigurationException.class,
-                configurationException -> assertThat(configurationException.getErrorKey())
-                    .isEqualTo(AppErrorType.APP_PROMOTION_TARGET_INVALID.getErrorKey()));
-
-        verify(appInstancePromotionService, never()).update(any());
-    }
-
-    @Test
-    void testDismissRefusesAPromotionThatIsNotFailed() {
-        for (AppInstancePromotionStatus status : List.of(
-            AppInstancePromotionStatus.DEPLOYING, AppInstancePromotionStatus.BINDINGS_ONLY,
-            AppInstancePromotionStatus.COMPLETED)) {
-
-            when(appInstancePromotionService.getPromotion(3L)).thenReturn(promotion(3L, APP_INSTANCE_ID, status));
-
-            assertThatThrownBy(() -> appInstanceFacade.dismissPromotion(APP_INSTANCE_ID, 3L))
-                .as(status.name())
-                .isInstanceOfSatisfying(
-                    ConfigurationException.class,
-                    configurationException -> assertThat(configurationException.getErrorKey())
-                        .isEqualTo(AppErrorType.APP_OPERATION_NOT_ALLOWED.getErrorKey()));
-        }
-
-        verify(appInstancePromotionService, never()).update(any());
-    }
-
-    @Test
-    void testDismissingADismissedPromotionChangesNothing() {
-        AppInstancePromotion appInstancePromotion = promotion(
-            3L, APP_INSTANCE_ID, AppInstancePromotionStatus.FAILED);
-
-        appInstancePromotion.setDismissed(true);
-
-        when(appInstancePromotionService.getPromotion(3L)).thenReturn(appInstancePromotion);
-
-        appInstanceFacade.dismissPromotion(APP_INSTANCE_ID, 3L);
-
-        verify(appInstancePromotionService, never()).update(any());
-    }
-
-    private static AppInstancePromotion
-        promotion(long id, long targetAppInstanceId, AppInstancePromotionStatus status) {
-        AppInstancePromotion appInstancePromotion = new AppInstancePromotion();
-
-        appInstancePromotion.setAppVersionId(7L);
-        appInstancePromotion.setCreatedDate(Instant.parse("2026-12-02T10:00:00Z"));
-        appInstancePromotion.setId(id);
-        appInstancePromotion.setStatus(status);
-        appInstancePromotion.setTargetAppInstanceId(targetAppInstanceId);
-
-        return appInstancePromotion;
-    }
-
-    private void stubTerminationHook() {
-        doAnswer(invocation -> {
-            Consumer<AppInstancePromotionHook> hookConsumer = invocation.getArgument(0);
-
-            hookConsumer.accept(appInstancePromotionHook);
-
-            return null;
-        }).when(appInstancePromotionHookProvider)
-            .ifAvailable(any());
-    }
-
-    @Test
-    void testBindingAConnectionToATerminatedInstanceIsRefused() {
-        AppInstance appInstance = persistedInstance(APP_INSTANCE_ID);
-
-        appInstance.setStatus(AppInstanceStatus.TERMINATED);
-
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
-
-        assertThatThrownBy(
-            () -> appInstanceFacade.bindConnection(APP_INSTANCE_ID, "crm", 5L, List.of(), List.of(), false, List.of()))
-                .isInstanceOf(ConfigurationException.class)
-                .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
-                .isEqualTo(AppErrorType.APP_INSTANCE_TERMINATED.getErrorKey());
-
-        verify(appConnectionService, never()).bind(any(), any(), anyLong(), any(), any(), anyBoolean(), any());
-    }
-
-    @Test
-    void testTerminateCancelsADeploymentInProgressAtTheProviderThenLocallyBeforeClearingTheSettings() {
-        AppInstance terminated = persistedInstance(APP_INSTANCE_ID);
-
-        terminated.setStatus(AppInstanceStatus.TERMINATED);
-
-        AppDeployment building = new AppDeployment();
-
-        building.setId(90L);
-        building.setAppInstanceId(APP_INSTANCE_ID);
-        building.setStatus(AppDeploymentStatus.BUILDING);
-        building.setProviderDeploymentId("dpl_1");
-
-        AppDeployment ready = new AppDeployment();
-
-        ready.setId(89L);
-        ready.setAppInstanceId(APP_INSTANCE_ID);
-        ready.setStatus(AppDeploymentStatus.READY);
-        ready.setProviderDeploymentId("dpl_0");
-
-        when(appDeploymentService.getAppDeployments(eq(APP_INSTANCE_ID), anyInt()))
-            .thenReturn(List.of(building, ready));
-        when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED)).thenReturn(terminated);
-
-        appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED);
-
-        InOrder terminateOrder = inOrder(appDeploymentSynchronizer, appInstanceService);
-
-        terminateOrder.verify(appDeploymentSynchronizer)
-            .cancelAtProvider(building, "dpl_1");
-        terminateOrder.verify(appDeploymentSynchronizer)
-            .cancel(90L, "dpl_1");
-        terminateOrder.verify(appInstanceService)
-            .updateStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED);
-
-        verify(appDeploymentSynchronizer, never()).cancelAtProvider(ready, "dpl_0");
-        verify(appDeploymentSynchronizer, never()).cancel(89L, "dpl_0");
-    }
-
-    @Test
-    void testSuspendCancelsNoDeployment() {
-        when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED))
-            .thenReturn(persistedInstance(APP_INSTANCE_ID));
-
-        appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED);
-
-        verifyNoInteractions(appDeploymentSynchronizer);
-    }
-
-    @Test
-    void testSuspendAndActivateKeepTheBindings() {
-        when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED))
-            .thenReturn(persistedInstance(APP_INSTANCE_ID));
-        when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.ACTIVE))
-            .thenReturn(persistedInstance(APP_INSTANCE_ID));
-
-        appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED);
-        appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.ACTIVE);
-
-        verifyNoInteractions(appConnectionService, appWorkflowService, appApiCollectionService, appDataTableService);
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_INSTANCE_SUSPENDED, APP_ID, Map.of("appInstanceId", APP_INSTANCE_ID));
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_INSTANCE_ACTIVATED, APP_ID, Map.of("appInstanceId", APP_INSTANCE_ID));
-    }
-
-    @Test
-    void testDeleteRemovesTheInstanceAndItsGrantsAndAudits() {
-        appInstanceFacade.deleteAppInstance(APP_INSTANCE_ID);
-
-        verify(appInstanceService).delete(APP_INSTANCE_ID);
-        verify(resourceGrantService).deleteGrants("AppInstance", APP_INSTANCE_ID);
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_INSTANCE_DELETED, APP_ID, Map.of("appInstanceId", APP_INSTANCE_ID));
-    }
-
-    @Test
     @SuppressWarnings("unchecked")
     void testUpdatePublishesTheChangedFields() {
         AppInstance saved = persistedInstance(APP_INSTANCE_ID);
@@ -871,11 +362,11 @@ class AppInstanceFacadeTest {
         saved.setHostingTarget(AppHostingTarget.SELF_HOSTED);
         saved.setUrl("https://crm.test");
 
-        when(appInstanceService.update(APP_INSTANCE_ID, null, AppHostingTarget.SELF_HOSTED, "https://crm.test"))
+        when(appInstanceService.update(APP_INSTANCE_ID, AppHostingTarget.SELF_HOSTED, "https://crm.test"))
             .thenReturn(saved);
 
         AppInstanceDTO result = appInstanceFacade.updateAppInstance(
-            APP_INSTANCE_ID, null, AppHostingTarget.SELF_HOSTED, "https://crm.test");
+            APP_INSTANCE_ID, AppHostingTarget.SELF_HOSTED, "https://crm.test");
 
         assertThat(result.url()).isEqualTo("https://crm.test");
 
@@ -890,11 +381,59 @@ class AppInstanceFacadeTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void testANewHostingTargetClearsTheDeploymentConnectionAndSettings() {
+        AppInstance previous = persistedInstance(APP_INSTANCE_ID);
+
+        previous.setDeploymentConnectionId(5L);
+        previous.setDeploymentSettings(Map.of("projectId", "prj_1"));
+
+        AppInstance moved = persistedInstance(APP_INSTANCE_ID);
+
+        moved.setDeploymentConnectionId(5L);
+        moved.setDeploymentSettings(Map.of("projectId", "prj_1"));
+        moved.setHostingTarget(AppHostingTarget.SELF_HOSTED);
+
+        AppInstance cleared = persistedInstance(APP_INSTANCE_ID);
+
+        cleared.setHostingTarget(AppHostingTarget.SELF_HOSTED);
+
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(previous);
+        when(appInstanceService.update(APP_INSTANCE_ID, AppHostingTarget.SELF_HOSTED, null)).thenReturn(moved);
+        when(appInstanceService.updateDeploymentSettings(APP_INSTANCE_ID, null, Map.of())).thenReturn(cleared);
+
+        AppInstanceDTO appInstanceDTO = appInstanceFacade.updateAppInstance(
+            APP_INSTANCE_ID, AppHostingTarget.SELF_HOSTED, null);
+
+        assertThat(appInstanceDTO.deploymentConnectionId()).isNull();
+
+        ArgumentCaptor<Map<String, Object>> dataCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(appAuditPublisher).publish(eq(AppAuditEvent.APP_INSTANCE_UPDATED), eq(APP_ID), dataCaptor.capture());
+
+        assertThat(dataCaptor.getValue()).containsEntry(
+            "changedFields", List.of("hostingTarget", "deploymentConnection", "deploymentSettings"));
+    }
+
+    @Test
+    void testANewHostingTargetIsRefusedWhileAReleaseRuns() {
+        doThrow(new ConfigurationException("in progress", AppErrorType.APP_DEPLOYMENT_IN_PROGRESS))
+            .when(appDeploymentService)
+            .checkNoDeploymentInProgress(APP_INSTANCE_ID);
+
+        assertThatThrownBy(
+            () -> appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, AppHostingTarget.SELF_HOSTED, null))
+                .isInstanceOf(ConfigurationException.class);
+
+        verify(appInstanceService, never()).update(anyLong(), any(), any());
+    }
+
+    @Test
     void testUpdateThatChangesNothingPublishesNoEvent() {
-        when(appInstanceService.update(APP_INSTANCE_ID, "Production", null, null))
+        when(appInstanceService.update(APP_INSTANCE_ID, null, null))
             .thenReturn(persistedInstance(APP_INSTANCE_ID));
 
-        appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, "Production", null, null);
+        appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, null);
 
         verify(appAuditPublisher, never()).publish(any(), anyLong(), anyMap());
     }
@@ -958,11 +497,11 @@ class AppInstanceFacadeTest {
 
     @Test
     void testUpdateWhoseFieldUpdateFailsDoesNotWriteTheConfiguration() {
-        when(appInstanceService.update(APP_INSTANCE_ID, "Taken", null, null))
-            .thenThrow(new ConfigurationException("name taken", AppErrorType.APP_INSTANCE_NAME_ALREADY_EXISTS));
+        when(appInstanceService.update(APP_INSTANCE_ID, null, null))
+            .thenThrow(new ConfigurationException("url invalid", AppErrorType.APP_INSTANCE_URL_INVALID));
 
         assertThatThrownBy(
-            () -> appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, "Taken", null, null, Map.of("country", "DE")))
+            () -> appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, null, Map.of("country", "DE")))
                 .isInstanceOf(ConfigurationException.class);
 
         verify(appInstanceService, never()).updateConfiguration(anyLong(), any());
@@ -972,10 +511,10 @@ class AppInstanceFacadeTest {
     @Test
     void testUpdateWithAnInvalidConfigurationWritesNothing() {
         assertThatThrownBy(
-            () -> appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, "Renamed", null, null, List.of("a")))
+            () -> appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, null, List.of("a")))
                 .isInstanceOf(ConfigurationException.class);
 
-        verify(appInstanceService, never()).update(anyLong(), any(), any(), any());
+        verify(appInstanceService, never()).update(anyLong(), any(), any());
         verify(appInstanceService, never()).updateConfiguration(anyLong(), any());
         verify(appAuditPublisher, never()).publish(any(), anyLong(), any());
     }
@@ -984,20 +523,20 @@ class AppInstanceFacadeTest {
     @SuppressWarnings("unchecked")
     void testUpdateWithFieldsAndAConfigurationAuditsOnceWithoutValues() {
         Map<String, Object> configuration = Map.of("apiToken", "secret-value");
-        AppInstance renamed = persistedInstance(APP_INSTANCE_ID);
+        AppInstance moved = persistedInstance(APP_INSTANCE_ID);
 
-        renamed.setName("Renamed");
+        moved.setHostingTarget(AppHostingTarget.SELF_HOSTED);
 
         AppInstance saved = persistedInstance(APP_INSTANCE_ID);
 
-        saved.setName("Renamed");
+        saved.setHostingTarget(AppHostingTarget.SELF_HOSTED);
         saved.setConfiguration(configuration);
 
-        when(appInstanceService.update(APP_INSTANCE_ID, "Renamed", null, null)).thenReturn(renamed);
+        when(appInstanceService.update(APP_INSTANCE_ID, AppHostingTarget.SELF_HOSTED, null)).thenReturn(moved);
         when(appInstanceService.updateConfiguration(APP_INSTANCE_ID, configuration)).thenReturn(saved);
 
         AppInstanceDTO result = appInstanceFacade.updateAppInstance(
-            APP_INSTANCE_ID, "Renamed", null, null, configuration);
+            APP_INSTANCE_ID, AppHostingTarget.SELF_HOSTED, null, configuration);
 
         assertThat(result.configuration()).isEqualTo(configuration);
 
@@ -1007,17 +546,17 @@ class AppInstanceFacadeTest {
 
         assertThat(dataCaptor.getValue()).isEqualTo(
             Map.of(
-                "appInstanceId", APP_INSTANCE_ID, "changedFields", List.of("name", "configuration"), "name",
-                "Renamed"));
+                "appInstanceId", APP_INSTANCE_ID, "changedFields", List.of("hostingTarget", "configuration"),
+                "hostingTarget", "SELF_HOSTED"));
         assertThat(String.valueOf(dataCaptor.getValue())).doesNotContain("secret-value");
     }
 
     @Test
     void testUpdateWithANullConfigurationKeepsIt() {
-        when(appInstanceService.update(APP_INSTANCE_ID, "Renamed", null, null))
+        when(appInstanceService.update(APP_INSTANCE_ID, null, null))
             .thenReturn(persistedInstance(APP_INSTANCE_ID));
 
-        appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, "Renamed", null, null, null);
+        appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, null, null);
 
         verify(appInstanceService, never()).updateConfiguration(anyLong(), any());
     }
@@ -1067,6 +606,131 @@ class AppInstanceFacadeTest {
     }
 
     @Test
+    void testSwitchingOnChecksTheNeedsOfTheDeployedVersion() {
+        AppVersion appVersion = new AppVersion();
+
+        appVersion.setNeeds(AppNeeds.empty());
+
+        when(appVersionService.fetchAppVersion(APP_ID, 1)).thenReturn(Optional.of(appVersion));
+        when(appInstanceService.updateEnabled(APP_INSTANCE_ID, true)).thenReturn(enabledInstance(true));
+
+        AppInstanceDTO appInstanceDTO = appInstanceFacade.enableAppInstance(APP_INSTANCE_ID, true);
+
+        assertThat(appInstanceDTO.enabled()).isTrue();
+
+        InOrder inOrder = inOrder(appService, appInstanceService, appNeedFillings);
+
+        inOrder.verify(appService)
+            .lockApp(APP_ID);
+        inOrder.verify(appInstanceService)
+            .lockAppInstance(APP_INSTANCE_ID);
+        inOrder.verify(appNeedFillings)
+            .checkConfirmed(any(), any(), eq(AppNeeds.empty()));
+        inOrder.verify(appInstanceService)
+            .updateEnabled(APP_INSTANCE_ID, true);
+        verify(appAuditPublisher).publish(
+            AppAuditEvent.APP_INSTANCE_ENABLED, APP_ID, Map.of("appInstanceId", APP_INSTANCE_ID));
+    }
+
+    @Test
+    void testSwitchingOnAnAppTheVersionDoesNotHaveIsRefused() {
+        AppInstance dormant = persistedInstance(APP_INSTANCE_ID);
+
+        dormant.setInVersion(false);
+
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(dormant);
+
+        assertThatThrownBy(() -> appInstanceFacade.enableAppInstance(APP_INSTANCE_ID, true))
+            .isInstanceOfSatisfying(
+                ConfigurationException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(AppErrorType.APP_VERSION_NOT_FOUND.getErrorKey()));
+
+        verify(appInstanceService, never()).updateEnabled(anyLong(), eq(true));
+    }
+
+    @Test
+    void testSwitchingOffRevokesTheGrantsOfTheClient() {
+        AppInstance enabled = enabledInstance(true);
+
+        enabled.setRegisteredClientId("app-instance-uuid");
+
+        AppInstance disabled = enabledInstance(false);
+
+        disabled.setRegisteredClientId("app-instance-uuid");
+
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(enabled);
+        when(appInstanceService.updateEnabled(APP_INSTANCE_ID, false)).thenReturn(disabled);
+        when(registeredClientService.fetchRegisteredClientId("app-instance-uuid")).thenReturn(Optional.of("rc-1"));
+
+        appInstanceFacade.enableAppInstance(APP_INSTANCE_ID, false);
+
+        verify(authorizationGrantService).revokeGrants("rc-1");
+        verifyNoInteractions(appNeedFillings);
+        verify(appAuditPublisher).publish(
+            AppAuditEvent.APP_INSTANCE_DISABLED, APP_ID, Map.of("appInstanceId", APP_INSTANCE_ID));
+    }
+
+    @Test
+    void testDeletingAnAppTheVersionStillHasIsRefused() {
+        assertThatThrownBy(() -> appInstanceFacade.deleteAppInstance(APP_INSTANCE_ID))
+            .isInstanceOfSatisfying(
+                ConfigurationException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(AppErrorType.APP_VERSION_IN_USE.getErrorKey()));
+
+        verify(appInstanceService, never()).delete(anyLong());
+    }
+
+    @Test
+    void testDeletingADormantAppDeletesItsClientAndGrants() {
+        AppInstance dormant = persistedInstance(APP_INSTANCE_ID);
+
+        dormant.setInVersion(false);
+        dormant.setRegisteredClientId("app-instance-uuid");
+
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(dormant);
+        when(appService.fetchApp(APP_ID)).thenReturn(Optional.of(persistedApp()));
+
+        appInstanceFacade.deleteAppInstance(APP_INSTANCE_ID);
+
+        verify(registeredClientService).deleteClient("app-instance-uuid");
+        verify(appInstanceService).delete(APP_INSTANCE_ID);
+        verify(resourceGrantService).deleteGrants("AppInstance", APP_INSTANCE_ID);
+    }
+
+    @Test
+    void testThePreviewIsChangedOnlyThroughItsApp() {
+        AppInstance preview = persistedInstance(APP_INSTANCE_ID);
+
+        preview.setProjectDeploymentId(null);
+
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(preview);
+
+        List<ThrowingCallable> calls = List.of(
+            () -> appInstanceFacade.enableAppInstance(APP_INSTANCE_ID, false),
+            () -> appInstanceFacade.deleteAppInstance(APP_INSTANCE_ID),
+            () -> appInstanceFacade.rotateSecretKey(APP_INSTANCE_ID),
+            () -> appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, "https://crm.test"),
+            () -> appInstanceFacade.updateAppInstanceUserAuth(APP_INSTANCE_ID, AppUserAuthMode.NONE));
+
+        for (ThrowingCallable call : calls) {
+            assertThatThrownBy(call).isInstanceOfSatisfying(
+                ConfigurationException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(AppErrorType.APP_PREVIEW_NOT_SUPPORTED.getErrorKey()));
+        }
+    }
+
+    private static AppInstance enabledInstance(boolean enabled) {
+        AppInstance appInstance = persistedInstance(APP_INSTANCE_ID);
+
+        appInstance.setEnabled(enabled);
+
+        return appInstance;
+    }
+
+    @Test
     void testRotateReturnsTheNewKeyAndAudits() {
         when(appInstanceService.rotateSecretKey(APP_INSTANCE_ID))
             .thenReturn(new AppInstanceService.RotatedKey(rotatedInstance(), ROTATED_KEY.key()));
@@ -1080,185 +744,6 @@ class AppInstanceFacadeTest {
 
         verify(appAuditPublisher).publish(
             AppAuditEvent.APP_SECRET_KEY_ROTATED, APP_ID, Map.of("appInstanceId", APP_INSTANCE_ID));
-    }
-
-    @Test
-    void testLinkPromotionTargetPublishesOneEventWithTheLineages() {
-        UUID sourceLineageUuid = UUID.fromString("00000000-0000-0000-0000-000000000001");
-        UUID targetLineageUuid = UUID.fromString("00000000-0000-0000-0000-000000000002");
-
-        AppInstance source = persistedInstance(APP_INSTANCE_ID);
-        AppInstance target = persistedInstance(APP_INSTANCE_ID + 1);
-
-        source.setEnvironment(Environment.DEVELOPMENT);
-        source.setLineageUuid(sourceLineageUuid);
-        target.setEnvironment(Environment.PRODUCTION);
-        target.setLineageUuid(targetLineageUuid);
-
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(source);
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID + 1)).thenReturn(target);
-        when(appInstanceService.getAppInstances(APP_ID)).thenReturn(List.of(source, target));
-        when(appInstanceService.fetchAppInstanceByLineage(sourceLineageUuid, Environment.PRODUCTION))
-            .thenReturn(Optional.empty());
-        when(appInstanceService.updateLineage(APP_INSTANCE_ID + 1, sourceLineageUuid)).thenReturn(target);
-
-        appInstanceFacade.linkPromotionTarget(APP_INSTANCE_ID, APP_INSTANCE_ID + 1);
-
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_INSTANCE_LINKED, APP_ID,
-            Map.of(
-                "appInstanceId", APP_INSTANCE_ID + 1, "sourceAppInstanceId", APP_INSTANCE_ID, "lineageUuid",
-                sourceLineageUuid.toString(), "previousLineageUuid", targetLineageUuid.toString()));
-        verifyNoMoreInteractions(appAuditPublisher);
-    }
-
-    @Test
-    void testRefusedLinkPublishesNothingAndDoesNotNameTheCounterpart() {
-        UUID sourceLineageUuid = UUID.fromString("00000000-0000-0000-0000-000000000001");
-
-        AppInstance source = persistedInstance(APP_INSTANCE_ID);
-        AppInstance target = persistedInstance(APP_INSTANCE_ID + 1);
-        AppInstance counterpart = persistedInstance(APP_INSTANCE_ID + 2);
-
-        source.setEnvironment(Environment.DEVELOPMENT);
-        source.setLineageUuid(sourceLineageUuid);
-        target.setEnvironment(Environment.PRODUCTION);
-        target.setLineageUuid(UUID.fromString("00000000-0000-0000-0000-000000000002"));
-        counterpart.setEnvironment(Environment.PRODUCTION);
-        counterpart.setLineageUuid(sourceLineageUuid);
-
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(source);
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID + 1)).thenReturn(target);
-        when(appInstanceService.getAppInstances(APP_ID)).thenReturn(List.of(source, target, counterpart));
-        when(appInstanceService.fetchAppInstanceByLineage(sourceLineageUuid, Environment.PRODUCTION))
-            .thenReturn(Optional.of(counterpart));
-
-        assertThatThrownBy(() -> appInstanceFacade.linkPromotionTarget(APP_INSTANCE_ID, APP_INSTANCE_ID + 1))
-            .isInstanceOf(ConfigurationException.class)
-            .hasMessageContaining("counterpart")
-            .hasMessageNotContaining(String.valueOf(APP_INSTANCE_ID + 2));
-
-        verifyNoInteractions(appAuditPublisher);
-    }
-
-    @Test
-    void testUnlinkPromotionTargetPublishesOneEventWithTheOldAndNewLineage() {
-        UUID previousLineageUuid = UUID.fromString("00000000-0000-0000-0000-000000000001");
-
-        AppInstance target = persistedInstance(APP_INSTANCE_ID);
-
-        target.setLineageUuid(previousLineageUuid);
-
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(target);
-        when(appInstanceService.updateLineage(eq(APP_INSTANCE_ID), any(UUID.class))).thenAnswer(invocation -> {
-            target.setLineageUuid(invocation.getArgument(1));
-
-            return target;
-        });
-
-        appInstanceFacade.unlinkPromotionTarget(APP_INSTANCE_ID);
-
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_INSTANCE_UNLINKED, APP_ID,
-            Map.of(
-                "appInstanceId", APP_INSTANCE_ID, "previousLineageUuid", previousLineageUuid.toString(),
-                "lineageUuid", target.getLineageUuid()
-                    .toString()));
-        verifyNoMoreInteractions(appAuditPublisher);
-    }
-
-    @Test
-    void testBindReturnsTheBindingWithConnectionDetails() {
-        when(appConnectionService.fetchBinding(APP_INSTANCE_ID, "crm")).thenReturn(Optional.empty());
-        when(appConnectionService.bind(any(), any(), anyLong(), any(), any(), anyBoolean(), any()))
-            .thenReturn(binding(10L, "crm", 5L));
-        when(connectionService.getConnection(5L)).thenReturn(connection(5L, "Salesforce"));
-        stubLatestComponentVersion("salesforce", 4);
-
-        AppBindingDTO created = appInstanceFacade.bindConnection(
-            APP_INSTANCE_ID, "crm", 5L, List.of("a"), List.of("t"), true, List.of("GET"));
-
-        assertThat(created.appInstanceId()).isEqualTo(APP_INSTANCE_ID);
-        assertThat(created.connectionName()).isEqualTo("Salesforce");
-        assertThat(created.componentName()).isEqualTo("salesforce");
-        assertThat(created.actionNames()).containsExactly("a");
-        assertThat(created.toolNames()).containsExactly("t");
-        assertThat(created.proxyAllowedMethods()).containsExactly("GET");
-        assertThat(created.connectionVersion()).isEqualTo(1);
-        assertThat(created.componentVersion()).isEqualTo(4);
-
-        ArgumentCaptor<AppInstance> appInstanceCaptor = ArgumentCaptor.forClass(AppInstance.class);
-
-        verify(appConnectionService).bind(
-            appInstanceCaptor.capture(), eq("crm"), eq(5L), eq(List.of("a")), eq(List.of("t")), eq(true),
-            eq(List.of("GET")));
-
-        AppInstance boundAppInstance = appInstanceCaptor.getValue();
-
-        assertThat(boundAppInstance.getId()).isEqualTo(APP_INSTANCE_ID);
-    }
-
-    @Test
-    void testBindAuditsANewBindingKeyAsBound() {
-        stubBind(Optional.empty(), 5L);
-
-        appInstanceFacade.bindConnection(APP_INSTANCE_ID, "crm", 5L, List.of(), List.of(), false, List.of());
-
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_CONNECTION_BOUND, APP_ID,
-            Map.of("appInstanceId", APP_INSTANCE_ID, "bindingKey", "crm", "connectionId", 5L));
-    }
-
-    @Test
-    void testBindAuditsAConnectionSwapAsBoundWithThePreviousConnection() {
-        stubBind(Optional.of(binding(10L, "crm", 4L)), 5L);
-
-        appInstanceFacade.bindConnection(APP_INSTANCE_ID, "crm", 5L, List.of(), List.of(), false, List.of());
-
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_CONNECTION_BOUND, APP_ID,
-            Map.of(
-                "appInstanceId", APP_INSTANCE_ID, "bindingKey", "crm", "connectionId", 5L, "previousConnectionId",
-                4L));
-    }
-
-    @Test
-    void testBindAuditsRebindingTheSameConnectionAsOperationsChanged() {
-        stubBind(Optional.of(binding(10L, "crm", 5L)), 5L);
-
-        appInstanceFacade.bindConnection(APP_INSTANCE_ID, "crm", 5L, List.of(), List.of(), false, List.of());
-
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_OPERATIONS_CHANGED, APP_ID,
-            Map.of("appInstanceId", APP_INSTANCE_ID, "bindingKey", "crm", "connectionId", 5L));
-    }
-
-    @Test
-    void testBindConnectionLocksTheInstanceBeforeWriting() {
-        stubBind(Optional.empty(), 5L);
-
-        appInstanceFacade.bindConnection(APP_INSTANCE_ID, "crm", 5L, List.of(), List.of(), false, List.of());
-
-        InOrder lockOrder = inOrder(appInstanceService, appConnectionService);
-
-        lockOrder.verify(appInstanceService)
-            .lockAppInstance(APP_INSTANCE_ID);
-        lockOrder.verify(appConnectionService)
-            .bind(any(), any(), anyLong(), any(), any(), anyBoolean(), any());
-    }
-
-    @Test
-    void testUnbindConnectionLocksTheInstanceBeforeWriting() {
-        when(appConnectionService.unbind(APP_INSTANCE_ID, "crm")).thenReturn(true);
-
-        appInstanceFacade.unbindConnection(APP_INSTANCE_ID, "crm");
-
-        InOrder lockOrder = inOrder(appInstanceService, appConnectionService);
-
-        lockOrder.verify(appInstanceService)
-            .lockAppInstance(APP_INSTANCE_ID);
-        lockOrder.verify(appConnectionService)
-            .unbind(APP_INSTANCE_ID, "crm");
     }
 
     @Test
@@ -1510,26 +995,6 @@ class AppInstanceFacadeTest {
     }
 
     @Test
-    void testUnbindAuditsWhenABindingWasDeleted() {
-        when(appConnectionService.unbind(APP_INSTANCE_ID, "crm")).thenReturn(true);
-
-        appInstanceFacade.unbindConnection(APP_INSTANCE_ID, "crm");
-
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_CONNECTION_UNBOUND, APP_ID,
-            Map.of("appInstanceId", APP_INSTANCE_ID, "bindingKey", "crm"));
-    }
-
-    @Test
-    void testUnbindOfAMissingBindingKeyDoesNotAudit() {
-        when(appConnectionService.unbind(APP_INSTANCE_ID, "missing")).thenReturn(false);
-
-        appInstanceFacade.unbindConnection(APP_INSTANCE_ID, "missing");
-
-        verifyNoInteractions(appAuditPublisher);
-    }
-
-    @Test
     @SuppressWarnings("unchecked")
     void testGetBindableConnectionsFiltersByVisibilityInTheInstanceWorkspace() {
         AppInstance foreignAppInstance = persistedInstance(APP_INSTANCE_ID);
@@ -1643,14 +1108,6 @@ class AppInstanceFacadeTest {
             .containsOnly(APP_INSTANCE_ID);
     }
 
-    private void stubBind(Optional<AppConnection> existingBinding, long connectionId) {
-        when(appConnectionService.fetchBinding(APP_INSTANCE_ID, "crm")).thenReturn(existingBinding);
-        when(appConnectionService.bind(any(), any(), anyLong(), any(), any(), anyBoolean(), any()))
-            .thenReturn(binding(10L, "crm", connectionId));
-        when(connectionService.getConnection(connectionId)).thenReturn(connection(connectionId, "Salesforce"));
-        stubLatestComponentVersion("salesforce", 1);
-    }
-
     private void stubLatestComponentVersion(String componentName, int version) {
         ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
 
@@ -1666,9 +1123,9 @@ class AppInstanceFacadeTest {
         appConnection.setAppInstanceId(APP_INSTANCE_ID);
         appConnection.setBindingKey(bindingKey);
         appConnection.setConnectionId(connectionId);
-        appConnection.setOperations(List.of("a"), List.of("t"));
-        appConnection.setProxyEnabled(true);
-        appConnection.setProxyAllowedMethodList(List.of("GET"));
+        ConnectionNeed need = new ConnectionNeed("salesforce", 1, List.of("a"), List.of("t"), true, List.of("GET"));
+
+        appConnection.setNeed(JsonUtils.write(need), AppNeedRules.hash(need));
 
         return appConnection;
     }
@@ -1685,76 +1142,6 @@ class AppInstanceFacadeTest {
         connection.setParameters(Map.of("access_token", CONNECTION_CREDENTIAL));
 
         return connection;
-    }
-
-    @Test
-    void testNewInstanceDefaultsToRequired() {
-        stubCreate();
-
-        AppSecretKeyDTO result = appInstanceFacade.createAppInstance(
-            APP_ID, WORKSPACE_ID, Environment.PRODUCTION, "Croatia", AppHostingTarget.VERCEL,
-            ResourceVisibility.WORKSPACE, null);
-
-        assertThat(captureCreatedInstance().getUserAuthMode()).isEqualTo(AppUserAuthMode.REQUIRED);
-        assertThat(result.appInstance()
-            .userAuthMode()).isEqualTo(AppUserAuthMode.REQUIRED);
-
-        verify(registeredClientService, never()).registerClient(any());
-    }
-
-    @Test
-    void testExplicitNoneIsKeptOnCreate() {
-        stubCreate();
-
-        appInstanceFacade.createAppInstance(
-            APP_ID, WORKSPACE_ID, Environment.PRODUCTION, "Croatia", AppHostingTarget.VERCEL,
-            ResourceVisibility.WORKSPACE, AppUserAuthMode.NONE);
-
-        assertThat(captureCreatedInstance().getUserAuthMode()).isEqualTo(AppUserAuthMode.NONE);
-
-        verifyNoInteractions(registeredClientService);
-    }
-
-    @Test
-    void testNewInstanceDefaultsToNoneWithAuthorizationServerOff() {
-        enableAuthorizationServer(false);
-        stubCreate();
-
-        AppSecretKeyDTO result = appInstanceFacade.createAppInstance(
-            APP_ID, WORKSPACE_ID, Environment.PRODUCTION, "Croatia", AppHostingTarget.VERCEL,
-            ResourceVisibility.WORKSPACE, null);
-
-        assertThat(captureCreatedInstance().getUserAuthMode()).isEqualTo(AppUserAuthMode.NONE);
-        assertThat(result.appInstance()
-            .userAuthMode()).isEqualTo(AppUserAuthMode.NONE);
-    }
-
-    @Test
-    void testExplicitRequiredCreateWithAuthorizationServerOffIsRefusedNamingTheProperty() {
-        enableAuthorizationServer(false);
-
-        assertThatThrownBy(
-            () -> appInstanceFacade.createAppInstance(
-                APP_ID, WORKSPACE_ID, Environment.PRODUCTION, "Croatia", AppHostingTarget.VERCEL,
-                ResourceVisibility.WORKSPACE, AppUserAuthMode.REQUIRED))
-                    .isInstanceOf(ConfigurationException.class)
-                    .hasMessageContaining("bytechef.oauth2.authorization-server.enabled")
-                    .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
-                    .isEqualTo(AppErrorType.APP_USER_AUTH_UNAVAILABLE.getErrorKey());
-
-        verify(appInstanceService, never()).create(any());
-    }
-
-    @Test
-    void testExplicitNoneCreateWorksWithAuthorizationServerOff() {
-        enableAuthorizationServer(false);
-        stubCreate();
-
-        appInstanceFacade.createAppInstance(
-            APP_ID, WORKSPACE_ID, Environment.PRODUCTION, "Croatia", AppHostingTarget.VERCEL,
-            ResourceVisibility.WORKSPACE, AppUserAuthMode.NONE);
-
-        assertThat(captureCreatedInstance().getUserAuthMode()).isEqualTo(AppUserAuthMode.NONE);
     }
 
     @Test
@@ -1777,11 +1164,11 @@ class AppInstanceFacadeTest {
         withUrl.setUserAuthMode(AppUserAuthMode.REQUIRED);
         withUrl.setUrl("https://crm.example.com");
 
-        when(appInstanceService.update(APP_INSTANCE_ID, null, null, "https://crm.example.com")).thenReturn(withUrl);
+        when(appInstanceService.update(APP_INSTANCE_ID, null, "https://crm.example.com")).thenReturn(withUrl);
         when(appInstanceService.updateUserAuth(APP_INSTANCE_ID, AppUserAuthMode.REQUIRED, "app-instance-uuid"))
             .thenReturn(withUrl);
 
-        appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, null, "https://crm.example.com");
+        appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, "https://crm.example.com");
 
         ClientRegistrationRequest clientRegistrationRequest = captureRegisteredClient();
 
@@ -1894,23 +1281,6 @@ class AppInstanceFacadeTest {
     }
 
     @Test
-    void testUserAuthOfATerminatedInstanceIsRefused() {
-        AppInstance appInstance = persistedInstance(APP_INSTANCE_ID);
-
-        appInstance.setStatus(AppInstanceStatus.TERMINATED);
-
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
-
-        assertThatThrownBy(
-            () -> appInstanceFacade.updateAppInstanceUserAuth(APP_INSTANCE_ID, AppUserAuthMode.REQUIRED))
-                .isInstanceOf(ConfigurationException.class)
-                .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
-                .isEqualTo(AppErrorType.APP_INSTANCE_TERMINATED.getErrorKey());
-
-        verifyNoInteractions(registeredClientService);
-    }
-
-    @Test
     void testChangingTheUrlUpdatesTheRegisteredClient() {
         AppInstance appInstance = registeredInstance();
         AppInstance updatedAppInstance = registeredInstance();
@@ -1918,10 +1288,10 @@ class AppInstanceFacadeTest {
         updatedAppInstance.setUrl("https://new.example.com");
 
         when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
-        when(appInstanceService.update(APP_INSTANCE_ID, null, null, "https://new.example.com"))
+        when(appInstanceService.update(APP_INSTANCE_ID, null, "https://new.example.com"))
             .thenReturn(updatedAppInstance);
 
-        appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, null, "https://new.example.com");
+        appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, "https://new.example.com");
 
         ArgumentCaptor<ClientRegistrationRequest> clientRegistrationRequestCaptor =
             ArgumentCaptor.forClass(ClientRegistrationRequest.class);
@@ -1952,11 +1322,11 @@ class AppInstanceFacadeTest {
         updatedAppInstance.setUrl("https://crm.example.com");
 
         when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
-        when(appInstanceService.update(APP_INSTANCE_ID, null, null, "https://crm.example.com"))
+        when(appInstanceService.update(APP_INSTANCE_ID, null, "https://crm.example.com"))
             .thenReturn(updatedAppInstance);
 
         AppInstanceDTO appInstanceDTO = appInstanceFacade.updateAppInstance(
-            APP_INSTANCE_ID, null, null, "https://crm.example.com");
+            APP_INSTANCE_ID, null, "https://crm.example.com");
 
         assertThat(appInstanceDTO.userAuthMode()).isEqualTo(AppUserAuthMode.REQUIRED);
 
@@ -1973,11 +1343,11 @@ class AppInstanceFacadeTest {
         updatedAppInstance.setUrl("https://new.example.com");
 
         when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
-        when(appInstanceService.update(APP_INSTANCE_ID, null, null, "https://new.example.com"))
+        when(appInstanceService.update(APP_INSTANCE_ID, null, "https://new.example.com"))
             .thenReturn(updatedAppInstance);
 
         assertThatThrownBy(
-            () -> appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, null, "https://new.example.com"))
+            () -> appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, "https://new.example.com"))
                 .isInstanceOf(ConfigurationException.class)
                 .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
                 .isEqualTo(AppErrorType.APP_USER_AUTH_UNAVAILABLE.getErrorKey());
@@ -1991,11 +1361,11 @@ class AppInstanceFacadeTest {
         updatedAppInstance.setUrl("http://crm.example.com");
 
         when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
-        when(appInstanceService.update(APP_INSTANCE_ID, null, null, "http://crm.example.com"))
+        when(appInstanceService.update(APP_INSTANCE_ID, null, "http://crm.example.com"))
             .thenReturn(updatedAppInstance);
 
         assertThatThrownBy(
-            () -> appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, null, "http://crm.example.com"))
+            () -> appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, "http://crm.example.com"))
                 .isInstanceOf(ConfigurationException.class)
                 .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
                 .isEqualTo(AppErrorType.APP_INSTANCE_URL_INVALID.getErrorKey());
@@ -2013,10 +1383,10 @@ class AppInstanceFacadeTest {
         updatedAppInstance.setUrl("http://localhost:3000");
 
         when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
-        when(appInstanceService.update(APP_INSTANCE_ID, null, null, "http://localhost:3000"))
+        when(appInstanceService.update(APP_INSTANCE_ID, null, "http://localhost:3000"))
             .thenReturn(updatedAppInstance);
 
-        appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, null, "http://localhost:3000");
+        appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, "http://localhost:3000");
 
         verify(registeredClientService).updateClient(any());
     }
@@ -2029,11 +1399,11 @@ class AppInstanceFacadeTest {
         updatedAppInstance.setUrl(null);
 
         when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
-        when(appInstanceService.update(APP_INSTANCE_ID, null, null, "")).thenReturn(updatedAppInstance);
+        when(appInstanceService.update(APP_INSTANCE_ID, null, "")).thenReturn(updatedAppInstance);
         when(appInstanceService.updateUserAuth(APP_INSTANCE_ID, AppUserAuthMode.REQUIRED, null))
             .thenReturn(updatedAppInstance);
 
-        appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, null, "");
+        appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, "");
 
         verify(registeredClientService).deleteClient("app-instance-uuid");
         verify(appInstanceService).updateUserAuth(APP_INSTANCE_ID, AppUserAuthMode.REQUIRED, null);
@@ -2045,70 +1415,12 @@ class AppInstanceFacadeTest {
 
         updatedAppInstance.setUrl("https://crm.example.com");
 
-        when(appInstanceService.update(APP_INSTANCE_ID, null, null, "https://crm.example.com"))
+        when(appInstanceService.update(APP_INSTANCE_ID, null, "https://crm.example.com"))
             .thenReturn(updatedAppInstance);
 
-        appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, null, "https://crm.example.com");
+        appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, "https://crm.example.com");
 
         verifyNoInteractions(registeredClientService);
-    }
-
-    @Test
-    void testSuspendRevokesGrants() {
-        AppInstance appInstance = registeredInstance();
-
-        when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED)).thenReturn(appInstance);
-        when(registeredClientService.fetchRegisteredClientId("app-instance-uuid"))
-            .thenReturn(Optional.of("registered-id"));
-
-        appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED);
-
-        verify(authorizationGrantService).revokeGrants("registered-id");
-        verify(registeredClientService, never()).deleteClient(any());
-    }
-
-    @Test
-    void testSuspendOfAnInstanceWithoutGrantsSucceeds() {
-        AppInstance appInstance = registeredInstance();
-
-        when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED)).thenReturn(appInstance);
-        when(registeredClientService.fetchRegisteredClientId("app-instance-uuid"))
-            .thenReturn(Optional.of("registered-id"));
-        doThrow(
-            new ConfigurationException("none", RegisteredClientErrorType.GRANT_NOT_FOUND))
-                .when(authorizationGrantService)
-                .revokeGrants("registered-id");
-
-        AppInstanceDTO result = appInstanceFacade.updateAppInstanceStatus(
-            APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED);
-
-        assertThat(result.id()).isEqualTo(APP_INSTANCE_ID);
-    }
-
-    @Test
-    void testTerminateDeletesTheClient() {
-        AppInstance appInstance = registeredInstance();
-
-        appInstance.setStatus(AppInstanceStatus.TERMINATED);
-
-        when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED)).thenReturn(appInstance);
-        when(appInstanceService.updateUserAuth(APP_INSTANCE_ID, AppUserAuthMode.REQUIRED, null))
-            .thenReturn(appInstance);
-
-        appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED);
-
-        verify(registeredClientService).deleteClient("app-instance-uuid");
-        verify(appInstanceService).updateUserAuth(APP_INSTANCE_ID, AppUserAuthMode.REQUIRED, null);
-    }
-
-    @Test
-    void testDeleteDeletesTheClient() {
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(registeredInstance());
-
-        appInstanceFacade.deleteAppInstance(APP_INSTANCE_ID);
-
-        verify(registeredClientService).deleteClient("app-instance-uuid");
-        verify(appInstanceService).delete(APP_INSTANCE_ID);
     }
 
     @Test
@@ -2130,14 +1442,6 @@ class AppInstanceFacadeTest {
         return clientRegistrationRequestCaptor.getValue();
     }
 
-    private AppInstance captureCreatedInstance() {
-        ArgumentCaptor<AppInstance> appInstanceCaptor = ArgumentCaptor.forClass(AppInstance.class);
-
-        verify(appInstanceService).create(appInstanceCaptor.capture());
-
-        return appInstanceCaptor.getValue();
-    }
-
     private void enableAuthorizationServer(boolean enabled) {
         lenient().when(registeredClientServiceProvider.getIfAvailable())
             .thenReturn(enabled ? registeredClientService : null);
@@ -2157,28 +1461,14 @@ class AppInstanceFacadeTest {
         return appInstance;
     }
 
-    private void stubCreate() {
-        User user = new User();
-
-        user.setId(42L);
-
-        when(userService.getCurrentUser()).thenReturn(user);
-        when(appInstanceService.create(any())).thenAnswer(invocation -> {
-            AppInstance appInstance = invocation.getArgument(0);
-
-            appInstance.setId(12L);
-            appInstance.setUuid("created-uuid");
-
-            return new AppInstanceService.CreatedAppInstance(appInstance, CREATED_KEY.key());
-        });
-    }
-
     private static App persistedApp() {
         App app = new App();
 
         app.setId(APP_ID);
         app.setUuid("uuid");
         app.setName("crm");
+        app.setKind(AppKind.STANDALONE);
+        app.setProjectId(70L);
         app.setWorkspaceId(WORKSPACE_ID);
         app.setOwnerUserId(9L);
         app.setStatus(AppStatus.DRAFT);
@@ -2208,6 +1498,10 @@ class AppInstanceFacadeTest {
         appInstance.setOwnerUserId(9L);
         appInstance.setEnvironment(Environment.PRODUCTION);
         appInstance.setHostingTarget(AppHostingTarget.VERCEL);
+        appInstance.setProjectDeploymentId(PROJECT_DEPLOYMENT_ID);
+        appInstance.setProjectDeploymentEnabled(true);
+        appInstance.setProjectVersion(1);
+        appInstance.setInVersion(true);
         appInstance.setSecretKeyHint(String.valueOf(id));
 
         return appInstance;

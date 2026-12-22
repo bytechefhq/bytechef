@@ -21,9 +21,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface AppDataTableRepository extends ListCrudRepository<AppDataTable, Long> {
 
-    List<AppDataTable> findAllByAppInstanceId(long appInstanceId);
+    List<AppDataTable> findAllByAppInstanceIdOrderById(long appInstanceId);
 
-    List<AppDataTable> findAllByAppInstanceIdOrderByKey(long appInstanceId);
+    List<AppDataTable> findAllByAppInstanceIdAndKeyOrderById(long appInstanceId, String key);
 
-    Optional<AppDataTable> findByAppInstanceIdAndKey(long appInstanceId, String key);
+    Optional<AppDataTable> findByAppInstanceIdAndKeyAndNeedHash(long appInstanceId, String key, String needHash);
 }

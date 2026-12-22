@@ -62,6 +62,7 @@ public class AppUserTokenVerifier implements AppUserAuthenticator {
 
     private static final Logger log = LoggerFactory.getLogger(AppUserTokenVerifier.class);
 
+    private final AppProjectAccess appProjectAccess;
     private final ApplicationProperties applicationProperties;
     private final AuthorityService authorityService;
     private final ObjectProvider<JwtDecoder> jwtDecoderProvider;
@@ -74,11 +75,13 @@ public class AppUserTokenVerifier implements AppUserAuthenticator {
         "CT_CONSTRUCTOR_THROW", "EI"
     })
     public AppUserTokenVerifier(
-        ApplicationProperties applicationProperties, AuthorityService authorityService,
+        AppProjectAccess appProjectAccess, ApplicationProperties applicationProperties,
+        AuthorityService authorityService,
         ObjectProvider<JwtDecoder> jwtDecoderProvider, PermissionService permissionService,
         ObjectProvider<SelfIssuedTokenRevocationChecker> revocationCheckerProvider, UserService userService,
         ObjectProvider<MeterRegistry> meterRegistryProvider) {
 
+        this.appProjectAccess = appProjectAccess;
         this.applicationProperties = applicationProperties;
         this.authorityService = authorityService;
         this.jwtDecoderProvider = jwtDecoderProvider;
@@ -134,10 +137,8 @@ public class AppUserTokenVerifier implements AppUserAuthenticator {
             .filter(User::isActivated)
             .orElseThrow(() -> forbidden("user_inactive"));
 
-        Long appInstanceId = appInstance.getId();
-
         boolean allowed = callAsUser(
-            user, () -> permissionService.hasResourceScope(appInstanceId, APP_INSTANCE_RESOURCE_TYPE, APP_USE));
+            user, () -> AppInstanceUseChecks.canUse(appInstance, permissionService, appProjectAccess));
 
         if (!allowed) {
             throw forbidden("forbidden");
