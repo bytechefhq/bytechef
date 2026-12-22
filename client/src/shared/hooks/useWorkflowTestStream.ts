@@ -18,13 +18,14 @@ import {AskUserQuestionEventI, formatAskUserQuestionMessage} from '@/shared/util
 import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {extractStreamChunk} from '@/shared/util/stream-utils';
 import {withStopOnAbandonedStart} from '@/shared/util/testRunRequest';
-import {useCallback, useRef, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
 export interface UseWorkflowTestStreamProps {
     eventHandlers?: Record<string, (data: unknown) => void>;
     workflowId: string;
     onResult?: (execution: WorkflowTestExecution) => void;
+    onRunDropped?: () => void;
     onError?: (errorMessage?: string) => void;
     onRequestAbort?: (request: SSERequestType) => void;
     onRequestError?: (status: number | null, errorCode?: string) => boolean;
@@ -240,6 +241,7 @@ export function useWorkflowTestStream({
     onRequestError,
     onRequestSuccess,
     onResult,
+    onRunDropped,
     onStart,
     onStreamEnd,
     workflowId,
@@ -247,6 +249,7 @@ export function useWorkflowTestStream({
     const [requestErrorConsumed, setRequestErrorConsumed] = useState(false);
     const [streamRequest, setStreamRequest] = useState<SSERequestType>(null);
 
+    const currentRunKeyRef = useRef<string>(undefined);
     const progressOwnedNodeNamesRef = useRef(new Set<string>());
     const questionShownRef = useRef(false);
 
@@ -268,6 +271,8 @@ export function useWorkflowTestStream({
     );
 
     const {getPersistedJobId, persistJobId} = usePersistJobId(workflowId, currentEnvironmentId);
+
+    const runKey = `${workflowId}:${currentEnvironmentId}`;
 
     const releaseProgressOwnership = (name: string | undefined) => {
         if (name) {
@@ -493,6 +498,28 @@ export function useWorkflowTestStream({
     const startRun = useCallback((request: NonNullable<SSERequestType>) => {
         setStreamRequest(withStopOnAbandonedStart(request, stopWorkflowTestRun));
     }, []);
+
+    useLayoutEffect(() => {
+        currentRunKeyRef.current = runKey;
+    }, [runKey]);
+
+    useEffect(() => {
+        if (!streamRequest) {
+            return;
+        }
+
+        return () => {
+            if (currentRunKeyRef.current === runKey) {
+                return;
+            }
+
+            close();
+            setStreamRequest(null);
+            setWorkflowIsRunning(false);
+
+            onRunDropped?.();
+        };
+    }, [close, onRunDropped, runKey, setWorkflowIsRunning, streamRequest]);
 
     return {
         close,

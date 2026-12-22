@@ -159,6 +159,12 @@ export function WorkflowTestChatRuntimeProvider({
 
             setIsRunning(false);
         },
+        onRunDropped: () => {
+            awaitingStreamEventRef.current = false;
+
+            onRunEnded();
+            setIsRunning(false);
+        },
         onStart: (jobId) => onRunStarted({jobId}),
         onStreamEnd: () => {
             onRunEnded();

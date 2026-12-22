@@ -77,6 +77,7 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
 
             setJobId(null);
         },
+        onRunDropped: () => setJobId(null),
         onStart: (startedJobId) => setJobId(startedJobId),
         workflowId: workflow.id!,
     });

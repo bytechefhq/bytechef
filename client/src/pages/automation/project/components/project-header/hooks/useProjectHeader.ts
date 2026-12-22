@@ -97,6 +97,7 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
 
             setJobId(null);
         },
+        onRunDropped: () => setJobId(null),
         onStart: (jobId) => setJobId(jobId),
         workflowId: workflow.id!,
     });
