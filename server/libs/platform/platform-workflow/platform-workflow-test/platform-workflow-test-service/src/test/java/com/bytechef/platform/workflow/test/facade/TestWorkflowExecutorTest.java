@@ -482,6 +482,24 @@ class TestWorkflowExecutorTest {
     }
 
     @Test
+    void testRunSendsTheStartEventBeforeTheEventsOfTheJob() {
+        List<Object> payloads = new CopyOnWriteArrayList<>();
+
+        mockStartedRun(WORKFLOW_ID, () -> payloads.add(Map.of("event", "job_status")));
+
+        testWorkflowExecutor.executeAsync(
+            WORKFLOW_ID, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> payloads::add, (key, future) -> {},
+            key -> {});
+
+        await().atMost(Duration.ofSeconds(10))
+            .untilAsserted(
+                () -> assertThat(getEventNames(payloads)).containsExactly("start", "job_status", "result"));
+
+        assertThat(payloads.getFirst())
+            .isEqualTo(Map.of("event", "start", "payload", Map.of("jobId", String.valueOf(JOB_ID))));
+    }
+
+    @Test
     void testRunCancelledBeforeItIsAwaitedIsStillCleanedUp() throws Exception {
         String transientWorkflowId = mockStartedTransientRun();
         AtomicReference<CompletableFuture<WorkflowTestExecutionDTO>> futureReference = new AtomicReference<>();
@@ -501,9 +519,7 @@ class TestWorkflowExecutorTest {
 
         assertRunIsCleanedUp(transientWorkflowId);
 
-        assertThat(payloads)
-            .singleElement()
-            .satisfies(payload -> assertThat(((Map<?, ?>) payload).get("event")).isEqualTo("error"));
+        assertThat(getEventNames(payloads)).containsExactly("start", "error");
     }
 
     @Test
@@ -796,16 +812,26 @@ class TestWorkflowExecutorTest {
     }
 
     private void mockJobCreated() {
+        mockJobCreated(() -> {});
+    }
+
+    private void mockJobCreated(Runnable jobStartedCallback) {
         when(jobSyncExecutor.startJobWithJobCreatedCallback(any(), any())).thenAnswer(invocation -> {
             LongConsumer jobCreatedCallback = invocation.getArgument(1);
 
             jobCreatedCallback.accept(JOB_ID);
+
+            jobStartedCallback.run();
 
             return JOB_ID;
         });
     }
 
     private void mockStartedRun(String workflowId) {
+        mockStartedRun(workflowId, () -> {});
+    }
+
+    private void mockStartedRun(String workflowId, Runnable jobStartedCallback) {
         Job stoppedJob = new Job();
 
         stoppedJob.setId(JOB_ID);
@@ -816,7 +842,7 @@ class TestWorkflowExecutorTest {
         when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
             .thenReturn(new AwaitedJob(stoppedJob, false, TIME_LIMIT));
 
-        mockJobCreated();
+        mockJobCreated(jobStartedCallback);
     }
 
     private String mockStartedTransientRun() {

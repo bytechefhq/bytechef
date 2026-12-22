@@ -238,8 +238,13 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 jobParametersDTO,
                 createdJobId -> {
                     createdJobIdReference.set(createdJobId);
-                    jobStreamReference.set(
-                        openJobStream(createdJobId, currentTenantId, afterStartCallback, sseStreamBridgeFactory));
+
+                    JobStream jobStream = openJobStream(
+                        createdJobId, currentTenantId, afterStartCallback, sseStreamBridgeFactory);
+
+                    jobStreamReference.set(jobStream);
+
+                    sendStartEvent(jobStream.sseStreamBridge(), getStartPayload(createdJobId, triggerName));
                 });
         } catch (RuntimeException runtimeException) {
             JobStream jobStream = jobStreamReference.get();
@@ -259,9 +264,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
         JobStream jobStream = Objects.requireNonNull(jobStreamReference.get(), "jobStream");
 
-        streamRun(
-            jobId, jobStream, testRunOwner, getStartPayload(jobId, triggerName),
-            afterFutureCallback, whenCompleteCallback);
+        streamRun(jobId, jobStream, testRunOwner, afterFutureCallback, whenCompleteCallback);
     }
 
     @Override
@@ -341,7 +344,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             return TestRunResumeOutcome.GONE;
         }
 
-        streamRun(jobId, jobStream, testRunOwner, null, afterFutureCallback, whenCompleteCallback);
+        streamRun(jobId, jobStream, testRunOwner, afterFutureCallback, whenCompleteCallback);
 
         return TestRunResumeOutcome.RESUMED;
     }
@@ -402,17 +405,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             });
     }
 
-    private RunEnd awaitStreamedRun(
-        long jobId, TestRunOwner testRunOwner, SseStreamBridge sseStreamBridge,
-        @Nullable Map<String, ?> startPayload) {
-
+    private RunEnd awaitStreamedRun(long jobId, TestRunOwner testRunOwner) {
         boolean paused = false;
 
         try {
-            if (startPayload != null) {
-                sendStartEvent(sseStreamBridge, startPayload);
-            }
-
             RunEnd runEnd = await(jobId, testRunOwner);
 
             paused = runEnd.pauseEvents() != null;
@@ -559,7 +555,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     }
 
     private void streamRun(
-        long jobId, JobStream jobStream, TestRunOwner testRunOwner, @Nullable Map<String, ?> startPayload,
+        long jobId, JobStream jobStream, TestRunOwner testRunOwner,
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
         Consumer<String> whenCompleteCallback) {
 
@@ -573,8 +569,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
         CompletableFuture<WorkflowTestExecutionDTO> runFuture = CompletableFuture.supplyAsync(
             () -> TenantContext.callWithTenantId(testRunOwner.tenantId(), () -> {
-                RunEnd runEnd = awaitStreamedRun(
-                    jobId, testRunOwner, sseStreamBridge, cancelled.get() ? null : startPayload);
+                RunEnd runEnd = awaitStreamedRun(jobId, testRunOwner);
 
                 if (runEnd.pauseEvents() != null) {
                     pauseEventsReference.set(runEnd.pauseEvents());

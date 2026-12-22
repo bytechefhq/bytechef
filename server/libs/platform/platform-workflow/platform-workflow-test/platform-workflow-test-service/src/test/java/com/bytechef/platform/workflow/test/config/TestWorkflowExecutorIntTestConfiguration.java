@@ -21,8 +21,11 @@ import static com.bytechef.task.dispatcher.condition.constant.ConditionTaskDispa
 import static com.bytechef.task.dispatcher.condition.constant.ConditionTaskDispatcherConstants.CONDITION;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.converter.StringToWorkflowTaskConverter;
@@ -83,6 +86,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServiceImpl;
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.workflow.task.dispatcher.TaskDispatcherDefinitionFactory;
 import com.bytechef.platform.workflow.task.dispatcher.TaskDispatcherDefinitionRegistry;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
@@ -495,6 +499,19 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
         return new WorkflowTestConfigurationServiceImpl(
             workflowTestConfigurationRepository, workflowTestConfigurationConnectionRepository);
+    }
+
+    public static JobSyncExecutor createAwaitGatedJobSyncExecutor(JobSyncExecutor jobSyncExecutor, Runnable awaitGate) {
+        JobSyncExecutor awaitGatedJobSyncExecutor = spy(jobSyncExecutor);
+
+        doAnswer(invocation -> {
+            awaitGate.run();
+
+            return invocation.callRealMethod();
+        }).when(awaitGatedJobSyncExecutor)
+            .awaitJobStoppingOnTimeout(anyLong(), any(), any());
+
+        return awaitGatedJobSyncExecutor;
     }
 
     private static Map<String, TaskHandler<?>> getAiAgentTaskHandlers(AiAgentCalls aiAgentCalls, TaskGates taskGates) {
