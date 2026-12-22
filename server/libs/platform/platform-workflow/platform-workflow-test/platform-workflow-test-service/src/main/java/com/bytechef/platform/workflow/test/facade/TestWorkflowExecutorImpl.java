@@ -234,6 +234,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             currentTenantId, jobParametersDTO.getWorkflowId(), SecurityUtils.fetchCurrentUserLogin()
                 .orElse(null));
 
+        AtomicBoolean cancelled = new AtomicBoolean();
         AtomicReference<Long> createdJobIdReference = new AtomicReference<>();
         AtomicReference<JobStream> jobStreamReference = new AtomicReference<>();
 
@@ -250,12 +251,16 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
                     jobStreamReference.set(jobStream);
 
+                    activeTestRuns.put(jobStream.key(), cancelled);
+
                     sendStartEvent(jobStream.sseStreamBridge(), getStartPayload(createdJobId, triggerName));
                 });
         } catch (RuntimeException runtimeException) {
             JobStream jobStream = jobStreamReference.get();
 
             if (jobStream != null) {
+                activeTestRuns.remove(jobStream.key(), cancelled);
+
                 closeJobStream(jobStream);
             }
 
@@ -270,8 +275,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
         JobStream jobStream = Objects.requireNonNull(jobStreamReference.get(), "jobStream");
 
-        streamRun(
-            jobId, jobStream, testRunOwner, new AtomicBoolean(), afterFutureCallback, whenCompleteCallback);
+        streamRun(jobId, jobStream, testRunOwner, cancelled, afterFutureCallback, whenCompleteCallback);
     }
 
     @Override
@@ -614,8 +618,6 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         List<AutoCloseable> handles = jobStream.handles();
 
         AtomicReference<List<Map<String, Object>>> pauseEventsReference = new AtomicReference<>();
-
-        activeTestRuns.put(key, cancelled);
 
         Supplier<WorkflowTestExecutionDTO> runSupplier =
             () -> TenantContext.callWithTenantId(testRunOwner.tenantId(), () -> {
