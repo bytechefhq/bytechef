@@ -68,6 +68,8 @@ import com.bytechef.platform.workflow.test.facade.AiAgentTestFacade;
 import com.bytechef.platform.workflow.test.facade.AiAgentTestFacadeImpl;
 import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutor;
 import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutorImpl;
+import com.bytechef.platform.workflow.test.registry.TransientTestWorkflows;
+import com.bytechef.platform.workflow.test.service.TransientTestWorkflowService;
 import com.bytechef.task.dispatcher.approval.WaitForApprovalTaskDispatcher;
 import com.bytechef.task.dispatcher.branch.BranchTaskDispatcher;
 import com.bytechef.task.dispatcher.branch.completion.BranchTaskCompletionHandler;
@@ -121,6 +123,11 @@ public class WorkflowTestConfiguration {
     }
 
     @Bean
+    TransientTestWorkflows transientTestWorkflows() {
+        return new TransientTestWorkflows();
+    }
+
+    @Bean
     TestWorkflowExecutor testWorkflowExecutor(
         SubflowAiAgentDataSource subflowAiAgentDataSource,
         ComponentDefinitionService componentDefinitionService, Environment environment, Evaluator evaluator,
@@ -129,8 +136,9 @@ public class WorkflowTestConfiguration {
         SubflowResolver subflowResolver,
         TaskDispatcherDefinitionService taskDispatcherDefinitionService,
         @Qualifier("syncWorkerExecutor") TaskExecutor syncWorkerExecutor,
-        TaskHandlerRegistry taskHandlerRegistry, WorkflowNodeOutputFacade workflowNodeOutputFacade,
-        WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService) {
+        TaskHandlerRegistry taskHandlerRegistry, TransientTestWorkflows transientTestWorkflows,
+        WorkflowNodeOutputFacade workflowNodeOutputFacade, WorkflowService workflowService,
+        WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         ContextService contextService = executionServiceFactory.createContextService(new InMemoryContextRepository());
         CounterService counterService = executionServiceFactory.createCounterService(new InMemoryCounterRepository());
@@ -147,6 +155,7 @@ public class WorkflowTestConfiguration {
 
         ApplicationEventPublisher coordinatorEventPublisher = createEventPublisher(asyncMessageBroker);
         TaskStateFacade taskStateFacade = new InMemoryTaskStateFacade();
+        WorkflowService testWorkflowService = new TransientTestWorkflowService(transientTestWorkflows, workflowService);
 
         return new TestWorkflowExecutorImpl(
             componentDefinitionService, contextService, evaluator, jobService,
@@ -165,10 +174,11 @@ public class WorkflowTestConfiguration {
                 getTaskDispatcherResolverFactories(
                     subflowAiAgentDataSource, contextService, counterService, evaluator,
                     coordinatorEventPublisher, jobFacadeFactory, jobService, subflowResolver, taskExecutionService,
-                    taskFileStorage, workflowService),
-                taskExecutionService, syncWorkerExecutor, taskHandlerRegistry, taskFileStorage, 300, workflowService),
-            taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
-            workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade);
+                    taskFileStorage, testWorkflowService),
+                taskExecutionService, syncWorkerExecutor, taskHandlerRegistry, taskFileStorage, 300,
+                testWorkflowService),
+            taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, testWorkflowService,
+            workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade, transientTestWorkflows);
     }
 
     private static ApplicationEventPublisher createEventPublisher(MessageBroker messageBroker) {

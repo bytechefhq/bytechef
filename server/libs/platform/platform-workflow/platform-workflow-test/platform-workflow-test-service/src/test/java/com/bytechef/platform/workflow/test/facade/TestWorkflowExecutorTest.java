@@ -35,6 +35,7 @@ import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
@@ -44,6 +45,8 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
+import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.job.sync.SseStreamBridge;
@@ -58,11 +61,13 @@ import com.bytechef.platform.workflow.test.dto.TriggerDataSource;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
 import com.bytechef.platform.workflow.test.facade.PausedTestRuns.PausedTestRun;
+import com.bytechef.platform.workflow.test.registry.TransientTestWorkflows;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -73,6 +78,7 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -133,7 +139,8 @@ class TestWorkflowExecutorTest {
         testWorkflowExecutor = new TestWorkflowExecutorImpl(
             componentDefinitionService, contextService, evaluator, jobService, jobSyncExecutor,
             taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
-            workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade);
+            workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade,
+            new TransientTestWorkflows());
     }
 
     @Test
@@ -350,6 +357,48 @@ class TestWorkflowExecutorTest {
             .hasMessageContaining("'approve' (approval/v1/requestApproval)");
 
         verifyNoInteractions(jobSyncExecutor);
+    }
+
+    @Test
+    void testTransientRunReadsConfigurationOfTheRealWorkflow() {
+        String transientWorkflowId = "aiAgentTest:00000000-0000-0000-0000-000000000000";
+
+        when(workflowTestConfigurationService.fetchWorkflowTestConfiguration(WORKFLOW_ID, ENVIRONMENT_ID))
+            .thenReturn(Optional.of(
+                new WorkflowTestConfiguration(
+                    ENVIRONMENT_ID, Map.of("name", "Ada"), WORKFLOW_ID,
+                    List.of(new WorkflowTestConfigurationConnection(42L, "connKey", "agent")))));
+        when(workflowService.getWorkflow(transientWorkflowId)).thenReturn(
+            new Workflow(
+                transientWorkflowId,
+                """
+                    {"tasks": [{"name": "agent", "type": "aiAgent/v1/chat", "parameters": {}}]}
+                    """,
+                Workflow.Format.JSON));
+
+        ArgumentCaptor<JobParametersDTO> jobParametersArgumentCaptor = ArgumentCaptor.forClass(JobParametersDTO.class);
+
+        when(jobSyncExecutor.startJobWithJobCreatedCallback(jobParametersArgumentCaptor.capture(), any()))
+            .thenThrow(new IllegalStateException("Start failed"));
+
+        assertThatThrownBy(() -> testWorkflowExecutor.executeAsync(
+            transientWorkflowId, Map.of(), ENVIRONMENT_ID, WORKFLOW_ID, ENVIRONMENT_ID, key -> {},
+            key -> payload -> {}, (key, future) -> {}, key -> {}))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Start failed");
+
+        JobParametersDTO jobParametersDTO = jobParametersArgumentCaptor.getValue();
+
+        assertThat(jobParametersDTO.getWorkflowId()).isEqualTo(transientWorkflowId);
+        assertThat(jobParametersDTO.getInputs()).isEqualTo(Map.of("name", "Ada"));
+
+        Map<String, Object> metadata = new HashMap<>(jobParametersDTO.getMetadata());
+
+        assertThat(metadata)
+            .containsEntry(MetadataConstants.CONNECTION_IDS, Map.of("agent", Map.of("connKey", 42L)))
+            .containsEntry(MetadataConstants.PAUSABLE_TEST_RUN, true)
+            .containsEntry(MetadataConstants.TEST_RUN_WORKFLOW_ID, WORKFLOW_ID)
+            .containsEntry(MetadataConstants.TEST_RUN_ENVIRONMENT_ID, ENVIRONMENT_ID);
     }
 
     private Job createSuspendedJob() {
