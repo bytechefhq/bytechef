@@ -80,19 +80,13 @@ public class ProjectCodeWorkflowInfoSupplierImpl implements ProjectCodeWorkflowI
             return Optional.empty();
         }
 
-        CodeWorkflowContainer codeWorkflowContainer = codeWorkflowContainerService.getCodeWorkflowContainer(
-            projectCodeWorkflow.getCodeWorkflowContainerId());
+        return toCodeWorkflowSource(projectCodeWorkflow);
+    }
 
-        Language language = codeWorkflowContainer.getLanguage();
-
-        if (language == Language.JAVA) {
-            return Optional.empty();
-        }
-
-        return Optional.of(
-            new CodeWorkflowSource(
-                language.name(),
-                codeWorkflowFileStorage.readCodeWorkflowFileContent(codeWorkflowContainer.getWorkflows())));
+    @Override
+    public Optional<CodeWorkflowSource> fetchCodeWorkflowSource(long projectId, int projectVersion) {
+        return projectCodeWorkflowService.fetchPublishedProjectCodeWorkflow(projectId, projectVersion + 1)
+            .flatMap(this::toCodeWorkflowSource);
     }
 
     @Override
@@ -120,5 +114,21 @@ public class ProjectCodeWorkflowInfoSupplierImpl implements ProjectCodeWorkflowI
         }
 
         return languages;
+    }
+
+    private Optional<CodeWorkflowSource> toCodeWorkflowSource(ProjectCodeWorkflow projectCodeWorkflow) {
+        CodeWorkflowContainer codeWorkflowContainer = codeWorkflowContainerService.getCodeWorkflowContainer(
+            projectCodeWorkflow.getCodeWorkflowContainerId());
+
+        Language language = codeWorkflowContainer.getLanguage();
+
+        if (language == Language.JAVA) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+            new CodeWorkflowSource(
+                language.name(),
+                codeWorkflowFileStorage.readCodeWorkflowFileContent(codeWorkflowContainer.getWorkflows())));
     }
 }

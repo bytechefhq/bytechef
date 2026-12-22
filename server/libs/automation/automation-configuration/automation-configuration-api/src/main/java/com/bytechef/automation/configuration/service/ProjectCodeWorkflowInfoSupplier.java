@@ -33,6 +33,8 @@ public interface ProjectCodeWorkflowInfoSupplier {
 
     Optional<CodeWorkflowSource> fetchCodeWorkflowSource(long projectId);
 
+    Optional<CodeWorkflowSource> fetchCodeWorkflowSource(long projectId, int projectVersion);
+
     void deployCodeWorkflowSource(long projectId, String language, String source);
 
     void renameCodeWorkflowSource(long projectId);
