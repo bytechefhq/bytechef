@@ -113,10 +113,11 @@ describe('getSettingsNavItems', () => {
         );
     });
 
-    it('marks the Variables page as Beta', () => {
-        const variablesNavItem = getSettingsNavItems(PlatformType.AUTOMATION).find(
-            (navItem) => navItem.href === '/automation/settings/variables'
-        );
+    it.each([
+        [PlatformType.AUTOMATION, '/automation/settings/variables'],
+        [PlatformType.EMBEDDED, '/embedded/settings/variables'],
+    ])('marks the Variables page of section %s as Beta', (mode, href) => {
+        const variablesNavItem = getSettingsNavItems(mode).find((navItem) => navItem.href === href);
 
         expect(variablesNavItem).toMatchObject({badge: 'Beta', title: 'Variables'});
     });
