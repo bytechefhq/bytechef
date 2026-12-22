@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.StringJoiner;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 
@@ -298,7 +299,8 @@ public final class ToolUtils {
     }
 
     /**
-     * Generates a JSON object representation from a list of property decorators.
+     * Generates a JSON object representation from a list of property decorators. Its {@code metadata} entry holds the
+     * display condition and the required flag of the object, and is left out when it has neither.
      *
      * @param properties the list of property decorators
      * @return JSON object string representation
@@ -306,27 +308,19 @@ public final class ToolUtils {
     static String generateObjectValue(
         List<PropertyDecorator> properties, String displayCondition, String required) {
 
-        StringBuilder parameters = new StringBuilder();
+        StringJoiner parameters = new StringJoiner(", ", "{ ", " }");
 
-        parameters.append("{ ")
-            .append("\"metadata\": \"")
-            .append(displayCondition.trim())
-            .append(required)
-            .append(", ");
+        parameters.setEmptyValue("{}");
+
+        String metadata = displayCondition.trim() + required;
+
+        if (!metadata.equals("\"")) {
+            parameters.add("\"metadata\": \"" + metadata);
+        }
 
         for (var property : properties) {
-            parameters.append("\"")
-                .append(property.getName())
-                .append("\": ")
-                .append(generateSampleValue(property))
-                .append(", ");
+            parameters.add("\"" + property.getName() + "\": " + generateSampleValue(property));
         }
-
-        if (parameters.length() > 2) {
-            parameters.setLength(parameters.length() - 2);
-        }
-
-        parameters.append(" }");
 
         return parameters.toString();
     }
