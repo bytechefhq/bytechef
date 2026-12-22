@@ -14,6 +14,8 @@ vi.mock('@/ee/pages/automation/project/components/OrganizationTemplatePublishDia
         <div>
             <span>{`Organization template dialog ${JSON.stringify(props)}`}</span>
 
+            <input aria-label="Template description" />
+
             <button onClick={onClose} type="button">
                 Close organization template dialog
             </button>
@@ -53,7 +55,7 @@ afterEach(() => {
 });
 
 const renderSettingsMenu = (projectOverrides = {}) => {
-    render(
+    const getSettingsMenu = (projectOverrides = {}, workflowOverrides = {}) => (
         <MemoryRouter>
             <QueryClientProvider client={queryClient}>
                 <TooltipProvider>
@@ -65,7 +67,7 @@ const renderSettingsMenu = (projectOverrides = {}) => {
                                     updateWorkflowMutation={
                                         mockUpdateWorkflowMutation as unknown as UpdateWorkflowMutationType
                                     }
-                                    workflow={mockWorkflow}
+                                    workflow={{...mockWorkflow, ...workflowOverrides}}
                                 />
                             }
                             path="/"
@@ -80,6 +82,13 @@ const renderSettingsMenu = (projectOverrides = {}) => {
             </QueryClientProvider>
         </MemoryRouter>
     );
+
+    const {rerender} = render(getSettingsMenu(projectOverrides));
+
+    return {
+        rerenderSettingsMenu: (projectOverrides = {}, workflowOverrides = {}) =>
+            rerender(getSettingsMenu(projectOverrides, workflowOverrides)),
+    };
 };
 
 it('should open the settings dropdown menu on click of a settings button', async () => {
@@ -317,4 +326,46 @@ it.each([
         expect(screen.getByRole('menuitem', {name: 'Edit'})).toBeInTheDocument();
         expect(screen.queryByRole('menuitem', {name: 'Publish to organization…'})).not.toBeInTheDocument();
     }
+});
+
+it.each([
+    {change: 'workflow', project: {}, tab: 'Workflow tab'},
+    {change: 'workflow', project: {}, tab: 'Project tab'},
+    {change: 'project', project: {id: 2, name: 'Other Project'}, tab: 'Workflow tab'},
+    {change: 'project', project: {id: 2, name: 'Other Project'}, tab: 'Project tab'},
+])('should drop the dialog opened from the $tab when the $change changes', async ({project, tab}) => {
+    signIn(AUTHORITIES.ADMIN, EditionType.EE);
+
+    const {rerenderSettingsMenu} = renderSettingsMenu();
+
+    const openDialog = async () => {
+        await userEvent.click(screen.getByLabelText('Settings'));
+        await userEvent.click(screen.getByLabelText(tab));
+        await userEvent.click(screen.getByRole('menuitem', {name: 'Publish to organization…'}));
+    };
+
+    await openDialog();
+    await userEvent.type(await screen.findByLabelText('Template description'), 'Details of the first source');
+
+    rerenderSettingsMenu(project, {id: '2', label: 'Other Workflow', workflowUuid: 'other-uuid'});
+
+    await waitFor(() => expect(screen.queryByText(/Organization template dialog/)).not.toBeInTheDocument());
+
+    await openDialog();
+
+    expect(await screen.findByLabelText('Template description')).toHaveValue('');
+});
+
+it('should keep the dialog open when the same workflow is loaded again', async () => {
+    signIn(AUTHORITIES.ADMIN, EditionType.EE);
+
+    const {rerenderSettingsMenu} = renderSettingsMenu();
+
+    await userEvent.click(screen.getByLabelText('Settings'));
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Publish to organization…'}));
+    await userEvent.type(await screen.findByLabelText('Template description'), 'Edited');
+
+    rerenderSettingsMenu({}, {id: '2'});
+
+    expect(screen.getByLabelText('Template description')).toHaveValue('Edited');
 });

@@ -64,6 +64,7 @@ const OrganizationTemplatePublishDialog = ({
         isNameTooLong,
         isPublishPending,
         isRepublishPending,
+        isTryAgainPending,
         isUnpublishPending,
         isUpdatePending,
         maxNameLength,
@@ -87,10 +88,11 @@ const OrganizationTemplatePublishDialog = ({
     const {sourceLastPublishedVersion, sourceProjectVersion = 0} = organizationTemplate ?? {};
 
     return (
-        <Dialog onOpenChange={(open) => !open && onClose()} open>
+        <Dialog onOpenChange={(open) => !open && !isMutationPending && onClose()} open>
             <DialogContent size="md">
                 <DialogMain>
                     <DialogHeader
+                        showCloseButton={!isMutationPending}
                         title={
                             type === OrganizationTemplateType.Project
                                 ? 'Publish project to organization'
@@ -113,7 +115,14 @@ const OrganizationTemplatePublishDialog = ({
                             <div className="flex items-center justify-between gap-2">
                                 <p className="text-sm">Couldn&apos;t load the template of this source.</p>
 
-                                <Button label="Try again" onClick={handleTryAgainClick} size="sm" variant="outline" />
+                                <Button
+                                    disabled={isTryAgainPending}
+                                    icon={isTryAgainPending ? <LoadingIcon /> : undefined}
+                                    label="Try again"
+                                    onClick={handleTryAgainClick}
+                                    size="sm"
+                                    variant="outline"
+                                />
                             </div>
                         )}
 
@@ -239,7 +248,7 @@ const OrganizationTemplatePublishDialog = ({
                         </DialogFooter>
                     ) : (
                         <DialogFooter>
-                            <DialogCancelButton />
+                            <DialogCancelButton disabled={isMutationPending} />
 
                             {isFormShown && (
                                 <Button
@@ -254,7 +263,7 @@ const OrganizationTemplatePublishDialog = ({
                     )}
                 </DialogMain>
 
-                {showUnpublishAlertDialog && (
+                {showUnpublishAlertDialog && isFormShown && (
                     <AlertDialog
                         confirmLabel="Unpublish"
                         description="This removes the template for everyone in your organization. Projects and workflows already created from it stay as they are."

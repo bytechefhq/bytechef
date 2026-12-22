@@ -1,5 +1,5 @@
 import {OrganizationTemplateType, TemplateSource} from '@/shared/middleware/graphql';
-import {mockScrollIntoView, render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
+import {act, mockScrollIntoView, render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {ReactNode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -165,6 +165,159 @@ describe('OrganizationTemplatePublishDialog', () => {
         queryClient.clear();
 
         vi.unstubAllGlobals();
+    });
+
+    const failNextLoads = () => failingOperations.add('organizationTemplateBySource');
+
+    const expectOnlyLoadError = async () => {
+        expect(await findButton('Try again')).toBeInTheDocument();
+
+        for (const name of ['Publish', 'Republish', 'Save details', 'Unpublish']) {
+            expect(screen.queryByRole('button', {name})).not.toBeInTheDocument();
+        }
+
+        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Published from version/)).not.toBeInTheDocument();
+    };
+
+    const tryAgain = async () => {
+        failingOperations.clear();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
+    };
+
+    describe('when the template cannot be loaded again', () => {
+        it('does not offer Publish after a successful publish', async () => {
+            renderDialog();
+
+            const publishButton = await findButton('Publish');
+
+            await userEvent.type(getDescription(), 'Collects new leads');
+            await waitFor(() => expect(publishButton).toBeEnabled());
+
+            failNextLoads();
+
+            await userEvent.click(publishButton);
+
+            await expectOnlyLoadError();
+
+            expect(getRequests('publishWorkflowOrganizationTemplate')).toHaveLength(1);
+
+            template!.description = 'Changed on the server';
+
+            await tryAgain();
+
+            expect(await findButton('Republish')).toBeInTheDocument();
+            expect(getDescription()).toHaveValue('Changed on the server');
+        });
+
+        it('does not show the old details after a successful save', async () => {
+            template = {...PUBLISHED_TEMPLATE};
+
+            renderDialog();
+
+            const saveButton = await findButton('Save details');
+
+            await userEvent.type(getName(), ' 2');
+
+            failNextLoads();
+
+            await userEvent.click(saveButton);
+
+            await expectOnlyLoadError();
+
+            template!.name = 'Changed on the server';
+
+            await tryAgain();
+
+            expect(await findButton('Save details')).toBeDisabled();
+            expect(getName()).toHaveValue('Changed on the server');
+        });
+
+        it('does not show the removed template after a successful unpublish', async () => {
+            template = {...PUBLISHED_TEMPLATE};
+
+            renderDialog({defaultName: 'Workflow name'});
+
+            await userEvent.click(await findButton('Unpublish'));
+
+            const alertDialog = within(await screen.findByRole('alertdialog'));
+
+            failNextLoads();
+
+            await userEvent.click(alertDialog.getByRole('button', {name: 'Unpublish'}));
+
+            await expectOnlyLoadError();
+
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+            await tryAgain();
+
+            expect(await findButton('Publish')).toBeInTheDocument();
+            expect(getName()).toHaveValue('Workflow name');
+        });
+
+        it('keeps unsaved edits over a failed background refetch', async () => {
+            template = {...PUBLISHED_TEMPLATE};
+
+            renderDialog();
+
+            await findButton('Save details');
+            await userEvent.type(getName(), ' 2');
+
+            failNextLoads();
+
+            await act(() => queryClient.invalidateQueries({queryKey: ['organizationTemplateBySource']}));
+
+            await expectOnlyLoadError();
+            await tryAgain();
+
+            await waitFor(() => expect(screen.getByRole('button', {name: 'Save details'})).toBeEnabled());
+
+            expect(getName()).toHaveValue('Lead intake 2');
+        });
+
+        it('withdraws the unpublish confirmation when a background refetch fails', async () => {
+            template = {...PUBLISHED_TEMPLATE};
+
+            renderDialog();
+
+            await userEvent.click(await findButton('Unpublish'));
+            await screen.findByRole('alertdialog');
+
+            failNextLoads();
+
+            await act(() => queryClient.invalidateQueries({queryKey: ['organizationTemplateBySource']}));
+
+            await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+            await expectOnlyLoadError();
+        });
+    });
+
+    it('cannot be closed while a mutation is pending', async () => {
+        withholdMutation();
+        renderDialog();
+
+        const publishButton = await findButton('Publish');
+
+        await userEvent.type(getDescription(), 'Collects new leads');
+        await userEvent.click(publishButton);
+
+        await waitFor(() => expect(screen.getByRole('button', {name: 'Cancel'})).toBeDisabled());
+
+        expect(screen.queryByRole('button', {name: 'Close'})).not.toBeInTheDocument();
+
+        await userEvent.keyboard('{Escape}');
+        await userEvent.click(document.querySelector('[data-slot="dialog-overlay"]')!, {pointerEventsCheck: 0});
+
+        expect(onClose).not.toHaveBeenCalled();
+
+        releaseMutation!();
+
+        await findButton('Republish');
+        await userEvent.click(screen.getByRole('button', {name: 'Close'}));
+
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 
     describe('when the source is not a template yet', () => {
