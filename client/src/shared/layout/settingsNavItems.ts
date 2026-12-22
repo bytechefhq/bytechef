@@ -62,6 +62,7 @@ const embeddedSectionNavItems: SettingsNavItemI[] = [
         title: 'API Keys',
     },
     {
+        badge: 'Beta',
         href: `${EMBEDDED_SETTINGS_PATH}/variables`,
         title: 'Variables',
     },
