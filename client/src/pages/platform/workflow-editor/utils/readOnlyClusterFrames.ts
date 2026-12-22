@@ -32,9 +32,9 @@ export function toReadOnlyClusterFrameMembers(
     );
 
     return {
-        memberEdges: memberEdges.filter(
-            (edge) => !placeholderNodeIds.has(edge.target) && !placeholderNodeIds.has(edge.source)
-        ),
+        memberEdges: memberEdges
+            .filter((edge) => !placeholderNodeIds.has(edge.target) && !placeholderNodeIds.has(edge.source))
+            .map((edge) => (edge.selectable ? {...edge, selectable: false} : edge)),
         memberNodes: memberNodes
             .filter((node) => !placeholderNodeIds.has(node.id))
             .map((node) => ({...toNonInteractiveNode(node), type: 'readonlyClusterElement'})),

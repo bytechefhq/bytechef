@@ -13,13 +13,15 @@ import {
     Workflow,
 } from '@/shared/middleware/platform/configuration';
 import {NodeDataType, UpdateWorkflowMutationType} from '@/shared/types';
-import {Node, NodeChange, XYPosition, useReactFlow} from '@xyflow/react';
+import {Connection, Edge, Node, NodeChange, XYPosition, useReactFlow} from '@xyflow/react';
 import {DragEventHandler, useCallback, useEffect, useMemo, useRef} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
 import AgentFlowEdge from '../../cluster-element-editor/edges/AgentFlowEdge';
 import ClusterElementEdge from '../../cluster-element-editor/edges/ClusterElementEdge';
 import LabeledClusterElementsEdge from '../../cluster-element-editor/edges/LabeledClusterElementsEdge';
+import useAgentConnections from '../../cluster-element-editor/hooks/useAgentConnections';
+import {deleteAgentTransition, findSelectedAgentTransition} from '../../cluster-element-editor/utils/agentTransitions';
 import GraphStartEdge from '../edges/GraphStartEdge';
 import GraphTransitionEdge from '../edges/GraphTransitionEdge';
 import LabeledBranchCaseEdge from '../edges/LabeledBranchCaseEdge';
@@ -155,6 +157,8 @@ function saveDraggedClusterElementPosition({
     });
 }
 
+const getWorkflowNodes = () => useWorkflowDataStore.getState().nodes;
+
 const useWorkflowEditorCanvas = ({
     componentDefinitions,
     customCanvasWidth,
@@ -213,9 +217,32 @@ const useWorkflowEditorCanvas = ({
     const draggingPlaceholderRef = useRef<DraggingPlaceholderStateType | null>(null);
     const resetPendingRef = useRef(false);
 
-    const {handleConnect, handleConnectEnd, handleReconnect, isValidConnection} = useGraphConnections({
+    const {
+        handleConnect: handleGraphConnect,
+        handleConnectEnd,
+        handleReconnect,
+        isValidConnection: isValidGraphConnection,
+    } = useGraphConnections({
         updateWorkflowMutation,
     });
+
+    const {handleConnect: handleAgentConnect, isValidConnection: isValidAgentConnection} = useAgentConnections({
+        getNodes: getWorkflowNodes,
+        updateWorkflowMutation,
+    });
+
+    const handleConnect = useCallback(
+        (connection: Connection) => {
+            handleGraphConnect(connection);
+            handleAgentConnect(connection);
+        },
+        [handleAgentConnect, handleGraphConnect]
+    );
+
+    const isValidConnection = useCallback(
+        (connection: Connection | Edge) => isValidGraphConnection(connection) || isValidAgentConnection(connection),
+        [isValidAgentConnection, isValidGraphConnection]
+    );
 
     const handleTransitionDeleteKeyDown = useCallback(
         (event: KeyboardEvent) => {
@@ -232,6 +259,16 @@ const useWorkflowEditorCanvas = ({
             }
 
             const {edges} = useWorkflowDataStore.getState();
+
+            const selectedAgentTransition = findSelectedAgentTransition(edges);
+
+            if (selectedAgentTransition) {
+                event.preventDefault();
+
+                deleteAgentTransition(selectedAgentTransition, updateWorkflowMutation);
+
+                return;
+            }
 
             const selectedTransition = findSelectedGraphTransition(edges);
 

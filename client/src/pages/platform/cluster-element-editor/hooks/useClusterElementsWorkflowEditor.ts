@@ -131,6 +131,7 @@ const useClusterElementsWorkflowEditor = () => {
         handleNodesChange,
         handleResetLayout,
         nodes,
+        updateWorkflowMutation,
     };
 };
 

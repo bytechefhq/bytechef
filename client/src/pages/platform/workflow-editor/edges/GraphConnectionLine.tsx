@@ -2,10 +2,13 @@ import {GRAPH_TRANSITION_EDGE_COLOR, GRAPH_TRANSITION_EDGE_DANGLING_COLOR} from 
 import {NodeDataType} from '@/shared/types';
 import {InternalNode, Node, ViewportPortal, getSmoothStepPath, useConnection} from '@xyflow/react';
 
+// The line crosses other nodes on its way and has to stay visible above them
+const CONNECTION_LINE_Z_INDEX = 2000;
+
 export function getGraphConnectionDragGraphId(fromNode: InternalNode | Node | null | undefined): string | undefined {
     const nodeData = fromNode?.data as NodeDataType | undefined;
 
-    return nodeData?.graphData?.graphId ?? nodeData?.graphStart?.graphId;
+    return nodeData?.graphData?.graphId ?? nodeData?.graphStart?.graphId ?? nodeData?.agentGraphName;
 }
 
 const GraphConnectionLine = () => {
@@ -31,7 +34,15 @@ const GraphConnectionLine = () => {
                 aria-hidden="true"
                 className="pointer-events-none"
                 data-graph-connection-line
-                style={{height: '100%', left: 0, overflow: 'visible', position: 'absolute', top: 0, width: '100%'}}
+                style={{
+                    height: '100%',
+                    left: 0,
+                    overflow: 'visible',
+                    position: 'absolute',
+                    top: 0,
+                    width: '100%',
+                    zIndex: CONNECTION_LINE_Z_INDEX,
+                }}
             >
                 <path
                     d={path}
