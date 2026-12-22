@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
@@ -136,6 +137,24 @@ class SubflowChildJobLauncherIntTest {
     }
 
     @Test
+    void testLaunchFromAPausedRunLeavesItsWaitingStateOffTheChildJob() {
+        Job childJob = launchChildJob(
+            createParentJob(
+                Map.of(
+                    MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.TASK_EXECUTION_RESUME_ID, 7,
+                    MetadataConstants.CONSUMED_JOB_RESUME_ID, "resume-0", MetadataConstants.CONSUMED_APPROVAL_IDS,
+                    List.of("approval-0"), MetadataConstants.LAST_RESUMED_TASK_EXECUTION_ID, 6,
+                    SuspendedJobs.WAIT_FOR_APPROVAL, true, MetadataConstants.RESTARTED_BY, "user-1")));
+
+        assertThat(childJob.getMetadata())
+            .doesNotContainKeys(
+                MetadataConstants.JOB_RESUME_ID, MetadataConstants.TASK_EXECUTION_RESUME_ID,
+                MetadataConstants.CONSUMED_JOB_RESUME_ID, MetadataConstants.CONSUMED_APPROVAL_IDS,
+                MetadataConstants.LAST_RESUMED_TASK_EXECUTION_ID, SuspendedJobs.WAIT_FOR_APPROVAL);
+        assertThat(childJob.getMetadata(MetadataConstants.RESTARTED_BY)).isEqualTo("user-1");
+    }
+
+    @Test
     void testLaunchLeavesThePausableTestRunFlagOffTheChildJob() {
         Job parentJob = createParentJob(
             Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true, MetadataConstants.PAUSABLE_TEST_RUN, true));
@@ -183,6 +202,14 @@ class SubflowChildJobLauncherIntTest {
                     .hasMessageContaining("empty workflow ID");
 
         assertThat(childJobIds).isEmpty();
+    }
+
+    private Job launchChildJob(Job parentJob) {
+        SubflowChildJobLauncher.launch(
+            childJobPrincipalFactory, parentJob, createTaskExecution(parentJob),
+            new Subflow(encodeWorkflowId(CHILD_WORKFLOW), TRIGGER_NAME), Map.of());
+
+        return jobService.getJob(childJobIds.getLast());
     }
 
     private Job createParentJob(Map<String, ?> metadata) {
