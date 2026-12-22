@@ -4,9 +4,9 @@ import {getNestedClusterElements, toClusterElementItems} from '../../cluster-ele
 
 export type ApprovalGatePlacementType = 'gated' | 'subagent' | 'ungated';
 
-export const APPROVAL_GATE_COMPONENT_NAME = 'aiAgentUtils';
-export const APPROVAL_GATE_COMPONENT_VERSION = 1;
-export const APPROVAL_GATE_ELEMENT_NAME = 'approvalGate';
+export const APPROVAL_TOOL_GATE_COMPONENT_NAME = 'aiAgentUtils';
+export const APPROVAL_TOOL_GATE_COMPONENT_VERSION = 1;
+export const APPROVAL_TOOL_GATE_ELEMENT_NAME = 'approvalToolGate';
 
 const SUBAGENT = 'subagent';
 
@@ -23,7 +23,7 @@ const findPlacement = (
                 return typePlacement;
             }
 
-            const isGate = element.type?.split('/')[2] === APPROVAL_GATE_ELEMENT_NAME;
+            const isGate = element.type?.split('/')[2] === APPROVAL_TOOL_GATE_ELEMENT_NAME;
 
             const nestedPlacement = findPlacement(
                 getNestedClusterElements(element),

@@ -33,9 +33,9 @@ const rootClusterElementNodeData = {
                     approvalChannels: [{name: 'slackChannel_1', type: 'slack/v1/approvalChannel'}],
                     tools: [{name: 'deleteRecord_1', type: 'example/v1/deleteRecord'}],
                 },
-                name: 'approvalGate_1',
+                name: 'approvalToolGate_1',
                 parameters: {name: 'Destructive'},
-                type: 'aiAgentUtils/v1/approvalGate',
+                type: 'aiAgentUtils/v1/approvalToolGate',
             },
         ],
     },
@@ -67,17 +67,17 @@ describe('useAiAgentTools', () => {
         const [toolGroup] = result.current.toolGroups;
 
         expect(toolGroup.label).toBe('Destructive');
-        expect(toolGroup.name).toBe('approvalGate_1');
+        expect(toolGroup.name).toBe('approvalToolGate_1');
         expect(toolGroup.tools.map((tool) => tool.name)).toEqual(['deleteRecord_1']);
         expect(toolGroup.channels.map((channel) => [channel.name, channel.clusterElementType])).toEqual([
             ['slackChannel_1', 'approvalChannels'],
         ]);
         expect(toolGroup.tool).toMatchObject({
             componentName: 'aiAgentUtils',
-            label: 'approvalGate_1',
-            name: 'approvalGate_1',
-            operationName: 'approvalGate',
-            type: 'aiAgentUtils/v1/approvalGate',
+            label: 'approvalToolGate_1',
+            name: 'approvalToolGate_1',
+            operationName: 'approvalToolGate',
+            type: 'aiAgentUtils/v1/approvalToolGate',
         });
     });
 
@@ -94,9 +94,9 @@ describe('useAiAgentTools', () => {
                                         tools: [{name: 'deleteRecord_2', type: 'airtable/v1/deleteRecord'}],
                                     },
                                 },
-                                name: 'approvalGate_3',
+                                name: 'approvalToolGate_3',
                                 parameters: {name: 'Loaded'},
-                                type: 'aiAgentUtils/v1/approvalGate',
+                                type: 'aiAgentUtils/v1/approvalToolGate',
                             },
                         ],
                     },
@@ -123,9 +123,9 @@ describe('useAiAgentTools', () => {
                         tools: [
                             {
                                 clusterElements: {tools: []},
-                                name: 'approvalGate_2',
+                                name: 'approvalToolGate_2',
                                 parameters: {},
-                                type: 'aiAgentUtils/v1/approvalGate',
+                                type: 'aiAgentUtils/v1/approvalToolGate',
                             },
                         ],
                     },
@@ -139,6 +139,6 @@ describe('useAiAgentTools', () => {
         const [toolGroup] = result.current.toolGroups;
 
         expect(toolGroup.channels).toEqual([]);
-        expect(toolGroup.label).toBe('approvalGate_2');
+        expect(toolGroup.label).toBe('approvalToolGate_2');
     });
 });

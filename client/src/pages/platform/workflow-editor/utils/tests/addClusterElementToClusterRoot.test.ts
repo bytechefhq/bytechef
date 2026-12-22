@@ -108,7 +108,7 @@ describe('addClusterElementToClusterRoot', () => {
         const gate = {
             clusterElements: {tools: []},
             name: 'aiAgentUtils_1',
-            type: 'aiAgentUtils/v1/approvalGate',
+            type: 'aiAgentUtils/v1/approvalToolGate',
         };
 
         const addMcpClient = async (tools: unknown[], sourceNodeId: string) => {

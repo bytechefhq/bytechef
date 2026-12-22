@@ -149,7 +149,7 @@ const SAMPLES: SampleI[] = [
     {
         expectedNodeTypes: [
             /^aiAgent\/v1\//,
-            /^aiAgentUtils\/v1\/approvalGate$/,
+            /^aiAgentUtils\/v1\/approvalToolGate$/,
             /^slack\/v1\/sendChannelMessage$/,
             /^chat\/v1\/chat$/,
         ],
