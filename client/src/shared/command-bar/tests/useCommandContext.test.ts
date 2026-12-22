@@ -1,5 +1,6 @@
 import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
 import {useCommandContext} from '@/shared/command-bar/useCommandContext';
+import {NEW_LAYOUT_FEATURE_FLAG, useNewLayoutStore} from '@/shared/stores/useNewLayoutStore';
 import {act, renderHook} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -63,6 +64,7 @@ beforeEach(() => {
     hoisted.storeState.pathname = '/automation';
 
     featureFlagsStore.setState({featureFlags: {}});
+    useNewLayoutStore.setState({enabled: false});
 });
 
 describe('useCommandContext', () => {
@@ -99,6 +101,18 @@ describe('useCommandContext', () => {
         });
 
         expect(result.current).not.toBe(first);
+    });
+
+    it('reports the new layout as enabled when the user turned it on', () => {
+        featureFlagsStore.setState({featureFlags: {[NEW_LAYOUT_FEATURE_FLAG]: false}});
+
+        const {result} = renderHook(() => useCommandContext());
+
+        expect(result.current.isFeatureEnabled(NEW_LAYOUT_FEATURE_FLAG)).toBe(false);
+
+        act(() => useNewLayoutStore.setState({enabled: true}));
+
+        expect(result.current.isFeatureEnabled(NEW_LAYOUT_FEATURE_FLAG)).toBe(true);
     });
 
     it('exposes feature flags through a stable accessor that reads live state', () => {

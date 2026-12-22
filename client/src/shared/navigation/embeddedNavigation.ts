@@ -1,6 +1,6 @@
 import {NavigationType} from '@/shared/navigation/automationNavigation';
 
-const REDESIGNED_EMBEDDED_LIST_HREFS: Record<string, string> = {
+export const REDESIGNED_EMBEDDED_LIST_HREFS: Record<string, string> = {
     '/embedded/app-events': '/embedded/app-events2',
     '/embedded/automations': '/embedded/automations2',
     '/embedded/configurations': '/embedded/configurations2',

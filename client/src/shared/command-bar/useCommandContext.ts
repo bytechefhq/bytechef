@@ -5,6 +5,7 @@ import {resolvePlatformMode} from '@/shared/navigation/platformMode';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {featureFlagsStore, useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
+import {NEW_LAYOUT_FEATURE_FLAG, useNewLayoutStore} from '@/shared/stores/useNewLayoutStore';
 import {useCallback, useMemo, useRef} from 'react';
 import {useLocation} from 'react-router-dom';
 import {useStore} from 'zustand';
@@ -17,6 +18,7 @@ export function useCommandContext(): CommandContextI {
     const knowledgeBaseEnabled = useApplicationInfoStore((state) => state.ai.knowledgeBase.enabled);
     const localFeatureFlags = useApplicationInfoStore((state) => state.featureFlags);
     const resolvedFeatureFlags = useStore(featureFlagsStore, (state) => state.featureFlags);
+    const newLayoutEnabled = useNewLayoutStore((state) => state.enabled);
     const environmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const featureFlags = useFeatureFlagsStore();
@@ -27,10 +29,11 @@ export function useCommandContext(): CommandContextI {
 
     const isFeatureEnabled = useCallback(
         (featureFlag: string) =>
-            localFeatureFlags[featureFlag] ??
-            resolvedFeatureFlags[featureFlag] ??
-            featureFlagsRef.current!(featureFlag),
-        [localFeatureFlags, resolvedFeatureFlags]
+            (newLayoutEnabled && featureFlag === NEW_LAYOUT_FEATURE_FLAG) ||
+            (localFeatureFlags[featureFlag] ??
+                resolvedFeatureFlags[featureFlag] ??
+                featureFlagsRef.current!(featureFlag)),
+        [localFeatureFlags, newLayoutEnabled, resolvedFeatureFlags]
     );
 
     const platformMode = resolvePlatformMode(pathname, currentType);
