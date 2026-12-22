@@ -31,9 +31,11 @@ const TEST_RUN_INPUTS_MESSAGE =
     'This approval has inputs, which test runs do not support yet. Approve or deny without them.';
 
 const getDeployedChannelsMessage = (channels: ApprovalChannelI[] = []): string | null => {
-    const labels = channels
+    const channelLabels = channels
         .filter(({clusterElementName, componentName}) => clusterElementName !== 'chat' || componentName !== 'chat')
         .map(({label}) => label);
+
+    const labels = [...new Set(channelLabels)];
 
     if (labels.length === 0) {
         return null;

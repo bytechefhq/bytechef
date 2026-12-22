@@ -353,6 +353,11 @@ describe('ApprovalRequestMessage', () => {
             {channels: undefined, note: null},
             {channels: [CHAT_CHANNEL], note: null},
             {channels: [CHAT_CHANNEL, SLACK_CHANNEL], note: 'Slack'},
+            {channels: [SLACK_CHANNEL, {...SLACK_CHANNEL, clusterElementName: 'slack_2'}], note: 'Slack'},
+            {
+                channels: [SLACK_CHANNEL, GMAIL_CHANNEL, {...SLACK_CHANNEL, clusterElementName: 'slack_2'}],
+                note: 'Slack and Gmail',
+            },
             {channels: [SLACK_CHANNEL, GMAIL_CHANNEL, SMS_CHANNEL], note: 'Slack, Gmail and Twilio SMS'},
         ])('names the other channels of a deployed run: $note', ({channels, note}) => {
             render(toTestRunCard({channels}), {wrapper: toResolution(true)});
