@@ -87,8 +87,8 @@ Pick one read, by what you need:
 - **Some nodes** (`nodeNames`): when you need the parameters of a few nodes. It returns those nodes in
   full, a dispatcher with every task nested in it, together with the outline.
 - **The outline** (`view: "OUTLINE"`): when you need only the structure, the node names or the errors.
-  One line per node with its name and type; `!` marks an error, `?` a warning. If it ends with "not
-  checked for errors", call `checkWorkflow` with an `environment` when the errors matter.
+  One line per node with its name, type and, in quotes, the label the user sees in the editor; `!` marks an
+  error, `?` a warning. Tools take the name, not the label. If it ends with "not checked for errors", call `checkWorkflow` with an `environment` when the errors matter.
 
 Create an empty workflow in the project with `createProjectWorkflow`. Keep the `workflow_id` string
 from its result, not the numeric `id`; it is the workflow id every later workflow call takes. Then
