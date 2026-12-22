@@ -172,6 +172,17 @@ public class ClusterElementMap extends AbstractMap<String, Object> {
         return of(extensions).fetchClusterElementRecursively(clusterElementType);
     }
 
+    /**
+     * Returns a copy that holds the given cluster element under the given type.
+     */
+    public ClusterElementMap with(ClusterElementType clusterElementType, ClusterElement clusterElement) {
+        Map<String, Object> clusterElements = new HashMap<>(this);
+
+        clusterElements.put(clusterElementType.key(), clusterElement);
+
+        return new ClusterElementMap(Set.copyOf(clusterElements.entrySet()));
+    }
+
     public ClusterElement getClusterElement(ClusterElementType clusterElementType) {
         Object value = super.get(clusterElementType.key());
 
