@@ -21,6 +21,8 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.configuration.util.WorkflowTaskUtils;
+import com.bytechef.atlas.configuration.workflow.mapper.WorkflowReader;
+import com.bytechef.atlas.configuration.workflow.mapper.WorkflowResource;
 import com.bytechef.automation.configuration.contributor.ProjectContentContributor;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
@@ -36,6 +38,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +51,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,6 +61,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class TemplateArchiveServiceImpl implements TemplateArchiveService {
+
+    private static final String CODE_WORKFLOW_TYPE_PREFIX = "codeWorkflow/";
 
     private static final Logger log = LoggerFactory.getLogger(TemplateArchiveServiceImpl.class);
 
@@ -114,7 +120,8 @@ public class TemplateArchiveServiceImpl implements TemplateArchiveService {
         entries.put(
             "template.json", toJsonBytes(new WorkflowTemplateFile(description, projectVersion)));
 
-        return new TemplateArchiveDTO(toZip(entries), getComponentNames(List.of(workflow)), 1, false);
+        return new TemplateArchiveDTO(toZip(entries), getComponentNames(List.of(workflow)), 1,
+            containsCodeWorkflowOperation(workflow));
     }
 
     private TemplateArchiveDTO createProjectArchive(
@@ -164,8 +171,49 @@ public class TemplateArchiveServiceImpl implements TemplateArchiveService {
             entries.putAll(projectContentContributor.exportProjectContent(projectId, projectVersion));
         }
 
+        boolean codeWorkflowSourceMissing = codeWorkflowSource.isEmpty() && workflows.stream()
+            .anyMatch(TemplateArchiveServiceImpl::containsCodeWorkflowOperation);
+
         return new TemplateArchiveDTO(
-            toZip(entries), getComponentNames(workflows), workflows.size(), codeWorkflowSource.isPresent());
+            toZip(entries), getComponentNames(workflows), workflows.size(), codeWorkflowSourceMissing);
+    }
+
+    private static boolean containsCodeWorkflowOperation(Workflow workflow) {
+        String definition = workflow.getDefinition();
+
+        WorkflowResource workflowResource = new WorkflowResource(
+            workflow.getId(), Map.of(), new ByteArrayResource(definition.getBytes(StandardCharsets.UTF_8)),
+            workflow.getFormat());
+
+        try {
+            return containsCodeWorkflowOperation(WorkflowReader.readWorkflowMap(workflowResource));
+        } catch (Exception e) {
+            log.warn("Treating the unreadable workflow id={} as a code workflow", workflow.getId(), e);
+
+            return true;
+        }
+    }
+
+    private static boolean containsCodeWorkflowOperation(@Nullable Object value) {
+        if (value instanceof Map<?, ?> map) {
+            if (map.get(WorkflowConstants.TYPE) instanceof String type && type.startsWith(CODE_WORKFLOW_TYPE_PREFIX)) {
+                return true;
+            }
+
+            return containsAnyCodeWorkflowOperation(map.values());
+        }
+
+        return value instanceof List<?> list && containsAnyCodeWorkflowOperation(list);
+    }
+
+    private static boolean containsAnyCodeWorkflowOperation(Collection<?> values) {
+        for (Object value : values) {
+            if (containsCodeWorkflowOperation(value)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static List<String> getComponentNames(List<Workflow> workflows) {

@@ -123,6 +123,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -811,22 +813,21 @@ class OrganizationTemplateFacadeIntTest {
         assertThat(getCodeWorkflowSource(uuid)).isEqualTo("source");
     }
 
-    @Test
-    void testPublishOrdinaryProjectWithNestedCodeWorkflowTaskRefused() throws IOException {
-        for (String nestedDefinition : getNestedPerformTaskDefinitions()) {
-            long projectId = projectFacade.createProject(
-                ProjectDTO.builder()
-                    .name("Ordinary project " + UUID.randomUUID())
-                    .workspaceId(workspace.getId())
-                    .build());
+    @ParameterizedTest
+    @MethodSource("getNestedPerformTaskDefinitions")
+    void testPublishOrdinaryProjectWithNestedCodeWorkflowTaskRefused(String definition) throws IOException {
+        long projectId = projectFacade.createProject(
+            ProjectDTO.builder()
+                .name("Ordinary project")
+                .workspaceId(workspace.getId())
+                .build());
 
-            String workflowUuid = addWorkflow(projectId, nestedDefinition);
+        String workflowUuid = addWorkflow(projectId, definition);
 
-            projectFacade.publishProject(projectId, "first", false);
+        projectFacade.publishProject(projectId, "first", false);
 
-            assertPublishProjectRefused(projectId, CODE_WORKFLOW_SOURCE_MISSING);
-            assertPublishWorkflowRefused(projectId, workflowUuid, CODE_WORKFLOW_ONLY_WITH_PROJECT);
-        }
+        assertPublishProjectRefused(projectId, CODE_WORKFLOW_SOURCE_MISSING);
+        assertPublishWorkflowRefused(projectId, workflowUuid, CODE_WORKFLOW_ONLY_WITH_PROJECT);
     }
 
     @Test
@@ -1504,10 +1505,36 @@ class OrganizationTemplateFacadeIntTest {
             }
             """;
 
+        String branchWithoutTasksTask = """
+            {
+              "name": "branch_1",
+              "type": "branch/v1",
+              "parameters": {"expression": "a", "cases": [{"key": "a"}, {"key": "b", "tasks": [$task]}]}
+            }
+            """;
+        String forkJoinTask = """
+            {"name": "forkJoin_1", "type": "fork-join/v1", "parameters": {"branches": [[], [$task]]}}
+            """;
+        String parallelTask = """
+            {"name": "parallel_1", "type": "parallel/v1", "parameters": {"tasks": [$task]}}
+            """;
+        String surroundedTask = """
+            {"name": "logger_1", "type": "logger/v1/info", "$position": [$task]}
+            """;
+
         String nestedLoopTask = loopTask.replace("$task", PERFORM_TASK);
         String nestedBranchTask = branchTask.replace("$task", PERFORM_TASK);
 
-        return Stream.of(nestedLoopTask, nestedBranchTask, branchTask.replace("$task", nestedLoopTask))
+        return Stream.of(
+            nestedLoopTask, nestedBranchTask, branchTask.replace("$task", nestedLoopTask),
+            branchWithoutTasksTask.replace("$task", PERFORM_TASK), forkJoinTask.replace("$task", PERFORM_TASK),
+            parallelTask.replace("$task", PERFORM_TASK),
+            surroundedTask.replace("$position", "pre")
+                .replace("$task", PERFORM_TASK),
+            surroundedTask.replace("$position", "post")
+                .replace("$task", PERFORM_TASK),
+            surroundedTask.replace("$position", "finalize")
+                .replace("$task", PERFORM_TASK))
             .map(OrganizationTemplateFacadeIntTest::getDefinitionWithTask)
             .toList();
     }
