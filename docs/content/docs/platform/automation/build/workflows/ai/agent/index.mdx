@@ -38,12 +38,12 @@ The workflow editor shows cluster elements in one of two views. The toolbar butt
 
 In the dialog view the agent opens in one of two editors:
 
-- **AI Agent Editor** (the simple editor, the default). The left column, **Configuration**, has the **Model** selector, the **Stream response** switch, the **Instructions to follow**, **User input** and **Attachments** fields, and the **Tools this agent can use** section. The right column, **Agent Playbook**, has a **Test Agent** button for sending test prompts without leaving the editor.
+- **AI Agent Editor** (the simple editor, the default). The left column, **Configuration**, has the **Model** selector, the **Stream response** switch, the **Instructions to follow**, **User input** and **Attachments** fields, and the **Tools this agent can use** section. The right column, **Agent Playground**, has a **Test Agent** button for sending test prompts without leaving the editor.
 - **Advanced editor.** Click **Advanced** in the editor header. The agent and its cluster elements are drawn on a canvas, with one handle for each slot (**Model**, **Memory**, **RAG**, **Guardrails**, **Tools**). This is the only dialog editor that reaches the Memory, RAG and Guardrails slots.
 
 Both editors change the same configuration, so switching loses nothing. The editor you used last is remembered in your browser for every AI Agent node.
 
-![The AI Agent Editor: Configuration on the left, Agent Playbook on the right](agent/agent-editor-two-column.png)
+![The AI Agent Editor: Configuration on the left, Agent Playground on the right](agent/agent-editor-two-column.png)
 
 ![The advanced editor: the Model, Memory, RAG, Guardrails and Tools slots, with a model and two tools attached](agent/agent-advanced-editor.png)
 
@@ -91,7 +91,7 @@ A tool placed inside an **Approval Gate Tool** appears in a group marked **requi
 
 ### Step 9: Test the agent
 
-In the **Agent Playbook** column (or with **Test agent** on the inline frame), click **Test Agent** and send sample prompts. Tool calls appear in the conversation, so you can check the wiring before you deploy the workflow.
+In the **Agent Playground** column (or with **Test agent** on the inline frame), click **Test Agent** and send sample prompts. Tool calls appear in the conversation, so you can check the wiring before you deploy the workflow.
 
 {/* TODO screenshot: - agent/agent-create-test.png showing a test prompt + the assistant's response with tool-call traces. */}
 
