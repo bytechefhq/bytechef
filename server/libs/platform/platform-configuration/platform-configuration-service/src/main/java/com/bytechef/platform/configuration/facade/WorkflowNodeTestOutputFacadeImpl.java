@@ -20,6 +20,7 @@ import static com.bytechef.component.definition.datastream.ItemReader.SOURCE;
 import static com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade.PREVIOUS_WORKFLOW_NODE_OUTPUTS_CACHE;
 import static com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade.PREVIOUS_WORKFLOW_NODE_SAMPLE_OUTPUTS_CACHE;
 
+import com.bytechef.atlas.configuration.domain.MemberExpressions;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -405,7 +406,8 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
 
         Map<String, Object> mergedParameters = MapUtils.concat(evaluatedParameters, inputParameters);
 
-        Map<String, ?> extensions = evaluator.evaluate(workflowTask.getExtensions(), outputs);
+        Map<String, ?> extensions = MemberExpressions.evaluate(
+            workflowTask.getType(), workflowTask.getExtensions(), outputs, evaluator);
 
         return executeAndSaveTestOutput(
             workflow.getId(), workflowNodeName, workflowNodeType, mergedParameters, connectionIds, extensions,
@@ -662,7 +664,8 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
         Map<String, ?> inputParameters = workflowTask.evaluateParameters(
             MapUtils.concat((Map<String, Object>) inputs, (Map<String, Object>) outputs), evaluator);
 
-        Map<String, ?> extensions = evaluator.evaluate(workflowTask.getExtensions(), outputs);
+        Map<String, ?> extensions = MemberExpressions.evaluate(
+            workflowTask.getType(), workflowTask.getExtensions(), outputs, evaluator);
 
         return executeAndSaveTestOutput(
             workflow.getId(), workflowNodeName, workflowNodeType, inputParameters, connectionIds, extensions,

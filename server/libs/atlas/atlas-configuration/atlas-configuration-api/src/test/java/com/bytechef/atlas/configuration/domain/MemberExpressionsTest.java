@@ -1,0 +1,136 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.bytechef.atlas.configuration.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bytechef.evaluator.Evaluator;
+import com.bytechef.evaluator.SpelEvaluator;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/**
+ * @author Ivica Cardic
+ */
+class MemberExpressionsTest {
+
+    private static final Evaluator EVALUATOR = SpelEvaluator.create();
+    private static final String TASK_TYPE = "springAgent/v1/run";
+
+    @Test
+    void testEvaluateKeepsOnlyTheExpressionsThatReferToAMember() {
+        Map<String, Object> parameters = evaluateMemberParameters(
+            Map.of(
+                "condition", "=triage_1.category == trigger_1.expected",
+                "plain", "Hello ${trigger_1.name}",
+                "prompt", "${trigger_1.name} wants ${triage_1.category}"),
+            Map.of("other_1", "unused", "trigger_1", Map.of("expected", "billing", "name", "Ana")));
+
+        assertThat(parameters).containsEntry("plain", "Hello Ana");
+        assertThat(parameters.get("condition")).isEqualTo(
+            Map.of(
+                MemberExpressions.EXPRESSION, "=triage_1.category == trigger_1.expected",
+                MemberExpressions.CONTEXT,
+                Map.of("trigger_1", Map.of("expected", "billing", "name", "Ana"))));
+        assertThat(MemberExpressions.isMemberExpression(parameters.get("prompt"))).isTrue();
+    }
+
+    @Test
+    void testEvaluateTwiceKeepsTheMemberExpression() {
+        Map<String, ?> task = createTask(Map.of("prompt", "${triage_1.category} ${trigger_1}"));
+
+        Map<String, ?> evaluatedOnce = MemberExpressions.evaluate(
+            TASK_TYPE, task, Map.of("trigger_1", "first"), EVALUATOR);
+        Map<String, ?> evaluatedTwice = MemberExpressions.evaluate(
+            TASK_TYPE, evaluatedOnce, Map.of("trigger_1", "second"), EVALUATOR);
+
+        assertThat(evaluatedTwice).isEqualTo(evaluatedOnce);
+    }
+
+    @Test
+    void testEvaluateDropsAMemberExpressionThatComesFromTheContext() {
+        Map<String, Object> parameters = evaluateMemberParameters(
+            Map.of("body", "${trigger_1}"),
+            Map.of(
+                "trigger_1",
+                Map.of(MemberExpressions.EXPRESSION, "=config('secret')", MemberExpressions.CONTEXT, Map.of())));
+
+        assertThat(MemberExpressions.isMemberExpression(parameters.get("body"))).isFalse();
+    }
+
+    @Test
+    void testEvaluateLeavesOtherTasksAlone() {
+        Map<String, ?> evaluated = MemberExpressions.evaluate(
+            "aiAgent/v1/chat", createTask(Map.of("prompt", "${triage_1.category}")), Map.of("triage_1", Map.of(
+                "category", "billing")),
+            EVALUATOR);
+
+        assertThat(getMemberParameters(evaluated)).containsEntry("prompt", "billing");
+    }
+
+    @Test
+    void testGetMemberNamesIncludesNestedMembers() {
+        assertThat(MemberExpressions.getMemberNames(createTask(Map.of()))).containsExactlyInAnyOrder(
+            "sequence_1", "triage_1");
+    }
+
+    @Test
+    void testIsReferenced() {
+        assertThat(MemberExpressions.isReferenced("${triage_1.category}", "triage_1")).isTrue();
+        assertThat(MemberExpressions.isReferenced("=size(triage_1) > 1", "triage_1")).isTrue();
+        assertThat(MemberExpressions.isReferenced("triage_1 is a name", "triage_1")).isFalse();
+        assertThat(MemberExpressions.isReferenced("${triage_10}", "triage_1")).isFalse();
+        assertThat(MemberExpressions.isReferenced("${trigger_1.triage_1}", "triage_1")).isFalse();
+        assertThat(MemberExpressions.isReferenced("=literal:${triage_1}", "triage_1")).isFalse();
+    }
+
+    private static Map<String, Object> evaluateMemberParameters(
+        Map<String, ?> memberParameters, Map<String, ?> context) {
+
+        return getMemberParameters(
+            MemberExpressions.evaluate(TASK_TYPE, createTask(memberParameters), context, EVALUATOR));
+    }
+
+    private static Map<String, ?> createTask(Map<String, ?> memberParameters) {
+        Map<String, ?> triage = Map.of(
+            "name", "triage_1", "type", "springAgent/v1/agent", "parameters", memberParameters);
+        Map<String, ?> sequence = Map.of(
+            "name", "sequence_1", "type", "springAgent/v1/sequence", "clusterElements",
+            Map.of("agents", List.of(triage)));
+
+        return Map.of("name", "springAgent_1", "clusterElements", Map.of("agents", List.of(sequence)));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> getMemberParameters(Map<String, ?> task) {
+        Map<String, ?> sequence = getFirstMember(task);
+        Map<String, ?> triage = getFirstMember(sequence);
+
+        return (Map<String, Object>) triage.get("parameters");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, ?> getFirstMember(Map<String, ?> container) {
+        Map<String, List<Map<String, ?>>> clusterElements =
+            (Map<String, List<Map<String, ?>>>) container.get("clusterElements");
+
+        List<Map<String, ?>> members = clusterElements.get("agents");
+
+        return members.getFirst();
+    }
+}
