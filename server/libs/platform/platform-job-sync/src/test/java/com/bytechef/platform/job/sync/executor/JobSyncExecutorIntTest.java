@@ -39,6 +39,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.event.ErrorEvent;
+import com.bytechef.atlas.coordinator.event.StartJobEvent;
 import com.bytechef.atlas.coordinator.event.StopJobEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
@@ -46,6 +47,7 @@ import com.bytechef.atlas.coordinator.event.TaskStartedApplicationEvent;
 import com.bytechef.atlas.coordinator.message.route.TaskCoordinatorMessageRoute;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
+import com.bytechef.atlas.execution.domain.Context;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
@@ -642,6 +644,90 @@ class JobSyncExecutorIntTest {
 
         assertThat(observedMessageBroker.getReceiverFailures()).isEmpty();
         assertThat(jobService.fetchJob(jobId)).isEmpty();
+    }
+
+    @Test
+    void testStopWhileTheJobIsBeingStartedStopsTheRun() throws Exception {
+        CountDownLatch startEnteredLatch = new CountDownLatch(1);
+        CountDownLatch startReleaseLatch = new CountDownLatch(1);
+
+        doAnswer(invocation -> {
+            startEnteredLatch.countDown();
+
+            awaitLatch(startReleaseLatch);
+
+            return jobService.setStatusToStarted(invocation.getArgument(0));
+        }).when(recordingJobService)
+            .setStatusToStarted(anyLong());
+
+        CountDownLatch jobReadLatch = countDownWhenACreatedJobIsRead();
+
+        long jobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_WORKFLOW_ID, Map.of()));
+
+        try {
+            assertThat(startEnteredLatch.await(EVENT_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+
+            jobSyncExecutor.stopJob(jobId);
+
+            assertThat(jobReadLatch.await(EVENT_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+        } finally {
+            startReleaseLatch.countDown();
+        }
+
+        Job job = jobSyncExecutor.awaitJob(jobId, false);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+
+        observedMessageBroker.awaitQuiescence();
+
+        assertThat(observedMessageBroker.getReceiverFailures()).isEmpty();
+        verify(recordingJobService, times(1)).setStatusToStopped(jobId);
+    }
+
+    @Test
+    void testStopBeforeTheJobIsStartedCancelsTheRunWithoutRunningATask() {
+        Job job = jobService.create(
+            new JobParametersDTO(OUTPUT_WORKFLOW_ID, Map.of()), workflowService.getWorkflow(OUTPUT_WORKFLOW_ID));
+
+        long jobId = Objects.requireNonNull(job.getId());
+
+        contextService.push(
+            jobId, Context.Classname.JOB,
+            taskFileStorage.storeContextValue(jobId, Context.Classname.JOB, Map.of()));
+
+        jobSyncExecutor.stopJob(jobId);
+
+        observedMessageBroker.awaitQuiescence();
+
+        send(TaskCoordinatorMessageRoute.JOB_START_EVENTS, new StartJobEvent(jobId));
+
+        Job endedJob = jobSyncExecutor.awaitJob(jobId, false);
+
+        assertThat(endedJob.getStatus()).isEqualTo(Job.Status.CANCELLED);
+
+        observedMessageBroker.awaitQuiescence();
+
+        assertThat(observedMessageBroker.getReceiverFailures()).isEmpty();
+        assertThat(executedJobIds).doesNotContain(jobId);
+        assertThat(taskExecutionService.getJobTaskExecutions(jobId)).isEmpty();
+    }
+
+    @Test
+    void testStopOfAnEndedJobChangesNothing() {
+        long completedJobId = runJobToCompletion(OUTPUT_WORKFLOW_ID);
+        long failedJobId = createFailedJob(new ExecutionError("Task failed on purpose", List.of()));
+
+        observedMessageBroker.awaitQuiescence();
+
+        jobSyncExecutor.stopJob(completedJobId);
+        jobSyncExecutor.stopJob(failedJobId);
+
+        observedMessageBroker.awaitQuiescence();
+
+        assertThat(observedMessageBroker.getReceiverFailures()).isEmpty();
+        assertThat(getJobStatus(completedJobId)).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getJobStatus(failedJobId)).isEqualTo(Job.Status.FAILED);
+        verify(recordingJobService, never()).setStatusToStopped(anyLong());
     }
 
     @Test
@@ -1408,6 +1494,27 @@ class JobSyncExecutorIntTest {
 
             currentThread.interrupt();
         }
+    }
+
+    private CountDownLatch countDownWhenACreatedJobIsRead() {
+        CountDownLatch jobReadLatch = new CountDownLatch(1);
+
+        doAnswer(invocation -> {
+            Optional<Job> jobOptional = jobService.fetchJob(invocation.getArgument(0));
+
+            if (jobOptional.isPresent()) {
+                Job job = jobOptional.get();
+
+                if (job.getStatus() == Job.Status.CREATED) {
+                    jobReadLatch.countDown();
+                }
+            }
+
+            return jobOptional;
+        }).when(recordingJobService)
+            .fetchJob(anyLong());
+
+        return jobReadLatch;
     }
 
     private long createFailedJob(ExecutionError executionError) {
