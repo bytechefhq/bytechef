@@ -44,7 +44,8 @@ automation workflows. Look up every component action, trigger and task you use w
 <!-- transport: mcp uses: createIntegrationWorkflow, listIntegrationWorkflows, getIntegrationWorkflow, updateIntegrationWorkflow -->
 1. `createIntegrationWorkflow` with the integration id and a first definition. It validates the
    definition before saving: if it reports errors, nothing was saved, so fix them and call it again.
-2. To change a workflow, `getIntegrationWorkflow` (find it with `listIntegrationWorkflows`), then
+2. To change a workflow, `getIntegrationWorkflow` (find it with `listIntegrationWorkflows`,
+   which returns ids and names, not definitions), then
    `updateIntegrationWorkflow` with the version it returned. For parameters of existing nodes, or to
    add, replace or remove tasks or cluster elements, read only the outline (`view: "OUTLINE"`) or the
    nodes (`nodeNames`) and pass `operations`: `SET_PARAMETERS` with `values` by parameter path,
