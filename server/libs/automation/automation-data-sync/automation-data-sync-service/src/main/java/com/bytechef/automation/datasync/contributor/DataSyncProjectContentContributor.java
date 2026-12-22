@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
@@ -72,8 +73,8 @@ public class DataSyncProjectContentContributor implements ProjectContentContribu
     }
 
     @Override
-    public String getImportWorkspaceScope() {
-        return "DATA_SYNC_CREATE";
+    public Set<String> getImportWorkspaceScopes() {
+        return Set.of("DATA_SYNC_CREATE", "WORKFLOW_CREATE");
     }
 
     @Override

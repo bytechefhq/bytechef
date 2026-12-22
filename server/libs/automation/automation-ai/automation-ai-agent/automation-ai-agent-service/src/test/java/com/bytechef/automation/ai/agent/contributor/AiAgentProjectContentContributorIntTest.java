@@ -144,8 +144,8 @@ class AiAgentProjectContentContributorIntTest {
     }
 
     @Test
-    void testImportWorkspaceScope() {
-        assertThat(agentContentContributor.getImportWorkspaceScope()).isEqualTo("AGENT_CREATE");
+    void testImportWorkspaceScopes() {
+        assertThat(agentContentContributor.getImportWorkspaceScopes()).containsExactly("AGENT_CREATE");
     }
 
     @Test

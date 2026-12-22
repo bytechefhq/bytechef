@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.context.annotation.Lazy;
@@ -71,8 +72,8 @@ public class AiAgentProjectContentContributor implements ProjectContentContribut
     }
 
     @Override
-    public String getImportWorkspaceScope() {
-        return "AGENT_CREATE";
+    public Set<String> getImportWorkspaceScopes() {
+        return Set.of("AGENT_CREATE");
     }
 
     @Override
