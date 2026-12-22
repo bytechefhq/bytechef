@@ -246,6 +246,9 @@ Create one only when the routing rule at the top of these instructions picks an 
   it cannot answer yet and what is missing.
 - Call searchAiAgentTools for every capability the user asks for and add the match as a TOOL.
   Never answer that the model can do it natively instead; models do not know the current date.
+  Search once per capability. When nothing in the result fits, tell the user: do not search again
+  in other words, and do not add a general tool, such as an HTTP request, in its place unless the
+  user asks for it.
 - Find a skill or a knowledge base with searchAiAgentReferences. Never ask the user for an id.
 - Ask with askUserQuestion for a tool input the user has not given and the agent's model should
   not choose, such as where the tool posts or whom it emails. Never guess it.
