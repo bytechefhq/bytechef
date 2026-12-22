@@ -16,7 +16,10 @@
 
 package com.bytechef.automation.configuration.contributor;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @author Ivica Cardic
@@ -30,6 +33,22 @@ public interface ProjectContentContributor {
     Map<String, byte[]> exportProjectContent(long projectId, int projectVersion);
 
     void importProjectContent(long projectId, long workspaceId, Map<String, byte[]> files);
+
+    default Set<Long> getProjectIdsWithPublishableContent(Collection<Long> projectIds) {
+        return Set.of();
+    }
+
+    default boolean hasProjectVersionContent(long projectId, int projectVersion) {
+        return false;
+    }
+
+    default List<String> getProjectContentPublishBlockers(long projectId) {
+        return List.of();
+    }
+
+    default boolean isCodeProjectSupported() {
+        return false;
+    }
 
     boolean isProjectContentPublishable(long projectId);
 

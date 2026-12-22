@@ -21,6 +21,7 @@ import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.automation.configuration.listener.ProjectGitSyncEventListener;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.listener.ProjectPublishPreListener;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
@@ -207,11 +208,16 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     public int publishProject(long id, String description, boolean syncWithGit) {
+        return publishProject(id, description, syncWithGit, ProjectPublishOptions.DEFAULT);
+    }
+
+    @Override
+    public int publishProject(long id, String description, boolean syncWithGit, ProjectPublishOptions options) {
         Map<String, ProjectPublishPreListener> projectPublishPreListeners = applicationContext.getBeansOfType(
             ProjectPublishPreListener.class);
 
         for (ProjectPublishPreListener projectPublishPreListener : projectPublishPreListeners.values()) {
-            projectPublishPreListener.onBeforePublishProject(id);
+            projectPublishPreListener.onBeforePublishProject(id, options);
         }
 
         Project project = getProject(id);

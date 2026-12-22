@@ -16,6 +16,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -41,11 +42,11 @@ class ProjectCodeWorkflowApiControllerTest {
                 1, 2, 3
             });
 
-        projectCodeWorkflowApiController.deployProject(42L, projectFile, null, false);
+        projectCodeWorkflowApiController.deployProject(42L, projectFile, null, false, null);
 
         verify(projectCodeWorkflowFacade).save(eq(42L), eq(new byte[] {
             1, 2, 3
-        }), eq(Language.JAVA), any(), anyBoolean());
+        }), eq(Language.JAVA), any(), anyBoolean(), eq(ProjectPublishOptions.DEFAULT));
     }
 
     @Test
@@ -53,9 +54,9 @@ class ProjectCodeWorkflowApiControllerTest {
         MockMultipartFile projectFile = new MockMultipartFile(
             "projectFile", "orders.jar", "application/java-archive", new byte[0]);
 
-        assertThatThrownBy(() -> projectCodeWorkflowApiController.deployProject(null, projectFile, null, false))
+        assertThatThrownBy(() -> projectCodeWorkflowApiController.deployProject(null, projectFile, null, false, null))
             .isInstanceOf(NullPointerException.class);
 
-        verify(projectCodeWorkflowFacade, never()).save(anyLong(), any(), any(), any(), anyBoolean());
+        verify(projectCodeWorkflowFacade, never()).save(anyLong(), any(), any(), any(), anyBoolean(), any());
     }
 }

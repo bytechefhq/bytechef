@@ -28,6 +28,7 @@ import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectTagFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.web.rest.config.AutomationConfigurationRestConfigurationSharedMocks;
 import com.bytechef.automation.configuration.web.rest.config.AutomationConfigurationRestTestConfiguration;
@@ -39,6 +40,7 @@ import com.bytechef.platform.tag.domain.Tag;
 import jakarta.servlet.ServletException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -424,6 +426,27 @@ public class ProjectApiControllerIntTest {
 
         Assertions.assertEquals(0, dataArgumentCaptor.getValue().length);
         Assertions.assertEquals(1L, workspaceIdArgumentCaptor.getValue());
+    }
+
+    @Test
+    public void testPublishProjectPassesTheAcknowledgedContentKeys() {
+        publishProject("{\"description\": \"first\", \"acknowledgedContentKeys\": [\"first key\", \"second key\"]}");
+        publishProject("{\"description\": \"second\"}");
+
+        verify(projectFacade).publishProject(
+            1L, "first", true, new ProjectPublishOptions(Set.of("first key", "second key")));
+        verify(projectFacade).publishProject(1L, "second", true, ProjectPublishOptions.DEFAULT);
+    }
+
+    private void publishProject(String body) {
+        webTestClient
+            .post()
+            .uri("/internal/projects/1/publish")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(body)
+            .exchange()
+            .expectStatus()
+            .isNoContent();
     }
 
     private static ProjectDTO getProjectDTO() {

@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.configuration.remote.client.service;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.remote.client.LoadBalancedRestClient;
@@ -159,6 +160,11 @@ public class RemoteProjectServiceClient implements ProjectService {
 
     @Override
     public int publishProject(long id, String description, boolean syncWithGit) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public int publishProject(long id, String description, boolean syncWithGit, ProjectPublishOptions options) {
         throw new UnsupportedOperationException();
     }
 

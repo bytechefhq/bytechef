@@ -329,6 +329,9 @@ class AutomationMethodSecurityConfigurationTest {
             "automation-v1:AppApiEndpointController#getSearchableApiCollections",
             "template hook of AbstractApiPlatformEndpointController, not an endpoint"),
         Map.entry(
+            "automation-v1:AppApiEndpointController#isEndpointCallable",
+            "template hook of AbstractApiPlatformEndpointController, not an endpoint"),
+        Map.entry(
             "automation-v1:AppApiEndpointController#notFound",
             "template hook of AbstractApiPlatformEndpointController, not an endpoint"),
         Map.entry(

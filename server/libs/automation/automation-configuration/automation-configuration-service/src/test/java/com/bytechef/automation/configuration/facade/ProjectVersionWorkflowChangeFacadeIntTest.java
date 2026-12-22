@@ -23,12 +23,14 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.repository.WorkflowCrudRepository;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfigurationSharedMocks;
+import com.bytechef.automation.configuration.contributor.ProjectContentChangeChecker;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
@@ -53,6 +55,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
@@ -63,6 +66,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 @Import(PostgreSQLContainerConfiguration.class)
 @ProjectIntTestConfigurationSharedMocks
 class ProjectVersionWorkflowChangeFacadeIntTest {
+
+    @MockitoBean
+    private ProjectContentChangeChecker projectContentChangeChecker;
 
     @Autowired
     private ProjectRepository projectRepository;
@@ -245,6 +251,21 @@ class ProjectVersionWorkflowChangeFacadeIntTest {
 
         assertThat(projectVersionWorkflowChangeFacade.hasUnpublishedChanges(projectService.getProject(projectId)))
             .isFalse();
+    }
+
+    @Test
+    void testContentOnlyChangeCountsAsUnpublished() {
+        createVersions(3);
+        addWorkflow(2, "a", "A", false);
+        addWorkflow(3, "a", "A", false);
+
+        Project project = projectService.getProject(projectId);
+
+        assertThat(projectVersionWorkflowChangeFacade.hasUnpublishedChanges(project)).isFalse();
+
+        when(projectContentChangeChecker.hasUnpublishedChanges(projectId, 3, 2)).thenReturn(true);
+
+        assertThat(projectVersionWorkflowChangeFacade.hasUnpublishedChanges(project)).isTrue();
     }
 
     @Test

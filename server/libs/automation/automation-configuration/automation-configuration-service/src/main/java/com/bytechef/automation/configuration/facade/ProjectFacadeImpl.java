@@ -36,6 +36,8 @@ import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedProjectDTO;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.automation.configuration.listener.ProjectDeleteEventListener;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
+import com.bytechef.automation.configuration.listener.ProjectVersionDeleteEventListener;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
@@ -81,6 +83,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -99,6 +102,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationContextAware;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -110,12 +115,13 @@ import org.springframework.web.client.HttpClientErrorException;
  */
 @Transactional
 @Service
-public class ProjectFacadeImpl implements ProjectFacade {
+public class ProjectFacadeImpl implements ProjectFacade, ApplicationContextAware {
 
     private static final Logger log = LoggerFactory.getLogger(ProjectFacadeImpl.class);
 
     private static final String CODE_WORKFLOW_ENTRY_PREFIX = "code-workflow.";
 
+    private ApplicationContext applicationContext;
     private final CategoryService categoryService;
     private final ComponentDefinitionHelper componentDefinitionHelper;
     private final boolean eeEdition;
@@ -283,6 +289,15 @@ public class ProjectFacadeImpl implements ProjectFacade {
                 ProjectErrorType.PROJECT_VERSION_DEPLOYED);
         }
 
+        Map<String, ProjectVersionDeleteEventListener> projectVersionDeleteEventListeners =
+            applicationContext.getBeansOfType(ProjectVersionDeleteEventListener.class);
+
+        for (ProjectVersionDeleteEventListener projectVersionDeleteEventListener : projectVersionDeleteEventListeners
+            .values()) {
+
+            projectVersionDeleteEventListener.onBeforeDeleteProjectVersion(id, projectVersion);
+        }
+
         for (ProjectWorkflow projectWorkflow : projectWorkflowService.getProjectWorkflows(id, projectVersion)) {
             deleteProjectWorkflow(projectWorkflow);
         }
@@ -339,6 +354,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
             deployCodeWorkflowSource(newProjectId, source.language(), source.source());
 
+            duplicateProjectContent(id, newProjectId, getCodeProjectContentContributors());
+
             return toProjectDTO(projectService.getProject(newProjectId));
         }
 
@@ -356,7 +373,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
             projectWorkflowService.addWorkflow(newProjectId, newProject.getLastProjectVersion(), workflowId);
         }
 
-        duplicateProjectContent(id, newProjectId);
+        duplicateProjectContent(id, newProjectId, projectContentContributors);
 
         return toProjectDTO(newProject);
     }
@@ -628,7 +645,18 @@ public class ProjectFacadeImpl implements ProjectFacade {
     })
     @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_EDIT') and hasPermission(#id, 'Project', 'PROJECT_PUBLISH')")
     public int publishProject(long id, String description, boolean syncWithGit) {
-        ProjectPublishResultDTO projectPublishResultDTO = publish(id, description, syncWithGit);
+        return publishProject(id, description, syncWithGit, ProjectPublishOptions.DEFAULT);
+    }
+
+    @Override
+    @Audited(event = ProjectAuditEvents.PROJECT_PUBLISHED, data = {
+        @AuditData(key = "projectId", value = "#id"),
+        @AuditData(key = "projectVersion", value = "#result"),
+        @AuditData(key = "syncWithGit", value = "#syncWithGit")
+    })
+    @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_EDIT') and hasPermission(#id, 'Project', 'PROJECT_PUBLISH')")
+    public int publishProject(long id, String description, boolean syncWithGit, ProjectPublishOptions options) {
+        ProjectPublishResultDTO projectPublishResultDTO = publish(id, description, syncWithGit, options);
 
         return projectPublishResultDTO.draftProjectVersion();
     }
@@ -643,7 +671,20 @@ public class ProjectFacadeImpl implements ProjectFacade {
     public ProjectPublishResultDTO publishProjectWithDraftWorkflows(
         long id, @Nullable String description, boolean syncWithGit) {
 
-        return publish(id, description, syncWithGit);
+        return publish(id, description, syncWithGit, ProjectPublishOptions.DEFAULT);
+    }
+
+    @Override
+    @Audited(event = ProjectAuditEvents.PROJECT_PUBLISHED, data = {
+        @AuditData(key = "projectId", value = "#id"),
+        @AuditData(key = "projectVersion", value = "#result.draftProjectVersion"),
+        @AuditData(key = "syncWithGit", value = "#syncWithGit")
+    })
+    @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_EDIT') and hasPermission(#id, 'Project', 'PROJECT_PUBLISH')")
+    public ProjectPublishResultDTO publishProjectWithDraftWorkflows(
+        long id, @Nullable String description, boolean syncWithGit, ProjectPublishOptions options) {
+
+        return publish(id, description, syncWithGit, options);
     }
 
     @Override
@@ -665,6 +706,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
             if (codeWorkflowInfo.isPresent()) {
                 projectCodeWorkflowInfoSupplier.restoreCodeWorkflowSource(id, projectVersion);
+
+                restoreProjectContent(id, projectVersion, getCodeProjectContentContributors());
 
                 return;
             }
@@ -708,9 +751,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
             deleteProjectWorkflow(draftProjectWorkflow);
         }
 
-        for (ProjectContentContributor projectContentContributor : projectContentContributors) {
-            projectContentContributor.restoreProjectContent(id, projectVersion);
-        }
+        restoreProjectContent(id, projectVersion, projectContentContributors);
 
         projectService.restoreProjectVersionDates(id, projectVersion);
     }
@@ -744,6 +785,12 @@ public class ProjectFacadeImpl implements ProjectFacade {
         if (!Objects.equals(currentName, project.getName())) {
             renameCodeWorkflowSource(currentProject.getId());
         }
+    }
+
+    @Override
+    @SuppressFBWarnings("EI")
+    public void setApplicationContext(ApplicationContext applicationContext) {
+        this.applicationContext = applicationContext;
     }
 
     private void applyCreateVisibility(Project project, @Nullable ResourceVisibility requestedVisibility) {
@@ -784,7 +831,9 @@ public class ProjectFacadeImpl implements ProjectFacade {
         return CollectionUtils.isEmpty(tags) ? Collections.emptyList() : tagService.save(tags);
     }
 
-    private void duplicateProjectContent(long sourceProjectId, long duplicateProjectId) {
+    private static void duplicateProjectContent(
+        long sourceProjectId, long duplicateProjectId, List<ProjectContentContributor> projectContentContributors) {
+
         for (ProjectContentContributor projectContentContributor : projectContentContributors) {
             projectContentContributor.onProjectDuplicated(sourceProjectId, duplicateProjectId);
         }
@@ -992,6 +1041,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
                 ? Map.of()
                 : projectCodeWorkflowInfoSupplier.getCodeWorkflowLanguages();
 
+            Set<Long> projectIdsWithPublishableContent = getProjectIdsWithPublishableContent(projectIds);
+
             return CollectionUtils.map(
                 projects,
                 project -> {
@@ -1016,11 +1067,26 @@ public class ProjectFacadeImpl implements ProjectFacade {
                         codeWorkflowProjectIds.contains(project.getId()),
                         codeWorkflowLanguages.get(project.getId()));
 
+                    if (projectIdsWithPublishableContent.contains(project.getId())) {
+                        projectDTO = projectDTO.withPublishable(true);
+                    }
+
                     return projectDTO.withUnpublishedChanges(hasUnpublishedChanges(project));
                 });
         } else {
             return CollectionUtils.map(projects, ProjectDTO::new);
         }
+    }
+
+    private Set<Long> getProjectIdsWithPublishableContent(List<Long> projectIds) {
+        Set<Long> projectIdsWithPublishableContent = new HashSet<>();
+
+        for (ProjectContentContributor projectContentContributor : projectContentContributors) {
+            projectIdsWithPublishableContent.addAll(
+                projectContentContributor.getProjectIdsWithPublishableContent(projectIds));
+        }
+
+        return projectIdsWithPublishableContent;
     }
 
     private boolean hasUnpublishedChanges(Project project) {
@@ -1116,6 +1182,9 @@ public class ProjectFacadeImpl implements ProjectFacade {
         if (templateFiles.codeWorkflowLanguage != null) {
             deployCodeWorkflowSource(projectId, templateFiles.codeWorkflowLanguage, templateFiles.codeWorkflowSource);
 
+            importProjectContent(
+                projectId, workspaceId, templateFiles.contentFiles, getCodeProjectContentContributors());
+
             return projectId;
         }
 
@@ -1125,27 +1194,41 @@ public class ProjectFacadeImpl implements ProjectFacade {
             projectWorkflowFacade.addWorkflow(projectId, definition);
         }
 
+        importProjectContent(projectId, workspaceId, templateFiles.contentFiles, projectContentContributors);
+
+        return projectId;
+    }
+
+    private static void importProjectContent(
+        long projectId, long workspaceId, Map<String, byte[]> templateContentFiles,
+        List<ProjectContentContributor> projectContentContributors) {
+
         for (ProjectContentContributor projectContentContributor : projectContentContributors) {
             Map<String, byte[]> contentFiles = getContentFiles(
-                templateFiles.contentFiles, projectContentContributor.getContentDirectory());
+                templateContentFiles, projectContentContributor.getContentDirectory());
 
             if (!contentFiles.isEmpty()) {
                 projectContentContributor.importProjectContent(projectId, workspaceId, contentFiles);
             }
         }
-
-        return projectId;
     }
 
-    private ProjectPublishResultDTO publish(long id, @Nullable String description, boolean syncWithGit) {
-        Project project = projectService.getProject(id);
+    private static void restoreProjectContent(
+        long projectId, int projectVersion, List<ProjectContentContributor> projectContentContributors) {
 
-        int oldProjectVersion = project.getLastProjectVersion();
+        for (ProjectContentContributor projectContentContributor : projectContentContributors) {
+            projectContentContributor.restoreProjectContent(projectId, projectVersion);
+        }
+    }
 
-        List<ProjectWorkflow> oldProjectWorkflows = projectWorkflowService.getProjectWorkflows(
-            project.getId(), oldProjectVersion);
+    private ProjectPublishResultDTO publish(
+        long id, @Nullable String description, boolean syncWithGit, ProjectPublishOptions options) {
 
-        int newProjectVersion = projectService.publishProject(id, description, syncWithGit);
+        int newProjectVersion = projectService.publishProject(id, description, syncWithGit, options);
+
+        int oldProjectVersion = newProjectVersion - 1;
+
+        List<ProjectWorkflow> oldProjectWorkflows = projectWorkflowService.getProjectWorkflows(id, oldProjectVersion);
 
         List<ProjectPublishResultDTO.DraftWorkflow> draftWorkflows = new ArrayList<>();
 
@@ -1157,8 +1240,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
             oldProjectWorkflow.setProjectVersion(newProjectVersion);
             oldProjectWorkflow.setWorkflowId(duplicatedWorkflow.getId());
 
-            projectWorkflowService.publishWorkflow(
-                project.getId(), oldProjectVersion, oldWorkflowId, oldProjectWorkflow);
+            projectWorkflowService.publishWorkflow(id, oldProjectVersion, oldWorkflowId, oldProjectWorkflow);
 
             workflowTestConfigurationService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
             workflowNodeTestOutputService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
@@ -1237,6 +1319,12 @@ public class ProjectFacadeImpl implements ProjectFacade {
         }
     }
 
+    private List<ProjectContentContributor> getCodeProjectContentContributors() {
+        return projectContentContributors.stream()
+            .filter(ProjectContentContributor::isCodeProjectSupported)
+            .toList();
+    }
+
     private Optional<CodeWorkflowSource> fetchCodeWorkflowSource(long projectId) {
         ProjectCodeWorkflowInfoSupplier projectCodeWorkflowInfoSupplier =
             projectCodeWorkflowInfoSupplierProvider.getIfAvailable();
@@ -1307,7 +1395,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
         List<ProjectWorkflow> projectWorkflows = getOrdinaryProjectWorkflows(
             Objects.requireNonNull(project.getId()), project.getLastProjectVersion());
 
-        return new ProjectDTO(
+        ProjectDTO projectDTO = new ProjectDTO(
             getCategory(project), project,
             projectWorkflows.stream()
                 .map(ProjectWorkflow::getId)
@@ -1315,6 +1403,10 @@ public class ProjectFacadeImpl implements ProjectFacade {
             tagService.getTags(project.getTagIds()), codeWorkflowInfo.isPresent(),
             codeWorkflowInfo.map(CodeWorkflowInfo::language)
                 .orElse(null));
+
+        Set<Long> projectIdsWithPublishableContent = getProjectIdsWithPublishableContent(List.of(project.getId()));
+
+        return projectIdsWithPublishableContent.isEmpty() ? projectDTO : projectDTO.withPublishable(true);
     }
 
     record ProjectInfo(String name, String description) {

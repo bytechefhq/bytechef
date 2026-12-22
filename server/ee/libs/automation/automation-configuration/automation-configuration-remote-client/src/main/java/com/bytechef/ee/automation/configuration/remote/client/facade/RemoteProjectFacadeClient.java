@@ -16,6 +16,7 @@ import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedProjectDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.Collection;
@@ -141,8 +142,20 @@ public class RemoteProjectFacadeClient implements ProjectFacade {
     }
 
     @Override
+    public int publishProject(long id, String description, boolean syncWithGit, ProjectPublishOptions options) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public ProjectPublishResultDTO publishProjectWithDraftWorkflows(
         long id, String description, boolean syncWithGit) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public ProjectPublishResultDTO publishProjectWithDraftWorkflows(
+        long id, String description, boolean syncWithGit, ProjectPublishOptions options) {
 
         throw new UnsupportedOperationException();
     }

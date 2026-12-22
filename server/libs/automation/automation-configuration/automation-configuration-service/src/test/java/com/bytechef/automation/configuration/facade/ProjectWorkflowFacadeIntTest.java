@@ -49,6 +49,8 @@ import com.bytechef.automation.configuration.repository.ProjectWorkflowRepositor
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
+import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
+import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier.CodeWorkflowInfo;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
@@ -143,6 +145,9 @@ class ProjectWorkflowFacadeIntTest {
     private WorkflowTestConfigurationService workflowTestConfigurationService;
 
     @MockitoBean
+    private ProjectCodeWorkflowInfoSupplier projectCodeWorkflowInfoSupplier;
+
+    @MockitoBean
     private SharedTemplateFileStorage sharedTemplateFileStorage;
 
     @MockitoBean
@@ -205,6 +210,33 @@ class ProjectWorkflowFacadeIntTest {
             .isEqualTo(Map.of("count", "42"));
         assertThat(workflowTestConfigurationService.getWorkflowTestConfigurationInputs(workflowId, 0))
             .isEqualTo(Map.of("count", "42"));
+    }
+
+    @Test
+    void testAVisualWorkflowIsRefusedInACodeProject() {
+        Project project = new Project();
+
+        project.setName("Test Code Project");
+        project.setWorkspaceId(workspace.getId());
+
+        long projectId = projectRepository.save(project)
+            .getId();
+
+        ProjectWorkflow projectWorkflow = projectWorkflowFacade.addWorkflow(
+            projectId, "{\"label\":\"From the source\",\"tasks\":[]}");
+
+        when(projectCodeWorkflowInfoSupplier.fetchCodeWorkflowInfo(projectId))
+            .thenReturn(Optional.of(new CodeWorkflowInfo("JAVASCRIPT")));
+
+        assertThatThrownBy(
+            () -> projectWorkflowFacade.addWorkflow(projectId, "{\"label\":\"Visual\",\"tasks\":[]}"))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("is a code project");
+        assertThatThrownBy(
+            () -> projectWorkflowFacade.duplicateWorkflow(projectId, projectWorkflow.getWorkflowId()))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("is a code project");
+        assertThat(projectWorkflowService.getProjectWorkflows(projectId)).hasSize(1);
     }
 
     @Test

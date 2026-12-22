@@ -19,6 +19,7 @@ package com.bytechef.automation.configuration.service;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.time.Instant;
@@ -70,6 +71,9 @@ public interface ProjectService {
     List<Long> getWorkspaceProjectIds(long workspaceId, Set<ProjectOwner> excludedProjectOwners);
 
     int publishProject(long id, @Nullable String description, boolean syncWithGit);
+
+    int publishProject(
+        long id, @Nullable String description, boolean syncWithGit, ProjectPublishOptions options);
 
     void removeProjectVersion(long id, int projectVersion);
 

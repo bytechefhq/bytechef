@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Set;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,15 +51,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ProjectVersionWorkflowChangeFacadeImpl implements ProjectVersionWorkflowChangeFacade {
 
+    private final ApplicationContext applicationContext;
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
     private final WorkflowDefinitionDiffService workflowDefinitionDiffService;
     private final WorkflowService workflowService;
 
     ProjectVersionWorkflowChangeFacadeImpl(
-        ProjectService projectService, ProjectWorkflowService projectWorkflowService,
-        WorkflowDefinitionDiffService workflowDefinitionDiffService, WorkflowService workflowService) {
+        ApplicationContext applicationContext, ProjectService projectService,
+        ProjectWorkflowService projectWorkflowService, WorkflowDefinitionDiffService workflowDefinitionDiffService,
+        WorkflowService workflowService) {
 
+        this.applicationContext = applicationContext;
         this.projectService = projectService;
         this.projectWorkflowService = projectWorkflowService;
         this.workflowDefinitionDiffService = workflowDefinitionDiffService;
@@ -115,7 +119,9 @@ public class ProjectVersionWorkflowChangeFacadeImpl implements ProjectVersionWor
 
         return VersionWorkflowChangeCalculator.hasChanges(
             fetchWorkflows(baseProjectWorkflows, workflowsById), fetchWorkflows(draftProjectWorkflows, workflowsById),
-            workflowDefinitionDiffService);
+            workflowDefinitionDiffService) ||
+            ProjectContentChanges.hasUnpublishedChanges(
+                applicationContext, projectId, draftProjectVersion, baseVersion);
     }
 
     private static List<Integer> getVersions(Project project) {

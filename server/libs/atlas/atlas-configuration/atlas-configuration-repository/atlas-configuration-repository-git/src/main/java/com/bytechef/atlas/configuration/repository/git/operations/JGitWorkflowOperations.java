@@ -20,12 +20,15 @@ package com.bytechef.atlas.configuration.repository.git.operations;
 
 import com.bytechef.atlas.configuration.constant.WorkflowConstants;
 import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.exception.WorkflowErrorType;
 import com.bytechef.atlas.configuration.workflow.mapper.WorkflowResource;
 import com.bytechef.commons.util.CollectionUtils;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.File;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -38,9 +41,14 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.eclipse.jgit.api.CloneCommand;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.GitCommand;
 import org.eclipse.jgit.api.LsRemoteCommand;
+import org.eclipse.jgit.api.PushCommand;
+import org.eclipse.jgit.api.TransportCommand;
+import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.dircache.DirCacheIterator;
 import org.eclipse.jgit.lib.AbbreviatedObjectId;
 import org.eclipse.jgit.lib.Constants;
@@ -69,6 +77,7 @@ public class JGitWorkflowOperations implements GitWorkflowOperations {
 
     private static final String LATEST = "latest";
     private static final ConcurrentHashMap<String, ReentrantLock> TENANT_LOCKS = new ConcurrentHashMap<>();
+    private static final int TIMEOUT_SECONDS = 60;
 
     private final String branch;
     private final List<String> contentDirectories;
@@ -154,13 +163,15 @@ public class JGitWorkflowOperations implements GitWorkflowOperations {
 
             lsRemoteCommand.setCredentialsProvider(new UsernamePasswordCredentialsProvider(username, password));
 
-            Collection<Ref> refs = lsRemoteCommand.call();
+            Collection<Ref> refs = call(lsRemoteCommand);
 
             return refs.stream()
                 .map(ref -> ref.getName()
                     .replace("refs/heads/", ""))
                 .sorted()
                 .collect(Collectors.toList());
+        } catch (ConfigurationException e) {
+            throw e;
         } catch (Exception e) {
             throw new RuntimeException("Failed to fetch remote branches", e);
         }
@@ -246,16 +257,39 @@ public class JGitWorkflowOperations implements GitWorkflowOperations {
 
                 String latestCommitHash = latestRevCommit.getName();
 
-                git.push()
-                    .setCredentialsProvider(new UsernamePasswordCredentialsProvider(username, password))
-                    .call();
+                PushCommand pushCommand = git.push()
+                    .setCredentialsProvider(new UsernamePasswordCredentialsProvider(username, password));
+
+                call(pushCommand);
 
                 return latestCommitHash;
+            } catch (ConfigurationException e) {
+                throw e;
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
         } finally {
             lock.unlock();
+        }
+    }
+
+    private static <C extends GitCommand<T>, T> T call(TransportCommand<C, T> transportCommand)
+        throws GitAPIException {
+
+        transportCommand.setTimeout(TIMEOUT_SECONDS);
+
+        try {
+            return transportCommand.call();
+        } catch (GitAPIException e) {
+            if (ExceptionUtils.indexOfType(e, InterruptedIOException.class) >= 0) {
+                log.warn("The Git server did not answer within {} seconds", TIMEOUT_SECONDS);
+
+                throw new ConfigurationException(
+                    "The Git server did not answer within %d seconds".formatted(TIMEOUT_SECONDS),
+                    WorkflowErrorType.GIT_SERVER_TIMEOUT);
+            }
+
+            throw e;
         }
     }
 
@@ -407,8 +441,10 @@ public class JGitWorkflowOperations implements GitWorkflowOperations {
                 cloneCommand.setCredentialsProvider(new UsernamePasswordCredentialsProvider(username, password));
             }
 
-            try (Git git = cloneCommand.call()) {
+            try (Git git = call(cloneCommand)) {
                 return git.getRepository();
+            } catch (ConfigurationException e) {
+                throw e;
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }

@@ -16,6 +16,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowCon
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -261,7 +262,14 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'PROJECT_CREATE') and "
         + "hasPermission(#workspaceId, 'Workspace', 'PROJECT_PUBLISH')")
     public void save(long workspaceId, byte[] bytes, Language language) {
-        publish(workspaceId, bytes, language);
+        save(workspaceId, bytes, language, ProjectPublishOptions.DEFAULT);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'PROJECT_CREATE') and "
+        + "hasPermission(#workspaceId, 'Workspace', 'PROJECT_PUBLISH')")
+    public void save(long workspaceId, byte[] bytes, Language language, ProjectPublishOptions options) {
+        publish(workspaceId, bytes, language, options);
     }
 
     @Override
@@ -269,7 +277,18 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
         + "hasPermission(#workspaceId, 'Workspace', 'PROJECT_PUBLISH') and "
         + "(!#enable or hasPermission(#workspaceId, 'Workspace', 'DEPLOYMENT_CREATE'))")
     public void save(long workspaceId, byte[] bytes, Language language, Environment environment, boolean enable) {
-        PublishedProject publishedProject = publish(workspaceId, bytes, language);
+        save(workspaceId, bytes, language, environment, enable, ProjectPublishOptions.DEFAULT);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'PROJECT_CREATE') and "
+        + "hasPermission(#workspaceId, 'Workspace', 'PROJECT_PUBLISH') and "
+        + "(!#enable or hasPermission(#workspaceId, 'Workspace', 'DEPLOYMENT_CREATE'))")
+    public void save(
+        long workspaceId, byte[] bytes, Language language, Environment environment, boolean enable,
+        ProjectPublishOptions options) {
+
+        PublishedProject publishedProject = publish(workspaceId, bytes, language, options);
 
         if (enable) {
             enableProjectVersion(publishedProject.project(), publishedProject.projectVersion(), environment);
@@ -446,7 +465,9 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
         return codeWorkflowFileStorage.readCodeWorkflowFileBytes(codeWorkflowContainer.getWorkflows());
     }
 
-    private PublishedProject publish(long workspaceId, byte[] bytes, Language language) {
+    private PublishedProject publish(
+        long workspaceId, byte[] bytes, Language language, ProjectPublishOptions options) {
+
         if (language == Language.RUBY) {
             throw new ConfigurationException(
                 "Uploading of Ruby code workflows is temporarily disabled",
@@ -483,7 +504,7 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
             project = createProject(workspaceId, projectDefinition);
         }
 
-        int projectVersion = deployInto(project, projectDefinition, bytes, language);
+        int projectVersion = deployInto(project, projectDefinition, bytes, language, options);
 
         return new PublishedProject(project, projectVersion);
     }
@@ -561,12 +582,15 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
         return content;
     }
 
-    private int deployInto(Project project, ProjectDefinition projectDefinition, byte[] bytes, Language language) {
+    private int deployInto(
+        Project project, ProjectDefinition projectDefinition, byte[] bytes, Language language,
+        ProjectPublishOptions options) {
+
         int projectVersion = project.getLastProjectVersion();
 
         projectCodeWorkflowDraftFacade.saveDraft(project, projectDefinition, bytes, language);
 
-        projectFacade.publishProject(Objects.requireNonNull(project.getId()), null, false);
+        projectFacade.publishProject(Objects.requireNonNull(project.getId()), null, false, options);
 
         return projectVersion;
     }
