@@ -173,7 +173,7 @@ Tasks inbox section). Load-bearing pieces:
   the `WEBHOOK_RESPONSE`-tagged task) before the terminal status event.
 - **Sync callers cannot pause.**
   - `SuspendingTasks` (`platform-workflow-execution-api`) tells the steps that can pause a run: `approval/`, `wait/`
-    and `waitForApproval/` tasks, and AI agents with an `approvalGate` or an `approval/v<n>/requestApproval` tool
+    and `waitForApproval/` tasks, and AI agents with an `approvalToolGate` or an `approval/v<n>/requestApproval` tool
     element anywhere in their cluster elements. Subflow tools and Ask User Question are left out on purpose: in a sync
     run the first runs its child inline and the second answers without pausing.
   - Chats stream a workflow that can pause, whether or not one of its actions streams: `hasSseStreamResponse` is true
@@ -238,8 +238,8 @@ Tasks inbox section). Load-bearing pieces:
 
 ## AI-agent approval gate
 
-- **The gate is a cluster element.** `aiAgentUtils/v1/approvalGate` (`AiAgentUtilsApprovalGate`, TOOLS type, titled
-  "Approval Gate Tool") is registered in `AiAgentUtilsComponentHandler` with two child types: `TOOLS` (what it gates)
+- **The gate is a cluster element.** `aiAgentUtils/v1/approvalToolGate` (`AiAgentUtilsApprovalToolGate`, TOOLS type, titled
+  "Approval Tool Gate") is registered in `AiAgentUtilsComponentHandler` with two child types: `TOOLS` (what it gates)
   and `APPROVAL_CHANNELS` (where requests go). Its properties are `name` (required) and
   `approvalExpiresIn`/`approvalExpiresInUnit` (`ToolConstants`; blank means 60 days). It builds its children through
   `ClusterElementToolCallbacks` and returns them already wrapped in `ApprovalGateToolCallback`, so the agent action
@@ -285,7 +285,7 @@ Tasks inbox section). Load-bearing pieces:
   - `WorkflowValidator.validateMcpToolPermissions` warns when Ask first has no gate, or when a gate has nothing to ask.
   - A tool is read-only only when the server says so and its name is in `knownReadOnlyTools`, stored when a person saves.
 - **Placement rules, enforced twice.** `WorkflowValidator.validateApprovalGatePlacement` reports these as save-time
-  errors, attributed to a node. `AiAgentUtilsApprovalGate.checkGatableChild` and `AiAgentUtilsTaskTool.checkSubagentTools`
+  errors, attributed to a node. `AiAgentUtilsApprovalToolGate.checkGatableChild` and `AiAgentUtilsTaskTool.checkSubagentTools`
   reject the same cases at run time, before the agent runs. The rules apply recursively through nested task tools:
   - no `requestApproval` under a gate (it already raises its own approval);
   - no gate under a gate;
@@ -295,5 +295,5 @@ Tasks inbox section). Load-bearing pieces:
     ChatClient and the suspend orphaned.
 - **Chat-only gate warning.** `validateChatOnlyApprovalChannels` also warns, attributed to the gate node, when a
   workflow with no `chat/` trigger has a gate whose channels are chat-only or **absent** (absent defaults to chat).
-- **Client.** `useAiAgentTools` groups tools nested in an `approvalGate` into `toolGroups` with the gate's label and
+- **Client.** `useAiAgentTools` groups tools nested in an `approvalToolGate` into `toolGroups` with the gate's label and
   channel labels. Ungated tools stay in `tools`.

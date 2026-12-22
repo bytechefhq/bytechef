@@ -426,7 +426,7 @@ Outlook 365, SMTP email, WhatsApp via Meta/Twilio/Infobip, SMS via Twilio/Infobi
 only when every configured channel fails. Besides the chat card, five resolve in place through a signed interactivity
 callback: Slack, Discord, Telegram, WhatsApp (Meta) and Mattermost.
 
-The gate is the `aiAgentUtils/v1/approvalGate` cluster element. It wraps every tool nested in it in
+The gate is the `aiAgentUtils/v1/approvalToolGate` cluster element. It wraps every tool nested in it in
 `ApprovalGateToolCallback`, which suspends via the sentinel protocol. On resume, an approved call runs the original
 arguments, and any calls the suspend deferred are issued again (`DeferredToolCallReplay`). A gate inside a gate,
 `requestApproval` inside a gate, and either of them under a subagent are rejected both by `WorkflowValidator` and at

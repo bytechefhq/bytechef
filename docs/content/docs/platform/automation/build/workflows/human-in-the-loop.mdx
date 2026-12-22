@@ -198,9 +198,9 @@ Later steps read the value as `${approval_1.discount}`.
 
 **Request Approval** is also a tool. Attach it to an AI Agent under **Tools**. When the agent calls it, the run pauses, the channels notify the approver, and the response is returned to the agent as the tool result.
 
-### Approval Gate
+### Approval Tool Gate
 
-The **Approval Gate Tool** (AI Agent Utils) requires approval before the agent calls specific tools. Attach the gate to the agent under **Tools**, then attach the tools to protect beneath the gate.
+The **Approval Tool Gate** (AI Agent Utils) requires approval before the agent calls specific tools. Attach the gate to the agent under **Tools**, then attach the tools to protect beneath the gate.
 
 - Each call to a gated tool pauses the run and shows the reviewer the tool name, the arguments chosen by the model, and the inputs set in the tool's configuration. Passwords, code and nested values are listed by name only.
 - **Approve** runs the call with exactly those arguments.
@@ -279,7 +279,7 @@ A reconciliation job runs every 15 minutes and corrects tasks whose run state ch
 | Stop | Stopping a run that waits on an approval cancels the approval. |
 | Restart | Restarting a run that waits on an approval returns HTTP `409`. |
 | Editor test run | The step suspends but sends nothing to channels. Open the returned `formUrl` manually. The Request Approval tool returns a result stating that it cannot be approved in the editor. |
-| Synchronous runs | A workflow that contains a step that can pause the run (an approval step, a wait step, or an agent with an Approval Gate) is rejected before it starts when called synchronously. |
+| Synchronous runs | A workflow that contains a step that can pause the run (an approval step, a wait step, or an agent with an Approval Tool Gate) is rejected before it starts when called synchronously. |
 
 There are no reminders or escalation. An expired approval fails the run, which triggers `JOB_FAILED` notifications.
 
