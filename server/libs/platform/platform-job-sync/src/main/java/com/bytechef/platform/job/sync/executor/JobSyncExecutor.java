@@ -136,6 +136,10 @@ public class JobSyncExecutor {
     private final Cache<String, CopyOnWriteArrayList<Consumer<TaskExecutionCompleteEvent>>> taskExecutionCompleteListeners =
         createCache();
     private final Map<String, PendingTaskStartedEvents> pendingTaskStartedEvents = new ConcurrentHashMap<>();
+    private final Cache<String, Boolean> stopRequests = Caffeine.newBuilder()
+        .expireAfterWrite(10, TimeUnit.MINUTES)
+        .maximumSize(1000)
+        .build();
     private final Cache<String, CountDownLatch> suspendedEventLatches = Caffeine.newBuilder()
         .expireAfterAccess(10, TimeUnit.MINUTES)
         .maximumSize(1000)
@@ -267,7 +271,7 @@ public class JobSyncExecutor {
             event -> taskCoordinator.onResumeJobEvent((ResumeJobEvent) event));
         receive(
             memoryMessageBroker, TaskCoordinatorMessageRoute.JOB_START_EVENTS,
-            event -> taskCoordinator.onStartJobEvent((StartJobEvent) event));
+            event -> handleCoordinatorJobStartEvent((StartJobEvent) event, taskCoordinator));
         receive(
             memoryMessageBroker, TaskCoordinatorMessageRoute.JOB_STOP_EVENTS,
             event -> handleCoordinatorJobStopEvent((StopJobEvent) event, taskCoordinator));
@@ -699,8 +703,28 @@ public class JobSyncExecutor {
         }
     }
 
+    private void handleCoordinatorJobStartEvent(StartJobEvent event, TaskCoordinator taskCoordinator) {
+        long jobId = event.getJobId();
+
+        boolean stopRequested = takeStopRequest(jobId);
+
+        if (!stopRequested) {
+            taskCoordinator.onStartJobEvent(event);
+
+            stopRequested = takeStopRequest(jobId);
+        }
+
+        if (stopRequested) {
+            stopUnfinishedJob(jobId, taskCoordinator);
+        }
+    }
+
     private void handleCoordinatorJobStopEvent(StopJobEvent event, TaskCoordinator taskCoordinator) {
-        Optional<Job> jobOptional = jobService.fetchJob(event.getJobId());
+        long jobId = event.getJobId();
+
+        stopRequests.put(getKey(jobId), true);
+
+        Optional<Job> jobOptional = jobService.fetchJob(jobId);
 
         if (jobOptional.isEmpty()) {
             return;
@@ -710,15 +734,35 @@ public class JobSyncExecutor {
 
         if (job.getStatus() != Job.Status.STARTED) {
             if (log.isDebugEnabled()) {
-                log.debug(
-                    "Skipping stop event for job id={} as it is already in status {}", event.getJobId(),
-                    job.getStatus());
+                log.debug("Skipping stop event for job id={} as it is in status {}", jobId, job.getStatus());
             }
 
             return;
         }
 
-        taskCoordinator.onStopJobEvent(event);
+        if (takeStopRequest(jobId)) {
+            taskCoordinator.onStopJobEvent(event);
+        }
+    }
+
+    private void stopUnfinishedJob(long jobId, TaskCoordinator taskCoordinator) {
+        Optional<Job> jobOptional = jobService.fetchJob(jobId);
+
+        if (jobOptional.isEmpty()) {
+            return;
+        }
+
+        Job job = jobOptional.get();
+
+        if (job.getStatus() == Job.Status.CREATED || job.getStatus() == Job.Status.STARTED) {
+            taskCoordinator.onStopJobEvent(new StopJobEvent(jobId));
+        }
+    }
+
+    private boolean takeStopRequest(long jobId) {
+        Map<String, Boolean> stopRequestMap = stopRequests.asMap();
+
+        return stopRequestMap.remove(getKey(jobId)) != null;
     }
 
     private void handleCoordinatorTaskExecutionCompleteEvent(
