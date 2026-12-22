@@ -1,4 +1,5 @@
 import {FieldType, PRODUCTION_ENVIRONMENT, toEnvironmentName} from '@/shared/constants';
+import {ApprovalForm} from '@/shared/middleware/platform/workflow/execution';
 import {useResumeJobMutation} from '@/shared/mutations/platform/resumeJobs.mutations';
 import {useGetApprovalFormQuery} from '@/shared/queries/platform/approvalForms.queries';
 import {useEffect, useMemo, useState} from 'react';
@@ -47,6 +48,8 @@ export const toSubmittedValues = (
 };
 
 interface UseApprovalFormOptionsI {
+    approvalForm?: ApprovalForm;
+
     onSubmitted?: (approved: boolean) => void;
 
     submitOverride?: (data: Record<string, unknown>, approved: boolean) => Promise<void>;
@@ -58,7 +61,11 @@ export default function useApprovalForm(id: string | undefined, options?: UseApp
     const [overrideSubmitted, setOverrideSubmitted] = useState(false);
     const [overrideSubmitting, setOverrideSubmitting] = useState(false);
 
-    const {data: definition, error, isLoading: loading} = useGetApprovalFormQuery(id ?? '');
+    const {
+        data: fetchedDefinition,
+        error,
+        isLoading: loading,
+    } = useGetApprovalFormQuery(id ?? '', options?.approvalForm ? false : undefined);
 
     const resumeJobMutation = useResumeJobMutation();
 
@@ -66,6 +73,8 @@ export default function useApprovalForm(id: string | undefined, options?: UseApp
         defaultValues: {},
         mode: 'onSubmit',
     });
+
+    const definition = options?.approvalForm ?? fetchedDefinition;
 
     const uiDefinition = useMemo(() => {
         if (!definition) {

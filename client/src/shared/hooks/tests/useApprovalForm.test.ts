@@ -1,4 +1,5 @@
 import {FieldType} from '@/shared/constants';
+import {ApprovalFormFromJSON} from '@/shared/middleware/platform/workflow/execution';
 import {act, renderHook} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -75,6 +76,18 @@ describe('useApprovalForm', () => {
         resumeJobMutationState.isSuccess = false;
         useGetApprovalFormQueryMock.mockReset();
         useGetApprovalFormQueryMock.mockReturnValue({data: definition, error: null, isLoading: false});
+    });
+
+    it('uses a form it is given instead of fetching it', () => {
+        useGetApprovalFormQueryMock.mockReturnValue({data: undefined, error: null, isLoading: false});
+
+        const approvalForm = ApprovalFormFromJSON(definition);
+
+        const {result} = renderHook(() => useApprovalForm('abc123', {approvalForm}));
+
+        expect(useGetApprovalFormQueryMock).toHaveBeenLastCalledWith('abc123', false);
+        expect(result.current.uiDefinition?.inputs).toHaveLength(3);
+        expect(result.current.form.getValues()).toEqual({amount: '5', urgent: true});
     });
 
     it('derives the ui definition and seeds the form defaults from the inputs', () => {

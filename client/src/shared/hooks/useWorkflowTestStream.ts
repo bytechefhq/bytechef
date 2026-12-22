@@ -16,6 +16,7 @@ import {WorkflowTestExecutionFromJSON} from '@/shared/middleware/platform/workfl
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {AskUserQuestionEventI, formatAskUserQuestionMessage} from '@/shared/util/assistant-message-utils';
 import {hasWorkingWorkflowTestRun, registerWorkflowTestRun} from '@/shared/util/mountedWorkflowTestRuns';
+import {type ProblemDetailI} from '@/shared/util/problem-detail-utils';
 import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
 import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {extractStreamChunk} from '@/shared/util/stream-utils';
@@ -32,7 +33,7 @@ export interface UseWorkflowTestStreamProps {
     onRunRestored?: () => void;
     onError?: (errorMessage?: string) => void;
     onRequestAbort?: (request: SSERequestType) => void;
-    onRequestError?: (status: number | null, errorCode?: string) => boolean;
+    onRequestError?: (status: number | null, problemDetail?: ProblemDetailI | null) => boolean;
     onRequestSuccess?: () => void;
     onStart?: (jobId: string) => void;
     onStreamEnd?: () => void;
@@ -514,8 +515,8 @@ export function useWorkflowTestStream({
             }
         },
         onRequestAbort,
-        onRequestError: (status, _request, errorCode) => {
-            const consumed = onRequestError?.(status, errorCode) ?? false;
+        onRequestError: (status, _request, problemDetail) => {
+            const consumed = onRequestError?.(status, problemDetail) ?? false;
 
             setRequestErrorConsumed(consumed);
 

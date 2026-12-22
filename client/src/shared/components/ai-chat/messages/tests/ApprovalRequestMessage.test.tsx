@@ -13,17 +13,25 @@ const {mutateAsyncMock} = vi.hoisted(() => ({
 
 vi.mock('@/shared/components/approval-form/ApprovalForm', () => ({
     default: ({
+        approvalForm,
+        disabled,
         id,
         submitHandler,
     }: {
+        approvalForm?: {inputs?: {fieldLabel?: string}[]};
+        disabled?: boolean;
         id: string | undefined;
         submitHandler?: (data: Record<string, unknown>, approved: boolean) => Promise<void>;
     }) => (
         <div data-testid="approval-form">
             {id}
 
+            {approvalForm?.inputs?.map(({fieldLabel}) => (
+                <span key={fieldLabel}>{fieldLabel}</span>
+            ))}
+
             {submitHandler && (
-                <button onClick={() => submitHandler({amount: 5}, false)} type="button">
+                <button disabled={disabled} onClick={() => submitHandler({amount: 5}, false)} type="button">
                     Submit form
                 </button>
             )}
@@ -290,8 +298,7 @@ describe('ApprovalRequestMessage', () => {
     });
 
     describe('in a test run', () => {
-        const INPUTS_NOTE =
-            'This approval has inputs, which test runs do not support yet. Approve or deny without them.';
+        const INPUTS = [{fieldLabel: 'Amount', fieldName: 'amount', fieldType: 9}];
 
         const CHAT_CHANNEL = {clusterElementName: 'chat', componentName: 'chat', label: 'Chat'};
         const GMAIL_CHANNEL = {clusterElementName: 'gmail', componentName: 'googleMail', label: 'Gmail'};
@@ -326,12 +333,11 @@ describe('ApprovalRequestMessage', () => {
             };
 
         it('shows the notes between the description and the comment, without the expiry', () => {
-            render(toTestRunCard({inputs: [{name: 'amount'}]}), {wrapper: toResolution(true)});
+            render(toTestRunCard(), {wrapper: toResolution(true)});
 
             const elements = [
                 screen.getByText('Send email: approve tool call GMAIL_SEND'),
                 screen.getByText('{"to": "a@example.com"}'),
-                screen.getByText(INPUTS_NOTE),
                 screen.getByText('In a deployed run, this request also goes to Slack and Gmail.'),
                 screen.getByLabelText('Comment (optional)'),
                 screen.getByRole('button', {name: 'Approve'}),
@@ -369,10 +375,41 @@ describe('ApprovalRequestMessage', () => {
             }
         });
 
-        it('leaves out the inputs note when the list of inputs is empty', () => {
+        it('shows the form of an approval with inputs after the notes', async () => {
+            const resolveApproval = vi.fn().mockResolvedValue(undefined);
+
+            render(toTestRunCard({inputs: INPUTS, workflowLabel: 'Refund customer'}), {
+                wrapper: toResolution(true, resolveApproval),
+            });
+
+            const form = screen.getByTestId('approval-form');
+
+            expect(form).toHaveTextContent('Amount');
+            expect(screen.getByText(/^In a deployed run/).compareDocumentPosition(form)).toBe(
+                Node.DOCUMENT_POSITION_FOLLOWING
+            );
+            expect(screen.getByText(/^Asked by the called workflow/)).toBeInTheDocument();
+            expect(screen.queryByLabelText('Comment (optional)')).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Approve'})).not.toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole('button', {name: 'Submit form'}));
+
+            expect(await screen.findByRole('status')).toHaveTextContent('Discarded.');
+            expect(resolveApproval).toHaveBeenCalledWith('abc123', {amount: 5, approved: false});
+            expect(screen.queryByTestId('approval-form')).not.toBeInTheDocument();
+        });
+
+        it('disables the form of an ended run', () => {
+            render(toTestRunCard({inputs: INPUTS}), {wrapper: toResolution(false)});
+
+            expect(screen.getByRole('button', {name: 'Submit form'})).toBeDisabled();
+            expect(screen.getByText(TEST_RUN_ENDED_MESSAGE)).toBeInTheDocument();
+        });
+
+        it('shows no form when the list of inputs is empty', () => {
             render(toTestRunCard({hasInputs: true, inputs: []}), {wrapper: toResolution(true)});
 
-            expect(screen.queryByText(INPUTS_NOTE)).not.toBeInTheDocument();
+            expect(screen.queryByTestId('approval-form')).not.toBeInTheDocument();
             expect(screen.getByLabelText('Comment (optional)')).toBeEnabled();
         });
 
@@ -395,17 +432,16 @@ describe('ApprovalRequestMessage', () => {
         });
 
         it('shows only the decision once it is resolved', async () => {
-            render(toTestRunCard({inputs: [{name: 'amount'}]}), {wrapper: toResolution(true)});
+            render(toTestRunCard(), {wrapper: toResolution(true)});
 
             fireEvent.click(screen.getByRole('button', {name: 'Approve'}));
 
             expect(await screen.findByRole('status')).toHaveTextContent('Approved');
-            expect(screen.queryByText(INPUTS_NOTE)).not.toBeInTheDocument();
             expect(screen.queryByText(/^In a deployed run/)).not.toBeInTheDocument();
         });
 
         it('disables the card of an ended run and keeps its notes', () => {
-            render(toTestRunCard({inputs: [{name: 'amount'}]}), {wrapper: toResolution(false)});
+            render(toTestRunCard(), {wrapper: toResolution(false)});
 
             const approveButton = screen.getByRole('button', {name: 'Approve'});
             const endedText = screen.getByText(TEST_RUN_ENDED_MESSAGE);
@@ -413,7 +449,6 @@ describe('ApprovalRequestMessage', () => {
             expect(approveButton).toBeDisabled();
             expect(screen.getByRole('button', {name: 'Discard'})).toBeDisabled();
             expect(screen.getByLabelText('Comment (optional)')).toBeDisabled();
-            expect(screen.getByText(INPUTS_NOTE)).toBeInTheDocument();
             expect(screen.getByText(/^In a deployed run/)).toBeInTheDocument();
             expect(approveButton.compareDocumentPosition(endedText)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
         });
