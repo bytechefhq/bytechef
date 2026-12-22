@@ -109,7 +109,7 @@ class CopilotAgentMcpContributorConfigurationTest {
     @Test
     void testSpecialistsThatBuildAgentsComponentsAndMcpServersBelongToTheirAreas() {
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
-            emptyProvider(), mock(AgentToolCatalog.class), workspaceFacade);
+            emptyProvider(), mock(AgentToolCatalog.class), emptyProvider(), workspaceFacade);
 
         assertThat(contributor.getToolArea("buildAiAgent")).isEqualTo(ManagementMcpToolArea.AI_AGENTS);
         assertThat(contributor.getToolArea("buildCustomComponent")).isEqualTo(ManagementMcpToolArea.CUSTOM_COMPONENTS);

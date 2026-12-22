@@ -101,7 +101,7 @@ class ManagementMcpInstructionsTest {
 
     @Test
     void testInstructionsSayThatAnAdminMaySwitchToolsOff() {
-        String instructions = ManagementMcpInstructions.build(List.of(), List.of());
+        String instructions = ManagementMcpInstructions.build(List.of(), List.of(), List.of());
 
         assertThat(instructions).contains("An admin can switch tools off", "Settings → MCP Server → Tools");
     }

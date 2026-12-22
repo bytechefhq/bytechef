@@ -719,7 +719,8 @@ class AppLoopToolsIntTest {
         public String call(String toolInput, ToolContext toolContext) {
             WorkflowInfo workflowInfo = projectWorkflowTools.getWorkflow(workflowId, toolContext);
 
-            projectWorkflowTools.updateWorkflow(workflowId, definition, workflowInfo.version(), null, toolContext);
+            projectWorkflowTools.updateWorkflow(
+                workflowId, definition, workflowInfo.version(), null, null, toolContext);
 
             return "Built the workflow.";
         }

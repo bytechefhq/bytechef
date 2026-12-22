@@ -1158,9 +1158,10 @@ class ProjectWorkflowToolsTest {
 
             ProjectWorkflowTools tools = newTools();
 
-            assertThatCode(() -> tools.updateWorkflow(OWN_WORKFLOW_ID, DEFINITION, 1, null, null, allowListToolContext()))
-                .isInstanceOf(ExecutionException.class)
-                .hasMessage(notAllowedMessage);
+            assertThatCode(
+                () -> tools.updateWorkflow(OWN_WORKFLOW_ID, DEFINITION, 1, null, null, allowListToolContext()))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasMessage(notAllowedMessage);
 
             verifyNoInteractions(componentDefinitionFacade);
         }
@@ -1896,7 +1897,8 @@ class ProjectWorkflowToolsTest {
 
         @Test
         void testUpdateWorkflowSavesTheResultOfTheOperations() {
-            WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, null, toolContext);
+            WorkflowSaveInfo workflowSaveInfo =
+                tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, null, toolContext);
 
             assertThat(workflowSaveInfo.version()).isEqualTo(4);
             assertThat(workflowSaveInfo.changed()).containsExactly("slack_1");
@@ -2032,7 +2034,8 @@ class ProjectWorkflowToolsTest {
                     List.of("The workflow has no label"),
                     List.of(missingConnectionIssue("slack_1"), missingConnectionIssue("slack_2"))));
 
-            WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, null, toolContext);
+            WorkflowSaveInfo workflowSaveInfo =
+                tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, null, toolContext);
 
             assertThat(workflowSaveInfo.warnings()).containsExactly(
                 "slack_1: 'text' changed", "The workflow has no label", "[slack_1] " + missingConnection);
@@ -2052,7 +2055,8 @@ class ProjectWorkflowToolsTest {
                     List.of("[slack_2] " + missingConnection, "[slack_3] " + missingConnection), List.of(),
                     List.of(missingConnectionIssue("slack_2"), missingConnectionIssue("slack_3"))));
 
-            WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, null, toolContext);
+            WorkflowSaveInfo workflowSaveInfo =
+                tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, null, toolContext);
 
             assertThat(workflowSaveInfo.warnings()).containsExactly(
                 "slack_1: 'text' changed", "[slack_3] " + missingConnection);
@@ -2079,7 +2083,8 @@ class ProjectWorkflowToolsTest {
             when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
                 .thenReturn(new WorkflowEditResult(EDITED, false, List.of(), List.of(), List.of(), List.of()));
 
-            WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, null, toolContext);
+            WorkflowSaveInfo workflowSaveInfo =
+                tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, null, toolContext);
 
             assertThat(workflowSaveInfo.version()).isEqualTo(3);
             assertThat(workflowSaveInfo.changed()).isEmpty();
@@ -2186,7 +2191,8 @@ class ProjectWorkflowToolsTest {
 
         @Test
         void testParameterOperationsReturnTheSameJsonAsBefore() {
-            WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, null, toolContext);
+            WorkflowSaveInfo workflowSaveInfo =
+                tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, null, toolContext);
 
             assertThat(
                 JsonUtils.readTree(JsonUtils.write(workflowSaveInfo))
@@ -2210,7 +2216,8 @@ class ProjectWorkflowToolsTest {
                     List.of("[aiAgent_1] " + missingConnection, "[slack_1] " + missingConnection), List.of(),
                     List.of(missingConnectionIssue("aiAgent_1"), missingConnectionIssue("slack_1"))));
 
-            WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, null, toolContext);
+            WorkflowSaveInfo workflowSaveInfo =
+                tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, null, toolContext);
 
             assertThat(workflowSaveInfo.warnings()).containsExactly(
                 "[aiAgent_1] " + missingConnection, "[slack_1] " + missingConnection);
