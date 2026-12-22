@@ -182,6 +182,7 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
             throw notSetException(workflowNode, path, quotedPath);
         }
 
+        checkTaskSlot(workflowNode, workflowParameterPath.firstName());
         checkParameterExists(nodeEdit, workflowParameterPath.firstName());
 
         ObjectNode nodeJsonNode = (ObjectNode) workflowNode.jsonNode();
@@ -197,6 +198,28 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
 
         nodeEdit.editedPaths()
             .add(workflowParameterPath);
+    }
+
+    private static void checkTaskSlot(WorkflowNode workflowNode, String name) {
+        if (workflowNode.kind() != WorkflowNodeKind.TASK || isComponentOperation(workflowNode)) {
+            return;
+        }
+
+        String type = workflowNode.jsonNode()
+            .path("type")
+            .asString();
+
+        List<String> slotNames = NestedTaskSlots.slotsOf(type)
+            .stream()
+            .map(NestedTaskSlot::name)
+            .toList();
+
+        if (NestedTaskSlots.isSlotName(name) && !slotNames.contains(name)) {
+            throw new IllegalArgumentException(
+                "'" + workflowNode.name() + "' has no parameter '" + name + "'; " +
+                    (slotNames.isEmpty()
+                        ? "it holds no nested tasks" : "its nested tasks are in " + String.join(", ", slotNames)));
+        }
     }
 
     private static void checkParameterExists(NodeEdit nodeEdit, String name) {
@@ -231,11 +254,13 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
             messages.add(
                 "its definition could not be read, so parameter names and dependent parameters were not checked");
         } else {
-            if (workflowNode.kind() == WorkflowNodeKind.CLUSTER_ELEMENT) {
+            boolean clusterElement = workflowNode.kind() == WorkflowNodeKind.CLUSTER_ELEMENT;
+
+            if (clusterElement || isComponentOperation(workflowNode)) {
                 messages.addAll(
                     UndeclaredParameters.find(
                         properties, getParameters(workflowNode), nodeEdit.previousParametersJsonNode(),
-                        TOOL_PARAMETERS));
+                        clusterElement ? TOOL_PARAMETERS : Set.of()));
             }
 
             messages.addAll(getDependentParameterMessages(nodeEdit, properties));
