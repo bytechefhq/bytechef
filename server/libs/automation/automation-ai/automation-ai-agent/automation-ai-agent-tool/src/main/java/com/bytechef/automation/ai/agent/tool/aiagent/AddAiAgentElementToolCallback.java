@@ -47,42 +47,39 @@ public class AddAiAgentElementToolCallback implements ToolCallback {
         """
             Add a building-block element to an AI Agent. kind is one of:
             - MODEL: the LLM the agent runs on. Singleton, required before the agent can be published.
-              parameters is {"provider": the model component's name such as "anthropic", "model": the model
-              id, "parameters": optional model settings such as maxTokens}. When the provider publishes a
-              list of its models, an id outside it is rejected and the error names the ids it has: pick one
-              of those.
-              connectionId is required: the id of a connection to the provider's component (find one with
-              listConnections, or listConnectionsForComponent in the Copilot, or create it first); without it
-              the agent cannot run.
+              parameters is {"provider": the model component's name such as "anthropic", "model": the
+              model id, "parameters": optional model settings such as maxTokens}. When an id is rejected,
+              the error names the ids the provider has: pick one of those. connectionId is required: the
+              id of a connection to the provider's component (find one with listConnections, or
+              listConnectionsForComponent in the Copilot, or create it first).
             - TOOL: a tool the agent's LLM can call. Find it with searchAiAgentTools first, then pass
               parameters {"componentName", "componentVersion", "actionName"} exactly as it returned them,
-              plus an optional "parameters" object of fixed tool inputs, an optional "modelFilledInputs" list
-              of input names and an optional boolean "requiresApproval". Decide every input in the tool's
-              requiredInputs from searchAiAgentTools: put the value the user gave in parameters.parameters;
-              list its name in parameters.modelFilledInputs when the agent's LLM should choose it on every
-              call, such as the message text; ask the user for any other value, such as the channel or
-              recipient the tool sends to, instead of guessing it. Decide each input one way, never both, and
-              use only the tool's own input names. An undecided required input is rejected; one that is not in
-              requiredInputs uses its default or is filled by the LLM. referenceId is not used; connectionId
-              is the tool component's connection when it needs one. A requiresApproval tool runs only after a human approves it, once the agent
-              also has an APPROVAL_GATE element; approval requests go out over the agent's own channels, and for an
-              agent with a schedule also to Approval Tasks, where an administrator decides them. Any other agent
-              lists one there only when none of its channels can ask.
-              For an MCP server (componentName "mcpClient", actionName "mcpTools") never requiresApproval: set
-              the permission of each of its tools in parameters.parameters instead: {"toolFilterType":
+              plus an optional "parameters" object of fixed tool inputs, an optional "modelFilledInputs"
+              list of input names and an optional boolean "requiresApproval". Decide every input in the
+              tool's requiredInputs one way, never both: put the value the user gave in
+              parameters.parameters; list its name in parameters.modelFilledInputs when the agent's LLM
+              should choose it on every call, such as the message text; ask the user for any other value,
+              such as the channel or recipient the tool sends to, instead of guessing it. Use only the
+              tool's own input names. An undecided required input is rejected; any other uses its default
+              or is filled by the LLM. connectionId is the tool component's connection when it needs one.
+              A requiresApproval tool runs only after a human approves it, once the agent also has an
+              APPROVAL_GATE element; requests go out over the agent's own channels, and to Approval Tasks,
+              where an administrator decides them, for an agent with a schedule or without a channel that
+              can ask.
+              For an MCP server (componentName "mcpClient", actionName "mcpTools") never requiresApproval:
+              set the permission of each of its tools in parameters.parameters instead: {"toolFilterType":
               "permissions", "readOnlyToolsPermission": "allow", "writeToolsPermission": "ask",
-              "toolPermissions": {"<tool name>": "allow", "ask" or "block"}}. These two group permissions are
-              also what you get when you leave parameters.parameters out. "ask" needs no APPROVAL_GATE element:
-              a person approves each call of those tools anyway, so do not add one for them. Leave
-              knownReadOnlyTools out: it is filled from the server, and a tool that is not on it counts as a
-              write tool.
-            - SKILL: referenceId is the skill's id, found by name with searchAiAgentReferences. Multiple
-              SKILL elements are aggregated into one skills tool (gated by settings.builtInTools.skills).
-            - SUB_AGENT: referenceId is another AiAgent's id from listAiAgents, callable as a tool from this
+              "toolPermissions": {"<tool name>": "allow", "ask" or "block"}}. These two group permissions
+              are also the default. "ask" needs no APPROVAL_GATE element: a person approves each call of
+              those tools anyway. Leave knownReadOnlyTools out: it is filled from the server, and a tool
+              that is not on it counts as a write tool.
+            - SKILL: referenceId is the skill's id from searchAiAgentReferences. Works only while
+              settings.builtInTools.skills is on.
+            - SUB_AGENT: referenceId is another agent's id from listAiAgents, callable as a tool from this
               agent. Cycles (including self-reference) are rejected.
-            - KNOWLEDGE_BASE: referenceId is the knowledge base id, found by name with
-              searchAiAgentReferences, wired in as RAG. Repeatable, one per knowledge base.
-            - CHAT_MEMORY: gives the agent persistent per-conversation memory. Singleton, no parameters.
+            - KNOWLEDGE_BASE: referenceId is the knowledge base id from searchAiAgentReferences.
+              Repeatable, one per knowledge base.
+            - CHAT_MEMORY: persistent per-conversation memory. Singleton, no parameters.
             - APPROVAL_GATE: singleton; switches on approval for every requiresApproval TOOL (optional
               parameters approvalExpiresIn integer + approvalExpiresInUnit "HOURS"/"DAYS").
             - APPROVAL_TOOL: singleton, no parameters; gives the LLM its own "ask a human" tool, separate
