@@ -224,6 +224,7 @@ variable through relaxed binding. The ones that matter for ephemeral runs:
 | `BYTECHEF_DATA_STORAGE_PROVIDER` | `FILESYSTEM` | Where workflow data-storage values are kept for the run. |
 | `BYTECHEF_WORKFLOW_OUTPUT_STORAGE_PROVIDER` | `FILESYSTEM` | Where task and job outputs are kept for the run. |
 | `BYTECHEF_ENCRYPTION_PROVIDER` | `FILESYSTEM` | Set to `PROPERTY` with `BYTECHEF_ENCRYPTION_PROPERTY_KEY` to avoid writing a generated key to an ephemeral filesystem. |
+| `BYTECHEF_WORKFLOW_CONFIG_ALLOWED_PREFIXES` | - | Comma-separated property-name prefixes that the `config()` expression function may read. When empty, `config()` cannot read any property. |
 | `BYTECHEF_WORKER_TASK_SUBSCRIPTIONS_DEFAULT` | `10` | Concurrent task consumers within the run. |
 
 The Runtime Job app ships only the filesystem and database file-storage backends, so
