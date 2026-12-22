@@ -1476,7 +1476,7 @@ def perform(input, connection, context):
 
 Declare `connection` as a plain, required parameter. ByteChef counts the required parameters of `perform` to decide whether to pass it, so a JavaScript default value on `connection` makes the script receive `perform(input, context)` instead. Scripts that declare `perform(input, context)`, with or without further optional parameters, keep working unchanged.
 
-The same `perform(input, connection, context)` receives the connections under the Process, Docker, Kubernetes and AWS Batch runners, read from the task's `connections.json` file. See **Connections In External Runners**.
+The same `perform(input, connection, context)` receives the connections under the Process, Docker, Kubernetes and cloud runners, read from the task's `connections.json` file. See **Connections In External Runners**.
 
 Datastream item processors and AI skill scripts receive an empty `connection`. A Script tool's return value is sent to the AI model, so don't return connection parameters from a tool.
 
@@ -1503,6 +1503,11 @@ Each action runs in the environment its **Task Runner** property selects. The ru
 | Docker | `docker` | Community | Runs the script in a single-use container. The task chooses the image, CPU, memory, user and network; the operator chooses the daemon. |
 | Kubernetes | `kubernetes` | Enterprise | Runs the script as a single-use pod on the cluster the task's **Kubernetes** connection names. |
 | AWS Batch | `aws-batch` | Enterprise | Runs the script as an AWS Batch job in the account the task's **AWS** connection names. |
+| Azure Batch | `azure-batch` | Enterprise | Runs the script as an Azure Batch job in the account the task's **Azure** connection names. |
+| Google Batch | `google-batch` | Enterprise | Runs the script as a Google Batch job in the project the task's **Google Cloud** connection names. |
+| Google Cloud Run | `google-cloud-run` | Enterprise | Runs the script as a Cloud Run job in the project the task's **Google Cloud** connection names. |
+
+The last four are the **cloud runners**.
 
 When **Task Runner** is left unset, the **JavaScript** and **Python** actions run on GraalVM, so existing Script steps keep working unchanged. The **Bash** action has no GraalVM fallback; see **The Bash Action**.
 
@@ -1522,7 +1527,7 @@ These properties appear for every runner except GraalVM.
 - **Input Files**: file name to content, inline text or a file entry, written into the working directory before the script starts. `BYTECHEF_WORKING_DIR` holds the directory's path.
 - **Output Files**: glob patterns matched against `BYTECHEF_OUTPUT_DIR` after the run. Every match is stored and returned in `outputFiles`, keyed by its relative path.
 - **Environment**: variables the script sees. Their values are evaluated as workflow expressions.
-- **Timeout (seconds)**: how long the script may run. Without one, the Process runner allows 5 minutes and the Docker, Kubernetes and AWS Batch runners their `waitUntilCompletion` (default `PT1H`), capped by the operator's `max-wait`.
+- **Timeout (seconds)**: how long the script may run. Without one, the Process runner allows 5 minutes and the Docker, Kubernetes and cloud runners their `waitUntilCompletion` (default `PT1H`), capped by the operator's `max-wait`.
 
 `BYTECHEF_INPUT_FILE` names `input.json`, which holds the **Input** values as JSON.
 
@@ -1530,7 +1535,7 @@ Workflow data reaches a script through the **Input** property, not by interpolat
 
 #### Connections In External Runners
 
-Under Process, Docker, Kubernetes and AWS Batch the connections a task declares (except `taskRunner`) are written to `connections.json` in the working directory, beside the input file, as one JSON object that maps each connection's name to its parameters: the same map a GraalVM script receives. `BYTECHEF_CONNECTIONS_FILE` holds its path (inside the container on Docker, Kubernetes and AWS Batch), and the task's own **Environment** cannot override it. No connection parameter is exported as an environment variable, and the file lies outside the output directory, so it never comes back in `outputFiles`.
+Under Process, Docker, Kubernetes and the cloud runners the connections a task declares (except `taskRunner`) are written to `connections.json` in the working directory, beside the input file, as one JSON object that maps each connection's name to its parameters: the same map a GraalVM script receives. `BYTECHEF_CONNECTIONS_FILE` holds its path (inside the container on Docker, Kubernetes and the cloud runners), and the task's own **Environment** cannot override it. No connection parameter is exported as an environment variable, and the file lies outside the output directory, so it never comes back in `outputFiles`.
 
 The appended bootstrap loads the file and passes the map to `perform` when `perform` declares three or more required parameters (in Python, required positional parameters, counted with `inspect.signature`), and otherwise calls `perform(input, context)` as before:
 
@@ -1561,7 +1566,7 @@ The shape of an action's result depends on which runner ran it, and this is the 
 
 Under **GraalVM**, the action returns exactly what the script's `perform()` function returned.
 
-Under **Process**, **Docker**, **Kubernetes** or **AWS Batch**, the action always returns this map:
+Under **Process**, **Docker**, **Kubernetes** or a **cloud runner**, the action always returns this map:
 
 ```json
 {
@@ -1579,7 +1584,7 @@ A non-zero exit code, including an exception thrown out of `perform`, fails the 
 
 #### Language Support By Runner
 
-JavaScript and Python run on every runner. Bash and the languages under **Other Languages** run on the Process, Docker, Kubernetes and AWS Batch runners only, so their **Task Runner** select does not list GraalVM, and at least one of those runners has to be enabled before their actions can run.
+JavaScript and Python run on every runner. Bash and the languages under **Other Languages** run on the Process, Docker, Kubernetes and cloud runners only, so their **Task Runner** select does not list GraalVM, and at least one of those runners has to be enabled before their actions can run.
 
 #### Other Languages
 
@@ -1634,7 +1639,7 @@ A few languages have something to know about:
 
 #### The Bash Action
 
-The **Bash** action runs its script with `bash`, so it needs the Process, Docker, Kubernetes or AWS Batch runner; GraalVM cannot run it. When **Task Runner** is left unset, it uses the first enabled runner that can run it, in alphabetical order of type; if none is enabled, the task fails with a message naming `bytechef.script.runners.process.enabled=true`.
+The **Bash** action runs its script with `bash`, so it needs the Process, Docker, Kubernetes or a cloud runner; GraalVM cannot run it. When **Task Runner** is left unset, it uses the first enabled runner that can run it, in alphabetical order of type; if none is enabled, the task fails with a message naming `bytechef.script.runners.process.enabled=true`.
 
 - Each **Input** value is exported as `INPUT_<name>`: a string as it is, any other value as JSON, `null` as an empty string. A name that is not a valid shell variable name is not exported, but every value is also in the JSON file named by `BYTECHEF_INPUT_FILE`. An **Environment** entry of the same name wins.
 - Writing a JSON object to `$BYTECHEF_OUTPUT_DIR/output.json` returns it in `vars`.
@@ -1648,7 +1653,7 @@ echo "Hello, $INPUT_name"
 printf '{"greeted": "%s"}' "$INPUT_name" > "$BYTECHEF_OUTPUT_DIR/output.json"
 ```
 
-Under Docker, Kubernetes and AWS Batch the default image is `ubuntu:24.04`. It has `bash` but not `jq`, `python3` or `curl`, so a script that needs them, including one that reads `BYTECHEF_INPUT_FILE` or `BYTECHEF_CONNECTIONS_FILE` with `jq`, must set the runner's **Image** to one that ships them. The Process runner uses whatever the host has on its `PATH`.
+Under Docker, Kubernetes and the cloud runners the default image is `ubuntu:24.04`. It has `bash` but not `jq`, `python3` or `curl`, so a script that needs them, including one that reads `BYTECHEF_INPUT_FILE` or `BYTECHEF_CONNECTIONS_FILE` with `jq`, must set the runner's **Image** to one that ships them. The Process runner uses whatever the host has on its `PATH`.
 
 The Bash action replaces the deprecated **Bash** component, which runs its script directly on the server with the server's own environment and no timeout. The [Task Runners](/platform/automation/build/workflows/task-runners#migrating-from-the-bash-component) guide has a step-by-step migration.
 
@@ -1669,4 +1674,4 @@ Workflow data reaches a script through the **Input** property, whose values *are
 Two limitations of the external runners are deliberate trade-offs, not oversights:
 
 - **A backgrounded descendant is not reaped under the Process runner.** A script whose shell command ends in something like `sleep 600 &` outlives the task: the task itself is bounded, since the wait for its output has a ceiling, but the orphaned descendant keeps running after the task ends. On a timeout the runner kills the process and its descendants. The Docker runner does not have this problem: removing the container takes everything running inside it with it.
-- **`stdout` and `stderr` in the result are truncated.** Each stream keeps the first and the last half of a byte budget, with the number of elided bytes written between them: 64 KiB per stream on the Process runner, and the operator's `max-log-bytes` (1 MB by default) on Docker, Kubernetes and AWS Batch. The full, untruncated stream still reaches the server log, line by line, as it is produced.
+- **`stdout` and `stderr` in the result are truncated.** Each stream keeps the first and the last half of a byte budget, with the number of elided bytes written between them: 64 KiB per stream on the Process runner, and the operator's `max-log-bytes` (1 MB by default) on Docker, Kubernetes and the cloud runners. The full, untruncated stream still reaches the server log, line by line, as it is produced.
