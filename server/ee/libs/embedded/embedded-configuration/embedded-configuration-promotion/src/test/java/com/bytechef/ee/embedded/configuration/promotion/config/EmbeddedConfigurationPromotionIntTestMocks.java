@@ -14,6 +14,7 @@ import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowCreator;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowDraftFacade;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
@@ -63,7 +64,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     McpIntegrationInstanceWorkflowService.class, McpServerService.class, McpToolService.class,
     OAuth2ParametersFacade.class, ProjectCodeWorkflowDraftFacade.class, ProjectCodeWorkflowFacade.class,
     ProjectCodeWorkflowService.class, ProjectDeploymentFacade.class, ProjectDeploymentService.class,
-    ProjectDeploymentWorkflowService.class, ProjectFacade.class, ProjectService.class,
+    ProjectDeploymentWorkflowService.class, ProjectFacade.class, ProjectService.class, ProjectWorkflowCreator.class,
     ProjectVersionWorkflowChangeFacade.class, ProjectWorkflowFacade.class, ProjectWorkflowService.class,
     TaskDispatcherDefinitionService.class, TriggerDefinitionFacade.class, WorkflowTestConfigurationFacade.class
 })
