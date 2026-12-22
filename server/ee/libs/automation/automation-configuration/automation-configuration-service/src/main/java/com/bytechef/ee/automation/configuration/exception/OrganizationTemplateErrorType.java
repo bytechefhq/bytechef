@@ -17,6 +17,7 @@ import com.bytechef.exception.AbstractErrorType;
  */
 public class OrganizationTemplateErrorType extends AbstractErrorType {
 
+    public static final OrganizationTemplateErrorType CHANGED_CONCURRENTLY = new OrganizationTemplateErrorType(107);
     public static final OrganizationTemplateErrorType DESCRIPTION_REQUIRED = new OrganizationTemplateErrorType(100);
     public static final OrganizationTemplateErrorType INVALID_NAME = new OrganizationTemplateErrorType(101);
     public static final OrganizationTemplateErrorType PROJECT_NOT_PUBLISHED = new OrganizationTemplateErrorType(102);
