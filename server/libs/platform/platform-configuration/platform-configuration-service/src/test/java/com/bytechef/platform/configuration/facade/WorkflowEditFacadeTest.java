@@ -24,8 +24,10 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.component.domain.ActionDefinition;
+import com.bytechef.platform.component.domain.ArrayProperty;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.DynamicPropertiesProperty;
+import com.bytechef.platform.component.domain.ObjectProperty;
 import com.bytechef.platform.component.domain.OptionsDataSource;
 import com.bytechef.platform.component.domain.PropertiesDataSource;
 import com.bytechef.platform.component.domain.Property;
@@ -127,6 +129,8 @@ class WorkflowEditFacadeTest {
 
     @Test
     void testSetsAParameterAndLeavesTheRestAsItWas() {
+        stubActionProperties();
+
         WorkflowEditResult workflowEditResult = apply(new SetParameters("slack_1", Map.of("text", "Hi")));
 
         assertThat(JsonUtils.readTree(workflowEditResult.definition())
@@ -418,7 +422,8 @@ class WorkflowEditFacadeTest {
             DEPENDENTS_DEFINITION, List.of(new SetParameters("slack_2", Map.of("channel", "B"))));
 
         assertThat(parameters(workflowEditResult, "slack_2")).hasToString("{\"channel\":\"B\"}");
-        assertThat(workflowEditResult.warnings()).isEmpty();
+        assertThat(workflowEditResult.warnings()).containsExactly(
+            "slack_2: its definition could not be read, so parameter names and dependent parameters were not checked");
     }
 
     @ParameterizedTest
@@ -514,14 +519,130 @@ class WorkflowEditFacadeTest {
         assertThat(workflowEditResult.warnings()).isEmpty();
     }
 
+    @Test
+    void testRefusesAParameterOfAnActionWithoutParameters() {
+        stubActionProperties(List.of());
+
+        assertThatThrownBy(() -> warnings(new SetParameters("slack_2", Map.of("limit", 5))))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("operations[0]: 'slack_2' has no parameter 'limit'; it takes no parameters");
+    }
+
+    @Test
+    void testWarnsAboutAParameterOfAClusterElementWithoutParameters() {
+        stubClusterElementProperties(List.of());
+
+        assertThat(warnings(new SetParameters("slackTool_1", Map.of("limit", 5)))).containsExactly(
+            "slackTool_1: 'limit' is not a declared parameter; it takes no parameters. Delete 'limit' if it is a " +
+                "mistake");
+    }
+
+    @Test
+    void testWarnsAboutANestedParameterTheClusterElementDoesNotDeclare() {
+        stubClusterElementProperties(nestedProperties());
+
+        assertThat(
+            warnings(
+                new SetParameters(
+                    "slackTool_1",
+                    Map.of("data.asignee", "x", "data.stage", "y", "rows", List.of(Map.of("tabel", 1))))))
+                        .containsExactlyInAnyOrder(
+                            "slackTool_1: 'data.asignee' is not a declared parameter; 'data' has pipeline, stage. " +
+                                "Delete 'data.asignee' if it is a mistake",
+                            "slackTool_1: 'rows[0].tabel' is not a declared parameter; 'rows[0]' has table, record. " +
+                                "Delete 'rows[0].tabel' if it is a mistake");
+    }
+
+    @Test
+    void testWarnsAboutANestedDependentParameter() {
+        stubActionProperties(nestedProperties());
+
+        String warning = "slack_1: 'data.pipeline' changed; check 'data.stage', which depends on it";
+
+        assertThat(nestedWarnings(new SetParameters("slack_1", Map.of("data.pipeline", "B")))).containsExactly(warning);
+        assertThat(nestedWarnings(new DeleteParameters("slack_1", List.of("data.pipeline")))).containsExactly(warning);
+        assertThat(
+            nestedWarnings(new SetParameters("slack_1", Map.of("data", Map.of("pipeline", "B", "stage", "2")))))
+                .isEmpty();
+        assertThat(nestedWarnings(new SetParameters("slack_1", Map.of("data.other", "x")))).isEmpty();
+    }
+
+    @Test
+    void testWarnsAboutADependentParameterOfTheSameArrayItem() {
+        stubActionProperties(nestedProperties());
+
+        assertThat(nestedWarnings(new SetParameters("slack_1", Map.of("rows[1].table", "C")))).containsExactly(
+            "slack_1: 'rows[1].table' changed; check 'rows[1].record', which depends on it");
+        assertThat(nestedWarnings(new DeleteParameters("slack_1", List.of("rows[0]")))).isEmpty();
+    }
+
+    @Test
+    void testDoesNotReportADispatcherWhoseNestedTaskChanged() {
+        String definition = """
+            {"tasks": [{"name": "loop_1", "type": "loop/v1", "parameters": {"items": [1], "iteratee": [
+                {"name": "slack_1", "type": "slack/v1/sendChannelMessage", "parameters": {"text": "a"}}]}}]}""";
+
+        WorkflowEditResult workflowEditResult = workflowEditFacade.applyOperations(
+            definition,
+            List.of(
+                new SetParameters("loop_1", Map.of("items", List.of(1))),
+                new SetParameters("slack_1", Map.of("text", "b"))));
+
+        assertThat(workflowEditResult.changed()).containsExactly("slack_1");
+    }
+
+    private List<String> nestedWarnings(WorkflowOperation workflowOperation) {
+        String definition = """
+            {"tasks": [{"name": "slack_1", "type": "slack/v1/sendChannelMessage", "parameters": {
+                "data": {"pipeline": "A", "stage": "1"},
+                "rows": [{"table": "A", "record": "1"}, {"table": "B", "record": "2"}]}}]}""";
+
+        return workflowEditFacade.applyOperations(definition, List.of(workflowOperation))
+            .warnings();
+    }
+
+    private static List<Property> nestedProperties() {
+        ObjectProperty dataProperty = mock(ObjectProperty.class);
+        ArrayProperty rowsProperty = mock(ArrayProperty.class);
+        ObjectProperty rowProperty = mock(ObjectProperty.class);
+
+        List<Property> dataProperties = List.of(property("pipeline"), property("stage", "data.pipeline"));
+        List<Property> rowProperties = List.of(property("table"), property("record", "rows[index].table"));
+
+        when(dataProperty.getName()).thenReturn("data");
+        doReturn(dataProperties).when(dataProperty)
+            .getProperties();
+        when(rowsProperty.getName()).thenReturn("rows");
+        doReturn(List.of(rowProperty)).when(rowsProperty)
+            .getItems();
+        doReturn(rowProperties).when(rowProperty)
+            .getProperties();
+
+        return List.of(dataProperty, rowsProperty);
+    }
+
+    private static StringProperty property(String name, String... dependsOn) {
+        StringProperty stringProperty = mock(StringProperty.class);
+        OptionsDataSource optionsDataSource = mock(OptionsDataSource.class);
+
+        when(stringProperty.getName()).thenReturn(name);
+        when(stringProperty.getOptionsDataSource()).thenReturn(optionsDataSource);
+        when(optionsDataSource.getOptionsLookupDependsOn()).thenReturn(List.of(dependsOn));
+
+        return stringProperty;
+    }
+
     private List<String> warnings(WorkflowOperation... workflowOperations) {
         return workflowEditFacade.applyOperations(DEPENDENTS_DEFINITION, List.of(workflowOperations))
             .warnings();
     }
 
     private void stubActionProperties() {
+        stubActionProperties(properties());
+    }
+
+    private void stubActionProperties(List<Property> properties) {
         ActionDefinition actionDefinition = mock(ActionDefinition.class);
-        List<Property> properties = properties();
 
         doReturn(properties).when(actionDefinition)
             .getProperties();
@@ -531,8 +652,11 @@ class WorkflowEditFacadeTest {
     }
 
     private void stubClusterElementProperties() {
+        stubClusterElementProperties(properties());
+    }
+
+    private void stubClusterElementProperties(List<Property> properties) {
         ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
-        List<Property> properties = properties();
 
         doReturn(properties).when(clusterElementDefinition)
             .getProperties();

@@ -16,46 +16,97 @@
 
 package com.bytechef.platform.configuration.facade;
 
+import com.bytechef.platform.component.domain.ArrayProperty;
 import com.bytechef.platform.component.domain.DynamicPropertiesProperty;
+import com.bytechef.platform.component.domain.ObjectProperty;
 import com.bytechef.platform.component.domain.OptionsDataSource;
 import com.bytechef.platform.component.domain.OptionsDataSourceAware;
 import com.bytechef.platform.component.domain.PropertiesDataSource;
 import com.bytechef.platform.domain.BaseProperty;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import tools.jackson.databind.JsonNode;
 
 /**
  * @author Ivica Cardic
  */
 final class DependentParameters {
 
+    private final List<DeclaredParameter> declaredParameters = new ArrayList<>();
+
     private DependentParameters() {
     }
 
-    static Set<String> find(List<? extends BaseProperty> properties, String parameterName) {
-        Set<String> dependentNames = new LinkedHashSet<>();
-        Deque<String> namesToCheck = new ArrayDeque<>();
+    static DependentParameters of(List<? extends BaseProperty> properties, JsonNode parametersJsonNode) {
+        DependentParameters dependentParameters = new DependentParameters();
 
-        namesToCheck.add(parameterName);
+        dependentParameters.addFields(WorkflowParameterPath.root(), properties, parametersJsonNode);
 
-        while (!namesToCheck.isEmpty()) {
-            String currentName = namesToCheck.removeFirst();
+        return dependentParameters;
+    }
 
-            for (BaseProperty property : properties) {
-                String propertyName = property.getName();
+    /**
+     * Returns the parameters that other parameters depend on, in the order they are declared.
+     */
+    List<WorkflowParameterPath> getLookupPaths() {
+        return declaredParameters.stream()
+            .map(DeclaredParameter::path)
+            .filter(path -> declaredParameters.stream()
+                .anyMatch(declaredParameter -> declaredParameter.dependsOn(path)))
+            .toList();
+    }
 
-                if (!parameterName.equals(propertyName) && getLookupDependsOn(property).contains(currentName) &&
-                    dependentNames.add(propertyName)) {
+    Set<WorkflowParameterPath> find(WorkflowParameterPath changedPath) {
+        Set<WorkflowParameterPath> dependentPaths = new LinkedHashSet<>();
+        Deque<WorkflowParameterPath> pathsToCheck = new ArrayDeque<>();
 
-                    namesToCheck.add(propertyName);
+        pathsToCheck.add(changedPath);
+
+        while (!pathsToCheck.isEmpty()) {
+            WorkflowParameterPath currentPath = pathsToCheck.removeFirst();
+
+            for (DeclaredParameter declaredParameter : declaredParameters) {
+                WorkflowParameterPath path = declaredParameter.path();
+
+                if (!changedPath.equals(path) && declaredParameter.dependsOn(currentPath) &&
+                    dependentPaths.add(path)) {
+
+                    pathsToCheck.add(path);
                 }
             }
         }
 
-        return dependentNames;
+        return dependentPaths;
+    }
+
+    private void addFields(
+        WorkflowParameterPath parentPath, List<? extends BaseProperty> properties, JsonNode parentJsonNode) {
+
+        for (BaseProperty property : properties) {
+            String name = property.getName();
+
+            if (name != null) {
+                add(parentPath.field(name), property, parentJsonNode.path(name));
+            }
+        }
+    }
+
+    private void add(WorkflowParameterPath path, BaseProperty property, JsonNode valueJsonNode) {
+        declaredParameters.add(new DeclaredParameter(path, getLookupDependsOn(property)));
+
+        if (property instanceof ObjectProperty objectProperty) {
+            addFields(path, objectProperty.getProperties(), valueJsonNode);
+        } else if (property instanceof ArrayProperty arrayProperty && valueJsonNode.isArray()) {
+            for (int index = 0; index < valueJsonNode.size(); index++) {
+                for (BaseProperty itemProperty : arrayProperty.getItems()) {
+                    add(path.item(index), itemProperty, valueJsonNode.get(index));
+                }
+            }
+        }
     }
 
     private static List<String> getLookupDependsOn(BaseProperty property) {
@@ -72,5 +123,12 @@ final class DependentParameters {
         }
 
         return List.of();
+    }
+
+    private record DeclaredParameter(WorkflowParameterPath path, List<String> lookupDependsOn) {
+
+        boolean dependsOn(WorkflowParameterPath otherPath) {
+            return lookupDependsOn.contains(otherPath.toDefinitionPath()) && path.hasSameIndexesAs(otherPath);
+        }
     }
 }
