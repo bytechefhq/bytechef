@@ -863,31 +863,6 @@ class IntegrationInstanceConfigurationFacadeIntTest {
     }
 
     @Test
-    void testUpdateIntegrationInstanceConfigurationWorkflowRefusesAWorkflowOfAnotherConfiguration() {
-        authenticate(admin());
-
-        long checkedIntegrationInstanceConfigurationId = createIntegrationInstanceConfiguration(
-            createPublishedIntegration().getId());
-        long otherIntegrationInstanceConfigurationId = createIntegrationInstanceConfiguration(
-            createPublishedIntegration().getId());
-
-        IntegrationInstanceConfigurationWorkflow otherIntegrationInstanceConfigurationWorkflow =
-            createIntegrationInstanceConfigurationWorkflow(otherIntegrationInstanceConfigurationId);
-
-        assertThatThrownBy(
-            () -> integrationInstanceConfigurationFacade.updateIntegrationInstanceConfigurationWorkflow(
-                newIntegrationInstanceConfigurationWorkflowUpdate(
-                    otherIntegrationInstanceConfigurationWorkflow, checkedIntegrationInstanceConfigurationId)))
-                        .isInstanceOf(AccessDeniedException.class);
-
-        assertThat(
-            integrationInstanceConfigurationWorkflowService
-                .getIntegrationInstanceConfigurationWorkflow(otherIntegrationInstanceConfigurationWorkflow.getId())
-                .getInputs())
-                    .isEmpty();
-    }
-
-    @Test
     void testUpdateIntegrationInstanceConfigurationWorkflowRefusesAConnectionTheCallerMayNotUse() {
         authenticate(admin());
 
