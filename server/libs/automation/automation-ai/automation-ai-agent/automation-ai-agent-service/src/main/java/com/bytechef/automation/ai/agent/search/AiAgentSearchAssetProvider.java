@@ -69,12 +69,19 @@ class AiAgentSearchAssetProvider implements SearchAssetProvider {
             .stream()
             .collect(Collectors.toMap(Project::getId, Project::getName));
 
+        Comparator<AiAgent> aiAgentComparator = Comparator
+            .comparing((AiAgent aiAgent) -> !matches(aiAgent, queryLower))
+            .thenComparing(AiAgent::getTitle, String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(
+                aiAgent -> projectNames.get(projectIds.get(aiAgent.getId())), String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(AiAgent::getId);
+
         return aiAgents.stream()
             .filter(aiAgent -> projectNames.containsKey(projectIds.get(aiAgent.getId())))
             .filter(
                 aiAgent -> matches(aiAgent, queryLower) ||
                     containsIgnoreCase(projectNames.get(projectIds.get(aiAgent.getId())), queryLower))
-            .sorted(Comparator.comparing(aiAgent -> !matches(aiAgent, queryLower)))
+            .sorted(aiAgentComparator)
             .limit(limit)
             .map(aiAgent -> {
                 Long projectId = projectIds.get(aiAgent.getId());

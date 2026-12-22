@@ -75,6 +75,26 @@ class DataSyncSearchAssetProviderTest {
         assertThat(searchAssetProvider.search("order", 10, Set.of(20L))).isEmpty();
     }
 
+    @Test
+    void testSearchSortsSameNamedResultsByProjectNameBeforeLimit() {
+        List<DataSync> dataSyncs = List.of(
+            createDataSync(1L, "Daily"), createDataSync(2L, "Daily report"), createDataSync(3L, "Daily"),
+            createDataSync(4L, "daily"));
+        List<Project> projects = List.of(
+            createProject(100L, "Webhook"), createProject(200L, "array error bug"), createProject(300L, "Slack"));
+
+        when(dataSyncService.getDataSyncs(10L)).thenReturn(dataSyncs);
+        when(dataSyncService.getProjectIds(anyCollection())).thenReturn(Map.of(1L, 100L, 2L, 200L, 3L, 300L, 4L, 200L));
+        when(projectService.getProjects(anyList())).thenReturn(projects);
+
+        assertThat(searchAssetProvider.search("daily", 10, Set.of(10L)))
+            .extracting(DataSyncSearchResult::id)
+            .containsExactly(4L, 3L, 1L, 2L);
+        assertThat(searchAssetProvider.search("daily", 2, Set.of(10L)))
+            .extracting(DataSyncSearchResult::id)
+            .containsExactly(4L, 3L);
+    }
+
     private static DataSync createDataSync(long id, String title) {
         DataSync dataSync = mock(DataSync.class);
 
