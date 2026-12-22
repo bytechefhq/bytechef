@@ -741,7 +741,7 @@ public class JobSyncExecutor {
         }
 
         if (takeStopRequest(jobId)) {
-            taskCoordinator.onStopJobEvent(event);
+            stopJob(event, taskCoordinator);
         }
     }
 
@@ -755,7 +755,23 @@ public class JobSyncExecutor {
         Job job = jobOptional.get();
 
         if (job.getStatus() == Job.Status.CREATED || job.getStatus() == Job.Status.STARTED) {
-            taskCoordinator.onStopJobEvent(new StopJobEvent(jobId));
+            stopJob(new StopJobEvent(jobId), taskCoordinator);
+        }
+    }
+
+    private void stopJob(StopJobEvent event, TaskCoordinator taskCoordinator) {
+        long jobId = event.getJobId();
+
+        taskCoordinator.onStopJobEvent(event);
+
+        boolean waitingForResume = jobService.fetchJob(jobId)
+            .map(JobSyncExecutor::isPausedPausableRun)
+            .orElse(false);
+
+        if (waitingForResume) {
+            CountDownLatch suspendedEventLatch = getSuspendedEventLatch(jobId);
+
+            suspendedEventLatch.countDown();
         }
     }
 

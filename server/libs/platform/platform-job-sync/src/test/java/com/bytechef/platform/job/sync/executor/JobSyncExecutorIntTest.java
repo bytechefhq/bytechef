@@ -1339,6 +1339,52 @@ class JobSyncExecutorIntTest {
     }
 
     @Test
+    void testStopBeforeAResumeIsHandledReleasesTheAwaitAndRunsNoTask() throws Exception {
+        long jobId = startPausableJob(SUSPEND_THEN_OUTPUT_WORKFLOW_ID);
+
+        jobSyncExecutor.awaitJob(jobId, true);
+
+        observedMessageBroker.awaitQuiescence();
+
+        executedJobIds.clear();
+
+        AtomicBoolean resumeHeld = new AtomicBoolean();
+        CountDownLatch resumeEnteredLatch = new CountDownLatch(1);
+        CountDownLatch resumeReleaseLatch = new CountDownLatch(1);
+        Thread testThread = Thread.currentThread();
+
+        doAnswer(invocation -> {
+            if (Thread.currentThread() != testThread && resumeHeld.compareAndSet(false, true)) {
+                resumeEnteredLatch.countDown();
+
+                awaitLatch(resumeReleaseLatch);
+            }
+
+            return jobService.getJob(invocation.getArgument(0));
+        }).when(recordingJobService)
+            .getJob(anyLong());
+
+        try {
+            assertThat(jobSyncExecutor.resumeJob(jobId, Map.of())).isTrue();
+            assertThat(resumeEnteredLatch.await(EVENT_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+
+            jobSyncExecutor.stopJob(jobId);
+
+            assertThat(CompletableFuture.supplyAsync(() -> jobSyncExecutor.awaitJob(jobId, false)))
+                .succeedsWithin(Duration.ofSeconds(5))
+                .extracting(Job::getStatus)
+                .isEqualTo(Job.Status.STOPPED);
+        } finally {
+            resumeReleaseLatch.countDown();
+        }
+
+        observedMessageBroker.awaitQuiescence();
+
+        assertThat(observedMessageBroker.getReceiverFailures()).isEmpty();
+        assertThat(executedJobIds).doesNotContain(jobId);
+    }
+
+    @Test
     void testFailingResumeReleasesTheAwait() {
         long jobId = startPausableJob(SUSPEND_THEN_OUTPUT_WORKFLOW_ID);
 
