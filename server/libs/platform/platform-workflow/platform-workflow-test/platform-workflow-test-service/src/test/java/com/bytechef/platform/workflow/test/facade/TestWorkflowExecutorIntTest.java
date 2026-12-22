@@ -1752,6 +1752,48 @@ class TestWorkflowExecutorIntTest {
     }
 
     @Test
+    void testStopRightAfterTheStartEventOfAResumeEndsTheRun() throws InterruptedException {
+        String workflowId = createWorkflow(getSuspendThenEchoWorkflowDefinition(true));
+
+        long jobId = startPausableRun(workflowId, new RecordingSseStreamBridge());
+
+        SseStreamBridge stoppingSseStreamBridge = payload -> {
+            if (isEvent("start").test(payload)) {
+                testWorkflowExecutor.stop(jobId);
+            }
+        };
+
+        assertThat(
+            testWorkflowExecutor.resumeAsync(
+                jobId, Map.of("approved", true), key -> stoppingSseStreamBridge, (key, future) -> {}, key -> {}))
+                    .isEqualTo(TestRunResumeOutcome.GONE);
+
+        assertThat(suspendTestCalls.get()).isEqualTo(1);
+        assertThat(getPausedTestRuns().peek(jobId)).isEmpty();
+        assertThat(getJobService().fetchJob(jobId)).isEmpty();
+    }
+
+    @Test
+    void testStopRightAfterTheJobWasClaimedForAResumeEndsTheRun() throws InterruptedException {
+        String workflowId = createWorkflow(getSuspendThenEchoWorkflowDefinition(true));
+
+        long jobId = startPausableRun(workflowId, new RecordingSseStreamBridge());
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        testWorkflowExecutor.resumeAsync(
+            jobId, Map.of("approved", true), key -> resumeSseStreamBridge,
+            (key, future) -> testWorkflowExecutor.stop(jobId), key -> {});
+
+        JobService jobService = getJobService();
+
+        assertThat(waitUntil(() -> jobService.fetchJob(jobId)
+            .isEmpty())).isTrue();
+        assertThat(getPausedTestRuns().peek(jobId)).isEmpty();
+        assertThat(resumeSseStreamBridge.getEventNames()).doesNotContain("result", "suspended");
+    }
+
+    @Test
     void testResumeOfAStoppedRunIsGone() throws InterruptedException {
         String workflowId = createWorkflow(getSuspendThenEchoWorkflowDefinition(true));
 

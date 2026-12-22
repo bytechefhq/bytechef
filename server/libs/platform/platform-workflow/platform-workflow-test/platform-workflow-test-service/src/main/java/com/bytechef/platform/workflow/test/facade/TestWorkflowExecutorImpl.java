@@ -96,6 +96,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -134,6 +135,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     private final JobService jobService;
     private final JobSyncExecutor jobSyncExecutor;
     private final PausedTestRuns pausedTestRuns;
+    private final Map<String, AtomicBoolean> resumingTestRuns = new ConcurrentHashMap<>();
     private final TaskDispatcherDefinitionService taskDispatcherDefinitionService;
     private final TaskExecutionService taskExecutionService;
     private final TaskFileStorage taskFileStorage;
@@ -290,9 +292,45 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             return TestRunResumeOutcome.FORBIDDEN;
         }
 
-        if (!pausedTestRuns.remove(pausedTestRun)) {
+        String key = TenantCacheKeyUtils.getKey(jobId);
+        AtomicBoolean stopRequested = new AtomicBoolean();
+
+        if (resumingTestRuns.putIfAbsent(key, stopRequested) != null) {
             return TestRunResumeOutcome.GONE;
         }
+
+        CompletableFuture<WorkflowTestExecutionDTO> future = null;
+
+        try {
+            future = resumePausedTestRun(
+                pausedTestRun, resumeData, stopRequested, sseStreamBridgeFactory, afterFutureCallback,
+                whenCompleteCallback);
+        } finally {
+            resumingTestRuns.remove(key);
+
+            if (stopRequested.get()) {
+                if (future != null) {
+                    future.cancel(true);
+                }
+
+                pausedTestRuns.discard(jobId);
+            }
+        }
+
+        return future == null ? TestRunResumeOutcome.GONE : TestRunResumeOutcome.RESUMED;
+    }
+
+    private @Nullable CompletableFuture<WorkflowTestExecutionDTO> resumePausedTestRun(
+        PausedTestRun pausedTestRun, Map<String, Object> resumeData, AtomicBoolean stopRequested,
+        Function<String, SseStreamBridge> sseStreamBridgeFactory,
+        BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
+        Consumer<String> whenCompleteCallback) {
+
+        if (!pausedTestRuns.remove(pausedTestRun)) {
+            return null;
+        }
+
+        long jobId = pausedTestRun.jobId();
 
         Optional<Job> jobOptional = jobService.fetchJob(jobId);
 
@@ -300,7 +338,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             deletePausedTestRun(
                 jobService, jobSyncExecutor, taskStateFacade, transientTestWorkflows, pausedTestRun);
 
-            return TestRunResumeOutcome.GONE;
+            return null;
         }
 
         TestRunOwner testRunOwner = new TestRunOwner(
@@ -316,7 +354,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             sendStartEvent(
                 jobStream.sseStreamBridge(), Map.of("jobId", String.valueOf(jobId), "resumed", true));
 
-            resumed = jobSyncExecutor.resumeJob(jobId, resumeData);
+            resumed = !stopRequested.get() && jobSyncExecutor.resumeJob(jobId, resumeData);
         } catch (RuntimeException runtimeException) {
             if (jobStream != null) {
                 closeJobStream(jobStream);
@@ -343,12 +381,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                     jobService, jobSyncExecutor, taskStateFacade, transientTestWorkflows, pausedTestRun);
             }
 
-            return TestRunResumeOutcome.GONE;
+            return null;
         }
 
-        streamRun(jobId, jobStream, testRunOwner, afterFutureCallback, whenCompleteCallback);
-
-        return TestRunResumeOutcome.RESUMED;
+        return streamRun(jobId, jobStream, testRunOwner, afterFutureCallback, whenCompleteCallback);
     }
 
     @Override
@@ -387,7 +423,19 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
     @Override
     public void stop(long jobId) {
-        if (!pausedTestRuns.discard(jobId)) {
+        if (pausedTestRuns.discard(jobId)) {
+            return;
+        }
+
+        AtomicBoolean resumingStopRequested = resumingTestRuns.computeIfPresent(
+            TenantCacheKeyUtils.getKey(jobId),
+            (key, stopRequested) -> {
+                stopRequested.set(true);
+
+                return stopRequested;
+            });
+
+        if (resumingStopRequested == null) {
             jobSyncExecutor.stopJob(jobId);
         }
     }
@@ -556,7 +604,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         sseStreamBridge.onEvent(Map.of("event", "start", "payload", startPayload));
     }
 
-    private void streamRun(
+    private CompletableFuture<WorkflowTestExecutionDTO> streamRun(
         long jobId, JobStream jobStream, TestRunOwner testRunOwner,
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
         Consumer<String> whenCompleteCallback) {
@@ -615,7 +663,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
             closeJobStream(jobStream);
 
-            stop(jobId);
+            stopRun(jobId);
 
             throw runtimeException;
         }
@@ -630,7 +678,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                     if (throwable instanceof CancellationException) {
                         cancelled.set(true);
 
-                        TenantContext.runWithTenantId(testRunOwner.tenantId(), () -> stop(jobId));
+                        TenantContext.runWithTenantId(testRunOwner.tenantId(), () -> stopRun(jobId));
                     }
 
                     sseStreamBridge.onEvent(Map.of("event", "error", "payload", getRootCauseMessage(throwable)));
@@ -647,13 +695,21 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 unregisterListeners(handles);
             }
         });
+
+        return future;
+    }
+
+    private void stopRun(long jobId) {
+        if (!pausedTestRuns.discard(jobId)) {
+            jobSyncExecutor.stopJob(jobId);
+        }
     }
 
     private void cleanUpRejectedRun(
         long jobId, TestRunOwner testRunOwner, Supplier<WorkflowTestExecutionDTO> runSupplier, Throwable throwable) {
 
         try {
-            stop(jobId);
+            stopRun(jobId);
         } catch (RuntimeException | Error stopThrowable) {
             throwable.addSuppressed(stopThrowable);
 
