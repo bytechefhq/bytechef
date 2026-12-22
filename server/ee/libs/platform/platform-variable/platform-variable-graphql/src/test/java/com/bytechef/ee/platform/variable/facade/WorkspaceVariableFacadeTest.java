@@ -48,6 +48,7 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 class WorkspaceVariableFacadeTest {
 
     private static final long ENVIRONMENT_ID = 0L;
+    private static final long VARIABLE_ID = 5L;
     private static final long WORKSPACE_ID = 7L;
 
     @Autowired
@@ -104,17 +105,23 @@ class WorkspaceVariableFacadeTest {
         assertThatThrownBy(() -> workspaceVariableFacade.createWorkspaceVariable(
             WORKSPACE_ID, ENVIRONMENT_ID, "A", "1"))
                 .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> workspaceVariableFacade.updateWorkspaceVariable(
+            WORKSPACE_ID, ENVIRONMENT_ID, VARIABLE_ID, "A", "1"))
+                .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> workspaceVariableFacade.deleteWorkspaceVariable(
             WORKSPACE_ID, ENVIRONMENT_ID, 1L))
                 .isInstanceOf(AccessDeniedException.class);
 
         verify(variableService, never()).create(any(), anyLong(), anyString(), anyString());
+        verify(variableService, never()).update(any(), anyLong(), anyLong(), anyString(), anyString());
         verify(variableService, never()).delete(any(), anyLong(), anyLong());
     }
 
     @Test
     void testManageScopeChangesVariables() {
         when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", "VARIABLE_MANAGE")).thenReturn(true);
+        when(variableService.update(VariableScope.workspace(WORKSPACE_ID), ENVIRONMENT_ID, VARIABLE_ID, "B", "2"))
+            .thenReturn(new Variable(VARIABLE_ID, "B", "2", 0, null, null, null, null));
 
         assertThatCode(() -> workspaceVariableFacade.createWorkspaceVariable(
             WORKSPACE_ID, ENVIRONMENT_ID, "A", "1"))
@@ -123,7 +130,13 @@ class WorkspaceVariableFacadeTest {
             WORKSPACE_ID, ENVIRONMENT_ID, 1L))
                 .doesNotThrowAnyException();
 
+        assertThatCode(() -> workspaceVariableFacade.updateWorkspaceVariable(
+            WORKSPACE_ID, ENVIRONMENT_ID, VARIABLE_ID, "B", "2"))
+                .doesNotThrowAnyException();
+
         verify(variableService).delete(VariableScope.workspace(WORKSPACE_ID), ENVIRONMENT_ID, 1L);
+        verify(variableService).update(
+            VariableScope.workspace(WORKSPACE_ID), ENVIRONMENT_ID, VARIABLE_ID, "B", "2");
     }
 
     @Test

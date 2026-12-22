@@ -27,9 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
@@ -260,7 +258,7 @@ class TestWorkflowExecutorIntTest {
                 }
                 """);
 
-        when(workflowVariablesResolver.resolveForWorkflow(eq(workflowId), anyLong()))
+        when(workflowVariablesResolver.resolveForWorkflow(workflowId, ENVIRONMENT_ID))
             .thenReturn(Map.of("region", "eu-west-1"));
 
         WorkflowTestExecutionDTO result =
@@ -275,6 +273,17 @@ class TestWorkflowExecutorIntTest {
             .singleElement()
             .satisfies(taskExecutionDTO -> assertThat(taskExecutionDTO.output())
                 .isEqualTo(Map.of("inValue", "eu-west-1")));
+    }
+
+    @Test
+    void executeSyncFailsWhenTheWorkflowVariablesCannotBeResolved() {
+        String workflowId = createWorkflow("{\"tasks\": []}");
+
+        when(workflowVariablesResolver.resolveForWorkflow(workflowId, ENVIRONMENT_ID))
+            .thenThrow(new IllegalStateException("unreadable"));
+
+        assertThatThrownBy(() -> testWorkflowExecutor.executeSync(workflowId, new HashMap<>(), null, ENVIRONMENT_ID))
+            .hasMessage("unreadable");
     }
 
     @Test

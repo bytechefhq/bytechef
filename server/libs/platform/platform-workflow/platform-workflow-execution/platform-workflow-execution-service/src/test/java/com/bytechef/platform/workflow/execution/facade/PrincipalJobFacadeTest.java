@@ -17,16 +17,20 @@
 package com.bytechef.platform.workflow.execution.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.Job.Retry;
+import com.bytechef.atlas.execution.domain.Job.Webhook;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
@@ -34,6 +38,7 @@ import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.LongConsumer;
@@ -87,6 +92,51 @@ class PrincipalJobFacadeTest {
             .containsEntry(JobInputConstants.VARIABLES_INPUT, VARIABLES);
         assertThat(seededJobParametersDTO.getWorkflowId()).isEqualTo("workflow");
         assertThat(seededJobParametersDTO.getMetadata()).containsEntry("metadataKey", "metadataValue");
+    }
+
+    @Test
+    void testCreateJobKeepsEveryOtherJobParameter() {
+        List<Webhook> webhooks = List.of(new Webhook("job.status", "https://callback", new Retry(1, 2, 3, 4)));
+
+        JobParametersDTO jobParametersDTO = new JobParametersDTO(
+            "workflow", 7L, Map.of("name", "value"), "label", 3, webhooks, Map.of("metadataKey", "metadataValue"));
+
+        createPrincipalJobFacade().createJob(jobParametersDTO, 5L, PlatformType.AUTOMATION);
+
+        verify(jobFacade).createJob(jobParametersDTOArgumentCaptor.capture(), any(LongConsumer.class));
+
+        JobParametersDTO seededJobParametersDTO = jobParametersDTOArgumentCaptor.getValue();
+
+        assertThat(seededJobParametersDTO.getInputs()).isEqualTo(
+            Map.of("name", "value", JobInputConstants.VARIABLES_INPUT, VARIABLES));
+        assertThat(seededJobParametersDTO.getLabel()).isEqualTo("label");
+        assertThat(seededJobParametersDTO.getMetadata()).isEqualTo(Map.of("metadataKey", "metadataValue"));
+        assertThat(seededJobParametersDTO.getParentTaskExecutionId()).isEqualTo(7L);
+        assertThat(seededJobParametersDTO.getPriority()).isEqualTo(3);
+        assertThat(seededJobParametersDTO.getWebhooks()).isEqualTo(webhooks);
+        assertThat(seededJobParametersDTO.getWorkflowId()).isEqualTo("workflow");
+    }
+
+    @Test
+    void testNoJobIsCreatedWhenTheVariablesCannotBeResolved() {
+        JobParametersDTO jobParametersDTO = new JobParametersDTO("workflow");
+        PrincipalJobFacade principalJobFacade = createPrincipalJobFacade();
+
+        when(principalJobService.fetchJobPrincipalId(100L, PlatformType.AUTOMATION)).thenReturn(Optional.of(5L));
+        when(workflowVariablesResolver.resolveForJobPrincipal(5L, PlatformType.AUTOMATION))
+            .thenThrow(new IllegalStateException("unreadable"));
+
+        assertThatThrownBy(() -> principalJobFacade.createJob(jobParametersDTO, 5L, PlatformType.AUTOMATION))
+            .hasMessage("unreadable");
+        assertThatThrownBy(
+            () -> principalJobFacade.createPrincipalLinkedJob(jobParametersDTO, 5L, PlatformType.AUTOMATION))
+                .hasMessage("unreadable");
+        assertThatThrownBy(() -> principalJobFacade.createChildJob(100L, jobParametersDTO, PlatformType.AUTOMATION))
+            .hasMessage("unreadable");
+        assertThatThrownBy(() -> principalJobFacade.createSyncJob(jobParametersDTO, 5L, PlatformType.AUTOMATION))
+            .hasMessage("unreadable");
+
+        verifyNoInteractions(jobFacade, jobService);
     }
 
     @Test
