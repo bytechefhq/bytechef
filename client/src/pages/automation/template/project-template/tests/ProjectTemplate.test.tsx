@@ -10,6 +10,7 @@ const hoisted = vi.hoisted(() => ({
     captureProjectWorkflowCreatedFromTemplate: vi.fn(),
     contents: [] as Array<{count: number; directory: string}>,
     isPending: false,
+    isTenantAdmin: true,
     mutate: vi.fn(),
     navigate: vi.fn(),
     toast: vi.fn(),
@@ -49,6 +50,10 @@ vi.mock('@/pages/automation/template/components/WorkflowTemplatePreview', () => 
             {workflow.label}: {workflow.tasks.map((task) => task.label).join(', ')}
         </div>
     ),
+}));
+
+vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({
+    useIsTenantAdmin: () => hoisted.isTenantAdmin,
 }));
 
 vi.mock('@/shared/hooks/useAnalytics', () => ({
@@ -117,6 +122,7 @@ describe('ProjectTemplate', () => {
 
         hoisted.contents = [];
         hoisted.isPending = false;
+        hoisted.isTenantAdmin = true;
         hoisted.workflowCount = 2;
         hoisted.workspaces = [{id: 7, name: 'Marketing Ops'}];
     });
@@ -204,6 +210,15 @@ describe('ProjectTemplate', () => {
         renderProjectTemplate();
 
         expect(screen.getByRole('button', {name: 'Importing…'})).toBeDisabled();
+    });
+
+    it('should ask for an organization admin when another user opens a template with workflows', () => {
+        hoisted.isTenantAdmin = false;
+
+        renderProjectTemplate(TemplateSource.Shared);
+
+        expect(screen.getByRole('button', {name: 'Import now'})).toBeDisabled();
+        expect(screen.getByText('Importing this template currently needs an organization admin.')).toBeInTheDocument();
     });
 
     it('should preview the first workflow of the template by default', () => {

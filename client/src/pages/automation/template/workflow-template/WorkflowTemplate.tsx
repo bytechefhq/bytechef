@@ -7,6 +7,7 @@ import OrganizationTemplateNotFound from '@/pages/automation/template/components
 import TemplateLayoutContainer from '@/pages/automation/template/components/TemplateLayoutContainer';
 import TemplateLoadError from '@/pages/automation/template/components/TemplateLoadError';
 import WorkflowTemplatePreview from '@/pages/automation/template/components/WorkflowTemplatePreview';
+import {useTemplateImportRefusal} from '@/pages/automation/template/hooks/useTemplateImportRefusal';
 import {toPreviewWorkflow} from '@/pages/automation/template/utils/toPreviewWorkflow';
 import ProjectsComboBox from '@/pages/automation/template/workflow-template/components/ProjectsComboBox';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
@@ -34,6 +35,7 @@ const WorkflowTemplate = ({fromInternalFlow, source}: WorkflowTemplateProps) => 
     const {state: locationState} = useLocation();
     const navigate = useNavigate();
     const {captureProjectWorkflowCreatedFromTemplate} = useAnalytics();
+    const importRefusal = useTemplateImportRefusal({workflowCount: 1});
 
     const organizationSource = source === TemplateSource.Organization;
 
@@ -185,13 +187,15 @@ const WorkflowTemplate = ({fromInternalFlow, source}: WorkflowTemplateProps) => 
                     </div>
                 </div>
 
-                <div className="flex justify-start">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <Button
-                        disabled={!selectedProjectId || importPending}
+                        disabled={!selectedProjectId || importPending || !!importRefusal}
                         icon={importPending ? <Loader2Icon className="animate-spin" /> : undefined}
                         label={importPending ? 'Importing…' : 'Import now'}
                         onClick={handleClick}
                     />
+
+                    {importRefusal && <p className="text-sm text-muted-foreground">{importRefusal}</p>}
                 </div>
             </div>
 

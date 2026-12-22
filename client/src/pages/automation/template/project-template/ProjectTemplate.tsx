@@ -27,7 +27,7 @@ const ProjectTemplate = ({source}: ProjectTemplateProps) => {
 
     const projectName = projectTemplate?.project?.name;
 
-    const {currentWorkspaceName, importPending, importProjectTemplate} = useProjectTemplateImport({
+    const {currentWorkspaceName, importPending, importProjectTemplate, importRefusal} = useProjectTemplateImport({
         contents: projectTemplate?.contents,
         projectName,
         source,
@@ -106,21 +106,23 @@ const ProjectTemplate = ({source}: ProjectTemplateProps) => {
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <Button
-                        disabled={importPending}
+                        disabled={importPending || !!importRefusal}
                         icon={importPending ? <Loader2Icon className="animate-spin" /> : undefined}
                         label={importPending ? 'Importing…' : 'Import now'}
                         onClick={importProjectTemplate}
                     />
 
                     <p className="text-sm text-muted-foreground">
-                        {currentWorkspaceName ? (
-                            <>
-                                Creates a new project in the{' '}
-                                <span className="font-medium text-foreground">{currentWorkspaceName}</span> workspace.
-                            </>
-                        ) : (
-                            'Creates a new project in your current workspace.'
-                        )}
+                        {importRefusal ||
+                            (currentWorkspaceName ? (
+                                <>
+                                    Creates a new project in the{' '}
+                                    <span className="font-medium text-foreground">{currentWorkspaceName}</span>{' '}
+                                    workspace.
+                                </>
+                            ) : (
+                                'Creates a new project in your current workspace.'
+                            ))}
                     </p>
                 </div>
             </div>

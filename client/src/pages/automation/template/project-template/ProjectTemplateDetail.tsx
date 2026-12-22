@@ -67,7 +67,7 @@ const ProjectTemplateDetail = ({source}: ProjectTemplateDetailProps) => {
 
     const projectName = projectTemplate?.project?.name;
 
-    const {currentWorkspaceName, importPending, importProjectTemplate} = useProjectTemplateImport({
+    const {currentWorkspaceName, importPending, importProjectTemplate, importRefusal} = useProjectTemplateImport({
         contents: projectTemplate?.contents,
         projectName,
         source,
@@ -205,6 +205,7 @@ const ProjectTemplateDetail = ({source}: ProjectTemplateDetailProps) => {
                 authorName={projectTemplate.authorName}
                 backTo={backTo}
                 importPending={importPending}
+                importRefusal={importRefusal}
                 onImport={importProjectTemplate}
                 projectName={projectName}
                 workflowCount={workflows.length}
