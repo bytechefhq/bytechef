@@ -7,14 +7,27 @@ validation round stays short. In an app repository made from the ByteChef app te
 `bytechef-app-builder` skill or the repository's `AGENTS.md` instead: there the workflows are files
 in the repository.
 
-## tools: updateAiAgentSettings
-`updateAiAgentSettings` replaces the whole settings object: `streamResponse` and the `builtInTools`
+## tools: updateAiAgent
+`updateAiAgent` changes the agent's title, description and `instructions`, the system prompt the
+model follows on every turn. Only the fields you send change. Write the instructions with the user:
+who the agent is, what it may do, which tools to use for what, and when to ask before acting.
+
+Its `settings` field replaces the whole settings object: `streamResponse` and the `builtInTools`
 switches. Any key you leave out resets to its default, so start from the agent's current settings,
 change only what the user asked for and send the complete object.
 
 ## tools: publishProject
 To release the draft, call `publishProject` with the project's id. Publishing creates a new version;
 confirm with the user first.
+
+## tools: listCustomComponents, getCustomComponentSource, createCustomComponent, updateCustomComponentSource, publishCustomComponent
+With the ByteChef MCP server connected as an admin, a JavaScript or Python component needs no upload:
+
+1. Find an existing component with `listCustomComponents` and read it with `getCustomComponentSource`.
+   To start a new one, call `createCustomComponent` with a name and `JAVASCRIPT` or `PYTHON`.
+2. Write the whole source and save it with `updateCustomComponentSource`. The save evaluates the source
+   first and saves nothing on an error. It returns the id of the resulting draft; use that id from then on.
+3. Release the draft with `publishCustomComponent`, after confirming with the user.
 
 ## tools: publishEmbeddedAutomation
 Call `publishEmbeddedAutomation` when the user wants the automation's current workflows released to
@@ -32,6 +45,9 @@ as the smoke test instead.
 The code workflow and custom component viewers exist only on ByteChef editions that serve them; if one is
 missing, say so instead of guessing the content.
 
+`getWorkflow` draws the whole canvas in every form, so to show a workflow call it with
+`view: "OUTLINE"`: the user sees the same viewer and you read a short outline instead of the definition.
+
 ## tools: getComponent, searchActions, getProperties, getOutputProperty, searchTasks, getTaskDefinition, searchClusterElements, getClusterElement, getClusterElementsInstructions, getScriptCodeInstructions
 More lookups: `getComponent` confirms a component's version and actions, and `searchActions` finds a
 step. `getProperties` reads the full property tree of a nested or conditional parameter.
@@ -40,3 +56,18 @@ step. `getProperties` reads the full property tree of a nested or conditional pa
 sub-components, such as an AI Agent's model and tools, come from `searchClusterElements` and
 `getClusterElement`, in the format `getClusterElementsInstructions` gives. A Script step's code
 follows `getScriptCodeInstructions`.
+
+## tools: getWorkflow, checkWorkflow, listWorkflows, searchWorkflows
+To change an existing workflow, find it with `listWorkflows` or `searchWorkflows`. They return ids and
+names only: take the string `id` (the same id `createProjectWorkflow` returns as `workflow_id`) and read
+the workflow with `getWorkflow`.
+
+Pick one read, by what you need:
+
+- **The whole definition** (`getWorkflow` with only the id): when you are about to change the workflow,
+  or need the parameters of most of its nodes. One such read covers both, so do not read an outline first.
+- **Some nodes** (`nodeNames`): when you need the parameters of a few nodes. It returns those nodes in
+  full, a dispatcher with every task nested in it, together with the outline.
+- **The outline** (`view: "OUTLINE"`): when you need only the structure, the node names or the errors.
+  One line per node with its name and type; `!` marks an error, `?` a warning. If it ends with "not
+  checked for errors", call `checkWorkflow` with an `environment` when the errors matter.
