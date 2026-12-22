@@ -60,7 +60,7 @@ const MfaVerification = ({locked, onBack, onVerify}: MfaVerificationProps) => {
                             maxLength={6}
                             onChange={(event) => setMfaCode(event.target.value)}
                             onKeyDown={(event) => {
-                                if (event.key === 'Enter' && mfaCode.length === 6) {
+                                if (event.key === 'Enter' && mfaCode.length === 6 && !mfaSubmitting) {
                                     void handleSubmit();
                                 }
                             }}
