@@ -28,7 +28,14 @@ vi.mock('@/shared/stores/useEnvironmentStore', () => ({
 }));
 
 vi.mock('@/shared/hooks/useSSE', () => ({
-    useSSE: vi.fn(() => ({close: vi.fn(), connectionState: 'CLOSED', data: null, error: null, errorStatus: null})),
+    useSSE: vi.fn(() => ({
+        abandonStart: vi.fn(() => false),
+        close: vi.fn(),
+        connectionState: 'CLOSED',
+        data: null,
+        error: null,
+        errorStatus: null,
+    })),
 }));
 
 vi.mock('@/shared/mutations/platform/resumeJobs.mutations', () => ({
@@ -88,6 +95,7 @@ function createAttachmentMessage(text: string) {
 describe('AiAgentTestRuntimeProvider', () => {
     beforeEach(() => {
         vi.mocked(useSSE).mockReturnValue({
+            abandonStart: vi.fn(() => false),
             close: vi.fn(),
             connectionState: 'CLOSED',
             data: null,
@@ -605,13 +613,25 @@ describe('AiAgentTestRuntimeProvider', () => {
         });
 
         it.each([
-            [403, 'Only the person who started this test run can answer it.'],
-            [410, 'This test run expired. Send the message again.'],
-            [500, 'Failed to submit your decision (HTTP 500). Please try again.'],
-        ])('shows a refused decision with status %s on the card only', async (status, errorMessage) => {
+            [
+                403,
+                {errorCode: 'TEST_RUN_OWNER_REQUIRED', status: 403},
+                'Only the person who started this test run can answer it.',
+            ],
+            [
+                403,
+                {errorCode: 'ACCESS_DENIED', status: 403},
+                'Failed to submit your decision (HTTP 403). Please try again.',
+            ],
+            [403, undefined, 'Failed to submit your decision (HTTP 403). Please try again.'],
+            [410, undefined, 'This test run expired. Send the message again.'],
+            [500, undefined, 'Failed to submit your decision (HTTP 500). Please try again.'],
+        ])('shows a refused decision with status %s and body %j on the card only', async (...refusal) => {
+            const [status, problemDetail, errorMessage] = refusal;
+
             await startPausedRun();
 
-            server.refuseNextStream(status);
+            server.refuseNextStream(status, problemDetail);
 
             await clickButton('Approve');
 
@@ -716,6 +736,64 @@ describe('AiAgentTestRuntimeProvider', () => {
 
             await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
             expect(getErrors()).toEqual([]);
+        });
+
+        it('leaves a new run alone when the run cancelled before it starts late', async () => {
+            renderChat();
+
+            await sendMessage('First');
+            await cancel();
+            await sendMessage('Second');
+            await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+
+            await act(async () => {
+                server.send('start', {testId: '42'}, 1);
+                server.send('start', {testId: JOB_ID}, 0);
+                server.send('stream', 'Late text', 0);
+            });
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+            expect(useTestingModeStore.getState().jobKey).toBe('42');
+            expect(getRuntimeOptions().isRunning).toBe(true);
+
+            await act(async () => server.send('stream', 'Second reply', 1));
+
+            expect(await screen.findByText('Second reply')).toBeInTheDocument();
+            expect(screen.queryByText(/Late text/)).not.toBeInTheDocument();
+            expect(server.stoppedUrls).toHaveLength(1);
+        });
+
+        it('stops nothing when a run cancelled before it started never starts', async () => {
+            renderChat();
+
+            await sendMessage('Send it');
+            await cancel();
+
+            const messages = getMessages();
+
+            await act(async () => {
+                server.send('error', 'No connection');
+                server.end();
+            });
+
+            expect(server.stoppedUrls).toEqual([]);
+            expect(getMessages()).toEqual(messages);
+            expect(getRuntimeOptions().isRunning).toBe(false);
+        });
+
+        it('stops a run whose chat was closed before it started', async () => {
+            const {unmount} = renderChat();
+
+            await sendMessage('Send it');
+
+            unmount();
+
+            expect(server.stoppedUrls).toEqual([]);
+
+            await act(async () => server.send('start', {testId: JOB_ID}));
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+            expect(useTestingModeStore.getState().jobKey).toBeNull();
         });
 
         it('does not stop an earlier run when the start of the cancelled one fails', async () => {

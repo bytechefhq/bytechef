@@ -4,7 +4,13 @@ import {act, renderHook} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/shared/hooks/useSSE', () => ({
-    useSSE: vi.fn(() => ({close: vi.fn(), connectionState: 'CLOSED', data: null, error: null})),
+    useSSE: vi.fn(() => ({
+        abandonStart: vi.fn(() => false),
+        close: vi.fn(),
+        connectionState: 'CLOSED',
+        data: null,
+        error: null,
+    })),
 }));
 
 vi.mock('@/shared/stores/useEnvironmentStore', () => ({

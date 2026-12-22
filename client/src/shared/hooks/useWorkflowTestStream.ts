@@ -25,7 +25,7 @@ export interface UseWorkflowTestStreamProps {
     onResult?: (execution: WorkflowTestExecution) => void;
     onError?: (errorMessage?: string) => void;
     onRequestAbort?: (request: SSERequestType) => void;
-    onRequestError?: (status: number | null) => boolean;
+    onRequestError?: (status: number | null, errorCode?: string) => boolean;
     onRequestSuccess?: () => void;
     onStart?: (jobId: string) => void;
     onStreamEnd?: () => void;
@@ -223,6 +223,7 @@ function parseTaskLifecyclePayload(data: unknown): TaskLifecyclePayloadI | undef
 }
 
 export interface UseWorkflowTestStreamResultI {
+    abandonStart: () => boolean;
     close: () => void;
     error: string | null;
     getPersistedJobId: () => string | null;
@@ -272,7 +273,11 @@ export function useWorkflowTestStream({
         }
     };
 
-    const {close: closeSSE, error} = useSSE<WorkflowTestExecution>(streamRequest, {
+    const {
+        abandonStart,
+        close: closeSSE,
+        error,
+    } = useSSE<WorkflowTestExecution>(streamRequest, {
         eventHandlers: {
             ask_user_question: (data) => {
                 if (
@@ -472,7 +477,8 @@ export function useWorkflowTestStream({
             }
         },
         onRequestAbort,
-        onRequestError: (status) => setRequestErrorConsumed(onRequestError?.(status) ?? false),
+        onRequestError: (status, _request, errorCode) =>
+            setRequestErrorConsumed(onRequestError?.(status, errorCode) ?? false),
         onRequestSuccess: () => {
             setRequestErrorConsumed(false);
 
@@ -487,6 +493,7 @@ export function useWorkflowTestStream({
     }, [closeSSE]);
 
     return {
+        abandonStart,
         close,
         error: requestErrorConsumed ? null : error,
         getPersistedJobId,

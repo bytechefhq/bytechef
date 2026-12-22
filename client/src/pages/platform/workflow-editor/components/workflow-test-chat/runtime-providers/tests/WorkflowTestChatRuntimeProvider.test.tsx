@@ -32,6 +32,7 @@ vi.mock('@/shared/mutations/platform/resumeJobs.mutations', () => ({
 
 vi.mock('@/shared/hooks/useWorkflowTestStream', () => ({
     useWorkflowTestStream: vi.fn(() => ({
+        abandonStart: vi.fn(() => false),
         close: vi.fn(),
         error: hoisted.streamError.current,
         getPersistedJobId: vi.fn(),
@@ -505,6 +506,24 @@ describe('WorkflowTestChatRuntimeProvider', () => {
             expect(hoisted.setWorkflowIsRunning).toHaveBeenLastCalledWith(false);
         });
 
+        it.each([
+            [
+                {errorCode: 'TEST_RUN_OWNER_REQUIRED', status: 403},
+                'Only the person who started this test run can answer it.',
+            ],
+            [undefined, 'Failed to submit your decision (HTTP 403). Please try again.'],
+        ])('names the owner on the card only when the refusal is %j', async (problemDetail, errorMessage) => {
+            await startPausedRun();
+
+            server.refuseNextStream(403, problemDetail);
+
+            await clickApprove();
+
+            expect(await screen.findByRole('alert')).toHaveTextContent(errorMessage);
+            expect(screen.getByRole('button', {name: 'Approve'})).toBeEnabled();
+            expect(screen.getAllByTestId('assistant')).toHaveLength(2);
+        });
+
         it('stops the paused run and ends its card when a new message is sent', async () => {
             await startPausedRun();
             await sendMessage('Never mind');
@@ -613,10 +632,80 @@ describe('WorkflowTestChatRuntimeProvider', () => {
             expect(screen.queryByText(TEST_RUN_ENDED_MESSAGE)).not.toBeInTheDocument();
         });
 
-        it('does not stop a run that is not paused when the chat is closed', async () => {
+        it('stops a run that was reset before it started, once its id is known', async () => {
+            const {providerRef} = renderChat();
+
+            await sendMessage('Send it');
+
+            await act(async () => providerRef.current!.reset());
+
+            expect(getRuntimeOptions().isRunning).toBe(false);
+            expect(hoisted.setWorkflowIsRunning).toHaveBeenLastCalledWith(false);
+            expect(server.stoppedUrls).toEqual([]);
+
+            const {messages} = useWorkflowTestChatStore.getState();
+
+            await act(async () => {
+                server.send('start', {jobId: JOB_ID});
+                server.send('stream', 'Late text');
+                server.send(APPROVAL_EVENT.type, APPROVAL_EVENT);
+            });
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+            expect(useWorkflowTestChatStore.getState().messages).toEqual(messages);
+            expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
+        });
+
+        it('leaves a new run alone when the run that was reset before it starts late', async () => {
+            const {providerRef} = renderChat();
+
+            await sendMessage('First');
+
+            await act(async () => providerRef.current!.reset());
+
+            await sendMessage('Second');
+            await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+
+            await act(async () => {
+                server.send('start', {jobId: '42'}, 1);
+                server.send('start', {jobId: JOB_ID}, 0);
+                server.send('stream', 'Late text', 0);
+            });
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+            expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe('42');
+            expect(getRuntimeOptions().isRunning).toBe(true);
+
+            await act(async () => server.send('stream', 'Second reply', 1));
+
+            expect(await screen.findByText('Second reply')).toBeInTheDocument();
+            expect(screen.queryByText(/Late text/)).not.toBeInTheDocument();
+            expect(server.stoppedUrls).toHaveLength(1);
+        });
+
+        it('stops a run whose chat was closed before it started', async () => {
             const {unmount} = renderChat();
 
             await sendMessage('Send it');
+
+            unmount();
+
+            expect(hoisted.setWorkflowIsRunning).toHaveBeenLastCalledWith(false);
+
+            await act(async () => server.send('start', {jobId: JOB_ID}));
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+            expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
+        });
+
+        it('does not stop a started run that is not paused when the chat is closed', async () => {
+            const {unmount} = renderChat();
+
+            await sendMessage('Send it');
+
+            await act(async () => server.send('start', {jobId: JOB_ID}));
+
+            await waitFor(() => expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(JOB_ID));
 
             unmount();
 

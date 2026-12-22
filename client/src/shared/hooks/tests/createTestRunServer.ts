@@ -1,6 +1,7 @@
 interface StreamRequestI {
     body: Record<string, unknown>;
     controller?: ReadableStreamDefaultController<Uint8Array>;
+    disconnected?: boolean;
     url: string;
 }
 
@@ -8,7 +9,7 @@ export const createTestRunServer = () => {
     const encoder = new TextEncoder();
     const stoppedUrls: string[] = [];
     const streamRequests: StreamRequestI[] = [];
-    const streamResponses: (number | Promise<never> | undefined)[] = [];
+    const streamResponses: (Promise<never> | Response)[] = [];
 
     let stopFailure: Error | number | undefined;
 
@@ -33,13 +34,15 @@ export const createTestRunServer = () => {
 
         const streamResponse = streamResponses.shift();
 
-        if (typeof streamResponse === 'number') {
-            return new Response(null, {status: streamResponse});
+        if (streamResponse instanceof Response) {
+            return streamResponse;
         }
 
         const aborted = new Promise<never>((_, reject) => {
             init.signal?.addEventListener('abort', () => {
                 const abortError = new DOMException('Aborted', 'AbortError');
+
+                streamRequest.disconnected = true;
 
                 reject(abortError);
 
@@ -68,17 +71,21 @@ export const createTestRunServer = () => {
     };
 
     return {
-        end: () => streamRequests.at(-1)!.controller!.close(),
+        end: (streamIndex = -1) => streamRequests.at(streamIndex)!.controller!.close(),
         failStops: (failure: Error | number) => {
             stopFailure = failure;
         },
         fetch,
         holdNextStream: () => streamResponses.push(new Promise<never>(() => undefined)),
-        refuseNextStream: (status: number) => streamResponses.push(status),
-        send: (event: string, data: unknown) =>
-            streamRequests
-                .at(-1)!
-                .controller!.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)),
+        refuseNextStream: (status: number, problemDetail?: Record<string, unknown>) =>
+            streamResponses.push(new Response(problemDetail ? JSON.stringify(problemDetail) : null, {status})),
+        send: (event: string, data: unknown, streamIndex = -1) => {
+            const {controller, disconnected} = streamRequests.at(streamIndex)!;
+
+            if (!disconnected) {
+                controller!.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+            }
+        },
         stoppedUrls,
         streamRequests,
     };
