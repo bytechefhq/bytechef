@@ -1845,6 +1845,21 @@ class ProjectWorkflowToolsTest {
         }
 
         @Test
+        void testUpdateWorkflowSavesNothingWhenTheEarlierWarningsCannotBeRead() {
+            when(workflowValidatorFacade.validateWorkflow(eq(DEFINITION), any(), anyLong()))
+                .thenThrow(new IllegalStateException("broken"));
+            when(workflowValidatorFacade.validateWorkflow(eq(EDITED), any(), anyLong())).thenReturn(
+                new WorkflowValidatorFacade.WorkflowValidationResult(
+                    List.of("[slack_2] Missing connection for slack"), List.of(),
+                    List.of(missingConnectionIssue("slack_2"))));
+
+            assertThatCode(() -> tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, toolContext))
+                .isInstanceOf(ExecutionException.class);
+
+            verifyNothingSaved();
+        }
+
+        @Test
         void testUpdateWorkflowSavesNothingWhenTheOperationsChangeNothing() {
             when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
                 .thenReturn(new WorkflowEditResult(EDITED, List.of(), List.of()));

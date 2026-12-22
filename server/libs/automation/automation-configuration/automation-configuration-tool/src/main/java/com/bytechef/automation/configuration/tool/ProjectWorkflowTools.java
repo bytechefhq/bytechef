@@ -634,9 +634,6 @@ public class ProjectWorkflowTools {
 
         List<String> changed = workflowEditResult.changed();
 
-        ProjectWorkflowDTO updatedProjectWorkflowDTO = changed.isEmpty()
-            ? projectWorkflowDTO : saveDefinition(workflowId, projectWorkflowDTO, definition, version, toolContext);
-
         Set<String> otherNodeWarnings = getOtherNodeWarnings(
             workflowValidationResult, getNamesWithTasks(definition, changed));
 
@@ -644,6 +641,9 @@ public class ProjectWorkflowTools {
             otherNodeWarnings.retainAll(
                 getWarningsBefore(projectWorkflowDTO.getDefinition(), workflowId, toolContext));
         }
+
+        ProjectWorkflowDTO updatedProjectWorkflowDTO = changed.isEmpty()
+            ? projectWorkflowDTO : saveDefinition(workflowId, projectWorkflowDTO, definition, version, toolContext);
 
         List<String> warnings = new ArrayList<>(workflowEditResult.warnings());
         int otherWarnings = 0;
