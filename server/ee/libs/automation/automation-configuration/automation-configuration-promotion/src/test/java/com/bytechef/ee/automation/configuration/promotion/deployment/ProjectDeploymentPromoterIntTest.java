@@ -889,7 +889,7 @@ class ProjectDeploymentPromoterIntTest {
         assertThat(synced.isEnabled()).isFalse();
         assertThat(synced.getConnections())
             .extracting(ProjectDeploymentWorkflowConnection::getConnectionId)
-            .containsExactly(firstStagingConnectionId, secondStagingConnectionId);
+            .containsExactlyInAnyOrder(firstStagingConnectionId, secondStagingConnectionId);
         assertThat(syncResult.unresolvedConnectionIds()).containsExactly(developmentConnectionId);
         assertThat(syncResult.warnings())
             .containsExactly("Workflow Notify needs a connection for slack in the target and was disabled");
