@@ -10,9 +10,19 @@ export const createTestRunServer = () => {
     const streamRequests: StreamRequestI[] = [];
     const streamResponses: (number | Promise<never> | undefined)[] = [];
 
+    let stopFailure: Error | number | undefined;
+
     const fetch = async (url: string, init: RequestInit = {}) => {
         if (url.endsWith('/stop')) {
             stoppedUrls.push(url);
+
+            if (stopFailure instanceof Error) {
+                throw stopFailure;
+            }
+
+            if (stopFailure) {
+                return new Response(null, {status: stopFailure});
+            }
 
             return new Response(null, {status: 200});
         }
@@ -59,6 +69,9 @@ export const createTestRunServer = () => {
 
     return {
         end: () => streamRequests.at(-1)!.controller!.close(),
+        failStops: (failure: Error | number) => {
+            stopFailure = failure;
+        },
         fetch,
         holdNextStream: () => streamResponses.push(new Promise<never>(() => undefined)),
         refuseNextStream: (status: number) => streamResponses.push(status),

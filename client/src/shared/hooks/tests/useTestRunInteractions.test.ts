@@ -1,8 +1,9 @@
 import {TEST_RUN_ENDED_MESSAGE} from '@/shared/components/ai-chat/approvalResolutionContext';
-import {BASE_PATH} from '@/shared/middleware/platform/workflow/test';
+import {BASE_PATH, ResponseError} from '@/shared/middleware/platform/workflow/test';
 import {placeAssistantContent, removeLastAssistantMessage} from '@/shared/util/assistant-message-utils';
 import {ThreadMessageLike} from '@assistant-ui/react';
 import {act, renderHook} from '@testing-library/react';
+import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {UseTestRunInteractionsPropsI, useTestRunInteractions} from '../useTestRunInteractions';
@@ -16,6 +17,10 @@ vi.mock('@/shared/middleware/platform/workflow/test', async (importOriginal) => 
     WorkflowTestApi: class {
         stopWorkflowTest = hoisted.stopWorkflowTest;
     },
+}));
+
+vi.mock('sonner', () => ({
+    toast: {error: vi.fn()},
 }));
 
 const JOB_ID = '9007199254740993';
@@ -296,7 +301,8 @@ describe('useTestRunInteractions', () => {
         it.each([
             [410, 'This test run expired. Send the message again.'],
             [403, 'Only the person who started this test run can answer it.'],
-            [500, 'Failed to submit your decision. Please try again.'],
+            [400, 'Failed to submit your decision (HTTP 400). Please try again.'],
+            [500, 'Failed to submit your decision (HTTP 500). Please try again.'],
             [null, 'Failed to submit your decision. Please try again.'],
         ])('consumes a failed resume request with status %s', async (status, errorMessage) => {
             const {result} = renderInteractions();
@@ -470,7 +476,13 @@ describe('useTestRunInteractions', () => {
             expect(messages).toHaveLength(2);
         });
 
-        it.each([{jobId: JOB_ID}, {questions: QUESTION_EVENT.questions}])('ignores the malformed event %j', (data) => {
+        it.each([
+            {jobId: JOB_ID},
+            {questions: QUESTION_EVENT.questions},
+            {jobId: JOB_ID, questions: [null]},
+            {jobId: JOB_ID, questions: [{header: 'Color', question: 'Which color?'}]},
+            {jobId: JOB_ID, questions: [{header: 'Color', options: [null], question: 'Which color?'}]},
+        ])('ignores the malformed event %j', (data) => {
             const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
             const {result} = renderInteractions();
@@ -505,6 +517,31 @@ describe('useTestRunInteractions', () => {
             act(() => result.current.reset());
 
             expect(stopPausedRun).not.toHaveBeenCalled();
+        });
+
+        it('does not mention an answer link when the answer is refused', () => {
+            const {result} = renderInteractions();
+
+            act(() => result.current.eventHandlers.ask_user_question(QUESTION_EVENT));
+            act(() => void result.current.answerQuestion('Blue'));
+            act(() => void result.current.onRequestError(400));
+
+            expect(messages[2].content).toBe('Failed to submit your answer (HTTP 400).');
+            expect(result.current.answerQuestion('Blue')).toBe(false);
+        });
+
+        it('says whether a question waits for an answer', () => {
+            const {result} = renderInteractions();
+
+            expect(result.current.isQuestionPending()).toBe(false);
+
+            act(() => result.current.eventHandlers.ask_user_question(QUESTION_EVENT));
+
+            expect(result.current.isQuestionPending()).toBe(true);
+
+            act(() => void result.current.answerQuestion('Blue'));
+
+            expect(result.current.isQuestionPending()).toBe(false);
         });
 
         it('takes the answer again after a failure that can be retried', () => {
@@ -640,7 +677,7 @@ describe('useTestRunInteractions', () => {
         it('keeps a failed stop request away from the caller', async () => {
             const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-            stopPausedRun.mockRejectedValue(new Error('Boom'));
+            stopPausedRun.mockRejectedValue(new TypeError('Failed to fetch'));
 
             const {result} = renderInteractions();
 
@@ -649,7 +686,25 @@ describe('useTestRunInteractions', () => {
             await act(async () => result.current.reset());
 
             expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+            expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+                'Failed to stop the test run. It may still be running.'
+            );
             expect(result.current.isTestRunActive('resume-1')).toBe(false);
+        });
+
+        it('leaves the toast of a refused stop request to the fetch interceptor', async () => {
+            const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            stopPausedRun.mockRejectedValue(new ResponseError(new Response(null, {status: 500})));
+
+            const {result} = renderInteractions();
+
+            act(() => result.current.eventHandlers.approval_request(APPROVAL_EVENT));
+
+            await act(async () => result.current.reset());
+
+            expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+            expect(toast.error).not.toHaveBeenCalled();
         });
     });
 });

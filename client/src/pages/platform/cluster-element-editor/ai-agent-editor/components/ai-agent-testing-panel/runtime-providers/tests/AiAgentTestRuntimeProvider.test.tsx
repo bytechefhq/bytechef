@@ -1,3 +1,4 @@
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {TEST_RUN_ENDED_MESSAGE} from '@/shared/components/ai-chat/approvalResolutionContext';
 import ApprovalRequestMessage, {
     ApprovalRequestDataI,
@@ -11,6 +12,7 @@ import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {useAiAgentTestingChatStore, useTestingModeStore} from '../../../../stores';
+import AiAgentTestingPanel from '../../AiAgentTestingPanel';
 import AiAgentTestRuntimeProvider from '../AiAgentTestRuntimeProvider';
 
 vi.mock('@/pages/platform/workflow-editor/stores/useWorkflowDataStore', () => ({
@@ -34,7 +36,11 @@ vi.mock('@/shared/mutations/platform/resumeJobs.mutations', () => ({
 }));
 
 vi.mock('sonner', () => ({
-    toast: {error: vi.fn()},
+    toast: {error: vi.fn(), warning: vi.fn()},
+}));
+
+vi.mock('../../AiAgentTestingPanelThread', () => ({
+    Thread: () => null,
 }));
 
 vi.mock('@assistant-ui/react', () => ({
@@ -44,6 +50,16 @@ vi.mock('@assistant-ui/react', () => ({
     SimpleTextAttachmentAdapter: vi.fn(),
     useExternalStoreRuntime: vi.fn(() => ({})),
 }));
+
+const ATTACHMENTS = [
+    {
+        content: [{image: 'data:image/png;base64,AAAA', type: 'image'}],
+        id: 'cat.png',
+        name: 'cat.png',
+        status: {type: 'complete'},
+        type: 'image',
+    },
+];
 
 const AI_AGENT_TESTS_URL = '/api/platform/internal/ai-agent-tests';
 
@@ -65,6 +81,10 @@ function createTextMessage(text: string) {
     return {content: [{text, type: 'text'}]} as unknown as AppendMessage;
 }
 
+function createAttachmentMessage(text: string) {
+    return {...createTextMessage(text), attachments: ATTACHMENTS} as unknown as AppendMessage;
+}
+
 describe('AiAgentTestRuntimeProvider', () => {
     beforeEach(() => {
         vi.mocked(useSSE).mockReturnValue({
@@ -80,7 +100,9 @@ describe('AiAgentTestRuntimeProvider', () => {
     });
 
     afterEach(() => {
+        vi.restoreAllMocks();
         vi.clearAllMocks();
+        vi.unstubAllGlobals();
     });
 
     it('replaces the streamed text with the final result when no question was asked', async () => {
@@ -158,7 +180,7 @@ describe('AiAgentTestRuntimeProvider', () => {
         ['approval_request', {formTitle: 'No resume id'}, 'The agent requested an approval in an unexpected format.'],
         ['ask_user_question', {questions: 'not a list'}, 'The agent asked a question in an unexpected format.'],
     ])('shows an error and stops the run when the %s event is malformed', async (eventName, data, errorMessage) => {
-        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const fetchMock = vi.fn(async () => new Response(null, {status: 200}));
 
         vi.stubGlobal('fetch', fetchMock);
@@ -186,9 +208,6 @@ describe('AiAgentTestRuntimeProvider', () => {
         expect(getRuntimeOptions().isRunning).toBe(false);
         expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${AI_AGENT_TESTS_URL}/42/stop`, {method: 'POST'});
         expect(consoleErrorSpy).toHaveBeenCalledWith(`Received malformed ${eventName} event:`, data);
-
-        consoleErrorSpy.mockRestore();
-        vi.unstubAllGlobals();
     });
 
     it.each(['stream', 'result', 'error'])('ignores a %s event after the run paused', async (eventName) => {
@@ -423,7 +442,100 @@ describe('AiAgentTestRuntimeProvider', () => {
 
         afterEach(() => {
             vi.mocked(useSSE).mockReset();
-            vi.unstubAllGlobals();
+        });
+
+        it.each([
+            ['an empty entry', [null]],
+            ['an entry without options', [{header: 'Color', question: 'Which color?'}]],
+            ['an entry with an empty option', [{header: 'Color', options: [null], question: 'Which color?'}]],
+            ['an entry without a question', [{header: 'Color', options: []}]],
+        ])('shows an error and stops the run when a question has %s', async (_, questions) => {
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+            await startPausedRun({...QUESTION_EVENT, questions} as {type: string});
+
+            expect(getMessages().at(-1)).toMatchObject({
+                status: {error: 'The agent asked a question in an unexpected format.'},
+            });
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+        });
+
+        it('sends the text of an answer and says that its attachments are not sent', async () => {
+            await startPausedRun(QUESTION_EVENT);
+
+            await act(async () => {
+                await getRuntimeOptions().onNew(createAttachmentMessage('Blue'));
+            });
+
+            expect(server.streamRequests[1]).toEqual(
+                expect.objectContaining({body: {answer: 'Blue'}, url: RESUME_URL})
+            );
+            expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Attachments are not sent with an answer');
+        });
+
+        it('sends the attachments of a new message and resends them when its answer is refreshed', async () => {
+            renderChat();
+
+            await act(async () => {
+                await getRuntimeOptions().onNew(createAttachmentMessage('Describe it'));
+            });
+
+            await startRun();
+
+            await act(async () => {
+                server.send('result', 'A cat.');
+                server.end();
+            });
+
+            await waitUntilNotRunning();
+
+            await act(async () => {
+                await getRuntimeOptions().onReload('__external_store_fallback_0');
+            });
+
+            expect(server.streamRequests.map(({body}) => [body.message, body.attachments])).toEqual([
+                ['Describe it', ATTACHMENTS],
+                ['Describe it', ATTACHMENTS],
+            ]);
+            expect(toast.warning).not.toHaveBeenCalled();
+        });
+
+        it('restarts from the message that started the run when it is refreshed after an answered question', async () => {
+            await startPausedRun(QUESTION_EVENT);
+            await sendMessage('Blue');
+            await resumeWith('Blue it is.');
+
+            await act(async () => {
+                await getRuntimeOptions().onReload('__external_store_fallback_3');
+            });
+
+            expect(server.streamRequests[2]).toMatchObject({body: {message: 'Send it'}, url: AI_AGENT_TESTS_URL});
+            expect(getMessages().map(({content, role}) => [role, content])).toEqual([
+                ['user', 'Send it'],
+                ['assistant', []],
+            ]);
+        });
+
+        it('restarts from a later message that is not an answer', async () => {
+            await startPausedRun(QUESTION_EVENT);
+            await sendMessage('Blue');
+            await resumeWith('Blue it is.');
+            await sendMessage('Thanks');
+            await startRun('43');
+
+            await act(async () => {
+                server.send('result', 'Welcome.');
+                server.end();
+            });
+
+            await waitUntilNotRunning();
+
+            await act(async () => {
+                await getRuntimeOptions().onReload('__external_store_fallback_5');
+            });
+
+            expect(server.streamRequests[3]).toMatchObject({body: {message: 'Thanks'}, url: AI_AGENT_TESTS_URL});
+            expect(getMessages()).toHaveLength(7);
         });
 
         it('shows the card with its channel note as a new message and stops running', async () => {
@@ -495,7 +607,7 @@ describe('AiAgentTestRuntimeProvider', () => {
         it.each([
             [403, 'Only the person who started this test run can answer it.'],
             [410, 'This test run expired. Send the message again.'],
-            [500, 'Failed to submit your decision. Please try again.'],
+            [500, 'Failed to submit your decision (HTTP 500). Please try again.'],
         ])('shows a refused decision with status %s on the card only', async (status, errorMessage) => {
             await startPausedRun();
 
@@ -661,6 +773,39 @@ describe('AiAgentTestRuntimeProvider', () => {
             ]);
         });
 
+        it('drops the chat from an edited later message on', async () => {
+            renderChat();
+
+            for (const [text, testId] of [
+                ['First', '41'],
+                ['Second', '42'],
+            ]) {
+                await sendMessage(text);
+                await startRun(testId);
+
+                await act(async () => {
+                    server.send('result', `${text} answer`);
+                    server.end();
+                });
+
+                await waitUntilNotRunning();
+            }
+
+            await act(async () => {
+                await getRuntimeOptions().onEdit({
+                    ...createTextMessage('Second edited'),
+                    parentId: '__external_store_fallback_1',
+                } as unknown as AppendMessage);
+            });
+
+            expect(getMessages().map(({content, role}) => [role, content])).toEqual([
+                ['user', 'First'],
+                ['assistant', [{text: 'First answer', type: 'text'}]],
+                ['user', 'Second edited'],
+                ['assistant', []],
+            ]);
+        });
+
         it('stops the paused run and resends the user message when the card is refreshed', async () => {
             await startPausedRun();
 
@@ -704,6 +849,127 @@ describe('AiAgentTestRuntimeProvider', () => {
 
             expect(screen.getByText(TEST_RUN_ENDED_MESSAGE)).toBeInTheDocument();
             expect(server.stoppedUrls).toHaveLength(1);
+        });
+
+        it('stops a running run once when the chat is closed', async () => {
+            const {unmount} = renderChat();
+
+            await sendMessage('Send it');
+            await startRun();
+
+            expect(server.stoppedUrls).toEqual([]);
+
+            unmount();
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+        });
+
+        it('stops a resumed run once when the chat is closed', async () => {
+            const {unmount} = await startPausedRun();
+
+            await clickButton('Approve');
+            await screen.findByRole('status');
+
+            unmount();
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+        });
+
+        it('stops nothing when the chat of a finished run is closed or opened again', async () => {
+            const {unmount} = renderChat();
+
+            await sendMessage('Send it');
+            await startRun();
+
+            await act(async () => {
+                server.send('result', 'Sent it.');
+                server.end();
+            });
+
+            await waitUntilNotRunning();
+
+            unmount();
+            renderChat();
+
+            expect(server.stoppedUrls).toEqual([]);
+        });
+
+        it.each(['paused', 'running'])(
+            'stops the %s run once and starts a new conversation on reset',
+            async (runState) => {
+                useTestingModeStore.setState({isTestingAgent: true});
+
+                render(
+                    <StrictMode>
+                        <TooltipProvider>
+                            <AiAgentTestingPanel />
+                        </TooltipProvider>
+                    </StrictMode>
+                );
+
+                await sendMessage('Send it');
+                await startRun();
+
+                if (runState === 'paused') {
+                    await act(async () => {
+                        server.send(APPROVAL_EVENT.type, APPROVAL_EVENT);
+                        server.send('suspended', {jobId: JOB_ID});
+                        server.end();
+                    });
+
+                    await waitUntilNotRunning();
+                }
+
+                await act(async () => {
+                    fireEvent.click(screen.getAllByRole('button')[0]);
+                });
+
+                await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+                expect(getMessages()).toEqual([]);
+
+                await sendMessage('Hello again');
+
+                const [firstConversationId, secondConversationId] = server.streamRequests.map(
+                    ({body}) => body.conversationId
+                );
+
+                expect(firstConversationId).toBe('conversation-1');
+                expect(secondConversationId).toEqual(expect.any(String));
+                expect(secondConversationId).not.toBe('conversation-1');
+                expect(server.stoppedUrls).toHaveLength(1);
+            }
+        );
+
+        it('says that a run could not be stopped when the request does not reach the server', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            server.failStops(new TypeError('Failed to fetch'));
+
+            renderChat();
+
+            await sendMessage('Send it');
+            await startRun();
+            await cancel();
+
+            await waitFor(() =>
+                expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+                    'Failed to stop the test run. It may still be running.'
+                )
+            );
+        });
+
+        it('leaves the toast of a refused stop to the fetch interceptor', async () => {
+            const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+            server.failStops(500);
+
+            renderChat();
+
+            await sendMessage('Send it');
+            await startRun();
+            await cancel();
+
+            await waitFor(() => expect(consoleErrorSpy).toHaveBeenCalledTimes(1));
+            expect(toast.error).not.toHaveBeenCalled();
         });
 
         it.each([
