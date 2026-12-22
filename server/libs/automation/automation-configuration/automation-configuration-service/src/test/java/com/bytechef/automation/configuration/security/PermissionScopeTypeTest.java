@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.automation.configuration.security.MainSourceScan.GuardExpressionScan;
 import com.bytechef.automation.configuration.security.MainSourceScan.ResolvedGuardExpression;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,9 @@ import org.junit.jupiter.api.Test;
  *
  * @author Ivica Cardic
  */
+@SuppressFBWarnings(
+    value = "REDOS",
+    justification = "The patterns only scan annotations in this repository's own sources")
 class PermissionScopeTypeTest {
 
     /**
