@@ -322,6 +322,8 @@ public class UserServiceImpl implements UserService {
 
                 userRepository.save(user);
 
+                persistentTokenRepository.resetTwoFactorVerified(Objects.requireNonNull(user.getId()));
+
                 clearUserCaches(user);
             });
     }
