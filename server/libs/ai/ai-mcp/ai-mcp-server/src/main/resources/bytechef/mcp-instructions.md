@@ -64,8 +64,8 @@ the workflow with `getWorkflow`.
 
 Pick one read, by what you need:
 
-- **The whole definition** (`getWorkflow` with only the id): when you are about to add, remove, move or
-  rename nodes, or need the parameters of most of them. One such read covers both, so do not read an
+- **The whole definition** (`getWorkflow` with only the id): when you are about to rename nodes or add or
+  remove a trigger, or need the parameters of most nodes. One such read covers both, so do not read an
   outline first.
 - **Some nodes** (`nodeNames`): when you need the parameters of a few nodes. It returns those nodes in
   full, a dispatcher with every task nested in it, together with the outline.
