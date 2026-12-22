@@ -33,6 +33,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
   ProjectBasicModel.JSON_PROPERTY_ID,
   ProjectBasicModel.JSON_PROPERTY_NAME,
   ProjectBasicModel.JSON_PROPERTY_DESCRIPTION,
+  ProjectBasicModel.JSON_PROPERTY_CODE_WORKFLOW,
   ProjectBasicModel.JSON_PROPERTY_LAST_VERSION,
   ProjectBasicModel.JSON_PROPERTY_LAST_PUBLISHED_VERSION,
   ProjectBasicModel.JSON_PROPERTY_LAST_PUBLISHED_DATE,
@@ -51,6 +52,10 @@ public class ProjectBasicModel {
   public static final String JSON_PROPERTY_DESCRIPTION = "description";
   @jakarta.annotation.Nullable
   private String description;
+
+  public static final String JSON_PROPERTY_CODE_WORKFLOW = "codeWorkflow";
+  @jakarta.annotation.Nullable
+  private Boolean codeWorkflow;
 
   public static final String JSON_PROPERTY_LAST_VERSION = "lastVersion";
   @jakarta.annotation.Nullable
@@ -140,6 +145,30 @@ public class ProjectBasicModel {
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
   public void setDescription(@jakarta.annotation.Nullable String description) {
     this.description = description;
+  }
+
+
+  public ProjectBasicModel codeWorkflow(@jakarta.annotation.Nullable Boolean codeWorkflow) {
+    this.codeWorkflow = codeWorkflow;
+    return this;
+  }
+
+  /**
+   * Whether the project is deployed from a file of code workflows.
+   * @return codeWorkflow
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_CODE_WORKFLOW, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public Boolean getCodeWorkflow() {
+    return codeWorkflow;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_CODE_WORKFLOW, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setCodeWorkflow(@jakarta.annotation.Nullable Boolean codeWorkflow) {
+    this.codeWorkflow = codeWorkflow;
   }
 
 
@@ -254,6 +283,7 @@ public class ProjectBasicModel {
     return Objects.equals(this.id, projectBasic.id) &&
         Objects.equals(this.name, projectBasic.name) &&
         Objects.equals(this.description, projectBasic.description) &&
+        Objects.equals(this.codeWorkflow, projectBasic.codeWorkflow) &&
         Objects.equals(this.lastVersion, projectBasic.lastVersion) &&
         Objects.equals(this.lastPublishedVersion, projectBasic.lastPublishedVersion) &&
         Objects.equals(this.lastPublishedDate, projectBasic.lastPublishedDate) &&
@@ -262,7 +292,7 @@ public class ProjectBasicModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, name, description, lastVersion, lastPublishedVersion, lastPublishedDate, lastModifiedDate);
+    return Objects.hash(id, name, description, codeWorkflow, lastVersion, lastPublishedVersion, lastPublishedDate, lastModifiedDate);
   }
 
   @Override
@@ -272,6 +302,7 @@ public class ProjectBasicModel {
     sb.append("    id: ").append(toIndentedString(id)).append("\n");
     sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    description: ").append(toIndentedString(description)).append("\n");
+    sb.append("    codeWorkflow: ").append(toIndentedString(codeWorkflow)).append("\n");
     sb.append("    lastVersion: ").append(toIndentedString(lastVersion)).append("\n");
     sb.append("    lastPublishedVersion: ").append(toIndentedString(lastPublishedVersion)).append("\n");
     sb.append("    lastPublishedDate: ").append(toIndentedString(lastPublishedDate)).append("\n");

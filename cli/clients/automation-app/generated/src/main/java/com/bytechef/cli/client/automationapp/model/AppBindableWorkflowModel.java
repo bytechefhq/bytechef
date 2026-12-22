@@ -26,7 +26,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
 /**
- * A deployed app-callable workflow that can be bound to an app instance.
+ * A deployed app-callable workflow that can fill a need of an app instance.
  */
 @JsonPropertyOrder({
   AppBindableWorkflowModel.JSON_PROPERTY_PROJECT_DEPLOYMENT_ID,

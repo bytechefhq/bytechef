@@ -23,7 +23,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * Where the app instance is hosted. BYTECHEF is an instance run by ByteChef itself: it has no secret key and binds only workflows and data tables.
+ * Where the app instance is hosted. BYTECHEF is an instance run by ByteChef itself: it has no secret key and no releases, and its app needs only workflows and data tables.
  */
 public enum AppHostingTargetModel {
   

@@ -21,7 +21,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.fasterxml.jackson.annotation.JsonValue;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
@@ -29,16 +31,53 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
  * PublishProjectRequestModel
  */
 @JsonPropertyOrder({
+  PublishProjectRequestModel.JSON_PROPERTY_ACKNOWLEDGED_CONTENT_KEYS,
   PublishProjectRequestModel.JSON_PROPERTY_DESCRIPTION
 })
 @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
 public class PublishProjectRequestModel {
+  public static final String JSON_PROPERTY_ACKNOWLEDGED_CONTENT_KEYS = "acknowledgedContentKeys";
+  @jakarta.annotation.Nullable
+  private List<String> acknowledgedContentKeys = new ArrayList<>();
+
   public static final String JSON_PROPERTY_DESCRIPTION = "description";
   @jakarta.annotation.Nullable
   private String description;
 
   public PublishProjectRequestModel() { 
   }
+
+  public PublishProjectRequestModel acknowledgedContentKeys(@jakarta.annotation.Nullable List<String> acknowledgedContentKeys) {
+    this.acknowledgedContentKeys = acknowledgedContentKeys;
+    return this;
+  }
+
+  public PublishProjectRequestModel addAcknowledgedContentKeysItem(String acknowledgedContentKeysItem) {
+    if (this.acknowledgedContentKeys == null) {
+      this.acknowledgedContentKeys = new ArrayList<>();
+    }
+    this.acknowledgedContentKeys.add(acknowledgedContentKeysItem);
+    return this;
+  }
+
+  /**
+   * The keys of the content the publisher acknowledges, as the publish review lists them: content that changed since it was accepted, which is published as last accepted, and content that needs a workflow the version does not have, whose calls to that workflow fail. Without its key, such content stops the publish with a conflict.
+   * @return acknowledgedContentKeys
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_ACKNOWLEDGED_CONTENT_KEYS, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public List<String> getAcknowledgedContentKeys() {
+    return acknowledgedContentKeys;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_ACKNOWLEDGED_CONTENT_KEYS, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setAcknowledgedContentKeys(@jakarta.annotation.Nullable List<String> acknowledgedContentKeys) {
+    this.acknowledgedContentKeys = acknowledgedContentKeys;
+  }
+
 
   public PublishProjectRequestModel description(@jakarta.annotation.Nullable String description) {
     this.description = description;
@@ -76,18 +115,20 @@ public class PublishProjectRequestModel {
       return false;
     }
     PublishProjectRequestModel publishProjectRequest = (PublishProjectRequestModel) o;
-    return Objects.equals(this.description, publishProjectRequest.description);
+    return Objects.equals(this.acknowledgedContentKeys, publishProjectRequest.acknowledgedContentKeys) &&
+        Objects.equals(this.description, publishProjectRequest.description);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(description);
+    return Objects.hash(acknowledgedContentKeys, description);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
     sb.append("class PublishProjectRequestModel {\n");
+    sb.append("    acknowledgedContentKeys: ").append(toIndentedString(acknowledgedContentKeys)).append("\n");
     sb.append("    description: ").append(toIndentedString(description)).append("\n");
     sb.append("}");
     return sb.toString();

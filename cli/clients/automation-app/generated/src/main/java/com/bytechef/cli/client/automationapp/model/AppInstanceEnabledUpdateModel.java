@@ -16,7 +16,6 @@ package com.bytechef.cli.client.automationapp.model;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
-import com.bytechef.cli.client.automationapp.model.AppInstanceStatusModel;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
@@ -27,46 +26,46 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
 /**
- * The new status of an app instance.
+ * Whether the app is to be switched on.
  */
 @JsonPropertyOrder({
-  AppInstanceStatusUpdateModel.JSON_PROPERTY_STATUS
+  AppInstanceEnabledUpdateModel.JSON_PROPERTY_ENABLED
 })
 @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
-public class AppInstanceStatusUpdateModel {
-  public static final String JSON_PROPERTY_STATUS = "status";
+public class AppInstanceEnabledUpdateModel {
+  public static final String JSON_PROPERTY_ENABLED = "enabled";
   @jakarta.annotation.Nonnull
-  private AppInstanceStatusModel status;
+  private Boolean enabled;
 
-  public AppInstanceStatusUpdateModel() { 
+  public AppInstanceEnabledUpdateModel() { 
   }
 
-  public AppInstanceStatusUpdateModel status(@jakarta.annotation.Nonnull AppInstanceStatusModel status) {
-    this.status = status;
+  public AppInstanceEnabledUpdateModel enabled(@jakarta.annotation.Nonnull Boolean enabled) {
+    this.enabled = enabled;
     return this;
   }
 
   /**
-   * Get status
-   * @return status
+   * Get enabled
+   * @return enabled
    */
   @jakarta.annotation.Nonnull
-  @JsonProperty(value = JSON_PROPERTY_STATUS, required = true)
+  @JsonProperty(value = JSON_PROPERTY_ENABLED, required = true)
   @JsonInclude(value = JsonInclude.Include.ALWAYS)
-  public AppInstanceStatusModel getStatus() {
-    return status;
+  public Boolean getEnabled() {
+    return enabled;
   }
 
 
-  @JsonProperty(value = JSON_PROPERTY_STATUS, required = true)
+  @JsonProperty(value = JSON_PROPERTY_ENABLED, required = true)
   @JsonInclude(value = JsonInclude.Include.ALWAYS)
-  public void setStatus(@jakarta.annotation.Nonnull AppInstanceStatusModel status) {
-    this.status = status;
+  public void setEnabled(@jakarta.annotation.Nonnull Boolean enabled) {
+    this.enabled = enabled;
   }
 
 
   /**
-   * Return true if this AppInstanceStatusUpdate object is equal to o.
+   * Return true if this AppInstanceEnabledUpdate object is equal to o.
    */
   @Override
   public boolean equals(Object o) {
@@ -76,20 +75,20 @@ public class AppInstanceStatusUpdateModel {
     if (o == null || getClass() != o.getClass()) {
       return false;
     }
-    AppInstanceStatusUpdateModel appInstanceStatusUpdate = (AppInstanceStatusUpdateModel) o;
-    return Objects.equals(this.status, appInstanceStatusUpdate.status);
+    AppInstanceEnabledUpdateModel appInstanceEnabledUpdate = (AppInstanceEnabledUpdateModel) o;
+    return Objects.equals(this.enabled, appInstanceEnabledUpdate.enabled);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(status);
+    return Objects.hash(enabled);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
-    sb.append("class AppInstanceStatusUpdateModel {\n");
-    sb.append("    status: ").append(toIndentedString(status)).append("\n");
+    sb.append("class AppInstanceEnabledUpdateModel {\n");
+    sb.append("    enabled: ").append(toIndentedString(enabled)).append("\n");
     sb.append("}");
     return sb.toString();
   }

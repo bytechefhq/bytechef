@@ -28,20 +28,25 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
 /**
- * The connection to bind and what the app instance may do with it.
+ * A connection the app uses, with the actions, tools and proxy methods it calls.
  */
 @JsonPropertyOrder({
-  AppBindingInputModel.JSON_PROPERTY_CONNECTION_ID,
-  AppBindingInputModel.JSON_PROPERTY_ACTION_NAMES,
-  AppBindingInputModel.JSON_PROPERTY_TOOL_NAMES,
-  AppBindingInputModel.JSON_PROPERTY_PROXY_ENABLED,
-  AppBindingInputModel.JSON_PROPERTY_PROXY_ALLOWED_METHODS
+  AppConnectionNeedModel.JSON_PROPERTY_COMPONENT_NAME,
+  AppConnectionNeedModel.JSON_PROPERTY_CONNECTION_VERSION,
+  AppConnectionNeedModel.JSON_PROPERTY_ACTION_NAMES,
+  AppConnectionNeedModel.JSON_PROPERTY_TOOL_NAMES,
+  AppConnectionNeedModel.JSON_PROPERTY_PROXY_ENABLED,
+  AppConnectionNeedModel.JSON_PROPERTY_PROXY_ALLOWED_METHODS
 })
 @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
-public class AppBindingInputModel {
-  public static final String JSON_PROPERTY_CONNECTION_ID = "connectionId";
+public class AppConnectionNeedModel {
+  public static final String JSON_PROPERTY_COMPONENT_NAME = "componentName";
   @jakarta.annotation.Nonnull
-  private Long connectionId;
+  private String componentName;
+
+  public static final String JSON_PROPERTY_CONNECTION_VERSION = "connectionVersion";
+  @jakarta.annotation.Nonnull
+  private Integer connectionVersion;
 
   public static final String JSON_PROPERTY_ACTION_NAMES = "actionNames";
   @jakarta.annotation.Nullable
@@ -59,39 +64,63 @@ public class AppBindingInputModel {
   @jakarta.annotation.Nullable
   private List<String> proxyAllowedMethods = new ArrayList<>();
 
-  public AppBindingInputModel() { 
+  public AppConnectionNeedModel() { 
   }
 
-  public AppBindingInputModel connectionId(@jakarta.annotation.Nonnull Long connectionId) {
-    this.connectionId = connectionId;
+  public AppConnectionNeedModel componentName(@jakarta.annotation.Nonnull String componentName) {
+    this.componentName = componentName;
     return this;
   }
 
   /**
-   * Get connectionId
-   * @return connectionId
+   * Get componentName
+   * @return componentName
    */
   @jakarta.annotation.Nonnull
-  @JsonProperty(value = JSON_PROPERTY_CONNECTION_ID, required = true)
+  @JsonProperty(value = JSON_PROPERTY_COMPONENT_NAME, required = true)
   @JsonInclude(value = JsonInclude.Include.ALWAYS)
-  public Long getConnectionId() {
-    return connectionId;
+  public String getComponentName() {
+    return componentName;
   }
 
 
-  @JsonProperty(value = JSON_PROPERTY_CONNECTION_ID, required = true)
+  @JsonProperty(value = JSON_PROPERTY_COMPONENT_NAME, required = true)
   @JsonInclude(value = JsonInclude.Include.ALWAYS)
-  public void setConnectionId(@jakarta.annotation.Nonnull Long connectionId) {
-    this.connectionId = connectionId;
+  public void setComponentName(@jakarta.annotation.Nonnull String componentName) {
+    this.componentName = componentName;
   }
 
 
-  public AppBindingInputModel actionNames(@jakarta.annotation.Nullable List<String> actionNames) {
+  public AppConnectionNeedModel connectionVersion(@jakarta.annotation.Nonnull Integer connectionVersion) {
+    this.connectionVersion = connectionVersion;
+    return this;
+  }
+
+  /**
+   * Get connectionVersion
+   * @return connectionVersion
+   */
+  @jakarta.annotation.Nonnull
+  @JsonProperty(value = JSON_PROPERTY_CONNECTION_VERSION, required = true)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public Integer getConnectionVersion() {
+    return connectionVersion;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_CONNECTION_VERSION, required = true)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public void setConnectionVersion(@jakarta.annotation.Nonnull Integer connectionVersion) {
+    this.connectionVersion = connectionVersion;
+  }
+
+
+  public AppConnectionNeedModel actionNames(@jakarta.annotation.Nullable List<String> actionNames) {
     this.actionNames = actionNames;
     return this;
   }
 
-  public AppBindingInputModel addActionNamesItem(String actionNamesItem) {
+  public AppConnectionNeedModel addActionNamesItem(String actionNamesItem) {
     if (this.actionNames == null) {
       this.actionNames = new ArrayList<>();
     }
@@ -100,7 +129,7 @@ public class AppBindingInputModel {
   }
 
   /**
-   * The names of the actions the app may run. Defaults to none.
+   * Get actionNames
    * @return actionNames
    */
   @jakarta.annotation.Nullable
@@ -118,12 +147,12 @@ public class AppBindingInputModel {
   }
 
 
-  public AppBindingInputModel toolNames(@jakarta.annotation.Nullable List<String> toolNames) {
+  public AppConnectionNeedModel toolNames(@jakarta.annotation.Nullable List<String> toolNames) {
     this.toolNames = toolNames;
     return this;
   }
 
-  public AppBindingInputModel addToolNamesItem(String toolNamesItem) {
+  public AppConnectionNeedModel addToolNamesItem(String toolNamesItem) {
     if (this.toolNames == null) {
       this.toolNames = new ArrayList<>();
     }
@@ -132,7 +161,7 @@ public class AppBindingInputModel {
   }
 
   /**
-   * The names of the agent tools the app may run. Defaults to none.
+   * Get toolNames
    * @return toolNames
    */
   @jakarta.annotation.Nullable
@@ -150,13 +179,13 @@ public class AppBindingInputModel {
   }
 
 
-  public AppBindingInputModel proxyEnabled(@jakarta.annotation.Nullable Boolean proxyEnabled) {
+  public AppConnectionNeedModel proxyEnabled(@jakarta.annotation.Nullable Boolean proxyEnabled) {
     this.proxyEnabled = proxyEnabled;
     return this;
   }
 
   /**
-   * Whether the app may proxy HTTP requests through the connection. Defaults to false.
+   * Get proxyEnabled
    * @return proxyEnabled
    */
   @jakarta.annotation.Nullable
@@ -174,12 +203,12 @@ public class AppBindingInputModel {
   }
 
 
-  public AppBindingInputModel proxyAllowedMethods(@jakarta.annotation.Nullable List<String> proxyAllowedMethods) {
+  public AppConnectionNeedModel proxyAllowedMethods(@jakarta.annotation.Nullable List<String> proxyAllowedMethods) {
     this.proxyAllowedMethods = proxyAllowedMethods;
     return this;
   }
 
-  public AppBindingInputModel addProxyAllowedMethodsItem(String proxyAllowedMethodsItem) {
+  public AppConnectionNeedModel addProxyAllowedMethodsItem(String proxyAllowedMethodsItem) {
     if (this.proxyAllowedMethods == null) {
       this.proxyAllowedMethods = new ArrayList<>();
     }
@@ -188,7 +217,7 @@ public class AppBindingInputModel {
   }
 
   /**
-   * The HTTP methods the proxy accepts. Defaults to none.
+   * Get proxyAllowedMethods
    * @return proxyAllowedMethods
    */
   @jakarta.annotation.Nullable
@@ -207,7 +236,7 @@ public class AppBindingInputModel {
 
 
   /**
-   * Return true if this AppBindingInput object is equal to o.
+   * Return true if this AppConnectionNeed object is equal to o.
    */
   @Override
   public boolean equals(Object o) {
@@ -217,24 +246,26 @@ public class AppBindingInputModel {
     if (o == null || getClass() != o.getClass()) {
       return false;
     }
-    AppBindingInputModel appBindingInput = (AppBindingInputModel) o;
-    return Objects.equals(this.connectionId, appBindingInput.connectionId) &&
-        Objects.equals(this.actionNames, appBindingInput.actionNames) &&
-        Objects.equals(this.toolNames, appBindingInput.toolNames) &&
-        Objects.equals(this.proxyEnabled, appBindingInput.proxyEnabled) &&
-        Objects.equals(this.proxyAllowedMethods, appBindingInput.proxyAllowedMethods);
+    AppConnectionNeedModel appConnectionNeed = (AppConnectionNeedModel) o;
+    return Objects.equals(this.componentName, appConnectionNeed.componentName) &&
+        Objects.equals(this.connectionVersion, appConnectionNeed.connectionVersion) &&
+        Objects.equals(this.actionNames, appConnectionNeed.actionNames) &&
+        Objects.equals(this.toolNames, appConnectionNeed.toolNames) &&
+        Objects.equals(this.proxyEnabled, appConnectionNeed.proxyEnabled) &&
+        Objects.equals(this.proxyAllowedMethods, appConnectionNeed.proxyAllowedMethods);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(connectionId, actionNames, toolNames, proxyEnabled, proxyAllowedMethods);
+    return Objects.hash(componentName, connectionVersion, actionNames, toolNames, proxyEnabled, proxyAllowedMethods);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
-    sb.append("class AppBindingInputModel {\n");
-    sb.append("    connectionId: ").append(toIndentedString(connectionId)).append("\n");
+    sb.append("class AppConnectionNeedModel {\n");
+    sb.append("    componentName: ").append(toIndentedString(componentName)).append("\n");
+    sb.append("    connectionVersion: ").append(toIndentedString(connectionVersion)).append("\n");
     sb.append("    actionNames: ").append(toIndentedString(actionNames)).append("\n");
     sb.append("    toolNames: ").append(toIndentedString(toolNames)).append("\n");
     sb.append("    proxyEnabled: ").append(toIndentedString(proxyEnabled)).append("\n");

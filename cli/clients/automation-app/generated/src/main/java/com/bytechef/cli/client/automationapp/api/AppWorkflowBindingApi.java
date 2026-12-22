@@ -19,7 +19,6 @@ import com.bytechef.cli.client.automationapp.Configuration;
 import com.bytechef.cli.client.automationapp.Pair;
 
 import com.bytechef.cli.client.automationapp.model.AppBindableWorkflowModel;
-import com.bytechef.cli.client.automationapp.model.AppWorkflowBindingInputModel;
 import com.bytechef.cli.client.automationapp.model.AppWorkflowBindingModel;
 import com.bytechef.cli.client.automationapp.model.EnvironmentModel;
 import com.bytechef.cli.client.automationapp.model.ErrorModel;
@@ -167,156 +166,8 @@ public class AppWorkflowBindingApi {
   }
 
   /**
-   * Bind a workflow to an app instance
-   * Bind a deployed workflow to an app instance under a workflow key, replacing any binding that already uses the key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param workflowKey The workflow key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param appWorkflowBindingInputModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return AppWorkflowBindingModel
-   * @throws ApiException if fails to make API call
-   */
-  public AppWorkflowBindingModel bindAppInstanceWorkflow(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String workflowKey, @jakarta.annotation.Nonnull AppWorkflowBindingInputModel appWorkflowBindingInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return bindAppInstanceWorkflow(id, workflowKey, appWorkflowBindingInputModel, xEnvironment, null);
-  }
-
-  /**
-   * Bind a workflow to an app instance
-   * Bind a deployed workflow to an app instance under a workflow key, replacing any binding that already uses the key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param workflowKey The workflow key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param appWorkflowBindingInputModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @return AppWorkflowBindingModel
-   * @throws ApiException if fails to make API call
-   */
-  public AppWorkflowBindingModel bindAppInstanceWorkflow(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String workflowKey, @jakarta.annotation.Nonnull AppWorkflowBindingInputModel appWorkflowBindingInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    ApiResponse<AppWorkflowBindingModel> localVarResponse = bindAppInstanceWorkflowWithHttpInfo(id, workflowKey, appWorkflowBindingInputModel, xEnvironment, headers);
-    return localVarResponse.getData();
-  }
-
-  /**
-   * Bind a workflow to an app instance
-   * Bind a deployed workflow to an app instance under a workflow key, replacing any binding that already uses the key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param workflowKey The workflow key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param appWorkflowBindingInputModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return ApiResponse&lt;AppWorkflowBindingModel&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<AppWorkflowBindingModel> bindAppInstanceWorkflowWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String workflowKey, @jakarta.annotation.Nonnull AppWorkflowBindingInputModel appWorkflowBindingInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return bindAppInstanceWorkflowWithHttpInfo(id, workflowKey, appWorkflowBindingInputModel, xEnvironment, null);
-  }
-
-  /**
-   * Bind a workflow to an app instance
-   * Bind a deployed workflow to an app instance under a workflow key, replacing any binding that already uses the key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param workflowKey The workflow key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param appWorkflowBindingInputModel  (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;AppWorkflowBindingModel&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<AppWorkflowBindingModel> bindAppInstanceWorkflowWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String workflowKey, @jakarta.annotation.Nonnull AppWorkflowBindingInputModel appWorkflowBindingInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    HttpRequest.Builder localVarRequestBuilder = bindAppInstanceWorkflowRequestBuilder(id, workflowKey, appWorkflowBindingInputModel, xEnvironment, headers);
-    try {
-      HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
-          localVarRequestBuilder.build(),
-          HttpResponse.BodyHandlers.ofInputStream());
-      if (memberVarResponseInterceptor != null) {
-        memberVarResponseInterceptor.accept(localVarResponse);
-      }
-      InputStream localVarResponseBody = null;
-      try {
-        if (localVarResponse.statusCode()/ 100 != 2) {
-          throw getApiException("bindAppInstanceWorkflow", localVarResponse);
-        }
-        localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
-        if (localVarResponseBody == null) {
-          return new ApiResponse<AppWorkflowBindingModel>(
-              localVarResponse.statusCode(),
-              localVarResponse.headers().map(),
-              null
-          );
-        }
-
-        
-        
-        String responseBody = new String(localVarResponseBody.readAllBytes());
-        AppWorkflowBindingModel responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<AppWorkflowBindingModel>() {});
-        
-
-        return new ApiResponse<AppWorkflowBindingModel>(
-            localVarResponse.statusCode(),
-            localVarResponse.headers().map(),
-            responseValue
-        );
-      } finally {
-        if (localVarResponseBody != null) {
-          localVarResponseBody.close();
-        }
-      }
-    } catch (IOException e) {
-      throw new ApiException(e);
-    }
-    catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new ApiException(e);
-    }
-  }
-
-  private HttpRequest.Builder bindAppInstanceWorkflowRequestBuilder(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String workflowKey, @jakarta.annotation.Nonnull AppWorkflowBindingInputModel appWorkflowBindingInputModel, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    // verify the required parameter 'id' is set
-    if (id == null) {
-      throw new ApiException(400, "Missing the required parameter 'id' when calling bindAppInstanceWorkflow");
-    }
-    // verify the required parameter 'workflowKey' is set
-    if (workflowKey == null) {
-      throw new ApiException(400, "Missing the required parameter 'workflowKey' when calling bindAppInstanceWorkflow");
-    }
-    // verify the required parameter 'appWorkflowBindingInputModel' is set
-    if (appWorkflowBindingInputModel == null) {
-      throw new ApiException(400, "Missing the required parameter 'appWorkflowBindingInputModel' when calling bindAppInstanceWorkflow");
-    }
-
-    HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
-
-    String localVarPath = "/app-instances/{id}/workflows/{workflowKey}"
-        .replace("{id}", ApiClient.urlEncode(id.toString()))
-        .replace("{workflowKey}", ApiClient.urlEncode(workflowKey.toString()));
-
-    localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
-
-    if (xEnvironment != null) {
-      localVarRequestBuilder.header("X-Environment", xEnvironment.toString());
-    }
-    localVarRequestBuilder.header("Content-Type", "application/json");
-    localVarRequestBuilder.header("Accept", "application/json");
-
-    try {
-      byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(appWorkflowBindingInputModel);
-      localVarRequestBuilder.method("PUT", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-    } catch (IOException e) {
-      throw new ApiException(e);
-    }
-    if (memberVarReadTimeout != null) {
-      localVarRequestBuilder.timeout(memberVarReadTimeout);
-    }
-    // Add custom headers if provided
-    localVarRequestBuilder = HttpRequestBuilderExtensions.withAdditionalHeaders(localVarRequestBuilder, headers);
-    if (memberVarInterceptor != null) {
-      memberVarInterceptor.accept(localVarRequestBuilder);
-    }
-    return localVarRequestBuilder;
-  }
-
-  /**
-   * Get the bindable workflows of an app instance
-   * Get the deployed app-callable workflows that can be bound to an app instance.
+   * Get the workflows an app instance can use
+   * Get the deployed app-callable workflows that can fill a workflow need of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @return List&lt;AppBindableWorkflowModel&gt;
@@ -327,8 +178,8 @@ public class AppWorkflowBindingApi {
   }
 
   /**
-   * Get the bindable workflows of an app instance
-   * Get the deployed app-callable workflows that can be bound to an app instance.
+   * Get the workflows an app instance can use
+   * Get the deployed app-callable workflows that can fill a workflow need of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -341,8 +192,8 @@ public class AppWorkflowBindingApi {
   }
 
   /**
-   * Get the bindable workflows of an app instance
-   * Get the deployed app-callable workflows that can be bound to an app instance.
+   * Get the workflows an app instance can use
+   * Get the deployed app-callable workflows that can fill a workflow need of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @return ApiResponse&lt;List&lt;AppBindableWorkflowModel&gt;&gt;
@@ -353,8 +204,8 @@ public class AppWorkflowBindingApi {
   }
 
   /**
-   * Get the bindable workflows of an app instance
-   * Get the deployed app-callable workflows that can be bound to an app instance.
+   * Get the workflows an app instance can use
+   * Get the deployed app-callable workflows that can fill a workflow need of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -440,8 +291,8 @@ public class AppWorkflowBindingApi {
   }
 
   /**
-   * Get the workflow bindings of an app instance
-   * Get the workflow bindings of an app instance.
+   * Get the workflows of an app instance
+   * Get the workflows that fill the needs of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @return List&lt;AppWorkflowBindingModel&gt;
@@ -452,8 +303,8 @@ public class AppWorkflowBindingApi {
   }
 
   /**
-   * Get the workflow bindings of an app instance
-   * Get the workflow bindings of an app instance.
+   * Get the workflows of an app instance
+   * Get the workflows that fill the needs of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -466,8 +317,8 @@ public class AppWorkflowBindingApi {
   }
 
   /**
-   * Get the workflow bindings of an app instance
-   * Get the workflow bindings of an app instance.
+   * Get the workflows of an app instance
+   * Get the workflows that fill the needs of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @return ApiResponse&lt;List&lt;AppWorkflowBindingModel&gt;&gt;
@@ -478,8 +329,8 @@ public class AppWorkflowBindingApi {
   }
 
   /**
-   * Get the workflow bindings of an app instance
-   * Get the workflow bindings of an app instance.
+   * Get the workflows of an app instance
+   * Get the workflows that fill the needs of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -553,126 +404,6 @@ public class AppWorkflowBindingApi {
     localVarRequestBuilder.header("Accept", "application/json");
 
     localVarRequestBuilder.method("GET", HttpRequest.BodyPublishers.noBody());
-    if (memberVarReadTimeout != null) {
-      localVarRequestBuilder.timeout(memberVarReadTimeout);
-    }
-    // Add custom headers if provided
-    localVarRequestBuilder = HttpRequestBuilderExtensions.withAdditionalHeaders(localVarRequestBuilder, headers);
-    if (memberVarInterceptor != null) {
-      memberVarInterceptor.accept(localVarRequestBuilder);
-    }
-    return localVarRequestBuilder;
-  }
-
-  /**
-   * Unbind a workflow from an app instance
-   * Remove the workflow binding of an app instance under a workflow key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param workflowKey The workflow key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @throws ApiException if fails to make API call
-   */
-  public void unbindAppInstanceWorkflow(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String workflowKey, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    unbindAppInstanceWorkflow(id, workflowKey, xEnvironment, null);
-  }
-
-  /**
-   * Unbind a workflow from an app instance
-   * Remove the workflow binding of an app instance under a workflow key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param workflowKey The workflow key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @throws ApiException if fails to make API call
-   */
-  public void unbindAppInstanceWorkflow(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String workflowKey, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    unbindAppInstanceWorkflowWithHttpInfo(id, workflowKey, xEnvironment, headers);
-  }
-
-  /**
-   * Unbind a workflow from an app instance
-   * Remove the workflow binding of an app instance under a workflow key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param workflowKey The workflow key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return ApiResponse&lt;Void&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<Void> unbindAppInstanceWorkflowWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String workflowKey, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return unbindAppInstanceWorkflowWithHttpInfo(id, workflowKey, xEnvironment, null);
-  }
-
-  /**
-   * Unbind a workflow from an app instance
-   * Remove the workflow binding of an app instance under a workflow key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param workflowKey The workflow key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;Void&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<Void> unbindAppInstanceWorkflowWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String workflowKey, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    HttpRequest.Builder localVarRequestBuilder = unbindAppInstanceWorkflowRequestBuilder(id, workflowKey, xEnvironment, headers);
-    try {
-      HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
-          localVarRequestBuilder.build(),
-          HttpResponse.BodyHandlers.ofInputStream());
-      if (memberVarResponseInterceptor != null) {
-        memberVarResponseInterceptor.accept(localVarResponse);
-      }
-      InputStream localVarResponseBody = null;
-      try {
-        if (localVarResponse.statusCode()/ 100 != 2) {
-          throw getApiException("unbindAppInstanceWorkflow", localVarResponse);
-        }
-        localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
-        if (localVarResponseBody != null) {
-          localVarResponseBody.readAllBytes();
-        }
-        return new ApiResponse<>(
-            localVarResponse.statusCode(),
-            localVarResponse.headers().map(),
-            null
-        );
-      } finally {
-        if (localVarResponseBody != null) {
-          localVarResponseBody.close();
-        }
-      }
-    } catch (IOException e) {
-      throw new ApiException(e);
-    }
-    catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new ApiException(e);
-    }
-  }
-
-  private HttpRequest.Builder unbindAppInstanceWorkflowRequestBuilder(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull String workflowKey, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    // verify the required parameter 'id' is set
-    if (id == null) {
-      throw new ApiException(400, "Missing the required parameter 'id' when calling unbindAppInstanceWorkflow");
-    }
-    // verify the required parameter 'workflowKey' is set
-    if (workflowKey == null) {
-      throw new ApiException(400, "Missing the required parameter 'workflowKey' when calling unbindAppInstanceWorkflow");
-    }
-
-    HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
-
-    String localVarPath = "/app-instances/{id}/workflows/{workflowKey}"
-        .replace("{id}", ApiClient.urlEncode(id.toString()))
-        .replace("{workflowKey}", ApiClient.urlEncode(workflowKey.toString()));
-
-    localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
-
-    if (xEnvironment != null) {
-      localVarRequestBuilder.header("X-Environment", xEnvironment.toString());
-    }
-    localVarRequestBuilder.header("Accept", "application/json");
-
-    localVarRequestBuilder.method("DELETE", HttpRequest.BodyPublishers.noBody());
     if (memberVarReadTimeout != null) {
       localVarRequestBuilder.timeout(memberVarReadTimeout);
     }

@@ -30,7 +30,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
 /**
- * A deployment of a version of the app to an app instance. A deployment is never changed once it is final.
+ * A release of a version of the app to an app instance. A release is never changed once it is final.
  */
 @JsonPropertyOrder({
   AppDeploymentModel.JSON_PROPERTY_ID,
@@ -42,6 +42,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
   AppDeploymentModel.JSON_PROPERTY_STATUS,
   AppDeploymentModel.JSON_PROPERTY_ERROR_MESSAGE,
   AppDeploymentModel.JSON_PROPERTY_CURRENT,
+  AppDeploymentModel.JSON_PROPERTY_GIT_COMMIT_SHA,
   AppDeploymentModel.JSON_PROPERTY_CREATED_BY,
   AppDeploymentModel.JSON_PROPERTY_CREATED_DATE,
   AppDeploymentModel.JSON_PROPERTY_FINISHED_DATE
@@ -83,6 +84,10 @@ public class AppDeploymentModel {
   public static final String JSON_PROPERTY_CURRENT = "current";
   @jakarta.annotation.Nullable
   private Boolean current;
+
+  public static final String JSON_PROPERTY_GIT_COMMIT_SHA = "gitCommitSha";
+  @jakarta.annotation.Nullable
+  private String gitCommitSha;
 
   public static final String JSON_PROPERTY_CREATED_BY = "createdBy";
   @jakarta.annotation.Nullable
@@ -297,7 +302,7 @@ public class AppDeploymentModel {
   }
 
   /**
-   * Whether this is the instance&#39;s current deployment.
+   * Whether this is the instance&#39;s current release.
    * @return current
    */
   @jakarta.annotation.Nullable
@@ -312,6 +317,30 @@ public class AppDeploymentModel {
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
   public void setCurrent(@jakarta.annotation.Nullable Boolean current) {
     this.current = current;
+  }
+
+
+  public AppDeploymentModel gitCommitSha(@jakarta.annotation.Nullable String gitCommitSha) {
+    this.gitCommitSha = gitCommitSha;
+    return this;
+  }
+
+  /**
+   * The commit of the release. A recorded release shows the commit it reported, which may differ from the version&#39;s.
+   * @return gitCommitSha
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_GIT_COMMIT_SHA, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public String getGitCommitSha() {
+    return gitCommitSha;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_GIT_COMMIT_SHA, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setGitCommitSha(@jakarta.annotation.Nullable String gitCommitSha) {
+    this.gitCommitSha = gitCommitSha;
   }
 
 
@@ -408,6 +437,7 @@ public class AppDeploymentModel {
         Objects.equals(this.status, appDeployment.status) &&
         Objects.equals(this.errorMessage, appDeployment.errorMessage) &&
         Objects.equals(this.current, appDeployment.current) &&
+        Objects.equals(this.gitCommitSha, appDeployment.gitCommitSha) &&
         Objects.equals(this.createdBy, appDeployment.createdBy) &&
         Objects.equals(this.createdDate, appDeployment.createdDate) &&
         Objects.equals(this.finishedDate, appDeployment.finishedDate);
@@ -415,7 +445,7 @@ public class AppDeploymentModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, appInstanceId, appVersion, provider, providerDeploymentId, url, status, errorMessage, current, createdBy, createdDate, finishedDate);
+    return Objects.hash(id, appInstanceId, appVersion, provider, providerDeploymentId, url, status, errorMessage, current, gitCommitSha, createdBy, createdDate, finishedDate);
   }
 
   @Override
@@ -431,6 +461,7 @@ public class AppDeploymentModel {
     sb.append("    status: ").append(toIndentedString(status)).append("\n");
     sb.append("    errorMessage: ").append(toIndentedString(errorMessage)).append("\n");
     sb.append("    current: ").append(toIndentedString(current)).append("\n");
+    sb.append("    gitCommitSha: ").append(toIndentedString(gitCommitSha)).append("\n");
     sb.append("    createdBy: ").append(toIndentedString(createdBy)).append("\n");
     sb.append("    createdDate: ").append(toIndentedString(createdDate)).append("\n");
     sb.append("    finishedDate: ").append(toIndentedString(finishedDate)).append("\n");

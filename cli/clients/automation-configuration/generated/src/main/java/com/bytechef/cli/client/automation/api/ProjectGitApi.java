@@ -18,6 +18,7 @@ import com.bytechef.cli.client.automation.ApiResponse;
 import com.bytechef.cli.client.automation.Configuration;
 import com.bytechef.cli.client.automation.Pair;
 
+import com.bytechef.cli.client.automation.model.ProjectPullResultModel;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -171,10 +172,11 @@ public class ProjectGitApi {
    * Pulls project from git repository.
    * Pulls project from git repository.
    * @param id The id of a project. (required)
+   * @return ProjectPullResultModel
    * @throws ApiException if fails to make API call
    */
-  public void pullProjectFromGit(@jakarta.annotation.Nonnull Long id) throws ApiException {
-    pullProjectFromGit(id, null);
+  public ProjectPullResultModel pullProjectFromGit(@jakarta.annotation.Nonnull Long id) throws ApiException {
+    return pullProjectFromGit(id, null);
   }
 
   /**
@@ -182,20 +184,22 @@ public class ProjectGitApi {
    * Pulls project from git repository.
    * @param id The id of a project. (required)
    * @param headers Optional headers to include in the request
+   * @return ProjectPullResultModel
    * @throws ApiException if fails to make API call
    */
-  public void pullProjectFromGit(@jakarta.annotation.Nonnull Long id, Map<String, String> headers) throws ApiException {
-    pullProjectFromGitWithHttpInfo(id, headers);
+  public ProjectPullResultModel pullProjectFromGit(@jakarta.annotation.Nonnull Long id, Map<String, String> headers) throws ApiException {
+    ApiResponse<ProjectPullResultModel> localVarResponse = pullProjectFromGitWithHttpInfo(id, headers);
+    return localVarResponse.getData();
   }
 
   /**
    * Pulls project from git repository.
    * Pulls project from git repository.
    * @param id The id of a project. (required)
-   * @return ApiResponse&lt;Void&gt;
+   * @return ApiResponse&lt;ProjectPullResultModel&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<Void> pullProjectFromGitWithHttpInfo(@jakarta.annotation.Nonnull Long id) throws ApiException {
+  public ApiResponse<ProjectPullResultModel> pullProjectFromGitWithHttpInfo(@jakarta.annotation.Nonnull Long id) throws ApiException {
     return pullProjectFromGitWithHttpInfo(id, null);
   }
 
@@ -204,10 +208,10 @@ public class ProjectGitApi {
    * Pulls project from git repository.
    * @param id The id of a project. (required)
    * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;Void&gt;
+   * @return ApiResponse&lt;ProjectPullResultModel&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<Void> pullProjectFromGitWithHttpInfo(@jakarta.annotation.Nonnull Long id, Map<String, String> headers) throws ApiException {
+  public ApiResponse<ProjectPullResultModel> pullProjectFromGitWithHttpInfo(@jakarta.annotation.Nonnull Long id, Map<String, String> headers) throws ApiException {
     HttpRequest.Builder localVarRequestBuilder = pullProjectFromGitRequestBuilder(id, headers);
     try {
       HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
@@ -222,13 +226,24 @@ public class ProjectGitApi {
           throw getApiException("pullProjectFromGit", localVarResponse);
         }
         localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
-        if (localVarResponseBody != null) {
-          localVarResponseBody.readAllBytes();
+        if (localVarResponseBody == null) {
+          return new ApiResponse<ProjectPullResultModel>(
+              localVarResponse.statusCode(),
+              localVarResponse.headers().map(),
+              null
+          );
         }
-        return new ApiResponse<>(
+
+        
+        
+        String responseBody = new String(localVarResponseBody.readAllBytes());
+        ProjectPullResultModel responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<ProjectPullResultModel>() {});
+        
+
+        return new ApiResponse<ProjectPullResultModel>(
             localVarResponse.statusCode(),
             localVarResponse.headers().map(),
-            null
+            responseValue
         );
       } finally {
         if (localVarResponseBody != null) {

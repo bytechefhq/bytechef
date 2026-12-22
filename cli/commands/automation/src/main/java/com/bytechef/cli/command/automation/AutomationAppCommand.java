@@ -16,6 +16,10 @@
 
 package com.bytechef.cli.command.automation;
 
+import com.bytechef.cli.client.automation.model.CreateProjectRequestModel;
+import com.bytechef.cli.client.automation.model.CreateProjectResponseModel;
+import com.bytechef.cli.client.automation.model.ProjectBasicModel;
+import com.bytechef.cli.client.automation.model.ProjectModel;
 import com.bytechef.cli.client.automationapp.ApiException;
 import com.bytechef.cli.client.automationapp.api.AppApi;
 import com.bytechef.cli.client.automationapp.api.AppApiCollectionBindingApi;
@@ -24,9 +28,11 @@ import com.bytechef.cli.client.automationapp.api.AppWorkflowBindingApi;
 import com.bytechef.cli.client.automationapp.model.AppApiCollectionBindingModel;
 import com.bytechef.cli.client.automationapp.model.AppBindableConnectionModel;
 import com.bytechef.cli.client.automationapp.model.AppBindingModel;
+import com.bytechef.cli.client.automationapp.model.AppHostingTargetModel;
 import com.bytechef.cli.client.automationapp.model.AppInputModel;
 import com.bytechef.cli.client.automationapp.model.AppInstanceModel;
 import com.bytechef.cli.client.automationapp.model.AppInstanceSecretKeyModel;
+import com.bytechef.cli.client.automationapp.model.AppKindModel;
 import com.bytechef.cli.client.automationapp.model.AppModel;
 import com.bytechef.cli.client.automationapp.model.AppWorkflowBindingModel;
 import com.bytechef.cli.core.config.CliConfig;
@@ -42,20 +48,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.shell.core.command.annotation.Command;
 import org.springframework.shell.core.command.annotation.Option;
 
 /**
- * App management for the coding-agent loop: create an app and write its instance key to the env file without printing
- * it, link a directory to an existing app instance, rotate the key (DEVELOPMENT only), list apps, and show an
- * instance's bindings (every environment).
- *
  * @author Ivica Cardic
  */
 @org.springframework.stereotype.Component
 public class AutomationAppCommand {
-
-    private static final String DEFAULT_ENV_FILE = ".env.local";
 
     private static final String EXISTING_LINK_HINT =
         "Run 'bytechef automation app status' to see the linked app, or delete the file to link another app.";
@@ -69,18 +70,24 @@ public class AutomationAppCommand {
 
     @Command(
         name = "automation app create",
-        description = "Create an app and its instance in DEVELOPMENT and write the instance key to the env file; the "
-            + "key is never printed. Without --user-auth-mode the server picks the sign-in mode and the output "
-            + "names it.")
+        description = "Create an app in a project, in DEVELOPMENT, and the project when no project has that name. A "
+            + "standalone app's preview key is printed once: store it, it is not shown again.")
     public void create(
+        @Option(
+            longName = "project", required = true,
+            description = "The project's id, or its name in the workspace. A number is always an id.") String project,
         @Option(longName = "name", required = true) String name,
         @Option(longName = "description") String description,
         @Option(longName = "hosting-target", defaultValue = "VERCEL") String hostingTarget,
         @Option(
-            longName = "user-auth-mode",
-            description = "NONE, OPTIONAL or REQUIRED. Without it the instance requires sign-in when the server "
-                + "can provide it and has none otherwise.") String userAuthMode,
-        @Option(longName = "env-file", defaultValue = ".env.local") String envFile,
+            longName = "env-file",
+            description = "Write BYTECHEF_URL and the preview's BYTECHEF_APP_KEY to this file instead of printing the "
+                + "key.") String envFile,
+        @Option(
+            longName = "overwrite",
+            description = "With --env-file, replace the key of another app that the file already has, also in a "
+                + "directory linked to another app.",
+            defaultValue = "false") boolean overwrite,
         @Option(longName = "profile") String profile,
         @Option(longName = "host") String host,
         @Option(longName = "token") String token,
@@ -90,74 +97,93 @@ public class AutomationAppCommand {
 
         CliConfig config = AppCommandSupport.resolveDevelopment(
             configPath, environmentVariables, profile, host, token, environment, workspaceId);
-        long resolvedWorkspaceId = AppCommandSupport.requireWorkspaceId(config);
 
-        AppCommandSupport.refuseExistingAppLink(workingDirectory);
+        AppHostingTargetModel hostingTargetModel = AppCommandSupport.parseHostingTarget(hostingTarget);
 
-        Path envFilePath = AppCommandSupport.resolveEnvFile(workingDirectory, envFile);
+        if (envFile != null && hostingTargetModel == AppHostingTargetModel.BYTECHEF) {
+            throw new CliException(
+                1, "--env-file does not work with --hosting-target BYTECHEF: ByteChef runs the app and gives it its "
+                    + "key.");
+        }
+
+        Path envFilePath = envFile == null ? null : AppCommandSupport.resolveEnvFile(workingDirectory, envFile);
+
+        if (envFilePath != null && !overwrite) {
+            checkNoOtherApp(envFilePath);
+        }
+
+        AppKindModel appKindModel =
+            hostingTargetModel == AppHostingTargetModel.BYTECHEF ? AppKindModel.BYTECHEF : AppKindModel.STANDALONE;
+        ProjectReference projectReference = resolveProject(config, project);
+        long projectId = projectReference.id();
+        String createdProject = projectReference.created()
+            ? " Project " + projectId + " '" + project.trim() + "' was created." : "";
+
         AppInputModel appInputModel = new AppInputModel();
 
         appInputModel.setName(name);
         appInputModel.setDescription(description);
-        appInputModel.setHostingTarget(AppCommandSupport.parseHostingTarget(hostingTarget));
-        appInputModel.setUserAuthMode(AppCommandSupport.parseUserAuthMode(userAuthMode));
+        appInputModel.setKind(appKindModel);
 
-        AppApi appApi = AutomationClientFactory.appApi(config);
-        AppInstanceSecretKeyModel appInstanceSecretKeyModel;
+        long createdAppId;
 
         try {
-            appInstanceSecretKeyModel = AppCommandSupport.required(
-                appApi.createApp(resolvedWorkspaceId, appInputModel, null), "the created app");
-        } catch (ApiException exception) {
-            if (exception.getCode() == 0 && !HttpFailures.isUnreachable(exception)) {
-                throw new CliException(
-                    1, "ByteChef gave no usable reply to the create request. The request may have reached ByteChef: "
-                        + "run 'bytechef automation app list' before retrying; if the app exists, run 'bytechef "
-                        + "automation app link --app-id <id>' then 'bytechef automation app key rotate'.");
+            createdAppId = createApp(config, projectId, appInputModel);
+        } catch (CliException exception) {
+            throw AppCommandSupport.withNote(
+                exception,
+                createdProject.isEmpty()
+                    ? "" : createdProject + " Pass --project " + projectId + " when you run the command again.");
+        }
+
+        Long previewInstanceId = null;
+        String secretKey = null;
+
+        if (appKindModel == AppKindModel.STANDALONE) {
+            try {
+                AppInstanceSecretKeyModel appInstanceSecretKeyModel = rotatePreviewKey(config, createdAppId);
+                AppInstanceModel appInstanceModel = appInstanceSecretKeyModel.getAppInstance();
+
+                previewInstanceId = appInstanceModel == null ? null : appInstanceModel.getId();
+                secretKey = AppCommandSupport.required(
+                    appInstanceSecretKeyModel.getSecretKey(), "the preview key of app " + createdAppId);
+
+                if (envFilePath != null) {
+                    writeEnvFile(config, envFilePath, secretKey, "The key of the preview was created", "");
+
+                    secretKey = null;
+                }
+            } catch (CliException exception) {
+                throw AppCommandSupport.withNote(
+                    exception,
+                    createdProject + " App " + createdAppId + " '" + name + "' was created, so do not create it again. "
+                        + "Get a key for its preview with 'bytechef automation app key rotate --app-id " + createdAppId
+                        + " --preview" + (envFile == null ? "" : " --env-file " + envFile) + "'.");
             }
-
-            throw AppCommandSupport.toCreateException(exception);
         }
 
-        AppInstanceModel appInstanceModel = AppCommandSupport.required(
-            appInstanceSecretKeyModel.getAppInstance(), "the created app instance");
-        long createdAppId = AppCommandSupport.required(appInstanceModel.getAppId(), "the created app id");
-        long createdInstanceId = AppCommandSupport.required(appInstanceModel.getId(), "the created instance id");
-        String bytechefUrl = AppCommandSupport.normalizeHost(config.host());
-        List<String> failures = new ArrayList<>();
+        new OutputRenderer(out).render(
+            new AppCreatedResult(
+                createdAppId, name, projectId, appKindModel.getValue(), previewInstanceId, secretKey,
+                envFilePath == null ? null : envFilePath.toString()),
+            output);
 
-        boolean appLinkWritten = writeAppLink(
-            new AppLink(
-                createdAppId, appInstanceModel.getUuid(), createdInstanceId, resolvedWorkspaceId,
-                Environment.DEVELOPMENT.name(), bytechefUrl),
-            failures);
+        String passedFlags = (workspaceId == null ? "" : " --workspace-id " + workspaceId)
+            + (profile == null ? "" : " --profile " + profile) + (host == null ? "" : " --host " + host)
+            + (environment == null ? "" : " --environment " + environment);
 
-        boolean envFileWritten = writeEnvFile(
-            envFilePath, bytechefUrl, appInstanceSecretKeyModel.getSecretKey(), failures);
-
-        if (!failures.isEmpty()) {
-            throw new CliException(
-                1, postCreateFailureMessage(createdAppId, appLinkWritten, envFileWritten, failures));
-        }
-
-        AppCommandSupport.warnWhenNotGitIgnored(envFilePath, err);
-        AppCommandSupport.warnWhenCreatedWithoutSignIn(userAuthMode, appInstanceModel.getUserAuthMode(), err);
-
-        AppCreatedResult appCreatedResult = new AppCreatedResult(
-            createdAppId, createdInstanceId, appInstanceModel.getUuid(), appInstanceModel.getAppName(),
-            resolvedWorkspaceId, Environment.DEVELOPMENT.name(),
-            AppCommandSupport.valueOf(appInstanceModel.getUserAuthMode()),
-            String.valueOf(AppLinkFile.pathIn(workingDirectory)), envFilePath.toString());
-
-        new OutputRenderer(out).render(appCreatedResult, output);
+        err.println(
+            "The app is in project " + projectId + "."
+                + toNextStep(config, projectReference, createdAppId, passedFlags, token != null));
     }
 
     @Command(
         name = "automation app link",
-        description = "Write .bytechef/app.json for an existing DEVELOPMENT app instance in the current directory; no "
-            + "key. --instance-id picks one when the app has several in the environment.")
+        description = "Write .bytechef/app.json for the app's preview in the current directory, in DEVELOPMENT; no key. "
+            + "--project-deployment or --instance-id links the app of a project deployment instead.")
     public void link(
         @Option(longName = "app-id", required = true) Long appId,
+        @Option(longName = "project-deployment") Long projectDeploymentId,
         @Option(longName = "instance-id") Long instanceId,
         @Option(longName = "profile") String profile,
         @Option(longName = "host") String host,
@@ -171,24 +197,15 @@ public class AutomationAppCommand {
 
         AppCommandSupport.refuseExistingAppLink(workingDirectory);
 
-        AppApi appApi = AutomationClientFactory.appApi(config);
-        AppModel appModel;
-
-        try {
-            appModel = AppCommandSupport.required(appApi.getApp(appId, null), "app " + appId);
-        } catch (ApiException exception) {
-            throw AutomationClientFactory.toCliException(exception);
-        }
-
-        AppInstanceModel appInstanceModel = AppCommandSupport.chooseInstance(appModel, appId, instanceId, config);
-        long linkedAppId = AppCommandSupport.required(appModel.getId(), "the id of app " + appId);
+        AppInstanceModel appInstanceModel = AppCommandSupport.getPreviewOrNamedInstance(
+            appId, projectDeploymentId, instanceId, config);
         long linkedInstanceId =
             AppCommandSupport.required(appInstanceModel.getId(), "the id of the instance of app " + appId);
         long instanceWorkspaceId = AppCommandSupport.required(
             appInstanceModel.getWorkspaceId(), "the workspace of the instance of app " + appId);
 
         AppLink appLink = new AppLink(
-            linkedAppId, appInstanceModel.getUuid(), linkedInstanceId, instanceWorkspaceId,
+            appId, appInstanceModel.getUuid(), linkedInstanceId, instanceWorkspaceId,
             Environment.DEVELOPMENT.name(),
             AppCommandSupport.normalizeHost(config.host()));
 
@@ -224,16 +241,18 @@ public class AutomationAppCommand {
             new OutputRenderer(out).render(appApi.getApps(resolvedWorkspaceId, null), output);
         } catch (ApiException exception) {
             throw AutomationClientFactory.toCliException(
-                exception, config.environment(), AutomationAppDeploymentCommand.VIEW_PERMISSION);
+                exception, config.environment(), AutomationAppReleaseCommand.VIEW_PERMISSION);
         }
     }
 
     @Command(
         name = "automation app status",
-        description = "Show the app's instances with their sign-in mode, and one instance's connection, workflow and "
-            + "API collection bindings with their availability.")
+        description = "Show the app's deployed instances with their sign-in mode, and the connections, workflows and API "
+            + "collections of one instance with their availability: in DEVELOPMENT the preview, unless "
+            + "--project-deployment or --instance-id names another.")
     public void status(
         @Option(longName = "app-id") Long appId,
+        @Option(longName = "project-deployment") Long projectDeploymentId,
         @Option(longName = "instance-id") Long instanceId,
         @Option(longName = "profile") String profile,
         @Option(longName = "host") String host,
@@ -247,8 +266,8 @@ public class AutomationAppCommand {
         AppCommandSupport.AppLocation appLocation = AppCommandSupport.locateApp(workingDirectory, appId, config);
         long resolvedAppId = appLocation.appId();
         AppApi appApi = AutomationClientFactory.appApi(config);
-        long resolvedInstanceId = AppCommandSupport.resolveInstanceId(
-            appLocation, instanceId, config, appApi, AutomationAppDeploymentCommand.VIEW_PERMISSION);
+        long resolvedInstanceId = AppCommandSupport.resolveShownInstanceId(
+            appLocation, projectDeploymentId, instanceId, config);
         AppInstanceApi appInstanceApi = AutomationClientFactory.appInstanceApi(config);
         AppWorkflowBindingApi appWorkflowBindingApi = AutomationClientFactory.appWorkflowBindingApi(config);
         AppApiCollectionBindingApi appApiCollectionBindingApi =
@@ -285,7 +304,7 @@ public class AutomationAppCommand {
                 connections, workflows, apiCollections);
         } catch (ApiException exception) {
             throw AutomationClientFactory.toCliException(
-                exception, config.environment(), AutomationAppDeploymentCommand.VIEW_PERMISSION);
+                exception, config.environment(), AutomationAppReleaseCommand.VIEW_PERMISSION);
         }
 
         if ("table".equalsIgnoreCase(output)) {
@@ -297,11 +316,16 @@ public class AutomationAppCommand {
 
     @Command(
         name = "automation app key rotate",
-        description = "Rotate the app instance key and write the new one to the env file; the key is never printed.")
+        description = "Rotate the key of the app's preview (--preview, DEVELOPMENT) or of the app in a project "
+            + "deployment (--project-deployment, any environment) and print the new key once, or write it to "
+            + "--env-file without printing it.")
     public void keyRotate(
         @Option(longName = "app-id") Long appId,
-        @Option(longName = "instance-id") Long instanceId,
-        @Option(longName = "env-file") String envFile,
+        @Option(longName = "project-deployment") Long projectDeploymentId,
+        @Option(longName = "preview", defaultValue = "false") boolean preview,
+        @Option(
+            longName = "env-file",
+            description = "Write BYTECHEF_URL and BYTECHEF_APP_KEY to this file instead of printing the key.") String envFile,
         @Option(longName = "profile") String profile,
         @Option(longName = "host") String host,
         @Option(longName = "token") String token,
@@ -309,56 +333,62 @@ public class AutomationAppCommand {
         @Option(longName = "workspace-id") Long workspaceId,
         @Option(longName = "output", defaultValue = "json") String output) {
 
-        CliConfig config = AppCommandSupport.resolveDevelopment(
-            configPath, environmentVariables, profile, host, token, environment, workspaceId);
+        if (preview == (projectDeploymentId != null)) {
+            throw new CliException(1, "Pass either --preview or --project-deployment <id>.");
+        }
+
+        CliConfig config = preview
+            ? AppCommandSupport.resolveDevelopment(
+                configPath, environmentVariables, profile, host, token, environment, workspaceId)
+            : AppCommandSupport.resolve(
+                configPath, environmentVariables, profile, host, token, environment, workspaceId);
         AppCommandSupport.AppLocation appLocation = AppCommandSupport.locateApp(workingDirectory, appId, config);
+        Path envFilePath =
+            envFile == null ? null : AppCommandSupport.resolveEnvFile(appLocation.appDirectory(), envFile);
+        AppInstanceSecretKeyModel appInstanceSecretKeyModel;
 
-        if (envFile == null) {
-            AppCommandSupport.requireEnvFileForAnotherInstance(appLocation, instanceId);
-        }
+        if (preview) {
+            appInstanceSecretKeyModel = rotatePreviewKey(config, appLocation.appId());
+        } else {
+            long instanceId = AppCommandSupport.resolveDeployedInstanceId(
+                appLocation, projectDeploymentId, null, config);
 
-        Path envFilePath = AppCommandSupport.resolveEnvFile(
-            appLocation.appDirectory(), envFile == null ? DEFAULT_ENV_FILE : envFile);
-        AppApi appApi = AutomationClientFactory.appApi(config);
-        long resolvedInstanceId = AppCommandSupport.resolveInstanceId(appLocation, instanceId, config, appApi);
+            try {
+                appInstanceSecretKeyModel = AppCommandSupport.required(
+                    AutomationClientFactory.appInstanceApi(config)
+                        .rotateAppInstanceSecretKey(instanceId, null),
+                    "the rotated key");
+            } catch (ApiException exception) {
+                if (exception.getCode() == 0 && !HttpFailures.isUnreachable(exception)) {
+                    throw new CliException(
+                        1, "ByteChef gave no usable reply to rotating the key of app " + appLocation.appId()
+                            + " in project deployment " + projectDeploymentId + ". The key may already be rotated: "
+                            + "run 'bytechef automation app key rotate --app-id " + appLocation.appId()
+                            + " --project-deployment " + projectDeploymentId + "' again.");
+                }
 
-        String rotatedKey;
-
-        try {
-            AppInstanceSecretKeyModel appInstanceSecretKeyModel = AutomationClientFactory.appInstanceApi(config)
-                .rotateAppInstanceSecretKey(resolvedInstanceId, null);
-
-            rotatedKey = appInstanceSecretKeyModel == null ? null : appInstanceSecretKeyModel.getSecretKey();
-        } catch (ApiException exception) {
-            if (exception.getCode() == 0 && !HttpFailures.isUnreachable(exception)) {
-                throw new CliException(
-                    1, keyRotateFailureMessage(appLocation.appId(), resolvedInstanceId, envFile,
-                        "ByteChef gave no usable reply"));
+                throw AutomationClientFactory.toCliException(
+                    exception, AutomationClientFactory.MANAGE_APPS_FORBIDDEN_HINT);
             }
-
-            throw AutomationClientFactory.toCliException(
-                exception, AutomationClientFactory.MANAGE_APPS_FORBIDDEN_HINT);
         }
 
-        if (rotatedKey == null) {
-            throw new CliException(
-                1,
-                keyRotateFailureMessage(appLocation.appId(), resolvedInstanceId, envFile, "ByteChef returned no key"));
-        }
+        AppInstanceModel appInstanceModel = appInstanceSecretKeyModel.getAppInstance();
+        Long instanceId = appInstanceModel == null ? null : appInstanceModel.getId();
+        String secretKey = AppCommandSupport.required(appInstanceSecretKeyModel.getSecretKey(), "the rotated key");
 
-        try {
-            EnvFile.writeBytechefValues(envFilePath, AppCommandSupport.normalizeHost(config.host()), rotatedKey);
-        } catch (IOException | IllegalArgumentException exception) {
-            throw new CliException(
-                1, keyRotateFailureMessage(
-                    appLocation.appId(), resolvedInstanceId, envFile,
-                    "could not write " + envFilePath + " (" + exception.getMessage() + ")"));
-        }
+        if (envFilePath != null) {
+            writeEnvFile(
+                config, envFilePath, secretKey, "The key of app " + appLocation.appId() + " was rotated",
+                " The previous key no longer works: run the command again.");
 
-        AppCommandSupport.warnWhenNotGitIgnored(envFilePath, err);
+            new OutputRenderer(out).render(
+                new AppKeyRotatedResult(appLocation.appId(), instanceId, null, envFilePath.toString()), output);
+
+            return;
+        }
 
         new OutputRenderer(out).render(
-            new AppKeyRotatedResult(appLocation.appId(), resolvedInstanceId, envFilePath.toString()), output);
+            new AppKeyRotatedResult(appLocation.appId(), instanceId, secretKey, null), output);
     }
 
     void setConfigPath(Path configPath) {
@@ -405,8 +435,7 @@ public class AutomationAppCommand {
     private static AppSummary toAppSummary(AppModel appModel, AppInstanceModel appInstanceModel) {
         return new AppSummary(
             appModel.getId(), appModel.getName(), AppCommandSupport.valueOf(appModel.getStatus()),
-            appInstanceModel.getId(), appInstanceModel.getUuid(),
-            AppCommandSupport.valueOf(appInstanceModel.getStatus()),
+            appInstanceModel.getId(), appInstanceModel.getUuid(), appInstanceModel.getEnabled(),
             AppCommandSupport.valueOf(appInstanceModel.getEnvironment()), appInstanceModel.getWorkspaceId(),
             appInstanceModel.getUrl(), AppCommandSupport.valueOf(appInstanceModel.getUserAuthMode()));
     }
@@ -451,7 +480,8 @@ public class AutomationAppCommand {
 
         outputRenderer.message(
             "App " + appSummary.id() + " " + appSummary.name() + ", instance " + appSummary.instanceId() + " ("
-                + appSummary.instanceStatus() + ", " + appSummary.environment() + ", sign-in "
+                + (Boolean.TRUE.equals(appSummary.instanceEnabled()) ? "on" : "off") + ", " + appSummary.environment()
+                + ", sign-in "
                 + cell(appSummary.userAuthMode()) + ")");
         outputRenderer.message("");
         outputRenderer.message("Instances");
@@ -534,84 +564,176 @@ public class AutomationAppCommand {
         outputRenderer.renderTable(List.of("ID", "API COLLECTION", "PATH", "PROJECT", "AVAILABLE"), apiCollectionRows);
     }
 
-    private boolean writeAppLink(AppLink appLink, List<String> failures) {
-        try {
-            AppLinkFile.write(workingDirectory, appLink);
+    private static long createApp(CliConfig config, long projectId, AppInputModel appInputModel) {
+        AppApi appApi = AutomationClientFactory.appApi(config);
 
-            return true;
-        } catch (FileAlreadyExistsException exception) {
-            throw new CliException(1, linkedMeanwhileMessage(appLink.id()));
+        try {
+            AppModel appModel = AppCommandSupport.required(
+                appApi.createApp(projectId, appInputModel, null), "the created app");
+
+            return AppCommandSupport.required(appModel.getId(), "the created app id");
+        } catch (ApiException exception) {
+            if (exception.getCode() == 0 && !HttpFailures.isUnreachable(exception)) {
+                throw new CliException(
+                    1, "ByteChef gave no usable reply to the create request. The request may have reached ByteChef: "
+                        + "run 'bytechef automation app list' before retrying.");
+            }
+
+            throw AppCommandSupport.toCreateException(exception);
+        }
+    }
+
+    private void checkNoOtherApp(Path envFilePath) {
+        String next =
+            " Nothing was created. Run the command in the new app's directory, pass another --env-file, or pass "
+                + "--overwrite to replace the key.";
+
+        try {
+            if (EnvFile.hasAppKey(envFilePath)) {
+                throw new CliException(
+                    1, envFilePath + " already has a " + EnvFile.BYTECHEF_APP_KEY + ", which a new app would replace."
+                        + next);
+            }
         } catch (IOException exception) {
-            failures.add(
-                "could not write " + AppLinkFile.pathIn(workingDirectory) + " (" + exception.getMessage() + ")");
+            throw new CliException(1, "Cannot read " + envFilePath + ": " + exception.getMessage() + "." + next);
+        }
 
-            return false;
+        Optional<Path> linkedDirectory = AppLinkFile.findAppDirectory(workingDirectory);
+
+        if (linkedDirectory.isPresent()) {
+            throw new CliException(
+                1, AppLinkFile.pathIn(linkedDirectory.get()) + " links this directory to another app." + next);
         }
     }
 
-    private static boolean writeEnvFile(Path envFile, String bytechefUrl, String secretKey, List<String> failures) {
+    private void writeEnvFile(
+        CliConfig config, Path envFilePath, String secretKey, String outcome, String nextStep) {
+
         try {
-            EnvFile.writeBytechefValues(envFile, bytechefUrl, secretKey);
-
-            return true;
+            EnvFile.writeBytechefValues(envFilePath, AppCommandSupport.normalizeHost(config.host()), secretKey);
         } catch (IOException | IllegalArgumentException exception) {
-            failures.add("could not write " + envFile + " (" + exception.getMessage() + ")");
+            throw new CliException(
+                1, outcome + ", but " + envFilePath + " could not be written (" + exception.getMessage() + ")."
+                    + nextStep);
+        }
 
-            return false;
+        AppCommandSupport.warnWhenNotGitIgnored(envFilePath, err);
+    }
+
+    private static AppInstanceSecretKeyModel rotatePreviewKey(CliConfig config, long appId) {
+        try {
+            return AppCommandSupport.required(
+                AutomationClientFactory.appPreviewApi(config)
+                    .rotateAppPreviewSecretKey(appId, null),
+                "the preview key of app " + appId);
+        } catch (ApiException exception) {
+            if (exception.getCode() == 0 && !HttpFailures.isUnreachable(exception)) {
+                throw new CliException(
+                    1, "ByteChef gave no usable reply to rotating the preview key of app " + appId + ". The key may "
+                        + "already be rotated: run 'bytechef automation app key rotate --app-id " + appId
+                        + " --preview' again.");
+            }
+
+            throw AutomationClientFactory.toCliException(
+                exception, AutomationClientFactory.MANAGE_APPS_FORBIDDEN_HINT);
         }
     }
 
-    private String linkedMeanwhileMessage(long appId) {
-        return "Created app " + appId + ", but another run linked " + workingDirectory + " to another app in the "
-            + "meantime (" + AppLinkFile.pathIn(workingDirectory) + "), so this directory now belongs to that app and "
-            + "the key of app " + appId + " was not saved; it is never shown. Delete app " + appId + " in the "
-            + "ByteChef UI, or run 'bytechef automation app link --app-id " + appId + "' in a directory of its own "
-            + "and then 'bytechef automation app key rotate' there.";
-    }
+    private static String toNextStep(
+        CliConfig config, ProjectReference projectReference, long appId, String passedFlags, boolean tokenPassed) {
 
-    private static String keyRotateFailureMessage(long appId, long instanceId, String envFile, String problem) {
-        String command = "bytechef automation app key rotate --app-id " + appId + " --instance-id " + instanceId
-            + (envFile == null ? "" : " --env-file " + envFile);
+        Optional<Boolean> codeWorkflow = projectReference.codeWorkflow() == null
+            ? readCodeWorkflow(config, projectReference.id()) : Optional.of(projectReference.codeWorkflow());
 
-        return "Rotating the key of app " + appId + " failed after the request was sent: " + problem
-            + ". The app may already be rotated and the previous key may no longer work; the new key was not saved. "
-            + "Run '" + command + "' again.";
-    }
-
-    private String postCreateFailureMessage(
-        long appId, boolean appLinkWritten, boolean envFileWritten, List<String> failures) {
-
-        StringBuilder message = new StringBuilder();
-
-        message.append("Created app ")
-            .append(appId)
-            .append(", but ")
-            .append(String.join(" and ", failures))
-            .append('.');
-
-        if (!appLinkWritten) {
-            message.append(" Run 'bytechef automation app link --app-id ")
-                .append(appId)
-                .append("' in ")
-                .append(workingDirectory)
-                .append(" to restore .bytechef/app.json.");
+        if (codeWorkflow.isEmpty()) {
+            return "";
         }
 
-        if (!envFileWritten) {
-            message.append(appLinkWritten ? " Run" : " Then run")
-                .append(" 'bytechef automation app key rotate' there to put a new key in the env file; the key from ")
-                .append("this run was not saved and is never shown.");
+        String nextStep = codeWorkflow.get()
+            ? " Its workflows are code workflows: deploy its file with 'bytechef automation project deploy "
+                + "--project-file <file> --app-id " + appId + " --app-commit <sha>" + passedFlags + "'."
+            : " Apply the project's visual workflow files with 'bytechef automation workflow apply "
+                + "bytechef/workflows/<project> --project-id " + projectReference.id() + passedFlags + "'.";
+
+        return tokenPassed ? nextStep + " Pass --token again, or use a profile." : nextStep;
+    }
+
+    private static Optional<Boolean> readCodeWorkflow(CliConfig config, long projectId) {
+        try {
+            ProjectModel projectModel = AutomationClientFactory.projectApi(config)
+                .getProject(projectId);
+
+            return Optional.ofNullable(projectModel)
+                .map(ProjectModel::getCodeWorkflow);
+        } catch (com.bytechef.cli.client.automation.ApiException exception) {
+            return Optional.empty();
+        }
+    }
+
+    private static ProjectReference resolveProject(CliConfig config, String project) {
+        String trimmedProject = project.trim();
+
+        if (trimmedProject.matches("\\d+")) {
+            try {
+                return new ProjectReference(Long.parseLong(trimmedProject), false, null);
+            } catch (NumberFormatException exception) {
+                throw new CliException(
+                    1, "--project " + trimmedProject + " is not a project id: the number is too large. Run 'bytechef "
+                        + "automation project list' for the ids.");
+            }
         }
 
-        return message.toString();
+        long workspaceId = AppCommandSupport.requireWorkspaceId(config);
+        List<ProjectBasicModel> projectBasicModels = AppCommandSupport.getProjectsNamed(
+            config, workspaceId, trimmedProject);
+        List<Long> projectIds = projectBasicModels.stream()
+            .map(projectBasicModel -> AppCommandSupport.required(
+                projectBasicModel.getId(), "the id of project " + trimmedProject))
+            .toList();
+
+        if (projectIds.size() > 1) {
+            throw new CliException(
+                1, "Workspace " + workspaceId + " has several projects named '" + trimmedProject + "' ("
+                    + String.join(
+                        ", ",
+                        projectIds.stream()
+                            .map(String::valueOf)
+                            .toList())
+                    + "). Pass --project with the id of one of them.");
+        }
+
+        if (!projectIds.isEmpty()) {
+            ProjectBasicModel projectBasicModel = projectBasicModels.getFirst();
+
+            return new ProjectReference(projectIds.getFirst(), false, projectBasicModel.getCodeWorkflow());
+        }
+
+        CreateProjectRequestModel createProjectRequestModel = new CreateProjectRequestModel();
+
+        createProjectRequestModel.setName(trimmedProject);
+        createProjectRequestModel.setWorkspaceId(workspaceId);
+
+        try {
+            CreateProjectResponseModel createProjectResponseModel = AppCommandSupport.required(
+                AutomationClientFactory.projectWorkflowApi(config)
+                    .createProject(createProjectRequestModel, null),
+                "the created project");
+
+            return new ProjectReference(
+                AppCommandSupport.required(
+                    createProjectResponseModel.getProjectId(), "the id of the created project"),
+                true, false);
+        } catch (com.bytechef.cli.client.automation.ApiException exception) {
+            throw AutomationClientFactory.toCliException(exception);
+        }
     }
 
     public record AppCreatedResult(
-        long id, long instanceId, String uuid, String name, long workspaceId, String environment,
-        String userAuthMode, String appFile, String envFile) {
+        long id, String name, long projectId, String kind, Long previewInstanceId, String secretKey,
+        String envFile) {
     }
 
-    public record AppKeyRotatedResult(long id, long instanceId, String envFile) {
+    public record AppKeyRotatedResult(long id, Long instanceId, String secretKey, String envFile) {
     }
 
     public record AppStatusResult(
@@ -632,7 +754,7 @@ public class AutomationAppCommand {
     }
 
     public record AppSummary(
-        Long id, String name, String status, Long instanceId, String uuid, String instanceStatus, String environment,
+        Long id, String name, String status, Long instanceId, String uuid, Boolean instanceEnabled, String environment,
         Long workspaceId, String url, String userAuthMode) {
     }
 
@@ -650,5 +772,8 @@ public class AutomationAppCommand {
     public record WorkflowBindingStatus(
         String workflowKey, Long projectDeploymentId, String projectDeploymentName, String workflowUuid,
         String workflowName, boolean available) {
+    }
+
+    private record ProjectReference(long id, boolean created, Boolean codeWorkflow) {
     }
 }

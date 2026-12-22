@@ -89,6 +89,28 @@ final class EnvFile {
         return mergedLines;
     }
 
+    static boolean hasAppKey(Path envFile) throws IOException {
+        if (!Files.isRegularFile(envFile)) {
+            return false;
+        }
+
+        String content = Files.readString(envFile, StandardCharsets.UTF_8);
+
+        for (String line : LINE_TERMINATOR_PATTERN.split(content)) {
+            Matcher matcher = ASSIGNMENT_PATTERN.matcher(line);
+
+            if (matcher.find() && BYTECHEF_APP_KEY.equals(matcher.group(2))) {
+                String value = line.substring(matcher.end());
+
+                if (!value.isBlank() && !"\"\"".equals(value.trim()) && !"''".equals(value.trim())) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     static void writeBytechefValues(Path envFile, String bytechefUrl, String appKey) throws IOException {
         Map<String, String> values = new LinkedHashMap<>();
 

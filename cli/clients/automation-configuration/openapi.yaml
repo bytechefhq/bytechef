@@ -473,6 +473,17 @@ paths:
           schema:
             type: "boolean"
             default: false
+        - name: "acknowledgedContentKeys"
+          description: "The keys of the content the publisher acknowledges, as the publish review lists them: content\
+            \ that changed since it was accepted, which is published as last accepted, and content that needs a workflow\
+            \ the version does not have, whose calls to that workflow fail. Without its key, such content stops the\
+            \ publish with a conflict."
+          in: "query"
+          required: false
+          schema:
+            type: "array"
+            items:
+              type: "string"
       requestBody:
         content:
           multipart/form-data:
@@ -657,8 +668,12 @@ paths:
             type: "integer"
             format: "int64"
       responses:
-        "204":
-          description: "Successful operation."
+        "200":
+          description: "What the pull did with the project."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectPullResult"
 components:
   parameters:
     environment:
@@ -785,6 +800,22 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/WorkflowConfiguration"
+    ProjectPullResult:
+      type: "object"
+      description: "What a pull from the git repository did with the project."
+      required:
+        - "publishBlockers"
+        - "published"
+      properties:
+        publishBlockers:
+          description: "Why the pulled content was not published, one line per content that is not ready. An app that\
+            \ is not accepted is named. Empty when the project was published or the branch has nothing to pull."
+          type: "array"
+          items:
+            type: "string"
+        published:
+          description: "If the pulled content was published as a new project version."
+          type: "boolean"
     UpdateProjectDeploymentVersionRequest:
       description: "A request to move a deployment to a project version."
       type: "object"
@@ -851,6 +882,9 @@ components:
         description:
           description: "The description of a project."
           type: "string"
+        codeWorkflow:
+          description: "Whether the project is deployed from a file of code workflows."
+          type: "boolean"
         lastVersion:
           description: "The last project version, which is the draft."
           type: "integer"
@@ -881,6 +915,9 @@ components:
         description:
           description: "The description of a project."
           type: "string"
+        codeWorkflow:
+          description: "Whether the project is deployed from a file of code workflows."
+          type: "boolean"
         lastVersion:
           description: "The last project version, which is the draft."
           type: "integer"
@@ -900,6 +937,9 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/ProjectVersion"
+        uuid:
+          description: "The uuid of a project, which a workflow need of an app names."
+          type: "string"
         workflows:
           description: "The workflows of the draft version."
           type: "array"
@@ -1353,6 +1393,14 @@ components:
     PublishProjectRequest:
       type: "object"
       properties:
+        acknowledgedContentKeys:
+          description: "The keys of the content the publisher acknowledges, as the publish review lists them: content\
+            \ that changed since it was accepted, which is published as last accepted, and content that needs a workflow\
+            \ the version does not have, whose calls to that workflow fail. Without its key, such content stops the\
+            \ publish with a conflict."
+          type: "array"
+          items:
+            type: "string"
         description:
           description: "The description of the published version."
           type: "string"

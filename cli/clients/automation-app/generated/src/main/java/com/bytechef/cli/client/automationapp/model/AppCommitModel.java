@@ -26,20 +26,15 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
 /**
- * The values to create an app version with.
+ * The commit of an app&#39;s draft.
  */
 @JsonPropertyOrder({
-  AppVersionInputModel.JSON_PROPERTY_NAME,
-  AppVersionInputModel.JSON_PROPERTY_GIT_REF,
-  AppVersionInputModel.JSON_PROPERTY_GIT_COMMIT_SHA,
-  AppVersionInputModel.JSON_PROPERTY_DESCRIPTION
+  AppCommitModel.JSON_PROPERTY_GIT_REF,
+  AppCommitModel.JSON_PROPERTY_GIT_COMMIT_SHA,
+  AppCommitModel.JSON_PROPERTY_NEEDS_ACCEPTED
 })
 @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
-public class AppVersionInputModel {
-  public static final String JSON_PROPERTY_NAME = "name";
-  @jakarta.annotation.Nonnull
-  private String name;
-
+public class AppCommitModel {
   public static final String JSON_PROPERTY_GIT_REF = "gitRef";
   @jakarta.annotation.Nullable
   private String gitRef;
@@ -48,38 +43,14 @@ public class AppVersionInputModel {
   @jakarta.annotation.Nullable
   private String gitCommitSha;
 
-  public static final String JSON_PROPERTY_DESCRIPTION = "description";
+  public static final String JSON_PROPERTY_NEEDS_ACCEPTED = "needsAccepted";
   @jakarta.annotation.Nullable
-  private String description;
+  private Boolean needsAccepted;
 
-  public AppVersionInputModel() { 
+  public AppCommitModel() { 
   }
 
-  public AppVersionInputModel name(@jakarta.annotation.Nonnull String name) {
-    this.name = name;
-    return this;
-  }
-
-  /**
-   * Get name
-   * @return name
-   */
-  @jakarta.annotation.Nonnull
-  @JsonProperty(value = JSON_PROPERTY_NAME, required = true)
-  @JsonInclude(value = JsonInclude.Include.ALWAYS)
-  public String getName() {
-    return name;
-  }
-
-
-  @JsonProperty(value = JSON_PROPERTY_NAME, required = true)
-  @JsonInclude(value = JsonInclude.Include.ALWAYS)
-  public void setName(@jakarta.annotation.Nonnull String name) {
-    this.name = name;
-  }
-
-
-  public AppVersionInputModel gitRef(@jakarta.annotation.Nullable String gitRef) {
+  public AppCommitModel gitRef(@jakarta.annotation.Nullable String gitRef) {
     this.gitRef = gitRef;
     return this;
   }
@@ -103,7 +74,7 @@ public class AppVersionInputModel {
   }
 
 
-  public AppVersionInputModel gitCommitSha(@jakarta.annotation.Nullable String gitCommitSha) {
+  public AppCommitModel gitCommitSha(@jakarta.annotation.Nullable String gitCommitSha) {
     this.gitCommitSha = gitCommitSha;
     return this;
   }
@@ -127,32 +98,32 @@ public class AppVersionInputModel {
   }
 
 
-  public AppVersionInputModel description(@jakarta.annotation.Nullable String description) {
-    this.description = description;
+  public AppCommitModel needsAccepted(@jakarta.annotation.Nullable Boolean needsAccepted) {
+    this.needsAccepted = needsAccepted;
     return this;
   }
 
   /**
-   * Get description
-   * @return description
+   * Get needsAccepted
+   * @return needsAccepted
    */
   @jakarta.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_DESCRIPTION, required = false)
+  @JsonProperty(value = JSON_PROPERTY_NEEDS_ACCEPTED, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public String getDescription() {
-    return description;
+  public Boolean getNeedsAccepted() {
+    return needsAccepted;
   }
 
 
-  @JsonProperty(value = JSON_PROPERTY_DESCRIPTION, required = false)
+  @JsonProperty(value = JSON_PROPERTY_NEEDS_ACCEPTED, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setDescription(@jakarta.annotation.Nullable String description) {
-    this.description = description;
+  public void setNeedsAccepted(@jakarta.annotation.Nullable Boolean needsAccepted) {
+    this.needsAccepted = needsAccepted;
   }
 
 
   /**
-   * Return true if this AppVersionInput object is equal to o.
+   * Return true if this AppCommit object is equal to o.
    */
   @Override
   public boolean equals(Object o) {
@@ -162,26 +133,24 @@ public class AppVersionInputModel {
     if (o == null || getClass() != o.getClass()) {
       return false;
     }
-    AppVersionInputModel appVersionInput = (AppVersionInputModel) o;
-    return Objects.equals(this.name, appVersionInput.name) &&
-        Objects.equals(this.gitRef, appVersionInput.gitRef) &&
-        Objects.equals(this.gitCommitSha, appVersionInput.gitCommitSha) &&
-        Objects.equals(this.description, appVersionInput.description);
+    AppCommitModel appCommit = (AppCommitModel) o;
+    return Objects.equals(this.gitRef, appCommit.gitRef) &&
+        Objects.equals(this.gitCommitSha, appCommit.gitCommitSha) &&
+        Objects.equals(this.needsAccepted, appCommit.needsAccepted);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(name, gitRef, gitCommitSha, description);
+    return Objects.hash(gitRef, gitCommitSha, needsAccepted);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
-    sb.append("class AppVersionInputModel {\n");
-    sb.append("    name: ").append(toIndentedString(name)).append("\n");
+    sb.append("class AppCommitModel {\n");
     sb.append("    gitRef: ").append(toIndentedString(gitRef)).append("\n");
     sb.append("    gitCommitSha: ").append(toIndentedString(gitCommitSha)).append("\n");
-    sb.append("    description: ").append(toIndentedString(description)).append("\n");
+    sb.append("    needsAccepted: ").append(toIndentedString(needsAccepted)).append("\n");
     sb.append("}");
     return sb.toString();
   }

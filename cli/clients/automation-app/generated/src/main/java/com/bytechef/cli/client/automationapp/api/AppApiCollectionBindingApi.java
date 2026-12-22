@@ -166,142 +166,8 @@ public class AppApiCollectionBindingApi {
   }
 
   /**
-   * Bind an API collection to an app instance
-   * Bind an API collection to an app instance; binding an already bound collection returns the existing binding. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param apiCollectionId The id of an API collection. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return AppApiCollectionBindingModel
-   * @throws ApiException if fails to make API call
-   */
-  public AppApiCollectionBindingModel bindAppInstanceApiCollection(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull Long apiCollectionId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return bindAppInstanceApiCollection(id, apiCollectionId, xEnvironment, null);
-  }
-
-  /**
-   * Bind an API collection to an app instance
-   * Bind an API collection to an app instance; binding an already bound collection returns the existing binding. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param apiCollectionId The id of an API collection. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @return AppApiCollectionBindingModel
-   * @throws ApiException if fails to make API call
-   */
-  public AppApiCollectionBindingModel bindAppInstanceApiCollection(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull Long apiCollectionId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    ApiResponse<AppApiCollectionBindingModel> localVarResponse = bindAppInstanceApiCollectionWithHttpInfo(id, apiCollectionId, xEnvironment, headers);
-    return localVarResponse.getData();
-  }
-
-  /**
-   * Bind an API collection to an app instance
-   * Bind an API collection to an app instance; binding an already bound collection returns the existing binding. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param apiCollectionId The id of an API collection. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return ApiResponse&lt;AppApiCollectionBindingModel&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<AppApiCollectionBindingModel> bindAppInstanceApiCollectionWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull Long apiCollectionId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return bindAppInstanceApiCollectionWithHttpInfo(id, apiCollectionId, xEnvironment, null);
-  }
-
-  /**
-   * Bind an API collection to an app instance
-   * Bind an API collection to an app instance; binding an already bound collection returns the existing binding. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param apiCollectionId The id of an API collection. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;AppApiCollectionBindingModel&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<AppApiCollectionBindingModel> bindAppInstanceApiCollectionWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull Long apiCollectionId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    HttpRequest.Builder localVarRequestBuilder = bindAppInstanceApiCollectionRequestBuilder(id, apiCollectionId, xEnvironment, headers);
-    try {
-      HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
-          localVarRequestBuilder.build(),
-          HttpResponse.BodyHandlers.ofInputStream());
-      if (memberVarResponseInterceptor != null) {
-        memberVarResponseInterceptor.accept(localVarResponse);
-      }
-      InputStream localVarResponseBody = null;
-      try {
-        if (localVarResponse.statusCode()/ 100 != 2) {
-          throw getApiException("bindAppInstanceApiCollection", localVarResponse);
-        }
-        localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
-        if (localVarResponseBody == null) {
-          return new ApiResponse<AppApiCollectionBindingModel>(
-              localVarResponse.statusCode(),
-              localVarResponse.headers().map(),
-              null
-          );
-        }
-
-        
-        
-        String responseBody = new String(localVarResponseBody.readAllBytes());
-        AppApiCollectionBindingModel responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<AppApiCollectionBindingModel>() {});
-        
-
-        return new ApiResponse<AppApiCollectionBindingModel>(
-            localVarResponse.statusCode(),
-            localVarResponse.headers().map(),
-            responseValue
-        );
-      } finally {
-        if (localVarResponseBody != null) {
-          localVarResponseBody.close();
-        }
-      }
-    } catch (IOException e) {
-      throw new ApiException(e);
-    }
-    catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new ApiException(e);
-    }
-  }
-
-  private HttpRequest.Builder bindAppInstanceApiCollectionRequestBuilder(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull Long apiCollectionId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    // verify the required parameter 'id' is set
-    if (id == null) {
-      throw new ApiException(400, "Missing the required parameter 'id' when calling bindAppInstanceApiCollection");
-    }
-    // verify the required parameter 'apiCollectionId' is set
-    if (apiCollectionId == null) {
-      throw new ApiException(400, "Missing the required parameter 'apiCollectionId' when calling bindAppInstanceApiCollection");
-    }
-
-    HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
-
-    String localVarPath = "/app-instances/{id}/api-collections/{apiCollectionId}"
-        .replace("{id}", ApiClient.urlEncode(id.toString()))
-        .replace("{apiCollectionId}", ApiClient.urlEncode(apiCollectionId.toString()));
-
-    localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
-
-    if (xEnvironment != null) {
-      localVarRequestBuilder.header("X-Environment", xEnvironment.toString());
-    }
-    localVarRequestBuilder.header("Accept", "application/json");
-
-    localVarRequestBuilder.method("PUT", HttpRequest.BodyPublishers.noBody());
-    if (memberVarReadTimeout != null) {
-      localVarRequestBuilder.timeout(memberVarReadTimeout);
-    }
-    // Add custom headers if provided
-    localVarRequestBuilder = HttpRequestBuilderExtensions.withAdditionalHeaders(localVarRequestBuilder, headers);
-    if (memberVarInterceptor != null) {
-      memberVarInterceptor.accept(localVarRequestBuilder);
-    }
-    return localVarRequestBuilder;
-  }
-
-  /**
-   * Get the API collection bindings of an app instance
-   * Get the API collection bindings of an app instance.
+   * Get the API collections of an app instance
+   * Get the API collections that fill the needs of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @return List&lt;AppApiCollectionBindingModel&gt;
@@ -312,8 +178,8 @@ public class AppApiCollectionBindingApi {
   }
 
   /**
-   * Get the API collection bindings of an app instance
-   * Get the API collection bindings of an app instance.
+   * Get the API collections of an app instance
+   * Get the API collections that fill the needs of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -326,8 +192,8 @@ public class AppApiCollectionBindingApi {
   }
 
   /**
-   * Get the API collection bindings of an app instance
-   * Get the API collection bindings of an app instance.
+   * Get the API collections of an app instance
+   * Get the API collections that fill the needs of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @return ApiResponse&lt;List&lt;AppApiCollectionBindingModel&gt;&gt;
@@ -338,8 +204,8 @@ public class AppApiCollectionBindingApi {
   }
 
   /**
-   * Get the API collection bindings of an app instance
-   * Get the API collection bindings of an app instance.
+   * Get the API collections of an app instance
+   * Get the API collections that fill the needs of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -425,8 +291,8 @@ public class AppApiCollectionBindingApi {
   }
 
   /**
-   * Get the bindable API collections of an app instance
-   * Get the API collections of the instance&#39;s workspace and environment that can be bound to an app instance.
+   * Get the API collections an app instance can use
+   * Get the API collections of the instance&#39;s workspace and environment that can fill an API collection need of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @return List&lt;AppBindableApiCollectionModel&gt;
@@ -437,8 +303,8 @@ public class AppApiCollectionBindingApi {
   }
 
   /**
-   * Get the bindable API collections of an app instance
-   * Get the API collections of the instance&#39;s workspace and environment that can be bound to an app instance.
+   * Get the API collections an app instance can use
+   * Get the API collections of the instance&#39;s workspace and environment that can fill an API collection need of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -451,8 +317,8 @@ public class AppApiCollectionBindingApi {
   }
 
   /**
-   * Get the bindable API collections of an app instance
-   * Get the API collections of the instance&#39;s workspace and environment that can be bound to an app instance.
+   * Get the API collections an app instance can use
+   * Get the API collections of the instance&#39;s workspace and environment that can fill an API collection need of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @return ApiResponse&lt;List&lt;AppBindableApiCollectionModel&gt;&gt;
@@ -463,8 +329,8 @@ public class AppApiCollectionBindingApi {
   }
 
   /**
-   * Get the bindable API collections of an app instance
-   * Get the API collections of the instance&#39;s workspace and environment that can be bound to an app instance.
+   * Get the API collections an app instance can use
+   * Get the API collections of the instance&#39;s workspace and environment that can fill an API collection need of an app instance.
    * @param id The id of an app instance. (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
    * @param headers Optional headers to include in the request
@@ -538,126 +404,6 @@ public class AppApiCollectionBindingApi {
     localVarRequestBuilder.header("Accept", "application/json");
 
     localVarRequestBuilder.method("GET", HttpRequest.BodyPublishers.noBody());
-    if (memberVarReadTimeout != null) {
-      localVarRequestBuilder.timeout(memberVarReadTimeout);
-    }
-    // Add custom headers if provided
-    localVarRequestBuilder = HttpRequestBuilderExtensions.withAdditionalHeaders(localVarRequestBuilder, headers);
-    if (memberVarInterceptor != null) {
-      memberVarInterceptor.accept(localVarRequestBuilder);
-    }
-    return localVarRequestBuilder;
-  }
-
-  /**
-   * Unbind an API collection from an app instance
-   * Remove the binding of an API collection to an app instance. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param apiCollectionId The id of an API collection. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @throws ApiException if fails to make API call
-   */
-  public void unbindAppInstanceApiCollection(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull Long apiCollectionId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    unbindAppInstanceApiCollection(id, apiCollectionId, xEnvironment, null);
-  }
-
-  /**
-   * Unbind an API collection from an app instance
-   * Remove the binding of an API collection to an app instance. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param apiCollectionId The id of an API collection. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @throws ApiException if fails to make API call
-   */
-  public void unbindAppInstanceApiCollection(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull Long apiCollectionId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    unbindAppInstanceApiCollectionWithHttpInfo(id, apiCollectionId, xEnvironment, headers);
-  }
-
-  /**
-   * Unbind an API collection from an app instance
-   * Remove the binding of an API collection to an app instance. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param apiCollectionId The id of an API collection. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @return ApiResponse&lt;Void&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<Void> unbindAppInstanceApiCollectionWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull Long apiCollectionId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
-    return unbindAppInstanceApiCollectionWithHttpInfo(id, apiCollectionId, xEnvironment, null);
-  }
-
-  /**
-   * Unbind an API collection from an app instance
-   * Remove the binding of an API collection to an app instance. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-   * @param id The id of an app instance. (required)
-   * @param apiCollectionId The id of an API collection. (required)
-   * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-   * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;Void&gt;
-   * @throws ApiException if fails to make API call
-   */
-  public ApiResponse<Void> unbindAppInstanceApiCollectionWithHttpInfo(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull Long apiCollectionId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    HttpRequest.Builder localVarRequestBuilder = unbindAppInstanceApiCollectionRequestBuilder(id, apiCollectionId, xEnvironment, headers);
-    try {
-      HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
-          localVarRequestBuilder.build(),
-          HttpResponse.BodyHandlers.ofInputStream());
-      if (memberVarResponseInterceptor != null) {
-        memberVarResponseInterceptor.accept(localVarResponse);
-      }
-      InputStream localVarResponseBody = null;
-      try {
-        if (localVarResponse.statusCode()/ 100 != 2) {
-          throw getApiException("unbindAppInstanceApiCollection", localVarResponse);
-        }
-        localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
-        if (localVarResponseBody != null) {
-          localVarResponseBody.readAllBytes();
-        }
-        return new ApiResponse<>(
-            localVarResponse.statusCode(),
-            localVarResponse.headers().map(),
-            null
-        );
-      } finally {
-        if (localVarResponseBody != null) {
-          localVarResponseBody.close();
-        }
-      }
-    } catch (IOException e) {
-      throw new ApiException(e);
-    }
-    catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new ApiException(e);
-    }
-  }
-
-  private HttpRequest.Builder unbindAppInstanceApiCollectionRequestBuilder(@jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nonnull Long apiCollectionId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
-    // verify the required parameter 'id' is set
-    if (id == null) {
-      throw new ApiException(400, "Missing the required parameter 'id' when calling unbindAppInstanceApiCollection");
-    }
-    // verify the required parameter 'apiCollectionId' is set
-    if (apiCollectionId == null) {
-      throw new ApiException(400, "Missing the required parameter 'apiCollectionId' when calling unbindAppInstanceApiCollection");
-    }
-
-    HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
-
-    String localVarPath = "/app-instances/{id}/api-collections/{apiCollectionId}"
-        .replace("{id}", ApiClient.urlEncode(id.toString()))
-        .replace("{apiCollectionId}", ApiClient.urlEncode(apiCollectionId.toString()));
-
-    localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
-
-    if (xEnvironment != null) {
-      localVarRequestBuilder.header("X-Environment", xEnvironment.toString());
-    }
-    localVarRequestBuilder.header("Accept", "application/json");
-
-    localVarRequestBuilder.method("DELETE", HttpRequest.BodyPublishers.noBody());
     if (memberVarReadTimeout != null) {
       localVarRequestBuilder.timeout(memberVarReadTimeout);
     }
