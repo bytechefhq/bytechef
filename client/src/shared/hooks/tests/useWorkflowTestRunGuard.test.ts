@@ -1,6 +1,7 @@
 import useWorkflowEditorStore, {WorkflowEditorI} from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import {usePersistJobId} from '@/shared/hooks/usePersistJobId';
 import {WorkflowTestApi} from '@/shared/middleware/platform/workflow/test';
+import {registerWorkflowTestRun} from '@/shared/util/mountedWorkflowTestRuns';
 import {clearWorkflowTestRunStops} from '@/shared/util/stopWorkflowTestRun';
 import {act, renderHook} from '@testing-library/react';
 import {useBlocker} from 'react-router-dom';
@@ -288,6 +289,76 @@ describe('useWorkflowTestRunGuard', () => {
 
             const workflowTestApiInstance = new WorkflowTestApi();
             expect(workflowTestApiInstance.stopWorkflowTest).toHaveBeenCalledWith({jobId}, {keepalive: true});
+        });
+
+        describe('when leaving the page cuts the stream first', () => {
+            const setWorkflowIsRunning = (workflowIsRunning: boolean) =>
+                vi
+                    .mocked(useWorkflowEditorStore)
+                    .mockImplementation((selector: (state: WorkflowEditorI) => unknown) =>
+                        selector({workflowIsRunning, workflowTestExecution: undefined} as WorkflowEditorI)
+                    );
+
+            it('stops the run of the page', async () => {
+                setWorkflowIsRunning(true);
+
+                const {rerender} = renderHook(() => useWorkflowTestRunGuard(workflowId, environmentId));
+
+                window.dispatchEvent(new Event('beforeunload', {cancelable: true}));
+
+                setWorkflowIsRunning(false);
+                rerender();
+
+                await act(async () => {
+                    window.dispatchEvent(new Event('pagehide'));
+                });
+
+                expect(new WorkflowTestApi().stopWorkflowTest).toHaveBeenCalledExactlyOnceWith(
+                    {jobId},
+                    {keepalive: true}
+                );
+            });
+
+            it('stops the run of a mounted code editor', async () => {
+                const isWorking = vi.fn().mockReturnValue(true);
+                const unregister = registerWorkflowTestRun({drop: vi.fn(), isWorking});
+
+                renderHook(() => useWorkflowTestRunGuard(workflowId, environmentId));
+
+                window.dispatchEvent(new Event('beforeunload', {cancelable: true}));
+
+                isWorking.mockReturnValue(false);
+
+                await act(async () => {
+                    window.dispatchEvent(new Event('pagehide'));
+                });
+
+                unregister();
+
+                expect(new WorkflowTestApi().stopWorkflowTest).toHaveBeenCalledExactlyOnceWith(
+                    {jobId},
+                    {keepalive: true}
+                );
+            });
+
+            it('keeps a run whose connection was lost before the page is left', async () => {
+                setWorkflowIsRunning(true);
+
+                const {rerender} = renderHook(() => useWorkflowTestRunGuard(workflowId, environmentId));
+
+                window.dispatchEvent(new Event('beforeunload', {cancelable: true}));
+
+                setWorkflowIsRunning(false);
+                rerender();
+
+                window.dispatchEvent(new Event('beforeunload', {cancelable: true}));
+
+                await act(async () => {
+                    window.dispatchEvent(new Event('pagehide'));
+                });
+
+                expect(new WorkflowTestApi().stopWorkflowTest).not.toHaveBeenCalled();
+            });
         });
 
         it('should NOT stop workflow when the tab is hidden', async () => {
