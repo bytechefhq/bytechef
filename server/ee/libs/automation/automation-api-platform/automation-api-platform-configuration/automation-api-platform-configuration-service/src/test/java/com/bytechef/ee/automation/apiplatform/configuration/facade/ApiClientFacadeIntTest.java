@@ -16,12 +16,21 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver.ResourceOwner;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.ee.automation.apiplatform.configuration.audit.ApiClientAuditEvents;
 import com.bytechef.ee.automation.apiplatform.configuration.config.ApiCollectionIntTestConfiguration;
 import com.bytechef.ee.automation.apiplatform.configuration.config.ApiCollectionIntTestConfigurationSharedMocks;
 import com.bytechef.ee.automation.apiplatform.configuration.domain.ApiClient;
 import com.bytechef.ee.automation.apiplatform.configuration.repository.ApiClientRepository;
 import com.bytechef.ee.automation.apiplatform.configuration.security.ApiClientOwnershipResolver;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiClientService;
+import com.bytechef.ee.platform.audit.aspect.AuditAspect;
+import com.bytechef.ee.platform.audit.aspect.AuditCaptureAspect;
+import com.bytechef.ee.platform.audit.aspect.AuditMapperResolver;
+import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
+import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
+import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
+import com.bytechef.ee.platform.audit.service.AuditEventService;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.web.expression.MethodSecurityExpressionContributor;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
@@ -38,6 +47,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
@@ -53,9 +64,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
  */
 @SpringBootTest(
     classes = {
-        ApiCollectionIntTestConfiguration.class, ApiClientFacadeIntTest.MethodSecurityConfiguration.class
+        ApiCollectionIntTestConfiguration.class, ApiClientFacadeIntTest.AuditConfiguration.class,
+        ApiClientFacadeIntTest.MethodSecurityConfiguration.class
     },
-    properties = "bytechef.edition=ee")
+    properties = {
+        "bytechef.edition=ee", "bytechef.audit.enabled=true"
+    })
 @Import(PostgreSQLContainerConfiguration.class)
 @ApiCollectionIntTestConfigurationSharedMocks
 class ApiClientFacadeIntTest {
@@ -84,6 +98,9 @@ class ApiClientFacadeIntTest {
     private PermissionService permissionService;
 
     @Autowired
+    private PersistenceAuditEventRepository persistenceAuditEventRepository;
+
+    @Autowired
     private UserService userService;
 
     private long otherApiClientId;
@@ -92,6 +109,7 @@ class ApiClientFacadeIntTest {
     @BeforeEach
     void beforeEach() {
         apiClientRepository.deleteAll();
+        persistenceAuditEventRepository.deleteAll();
 
         ownApiClientId = createApiClient("own", CURRENT_USER_LOGIN);
         otherApiClientId = createApiClient("other", OTHER_USER_LOGIN);
@@ -116,6 +134,7 @@ class ApiClientFacadeIntTest {
         SecurityContextHolder.clearContext();
 
         apiClientRepository.deleteAll();
+        persistenceAuditEventRepository.deleteAll();
     }
 
     @Test
@@ -169,6 +188,58 @@ class ApiClientFacadeIntTest {
     }
 
     @Test
+    void testCreateRecordsTheApiClientWithoutItsSecretKey() {
+        ApiClient apiClient = new ApiClient();
+
+        apiClient.setEnvironment(0);
+        apiClient.setName("created");
+
+        String secretKey = apiClientFacade.create(apiClient);
+
+        PersistentAuditEvent persistentAuditEvent = findSingleEvent(ApiClientAuditEvents.API_CLIENT_CREATED);
+
+        assertThat(persistentAuditEvent.getPlatform()).isEqualTo(PlatformType.AUTOMATION);
+        assertThat(persistentAuditEvent.getData())
+            .containsEntry("result", "SUCCESS")
+            .containsEntry("name", "created")
+            .doesNotContainKey("dataError");
+        assertThat(String.valueOf(persistentAuditEvent.getData())).doesNotContain(secretKey);
+    }
+
+    @Test
+    void testDeleteRecordsTheApiClient() {
+        apiClientFacade.delete(ownApiClientId);
+
+        PersistentAuditEvent persistentAuditEvent = findSingleEvent(ApiClientAuditEvents.API_CLIENT_DELETED);
+
+        assertThat(persistentAuditEvent.getPrincipal()).isEqualTo(CURRENT_USER_LOGIN);
+        assertThat(persistentAuditEvent.getPlatform()).isEqualTo(PlatformType.AUTOMATION);
+        assertThat(persistentAuditEvent.getData())
+            .containsEntry("result", "SUCCESS")
+            .containsEntry("apiClientId", String.valueOf(ownApiClientId))
+            .doesNotContainKey("dataError");
+    }
+
+    @Test
+    void testUpdateRecordsTheApiClientWithoutItsSecretKey() {
+        ApiClient apiClient = apiClientService.getApiClient(ownApiClientId);
+
+        apiClient.setName("renamed");
+
+        apiClientFacade.update(apiClient);
+
+        PersistentAuditEvent persistentAuditEvent = findSingleEvent(ApiClientAuditEvents.API_CLIENT_UPDATED);
+
+        assertThat(persistentAuditEvent.getPlatform()).isEqualTo(PlatformType.AUTOMATION);
+        assertThat(persistentAuditEvent.getData())
+            .containsEntry("result", "SUCCESS")
+            .containsEntry("apiClientId", String.valueOf(ownApiClientId))
+            .containsEntry("name", "renamed")
+            .doesNotContainKey("dataError");
+        assertThat(String.valueOf(persistentAuditEvent.getData())).doesNotContain(apiClient.getSecretKey());
+    }
+
+    @Test
     void testOwnershipResolverServesTheGuardedResourceType() {
         assertThat(apiClientOwnershipResolver.resourceType()).isEqualTo("ApiClient");
     }
@@ -194,12 +265,32 @@ class ApiClientFacadeIntTest {
         return savedApiClient.getId();
     }
 
+    private PersistentAuditEvent findSingleEvent(String eventType) {
+        Page<PersistentAuditEvent> page = persistenceAuditEventRepository.findAllFiltered(
+            AuditEventFilter.empty(), PageRequest.of(0, 25));
+
+        List<PersistentAuditEvent> persistentAuditEvents = page.getContent()
+            .stream()
+            .filter(persistentAuditEvent -> eventType.equals(persistentAuditEvent.getEventType()))
+            .toList();
+
+        assertThat(persistentAuditEvents).hasSize(1);
+
+        return persistentAuditEvents.getFirst();
+    }
+
     private static User createUser(long id) {
         User user = new User();
 
         user.setId(id);
 
         return user;
+    }
+
+    @Import({
+        AuditAspect.class, AuditCaptureAspect.class, AuditEventService.class, AuditMapperResolver.class
+    })
+    static class AuditConfiguration {
     }
 
     @EnableMethodSecurity
