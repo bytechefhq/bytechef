@@ -53,15 +53,17 @@ With `--no-install`, the next steps remind you to install before deploying.
 
 ```bash
 cd my-app
-# set BYTECHEF_APP_KEY in .env.local: `bytechef automation app create --name my-app` writes it (and BYTECHEF_URL),
-# or copy the key of an app instance in ByteChef (Rotate key)
+# set BYTECHEF_APP_KEY in .env.local:
+# `bytechef automation app create --project <id or name> --name my-app --env-file .env.local` writes it (and BYTECHEF_URL),
+# or create the key on the Preview tab of the app in ByteChef (Create Development key)
 npm run dev
 npm run -s bytechef:status
 npm run check
 ```
 
 To put the app in front of people, deploy it (see the generated app's `README.md` and `AGENTS.md`: Vercel, Docker, or
-`bytechef automation app deployment record`) and publish the app to the App Portal in ByteChef; members of the
+`bytechef automation app release record --app-id <id> --project-deployment <id> --commit <sha>`), switch it on in the
+project deployment, and show the app in the App Portal in ByteChef; members of the
 instance's workspace then open it from there.
 
 `-s` keeps npm's script banner out of the JSON; under pnpm, yarn or bun the scaffolder prints

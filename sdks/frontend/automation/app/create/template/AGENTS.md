@@ -7,7 +7,7 @@ ByteChef which API collections, connections, actions, tools, proxy methods and w
 
 1. **Pick the first option that fits, and say why when you go past the first.**
    1. **API Platform endpoint** — the default, for logic that answers within a request (`api.call`).
-   2. **Call-workflow binding** — for long-running runs, approval-waiting runs, and background one-off runs the app
+   2. **Call-workflow need** — for long-running runs, approval-waiting runs, and background one-off runs the app
       starts and does not wait for (`workflows.execute` with `waitSeconds: 0`, then poll `getRun`).
    3. **Direct action or tool** — a single operation where a workflow would be overkill, or tools for an app that
       runs its own LLM.
@@ -23,9 +23,9 @@ ByteChef which API collections, connections, actions, tools, proxy methods and w
    is visible to and reusable by every workflow on the instance and needs an admin API key to publish, which this
    app's automation profile does not hold.
 2. **Every third-party system goes through `@bytechef/app`.** Never add an API key, OAuth client or vendor SDK for a
-   system this app reaches through a ByteChef binding, and never call such a system's API directly.
+   system this app reaches through ByteChef, and never call such a system's API directly.
 3. **Discover before building.** Run `npm run -s bytechef:status` and use only the operations it lists. Its
-   `apiCollections` give each bound collection's `v{n}/{contextPath}` path, `available` and endpoints (`METHOD path`);
+   `apiCollections` give the `v{n}/{contextPath}` path of each collection the app may call, `available` and endpoints (`METHOD path`);
    `api.list()` adds each endpoint's request and response schemas. Action input schemas come from the component's full
    property definition; a field shown as an open object depends on the connection — ask the human what to send.
    `"inputSchema": null` means the schema is unavailable, not that the operation is forbidden.
@@ -40,9 +40,9 @@ ByteChef which API collections, connections, actions, tools, proxy methods and w
    functions from `@bytechef/app/tanstack-start/server-fns` unless the human asks — each one is a public endpoint.
    `npm run check` fails when they are in the build; if the human asked for them, set
    `"bytechef": {"allowReadyMadeServerFns": true}` in `package.json` and the check only warns.
-6. **When something is not allowed, ask; do not work around it.** If an endpoint, operation or binding is missing
+6. **When something is not allowed, ask; do not work around it.** If an endpoint, operation or need is missing
    from what the app may call, or a call fails with `APP_OPERATION_NOT_ALLOWED` or `APP_API_ENDPOINT_NOT_FOUND`, stop
-   and tell the human what to ask a ByteChef admin for: the API collection, or the binding key, the component, and the
+   and tell the human what to ask a ByteChef admin for: the API collection, or the need's key, the component, and the
    action or tool names. Never fall back to the proxy, a direct API call or a new credential. Use the proxy only where
    the status output shows it enabled, with the listed methods.
 7. **Do not retry actions, endpoint calls or workflow starts automatically;** they can have side effects. Show
@@ -115,22 +115,24 @@ looking up components, deploying, test connections, and API collections and endp
    `bytechef configure --host https://bytechef.example.com --token <key> --environment DEVELOPMENT --workspace-id <id>`;
    the commands then read the key from the profile, so never pass `--token` on a command line yourself.
    Create sign-in (OAuth) connections in the ByteChef UI; an agent cannot create them.
-2. **The app first.** `bytechef automation app create --name my-app`, run once in this directory, creates the app,
-   writes `BYTECHEF_URL` and `BYTECHEF_APP_KEY` into `.env.local` and the app's id into `.bytechef/app.json` (commit
-   that file, never `.env.local`). The same file also holds the `instanceId`. The app's first instance requires
-   sign-in unless you pass `--user-auth-mode NONE`; with the OAuth2 authorization server off it gets `NONE`, and an
-   explicit `OPTIONAL` or `REQUIRED` is refused with a hint to pass `--user-auth-mode NONE`. For an app that already
-   exists:
-   `bytechef automation app link --app-id <id>`.
-   Then set where the app runs, before the first sign-in:
-   `bytechef automation app instance update --url http://localhost:3000` (the address of `npm run dev`). An instance
-   that requires sign-in gets its sign-in client only once its URL is set; until then `/auth/login` answers 503 saying
-   so.
+2. **The app first.** An app belongs to a project: it ships with the project's versions and runs wherever the
+   project is deployed. `bytechef automation app create --project <id or name> --name my-app --env-file .env.local`,
+   run once in this directory, creates the app in that project (and the project, when no project has that name;
+   `bytechef automation project list` shows the projects) and writes `BYTECHEF_URL` and the key of the app's preview,
+   its DEVELOPMENT instance, into `.env.local` without printing it (never commit `.env.local`). It prints the
+   project's id and the `workflow apply --project-id <id>` command that puts the visual workflow files in that same
+   project (step 3): the app ships only with the project it is in. When the app's workflows are code workflows,
+   deploy their file first (step 6) and then create the app with `--project <id of that project>`. Then
+   `bytechef automation app link --app-id <id>` writes the app's id and the preview's `instanceId` into
+   `.bytechef/app.json`; commit that file. The preview is the app under `npm run dev`. It has no URL to set: users
+   sign in to it through `http://localhost:3000/auth/callback`, so keep the development server on port 3000. Its
+   sign-in mode is set with `bytechef automation app preview set --sign-in NONE` (or `OPTIONAL`, `REQUIRED`).
    On a local ByteChef server, sign-in redirects to the dev `public-url` (`http://127.0.0.1:5173`, the Studio client dev
    server), so that client dev server must be running.
 3. **API endpoints, the default.** Write each endpoint workflow as `bytechef/workflows/<project>/<workflow>.json` with
    `"kind": "API_ENDPOINT"` in `project.json` (an `apiPlatform/v1/newApiRequest` trigger, ending in
-   `apiPlatform/v1/responseToAPIRequest`) → `bytechef automation workflow apply bytechef/workflows/<project>` →
+   `apiPlatform/v1/responseToAPIRequest`) → `bytechef automation workflow apply bytechef/workflows/<project>`, the
+   first time with `--project-id <the app's project id>` →
    `bytechef automation project publish bytechef/workflows/<project>`, which prints the published project version →
    then through the MCP server: `createAppApiCollection` (once per app area, with that `projectVersion` and a
    `contextPath`) → `createAppApiEndpoint` per endpoint (method, path, the workflow's `workflowUuid` from
@@ -138,24 +140,26 @@ looking up components, deploying, test connections, and API collections and endp
    candidates. An `arming failed` result (from either tool) saved the collection or endpoint disabled: do not create
    it again; tell the human a person must enable it (`DEPLOYMENT_EDIT` for a collection; `API_PLATFORM_EDIT` on the
    endpoint and `DEPLOYMENT_EDIT` on the collection's deployment for an endpoint). A collection that failed this way
-   still gets its endpoints and its `bindCommand`; its calls answer 409 until it is enabled. Run the `bindCommand`
-   `createAppApiCollection` returned: `bytechef automation app bind api-collection --api-collection-id <id>`. The app may then call every endpoint of
-   the collection at `v{collectionVersion}/{contextPath}/{path}`. To change endpoint logic: edit the file →
-   `workflow apply` → `project publish` → `updateAppApiCollectionVersion` with the new `projectVersion`; the binding
-   stays valid. `listAppApiCollections` (or `bytechef automation api-collection endpoint list --collection-id <id>`)
+   still gets its endpoints; its calls answer 409 until it is enabled. Declare the collection as an API collection need
+   of the app (step 8), with the names of the endpoints the app calls in `endpoints`, and choose it for the preview. The
+   app may then call the endpoints the accepted need names, and no others, at `v{collectionVersion}/{contextPath}/{path}`;
+   an empty list allows none, and a new endpoint must be added to the need and accepted. To change endpoint logic: edit the
+   file → `workflow apply` → `project publish` → `updateAppApiCollectionVersion` with the new `projectVersion`; the
+   confirmed need stays valid. `listAppApiCollections` (or `bytechef automation api-collection endpoint list --collection-id <id>`)
    lists the endpoints.
 4. **Scheduled work** (the app shows results of periodic work): `createAppDataTable` (on a re-run it refuses an
    existing `baseName`; reuse that table) → a workflow file with `"kind": "SCHEDULED"` (a schedule trigger writing
    with `dataTable/v1/createRecords` or `dataTable/v1/updateRecord`, `table` = the table's `baseName`) and one with
    `"kind": "API_ENDPOINT"` for the endpoint that reads it with `dataTable/v1/findRecords` → `workflow apply` →
    `project publish` → `deployProject` with the scheduled workflow's `workflowUuid` in `enabledWorkflows` →
-   collection, endpoint and bind as in step 3. The app never starts a scheduled workflow.
+   collection, endpoint and need as in step 3. The app never starts a scheduled workflow.
 5. **Workflows, only for long-running, approval or background runs.** A workflow file with `"kind": "APP_CALLABLE"`
    (the `workflow/v1/newWorkflowCall` trigger with an `inputSchema`) → `workflow apply` → `project publish` →
-   `deployProject`. Then run the
-   `bytechef automation app bind workflow --workflow-key … --deployment-id … --workflow-uuid …` command that
-   `deployProject` prints; the workflow key is the key your code passes to `workflows.execute`. To change a workflow:
-   edit the file → `workflow apply` → `project publish` → `deployProject`; the binding stays valid.
+   `deployProject`. Declare the workflow as a workflow need of the app under the key your code passes to
+   `workflows.execute`, and choose the deployment that runs it for the preview: `preview set
+   --workflow-deployment <project deployment id>` for a workflow of the app's own project, or `--deployment
+   <key>=<project deployment id>` for one of another project. To change a workflow: edit the
+   file → `workflow apply` → `project publish` → `deployProject`; the confirmed need stays valid.
 6. **Code workflows, when the logic needs code or the human asks for code.** Write the project in
    `bytechef/workflows/<project>.ts` (TypeScript, or `.py` when the human asks), commit it with the app, and give it a
    project `name` that `listProjects` shows no other project using. Deploy matches that name case-insensitively and
@@ -172,13 +176,17 @@ looking up components, deploying, test connections, and API collections and endp
    since deploy does not check them. Deploy with
    `bytechef automation project deploy --project-file bytechef/workflows/dist/orders.js --workspace-id <id>` after
    `npm run build:workflows` compiles the `.ts` to `bytechef/workflows/dist/`; deploy the compiled `.js`, never the
-   `.ts`, and never `import` or `export` in the `.ts`. The deploy publishes a new version; a `401` or `403` means the
+   `.ts`, and never `import` or `export` in the `.ts`. For an app that ships with this project, deploy the file once
+   before `bytechef automation app create --project <id>`: a project that `app create` made is not a code project, and
+   the deploy refuses it. Pass `--app-commit <full sha> --app-ref <branch>` on later deploys, once the app's needs are
+   accepted, to ship the app with the version. The deploy
+   publishes a new version; a `401` or `403` means the
    profile's key cannot deploy, so stop and ask a person. Find the ids with `listProjects` (the project `id`),
    `getProject` (the highest `PUBLISHED` entry of `versions`) and `listWorkflows` (each `workflow_uuid`, by label; its
-   `version` is not the project version). Then bind as in steps 3 to 5, with these ids in place of `workflow apply`
+   `version` is not the project version). Then declare the needs as in steps 3 to 5, with these ids in place of `workflow apply`
    and `project publish`: an endpoint gets a collection of its own for this project (`createAppApiCollection` with its own
-   `contextPath`), a schedule goes into `deployProject`'s `enabledWorkflows`, and a Call-workflow run is bound with the
-   command `deployProject` prints. To change it, edit the `.ts`, compile and deploy again, and run
+   `contextPath`), a schedule goes into `deployProject`'s `enabledWorkflows`, and a Call-workflow run is a workflow
+   need. To change it, edit the `.ts`, compile and deploy again, and run
    `updateAppApiCollectionVersion` or `deployProject` with the new version. If `updateAppApiCollectionVersion` refuses
    because a workflow is missing, a workflow `name` changed: restore it and deploy again, and never pass
    `removeMissingEndpoints`, which deletes the endpoint. Never change a code project with a workflow tool
@@ -220,35 +228,74 @@ looking up components, deploying, test connections, and API collections and endp
    ```
 7. **Direct actions, tools and the proxy, only when needed** (say why).
    `bytechef automation connection list --component-name hubspot` lists the connections; those with
-   `"usable": true` can be bound.
-   `bytechef automation app bind connection --binding-key crm --component-name hubspot --actions createContact --tools searchContacts`
-   binds one: actions for this app's code, tools for this app's own AI. The binding becomes exactly what the command
-   names, so repeat every action and tool you still want when you change it. With several usable connections, pass
-   `--connection-id`.
-8. **Check.** `npm run -s bytechef:status` shows what the app may now call; `bytechef automation app status` shows the
-   bindings as ByteChef sees them, API collections included.
-9. **Use it from the app** with the recipes below: API endpoints and workflows from server functions; actions only
+   `"usable": true` can fill a need. Declare a connection need of the app (for example key `crm`, component `hubspot`,
+   actions for this app's code, tools for this app's own AI) and choose the connection for the preview.
+8. **The app's needs.** The needs are what the app's code calls, each under a key: workflows, connections
+   and API collections. (Data table needs are only for apps that run in ByteChef; this app reads tables through API
+   endpoints.) Write them to a JSON file keyed like the code:
+
+   ```json
+   {
+     "workflows": {
+       "onboard": {
+         "projectUuid": "0f7c1c5e-3d0b-4a53-9a0e-6f0f5b0c2d11",
+         "workflowUuid": "5b1f7a52-8a0d-4a0e-b1a4-2f8f7f3f9c22"
+       }
+     },
+     "connections": {
+       "crm": {
+         "componentName": "hubspot",
+         "connectionVersion": 1,
+         "actionNames": ["getContact", "createContact"],
+         "toolNames": []
+       }
+     },
+     "apiCollections": {
+       "orders": {
+         "name": "Orders",
+         "endpoints": ["getOrders"]
+       }
+     }
+   }
+   ```
+
+   `listAppCallableWorkflows` gives a workflow's `projectUuid` and `workflowUuid`. Set the file on the app's draft with
+   `bytechef automation app needs set --file needs.json`. `--connection crm=hubspot:1` declares a connection need without
+   actions and tools, which allows no call yet. `bytechef automation app needs list` shows the draft. The needs stay
+   unaccepted until they are accepted: show them to the human and pass `--accept` to `needs set` once they agreed, or
+   let a person accept them in ByteChef. The preview and the project's next version use only what was
+   accepted: an app that was never accepted is left out of the version, and one that changed since stops the publish.
+   Then fill each need for the preview, by key, with
+   `bytechef automation app preview set --connection crm=<connection id>` and its options `--deployment`
+   (a workflow of another project) and `--api-collection`; what you do not pass stays as it is. Once the needs are
+   accepted, set the commit the next version ships with
+   `bytechef automation app commit set --sha <full sha> --ref main`; a commit set before that waits in the draft.
+   In each project deployment a person confirms the needs, in ByteChef or with
+   `bytechef automation app confirm --app-id <id> --project-deployment <id> --version <project version>`, and then
+   switches the app on, on the **Apps** tab of the deployment. No command switches an app on. Outside DEVELOPMENT both
+   stay their decision.
+9. **Check.** `npm run -s bytechef:status` shows what the app may now call; `bytechef automation app status` shows the
+   app and its instances as ByteChef sees them.
+10. **Use it from the app** with the recipes below: API endpoints and workflows from server functions; actions only
    for a single operation; tools, and optionally workflows, for an in-app agent through `toAiSdkTools`.
-10. **Loop rules.** Never print or echo `BYTECHEF_APP_KEY`: the CLI writes it to `.env.local` and never prints it, and
-    `bytechef automation app key rotate` replaces it the same way. Stay in DEVELOPMENT: writes (create, link, key
-    rotate, bind, unbind, instance create, instance update, `instance deployment-settings set|clear`) work only there,
-    while reads (`app list`, `app status`, `app instance list`, `instance deployment-settings get`) and the version and
-    deployment commands (`version create|list`, `deployment deploy|rollback|cancel|record|list`) work in every
-    environment; deploying outside DEVELOPMENT stays a person's decision. Ask a person to create sign-in connections. Without a configured CLI, rule 6 under "Rules" applies: ask a ByteChef admin for the binding.
-    `bytechef automation app unbind api-collection --api-collection-id <id>`,
-    `bytechef automation app unbind connection --binding-key crm` and
-    `bytechef automation app unbind workflow --workflow-key onboard-customer` remove bindings;
+11. **Loop rules.** Never print or echo `BYTECHEF_APP_KEY`: pass `--env-file .env.local` so the CLI writes the key
+    there and never prints it; `bytechef automation app key rotate --preview --env-file .env.local` replaces it the
+    same way. Stay in DEVELOPMENT: the app's draft, needs, commit and preview (create, link, `needs set`,
+    `commit set`, `preview set`, `key rotate --preview`) change only there, while reads (`app list`, `app status`,
+    `app instance list`, `release list`) work in every environment. Publishing and deploying the project, confirming
+    needs and switching an app on outside DEVELOPMENT stay a person's decision. Ask a person to create sign-in
+    connections. Without a configured CLI, rule 6 under "Rules" applies: ask a ByteChef admin to set the needs.
     `bytechef automation app list` lists the workspace's apps. Where an app has several instances,
-    `bytechef automation app instance list --app-id <id>` lists them, and `--instance-id <id>` on `app status`,
-    `app key rotate`, `app link` and the bind and unbind commands picks one; without it they use the instance in
-    `.bytechef/app.json`.
+    `bytechef automation app instance list --app-id <id>` lists them; a project deployment's instance is picked with
+    `--project-deployment <id>`. The linked directory names the app in DEVELOPMENT only: in any other environment
+    pass `--app-id <id>` too.
 
 ## Visual workflow files
 
 A visual workflow is a JSON definition in `bytechef/workflows/<project>/<workflow>.json`, one directory per project
-(its name is the project's name in ByteChef), with `project.json` beside the definitions. `bytechef/workflows/README.md`
-describes `project.json` and `.bytechef/applied.json`. Commit the definitions and `project.json`; `applied.json` is
-this checkout's apply state and is git-ignored.
+(its name becomes the project's name when apply creates the project), with `project.json` beside the definitions.
+`bytechef/workflows/README.md` describes `project.json` and `.bytechef/applied.json`. Commit the definitions and
+`project.json`; `applied.json` is this checkout's apply state and is git-ignored.
 
 - **Writing the file.** Read the definition format with `getWorkflowBuildInstructions` and look up every component,
   action, trigger and property option over the MCP server, as the `bytechef-workflow-builder` skill describes
@@ -256,15 +303,19 @@ this checkout's apply state and is git-ignored.
   Never guess a name. A workflow's `label` is its name in ByteChef. Before the first apply, write each file's `kind`
   into `project.json`.
 - **Applying.** `bytechef automation workflow apply bytechef/workflows/<project>` applies every workflow file of the
-  directory to its DEVELOPMENT DRAFT; `--file <name>.json` applies one. The first apply of a new project creates it
-  and needs `--workspace-id <id>`; it creates each workflow and writes the ids into `project.json`. ByteChef validates
+  directory to its DEVELOPMENT DRAFT; `--file <name>.json` applies one. The first apply takes
+  `--project-id <id>`, the project `app create` printed, and records it in `project.json`; without it the apply creates
+  a new project and needs `--workspace-id <id>`, and it refuses a name the workspace already has. It creates each
+  workflow and writes the ids into `project.json`. ByteChef validates
   each definition in full, its kind's rules included, so there is no separate validate step. Warnings, such as a
   missing connection, are printed after a successful apply.
 - **Exit codes.** `0`: done. `1` ending in `Not applied (refused, fix and apply again: <files>)`: the definition was
   refused, by the CLI (not JSON, an unknown `kind`) or by ByteChef (a 422 with the problems listed: a validation error,
   a kind problem, a component the app may not use); fix the file yourself from the printed problems and apply again.
   `2`: a human must decide, so stop and ask, quoting the printed line, which names the flag or command that continues.
-  Exit 2 comes from a first apply without `--workspace-id` (ask which workspace), a leftover workflow with the same
+  Exit 2 comes from a first apply without `--project-id` or `--workspace-id` (use the app's project, or ask which
+  workspace), a project of the same name in the workspace, a `--project-id` other than the one `project.json` holds or
+  of a code project, a leftover workflow with the same
   label that `project.json` does not list (an earlier failed attempt), a uuid ByteChef no longer has, a fresh clone
   (this checkout never applied or exported an existing workflow), a version conflict (the workflow changed in ByteChef
   since this checkout last applied it, or the project was published since), any other refusal of the save (a 409, such
@@ -334,8 +385,8 @@ with every call it makes. Pass user data in a call only when the endpoint needs 
 
 The default. `path` is `v{collectionVersion}/{contextPath}/{endpointPath}`, built from what `api.list()` lists. The status,
 headers and body the endpoint's workflow chose come back as data, a 4xx or 5xx included, so check `status`.
-`BytechefAppError` is thrown only for errors ByteChef itself answers: `APP_API_ENDPOINT_NOT_FOUND` (no endpoint of a
-bound collection matches), `APP_API_COLLECTION_UNAVAILABLE` (bound but disabled), `APP_EXECUTION_FAILED`,
+`BytechefAppError` is thrown only for errors ByteChef itself answers: `APP_API_ENDPOINT_NOT_FOUND` (no endpoint the
+app may call matches), `APP_API_COLLECTION_UNAVAILABLE` (the collection is disabled), `APP_EXECUTION_FAILED`,
 `APP_EXECUTION_TIMEOUT`, a rejected key, or a transport failure.
 
 ```ts
@@ -639,11 +690,17 @@ export const ask = createServerFn({method: 'POST'})
 - **Self-host:** `docker build -t my-app .`; run it with `BYTECHEF_URL`, `BYTECHEF_APP_KEY` and
   `BYTECHEF_SESSION_SECRET` set, and `APP_URL` (an absolute URL such as `https://crm.example.com`) behind a reverse
   proxy.
-- The instance URL registered in ByteChef must be the app's public URL: sign-in returns to `<that URL>/auth/callback`.
+- The URL of the app in its project deployment must be the app's public URL: sign-in returns to
+  `<that URL>/auth/callback`, and until it is set `/auth/login` answers 503 saying so. Set it in ByteChef or with
+  `bytechef automation app instance update --app-id <id> --project-deployment <id> --url <url>`.
 - After the key is rotated in ByteChef, update the host's variable and redeploy.
-- **Record the deployment.** CI records it with `bytechef automation app deployment record --version <name> --commit <sha> --url <url>`,
-  adding `--app-id` and `--instance-id` when there is no linked directory. It works in every environment and needs
-  `APP_DEPLOY` there. A version name is only a label, and recording an existing name with a different commit is refused.
+- **Record the release.** CI records it with `bytechef automation app release record --commit <sha> --url <url>`,
+  adding `--app-id` and `--project-deployment` when there is no linked directory or outside DEVELOPMENT. It works in
+  every environment and needs `APP_DEPLOY` there. The app's versions are written when its project is published, with the
+  accepted commit of the draft (`bytechef automation app commit set`, or `--app-commit <full sha>` and `--app-ref <branch>`
+  on `bytechef automation project publish`). A release on Vercel needs the ref. `bytechef automation app release list`
+  shows the releases, `release retry` releases the deployed version again on the connected host, and `release cancel`
+  cancels the release in progress.
 
 ### Deploying from ByteChef to your own server
 
@@ -688,7 +745,8 @@ environment.
   agent stopped with SIGINT or SIGTERM sends SIGTERM to a command that is still running, but one that crashed does
   not, so check the server before you deploy again.
 - **Pointing ByteChef at it.** Create an HTTP Client connection with Bearer Token authorization holding the same
-  token, and set it as the instance's deployment connection with the deployment setting `deployUrl` (for example
-  `https://deploy.crm.example.com/`). `statusUrl` and `cancelUrl` are optional templates containing `{id}`, on the
+  token. In ByteChef, open the app on the **Apps** tab of the project deployment. Its hosting target must be
+  **Self-hosted**, which a new app starts with (**Edit** changes it). Under **Deployment settings**, select the connection
+  and set the deploy URL, `deployUrl` in the CLI (for example `https://deploy.crm.example.com/`). `statusUrl` and `cancelUrl` are optional templates containing `{id}`, on the
   same scheme, host and port as `deployUrl`; they default to `{deployUrl}/{id}` and `{deployUrl}/{id}/cancel`. Never
   put the token in the deployment settings.
