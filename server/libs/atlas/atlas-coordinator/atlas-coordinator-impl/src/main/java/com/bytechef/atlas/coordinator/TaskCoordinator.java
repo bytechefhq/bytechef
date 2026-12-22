@@ -66,7 +66,7 @@ public class TaskCoordinator {
 
     private static final Logger log = LoggerFactory.getLogger(TaskCoordinator.class);
 
-    private static final int MAX_RESUME_DATA_SAVE_ATTEMPTS = 5;
+    private static final int MAX_JOB_SAVE_ATTEMPTS = 5;
 
     private final List<ApplicationEventListener> applicationEventListeners;
     private final List<ErrorEventListener> errorEventListeners;
@@ -211,6 +211,12 @@ public class TaskCoordinator {
             return;
         }
 
+        if (job.getStatus() != Job.Status.STARTED) {
+            log.debug("Job id={} is {}, not starting it", job.getId(), job.getStatus());
+
+            return;
+        }
+
         if (log.isDebugEnabled()) {
             log.debug("Job id={}, label='{}' started", job.getId(), job.getLabel());
         }
@@ -240,7 +246,7 @@ public class TaskCoordinator {
             log.trace("onStopJobEvent: stopJobEvent={}", stopJobEvent);
         }
 
-        Job job = jobService.setStatusToStopped(stopJobEvent.getJobId());
+        Job job = setStatusToStopped(stopJobEvent.getJobId());
 
         unfinishedTaskExecutionCanceller.cancel(stopJobEvent.getJobId());
 
@@ -390,7 +396,7 @@ public class TaskCoordinator {
 
                 return true;
             } catch (OptimisticLockingFailureException exception) {
-                if (attempt == MAX_RESUME_DATA_SAVE_ATTEMPTS) {
+                if (attempt == MAX_JOB_SAVE_ATTEMPTS) {
                     throw exception;
                 }
 
@@ -398,6 +404,20 @@ public class TaskCoordinator {
             }
 
             currentJob = jobService.getJob(jobId);
+        }
+    }
+
+    private Job setStatusToStopped(long jobId) {
+        for (int attempt = 1;; attempt++) {
+            try {
+                return jobService.setStatusToStopped(jobId);
+            } catch (OptimisticLockingFailureException exception) {
+                if (attempt == MAX_JOB_SAVE_ATTEMPTS) {
+                    throw exception;
+                }
+
+                log.debug("Job id={} was updated concurrently, stopping it again", jobId);
+            }
         }
     }
 
