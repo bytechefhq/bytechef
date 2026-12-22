@@ -1815,6 +1815,35 @@ class IntegrationInstanceConfigurationFacadeIntTest {
     }
 
     @Test
+    void testUpdateIntegrationInstanceConfigurationWorkflowRefusesMovingToAnotherWorkflow() {
+        IntegrationInstanceConfigurationWorkflow configurationWorkflow = createInternalOnlyConfigurationWorkflow(
+            INTERNAL_ONLY_OPTIONAL_WORKFLOW_DEFINITION, false, Map.of("region", "eu"));
+        IntegrationInstanceConfigurationWorkflow otherConfigurationWorkflow = createInternalOnlyConfigurationWorkflow(
+            INTERNAL_ONLY_OPTIONAL_WORKFLOW_DEFINITION, false, Map.of("region", "eu"));
+
+        authenticate(admin());
+
+        IntegrationInstanceConfigurationWorkflow storedConfigurationWorkflow =
+            integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflow(
+                configurationWorkflow.getId());
+
+        storedConfigurationWorkflow.setWorkflowId(otherConfigurationWorkflow.getWorkflowId());
+
+        assertThatThrownBy(
+            () -> integrationInstanceConfigurationFacade.updateIntegrationInstanceConfigurationWorkflow(
+                storedConfigurationWorkflow))
+                    .isInstanceOf(ConfigurationException.class)
+                    .satisfies(throwable -> assertThat(((ConfigurationException) throwable).getErrorKey())
+                        .isEqualTo(
+                            IntegrationInstanceConfigurationErrorType.WORKFLOW_NOT_IN_CONFIGURATION.getErrorKey()));
+
+        assertThat(
+            integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflow(
+                configurationWorkflow.getId())
+                .getWorkflowId()).isEqualTo(configurationWorkflow.getWorkflowId());
+    }
+
+    @Test
     void testChangeConnectedUserVersionCopyLeavesAWorkflowWithAnEmptyRequiredInternalOnlyInputDisabled() {
         ChangeVersionFixture changeVersionFixture = createChangeVersionFixture(1, true);
 
