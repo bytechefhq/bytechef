@@ -24,6 +24,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.agent.action.event.ToolExecutionEvent;
 import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListener;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
+import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.component.ai.llm.util.ModelUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition;
@@ -101,6 +102,14 @@ public class AiAgentChatAction extends AbstractAiAgentChatAction {
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
         Parameters continueParameters, Parameters data, ActionContext context) throws Exception {
 
+        return AgentStopSignal.callAgentTurn(() -> doResumePerform(
+            inputParameters, connectionParameters, extensions, continueParameters, data, context));
+    }
+
+    private @Nullable Object doResumePerform(
+        Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
+        Parameters continueParameters, Parameters data, ActionContext context) throws Exception {
+
         List<ToolExecutionEvent> toolExecutionEvents = new ArrayList<>();
 
         try (TypingIndicatorRefresher _ = startTypingIndicators(connectionParameters, extensions, context)) {
@@ -118,6 +127,14 @@ public class AiAgentChatAction extends AbstractAiAgentChatAction {
 
     @Nullable
     protected Object perform(
+        Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
+        ActionContext context) throws Exception {
+
+        return AgentStopSignal.callAgentTurn(
+            () -> doPerform(inputParameters, connectionParameters, extensions, context));
+    }
+
+    private @Nullable Object doPerform(
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
         ActionContext context) throws Exception {
 
