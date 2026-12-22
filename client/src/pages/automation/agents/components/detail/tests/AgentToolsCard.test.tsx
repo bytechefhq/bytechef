@@ -525,6 +525,16 @@ describe('AgentToolsCard', () => {
         expect(screen.getByText('title:Create Refund')).toBeInTheDocument();
     });
 
+    it('does not title the configure dialog with the internal tool name while the tools load', async () => {
+        getRootComponentClusterElementDefinitions.mockReturnValue({data: undefined, isLoading: true});
+
+        wrap(<AgentToolsCard agentId="1" elements={[toolElement] as never} />);
+
+        await userEvent.click(screen.getByRole('button', {name: /configure/i}));
+
+        expect(screen.getByText('title:tool')).toBeInTheDocument();
+    });
+
     it('closes the add dialog without adding anything when it is cancelled', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
