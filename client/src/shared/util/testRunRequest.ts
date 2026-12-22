@@ -1,5 +1,4 @@
 import {SSERequestType} from '@/shared/hooks/useSSE';
-import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
 
 type TestRunRequestType = NonNullable<SSERequestType>;
 
@@ -13,14 +12,14 @@ export const getStartedRunId = (data: unknown): string | undefined => {
 
 export const withStopOnAbandonedStart = (
     request: TestRunRequestType,
-    stopRun: (runId: string) => Promise<void>
+    stopRun: (runId: string) => void
 ): TestRunRequestType => ({
     ...request,
     onAbandonedStart: (data) => {
         const runId = getStartedRunId(data);
 
         if (runId) {
-            stopRun(runId).catch(reportFailedTestRunStop);
+            stopRun(runId);
         }
     },
 });

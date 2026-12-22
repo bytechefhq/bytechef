@@ -149,6 +149,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
     const [jobIds, setJobIds] = useState<ReadonlyMap<string, string>>(new Map());
 
     const activeRunRef = useRef<ActiveRunI | null>(null);
+    const failedStopRunIdsRef = useRef(new Set<string>());
     const jobIdsRef = useRef<ReadonlyMap<string, string>>(jobIds);
     const pausedJobIdRef = useRef<string | null>(null);
     const pendingQuestionJobIdRef = useRef<string | null>(null);
@@ -338,17 +339,23 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
         activeRunRef.current = {runId: getStartedRunId(data)};
     }, []);
 
+    const stopTestRun = useCallback((runId: string) => {
+        const {stopRun = stopWorkflowTestRun} = propsRef.current;
+
+        failedStopRunIdsRef.current.delete(runId);
+
+        stopRun(runId).catch((error) => {
+            failedStopRunIdsRef.current.add(runId);
+
+            reportFailedTestRunStop(error);
+        });
+    }, []);
+
     const reset = useCallback(() => {
         const activeRun = activeRunRef.current;
         const pendingResume = pendingResumeRef.current;
         const runId = pausedJobIdRef.current ?? activeRun?.runId;
-        const {
-            closeStream,
-            onPaused,
-            removeLastAssistantMessage,
-            setStreamRequest,
-            stopRun = stopWorkflowTestRun,
-        } = propsRef.current;
+        const {closeStream, onPaused, removeLastAssistantMessage, setStreamRequest} = propsRef.current;
 
         activeRunRef.current = null;
         pausedJobIdRef.current = null;
@@ -371,10 +378,12 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
             onPaused();
         }
 
+        [...failedStopRunIdsRef.current].forEach(stopTestRun);
+
         if (runId) {
-            stopRun(runId).catch(reportFailedTestRunStop);
+            stopTestRun(runId);
         }
-    }, [updateJobIds]);
+    }, [stopTestRun, updateJobIds]);
 
     const resolveApproval = useCallback(
         (resumeId: string, payload: Record<string, unknown>) => {
@@ -409,13 +418,14 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
         [startResume]
     );
 
-    const startRun = useCallback((request: NonNullable<SSERequestType>) => {
-        const {setStreamRequest, stopRun = stopWorkflowTestRun} = propsRef.current;
+    const startRun = useCallback(
+        (request: NonNullable<SSERequestType>) => {
+            activeRunRef.current = {};
 
-        activeRunRef.current = {};
-
-        setStreamRequest(withStopOnAbandonedStart(request, stopRun));
-    }, []);
+            propsRef.current.setStreamRequest(withStopOnAbandonedStart(request, stopTestRun));
+        },
+        [stopTestRun]
+    );
 
     useEffect(() => {
         propsRef.current = props;
