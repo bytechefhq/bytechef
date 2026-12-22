@@ -23,6 +23,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -102,12 +103,15 @@ public class AssetFileServiceImpl implements AssetFileService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<AssetFile> searchByName(String query, int limit, Collection<Long> workspaceIds) {
+    public List<AssetFile> searchByName(
+        String query, int limit, Collection<Long> workspaceIds, @Nullable Integer environment) {
+
         if (StringUtils.isBlank(query) || limit <= 0 || workspaceIds.isEmpty()) {
             return List.of();
         }
 
-        return assetFileRepository.findAllByWorkspaceIdInAndNameContainingIgnoreCase(workspaceIds, query, limit);
+        return assetFileRepository.findAllByWorkspaceIdInAndNameContainingIgnoreCase(
+            workspaceIds, query, environment, limit);
     }
 
     @Override

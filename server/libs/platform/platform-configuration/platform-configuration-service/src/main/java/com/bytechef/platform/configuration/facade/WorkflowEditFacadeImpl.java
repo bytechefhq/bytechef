@@ -20,6 +20,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.ai.tool.constant.ToolConstants;
 import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.domain.BaseProperty;
@@ -30,6 +31,7 @@ import com.bytechef.platform.workflow.validator.outline.NestedTaskSlotShape;
 import com.bytechef.platform.workflow.validator.outline.NestedTaskSlots;
 import com.bytechef.platform.workflow.validator.outline.WorkflowNode;
 import com.bytechef.platform.workflow.validator.outline.WorkflowNodeKind;
+import com.bytechef.platform.workflow.validator.outline.WorkflowNodeLocation;
 import com.bytechef.platform.workflow.validator.outline.WorkflowNodes;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
@@ -50,6 +52,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.node.MissingNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -67,6 +70,7 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
 
     private final ActionDefinitionService actionDefinitionService;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
+    private final ComponentDefinitionService componentDefinitionService;
     private final ObjectReader exactObjectReader;
     private final TaskDispatcherDefinitionService taskDispatcherDefinitionService;
     private final TriggerDefinitionService triggerDefinitionService;
@@ -74,12 +78,14 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
     @SuppressFBWarnings("EI")
     public WorkflowEditFacadeImpl(
         ActionDefinitionService actionDefinitionService,
-        ClusterElementDefinitionService clusterElementDefinitionService, ObjectMapper objectMapper,
+        ClusterElementDefinitionService clusterElementDefinitionService,
+        ComponentDefinitionService componentDefinitionService, ObjectMapper objectMapper,
         TaskDispatcherDefinitionService taskDispatcherDefinitionService,
         TriggerDefinitionService triggerDefinitionService) {
 
         this.actionDefinitionService = actionDefinitionService;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
+        this.componentDefinitionService = componentDefinitionService;
         this.exactObjectReader = objectMapper.reader()
             .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
         this.taskDispatcherDefinitionService = taskDispatcherDefinitionService;
@@ -88,42 +94,247 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
 
     @Override
     public WorkflowEditResult applyOperations(String definition, List<? extends WorkflowOperation> operations) {
-        JsonNode definitionJsonNode = readDefinition(definition);
+        ObjectNode definitionJsonNode = readDefinition(definition);
+
+        JsonNode previousDefinitionJsonNode = definitionJsonNode.deepCopy();
+        Map<String, WorkflowNodeLocation> previousLocations = WorkflowNodes.locations(previousDefinitionJsonNode);
+        NodeNames nodeNames = NodeNames.of(definitionJsonNode);
+        NodeRemover nodeRemover = new NodeRemover(definitionJsonNode);
         Map<String, NodeEdit> nodeEdits = new LinkedHashMap<>();
+        Set<String> putNames = new LinkedHashSet<>();
+        NodeWriter nodeWriter = new NodeWriter(
+            definitionJsonNode, nodeNames, nodeRemover, componentDefinitionService, taskDispatcherDefinitionService);
+        Set<String> touchedNames = new LinkedHashSet<>();
+
+        for (WorkflowOperation workflowOperation : operations) {
+            if (workflowOperation instanceof PutTask putTask) {
+                nodeNames.reserve(getNames(readNode(putTask.task()), WorkflowNodeKind.TASK));
+            } else if (workflowOperation instanceof PutClusterElement putClusterElement) {
+                nodeNames.reserve(
+                    getNames(readNode(putClusterElement.element()), WorkflowNodeKind.CLUSTER_ELEMENT));
+            }
+        }
 
         for (int index = 0; index < operations.size(); index++) {
             WorkflowOperation workflowOperation = operations.get(index);
 
             try {
-                applyOperation(definitionJsonNode, workflowOperation, nodeEdits);
+                switch (workflowOperation) {
+                    case SetParameters setParameters -> {
+                        touchedNames.add(setParameters.node());
+
+                        setParameters(definitionJsonNode, setParameters, nodeEdits);
+                    }
+                    case DeleteParameters deleteParameters -> {
+                        touchedNames.add(deleteParameters.node());
+
+                        deleteParameters(definitionJsonNode, deleteParameters, nodeEdits);
+                    }
+                    case RemoveNode removeNode -> {
+                        Set<String> namesBefore = getNames(definitionJsonNode);
+                        String ownerName = nodeRemover.remove(removeNode.node());
+
+                        touchedNames.add(removeNode.node());
+
+                        if (ownerName != null) {
+                            touchedNames.add(ownerName);
+                        }
+
+                        namesBefore.removeAll(getNames(definitionJsonNode));
+
+                        nodeNames.free(namesBefore);
+                        nodeEdits.keySet()
+                            .removeAll(namesBefore);
+                    }
+                    case PutTask putTask -> addNodeEdits(
+                        nodeWriter.putTask(readNode(putTask.task()), putTask.position()), definitionJsonNode,
+                        previousLocations, nodeEdits, touchedNames, putNames);
+                    case PutClusterElement putClusterElement -> addNodeEdits(
+                        nodeWriter.putClusterElement(
+                            putClusterElement.node(), putClusterElement.clusterElementType(),
+                            readNode(putClusterElement.element())),
+                        definitionJsonNode, previousLocations, nodeEdits, touchedNames, putNames);
+                }
             } catch (IllegalArgumentException exception) {
                 throw new IllegalArgumentException(
                     "operations[" + index + "]: " + exception.getMessage(), exception);
             }
         }
 
-        List<String> warnings = new ArrayList<>();
+        List<String> warnings = new ArrayList<>(nodeRemover.dropEmptiedBranches(previousDefinitionJsonNode));
 
-        for (NodeEdit nodeEdit : nodeEdits.values()) {
-            if (nodeEdit.isChanged()) {
-                warnings.addAll(getWarnings(nodeEdit));
+        Map<String, WorkflowNodeLocation> locations = WorkflowNodes.locations(definitionJsonNode);
+
+        List<String> changedNames = getChangedNames(previousLocations, locations, touchedNames);
+        List<String> createdNames = locations.keySet()
+            .stream()
+            .filter(nodeName -> !previousLocations.containsKey(nodeName))
+            .toList();
+        List<String> removedNames = previousLocations.keySet()
+            .stream()
+            .filter(nodeName -> !locations.containsKey(nodeName))
+            .toList();
+
+        warnings.addAll(nodeRemover.getStartNodeWarnings());
+        warnings.addAll(NodeWriter.getUnreachableNodeWarnings(locations, putNames));
+        warnings.addAll(nodeRemover.getOutputWarnings(removedNames));
+
+        for (Map.Entry<String, NodeEdit> entry : nodeEdits.entrySet()) {
+            WorkflowNodeLocation workflowNodeLocation = locations.get(entry.getKey());
+
+            if (changedNames.contains(entry.getKey()) || createdNames.contains(entry.getKey())) {
+                warnings.addAll(getWarnings(workflowNodeLocation.workflowNode(), entry.getValue()));
             }
         }
 
         return new WorkflowEditResult(
-            JsonUtils.writeWithDefaultPrettyPrinter(definitionJsonNode), getChangedNames(nodeEdits), warnings);
+            JsonUtils.writeWithDefaultPrettyPrinter(definitionJsonNode),
+            !hasSameValue(previousDefinitionJsonNode, definitionJsonNode), createdNames, changedNames, removedNames,
+            warnings);
     }
 
-    private static List<String> getChangedNames(Map<String, NodeEdit> nodeEdits) {
-        return nodeEdits.entrySet()
-            .stream()
-            .filter(entry -> {
-                NodeEdit nodeEdit = entry.getValue();
+    private void addNodeEdits(
+        List<WorkflowNode> workflowNodes, JsonNode definitionJsonNode,
+        Map<String, WorkflowNodeLocation> previousLocations, Map<String, NodeEdit> nodeEdits,
+        Set<String> touchedNames, Set<String> putNames) {
 
-                return nodeEdit.isChanged();
-            })
-            .map(Map.Entry::getKey)
+        nodeEdits.keySet()
+            .retainAll(getNames(definitionJsonNode));
+
+        for (WorkflowNode workflowNode : workflowNodes) {
+            touchedNames.add(workflowNode.name());
+            putNames.add(workflowNode.name());
+
+            nodeEdits.put(
+                workflowNode.name(), getPutNodeEdit(workflowNode, previousLocations.get(workflowNode.name())));
+        }
+    }
+
+    private ObjectNode readNode(Map<String, ?> node) {
+        return (ObjectNode) exactObjectReader.readTree(JsonUtils.write(node));
+    }
+
+    private static List<String> getNames(ObjectNode nodeObjectNode, WorkflowNodeKind workflowNodeKind) {
+        return WorkflowNodes.nodesOf(nodeObjectNode, workflowNodeKind)
+            .stream()
+            .map(WorkflowNode::name)
             .toList();
+    }
+
+    private static List<String> getChangedNames(
+        Map<String, WorkflowNodeLocation> previousLocations, Map<String, WorkflowNodeLocation> locations,
+        Set<String> touchedNames) {
+
+        Set<String> nodeNames = new LinkedHashSet<>(touchedNames);
+
+        nodeNames.addAll(locations.keySet());
+        nodeNames.retainAll(locations.keySet());
+        nodeNames.retainAll(previousLocations.keySet());
+
+        return nodeNames.stream()
+            .filter(nodeName -> isChanged(previousLocations.get(nodeName), locations.get(nodeName)))
+            .toList();
+    }
+
+    private static boolean isChanged(WorkflowNodeLocation previousLocation, WorkflowNodeLocation location) {
+        return !Objects.equals(previousLocation.slotName(), location.slotName()) ||
+            !getOwnerName(previousLocation).equals(getOwnerName(location)) ||
+            !hasSameValue(getOwnContent(previousLocation), getOwnContent(location));
+    }
+
+    private static Set<String> getNames(JsonNode definitionJsonNode) {
+        Map<String, WorkflowNodeLocation> locations = WorkflowNodes.locations(definitionJsonNode);
+
+        return new LinkedHashSet<>(locations.keySet());
+    }
+
+    private static String getOwnerName(WorkflowNodeLocation workflowNodeLocation) {
+        JsonNode ownerJsonNode = workflowNodeLocation.ownerJsonNode();
+
+        return ownerJsonNode == null ? "" : ownerJsonNode.path("name")
+            .asString("");
+    }
+
+    private NodeEdit getPutNodeEdit(WorkflowNode workflowNode, @Nullable WorkflowNodeLocation previousLocation) {
+        JsonNode previousParametersJsonNode = MissingNode.getInstance();
+
+        if (previousLocation != null) {
+            WorkflowNode previousNode = previousLocation.workflowNode();
+
+            if (previousNode.kind() == workflowNode.kind() && getType(previousNode).equals(getType(workflowNode))) {
+                previousParametersJsonNode = getParameters(previousNode);
+            }
+        }
+
+        NodeEdit nodeEdit = new NodeEdit(
+            previousParametersJsonNode, getProperties(workflowNode), new LinkedHashSet<>());
+
+        JsonNode parametersJsonNode = getParameters(workflowNode);
+        Set<String> parameterNames = new LinkedHashSet<>(previousParametersJsonNode.propertyNames());
+
+        for (String parameterName : parametersJsonNode.propertyNames()) {
+            checkTaskSlot(workflowNode, parameterName);
+            checkParameterExists(workflowNode, nodeEdit, parameterName);
+
+            parameterNames.add(parameterName);
+        }
+
+        for (String parameterName : parameterNames) {
+            if (!hasSameValue(previousParametersJsonNode.get(parameterName), parametersJsonNode.get(parameterName))) {
+                WorkflowParameterPath rootPath = WorkflowParameterPath.root();
+
+                nodeEdit.editedPaths()
+                    .add(rootPath.field(parameterName));
+            }
+        }
+
+        return nodeEdit;
+    }
+
+    private static String getType(WorkflowNode workflowNode) {
+        return workflowNode.jsonNode()
+            .path("type")
+            .asString("");
+    }
+
+    private static JsonNode getOwnContent(WorkflowNodeLocation workflowNodeLocation) {
+        WorkflowNode workflowNode = workflowNodeLocation.workflowNode();
+
+        ObjectNode nodeJsonNode = (ObjectNode) workflowNode.jsonNode()
+            .deepCopy();
+
+        nodeJsonNode.remove("clusterElements");
+
+        if (nodeJsonNode.path("metadata")
+            .path("ui") instanceof ObjectNode uiObjectNode) {
+
+            uiObjectNode.remove("nodePosition");
+        }
+
+        if (workflowNode.kind() == WorkflowNodeKind.TASK &&
+            nodeJsonNode.path(PARAMETERS) instanceof ObjectNode parametersObjectNode) {
+
+            String type = nodeJsonNode.path("type")
+                .asString("");
+
+            for (NestedTaskSlot nestedTaskSlot : NestedTaskSlots.slotsOf(type)) {
+                if (nestedTaskSlot.shape() == NestedTaskSlotShape.CASE_TASK_ARRAYS) {
+                    removeCaseTasks(parametersObjectNode.path(nestedTaskSlot.name()));
+                } else {
+                    parametersObjectNode.remove(nestedTaskSlot.name());
+                }
+            }
+        }
+
+        return nodeJsonNode;
+    }
+
+    private static void removeCaseTasks(JsonNode casesJsonNode) {
+        for (JsonNode caseJsonNode : casesJsonNode) {
+            if (caseJsonNode instanceof ObjectNode caseObjectNode) {
+                caseObjectNode.remove("tasks");
+            }
+        }
     }
 
     private static boolean hasSameValue(@Nullable JsonNode jsonNode, @Nullable JsonNode otherJsonNode) {
@@ -144,32 +355,26 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
         return jsonNode.equals(otherJsonNode) ? 0 : 1;
     }
 
-    private void applyOperation(
-        JsonNode definitionJsonNode, WorkflowOperation workflowOperation, Map<String, NodeEdit> nodeEdits) {
+    private void setParameters(
+        JsonNode definitionJsonNode, SetParameters setParameters, Map<String, NodeEdit> nodeEdits) {
 
-        WorkflowNode workflowNode = WorkflowNodes.locate(definitionJsonNode, workflowOperation.node());
+        WorkflowNode workflowNode = WorkflowNodes.locate(definitionJsonNode, setParameters.node());
 
-        NodeEdit nodeEdit = nodeEdits.computeIfAbsent(
-            workflowNode.name(), nodeName -> new NodeEdit(
-                workflowNode, getParameters(workflowNode).deepCopy(), getProperties(workflowNode),
-                new LinkedHashSet<>()));
+        NodeEdit nodeEdit = getNodeEdit(workflowNode, nodeEdits);
+        Map<String, ?> values = setParameters.values();
 
-        switch (workflowOperation) {
-            case SetParameters setParameters -> {
-                Map<String, ?> values = setParameters.values();
-
-                for (Map.Entry<String, ?> entry : values.entrySet()) {
-                    setParameter(nodeEdit, entry.getKey(), entry.getValue());
-                }
-            }
-            case DeleteParameters deleteParameters -> {
-                deleteParameters(nodeEdit, deleteParameters.paths());
-            }
+        for (Map.Entry<String, ?> entry : values.entrySet()) {
+            setParameter(workflowNode, nodeEdit, entry.getKey(), entry.getValue());
         }
     }
 
-    private void setParameter(NodeEdit nodeEdit, String path, @Nullable Object value) {
-        WorkflowNode workflowNode = nodeEdit.workflowNode();
+    private NodeEdit getNodeEdit(WorkflowNode workflowNode, Map<String, NodeEdit> nodeEdits) {
+        return nodeEdits.computeIfAbsent(
+            workflowNode.name(), nodeName -> new NodeEdit(
+                getParameters(workflowNode).deepCopy(), getProperties(workflowNode), new LinkedHashSet<>()));
+    }
+
+    private void setParameter(WorkflowNode workflowNode, NodeEdit nodeEdit, String path, @Nullable Object value) {
         WorkflowParameterPath workflowParameterPath = parsePath(workflowNode, path);
 
         if (value == null) {
@@ -183,7 +388,7 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
         }
 
         checkTaskSlot(workflowNode, workflowParameterPath.firstName());
-        checkParameterExists(nodeEdit, workflowParameterPath.firstName());
+        checkParameterExists(workflowNode, nodeEdit, workflowParameterPath.firstName());
 
         ObjectNode nodeJsonNode = (ObjectNode) workflowNode.jsonNode();
 
@@ -222,8 +427,7 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
         }
     }
 
-    private static void checkParameterExists(NodeEdit nodeEdit, String name) {
-        WorkflowNode workflowNode = nodeEdit.workflowNode();
+    private static void checkParameterExists(WorkflowNode workflowNode, NodeEdit nodeEdit, String name) {
         List<? extends BaseProperty> properties = nodeEdit.properties();
 
         if (properties == null || nodeEdit.previousParametersJsonNode()
@@ -245,8 +449,7 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
         }
     }
 
-    private static List<String> getWarnings(NodeEdit nodeEdit) {
-        WorkflowNode workflowNode = nodeEdit.workflowNode();
+    private static List<String> getWarnings(WorkflowNode workflowNode, NodeEdit nodeEdit) {
         List<? extends BaseProperty> properties = nodeEdit.properties();
         List<String> messages = new ArrayList<>();
 
@@ -263,7 +466,7 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
                         clusterElement ? TOOL_PARAMETERS : Set.of()));
             }
 
-            messages.addAll(getDependentParameterMessages(nodeEdit, properties));
+            messages.addAll(getDependentParameterMessages(getParameters(workflowNode), nodeEdit, properties));
         }
 
         return messages.stream()
@@ -272,14 +475,15 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
     }
 
     private static List<String> getDependentParameterMessages(
-        NodeEdit nodeEdit, List<? extends BaseProperty> properties) {
+        JsonNode parametersJsonNode, NodeEdit nodeEdit, List<? extends BaseProperty> properties) {
 
-        JsonNode parametersJsonNode = getParameters(nodeEdit.workflowNode());
         DependentParameters dependentParameters = DependentParameters.of(properties, parametersJsonNode);
         List<String> messages = new ArrayList<>();
 
         for (WorkflowParameterPath lookupPath : dependentParameters.getLookupPaths()) {
-            if (!nodeEdit.isChanged(lookupPath)) {
+            JsonNode previousLookupJsonNode = lookupPath.getValue(nodeEdit.previousParametersJsonNode());
+
+            if (hasSameValue(previousLookupJsonNode, lookupPath.getValue(parametersJsonNode))) {
                 continue;
             }
 
@@ -308,12 +512,16 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
         return workflowNode.kind() == WorkflowNodeKind.TASK && type.split("/").length > 2;
     }
 
-    private static void deleteParameters(NodeEdit nodeEdit, List<String> paths) {
-        WorkflowNode workflowNode = nodeEdit.workflowNode();
+    private void deleteParameters(
+        JsonNode definitionJsonNode, DeleteParameters deleteParameters, Map<String, NodeEdit> nodeEdits) {
+
+        WorkflowNode workflowNode = WorkflowNodes.locate(definitionJsonNode, deleteParameters.node());
+
+        NodeEdit nodeEdit = getNodeEdit(workflowNode, nodeEdits);
         JsonNode parametersJsonNode = getParameters(workflowNode);
         TreeSet<WorkflowParameterPath> workflowParameterPaths = new TreeSet<>();
 
-        for (String path : paths) {
+        for (String path : deleteParameters.paths()) {
             WorkflowParameterPath workflowParameterPath = parsePath(workflowNode, path);
 
             if (!workflowParameterPath.isSet(parametersJsonNode)) {
@@ -386,7 +594,7 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
         if (workflowNode.kind() == WorkflowNodeKind.TASK && holdsNestedTasks(workflowNode, workflowParameterPath)) {
             throw new IllegalArgumentException(
                 "'" + path + "' of '" + workflowNode.name() +
-                    "' holds nested tasks; send the whole definition to change them");
+                    "' holds nested tasks; add or replace one with PUT_TASK, remove one with REMOVE_NODE");
         }
 
         return workflowParameterPath;
@@ -412,7 +620,7 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
         return false;
     }
 
-    private JsonNode readDefinition(String definition) {
+    private ObjectNode readDefinition(String definition) {
         JsonNode definitionJsonNode;
 
         try {
@@ -421,11 +629,11 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
             throw notJsonException(exception);
         }
 
-        if (definitionJsonNode == null || !definitionJsonNode.isObject()) {
-            throw notJsonException(null);
+        if (definitionJsonNode instanceof ObjectNode definitionObjectNode) {
+            return definitionObjectNode;
         }
 
-        return definitionJsonNode;
+        throw notJsonException(null);
     }
 
     private static IllegalArgumentException notJsonException(@Nullable JacksonException exception) {
@@ -434,18 +642,8 @@ public class WorkflowEditFacadeImpl implements WorkflowEditFacade {
     }
 
     private record NodeEdit(
-        WorkflowNode workflowNode, JsonNode previousParametersJsonNode,
-        @Nullable List<? extends BaseProperty> properties, Set<WorkflowParameterPath> editedPaths) {
-
-        boolean isChanged() {
-            return editedPaths.stream()
-                .anyMatch(this::isChanged);
-        }
-
-        boolean isChanged(WorkflowParameterPath path) {
-            return !hasSameValue(
-                path.getValue(previousParametersJsonNode), path.getValue(getParameters(workflowNode)));
-        }
+        JsonNode previousParametersJsonNode, @Nullable List<? extends BaseProperty> properties,
+        Set<WorkflowParameterPath> editedPaths) {
 
         boolean isEdited(WorkflowParameterPath path) {
             return editedPaths.stream()

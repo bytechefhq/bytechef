@@ -258,12 +258,17 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
                     private final AtomicBoolean failed = new AtomicBoolean();
                     private final StringBuilder responseTextBuilder = new StringBuilder();
                     private Flow.@Nullable Subscription subscription;
+                    private final AtomicBoolean timedOut = new AtomicBoolean();
 
                     @Override
                     public void onSubscribe(Flow.Subscription subscription) {
                         this.subscription = subscription;
 
-                        emitter.addTimeoutListener(subscription::cancel);
+                        emitter.addTimeoutListener(() -> {
+                            timedOut.set(true);
+
+                            subscription.cancel();
+                        });
 
                         subscription.request(Long.MAX_VALUE);
                     }
@@ -293,7 +298,7 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
 
                     @Override
                     public void onError(Throwable throwable) {
-                        if (!failed.compareAndSet(false, true)) {
+                        if (timedOut.get() || !failed.compareAndSet(false, true)) {
                             return;
                         }
 

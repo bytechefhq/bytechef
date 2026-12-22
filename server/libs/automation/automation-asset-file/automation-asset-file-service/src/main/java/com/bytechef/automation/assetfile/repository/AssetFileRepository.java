@@ -20,6 +20,7 @@ import com.bytechef.automation.assetfile.domain.AssetFile;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.ListCrudRepository;
 import org.springframework.data.repository.query.Param;
@@ -61,11 +62,13 @@ public interface AssetFileRepository extends ListCrudRepository<AssetFile, Long>
     @Query("""
         SELECT * FROM asset_file
         WHERE workspace_id IN (:workspaceIds) AND LOWER(name) LIKE LOWER(CONCAT('%', :query, '%'))
+            AND (CAST(:environment AS INTEGER) IS NULL OR environment = :environment)
         ORDER BY last_modified_date DESC
         LIMIT :limit
         """)
     List<AssetFile> findAllByWorkspaceIdInAndNameContainingIgnoreCase(
-        @Param("workspaceIds") Collection<Long> workspaceIds, @Param("query") String query, @Param("limit") int limit);
+        @Param("workspaceIds") Collection<Long> workspaceIds, @Param("query") String query,
+        @Param("environment") @Nullable Integer environment, @Param("limit") int limit);
 
     @Query("""
         SELECT COALESCE(SUM(size_bytes), 0) FROM asset_file

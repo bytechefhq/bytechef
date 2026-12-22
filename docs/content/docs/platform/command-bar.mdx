@@ -10,7 +10,13 @@ The **Command Bar** lets you jump to a page, open a project, workflow or other r
 - Press **⌘ K** on macOS or **Ctrl+K** on Windows and Linux. The shortcut works anywhere in the app, also while you type in a field.
 - Or click **Search** at the top of the left sidebar, below the workspace and environment selectors. When the sidebar is collapsed, click the search icon.
 
-Type to filter the list. Press **Esc** or click the close button to dismiss it.
+Press **Esc** or click the close button to dismiss it.
+
+## Search everything
+
+Start typing. From the second character on, the Command Bar searches all your resources at once and shows the matches together with the matching commands, grouped by type. The first match is selected, so press **Enter** to open it, or use the arrow keys to pick another one.
+
+In Automation, the name of a project also finds the workflows, agents and data syncs inside it. Each of them shows its project's name. The search shows up to 10 results of each type.
 
 ## What the Command Bar shows
 
@@ -24,19 +30,19 @@ Entries are grouped. **Recent** comes first and holds the last five pages and re
 
 The entries follow the mode you work in. In Automation you get Automation pages and resources, in Embedded the Embedded ones.
 
-## Open a resource
+## Search one type of resource
 
-Choose an **Open ...** entry, for example **Open workflow**, and the Command Bar lists matching resources. Type part of a name to narrow the list, and pick one to open it. Press **Backspace** in the empty search field or **Esc** to go back to all entries.
+To search only one type, choose an **Open ...** entry, for example **Open workflow**, and the Command Bar lists matching resources. Type part of a name to narrow the list, and pick one to open it. Press **Backspace** in the empty search field or **Esc** to go back to all entries.
 
 | Mode | Open entries |
 |---|---|
-| Automation | workflow, project, connection, data table, deployment, API collection, MCP server, A2A server, knowledge base |
+| Automation | workflow, project, agent, data sync, connection, data table, deployment, API collection, MCP server, A2A server, knowledge base, knowledge base document, file |
 | Embedded | integration, instance configuration, connected user, MCP server |
 
-- Results come from the workspace and environment you have selected, and only from workspaces you can access. Projects, workflows and data tables are shared by all environments, so they appear in every environment.
-- Search matches any part of a name, ignoring case; projects, workflows, knowledge bases and API collections also match their description. Connected users match by name or email. Each search shows up to 20 results.
+- Results come from the workspace and environment you have selected, and only from workspaces you can access. Projects, workflows, agents and data syncs are shared by all environments, so they appear in every environment.
+- Search matches any part of a name, ignoring case; projects, workflows, knowledge bases and API collections also match their description. Connected users match by name or email. A search for one type shows up to 20 results.
 - **Open deployment** is not offered in the Development environment, since deployments run in Staging and Production.
-- **Open API collection** and the Embedded entries are available in the Enterprise Edition. **Open knowledge base** appears when knowledge bases are enabled.
+- **Open API collection** and the Embedded entries are available in the Enterprise Edition. **Open knowledge base** and **Open knowledge base document** appear when knowledge bases are enabled, and **Open file** when files are enabled.
 
 A project opens its first workflow in the editor; a workflow opens in the editor; a data table opens its table. Connections, deployments, MCP servers, A2A servers and API collections open their list page with that item selected.
 

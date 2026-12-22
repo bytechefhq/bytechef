@@ -773,7 +773,7 @@ public class WorkflowValidator {
 
         for (Map.Entry<String, JsonNode> clusterElementEntry : clusterElementsJsonNode.properties()) {
             for (JsonNode clusterElementJsonNode : toClusterElementJsonNodes(clusterElementEntry.getValue())) {
-                if (isClusterElementName(clusterElementJsonNode, "approvalGate")) {
+                if (isClusterElementName(clusterElementJsonNode, "approvalToolGate")) {
                     validateApprovalGateTools(clusterElementJsonNode, placementErrors);
                 }
 
@@ -821,7 +821,7 @@ public class WorkflowValidator {
 
                 validateMcpToolPermissions(
                     clusterElementJsonNode.get("clusterElements"),
-                    gated || isClusterElementName(clusterElementJsonNode, "approvalGate"), subagent,
+                    gated || isClusterElementName(clusterElementJsonNode, "approvalToolGate"), subagent,
                     permissionWarnings);
             }
         }
@@ -858,7 +858,7 @@ public class WorkflowValidator {
     private static void validateSubagentTools(JsonNode taskToolJsonNode, Set<String> placementErrors) {
         for (JsonNode subagentJsonNode : getChildClusterElementJsonNodes(taskToolJsonNode, "subagent")) {
             for (JsonNode toolJsonNode : getChildClusterElementJsonNodes(subagentJsonNode, "tools")) {
-                if (isClusterElementName(toolJsonNode, "approvalGate")) {
+                if (isClusterElementName(toolJsonNode, "approvalToolGate")) {
                     placementErrors.add(
                         "[" + getNodeName(toolJsonNode) + "] An approval gate cannot be placed under a subagent: a " +
                             "subagent cannot pause for an approval, so the gated tool would never run. Attach the " +
@@ -890,7 +890,7 @@ public class WorkflowValidator {
                     "[" + getNodeName(toolJsonNode) + "] 'askUserQuestionTool' cannot be attached to an approval " +
                         "gate: an approved call runs when the approval resolves, outside the streamed turn its " +
                         "questions are shown in. Attach it directly to the agent instead.");
-            } else if (isClusterElementType(toolJsonNode, "aiAgentUtils", "approvalGate")) {
+            } else if (isClusterElementType(toolJsonNode, "aiAgentUtils", "approvalToolGate")) {
                 placementErrors.add(
                     "[" + getNodeName(toolJsonNode) + "] An approval gate cannot be attached to another approval " +
                         "gate. Attach the tools to one gate.");
@@ -1019,7 +1019,7 @@ public class WorkflowValidator {
             String[] typeParts = typeJsonNode.asString()
                 .split("/");
 
-            if (typeParts.length == 3 && "approvalGate".equals(typeParts[2])) {
+            if (typeParts.length == 3 && "approvalToolGate".equals(typeParts[2])) {
                 approvalGateJsonNodes.add(toolJsonNode);
             }
         }

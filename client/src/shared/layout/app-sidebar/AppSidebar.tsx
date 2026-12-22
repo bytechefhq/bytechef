@@ -25,6 +25,7 @@ import {Link, useLocation} from 'react-router-dom';
 import AppSidebarCollapsedGroup from './AppSidebarCollapsedGroup';
 import AppSidebarCollapsibleGroup from './AppSidebarCollapsibleGroup';
 import {AppSidebarFooter} from './AppSidebarFooter';
+import AppSidebarNewLayoutCard from './AppSidebarNewLayoutCard';
 import {AppSidebarSearch} from './AppSidebarSearch';
 import {AppSidebarWorkspaceSelect} from './AppSidebarWorkspaceSelect';
 
@@ -239,6 +240,8 @@ export function AppSidebar({navigation}: AppSidebarProps) {
             </SidebarContent>
 
             <SidebarFooter>
+                <AppSidebarNewLayoutCard />
+
                 <AppSidebarFooter />
             </SidebarFooter>
 

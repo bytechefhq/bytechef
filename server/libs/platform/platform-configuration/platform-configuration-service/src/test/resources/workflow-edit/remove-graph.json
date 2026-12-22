@@ -1,0 +1,104 @@
+{
+  "node": "x_1",
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "g_1",
+      "name": "g_1",
+      "type": "graph/v1",
+      "parameters": {
+        "maxTransitions": 9,
+        "nodes": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "e_1",
+          "name": "e_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "e_1"
+          }
+        } ],
+        "startNode": "x_1",
+        "transitions": [ {
+          "from": "a_1",
+          "to": "x_1"
+        }, {
+          "condition": "=true",
+          "from": "x_1",
+          "to": "e_1"
+        }, {
+          "from": "a_1",
+          "to": "e_1"
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "g_1",
+      "name": "g_1",
+      "type": "graph/v1",
+      "parameters": {
+        "maxTransitions": 9,
+        "nodes": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          }
+        }, {
+          "label": "e_1",
+          "name": "e_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "e_1"
+          }
+        } ],
+        "transitions": [ {
+          "from": "a_1",
+          "to": "e_1"
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      }
+    } ]
+  }
+}

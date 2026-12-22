@@ -100,11 +100,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -868,11 +870,23 @@ public abstract class AbstractAiAgentChatAction {
 
             approvedResult.put("result", result);
         } catch (Exception exception) {
+            throwIfInterrupted(exception);
+
             approvedResult.put(
                 "error", Objects.toString(exception.getMessage(), "Tool execution failed after approval"));
         }
 
         return JsonUtils.write(approvedResult);
+    }
+
+    private static void throwIfInterrupted(Exception exception) {
+        Thread thread = Thread.currentThread();
+
+        if (thread.isInterrupted() || ExceptionUtils.indexOfType(exception, InterruptedException.class) != -1) {
+            thread.interrupt();
+
+            throw new CancellationException("The agent was stopped while it was running an approved tool.");
+        }
     }
 
     private static @Nullable String getRuleApprovalRejectionReason(

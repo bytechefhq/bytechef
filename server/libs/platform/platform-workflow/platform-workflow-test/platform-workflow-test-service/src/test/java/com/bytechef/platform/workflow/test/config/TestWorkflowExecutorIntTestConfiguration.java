@@ -55,6 +55,10 @@ import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.component.ComponentDefinitionRegistry;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.context.ContextFactory;
+import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.SuspendAwareSseEmitterHandler;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
@@ -77,6 +81,7 @@ import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputServiceImpl;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServiceImpl;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.workflow.task.dispatcher.TaskDispatcherDefinitionFactory;
 import com.bytechef.platform.workflow.task.dispatcher.TaskDispatcherDefinitionRegistry;
@@ -92,6 +97,7 @@ import com.bytechef.task.dispatcher.condition.ConditionTaskDispatcherDefinitionF
 import com.bytechef.task.dispatcher.loop.LoopTaskDispatcherDefinitionFactory;
 import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcherDefinitionFactory;
 import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcherDefinitionFactory;
+import com.bytechef.tenant.concurrent.TenantTaskDecorator;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -99,11 +105,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -119,6 +128,11 @@ import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
 import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.MethodExecutor;
 import org.springframework.expression.TypedValue;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.publisher.SignalType;
+import reactor.core.publisher.Sinks;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -139,6 +153,7 @@ import tools.jackson.databind.ObjectMapper;
 })
 public class TestWorkflowExecutorIntTestConfiguration {
 
+    public static final String AI_AGENT_RESPONSE = "AI agent response";
     public static final String APPROVAL_UNAVAILABLE_RESULT = "Approval is not available in this test run";
     public static final String COMPONENT_NAME = "testComponent";
     public static final String COMPONENT_TITLE = "Test Component";
@@ -146,8 +161,12 @@ public class TestWorkflowExecutorIntTestConfiguration {
     public static final String EVALUATION_PROBE_EXPRESSION = "=" + EVALUATION_PROBE + "()";
     public static final String FAILED_TASK_MESSAGE = "Task failed on purpose";
     public static final String GATE = "gate";
+    public static final String PROVIDER_ERROR_MESSAGE = "The model is overloaded";
     public static final String STREAMED_CHUNK = "streamed";
     public static final String SUSPEND_TEST_COMPONENT_NAME = "suspendTest";
+    public static final String TOOL_INPUT = "{\"query\": \"weather\"}";
+    public static final String TOOL_NAME = "search";
+    public static final String TOOL_OUTPUT = "Sunny";
 
     static {
         DeferredEvaluationParameterKeys.register(CONDITION + "/", CASE_TRUE, CASE_FALSE);
@@ -179,6 +198,11 @@ public class TestWorkflowExecutorIntTestConfiguration {
         ComponentDefinitionRegistry componentDefinitionRegistry, ContextFactory contextFactory) {
 
         return new ActionDefinitionServiceImpl(componentDefinitionRegistry, contextFactory, List.of());
+    }
+
+    @Bean
+    AiAgentCalls aiAgentCalls() {
+        return new AiAgentCalls();
     }
 
     @Bean
@@ -227,7 +251,11 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
     @Bean(name = "syncWorkerExecutor")
     TaskExecutor syncWorkerExecutor() {
-        return new SimpleAsyncTaskExecutor("sync-worker-");
+        SimpleAsyncTaskExecutor syncWorkerExecutor = new SimpleAsyncTaskExecutor("sync-worker-");
+
+        syncWorkerExecutor.setTaskDecorator(new TenantTaskDecorator());
+
+        return syncWorkerExecutor;
     }
 
     @Bean
@@ -277,9 +305,12 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
     @Bean
     TaskHandlerRegistry taskHandlerRegistry(
-        SuspendTestCalls suspendTestCalls, TaskGates taskGates, WorkflowScopeDataStorage workflowScopeDataStorage) {
+        AiAgentCalls aiAgentCalls, SuspendTestCalls suspendTestCalls, TaskGates taskGates,
+        WorkflowScopeDataStorage workflowScopeDataStorage) {
 
-        Map<String, TaskHandler<?>> taskHandlers = Map.of(
+        Map<String, TaskHandler<?>> taskHandlers = new HashMap<>(getAiAgentTaskHandlers(aiAgentCalls, taskGates));
+
+        taskHandlers.putAll(Map.of(
             "approval/v1/requestApproval", TestWorkflowExecutorIntTestConfiguration::getParameters,
             "dataStorage/v1/appendValueToList", taskExecution -> {
                 workflowScopeDataStorage.append(
@@ -326,7 +357,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
                 }
 
                 return new Suspend(new HashMap<>(taskExecution.getParameters()), null);
-            });
+            }));
 
         return type -> {
             TaskHandler<?> taskHandler = taskHandlers.get(type);
@@ -340,8 +371,24 @@ public class TestWorkflowExecutorIntTestConfiguration {
     }
 
     @Bean
+    EditorTempFileStorage editorTempFileStorage() {
+        return mock(EditorTempFileStorage.class);
+    }
+
+    @Bean
     TempFileStorage tempFileStorage() {
         return mock(TempFileStorage.class);
+    }
+
+    @Bean
+    ComponentHandler aiAgentComponentHandler() {
+        return () -> ComponentDsl.component("aiAgent")
+            .title("AI Agent")
+            .actions(
+                ComponentDsl.action("chat")
+                    .title("Chat"),
+                ComponentDsl.action("streamChat")
+                    .title("Chat (stream)"));
     }
 
     @Bean
@@ -450,14 +497,198 @@ public class TestWorkflowExecutorIntTestConfiguration {
             workflowTestConfigurationRepository, workflowTestConfigurationConnectionRepository);
     }
 
+    private static Map<String, TaskHandler<?>> getAiAgentTaskHandlers(AiAgentCalls aiAgentCalls, TaskGates taskGates) {
+        return Map.of(
+            "aiAgent/v1/chat", taskExecution -> {
+                Map<String, ?> metadata = taskExecution.getMetadata();
+
+                AiAgentCalls.Behavior behavior = aiAgentCalls.recordCall(getParameters(taskExecution), metadata);
+
+                return switch (behavior) {
+                    case BLOCK -> {
+                        TaskGate taskGate = taskGates.get(GATE);
+
+                        taskGate.pass();
+
+                        yield AI_AGENT_RESPONSE;
+                    }
+                    case FAIL -> throw new IllegalStateException(FAILED_TASK_MESSAGE);
+                    case RESPOND, STREAM_UNTIL_TOOL_STEP -> metadata.containsKey(MetadataConstants.RESUME_DATA)
+                        ? metadata.get(MetadataConstants.RESUME_DATA) : AI_AGENT_RESPONSE;
+                    case SUSPEND -> new Suspend(
+                        Map.of(MetadataConstants.TEST_RUN_INTERACTION, Map.of("type", "approval_request")), null);
+                };
+            },
+            "aiAgent/v1/streamChat", taskExecution -> {
+                AiAgentCalls.Behavior behavior = aiAgentCalls.recordCall(
+                    getParameters(taskExecution), taskExecution.getMetadata());
+
+                ActionContextAware actionContext = mock(ActionContextAware.class);
+
+                if (behavior == AiAgentCalls.Behavior.SUSPEND) {
+                    when(actionContext.getSuspend()).thenReturn(
+                        new Suspend(
+                            Map.of(MetadataConstants.TEST_RUN_INTERACTION, Map.of("type", "approval_request")), null));
+                }
+
+                return new SuspendAwareSseEmitterHandler(
+                    sseEmitter -> streamAiAgentResponse(sseEmitter, taskExecution, behavior, aiAgentCalls),
+                    actionContext);
+            });
+    }
+
+    private static void streamAiAgentResponse(
+        SseEmitterHandler.SseEmitter sseEmitter, TaskExecution taskExecution, AiAgentCalls.Behavior behavior,
+        AiAgentCalls aiAgentCalls) {
+
+        ClusterElementCallRecorder clusterElementCallRecorder = ClusterElementCallRecorder.getInstance();
+        long jobId = Objects.requireNonNull(taskExecution.getJobId());
+        long taskExecutionId = Objects.requireNonNull(taskExecution.getId());
+
+        ClusterElementCallRef suspendedCallRef = aiAgentCalls.suspendedCallRef.getAndSet(null);
+
+        if (suspendedCallRef != null) {
+            clusterElementCallRecorder.callCompleted(jobId, taskExecutionId, suspendedCallRef, TOOL_OUTPUT);
+
+            sseEmitter.send(AI_AGENT_RESPONSE);
+            sseEmitter.complete();
+
+            return;
+        }
+
+        if (behavior == AiAgentCalls.Behavior.STREAM_UNTIL_TOOL_STEP) {
+            Flux<String> flux = Flux.just(STREAMED_CHUNK)
+                .concatWith(aiAgentCalls.createToolStep());
+
+            Disposable disposable = flux.subscribe(sseEmitter::send, sseEmitter::error, sseEmitter::complete);
+
+            sseEmitter.addTimeoutListener(disposable::dispose);
+
+            aiAgentCalls.streamStartedLatch.countDown();
+
+            return;
+        }
+
+        sseEmitter.send(STREAMED_CHUNK);
+
+        if (behavior == AiAgentCalls.Behavior.BLOCK) {
+            return;
+        }
+
+        if (behavior == AiAgentCalls.Behavior.FAIL) {
+            sseEmitter.error(new IllegalStateException(PROVIDER_ERROR_MESSAGE));
+
+            return;
+        }
+
+        ClusterElementCallRef clusterElementCallRef = clusterElementCallRecorder.callStarted(
+            jobId, taskExecutionId, "search1", COMPONENT_NAME, TOOL_NAME, null, TOOL_INPUT);
+
+        if (behavior == AiAgentCalls.Behavior.SUSPEND) {
+            clusterElementCallRecorder.callSuspended(jobId, taskExecutionId, "suspended", clusterElementCallRef);
+
+            aiAgentCalls.suspendedCallRef.set(clusterElementCallRef);
+        } else {
+            clusterElementCallRecorder.callCompleted(jobId, taskExecutionId, clusterElementCallRef, TOOL_OUTPUT);
+        }
+
+        sseEmitter.complete();
+    }
+
     private static Map<String, ?> getParameters(TaskExecution taskExecution) {
         return new HashMap<>(taskExecution.getParameters());
+    }
+
+    public static final class AiAgentCalls {
+
+        private final List<AiAgentCall> calls = new CopyOnWriteArrayList<>();
+        private final AtomicReference<Behavior> nextBehavior = new AtomicReference<>(Behavior.RESPOND);
+        private volatile CountDownLatch streamCancelledLatch = new CountDownLatch(1);
+        private volatile CountDownLatch streamStartedLatch = new CountDownLatch(1);
+        private final AtomicReference<ClusterElementCallRef> suspendedCallRef = new AtomicReference<>();
+        private final AtomicInteger toolStepCount = new AtomicInteger();
+        private volatile Sinks.One<String> toolStepSink = Sinks.one();
+
+        public List<AiAgentCall> get() {
+            return List.copyOf(calls);
+        }
+
+        public void blockNextCall() {
+            nextBehavior.set(Behavior.BLOCK);
+        }
+
+        public void failNextCall() {
+            nextBehavior.set(Behavior.FAIL);
+        }
+
+        public boolean awaitStreamCancelled(long timeout, TimeUnit timeUnit) throws InterruptedException {
+            return streamCancelledLatch.await(timeout, timeUnit);
+        }
+
+        public boolean isStreamStarted() {
+            return streamStartedLatch.getCount() == 0;
+        }
+
+        public int releaseToolStep() {
+            toolStepSink.tryEmitValue(TOOL_INPUT);
+
+            return toolStepCount.get();
+        }
+
+        public void streamNextCallUntilToolStep() {
+            nextBehavior.set(Behavior.STREAM_UNTIL_TOOL_STEP);
+        }
+
+        public void suspendNextCall() {
+            nextBehavior.set(Behavior.SUSPEND);
+        }
+
+        public void reset() {
+            calls.clear();
+            nextBehavior.set(Behavior.RESPOND);
+            streamCancelledLatch = new CountDownLatch(1);
+            streamStartedLatch = new CountDownLatch(1);
+            suspendedCallRef.set(null);
+            toolStepCount.set(0);
+            toolStepSink = Sinks.one();
+        }
+
+        private Mono<String> createToolStep() {
+            CountDownLatch currentStreamCancelledLatch = streamCancelledLatch;
+
+            return toolStepSink.asMono()
+                .doFinally(signalType -> {
+                    if (signalType == SignalType.CANCEL) {
+                        currentStreamCancelledLatch.countDown();
+                    }
+                })
+                .map(toolInput -> {
+                    toolStepCount.incrementAndGet();
+
+                    return TOOL_OUTPUT;
+                });
+        }
+
+        private Behavior recordCall(Map<String, ?> parameters, Map<String, ?> metadata) {
+            calls.add(new AiAgentCall(new HashMap<>(parameters), new HashMap<>(metadata)));
+
+            return nextBehavior.getAndSet(Behavior.RESPOND);
+        }
+
+        @SuppressFBWarnings("EI")
+        public record AiAgentCall(Map<String, Object> parameters, Map<String, Object> metadata) {
+        }
+
+        private enum Behavior {
+            BLOCK, FAIL, RESPOND, STREAM_UNTIL_TOOL_STEP, SUSPEND
+        }
     }
 
     public static final class EvaluationProbe implements MethodExecutor {
 
         private final AtomicInteger activeCalls = new AtomicInteger();
         private final AtomicInteger armedCalls = new AtomicInteger();
+        private final AtomicInteger calls = new AtomicInteger();
 
         private volatile CountDownLatch firstCallEnteredLatch = new CountDownLatch(1);
         private volatile CountDownLatch firstCallReleaseLatch = new CountDownLatch(0);
@@ -466,6 +697,8 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
         @Override
         public TypedValue execute(EvaluationContext context, Object target, Object... arguments) {
+            calls.incrementAndGet();
+
             Mode currentMode = mode;
 
             if (currentMode == Mode.BLOCK_FIRST_CALL) {
@@ -487,6 +720,10 @@ public class TestWorkflowExecutorIntTestConfiguration {
             return armedCalls.get();
         }
 
+        public int getCalls() {
+            return calls.get();
+        }
+
         public void armBlockingFirstCall() {
             firstCallEnteredLatch = new CountDownLatch(1);
             firstCallReleaseLatch = new CountDownLatch(1);
@@ -503,6 +740,8 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
         public void reset() {
             mode = Mode.PASS;
+
+            calls.set(0);
 
             firstCallReleaseLatch.countDown();
         }
@@ -559,6 +798,10 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
         public boolean awaitEntered(long timeout, TimeUnit timeUnit) throws InterruptedException {
             return enteredLatch.await(timeout, timeUnit);
+        }
+
+        public boolean isEntered() {
+            return enteredLatch.getCount() == 0;
         }
 
         public boolean isInterrupted() {

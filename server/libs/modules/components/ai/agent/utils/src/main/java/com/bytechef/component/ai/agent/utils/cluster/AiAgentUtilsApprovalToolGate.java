@@ -49,10 +49,10 @@ import org.springframework.ai.tool.ToolCallbackProvider;
 /**
  * @author Ivica Cardic
  */
-public class AiAgentUtilsApprovalGate {
+public class AiAgentUtilsApprovalToolGate {
 
     static final String APPROVAL = "approval";
-    static final String APPROVAL_GATE = "approvalGate";
+    static final String APPROVAL_TOOL_GATE = "approvalToolGate";
     static final String ASK_USER_QUESTION_TOOL = "askUserQuestionTool";
     static final String REQUEST_APPROVAL = "requestApproval";
 
@@ -65,7 +65,7 @@ public class AiAgentUtilsApprovalGate {
     public final ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> clusterElementDefinition;
 
     @SuppressFBWarnings("EI")
-    public AiAgentUtilsApprovalGate(
+    public AiAgentUtilsApprovalToolGate(
         ClusterElementToolCallbacks clusterElementToolCallbacks,
         ClusterElementDefinitionService clusterElementDefinitionService) {
 
@@ -73,8 +73,8 @@ public class AiAgentUtilsApprovalGate {
         this.clusterElementDefinitionService = clusterElementDefinitionService;
 
         this.clusterElementDefinition =
-            ComponentDsl.<MultipleConnectionsToolCallbackProviderFunction>clusterElement(APPROVAL_GATE)
-                .title("Approval Gate Tool")
+            ComponentDsl.<MultipleConnectionsToolCallbackProviderFunction>clusterElement(APPROVAL_TOOL_GATE)
+                .title("Approval Tool Gate")
                 .description("Require human approval before the agent may call any tool attached to this gate.")
                 .type(TOOLS)
                 .properties(
@@ -112,7 +112,7 @@ public class AiAgentUtilsApprovalGate {
                     "the agent instead.");
         }
 
-        if (APPROVAL_GATE.equals(clusterElementName)) {
+        if (APPROVAL_TOOL_GATE.equals(clusterElementName)) {
             throw new IllegalStateException(
                 "An approval gate cannot be attached to another approval gate. Attach the tools to one gate.");
         }

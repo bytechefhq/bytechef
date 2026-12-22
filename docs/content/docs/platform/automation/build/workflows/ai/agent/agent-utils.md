@@ -9,7 +9,7 @@ Some tools are offered only when the server enables them. When a tool is not ena
 
 | Tool | Offered |
 |---|---|
-| **Approval Gate Tool**, **Ask User Question Tool**, **Todo Write Tool**, **Task Tool**, **Auto Memory Tool**, **Smart Web Fetch Tool**, **Skills Tool**, AI skill management tools | Always |
+| **Approval Tool Gate**, **Ask User Question Tool**, **Todo Write Tool**, **Task Tool**, **Auto Memory Tool**, **Smart Web Fetch Tool**, **Skills Tool**, AI skill management tools | Always |
 | **Brave Web Search Tool** | When `BYTECHEF_AI_BRAVE_ENABLED` is `true` and `BYTECHEF_AI_BRAVE_API_KEY` is set |
 | **File System Tools**, **Glob Tool**, **Grep Tool**, **List Directory Tool** | When `BYTECHEF_AI_AGENT_UTILS_FILE_SYSTEM_ENABLED` is `true` |
 | **Shell Tools** | When `BYTECHEF_AI_AGENT_UTILS_SHELL_ENABLED` is `true` |
@@ -24,15 +24,15 @@ All settings are described in [Environment variables](/platform/use-bytechef/sel
 
 The **Ask User Question Tool** lets the agent pause and ask the user for input instead of guessing. The agent asks one to four multiple-choice questions, each with two to four options and a free-text answer. The questions appear as an interactive prompt in the chat, and the run resumes with the answers.
 
-The tool requires the **Chat (stream)** action. With the **Chat** action, the agent continues without asking. In a workflow, the run is suspended until the answer arrives (see [Human in the loop](/platform/automation/build/workflows/human-in-the-loop)). Ask User Question is a clarification for the model, not a decision: to require a decision, use the [Approval Gate Tool](#approval-gate-tool).
+The tool requires the **Chat (stream)** action. With the **Chat** action, the agent continues without asking. In a workflow, the run is suspended until the answer arrives (see [Human in the loop](/platform/automation/build/workflows/human-in-the-loop)). Ask User Question is a clarification for the model, not a decision: to require a decision, use the [Approval Tool Gate](#approval-tool-gate).
 
 ### Todo Write
 
 The **Todo Write Tool** gives the agent a task list that it maintains itself. Tasks move from *pending* to *in progress* to *completed*, with one task in progress at a time, and the list is sent back to the agent on every turn. Use it for long, multi-step jobs so that steps are not skipped.
 
-### Approval Gate Tool
+### Approval Tool Gate
 
-The **Approval Gate Tool** requires a human approval before the agent calls specific tools. Attach the gate in the agent's **Tools** slot, then attach the tools to protect inside the gate. In the AI Agent Editor, gated tools appear in a group marked **requires approval**, with its own **Add Tool** and **Add Channel** buttons.
+The **Approval Tool Gate** requires a human approval before the agent calls specific tools. Attach the gate in the agent's **Tools** slot, then attach the tools to protect inside the gate. In the AI Agent Editor, gated tools appear in a group marked **requires approval**, with its own **Add Tool** and **Add Channel** buttons.
 
 Each call to a gated tool pauses the run and shows the reviewer the tool name, the arguments the model chose, and the inputs set in the tool's configuration. Passwords, code and nested values are listed by name only. **Approve** runs the call with those arguments. **Discard** returns a denial to the agent, which can choose another approach.
 
@@ -44,7 +44,7 @@ An [MCP Client](/reference/components/mcp-client_v1) in a gate asks only for its
 | **Expires In** | INTEGER | | How long a request from this gate can be resolved. When empty, the platform default of 60 days applies. |
 | **Expires In Unit** | STRING | `DAYS` | `HOURS` or `DAYS`. |
 
-Attach approval channels (for example chat, Slack or email) to the gate to choose where the request is delivered. A gate without channels uses the chat channel. A gate cannot be nested in another gate, and neither a gate nor a **Request Approval** tool can be used inside a subagent. See [Human in the loop](/platform/automation/build/workflows/human-in-the-loop#approval-gate) for channels, expiry and the approval inbox.
+Attach approval channels (for example chat, Slack or email) to the gate to choose where the request is delivered. A gate without channels uses the chat channel. A gate cannot be nested in another gate, and neither a gate nor a **Request Approval** tool can be used inside a subagent. See [Human in the loop](/platform/automation/build/workflows/human-in-the-loop#approval-tool-gate) for channels, expiry and the approval inbox.
 
 ---
 

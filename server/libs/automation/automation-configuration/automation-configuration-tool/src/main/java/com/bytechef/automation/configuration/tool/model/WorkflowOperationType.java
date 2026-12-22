@@ -21,5 +21,5 @@ package com.bytechef.automation.configuration.tool.model;
  */
 public enum WorkflowOperationType {
 
-    SET_PARAMETERS, DELETE_PARAMETERS
+    SET_PARAMETERS, DELETE_PARAMETERS, REMOVE_NODE, PUT_TASK, PUT_CLUSTER_ELEMENT
 }

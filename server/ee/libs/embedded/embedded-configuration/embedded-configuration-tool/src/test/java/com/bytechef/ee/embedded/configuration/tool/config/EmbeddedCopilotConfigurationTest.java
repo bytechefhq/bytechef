@@ -9,11 +9,17 @@ package com.bytechef.ee.embedded.configuration.tool.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.agui.core.context.Context;
 import com.agui.core.exception.AGUIException;
+import com.agui.core.message.SystemMessage;
+import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
+import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
+import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.tool.agent.WorkflowEditorSpringAIAgent;
@@ -38,6 +44,7 @@ import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
 import com.bytechef.platform.workflow.tool.WorkflowValidatorTools;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
@@ -48,6 +55,7 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
+import org.springframework.security.core.Authentication;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -64,7 +72,9 @@ class EmbeddedCopilotConfigurationTest {
         mock(WorkflowInstructionTools.class), mock(WorkflowValidatorTools.class));
     private final IntegrationTools integrationTools = new IntegrationTools(mock(IntegrationFacade.class));
     private final IntegrationWorkflowTools integrationWorkflowTools =
-        new IntegrationWorkflowTools(mock(IntegrationWorkflowFacade.class), mock(ObjectProvider.class));
+        new IntegrationWorkflowTools(
+            mock(IntegrationWorkflowFacade.class), mock(ObjectProvider.class), mock(ObjectProvider.class),
+            mock(ObjectProvider.class));
 
     @Test
     void testCodeWorkflowEmbeddedAgentsAreRegisteredUnderTheirAgentIds() throws AGUIException {
@@ -146,7 +156,8 @@ class EmbeddedCopilotConfigurationTest {
                 new ReadIntegrationWorkflowTools(integrationWorkflowTools), mock(ComponentTools.class),
                 mock(TaskTools.class), mock(WebSearchToolCallbacks.class), mock(WorkflowService.class),
                 mock(WorkflowNodeOutputFacade.class), mock(Advisor.class), mock(PermissionService.class),
-                mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class));
+                mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class),
+                mock(ObjectProvider.class));
 
         assertThat(workflowEditorSpringAIAgent.getAgentId()).isEqualTo("workflow_editor_embedded_ask");
     }
@@ -159,7 +170,8 @@ class EmbeddedCopilotConfigurationTest {
                 new ReadIntegrationWorkflowTools(integrationWorkflowTools), mock(ComponentTools.class),
                 mock(TaskTools.class), mock(WebSearchToolCallbacks.class), mock(WorkflowService.class),
                 mock(WorkflowNodeOutputFacade.class), mock(Advisor.class), mock(PermissionService.class),
-                mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class));
+                mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class),
+                mock(ObjectProvider.class));
 
         assertThat(toolNames(workflowEditorSpringAIAgent))
             .contains("getIntegration", "getWorkflow")
@@ -173,7 +185,8 @@ class EmbeddedCopilotConfigurationTest {
                 mock(ChatMemory.class), mock(ChatModel.class), integrationTools, integrationWorkflowTools,
                 mock(ComponentTools.class), mock(TaskTools.class), mock(WorkflowService.class),
                 mock(WorkflowNodeOutputFacade.class), mock(PermissionService.class),
-                mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class));
+                mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class),
+                mock(ObjectProvider.class));
 
         assertThat(toolNames(workflowEditorSpringAIAgent))
             .contains("createIntegration", "updateWorkflow", "deleteIntegration", "publishIntegration");
@@ -186,9 +199,54 @@ class EmbeddedCopilotConfigurationTest {
                 mock(ChatMemory.class), mock(ChatModel.class), integrationTools, integrationWorkflowTools,
                 mock(ComponentTools.class), mock(TaskTools.class), mock(WorkflowService.class),
                 mock(WorkflowNodeOutputFacade.class), mock(PermissionService.class),
-                mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class));
+                mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class),
+                mock(ObjectProvider.class));
 
         assertThat(workflowEditorSpringAIAgent.getAgentId()).isEqualTo("workflow_editor_embedded_build");
+    }
+
+    @Test
+    void testWorkflowEditorEmbeddedAgentsGetAnOutlineInsteadOfTheDefinition() throws AGUIException {
+        WorkflowService workflowService = mock(WorkflowService.class);
+        Workflow workflow = new Workflow(
+            "wf-1",
+            "{\"label\":\"Sync\",\"tasks\":[{\"name\":\"logger_1\",\"type\":\"logger/v1/info\"," +
+                "\"parameters\":{\"text\":\"secret text\"}}]}",
+            Workflow.Format.JSON);
+
+        workflow.setVersion(3);
+
+        when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
+
+        WorkflowEditorSpringAIAgent askAgent = embeddedCopilotConfiguration.workflowEditorEmbeddedAskSpringAIAgent(
+            mock(ChatMemory.class), mock(ChatModel.class), new ReadIntegrationTools(integrationTools),
+            new ReadIntegrationWorkflowTools(integrationWorkflowTools), mock(ComponentTools.class),
+            mock(TaskTools.class), mock(WebSearchToolCallbacks.class), workflowService,
+            mock(WorkflowNodeOutputFacade.class), mock(Advisor.class), mock(PermissionService.class),
+            mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class), mock(ObjectProvider.class));
+
+        WorkflowEditorSpringAIAgent buildAgent =
+            embeddedCopilotConfiguration.workflowEditorEmbeddedBuildSpringAIAgent(
+                mock(ChatMemory.class), mock(ChatModel.class), integrationTools, integrationWorkflowTools,
+                mock(ComponentTools.class), mock(TaskTools.class), workflowService,
+                mock(WorkflowNodeOutputFacade.class), mock(PermissionService.class),
+                mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class),
+                mock(ObjectProvider.class));
+
+        assertThat(List.of(askAgent, buildAgent)).allSatisfy(agent -> {
+            State state = new State();
+
+            state.set("workflowId", "wf-1");
+            state.set(CopilotConstants.STATE_AUTHENTICATION, mock(Authentication.class));
+
+            SystemMessage systemMessage = ReflectionTestUtils.invokeMethod(
+                agent, "createSystemMessage", state, new ArrayList<Context>());
+
+            assertThat(systemMessage).isNotNull();
+            assertThat(systemMessage.getContent())
+                .contains("Current Workflow Outline", "version 3 | label \"Sync\"", "logger_1  logger/v1/info")
+                .doesNotContain("Current Workflow Definition", "secret text", "checkWorkflow");
+        });
     }
 
     @Test

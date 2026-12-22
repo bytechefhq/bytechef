@@ -22,6 +22,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -44,12 +45,13 @@ public final class WorkflowNodes {
      * @throws IllegalArgumentException when the definition cannot be read or a name matches no node
      */
     public static Map<String, JsonNode> find(String definition, Collection<String> nodeNames) {
-        Map<String, WorkflowNode> nodesByName = nodesByName(readDefinition(definition));
+        Map<String, WorkflowNodeLocation> locations = locations(readDefinition(definition));
 
         Map<String, JsonNode> foundNodes = new LinkedHashMap<>();
 
         for (String nodeName : nodeNames) {
-            WorkflowNode workflowNode = getNode(nodesByName, nodeName);
+            WorkflowNode workflowNode = getLocation(locations, nodeName)
+                .workflowNode();
 
             foundNodes.put(nodeName, workflowNode.jsonNode());
         }
@@ -66,7 +68,48 @@ public final class WorkflowNodes {
      * @throws IllegalArgumentException when the name matches no node
      */
     public static WorkflowNode locate(JsonNode definitionJsonNode, String nodeName) {
-        return getNode(nodesByName(definitionJsonNode), nodeName);
+        return locateWithContainer(definitionJsonNode, nodeName)
+            .workflowNode();
+    }
+
+    /**
+     * Returns the named node of the given tree with the place that holds it.
+     *
+     * @param definitionJsonNode the parsed workflow definition
+     * @param nodeName           the name of the trigger, task or cluster element
+     * @return the node and where it sits
+     * @throws IllegalArgumentException when the name matches no node
+     */
+    public static WorkflowNodeLocation locateWithContainer(JsonNode definitionJsonNode, String nodeName) {
+        return getLocation(locations(definitionJsonNode), nodeName);
+    }
+
+    /**
+     * Returns every trigger, task and cluster element of the given tree by name, in the order of {@link #names}.
+     */
+    public static Map<String, WorkflowNodeLocation> locations(JsonNode definitionJsonNode) {
+        Map<String, WorkflowNodeLocation> locations = new LinkedHashMap<>();
+
+        addTopLevelNodes(locations, WorkflowNodeKind.TRIGGER, definitionJsonNode.path("triggers"));
+        addTopLevelNodes(locations, WorkflowNodeKind.TASK, definitionJsonNode.path("tasks"));
+
+        return locations;
+    }
+
+    /**
+     * Returns the given node and every node nested in it, in the order of {@link #names}. Unlike {@link #locations}, it
+     * includes nodes without a name and nodes that share one.
+     */
+    public static List<WorkflowNode> nodesOf(JsonNode nodeJsonNode, WorkflowNodeKind kind) {
+        List<WorkflowNode> workflowNodes = new ArrayList<>();
+        String nodeName = text(nodeJsonNode, "name");
+
+        forEachNode(
+            new WorkflowNodeLocation(
+                new WorkflowNode(nodeName, kind, nodeName, nodeJsonNode), nodeJsonNode, null, null, null),
+            workflowNodeLocation -> workflowNodes.add(workflowNodeLocation.workflowNode()));
+
+        return workflowNodes;
     }
 
     /**
@@ -75,7 +118,7 @@ public final class WorkflowNodes {
      */
     public static List<String> names(String definition) {
         return List.copyOf(
-            nodesByName(readDefinition(definition)).keySet());
+            locations(readDefinition(definition)).keySet());
     }
 
     static List<JsonNode> elements(@Nullable JsonNode arrayJsonNode) {
@@ -116,63 +159,104 @@ public final class WorkflowNodes {
         return definitionJsonNode;
     }
 
-    private static WorkflowNode getNode(Map<String, WorkflowNode> nodesByName, String nodeName) {
-        WorkflowNode workflowNode = nodesByName.get(nodeName);
+    private static WorkflowNodeLocation getLocation(Map<String, WorkflowNodeLocation> locations, String nodeName) {
+        WorkflowNodeLocation workflowNodeLocation = locations.get(nodeName);
 
-        if (workflowNode == null) {
-            throw new IllegalArgumentException(notFoundMessage(nodeName, nodesByName.keySet()));
+        if (workflowNodeLocation == null) {
+            throw new IllegalArgumentException(notFoundMessage(nodeName, locations.keySet()));
         }
 
-        return workflowNode;
+        return workflowNodeLocation;
     }
 
-    private static Map<String, WorkflowNode> nodesByName(JsonNode definitionJsonNode) {
-        Map<String, WorkflowNode> nodesByName = new LinkedHashMap<>();
+    private static void addTopLevelNodes(
+        Map<String, WorkflowNodeLocation> locations, WorkflowNodeKind kind, JsonNode nodesJsonNode) {
 
-        for (JsonNode triggerJsonNode : elements(definitionJsonNode.get("triggers"))) {
-            addNode(nodesByName, WorkflowNodeKind.TRIGGER, text(triggerJsonNode, "name"), triggerJsonNode);
+        for (JsonNode nodeJsonNode : elements(nodesJsonNode)) {
+            WorkflowNode workflowNode = new WorkflowNode(
+                text(nodeJsonNode, "name"), kind, text(nodeJsonNode, "name"), nodeJsonNode);
+
+            forEachNode(
+                new WorkflowNodeLocation(workflowNode, nodesJsonNode, null, null, null),
+                workflowNodeLocation -> addLocation(locations, workflowNodeLocation));
         }
-
-        for (JsonNode taskJsonNode : elements(definitionJsonNode.get("tasks"))) {
-            addNode(nodesByName, WorkflowNodeKind.TASK, text(taskJsonNode, "name"), taskJsonNode);
-        }
-
-        return nodesByName;
     }
 
-    private static void addNode(
-        Map<String, WorkflowNode> nodesByName, WorkflowNodeKind kind, String taskName, JsonNode nodeJsonNode) {
+    private static void addLocation(
+        Map<String, WorkflowNodeLocation> locations, WorkflowNodeLocation workflowNodeLocation) {
 
-        String name = text(nodeJsonNode, "name");
+        WorkflowNode workflowNode = workflowNodeLocation.workflowNode();
+
+        String name = workflowNode.name();
 
         if (!name.isEmpty()) {
-            nodesByName.putIfAbsent(name, new WorkflowNode(name, kind, taskName, nodeJsonNode));
+            locations.putIfAbsent(name, workflowNodeLocation);
         }
+    }
 
-        JsonNode clusterElementsJsonNode = nodeJsonNode.get("clusterElements");
+    private static void forEachNode(
+        WorkflowNodeLocation workflowNodeLocation, Consumer<WorkflowNodeLocation> consumer) {
 
-        if (clusterElementsJsonNode != null && clusterElementsJsonNode.isObject()) {
-            for (Map.Entry<String, JsonNode> entry : clusterElementsJsonNode.properties()) {
-                JsonNode valueJsonNode = entry.getValue();
+        consumer.accept(workflowNodeLocation);
 
-                if (valueJsonNode.isObject()) {
-                    addNode(nodesByName, WorkflowNodeKind.CLUSTER_ELEMENT, taskName, valueJsonNode);
-                } else {
-                    for (JsonNode elementJsonNode : elements(valueJsonNode)) {
-                        addNode(nodesByName, WorkflowNodeKind.CLUSTER_ELEMENT, taskName, elementJsonNode);
-                    }
-                }
-            }
-        }
+        WorkflowNode workflowNode = workflowNodeLocation.workflowNode();
+
+        forEachClusterElement(workflowNode, consumer);
+
+        JsonNode nodeJsonNode = workflowNode.jsonNode();
 
         for (NestedTaskGroup nestedTaskGroup : NestedTaskSlots.nestedTaskGroups(
             text(nodeJsonNode, "type"), nodeJsonNode.get("parameters"))) {
 
             for (JsonNode nestedTaskJsonNode : nestedTaskGroup.tasks()) {
-                addNode(
-                    nodesByName, WorkflowNodeKind.TASK, text(nestedTaskJsonNode, "name"), nestedTaskJsonNode);
+                String nestedTaskName = text(nestedTaskJsonNode, "name");
+
+                WorkflowNode nestedWorkflowNode = new WorkflowNode(
+                    nestedTaskName, WorkflowNodeKind.TASK, nestedTaskName, nestedTaskJsonNode);
+
+                forEachNode(
+                    new WorkflowNodeLocation(
+                        nestedWorkflowNode, nestedTaskGroup.containerJsonNode(), nestedTaskGroup.key(), nodeJsonNode,
+                        nestedTaskGroup.slotName()),
+                    consumer);
             }
         }
+    }
+
+    private static void forEachClusterElement(WorkflowNode ownerNode, Consumer<WorkflowNodeLocation> consumer) {
+        JsonNode ownerJsonNode = ownerNode.jsonNode();
+
+        JsonNode clusterElementsJsonNode = ownerJsonNode.get("clusterElements");
+
+        if (clusterElementsJsonNode == null || !clusterElementsJsonNode.isObject()) {
+            return;
+        }
+
+        for (Map.Entry<String, JsonNode> entry : clusterElementsJsonNode.properties()) {
+            String slotName = entry.getKey();
+            JsonNode valueJsonNode = entry.getValue();
+
+            if (valueJsonNode.isObject()) {
+                forEachNode(
+                    new WorkflowNodeLocation(
+                        clusterElementNode(ownerNode, valueJsonNode), clusterElementsJsonNode, slotName, ownerJsonNode,
+                        slotName),
+                    consumer);
+            } else {
+                for (JsonNode elementJsonNode : elements(valueJsonNode)) {
+                    forEachNode(
+                        new WorkflowNodeLocation(
+                            clusterElementNode(ownerNode, elementJsonNode), valueJsonNode, null, ownerJsonNode,
+                            slotName),
+                        consumer);
+                }
+            }
+        }
+    }
+
+    private static WorkflowNode clusterElementNode(WorkflowNode ownerNode, JsonNode elementJsonNode) {
+        return new WorkflowNode(
+            text(elementJsonNode, "name"), WorkflowNodeKind.CLUSTER_ELEMENT, ownerNode.taskName(), elementJsonNode);
     }
 
     private static String notFoundMessage(String nodeName, Collection<String> knownNames) {

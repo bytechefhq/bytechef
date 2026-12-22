@@ -233,8 +233,8 @@ class WorkflowValidatorChatApprovalChannelTest {
                             "tools": [
                                 {
                                     "label": "Destructive",
-                                    "name": "approvalGate_1",
-                                    "type": "aiAgentUtils/v1/approvalGate",
+                                    "name": "approvalToolGate_1",
+                                    "type": "aiAgentUtils/v1/approvalToolGate",
                                     "parameters": {
                                         "name": "Destructive"
                                     },
@@ -260,7 +260,7 @@ class WorkflowValidatorChatApprovalChannelTest {
 
         assertTrue(warnings.contains(CHAT_ONLY_WARNING_FRAGMENT), warnings);
         assertTrue(warnings.contains("aiAgent_1"), warnings);
-        assertTrue(warnings.startsWith("[approvalGate_1] "), warnings);
+        assertTrue(warnings.startsWith("[approvalToolGate_1] "), warnings);
         assertTrue(warnings.contains("the default when no approval channels are configured"), warnings);
     }
 
@@ -287,8 +287,8 @@ class WorkflowValidatorChatApprovalChannelTest {
                             "tools": [
                                 {
                                     "label": "Destructive",
-                                    "name": "approvalGate_1",
-                                    "type": "aiAgentUtils/v1/approvalGate",
+                                    "name": "approvalToolGate_1",
+                                    "type": "aiAgentUtils/v1/approvalToolGate",
                                     "parameters": {
                                         "name": "Destructive"
                                     },
@@ -377,8 +377,8 @@ class WorkflowValidatorChatApprovalChannelTest {
                             "tools": [
                                 {
                                     "label": "Destructive",
-                                    "name": "approvalGate_1",
-                                    "type": "aiAgentUtils/v1/approvalGate",
+                                    "name": "approvalToolGate_1",
+                                    "type": "aiAgentUtils/v1/approvalToolGate",
                                     "parameters": {
                                         "name": "Destructive"
                                     },
@@ -453,8 +453,8 @@ class WorkflowValidatorChatApprovalChannelTest {
                                                         "tools": [
                                                             {
                                                                 "label": "Mail gate",
-                                                                "name": "approvalGate_1",
-                                                                "type": "aiAgentUtils/v1/approvalGate",
+                                                                "name": "approvalToolGate_1",
+                                                                "type": "aiAgentUtils/v1/approvalToolGate",
                                                                 "parameters": {},
                                                                 "clusterElements": {
                                                                     "approvalChannels": [
@@ -483,7 +483,7 @@ class WorkflowValidatorChatApprovalChannelTest {
             String errors = validateErrors(workflow);
 
             assertTrue(
-                errors.contains("[approvalGate_1] An approval gate cannot be placed under a subagent"), errors);
+                errors.contains("[approvalToolGate_1] An approval gate cannot be placed under a subagent"), errors);
         }
 
         @Test
@@ -509,8 +509,8 @@ class WorkflowValidatorChatApprovalChannelTest {
                                 "tools": [
                                     {
                                         "label": "Mail gate",
-                                        "name": "approvalGate_1",
-                                        "type": "aiAgentUtils/v1/approvalGate",
+                                        "name": "approvalToolGate_1",
+                                        "type": "aiAgentUtils/v1/approvalToolGate",
                                         "parameters": {},
                                         "clusterElements": {
                                             "tools": [
@@ -559,8 +559,8 @@ class WorkflowValidatorChatApprovalChannelTest {
                                 "tools": [
                                     {
                                         "label": "Gate",
-                                        "name": "approvalGate_1",
-                                        "type": "aiAgentUtils/v1/approvalGate",
+                                        "name": "approvalToolGate_1",
+                                        "type": "aiAgentUtils/v1/approvalToolGate",
                                         "parameters": {},
                                         "clusterElements": {
                                             "tools": [
@@ -572,8 +572,8 @@ class WorkflowValidatorChatApprovalChannelTest {
                                                 },
                                                 {
                                                     "label": "Inner gate",
-                                                    "name": "approvalGate_2",
-                                                    "type": "aiAgentUtils/v1/approvalGate",
+                                                    "name": "approvalToolGate_2",
+                                                    "type": "aiAgentUtils/v1/approvalToolGate",
                                                     "parameters": {}
                                                 }
                                             ]
@@ -592,7 +592,7 @@ class WorkflowValidatorChatApprovalChannelTest {
                 errors.contains("[requestApproval_1] 'requestApproval' cannot be attached to an approval gate"),
                 errors);
             assertTrue(
-                errors.contains("[approvalGate_2] An approval gate cannot be attached to another approval gate"),
+                errors.contains("[approvalToolGate_2] An approval gate cannot be attached to another approval gate"),
                 errors);
         }
 
@@ -601,7 +601,7 @@ class WorkflowValidatorChatApprovalChannelTest {
             String errors = validateErrors(
                 SubagentApprovalPlacement.agentWorkflow(
                     SubagentApprovalPlacement.toolWithChildren(
-                        "approvalGate_1", "aiAgentUtils/v1/approvalGate", "tools",
+                        "approvalToolGate_1", "aiAgentUtils/v1/approvalToolGate", "tools",
                         SubagentApprovalPlacement.tool("askUserQuestionTool_1",
                             "aiAgentUtils/v1/askUserQuestionTool"))));
 
@@ -639,11 +639,11 @@ class WorkflowValidatorChatApprovalChannelTest {
                             taskTool(
                                 "taskTool_2",
                                 subagent(
-                                    "subagentTool_2", tool("approvalGate_1", "aiAgentUtils/v1/approvalGate"),
+                                    "subagentTool_2", tool("approvalToolGate_1", "aiAgentUtils/v1/approvalToolGate"),
                                     tool("requestApproval_1", "approval/v1/requestApproval")))))));
 
             assertTrue(
-                errors.contains("[approvalGate_1] An approval gate cannot be placed under a subagent"), errors);
+                errors.contains("[approvalToolGate_1] An approval gate cannot be placed under a subagent"), errors);
             assertTrue(
                 errors
                     .contains("[requestApproval_1] 'requestApproval' cannot be attached to subagent 'subagentTool_2'"),
@@ -660,11 +660,12 @@ class WorkflowValidatorChatApprovalChannelTest {
                             "subagentTool_1",
                             taskTool(
                                 "taskTool_2",
-                                subagent("subagentTool_2", tool("approvalGate_1", "aiAgentUtils/v1/approvalGate")))))));
+                                subagent("subagentTool_2",
+                                    tool("approvalToolGate_1", "aiAgentUtils/v1/approvalToolGate")))))));
 
             assertEquals(
-                errors.indexOf("[approvalGate_1] An approval gate cannot be placed under a subagent"),
-                errors.lastIndexOf("[approvalGate_1] An approval gate cannot be placed under a subagent"), errors);
+                errors.indexOf("[approvalToolGate_1] An approval gate cannot be placed under a subagent"),
+                errors.lastIndexOf("[approvalToolGate_1] An approval gate cannot be placed under a subagent"), errors);
         }
 
         @Test
@@ -678,7 +679,7 @@ class WorkflowValidatorChatApprovalChannelTest {
                             "subagentTool_1",
                             toolWithChildren(
                                 "callAgent_1", "aiAgent/v1/chat", "tools",
-                                tool("approvalGate_1", "aiAgentUtils/v1/approvalGate"))))));
+                                tool("approvalToolGate_1", "aiAgentUtils/v1/approvalToolGate"))))));
 
             assertFalse(errors.contains("subagent"), errors);
         }

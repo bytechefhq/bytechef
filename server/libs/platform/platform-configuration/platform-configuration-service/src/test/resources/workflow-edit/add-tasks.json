@@ -1,0 +1,5234 @@
+[ {
+  "name": "condition-true-start",
+  "position": {
+    "parent": "c_1",
+    "slot": "caseTrue",
+    "index": 0
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "c_1",
+      "name": "c_1",
+      "type": "condition/v1",
+      "parameters": {
+        "caseTrue": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ],
+        "caseFalse": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "c_1",
+      "name": "c_1",
+      "type": "condition/v1",
+      "parameters": {
+        "caseTrue": [ {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ],
+        "caseFalse": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "condition-true-middle",
+  "position": {
+    "parent": "c_1",
+    "slot": "caseTrue",
+    "index": 1
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "c_1",
+      "name": "c_1",
+      "type": "condition/v1",
+      "parameters": {
+        "caseTrue": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ],
+        "caseFalse": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "c_1",
+      "name": "c_1",
+      "type": "condition/v1",
+      "parameters": {
+        "caseTrue": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ],
+        "caseFalse": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "condition-true-end",
+  "position": {
+    "parent": "c_1",
+    "slot": "caseTrue"
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "c_1",
+      "name": "c_1",
+      "type": "condition/v1",
+      "parameters": {
+        "caseTrue": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ],
+        "caseFalse": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "c_1",
+      "name": "c_1",
+      "type": "condition/v1",
+      "parameters": {
+        "caseTrue": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        } ],
+        "caseFalse": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "condition-false-start",
+  "position": {
+    "parent": "c_1",
+    "slot": "caseFalse",
+    "index": 0
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "c_1",
+      "name": "c_1",
+      "type": "condition/v1",
+      "parameters": {
+        "caseTrue": [ ],
+        "caseFalse": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "c_1",
+      "name": "c_1",
+      "type": "condition/v1",
+      "parameters": {
+        "caseTrue": [ ],
+        "caseFalse": [ {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "condition-false-middle",
+  "position": {
+    "parent": "c_1",
+    "slot": "caseFalse",
+    "index": 1
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "c_1",
+      "name": "c_1",
+      "type": "condition/v1",
+      "parameters": {
+        "caseTrue": [ ],
+        "caseFalse": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "c_1",
+      "name": "c_1",
+      "type": "condition/v1",
+      "parameters": {
+        "caseTrue": [ ],
+        "caseFalse": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "condition-false-end",
+  "position": {
+    "parent": "c_1",
+    "slot": "caseFalse"
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "c_1",
+      "name": "c_1",
+      "type": "condition/v1",
+      "parameters": {
+        "caseTrue": [ ],
+        "caseFalse": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "c_1",
+      "name": "c_1",
+      "type": "condition/v1",
+      "parameters": {
+        "caseTrue": [ ],
+        "caseFalse": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "loop-start",
+  "position": {
+    "parent": "l_1",
+    "slot": "iteratee",
+    "index": 0
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "metadata": {
+      "ui": {
+        "layoutDirection": "LR"
+      }
+    },
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "l_1",
+      "name": "l_1",
+      "type": "loop/v1",
+      "parameters": {
+        "iteratee": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "metadata": {
+      "ui": {
+        "layoutDirection": "LR"
+      }
+    },
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "l_1",
+      "name": "l_1",
+      "type": "loop/v1",
+      "parameters": {
+        "iteratee": [ {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "loop-middle",
+  "position": {
+    "parent": "l_1",
+    "slot": "iteratee",
+    "index": 1
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "metadata": {
+      "ui": {
+        "layoutDirection": "LR"
+      }
+    },
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "l_1",
+      "name": "l_1",
+      "type": "loop/v1",
+      "parameters": {
+        "iteratee": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "metadata": {
+      "ui": {
+        "layoutDirection": "LR"
+      }
+    },
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "l_1",
+      "name": "l_1",
+      "type": "loop/v1",
+      "parameters": {
+        "iteratee": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "loop-end",
+  "position": {
+    "parent": "l_1",
+    "slot": "iteratee"
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "metadata": {
+      "ui": {
+        "layoutDirection": "LR"
+      }
+    },
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "l_1",
+      "name": "l_1",
+      "type": "loop/v1",
+      "parameters": {
+        "iteratee": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "metadata": {
+      "ui": {
+        "layoutDirection": "LR"
+      }
+    },
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "l_1",
+      "name": "l_1",
+      "type": "loop/v1",
+      "parameters": {
+        "iteratee": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "map-start",
+  "position": {
+    "parent": "m_1",
+    "slot": "iteratee",
+    "index": 0
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "m_1",
+      "name": "m_1",
+      "type": "map/v1",
+      "parameters": {
+        "iteratee": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "m_1",
+      "name": "m_1",
+      "type": "map/v1",
+      "parameters": {
+        "iteratee": [ {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "map-middle",
+  "position": {
+    "parent": "m_1",
+    "slot": "iteratee",
+    "index": 1
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "m_1",
+      "name": "m_1",
+      "type": "map/v1",
+      "parameters": {
+        "iteratee": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "m_1",
+      "name": "m_1",
+      "type": "map/v1",
+      "parameters": {
+        "iteratee": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "map-end",
+  "position": {
+    "parent": "m_1",
+    "slot": "iteratee"
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "m_1",
+      "name": "m_1",
+      "type": "map/v1",
+      "parameters": {
+        "iteratee": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "m_1",
+      "name": "m_1",
+      "type": "map/v1",
+      "parameters": {
+        "iteratee": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "branch-case-start",
+  "position": {
+    "parent": "b_9",
+    "slot": "cases",
+    "caseKey": "one",
+    "index": 0
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "b_9",
+      "name": "b_9",
+      "type": "branch/v1",
+      "parameters": {
+        "cases": [ {
+          "key": "one",
+          "tasks": [ {
+            "label": "a_1",
+            "name": "a_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "a_1"
+            },
+            "metadata": {
+              "ui": {
+                "nodePosition": {
+                  "x": 1,
+                  "y": 1.5
+                }
+              }
+            }
+          }, {
+            "label": "b_1",
+            "name": "b_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "b_1"
+            },
+            "metadata": {
+              "ui": {
+                "nodePosition": {
+                  "x": 2,
+                  "y": 2.5
+                }
+              }
+            }
+          } ]
+        } ],
+        "default": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "b_9",
+      "name": "b_9",
+      "type": "branch/v1",
+      "parameters": {
+        "cases": [ {
+          "key": "one",
+          "tasks": [ {
+            "label": "x_1",
+            "name": "x_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "x_1"
+            }
+          }, {
+            "label": "a_1",
+            "name": "a_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "a_1"
+            },
+            "metadata": {
+              "ui": {
+                "nodePosition": {
+                  "x": 1
+                }
+              }
+            }
+          }, {
+            "label": "b_1",
+            "name": "b_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "b_1"
+            },
+            "metadata": {
+              "ui": {
+                "nodePosition": {
+                  "x": 2
+                }
+              }
+            }
+          } ]
+        } ],
+        "default": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "branch-case-middle",
+  "position": {
+    "parent": "b_9",
+    "slot": "cases",
+    "caseKey": "one",
+    "index": 1
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "b_9",
+      "name": "b_9",
+      "type": "branch/v1",
+      "parameters": {
+        "cases": [ {
+          "key": "one",
+          "tasks": [ {
+            "label": "a_1",
+            "name": "a_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "a_1"
+            },
+            "metadata": {
+              "ui": {
+                "nodePosition": {
+                  "x": 1,
+                  "y": 1.5
+                }
+              }
+            }
+          }, {
+            "label": "b_1",
+            "name": "b_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "b_1"
+            },
+            "metadata": {
+              "ui": {
+                "nodePosition": {
+                  "x": 2,
+                  "y": 2.5
+                }
+              }
+            }
+          } ]
+        } ],
+        "default": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "b_9",
+      "name": "b_9",
+      "type": "branch/v1",
+      "parameters": {
+        "cases": [ {
+          "key": "one",
+          "tasks": [ {
+            "label": "a_1",
+            "name": "a_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "a_1"
+            },
+            "metadata": {
+              "ui": {
+                "nodePosition": {
+                  "x": 1,
+                  "y": 1.5
+                }
+              }
+            }
+          }, {
+            "label": "x_1",
+            "name": "x_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "x_1"
+            }
+          }, {
+            "label": "b_1",
+            "name": "b_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "b_1"
+            },
+            "metadata": {
+              "ui": {
+                "nodePosition": {
+                  "x": 2
+                }
+              }
+            }
+          } ]
+        } ],
+        "default": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "branch-case-end",
+  "position": {
+    "parent": "b_9",
+    "slot": "cases",
+    "caseKey": "one"
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "b_9",
+      "name": "b_9",
+      "type": "branch/v1",
+      "parameters": {
+        "cases": [ {
+          "key": "one",
+          "tasks": [ {
+            "label": "a_1",
+            "name": "a_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "a_1"
+            },
+            "metadata": {
+              "ui": {
+                "nodePosition": {
+                  "x": 1,
+                  "y": 1.5
+                }
+              }
+            }
+          }, {
+            "label": "b_1",
+            "name": "b_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "b_1"
+            },
+            "metadata": {
+              "ui": {
+                "nodePosition": {
+                  "x": 2,
+                  "y": 2.5
+                }
+              }
+            }
+          } ]
+        } ],
+        "default": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "b_9",
+      "name": "b_9",
+      "type": "branch/v1",
+      "parameters": {
+        "cases": [ {
+          "key": "one",
+          "tasks": [ {
+            "label": "a_1",
+            "name": "a_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "a_1"
+            },
+            "metadata": {
+              "ui": {
+                "nodePosition": {
+                  "x": 1,
+                  "y": 1.5
+                }
+              }
+            }
+          }, {
+            "label": "b_1",
+            "name": "b_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "b_1"
+            },
+            "metadata": {
+              "ui": {
+                "nodePosition": {
+                  "x": 2,
+                  "y": 2.5
+                }
+              }
+            }
+          }, {
+            "label": "x_1",
+            "name": "x_1",
+            "type": "logger/v1/info",
+            "parameters": {
+              "text": "x_1"
+            }
+          } ]
+        } ],
+        "default": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "branch-default-start",
+  "position": {
+    "parent": "b_9",
+    "slot": "default",
+    "index": 0
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "b_9",
+      "name": "b_9",
+      "type": "branch/v1",
+      "parameters": {
+        "cases": [ ],
+        "default": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "b_9",
+      "name": "b_9",
+      "type": "branch/v1",
+      "parameters": {
+        "cases": [ ],
+        "default": [ {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "branch-default-middle",
+  "position": {
+    "parent": "b_9",
+    "slot": "default",
+    "index": 1
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "b_9",
+      "name": "b_9",
+      "type": "branch/v1",
+      "parameters": {
+        "cases": [ ],
+        "default": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "b_9",
+      "name": "b_9",
+      "type": "branch/v1",
+      "parameters": {
+        "cases": [ ],
+        "default": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "branch-default-end",
+  "position": {
+    "parent": "b_9",
+    "slot": "default"
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "b_9",
+      "name": "b_9",
+      "type": "branch/v1",
+      "parameters": {
+        "cases": [ ],
+        "default": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "b_9",
+      "name": "b_9",
+      "type": "branch/v1",
+      "parameters": {
+        "cases": [ ],
+        "default": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "parallel-start",
+  "position": {
+    "parent": "p_1",
+    "slot": "tasks",
+    "index": 0
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "p_1",
+      "name": "p_1",
+      "type": "parallel/v1",
+      "parameters": {
+        "tasks": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "p_1",
+      "name": "p_1",
+      "type": "parallel/v1",
+      "parameters": {
+        "tasks": [ {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "parallel-middle",
+  "position": {
+    "parent": "p_1",
+    "slot": "tasks",
+    "index": 1
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "p_1",
+      "name": "p_1",
+      "type": "parallel/v1",
+      "parameters": {
+        "tasks": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "p_1",
+      "name": "p_1",
+      "type": "parallel/v1",
+      "parameters": {
+        "tasks": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "parallel-end",
+  "position": {
+    "parent": "p_1",
+    "slot": "tasks"
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "p_1",
+      "name": "p_1",
+      "type": "parallel/v1",
+      "parameters": {
+        "tasks": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "p_1",
+      "name": "p_1",
+      "type": "parallel/v1",
+      "parameters": {
+        "tasks": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "fork-join-start",
+  "position": {
+    "parent": "f_1",
+    "slot": "branches",
+    "branchIndex": 1,
+    "index": 0
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "f_1",
+      "name": "f_1",
+      "type": "fork-join/v1",
+      "parameters": {
+        "branches": [ [ {
+          "label": "e_1",
+          "name": "e_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "e_1"
+          }
+        } ], [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ] ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "f_1",
+      "name": "f_1",
+      "type": "fork-join/v1",
+      "parameters": {
+        "branches": [ [ {
+          "label": "e_1",
+          "name": "e_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "e_1"
+          }
+        } ], [ {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ] ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "fork-join-middle",
+  "position": {
+    "parent": "f_1",
+    "slot": "branches",
+    "branchIndex": 1,
+    "index": 1
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "f_1",
+      "name": "f_1",
+      "type": "fork-join/v1",
+      "parameters": {
+        "branches": [ [ {
+          "label": "e_1",
+          "name": "e_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "e_1"
+          }
+        } ], [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ] ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "f_1",
+      "name": "f_1",
+      "type": "fork-join/v1",
+      "parameters": {
+        "branches": [ [ {
+          "label": "e_1",
+          "name": "e_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "e_1"
+          }
+        } ], [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ] ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "fork-join-end",
+  "position": {
+    "parent": "f_1",
+    "slot": "branches",
+    "branchIndex": 1
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "f_1",
+      "name": "f_1",
+      "type": "fork-join/v1",
+      "parameters": {
+        "branches": [ [ {
+          "label": "e_1",
+          "name": "e_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "e_1"
+          }
+        } ], [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ] ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "f_1",
+      "name": "f_1",
+      "type": "fork-join/v1",
+      "parameters": {
+        "branches": [ [ {
+          "label": "e_1",
+          "name": "e_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "e_1"
+          }
+        } ], [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        } ] ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "on-error-main-start",
+  "position": {
+    "parent": "o_1",
+    "slot": "main-branch",
+    "index": 0
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "o_1",
+      "name": "o_1",
+      "type": "on-error/v1",
+      "parameters": {
+        "main-branch": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ],
+        "on-error-branch": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "o_1",
+      "name": "o_1",
+      "type": "on-error/v1",
+      "parameters": {
+        "main-branch": [ {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ],
+        "on-error-branch": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "on-error-main-middle",
+  "position": {
+    "parent": "o_1",
+    "slot": "main-branch",
+    "index": 1
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "o_1",
+      "name": "o_1",
+      "type": "on-error/v1",
+      "parameters": {
+        "main-branch": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ],
+        "on-error-branch": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "o_1",
+      "name": "o_1",
+      "type": "on-error/v1",
+      "parameters": {
+        "main-branch": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ],
+        "on-error-branch": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "on-error-main-end",
+  "position": {
+    "parent": "o_1",
+    "slot": "main-branch"
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "o_1",
+      "name": "o_1",
+      "type": "on-error/v1",
+      "parameters": {
+        "main-branch": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ],
+        "on-error-branch": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "o_1",
+      "name": "o_1",
+      "type": "on-error/v1",
+      "parameters": {
+        "main-branch": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        } ],
+        "on-error-branch": [ ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "on-error-error-start",
+  "position": {
+    "parent": "o_1",
+    "slot": "on-error-branch",
+    "index": 0
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "o_1",
+      "name": "o_1",
+      "type": "on-error/v1",
+      "parameters": {
+        "main-branch": [ ],
+        "on-error-branch": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "o_1",
+      "name": "o_1",
+      "type": "on-error/v1",
+      "parameters": {
+        "main-branch": [ ],
+        "on-error-branch": [ {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "on-error-error-middle",
+  "position": {
+    "parent": "o_1",
+    "slot": "on-error-branch",
+    "index": 1
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "o_1",
+      "name": "o_1",
+      "type": "on-error/v1",
+      "parameters": {
+        "main-branch": [ ],
+        "on-error-branch": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "o_1",
+      "name": "o_1",
+      "type": "on-error/v1",
+      "parameters": {
+        "main-branch": [ ],
+        "on-error-branch": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "on-error-error-end",
+  "position": {
+    "parent": "o_1",
+    "slot": "on-error-branch"
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "o_1",
+      "name": "o_1",
+      "type": "on-error/v1",
+      "parameters": {
+        "main-branch": [ ],
+        "on-error-branch": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "o_1",
+      "name": "o_1",
+      "type": "on-error/v1",
+      "parameters": {
+        "main-branch": [ ],
+        "on-error-branch": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "graph-start",
+  "position": {
+    "parent": "g_1",
+    "slot": "nodes",
+    "index": 0
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "g_1",
+      "name": "g_1",
+      "type": "graph/v1",
+      "parameters": {
+        "nodes": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ],
+        "startNode": "a_1",
+        "transitions": [ {
+          "from": "a_1",
+          "to": "b_1"
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "g_1",
+      "name": "g_1",
+      "type": "graph/v1",
+      "parameters": {
+        "nodes": [ {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ],
+        "startNode": "a_1",
+        "transitions": [ {
+          "from": "a_1",
+          "to": "b_1"
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "graph-middle",
+  "position": {
+    "parent": "g_1",
+    "slot": "nodes",
+    "index": 1
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "g_1",
+      "name": "g_1",
+      "type": "graph/v1",
+      "parameters": {
+        "nodes": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ],
+        "startNode": "a_1",
+        "transitions": [ {
+          "from": "a_1",
+          "to": "b_1"
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "g_1",
+      "name": "g_1",
+      "type": "graph/v1",
+      "parameters": {
+        "nodes": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ],
+        "startNode": "a_1",
+        "transitions": [ {
+          "from": "a_1",
+          "to": "b_1"
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "graph-end",
+  "position": {
+    "parent": "g_1",
+    "slot": "nodes"
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "g_1",
+      "name": "g_1",
+      "type": "graph/v1",
+      "parameters": {
+        "nodes": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        } ],
+        "startNode": "a_1",
+        "transitions": [ {
+          "from": "a_1",
+          "to": "b_1"
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "g_1",
+      "name": "g_1",
+      "type": "graph/v1",
+      "parameters": {
+        "nodes": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 1,
+                "y": 1.5
+              }
+            }
+          }
+        }, {
+          "label": "b_1",
+          "name": "b_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "b_1"
+          },
+          "metadata": {
+            "ui": {
+              "nodePosition": {
+                "x": 2,
+                "y": 2.5
+              }
+            }
+          }
+        }, {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        } ],
+        "startNode": "a_1",
+        "transitions": [ {
+          "from": "a_1",
+          "to": "b_1"
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 9,
+            "y": 9.5
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "each",
+  "position": {
+    "parent": "e_9",
+    "slot": "iteratee"
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "e_9",
+      "name": "e_9",
+      "type": "each/v1",
+      "parameters": {
+        "items": "=a"
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "e_9",
+      "name": "e_9",
+      "type": "each/v1",
+      "parameters": {
+        "items": "=a",
+        "iteratee": {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "top-level-start",
+  "position": {
+    "before": "a_1"
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "a_1",
+      "name": "a_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "a_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 1,
+            "y": 1.5
+          }
+        }
+      }
+    }, {
+      "label": "b_1",
+      "name": "b_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "b_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 2,
+            "y": 2.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "x_1",
+      "name": "x_1",
+      "parameters": {
+        "text": "x_1"
+      },
+      "type": "logger/v1/info"
+    }, {
+      "label": "a_1",
+      "name": "a_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "a_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 1
+          }
+        }
+      }
+    }, {
+      "label": "b_1",
+      "name": "b_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "b_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 2
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "top-level-middle",
+  "position": {
+    "after": "a_1"
+  },
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "a_1",
+      "name": "a_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "a_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 1,
+            "y": 1.5
+          }
+        }
+      }
+    }, {
+      "label": "b_1",
+      "name": "b_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "b_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 2,
+            "y": 2.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "a_1",
+      "name": "a_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "a_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 1,
+            "y": 1.5
+          }
+        }
+      }
+    }, {
+      "label": "x_1",
+      "name": "x_1",
+      "parameters": {
+        "text": "x_1"
+      },
+      "type": "logger/v1/info"
+    }, {
+      "label": "b_1",
+      "name": "b_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "b_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 2
+          }
+        }
+      }
+    } ]
+  }
+}, {
+  "name": "top-level-end",
+  "task": {
+    "label": "x_1",
+    "name": "x_1",
+    "type": "logger/v1/info",
+    "parameters": {
+      "text": "x_1"
+    }
+  },
+  "before": {
+    "tasks": [ {
+      "label": "a_1",
+      "name": "a_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "a_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 1,
+            "y": 1.5
+          }
+        }
+      }
+    }, {
+      "label": "b_1",
+      "name": "b_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "b_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 2,
+            "y": 2.5
+          }
+        }
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "a_1",
+      "name": "a_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "a_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 1,
+            "y": 1.5
+          }
+        }
+      }
+    }, {
+      "label": "b_1",
+      "name": "b_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "b_1"
+      },
+      "metadata": {
+        "ui": {
+          "nodePosition": {
+            "x": 2,
+            "y": 2.5
+          }
+        }
+      }
+    }, {
+      "label": "x_1",
+      "name": "x_1",
+      "parameters": {
+        "text": "x_1"
+      },
+      "type": "logger/v1/info"
+    } ]
+  }
+} ]

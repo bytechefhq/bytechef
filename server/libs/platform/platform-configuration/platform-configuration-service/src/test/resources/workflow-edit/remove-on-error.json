@@ -1,0 +1,88 @@
+{
+  "node": "x_1",
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "o_1",
+      "name": "o_1",
+      "type": "on-error/v1",
+      "parameters": {
+        "main-branch": [ {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }, {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          }
+        } ],
+        "on-error-branch": [ {
+          "label": "e_1",
+          "name": "e_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "e_1"
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "o_1",
+      "name": "o_1",
+      "type": "on-error/v1",
+      "parameters": {
+        "main-branch": [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          }
+        } ],
+        "on-error-branch": [ {
+          "label": "e_1",
+          "name": "e_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "e_1"
+          }
+        } ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      }
+    } ]
+  }
+}

@@ -1072,7 +1072,7 @@ test.describe('@live AI Hub configuration', () => {
         await test.step('Assert the navigation and the routes', async () => {
             await page.goto('/automation');
 
-            await page.waitForURL((url) => url.pathname === (hubOn ? AI_HUB_PATH : '/automation/projects'));
+            await page.waitForURL((url) => url.pathname === '/automation/projects');
 
             const aiHubLinks = page
                 .getByRole('navigation', {name: 'Main navigation'})

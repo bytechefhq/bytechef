@@ -53,6 +53,11 @@ vi.mock('fetch-intercept', () => ({
     },
 }));
 
+const TEST_RUN_RESUME_PATHS = [
+    '/api/platform/internal/ai-agent-tests/42/resume',
+    '/api/platform/internal/workflow-tests/42/resume',
+];
+
 function createMockResponse(overrides: Record<string, unknown> = {}) {
     const jsonData = overrides.jsonData ?? {};
     const jsonRejects = overrides.jsonRejects ?? false;
@@ -537,6 +542,62 @@ describe('useFetchInterceptor (embedded)', () => {
                 'Error',
                 expect.objectContaining({description: 'Tool failed\nWorkflow not found'})
             );
+        });
+    });
+
+    describe('response interceptor - refused test run resume', () => {
+        it.each(TEST_RUN_RESUME_PATHS)('skips the toast for %s and still toasts another internal url', async (path) => {
+            renderHook(() => useFetchInterceptor());
+
+            for (const status of [403, 410, 500]) {
+                hoisted.registeredHandlers!.response(
+                    createMockResponse({jsonRejects: true, status, url: `http://localhost${path}`})
+                );
+            }
+
+            hoisted.registeredHandlers!.response(
+                createMockResponse({
+                    jsonRejects: true,
+                    status: 503,
+                    url: 'http://localhost/api/platform/internal/workflow-tests/42/attach',
+                })
+            );
+
+            await waitFor(() =>
+                expect(hoisted.toastError).toHaveBeenCalledWith('Request failed with status 503', expect.anything())
+            );
+
+            expect(hoisted.toastError).toHaveBeenCalledTimes(1);
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+        });
+
+        it.each(TEST_RUN_RESUME_PATHS)('keeps the auth state on a 403 for %s only', async (path) => {
+            renderHook(() => useFetchInterceptor());
+
+            hoisted.registeredHandlers!.response(
+                createMockResponse({jsonRejects: true, status: 403, url: `http://localhost${path}`})
+            );
+            hoisted.registeredHandlers!.response(
+                createMockResponse({
+                    jsonRejects: true,
+                    status: 403,
+                    url: 'http://localhost/api/platform/internal/workflow-tests/42/attach',
+                })
+            );
+
+            await waitFor(() => expect(hoisted.clearCurrentWorkspaceId).toHaveBeenCalled());
+
+            expect(hoisted.clearAuthentication).toHaveBeenCalledTimes(1);
+            expect(hoisted.clearCurrentEnvironmentId).toHaveBeenCalledTimes(1);
+            expect(hoisted.clearCurrentWorkspaceId).toHaveBeenCalledTimes(1);
+        });
+
+        it.each(TEST_RUN_RESUME_PATHS)('still clears the auth state on a 401 for %s', (path) => {
+            renderHook(() => useFetchInterceptor());
+
+            hoisted.registeredHandlers!.response(createMockResponse({status: 401, url: `http://localhost${path}`}));
+
+            expect(hoisted.clearAuthentication).toHaveBeenCalledTimes(1);
         });
     });
 

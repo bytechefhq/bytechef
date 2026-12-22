@@ -16,13 +16,23 @@
 
 package com.bytechef.platform.workflow.validator.outline;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
+ * @param label             the slot as the outline shows it, such as {@code caseTrue} or {@code branches[1]}
+ * @param slotName          the label without the index of a branch
+ * @param containerJsonNode the array that holds the tasks, or the parameters when the slot holds a single task
+ * @param key               the name of the parameter that holds the single task, otherwise {@code null}
+ * @param tasks             the tasks
+ *
  * @author Ivica Cardic
  */
-public record NestedTaskGroup(String label, List<JsonNode> tasks) {
+@SuppressFBWarnings("EI")
+public record NestedTaskGroup(
+    String label, String slotName, JsonNode containerJsonNode, @Nullable String key, List<JsonNode> tasks) {
 
     public NestedTaskGroup {
         tasks = List.copyOf(tasks);

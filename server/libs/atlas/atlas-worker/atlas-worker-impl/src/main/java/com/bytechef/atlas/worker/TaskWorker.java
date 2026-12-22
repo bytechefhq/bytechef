@@ -241,8 +241,7 @@ public class TaskWorker {
 
             return taskExecution;
         } finally {
-            // finalize tasks
-            executeSubTasks(Validate.notNull(taskExecution.getJobId(), "id"), taskExecution.getFinalize(), context);
+            executeFinalizeTasks(taskExecution, context);
         }
     }
 
@@ -271,8 +270,7 @@ public class TaskWorker {
 
             return output;
         } finally {
-            // finalize tasks
-            executeSubTasks(Validate.notNull(taskExecution.getJobId(), "id"), taskExecution.getFinalize(), context);
+            executeFinalizeTasks(taskExecution, context);
         }
     }
 
@@ -282,6 +280,20 @@ public class TaskWorker {
         }
 
         taskExecution.evaluate(context, evaluator);
+    }
+
+    private void executeFinalizeTasks(TaskExecution taskExecution, Map<String, Object> context) throws Exception {
+        boolean interrupted = Thread.interrupted();
+
+        try {
+            executeSubTasks(Validate.notNull(taskExecution.getJobId(), "id"), taskExecution.getFinalize(), context);
+        } finally {
+            if (interrupted) {
+                Thread thread = Thread.currentThread();
+
+                thread.interrupt();
+            }
+        }
     }
 
     private void executeSubTasks(

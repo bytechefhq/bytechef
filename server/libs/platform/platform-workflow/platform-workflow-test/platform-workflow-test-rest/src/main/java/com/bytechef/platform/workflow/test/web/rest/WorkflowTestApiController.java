@@ -23,7 +23,7 @@ import com.bytechef.commons.util.MapUtils;
 import com.bytechef.commons.util.StringUtils;
 import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
-import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.facade.TestRunResumeOutcome;
@@ -75,25 +75,25 @@ public class WorkflowTestApiController implements WorkflowTestApi {
     private final Cache<String, List<SseEmitter.SseEventBuilder>> pendingEvents = createCache();
     private final Cache<String, String> resumedStreamKeys = createCache();
     private final Cache<String, CompletableFuture<WorkflowTestExecutionDTO>> workflowExecutions = createCache();
-    private final TempFileStorage tempFileStorage;
+    private final EditorTempFileStorage editorTempFileStorage;
     private final TestWorkflowExecutor testWorkflowExecutor;
     private final WorkflowService workflowService;
 
     @Autowired
     @SuppressFBWarnings("EI")
     public WorkflowTestApiController(
-        TempFileStorage tempFileStorage, TestWorkflowExecutor testWorkflowExecutor,
+        EditorTempFileStorage editorTempFileStorage, TestWorkflowExecutor testWorkflowExecutor,
         WorkflowService workflowService) {
 
-        this(tempFileStorage, testWorkflowExecutor, workflowService, 100);
+        this(editorTempFileStorage, testWorkflowExecutor, workflowService, 100);
     }
 
     @SuppressFBWarnings("EI")
     public WorkflowTestApiController(
-        TempFileStorage tempFileStorage, TestWorkflowExecutor testWorkflowExecutor,
+        EditorTempFileStorage editorTempFileStorage, TestWorkflowExecutor testWorkflowExecutor,
         WorkflowService workflowService, int maxPendingEvents) {
 
-        this.tempFileStorage = tempFileStorage;
+        this.editorTempFileStorage = editorTempFileStorage;
         this.testWorkflowExecutor = testWorkflowExecutor;
         this.workflowService = workflowService;
         this.maxPendingEvents = Math.max(1, maxPendingEvents);
@@ -175,7 +175,7 @@ public class WorkflowTestApiController implements WorkflowTestApi {
     public ResponseEntity<SseEmitter> resumeWorkflowTest(
         @PathVariable String jobId, @RequestBody Map<String, Object> resumeData) {
 
-        if (!jobId.matches("\\d+")) {
+        if (!JobIds.isJobId(jobId)) {
             return ResponseEntity.badRequest()
                 .build();
         }
@@ -214,7 +214,7 @@ public class WorkflowTestApiController implements WorkflowTestApi {
     @Override
     @PostMapping(value = "/workflow-tests/{jobId}/stop")
     public ResponseEntity<Void> stopWorkflowTest(@PathVariable String jobId) {
-        if (!jobId.matches("\\d+")) {
+        if (!JobIds.isJobId(jobId)) {
             return ResponseEntity.badRequest()
                 .build();
         }
@@ -260,7 +260,7 @@ public class WorkflowTestApiController implements WorkflowTestApi {
                 if (triggerInputs.containsKey("attachments")) {
                     try {
                         triggerInputs.put(
-                            "attachments", TestAttachmentUtils.getFileEntries(tempFileStorage, triggerInputs));
+                            "attachments", TestAttachmentUtils.getFileEntries(editorTempFileStorage, triggerInputs));
                     } catch (Exception exception) {
                         throw new IllegalArgumentException("Failed to process test attachments", exception);
                     }

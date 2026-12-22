@@ -367,6 +367,16 @@ export enum AiAgentScenarioType {
   SingleTurn = 'SINGLE_TURN'
 }
 
+export type AiAgentSearchResult = SearchResult & {
+  __typename?: 'AiAgentSearchResult';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  projectId: Scalars['ID']['output'];
+  projectName: Scalars['String']['output'];
+  type: SearchAssetType;
+};
+
 export type AiAgentVersion = {
   __typename?: 'AiAgentVersion';
   description?: Maybe<Scalars['String']['output']>;
@@ -1747,6 +1757,16 @@ export enum DataSyncElementKind {
   Processor = 'PROCESSOR',
   Source = 'SOURCE'
 }
+
+export type DataSyncSearchResult = SearchResult & {
+  __typename?: 'DataSyncSearchResult';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  projectId: Scalars['ID']['output'];
+  projectName: Scalars['String']['output'];
+  type: SearchAssetType;
+};
 
 export enum DataSyncTriggerType {
   Manual = 'MANUAL',
@@ -7018,10 +7038,12 @@ export type ScriptTestExecution = {
 
 export enum SearchAssetType {
   A2AServer = 'A2A_SERVER',
+  AiAgent = 'AI_AGENT',
   ApiCollection = 'API_COLLECTION',
   ApiEndpoint = 'API_ENDPOINT',
   AssetFile = 'ASSET_FILE',
   Connection = 'CONNECTION',
+  DataSync = 'DATA_SYNC',
   DataTable = 'DATA_TABLE',
   Deployment = 'DEPLOYMENT',
   KnowledgeBase = 'KNOWLEDGE_BASE',
@@ -7521,6 +7543,7 @@ export type WorkflowSearchResult = SearchResult & {
   label: Scalars['String']['output'];
   name: Scalars['String']['output'];
   projectId: Scalars['ID']['output'];
+  projectName: Scalars['String']['output'];
   type: SearchAssetType;
 };
 

@@ -632,6 +632,205 @@ class ManagementMcpWorkflowAuthoringIntTest {
     }
 
     @Test
+    void testRemovesANodeOnlyTogetherWithItsReferences() {
+        String definition = definition("slack/v1/sendChannelMessage").replace(
+            "\"tasks\":[",
+            "\"tasks\":[{\"label\":\"Read\",\"name\":\"slack_1\",\"type\":\"slack/v1/sendChannelMessage\"," +
+                "\"parameters\":{\"channel\":\"" + SLACK_CHANNEL_ID + "\",\"text\":\"First\"}},");
+
+        String referencingDefinition = definition.replace("Hello from an MCP client", "Sent ${slack_1.ts}");
+
+        ToolResult createResult = callTool(
+            "createProjectWorkflow",
+            Map.of("projectId", projectId, "name", "Notify Slack", "definition", referencingDefinition));
+
+        assertThat(createResult.error()).as(createResult.text())
+            .isFalse();
+
+        String workflowId = (String) JsonUtils.readMap(createResult.text())
+            .get("workflow_id");
+
+        int version = getWorkflowVersion(workflowId);
+        Map<String, ?> removeOperation = Map.of("op", "REMOVE_NODE", "node", "slack_1");
+
+        ToolResult refusedResult = callTool(
+            "updateWorkflow",
+            Map.of("workflowId", workflowId, "version", version, "operations", List.of(removeOperation)));
+
+        assertThat(refusedResult.error()).as(refusedResult.text())
+            .isTrue();
+        assertThat(refusedResult.text()).startsWith("Nothing was saved")
+            .contains("Task 'slack_1' doesn't exist");
+        assertThat(getWorkflowTasks(workflowId)).hasSize(2);
+        assertThat(getWorkflowVersion(workflowId)).isEqualTo(version);
+
+        ToolResult savedResult = callTool(
+            "updateWorkflow",
+            Map.of(
+                "workflowId", workflowId, "version", version, "operations",
+                List.of(
+                    removeOperation,
+                    Map.of("op", "SET_PARAMETERS", "node", SLACK_NODE_NAME, "values", Map.of("text", "Sent")))));
+
+        assertThat(savedResult.error()).as(savedResult.text())
+            .isFalse();
+
+        Map<String, ?> savedResultMap = JsonUtils.readMap(savedResult.text());
+
+        assertThat(savedResultMap.get("removed")).isEqualTo(List.of("slack_1"));
+        assertThat(savedResultMap.get("changed")).isEqualTo(List.of(SLACK_NODE_NAME));
+        assertThat(getWorkflowTasks(workflowId)).hasSize(1);
+        assertThat(getWorkflowVersion(workflowId)).isEqualTo(version + 1);
+    }
+
+    @Test
+    void testAddsAndReplacesATaskWithOperations() {
+        ToolResult createResult = callTool(
+            "createProjectWorkflow",
+            Map.of(
+                "projectId", projectId, "name", "Notify Slack", "definition",
+                definition("slack/v1/sendChannelMessage")));
+
+        assertThat(createResult.error()).as(createResult.text())
+            .isFalse();
+
+        String workflowId = (String) JsonUtils.readMap(createResult.text())
+            .get("workflow_id");
+
+        int version = getWorkflowVersion(workflowId);
+
+        Map<String, ?> task = Map.of(
+            "type", "slack/v1/sendChannelMessage", "parameters",
+            Map.of("channel", SLACK_CHANNEL_ID, "text", "First"));
+
+        ToolResult addResult = callTool(
+            "updateWorkflow",
+            Map.of(
+                "workflowId", workflowId, "version", version, "operations",
+                List.of(Map.of("op", "PUT_TASK", "task", task, "position", Map.of("before", SLACK_NODE_NAME)))));
+
+        assertThat(addResult.error()).as(addResult.text())
+            .isFalse();
+
+        List<?> created = (List<?>) JsonUtils.readMap(addResult.text())
+            .get("created");
+
+        assertThat(created).hasSize(1);
+        assertThat(getWorkflowTasks(workflowId)).hasSize(2);
+
+        String createdName = (String) created.getFirst();
+
+        ToolResult refusedResult = callTool(
+            "updateWorkflow",
+            Map.of(
+                "workflowId", workflowId, "version", version + 1, "operations",
+                List.of(
+                    Map.of(
+                        "op", "PUT_TASK", "task",
+                        Map.of(
+                            "name", createdName, "type", "slack/v1/sendChannelMessage", "parameters",
+                            Map.of("chanel", "x"))))));
+
+        assertThat(refusedResult.error()).as(refusedResult.text())
+            .isTrue();
+        assertThat(refusedResult.text()).startsWith(
+            "Nothing was saved: operations[0]: '" + createdName + "' has no parameter 'chanel'");
+
+        ToolResult replaceResult = callTool(
+            "updateWorkflow",
+            Map.of(
+                "workflowId", workflowId, "version", version + 1, "operations",
+                List.of(
+                    Map.of(
+                        "op", "PUT_TASK", "task",
+                        Map.of(
+                            "name", createdName, "type", "slack/v1/sendChannelMessage", "parameters",
+                            Map.of("channel", SLACK_CHANNEL_ID, "text", "Second"))))));
+
+        assertThat(replaceResult.error()).as(replaceResult.text())
+            .isFalse();
+        assertThat(JsonUtils.readMap(replaceResult.text())
+            .get("changed")).isEqualTo(List.of(createdName));
+        assertThat(getWorkflowTasks(workflowId)).hasSize(2);
+        assertThat(getWorkflowVersion(workflowId)).isEqualTo(version + 2);
+    }
+
+    @Test
+    void testUpdateWorkflowPutsClusterElements() {
+        ToolResult createResult = callTool(
+            "createProjectWorkflow",
+            Map.of(
+                "projectId", projectId, "name", "Agent", "definition", definition("slack/v1/sendChannelMessage")));
+
+        assertThat(createResult.error()).as(createResult.text())
+            .isFalse();
+
+        String workflowId = (String) JsonUtils.readMap(createResult.text())
+            .get("workflow_id");
+
+        int version = getWorkflowVersion(workflowId);
+
+        ToolResult addResult = callTool(
+            "updateWorkflow",
+            Map.of(
+                "workflowId", workflowId, "version", version, "operations",
+                List.of(
+                    Map.of(
+                        "op", "PUT_TASK", "task",
+                        Map.of(
+                            "name", "aiAgent_1", "type", "aiAgent/v1/chat", "parameters",
+                            Map.of(
+                                "format", "SIMPLE", "userPrompt", "Hi", "response", Map.of("responseFormat", "TEXT")))),
+                    putClusterElement(
+                        "model",
+                        Map.of(
+                            "name", "model_1", "type", "openAi/v1/model", "parameters", Map.of("model", "gpt-5.1"))),
+                    putClusterElement(
+                        "tools", Map.of(
+                            "type", "aiAgentUtils/v1/approvalToolGate", "name", "gate_1", "parameters",
+                            Map.of("name", "Approval"))))));
+
+        assertThat(addResult.error()).as(addResult.text())
+            .isFalse();
+        assertThat((List<?>) JsonUtils.readMap(addResult.text())
+            .get("created")).isEqualTo(List.of("aiAgent_1", "model_1", "gate_1"));
+
+        ToolResult refusedResult = callTool(
+            "updateWorkflow",
+            Map.of(
+                "workflowId", workflowId, "version", version + 1, "operations",
+                List.of(putClusterElement("model", Map.of("type", "anthropic/v1/model")))));
+
+        assertThat(refusedResult.error()).as(refusedResult.text())
+            .isTrue();
+        assertThat(refusedResult.text()).startsWith(
+            "Nothing was saved: operations[0]: 'model' of 'aiAgent_1' already holds 'model_1'");
+
+        ToolResult replaceResult = callTool(
+            "updateWorkflow",
+            Map.of(
+                "workflowId", workflowId, "version", version + 1, "operations",
+                List.of(
+                    putClusterElement(
+                        "model",
+                        Map.of(
+                            "name", "model_1", "type", "anthropic/v1/model", "parameters",
+                            Map.of("model", "claude-opus-5-6", "maxTokens", 1024))))));
+
+        assertThat(replaceResult.error()).as(replaceResult.text())
+            .isFalse();
+        assertThat(JsonUtils.readMap(replaceResult.text())
+            .get("changed")).isEqualTo(List.of("model_1"));
+        assertThat(getWorkflowVersion(workflowId)).isEqualTo(version + 2);
+    }
+
+    private static Map<String, Object> putClusterElement(String clusterElementType, Map<String, Object> element) {
+        return Map.of(
+            "op", "PUT_CLUSTER_ELEMENT", "node", "aiAgent_1", "clusterElementType", clusterElementType, "element",
+            element);
+    }
+
+    @Test
     void testLookupPropertyOptionsResolvesOptionsWithAConnectionOfTheCallersWorkspace() {
         doReturn(List.of(new Option(ComponentDsl.option("general", SLACK_CHANNEL_ID))))
             .when(actionDefinitionFacade)

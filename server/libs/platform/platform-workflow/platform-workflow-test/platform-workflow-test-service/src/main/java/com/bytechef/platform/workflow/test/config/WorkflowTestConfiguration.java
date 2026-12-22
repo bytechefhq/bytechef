@@ -53,7 +53,7 @@ import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
-import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
@@ -68,6 +68,8 @@ import com.bytechef.platform.workflow.test.facade.AiAgentTestFacade;
 import com.bytechef.platform.workflow.test.facade.AiAgentTestFacadeImpl;
 import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutor;
 import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutorImpl;
+import com.bytechef.platform.workflow.test.registry.TransientTestWorkflows;
+import com.bytechef.platform.workflow.test.service.TransientTestWorkflowService;
 import com.bytechef.task.dispatcher.approval.WaitForApprovalTaskDispatcher;
 import com.bytechef.task.dispatcher.branch.BranchTaskDispatcher;
 import com.bytechef.task.dispatcher.branch.completion.BranchTaskCompletionHandler;
@@ -111,13 +113,19 @@ public class WorkflowTestConfiguration {
 
     @Bean
     AiAgentTestFacade aiAgentTestFacade(
-        ActionDefinitionFacade actionDefinitionFacade, Evaluator evaluator, TempFileStorage tempFileStorage,
+        ActionDefinitionFacade actionDefinitionFacade, Evaluator evaluator, EditorTempFileStorage editorTempFileStorage,
+        TestWorkflowExecutor testWorkflowExecutor, TransientTestWorkflows transientTestWorkflows,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         return new AiAgentTestFacadeImpl(
-            actionDefinitionFacade, evaluator, tempFileStorage, workflowNodeOutputFacade, workflowService,
-            workflowTestConfigurationService);
+            actionDefinitionFacade, evaluator, editorTempFileStorage, testWorkflowExecutor, transientTestWorkflows,
+            workflowNodeOutputFacade, workflowService, workflowTestConfigurationService);
+    }
+
+    @Bean
+    TransientTestWorkflows transientTestWorkflows() {
+        return new TransientTestWorkflows();
     }
 
     @Bean
@@ -129,8 +137,9 @@ public class WorkflowTestConfiguration {
         SubflowResolver subflowResolver,
         TaskDispatcherDefinitionService taskDispatcherDefinitionService,
         @Qualifier("syncWorkerExecutor") TaskExecutor syncWorkerExecutor,
-        TaskHandlerRegistry taskHandlerRegistry, WorkflowNodeOutputFacade workflowNodeOutputFacade,
-        WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService) {
+        TaskHandlerRegistry taskHandlerRegistry, TransientTestWorkflows transientTestWorkflows,
+        WorkflowNodeOutputFacade workflowNodeOutputFacade, WorkflowService workflowService,
+        WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         ContextService contextService = executionServiceFactory.createContextService(new InMemoryContextRepository());
         CounterService counterService = executionServiceFactory.createCounterService(new InMemoryCounterRepository());
@@ -147,6 +156,7 @@ public class WorkflowTestConfiguration {
 
         ApplicationEventPublisher coordinatorEventPublisher = createEventPublisher(asyncMessageBroker);
         TaskStateFacade taskStateFacade = new InMemoryTaskStateFacade();
+        WorkflowService testWorkflowService = new TransientTestWorkflowService(transientTestWorkflows, workflowService);
 
         return new TestWorkflowExecutorImpl(
             componentDefinitionService, contextService, evaluator, jobService,
@@ -165,10 +175,11 @@ public class WorkflowTestConfiguration {
                 getTaskDispatcherResolverFactories(
                     subflowAiAgentDataSource, contextService, counterService, evaluator,
                     coordinatorEventPublisher, jobFacadeFactory, jobService, subflowResolver, taskExecutionService,
-                    taskFileStorage, workflowService),
-                taskExecutionService, syncWorkerExecutor, taskHandlerRegistry, taskFileStorage, 300, workflowService),
-            taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
-            workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade);
+                    taskFileStorage, testWorkflowService),
+                taskExecutionService, syncWorkerExecutor, taskHandlerRegistry, taskFileStorage, 300,
+                testWorkflowService),
+            taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, testWorkflowService,
+            workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade, transientTestWorkflows);
     }
 
     private static ApplicationEventPublisher createEventPublisher(MessageBroker messageBroker) {

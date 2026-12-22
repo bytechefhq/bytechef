@@ -17,8 +17,10 @@
 package com.bytechef.automation.configuration.tool.model;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SequencedMap;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.annotation.ToolParam;
 
@@ -27,12 +29,27 @@ import org.springframework.ai.tool.annotation.ToolParam;
  */
 @SuppressFBWarnings("EI")
 public record WorkflowOperationInput(
-    @ToolParam(description = "SET_PARAMETERS or DELETE_PARAMETERS") WorkflowOperationType op,
-    @ToolParam(description = "The name of the trigger, task or cluster element to change") String node,
+    @ToolParam(
+        description = "SET_PARAMETERS, DELETE_PARAMETERS, REMOVE_NODE, PUT_TASK or PUT_CLUSTER_ELEMENT") WorkflowOperationType op,
+    @ToolParam(
+        required = false,
+        description = "The name of the trigger, task or cluster element to change, of the task or cluster element to remove, or, for PUT_CLUSTER_ELEMENT, of the node that holds the element. Not for PUT_TASK") @Nullable String node,
     @ToolParam(
         required = false,
         description = "SET_PARAMETERS: the new values by parameter path. Quote a key that contains a dot: headers['X.Y']") @Nullable Map<String, Object> values,
     @ToolParam(
         required = false,
-        description = "DELETE_PARAMETERS: the parameter paths to delete") @Nullable List<String> paths) {
+        description = "DELETE_PARAMETERS: the parameter paths to delete") @Nullable List<String> paths,
+    @ToolParam(
+        required = false,
+        description = "PUT_TASK: the task with type and parameters. With the name of an existing task it replaces that task; otherwise it is added") @Nullable LinkedHashMap<String, Object> task,
+    @ToolParam(
+        required = false,
+        description = "PUT_TASK: where a new task goes: after, before, or parent with slot. Omit it to add at the end") @Nullable WorkflowTaskPositionInput position,
+    @ToolParam(
+        required = false,
+        description = "PUT_CLUSTER_ELEMENT: the slot of node, such as model, tools or chatMemory") @Nullable String clusterElementType,
+    @ToolParam(
+        required = false,
+        description = "PUT_CLUSTER_ELEMENT: the cluster element with type and parameters. With the name of an existing element of that slot it replaces it; otherwise it is added") @Nullable SequencedMap<String, Object> element) {
 }

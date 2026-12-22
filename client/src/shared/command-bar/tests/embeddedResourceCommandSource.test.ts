@@ -84,6 +84,8 @@ describe('embeddedResourceCommandSource', () => {
 
         expect(resultCommand).toEqual({
             actions: [{to: '/embedded/connected-users?connectedUserId=7', type: 'navigate'}],
+            group: 'Connected Users',
+            icon: expect.anything(),
             id: 'embedded-resource.CONNECTED_USER.7',
             subtitle: 'ann@example.com',
             title: 'Ann',
@@ -102,5 +104,24 @@ describe('embeddedResourceCommandSource', () => {
 
         expect(resultCommand.actions).toEqual([{to: '/embedded/mcp-servers2?mcpServerId=3', type: 'navigate'}]);
         expect(resultCommand.subtitle).toBeUndefined();
+    });
+
+    it('searches every resource type in one request, only in Embedded mode', async () => {
+        fetcherMock.mockReturnValue(async () => ({
+            embeddedSearch: [{id: '1', name: 'Slack', type: EmbeddedSearchAssetType.Integration}],
+        }));
+
+        const signal = new AbortController().signal;
+
+        const [result] = await embeddedResourceCommandSource.search!('sl', signal, context);
+
+        expect(result).toMatchObject({group: 'Integrations', title: 'Slack'});
+        expect(fetcherMock.mock.calls[0][1].types).toHaveLength(EMBEDDED_RESOURCE_COMMAND_DESCRIPTORS.length);
+
+        fetcherMock.mockClear();
+
+        await embeddedResourceCommandSource.search!('sl', signal, {...context, platformMode: PlatformType.AUTOMATION});
+
+        expect(fetcherMock).not.toHaveBeenCalled();
     });
 });

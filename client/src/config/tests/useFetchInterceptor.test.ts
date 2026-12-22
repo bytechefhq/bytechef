@@ -55,6 +55,11 @@ vi.mock('fetch-intercept', () => ({
     },
 }));
 
+const TEST_RUN_RESUME_PATHS = [
+    '/api/platform/internal/ai-agent-tests/42/resume',
+    '/api/platform/internal/workflow-tests/42/resume',
+];
+
 function createMockResponse(overrides: Record<string, unknown> = {}) {
     const jsonData = overrides.jsonData ?? {};
     const jsonRejects = overrides.jsonRejects ?? false;
@@ -1378,6 +1383,96 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
             expect(hoisted.clearCurrentWorkspaceId).not.toHaveBeenCalled();
             expect(hoisted.navigate).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('response interceptor - refused test run resume', () => {
+        it.each(TEST_RUN_RESUME_PATHS)('skips the toast for %s and still toasts another internal url', async (path) => {
+            renderHook(() => useFetchInterceptor());
+
+            for (const status of [403, 410, 500]) {
+                hoisted.registeredHandlers!.response(
+                    createMockResponse({jsonRejects: true, status, url: `http://localhost${path}`})
+                );
+            }
+
+            hoisted.registeredHandlers!.response(
+                createMockResponse({
+                    jsonRejects: true,
+                    status: 503,
+                    url: 'http://localhost/api/platform/internal/workflow-tests/42/attach',
+                })
+            );
+
+            await waitFor(() =>
+                expect(hoisted.toastError).toHaveBeenCalledWith('Request failed with status 503', expect.anything())
+            );
+
+            expect(hoisted.toastError).toHaveBeenCalledTimes(1);
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+        });
+
+        it.each(TEST_RUN_RESUME_PATHS)('still clears the authentication on a 401 for %s', (path) => {
+            renderHook(() => useFetchInterceptor());
+
+            hoisted.registeredHandlers!.response(createMockResponse({status: 401, url: `http://localhost${path}`}));
+
+            expect(hoisted.clearAuthentication).toHaveBeenCalledTimes(1);
+            expect(hoisted.navigate).toHaveBeenCalledWith('/login');
+        });
+    });
+
+    describe('csrf-aware fetch wrapper - refused test run resume', () => {
+        let originalFetch: typeof window.fetch;
+
+        const fetchWithResponses = (path: string, replayStatus: number) => {
+            const innerFetch = vi
+                .fn()
+                .mockResolvedValueOnce(new Response(null, {status: 403}))
+                .mockResolvedValueOnce(new Response(null, {status: 200}))
+                .mockResolvedValueOnce(new Response(null, {status: replayStatus}));
+
+            window.fetch = innerFetch as unknown as typeof window.fetch;
+
+            renderHook(() => useFetchInterceptor());
+
+            return {innerFetch, response: window.fetch(path, {body: '{"approved":true}', method: 'POST'})};
+        };
+
+        beforeEach(() => {
+            originalFetch = window.fetch;
+        });
+
+        afterEach(() => {
+            window.fetch = originalFetch;
+        });
+
+        it.each(TEST_RUN_RESUME_PATHS)('gives the caller a 403 that remains after the replay of %s', async (path) => {
+            const {innerFetch, response} = fetchWithResponses(path, 403);
+
+            expect((await response).status).toBe(403);
+            expect(innerFetch).toHaveBeenCalledTimes(3);
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+            expect(hoisted.clearCurrentWorkspaceId).not.toHaveBeenCalled();
+            expect(hoisted.navigate).not.toHaveBeenCalled();
+        });
+
+        it.each(TEST_RUN_RESUME_PATHS)('replays %s once after a csrf 403', async (path) => {
+            const {innerFetch, response} = fetchWithResponses(path, 200);
+
+            expect((await response).status).toBe(200);
+            expect(innerFetch).toHaveBeenCalledTimes(3);
+            expect(innerFetch).toHaveBeenNthCalledWith(2, '/api/account', {method: 'GET'});
+            expect(innerFetch).toHaveBeenNthCalledWith(3, path, {body: '{"approved":true}', method: 'POST'});
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+        });
+
+        it('still logs out when a 403 remains after the replay of another test run url', async () => {
+            const {response} = fetchWithResponses('/api/platform/internal/workflow-tests/42/attach', 403);
+
+            expect((await response).status).toBe(403);
+            expect(hoisted.clearAuthentication).toHaveBeenCalledTimes(1);
+            expect(hoisted.navigate).toHaveBeenCalledWith('/login');
         });
     });
 

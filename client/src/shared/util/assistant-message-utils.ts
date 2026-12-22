@@ -42,10 +42,10 @@ export interface ResumeFailureI {
 }
 
 export interface ToolExecutionEventI {
-    confidence: string;
+    confidence: string | null;
     inputs: Record<string, unknown>;
     output: unknown;
-    reasoning: string;
+    reasoning: string | null;
     toolName: string;
 }
 

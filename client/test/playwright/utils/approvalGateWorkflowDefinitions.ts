@@ -58,7 +58,7 @@ export function buildApprovalGate({
     expiresInUnit,
     label,
     name,
-    nodeName = 'approvalGate_1',
+    nodeName = 'approvalToolGate_1',
     tools,
 }: ApprovalGateI): Record<string, unknown> {
     return {
@@ -69,7 +69,7 @@ export function buildApprovalGate({
             name,
             ...(expiresIn ? {approvalExpiresIn: expiresIn, approvalExpiresInUnit: expiresInUnit} : {}),
         },
-        type: 'aiAgentUtils/v1/approvalGate',
+        type: 'aiAgentUtils/v1/approvalToolGate',
     };
 }
 
