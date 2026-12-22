@@ -21,6 +21,7 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.cache.SharedCaches;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -34,6 +35,7 @@ import com.bytechef.platform.coordinator.event.listener.WebhookTaskStartedApplic
 import com.bytechef.platform.coordinator.metrics.JobExecutionCounter;
 import com.bytechef.platform.coordinator.monitor.ApprovalExpiryMonitor;
 import com.bytechef.platform.coordinator.notification.NotificationHandlerContexts;
+import com.bytechef.platform.coordinator.notification.NotificationThrottle;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.notification.delivery.WebhookDeliveryService;
 import com.bytechef.platform.notification.handler.NotificationHandlerRegistry;
@@ -45,9 +47,11 @@ import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -59,6 +63,7 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnCoordinator
 public class PlatformCoordinatorConfiguration {
 
+    private final Duration failureNotificationThrottleWindow;
     private final JobService jobService;
     private final NotificationHandlerRegistry notificationHandlerRegistry;
     private final NotificationSenderRegistry notificationSenderRegistry;
@@ -71,6 +76,11 @@ public class PlatformCoordinatorConfiguration {
         NotificationHandlerRegistry notificationHandlerRegistry, NotificationSenderRegistry notificationSenderRegistry,
         NotificationService notificationService) {
 
+        ApplicationProperties.Mail mail = applicationProperties.getMail();
+
+        Duration throttleWindow = mail.getFailureNotificationThrottleWindow();
+
+        this.failureNotificationThrottleWindow = throttleWindow == null ? Duration.ZERO : throttleWindow;
         this.jobService = jobService;
         this.notificationHandlerRegistry = notificationHandlerRegistry;
         this.notificationSenderRegistry = notificationSenderRegistry;
@@ -111,11 +121,30 @@ public class PlatformCoordinatorConfiguration {
 
     @Bean
     NotificationJobStatusApplicationEventListener jobStatusApplicationEventListener(
-        Optional<JobExecutionCounter> jobExecutionCounter, NotificationHandlerContexts notificationHandlerContexts) {
+        Optional<JobExecutionCounter> jobExecutionCounter, NotificationHandlerContexts notificationHandlerContexts,
+        NotificationThrottle notificationThrottle) {
 
         return new NotificationJobStatusApplicationEventListener(
             jobExecutionCounter.orElse(null), jobService, notificationHandlerContexts, notificationHandlerRegistry,
-            notificationSenderRegistry, notificationService);
+            notificationSenderRegistry, notificationService, notificationThrottle);
+    }
+
+    @Bean
+    NotificationThrottle notificationThrottle(ObjectProvider<CacheManager> cacheManagerObjectProvider) {
+        return new NotificationThrottle(
+            cacheManagerObjectProvider.getIfAvailable(), failureNotificationThrottleWindow);
+    }
+
+    @Bean
+    SharedCaches notificationThrottleSharedCaches() {
+        if (!failureNotificationThrottleWindow.isPositive()) {
+            return SharedCaches.of();
+        }
+
+        return SharedCaches.of(NotificationThrottle.CLAIM_CACHE, NotificationThrottle.SUPPRESSED_COUNT_CACHE)
+            .withTimeToLive(NotificationThrottle.CLAIM_CACHE, failureNotificationThrottleWindow)
+            .withTimeToLive(
+                NotificationThrottle.SUPPRESSED_COUNT_CACHE, failureNotificationThrottleWindow.multipliedBy(2));
     }
 
     @Bean
