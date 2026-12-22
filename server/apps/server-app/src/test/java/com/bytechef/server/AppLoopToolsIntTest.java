@@ -36,6 +36,7 @@ import com.bytechef.automation.configuration.tool.model.ProjectDetailInfo;
 import com.bytechef.automation.configuration.tool.model.ProjectInfo;
 import com.bytechef.automation.configuration.tool.model.ProjectVersionInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowSummaryInfo;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
 import com.bytechef.automation.configuration.workflow.WorkflowKindChecker;
 import com.bytechef.ee.automation.ai.tool.AppLoopTools;
@@ -338,9 +339,9 @@ class AppLoopToolsIntTest {
             .max()
             .orElseThrow();
 
-        List<WorkflowInfo> workflowInfos = projectWorkflowTools.listWorkflows(projectId, null, toolContext);
+        List<WorkflowSummaryInfo> workflowInfos = projectWorkflowTools.listWorkflows(projectId, null, toolContext);
 
-        WorkflowInfo workflowInfo = workflowInfos.stream()
+        WorkflowSummaryInfo workflowInfo = workflowInfos.stream()
             .filter(curWorkflowInfo -> "List Orders".equals(curWorkflowInfo.name()))
             .findFirst()
             .orElseThrow();
@@ -462,7 +463,7 @@ class AppLoopToolsIntTest {
 
         ToolContext toolContext = developmentToolContext();
 
-        List<WorkflowInfo> workflowInfos = projectWorkflowTools.listWorkflows(projectId, null, toolContext);
+        List<WorkflowSummaryInfo> workflowInfos = projectWorkflowTools.listWorkflows(projectId, null, toolContext);
 
         String workflowUuid = workflowInfos.getFirst()
             .workflowUuid();
