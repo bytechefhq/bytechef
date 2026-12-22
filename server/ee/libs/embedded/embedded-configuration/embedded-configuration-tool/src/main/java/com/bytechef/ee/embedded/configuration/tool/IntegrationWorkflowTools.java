@@ -23,6 +23,7 @@ import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.tool.model.CreatedIntegrationWorkflowInfo;
 import com.bytechef.ee.embedded.configuration.tool.model.IntegrationWorkflowInfo;
 import com.bytechef.ee.embedded.configuration.tool.model.IntegrationWorkflowSaveInfo;
+import com.bytechef.ee.embedded.configuration.tool.model.IntegrationWorkflowSummaryInfo;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade;
@@ -80,6 +81,15 @@ public class IntegrationWorkflowTools {
         "Get a workflow: workflow_id, integration_workflow_id, name, description, version (pass it to " +
             "updateWorkflow), dates and, by default, its whole definition. Pass view OUTLINE for a short outline " +
             "instead of the definition, or nodeNames to read only the nodes you need.";
+
+    static final String LIST_WORKFLOWS_DESCRIPTION =
+        "List all workflows in an integration. Returns a list of workflows with their basic information including " +
+            "workflow_id, integration_workflow_id, name and description. Definitions are not included: call " +
+            "getWorkflow with a workflow id to read one.";
+
+    static final String SEARCH_WORKFLOWS_DESCRIPTION =
+        "Full-text search across integration workflows. Returns a list of workflows matching the search query in " +
+            "name or description. Definitions are not included: call getWorkflow with a workflow id to read one.";
 
     static final String SAVE_WORKFLOW_NODE_SAMPLE_OUTPUT_DESCRIPTION =
         WorkflowNodeSampleOutputToolUtils.DESCRIPTION_PREFIX + "createIntegrationWorkflow or updateWorkflow" +
@@ -148,16 +158,15 @@ public class IntegrationWorkflowTools {
         }
     }
 
-    @Tool(
-        description = "List all workflows in an integration. Returns a list of workflows with their basic information including workflow_id, integration_workflow_id, name and description")
-    public List<IntegrationWorkflowInfo> listWorkflows(
+    @Tool(description = LIST_WORKFLOWS_DESCRIPTION)
+    public List<IntegrationWorkflowSummaryInfo> listWorkflows(
         @ToolParam(description = "The ID of the integration") long integrationId) {
 
         try {
             List<IntegrationWorkflowDTO> workflows = integrationWorkflowFacade.getIntegrationWorkflows(integrationId);
 
-            List<IntegrationWorkflowInfo> workflowInfos = workflows.stream()
-                .map(IntegrationWorkflowTools::toIntegrationWorkflowInfo)
+            List<IntegrationWorkflowSummaryInfo> workflowInfos = workflows.stream()
+                .map(IntegrationWorkflowTools::toIntegrationWorkflowSummaryInfo)
                 .toList();
 
             if (log.isDebugEnabled()) {
@@ -172,9 +181,8 @@ public class IntegrationWorkflowTools {
         }
     }
 
-    @Tool(
-        description = "Full-text search across integration workflows. Returns a list of workflows matching the search query in name or description.")
-    public List<IntegrationWorkflowInfo> searchWorkflows(
+    @Tool(description = SEARCH_WORKFLOWS_DESCRIPTION)
+    public List<IntegrationWorkflowSummaryInfo> searchWorkflows(
         @ToolParam(description = "The search query to match against workflow names and descriptions") String query,
         @ToolParam(required = false, description = "The ID of the integration") Long integrationId) {
 
@@ -185,7 +193,7 @@ public class IntegrationWorkflowTools {
 
             String lowerQuery = StringUtils.trim(query.toLowerCase());
 
-            List<IntegrationWorkflowInfo> matchingWorkflows = allWorkflows.stream()
+            List<IntegrationWorkflowSummaryInfo> matchingWorkflows = allWorkflows.stream()
                 .filter(workflow -> {
                     String name = workflow.getLabel();
 
@@ -197,7 +205,7 @@ public class IntegrationWorkflowTools {
 
                     return name.contains(lowerQuery) || description.contains(lowerQuery);
                 })
-                .map(IntegrationWorkflowTools::toIntegrationWorkflowInfo)
+                .map(IntegrationWorkflowTools::toIntegrationWorkflowSummaryInfo)
                 .toList();
 
             if (log.isDebugEnabled()) {
@@ -450,5 +458,15 @@ public class IntegrationWorkflowTools {
             integrationWorkflowDTO.getDescription(), integrationWorkflowDTO.getDefinition(),
             integrationWorkflowDTO.getVersion(), integrationWorkflowDTO.getCreatedDate(),
             integrationWorkflowDTO.getLastModifiedDate());
+    }
+
+    private static IntegrationWorkflowSummaryInfo toIntegrationWorkflowSummaryInfo(
+        IntegrationWorkflowDTO integrationWorkflowDTO) {
+
+        return new IntegrationWorkflowSummaryInfo(
+            integrationWorkflowDTO.getId(), integrationWorkflowDTO.getIntegrationWorkflowId(),
+            integrationWorkflowDTO.getWorkflowUuid(), integrationWorkflowDTO.getLabel(),
+            integrationWorkflowDTO.getDescription(), integrationWorkflowDTO.getVersion(),
+            integrationWorkflowDTO.getCreatedDate(), integrationWorkflowDTO.getLastModifiedDate());
     }
 }
