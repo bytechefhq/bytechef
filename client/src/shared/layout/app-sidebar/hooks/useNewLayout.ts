@@ -7,13 +7,23 @@ import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
 const useNewLayout = () => {
-    const {cardDismissed, enabled, optedOut, setCardDismissed, setEnabled} = useNewLayoutStore(
+    const {
+        cardDismissed,
+        enabled,
+        optedOut,
+        setCardDismissed,
+        setEnabled,
+        setSwitchBackCardDismissed,
+        switchBackCardDismissed,
+    } = useNewLayoutStore(
         useShallow((state) => ({
             cardDismissed: state.cardDismissed,
             enabled: state.enabled,
             optedOut: state.optedOut,
             setCardDismissed: state.setCardDismissed,
             setEnabled: state.setEnabled,
+            setSwitchBackCardDismissed: state.setSwitchBackCardDismissed,
+            switchBackCardDismissed: state.switchBackCardDismissed,
         }))
     );
     const localFeatureFlag = useApplicationInfoStore((state) => state.featureFlags[NEW_LAYOUT_FEATURE_FLAG]);
@@ -44,8 +54,10 @@ const useNewLayout = () => {
         canEnable: inactive,
         disable,
         dismissCard: () => setCardDismissed(true),
+        dismissSwitchBackCard: () => setSwitchBackCardDismissed(true),
         enable: () => setEnabled(true),
         showCard: inactive && !cardDismissed,
+        showSwitchBackCard: active && !switchBackCardDismissed,
     };
 };
 
