@@ -3961,6 +3961,7 @@ public class ProjectDeploymentFacadeIntTest {
     class PreAuthorizeEnforcement {
 
         private static final long PROJECT_DEPLOYMENT_ID = 21L;
+        private static final long PROJECT_DEPLOYMENT_WORKFLOW_ID = 51L;
         private static final long PROJECT_ID = 11L;
         private static final String WORKFLOW_ID = "workflow-41";
         private static final long WORKSPACE_ID = 31L;
@@ -4026,7 +4027,7 @@ public class ProjectDeploymentFacadeIntTest {
                     PROJECT_ID, 1, Environment.DEVELOPMENT, null, null, UUID.randomUUID()));
 
             assertRequiresScope(
-                PROJECT_ID, "Project", "DEPLOYMENT_PUSH",
+                PROJECT_ID, "Project", "DEPLOYMENT_EDIT",
                 () -> projectDeploymentFacade.enableProjectDeploymentWorkflow(
                     PROJECT_ID, WORKFLOW_ID, true, Environment.DEVELOPMENT));
 
@@ -4044,6 +4045,12 @@ public class ProjectDeploymentFacadeIntTest {
             projectDeploymentWorkflow.setProjectDeploymentId(PROJECT_DEPLOYMENT_ID);
             projectDeploymentWorkflow.setWorkflowId(WORKFLOW_ID);
 
+            ProjectDeploymentWorkflow existingProjectDeploymentWorkflow = new ProjectDeploymentWorkflow();
+
+            existingProjectDeploymentWorkflow.setId(PROJECT_DEPLOYMENT_WORKFLOW_ID);
+            existingProjectDeploymentWorkflow.setProjectDeploymentId(PROJECT_DEPLOYMENT_ID);
+            existingProjectDeploymentWorkflow.setWorkflowId(WORKFLOW_ID);
+
             assertRequiresScope(
                 PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_DELETE",
                 () -> projectDeploymentFacade.deleteProjectDeployment(PROJECT_DEPLOYMENT_ID));
@@ -4057,24 +4064,33 @@ public class ProjectDeploymentFacadeIntTest {
                 PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_EDIT",
                 () -> projectDeploymentFacade.saveProjectDeploymentWorkflow(projectDeploymentWorkflow));
             assertRequiresScope(
-                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_EDIT",
                 () -> projectDeploymentFacade.enableProjectDeploymentWorkflow(
                     PROJECT_DEPLOYMENT_ID, WORKFLOW_ID, true));
             assertRequiresScope(
-                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_EDIT",
                 () -> projectDeploymentFacade.updateProjectDeploymentTags(PROJECT_DEPLOYMENT_ID, List.of()));
             assertRequiresScope(
-                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
-                () -> projectDeploymentFacade.updateProjectDeploymentWorkflow(projectDeploymentWorkflow));
+                PROJECT_DEPLOYMENT_WORKFLOW_ID, "ProjectDeploymentWorkflow", "DEPLOYMENT_EDIT",
+                () -> projectDeploymentFacade.updateProjectDeploymentWorkflow(existingProjectDeploymentWorkflow));
         }
 
         @Test
-        void testReadingDeploymentsChecksWorkflowView() {
+        void testReadingDeploymentsChecksDeploymentView() {
             assertRequiresScope(
-                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "WORKFLOW_VIEW",
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_VIEW",
                 () -> projectDeploymentFacade.getProjectDeployment(PROJECT_DEPLOYMENT_ID));
-            assertRequiresScope(
-                WORKSPACE_ID, "Workspace", "WORKFLOW_VIEW",
+
+            when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "DEPLOYMENT_VIEW", Environment.DEVELOPMENT))
+                .thenReturn(true);
+
+            assertNotDenied(
+                () -> projectDeploymentFacade.getWorkspaceProjectDeployments(
+                    WORKSPACE_ID, (long) Environment.DEVELOPMENT.ordinal(), null, null, false));
+            assertDenied(
+                () -> projectDeploymentFacade.getWorkspaceProjectDeployments(
+                    WORKSPACE_ID, (long) Environment.PRODUCTION.ordinal(), null, null, false));
+            assertDenied(
                 () -> projectDeploymentFacade.getWorkspaceProjectDeployments(WORKSPACE_ID, null, null, null, false));
         }
 

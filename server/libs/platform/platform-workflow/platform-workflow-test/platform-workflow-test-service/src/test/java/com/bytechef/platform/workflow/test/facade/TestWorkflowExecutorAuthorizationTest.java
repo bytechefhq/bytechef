@@ -47,6 +47,14 @@ class TestWorkflowExecutorAuthorizationTest {
     }
 
     @Test
+    void testStartingATransientTestNeedsTheWorkflowEditScopeOnTheSavedWorkflow() throws NoSuchMethodException {
+        assertThat(getGate("executeTransientAsync", String.class, Map.class, String.class, long.class, Consumer.class,
+            Function.class, BiConsumer.class, Consumer.class)).isEqualTo(
+                "hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#savedWorkflowId, 'WORKFLOW_EDIT', " +
+                    "#testRunEnvironmentId)");
+    }
+
+    @Test
     void testResumingATestNeedsTheWorkflowEditScopeOnTheTestJob() throws NoSuchMethodException {
         assertThat(getGate("resumeAsync", long.class, Map.class, Function.class, BiConsumer.class, Consumer.class))
             .isEqualTo("hasPermission(#jobId, 'TestJob', 'WORKFLOW_EDIT')");

@@ -30,6 +30,7 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.expression.MethodSecurityExpressionContributor;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
@@ -96,9 +97,38 @@ class AiAgentTestFacadeAuthorizationTest {
         verify(permissionService, never()).hasWorkflowScopeIfProjectWorkflow(anyString(), anyString(), any());
     }
 
+    @Test
+    void testStartAiAgentTestDeniesWhenTheWorkflowEditScopeInTheRequestedEnvironmentIsRefused() {
+        AiAgentTestFacade aiAgentTestFacade = createSecuredFacade();
+
+        assertThatThrownBy(() -> start(aiAgentTestFacade, Environment.PRODUCTION.ordinal()))
+            .isInstanceOf(AccessDeniedException.class);
+
+        verify(permissionService).hasWorkflowScopeIfProjectWorkflow(
+            WORKFLOW_ID, "WORKFLOW_EDIT", Environment.PRODUCTION);
+    }
+
+    @Test
+    void testStartAiAgentTestAllowsWhenTheWorkflowEditScopeInTheRequestedEnvironmentIsGranted() {
+        when(permissionService.hasWorkflowScopeIfProjectWorkflow(WORKFLOW_ID, "WORKFLOW_EDIT", Environment.PRODUCTION))
+            .thenReturn(true);
+
+        AiAgentTestFacade aiAgentTestFacade = createSecuredFacade();
+
+        assertThatThrownBy(() -> start(aiAgentTestFacade, Environment.PRODUCTION.ordinal()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage(BODY_REACHED);
+    }
+
     private static Object execute(AiAgentTestFacade aiAgentTestFacade, long environmentId) {
         return aiAgentTestFacade.executeAiAgentAction(
-            WORKFLOW_ID, "aiAgent_1", environmentId, "conversation-1", "hello", List.of());
+            WORKFLOW_ID, "aiAgent_1", environmentId, "conversation-1", "hello", List.of(), Map.of());
+    }
+
+    private static void start(AiAgentTestFacade aiAgentTestFacade, long environmentId) {
+        aiAgentTestFacade.startAiAgentTest(
+            WORKFLOW_ID, "aiAgent_1", environmentId, "conversation-1", "hello", List.of(), key -> payload -> {},
+            (key, future) -> {}, key -> {});
     }
 
     private AiAgentTestFacade createSecuredFacade() {

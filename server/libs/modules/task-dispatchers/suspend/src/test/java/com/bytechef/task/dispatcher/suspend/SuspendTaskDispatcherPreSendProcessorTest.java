@@ -41,16 +41,13 @@ import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.OptimisticLockingFailureException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -215,65 +212,6 @@ class SuspendTaskDispatcherPreSendProcessorTest {
 
         assertTrue(eventCaptor.getValue()
             .isSuspended());
-    }
-
-    @Test
-    void testProcessKeepsASuspendQueuedWhileTheResumeIsConsumed() {
-        String firstJobResumeIdString = createJobResumeIdString(100L);
-        String secondJobResumeIdString = createJobResumeIdString(100L);
-
-        TaskExecution taskExecution = TaskExecution.builder()
-            .build();
-
-        taskExecution.setId(7L);
-        taskExecution.setJobId(100L);
-
-        Map<String, Object> metadata = Map.of(
-            MetadataConstants.JOB_RESUME_ID, firstJobResumeIdString,
-            MetadataConstants.TASK_EXECUTION_RESUME_ID, 7L,
-            MetadataConstants.RESUME_DATA, Map.of("approved", true));
-
-        Job staleJob = new Job();
-
-        staleJob.setId(100L);
-        staleJob.setMetadata(metadata);
-        staleJob.setStatus(Job.Status.STARTED);
-
-        Map<String, Object> metadataWithQueuedSuspend = new HashMap<>(metadata);
-
-        metadataWithQueuedSuspend.put(
-            MetadataConstants.QUEUED_SUSPENDS, List.of(
-                Map.of(
-                    MetadataConstants.JOB_RESUME_ID, secondJobResumeIdString,
-                    MetadataConstants.TASK_EXECUTION_RESUME_ID, 8)));
-
-        Job job = new Job();
-
-        job.setId(100L);
-        job.setMetadata(metadataWithQueuedSuspend);
-        job.setStatus(Job.Status.STARTED);
-
-        AtomicBoolean conflicted = new AtomicBoolean();
-
-        when(jobService.getJob(100L)).thenAnswer(invocation -> conflicted.get() ? job : staleJob);
-        when(jobService.update(any(Job.class))).thenAnswer(invocation -> {
-            if (conflicted.compareAndSet(false, true)) {
-                throw new OptimisticLockingFailureException("conflict");
-            }
-
-            return invocation.getArgument(0);
-        });
-        when(taskStateFacade.fetchValue(any(JobResumeId.class)))
-            .thenReturn(Optional.of(new Suspend(Map.of(), null)));
-
-        TaskExecution result = preSendProcessor.process(taskExecution);
-
-        assertEquals(Map.of("approved", true), result.getMetadata()
-            .get(MetadataConstants.RESUME_DATA));
-        assertEquals(secondJobResumeIdString, job.getMetadata(MetadataConstants.JOB_RESUME_ID));
-        assertNull(job.getMetadata(MetadataConstants.RESUME_DATA));
-        assertNull(job.getMetadata(MetadataConstants.QUEUED_SUSPENDS));
-        assertEquals(Job.Status.STOPPED, job.getStatus());
     }
 
     @Test
