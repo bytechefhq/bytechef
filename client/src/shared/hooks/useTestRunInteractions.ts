@@ -47,6 +47,7 @@ export interface UseTestRunInteractionsResultI {
     onRunEnded: () => void;
     onRunStarted: (data: unknown) => void;
     reset: () => void;
+    resetPausedRun: () => void;
     resolveApproval: (resumeId: string, payload: Record<string, unknown>) => Promise<void>;
     startRun: (request: NonNullable<SSERequestType>) => void;
 }
@@ -385,6 +386,12 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
         }
     }, [stopTestRun, updateJobIds]);
 
+    const resetPausedRun = useCallback(() => {
+        if (pausedJobIdRef.current) {
+            reset();
+        }
+    }, [reset]);
+
     const resolveApproval = useCallback(
         (resumeId: string, payload: Record<string, unknown>) => {
             const pendingResume = pendingResumeRef.current;
@@ -443,6 +450,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
         onRunEnded,
         onRunStarted,
         reset,
+        resetPausedRun,
         resolveApproval,
         startRun,
     };

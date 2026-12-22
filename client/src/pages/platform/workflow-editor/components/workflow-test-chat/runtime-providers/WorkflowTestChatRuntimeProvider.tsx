@@ -109,6 +109,7 @@ export function WorkflowTestChatRuntimeProvider({
         onRunEnded,
         onRunStarted,
         reset,
+        resetPausedRun,
         resolveApproval,
         startRun,
     } = useTestRunInteractions({
@@ -263,6 +264,12 @@ export function WorkflowTestChatRuntimeProvider({
     useImperativeHandle(ref, () => ({reset}), [reset]);
 
     useEffect(() => reset, [reset]);
+
+    useEffect(() => {
+        window.addEventListener('pagehide', resetPausedRun);
+
+        return () => window.removeEventListener('pagehide', resetPausedRun);
+    }, [resetPausedRun]);
 
     useEffect(() => {
         if (streamError) {
