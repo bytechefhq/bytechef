@@ -96,6 +96,23 @@ public class JobSuspender {
         }
     }
 
+    public @Nullable Object consumeActiveSuspend(long jobId) {
+        return writeWithRetries(
+            jobId, job -> {
+                Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+
+                Object resumeData = jobMetadata.remove(MetadataConstants.RESUME_DATA);
+
+                jobMetadata.remove(MetadataConstants.JOB_RESUME_ID);
+
+                job.setMetadata(jobMetadata);
+
+                jobService.update(job);
+
+                return resumeData;
+            });
+    }
+
     public void suspendOnNextQueuedSuspend(long jobId) {
         Promotion promotion = writeWithRetries(
             jobId, job -> {
