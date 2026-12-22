@@ -17,6 +17,7 @@ import {Node, NodeChange, XYPosition, useReactFlow} from '@xyflow/react';
 import {DragEventHandler, useCallback, useEffect, useMemo, useRef} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
+import AgentFlowEdge from '../../cluster-element-editor/edges/AgentFlowEdge';
 import ClusterElementEdge from '../../cluster-element-editor/edges/ClusterElementEdge';
 import LabeledClusterElementsEdge from '../../cluster-element-editor/edges/LabeledClusterElementsEdge';
 import GraphStartEdge from '../edges/GraphStartEdge';
@@ -275,6 +276,7 @@ const useWorkflowEditorCanvas = ({
 
     const edgeTypes = useMemo(
         () => ({
+            agentFlow: AgentFlowEdge,
             clusterElement: ClusterElementEdge,
             graphStart: GraphStartEdge,
             graphTransition: GraphTransitionEdge,
