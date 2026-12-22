@@ -141,4 +141,21 @@ class ValidationErrorUtils {
         return "Cluster element '" + elementKey + "' is not a slot of " + taskType + "; its slots are " +
             String.join(", ", new TreeSet<>(clusterElementKeys));
     }
+
+    public static String missingDefinitionField(String fieldName, String path) {
+        return "Missing required field '" + fieldName + "' in '" + path + "'";
+    }
+
+    public static String unknownDefinitionField(String fieldName, String path) {
+        return "Unknown field '" + fieldName + "' in '" + path + "'";
+    }
+
+    public static String unknownNodeField(String nodeName, String nodeType, String fieldName) {
+        return "[" + nodeName + "] Unknown field '" + fieldName +
+            "'. Remove it, or move it into 'parameters' if it is a parameter of '" + nodeType + "'";
+    }
+
+    public static String unknownWorkflowField(String fieldName) {
+        return "Unknown workflow field '" + fieldName + "'";
+    }
 }
