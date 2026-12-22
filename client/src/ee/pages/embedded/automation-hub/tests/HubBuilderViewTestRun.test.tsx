@@ -80,7 +80,7 @@ describe('HubBuilderView with a working test run', () => {
 
         environmentStore.setState({currentEnvironmentId: 1});
         useAutomationHubStore.setState({connectionDialogAllowed: true, editWorkflowAllowed: true});
-        useWorkflowDataStore.setState({workflow: {}});
+        useWorkflowDataStore.setState({workflow: {nodeNames: []}});
         useWorkflowEditorStore.setState({
             workflowIsRunning: false,
             workflowTestExecution: undefined,
