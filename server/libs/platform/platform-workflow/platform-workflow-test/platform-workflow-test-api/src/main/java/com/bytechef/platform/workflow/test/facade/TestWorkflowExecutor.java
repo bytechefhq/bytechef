@@ -65,6 +65,13 @@ public interface TestWorkflowExecutor {
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
         Consumer<String> whenCompleteCallback, boolean pausable);
 
+    void executeAsync(
+        String workflowId, Map<String, Object> inputs, long environmentId, String testRunWorkflowId,
+        long testRunEnvironmentId, Consumer<String> afterStartCallback,
+        Function<String, SseStreamBridge> sseStreamBridgeFactory,
+        BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
+        Consumer<String> whenCompleteCallback);
+
     TestRunResumeOutcome resumeAsync(
         long jobId, Map<String, Object> resumeData, Function<String, SseStreamBridge> sseStreamBridgeFactory,
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,

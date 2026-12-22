@@ -79,6 +79,7 @@ import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
 import com.bytechef.platform.workflow.test.exception.WorkflowTestErrorType;
 import com.bytechef.platform.workflow.test.facade.PausedTestRuns.PausedTestRun;
+import com.bytechef.platform.workflow.test.registry.TransientTestWorkflows;
 import com.bytechef.platform.workflow.test.util.TestRunInteractionUtils;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
@@ -144,7 +145,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         TaskDispatcherDefinitionService taskDispatcherDefinitionService,
         TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage, WorkflowService workflowService,
         WorkflowNodeOutputFacade workflowNodeOutputFacade,
-        WorkflowTestConfigurationService workflowTestConfigurationService, TaskStateFacade taskStateFacade) {
+        WorkflowTestConfigurationService workflowTestConfigurationService, TaskStateFacade taskStateFacade,
+        TransientTestWorkflows transientTestWorkflows) {
 
         this.componentDefinitionService = componentDefinitionService;
         this.contextService = contextService;
@@ -177,13 +179,47 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         JobParametersDTO jobParametersDTO = workflowTestParameters.jobParametersDTO();
 
         if (pausable) {
-            jobParametersDTO = withPausableTestRunMetadata(jobParametersDTO);
+            jobParametersDTO = withMetadata(jobParametersDTO, Map.of(MetadataConstants.PAUSABLE_TEST_RUN, true));
         }
+
+        startStreamedRun(
+            jobParametersDTO, workflowTestParameters.triggerName(), afterStartCallback, sseStreamBridgeFactory,
+            afterFutureCallback, whenCompleteCallback);
+    }
+
+    @Override
+    public void executeAsync(
+        String workflowId, Map<String, Object> inputs, long environmentId, String testRunWorkflowId,
+        long testRunEnvironmentId, Consumer<String> afterStartCallback,
+        Function<String, SseStreamBridge> sseStreamBridgeFactory,
+        BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
+        Consumer<String> whenCompleteCallback) {
+
+        WorkflowTestParameters workflowTestParameters = getWorkflowTestParameters(
+            workflowId, testRunWorkflowId, inputs, null, testRunEnvironmentId);
+
+        JobParametersDTO jobParametersDTO = withMetadata(
+            workflowTestParameters.jobParametersDTO(),
+            Map.of(
+                MetadataConstants.PAUSABLE_TEST_RUN, true,
+                MetadataConstants.TEST_RUN_WORKFLOW_ID, testRunWorkflowId,
+                MetadataConstants.TEST_RUN_ENVIRONMENT_ID, testRunEnvironmentId));
+
+        startStreamedRun(
+            jobParametersDTO, workflowTestParameters.triggerName(), afterStartCallback, sseStreamBridgeFactory,
+            afterFutureCallback, whenCompleteCallback);
+    }
+
+    private void startStreamedRun(
+        JobParametersDTO jobParametersDTO, @Nullable String triggerName, Consumer<String> afterStartCallback,
+        Function<String, SseStreamBridge> sseStreamBridgeFactory,
+        BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
+        Consumer<String> whenCompleteCallback) {
 
         String currentTenantId = TenantContext.getCurrentTenantId();
 
         TestRunOwner testRunOwner = new TestRunOwner(
-            currentTenantId, workflowId, SecurityUtils.fetchCurrentUserLogin()
+            currentTenantId, jobParametersDTO.getWorkflowId(), SecurityUtils.fetchCurrentUserLogin()
                 .orElse(null));
 
         AtomicReference<JobStream> jobStreamReference = new AtomicReference<>();
@@ -208,7 +244,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         JobStream jobStream = Objects.requireNonNull(jobStreamReference.get(), "jobStream");
 
         streamRun(
-            jobId, jobStream, testRunOwner, getStartPayload(jobId, workflowTestParameters.triggerName()),
+            jobId, jobStream, testRunOwner, getStartPayload(jobId, triggerName),
             afterFutureCallback, whenCompleteCallback);
     }
 
@@ -560,10 +596,12 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         return jobResumeIds;
     }
 
-    private static JobParametersDTO withPausableTestRunMetadata(JobParametersDTO jobParametersDTO) {
+    private static JobParametersDTO withMetadata(
+        JobParametersDTO jobParametersDTO, Map<String, ?> additionalMetadata) {
+
         Map<String, Object> metadata = new HashMap<>(jobParametersDTO.getMetadata());
 
-        metadata.put(MetadataConstants.PAUSABLE_TEST_RUN, true);
+        metadata.putAll(additionalMetadata);
 
         return new JobParametersDTO(
             jobParametersDTO.getWorkflowId(), jobParametersDTO.getParentTaskExecutionId(), jobParametersDTO.getInputs(),
@@ -796,6 +834,12 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         return outputs;
     }
 
+    private WorkflowTestParameters getWorkflowTestParameters(
+        String workflowId, Map<String, Object> inputs, @Nullable String triggerName, long environmentId) {
+
+        return getWorkflowTestParameters(workflowId, workflowId, inputs, triggerName, environmentId);
+    }
+
     /**
      * Gets the workflow test parameters including inputs and trigger execution data.
      *
@@ -809,10 +853,11 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     @SuppressFBWarnings("PREDICTABLE_RANDOM")
     @SuppressWarnings("unchecked")
     private WorkflowTestParameters getWorkflowTestParameters(
-        String workflowId, Map<String, Object> inputs, @Nullable String triggerName, long environmentId) {
+        String workflowId, String testRunWorkflowId, Map<String, Object> inputs, @Nullable String triggerName,
+        long environmentId) {
 
         Optional<WorkflowTestConfiguration> workflowTestConfigurationOptional =
-            workflowTestConfigurationService.fetchWorkflowTestConfiguration(workflowId, environmentId);
+            workflowTestConfigurationService.fetchWorkflowTestConfiguration(testRunWorkflowId, environmentId);
 
         Map<String, Map<String, Long>> connectionIdsMap = new HashMap<>();
 
@@ -851,7 +896,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTrigger.getType());
 
             WorkflowNodeOutputDTO workflowNodeOutputDTO = workflowNodeOutputFacade.getWorkflowNodeOutput(
-                workflowId, workflowTrigger.getName(), environmentId);
+                testRunWorkflowId, workflowTrigger.getName(), environmentId);
 
             TriggerExecution triggerExecution = TriggerExecution.builder()
                 .id(-RandomUtils.nextLong())

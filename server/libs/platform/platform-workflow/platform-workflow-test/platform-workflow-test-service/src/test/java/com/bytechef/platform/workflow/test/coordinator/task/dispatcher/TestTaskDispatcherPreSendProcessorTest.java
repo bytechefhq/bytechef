@@ -365,6 +365,60 @@ class TestTaskDispatcherPreSendProcessorTest {
         assertThat(metadata.get(MetadataConstants.SUSPEND)).isInstanceOf(ActionContext.Suspend.class);
     }
 
+    @Test
+    void testTransientRunUsesTheRealWorkflowIdForOutputsConnectionsAndWorkflowId() {
+        Job job = createTransientJob(Environment.DEVELOPMENT.ordinal());
+
+        when(jobService.getJob(JOB_ID)).thenReturn(job);
+        when(workflowTestConfigurationService.getWorkflowTestConfigurationConnections(WORKFLOW_ID, TASK_NAME, 0))
+            .thenReturn(List.of(new WorkflowTestConfigurationConnection(42L, "connKey", TASK_NAME)));
+
+        Map<String, Object> resumeData = Map.of("key", "value");
+
+        when(workflowNodeOutputFacade.getWorkflowNodeOutput(
+            WORKFLOW_ID, TASK_NAME, Environment.DEVELOPMENT.ordinal()))
+                .thenReturn(createResumedWorkflowNodeOutputDTO(resumeData));
+
+        TaskExecution result = processor.process(createTaskExecution());
+
+        Map<String, ?> metadata = result.getMetadata();
+
+        assertThat(metadata.get(MetadataConstants.WORKFLOW_ID)).isEqualTo(WORKFLOW_ID);
+        assertThat(metadata.get(MetadataConstants.CONNECTION_IDS)).isEqualTo(Map.of("connKey", 42L));
+        assertThat(metadata.get(MetadataConstants.RESUME_DATA)).isEqualTo(resumeData);
+    }
+
+    @Test
+    void testTransientRunUsesTheRequestEnvironment() {
+        Job job = createTransientJob(10L);
+
+        when(jobService.getJob(JOB_ID)).thenReturn(job);
+        when(workflowTestConfigurationService.getWorkflowTestConfigurationConnections(WORKFLOW_ID, TASK_NAME, 10))
+            .thenReturn(List.of(new WorkflowTestConfigurationConnection(42L, "connKey", TASK_NAME)));
+        when(workflowNodeOutputFacade.getWorkflowNodeOutput(WORKFLOW_ID, TASK_NAME, 10))
+            .thenReturn(null);
+
+        TaskExecution result = processor.process(createTaskExecution());
+
+        Map<String, ?> metadata = result.getMetadata();
+
+        assertThat(metadata.get(MetadataConstants.ENVIRONMENT_ID)).isEqualTo(10);
+        assertThat(metadata.get(MetadataConstants.CONNECTION_IDS)).isEqualTo(Map.of("connKey", 42L));
+    }
+
+    private static Job createTransientJob(Number environmentId) {
+        Job job = new Job();
+
+        job.setId(JOB_ID);
+        job.setMetadata(
+            Map.of(
+                MetadataConstants.TEST_RUN_WORKFLOW_ID, WORKFLOW_ID, MetadataConstants.TEST_RUN_ENVIRONMENT_ID,
+                environmentId));
+        job.setWorkflowId("aiAgentTest:00000000-0000-0000-0000-000000000000");
+
+        return job;
+    }
+
     private void assertPausableRunSkipsTheSampleOutputResume(String type) {
         Job job = mockJob(true);
 
@@ -411,7 +465,8 @@ class TestTaskDispatcherPreSendProcessorTest {
         Job job = mock(Job.class);
 
         when(job.getWorkflowId()).thenReturn(WORKFLOW_ID);
-        when(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN)).thenReturn(pausableTestRun);
+        lenient().when(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN))
+            .thenReturn(pausableTestRun);
 
         return job;
     }
