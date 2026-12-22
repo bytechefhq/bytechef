@@ -122,7 +122,8 @@ describe('getSettingsNavItems', () => {
             const organizationIndex = navItems.findIndex((navItem) => navItem.title === 'Organization');
 
             const organizationHrefs = flattenHrefs(navItems.slice(organizationIndex + 1)).filter(
-                (href) => !href.startsWith('/automation/settings/')
+                (href) =>
+                    href !== '/automation/settings/organization-templates' && href !== '/automation/settings/workspaces'
             );
 
             expect(organizationHrefs).toContain('/settings/users');

@@ -7,6 +7,10 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import OrganizationTemplates from '../OrganizationTemplates';
 
+vi.mock('@/components/LoadingDots', () => ({
+    default: () => <p>Loading dots</p>,
+}));
+
 vi.mock('@/shared/layout/Header', () => ({
     default: ({title}: {title: string}) => <h1>{title}</h1>,
 }));
@@ -69,6 +73,8 @@ const BILLING: TemplateI = {
 };
 
 let failingOperations: Set<string>;
+let failingTypes: Set<OrganizationTemplateType>;
+let pendingTypes: Set<OrganizationTemplateType>;
 let queryClient: QueryClient;
 let releaseMutation: (() => void) | undefined;
 let requests: GraphQlRequestI[];
@@ -114,7 +120,11 @@ const handleFetch = async (_url: string, {body}: {body: string}) => {
         await withheldMutation;
     }
 
-    if (failingOperations.has(operationName)) {
+    if (pendingTypes.has(variables.type)) {
+        await new Promise(() => {});
+    }
+
+    if (failingOperations.has(operationName) || failingTypes.has(variables.type)) {
         return {json: async () => ({errors: [{message: 'Refused by the server'}]}), ok: true};
     }
 
@@ -168,6 +178,8 @@ describe('OrganizationTemplates', () => {
         mockScrollIntoView();
 
         failingOperations = new Set();
+        failingTypes = new Set();
+        pendingTypes = new Set();
         queryClient = new QueryClient({defaultOptions: {queries: {retryDelay: 1}}});
         releaseMutation = undefined;
         requests = [];
@@ -304,6 +316,43 @@ describe('OrganizationTemplates', () => {
             await userEvent.click(tryAgainButton);
 
             expect(await screen.findByRole('cell', {name: 'Billing'})).toBeInTheDocument();
+        });
+    });
+
+    describe.each([
+        [OrganizationTemplateType.Project, 'Lead intake'],
+        [OrganizationTemplateType.Workflow, 'Billing'],
+    ])('when only the %s query does not answer with data', (type, otherName) => {
+        it('shows the error and no partial list if it fails', async () => {
+            failingTypes.add(type);
+
+            renderPage();
+
+            expect(await screen.findByText("Couldn't load the organization templates.")).toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Try again'})).toBeInTheDocument();
+            expect(screen.queryByRole('table')).not.toBeInTheDocument();
+            expect(screen.queryByText(otherName)).not.toBeInTheDocument();
+            expect(screen.queryByText('No organization templates')).not.toBeInTheDocument();
+        });
+
+        it('keeps showing the loader and no partial list while it is loading', async () => {
+            pendingTypes.add(type);
+
+            renderPage();
+
+            await waitFor(() =>
+                expect(
+                    queryClient
+                        .getQueryCache()
+                        .findAll({queryKey: ['organizationTemplates']})
+                        .filter((query) => query.state.status === 'success')
+                ).toHaveLength(1)
+            );
+
+            expect(screen.getByText('Loading dots')).toBeInTheDocument();
+            expect(screen.queryByRole('table')).not.toBeInTheDocument();
+            expect(screen.queryByText(otherName)).not.toBeInTheDocument();
+            expect(screen.queryByText('No organization templates')).not.toBeInTheDocument();
         });
     });
 
