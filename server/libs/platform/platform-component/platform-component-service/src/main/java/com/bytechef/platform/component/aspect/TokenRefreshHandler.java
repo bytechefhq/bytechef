@@ -109,29 +109,17 @@ public class TokenRefreshHandler {
      * @throws RuntimeException if the refresh operation fails
      */
     public ComponentConnection refreshCredentials(ComponentConnection componentConnection, Context context) {
+        Connection storedConnection = OptionalUtils.orElse(
+            connectionService.fetchConnection(componentConnection.connectionId()), null);
+
+        if (storedConnection != null && isReadOnlyStore(storedConnection.getCredentialStoreType())) {
+            return reloadReadOnlyCredentials(componentConnection, storedConnection.getCredentialStoreType());
+        }
+
         Connection connection;
         Map<String, ?> parameters;
 
         try {
-            Connection storedConnection = OptionalUtils.orElse(
-                connectionService.fetchConnection(componentConnection.connectionId()), null);
-
-            if (storedConnection != null && isReadOnlyStore(storedConnection.getCredentialStoreType())) {
-                log.warn(
-                    "Cannot refresh token for connection {} — credential store {} is read-only",
-                    componentConnection.connectionId(), storedConnection.getCredentialStoreType());
-
-                connectionService.updateConnectionCredentialStatus(
-                    componentConnection.connectionId(), Connection.CredentialStatus.INVALID);
-
-                Connection readOnlyConnection = connectionService.getConnection(componentConnection.connectionId());
-
-                return new ComponentConnection(
-                    componentConnection.componentName(), readOnlyConnection.getConnectionVersion(),
-                    componentConnection.connectionId(), readOnlyConnection.getParameters(),
-                    readOnlyConnection.getAuthorizationType());
-            }
-
             if (log.isTraceEnabled()) {
                 log.trace(
                     "Getting refreshed credentials with oAuth2AuthorizationCode set to {}",
@@ -217,6 +205,30 @@ public class TokenRefreshHandler {
         } catch (RuntimeException exception) {
             log.error("Unable to mark credentials of connection {} as invalid", connectionId, exception);
         }
+    }
+
+    private ComponentConnection reloadReadOnlyCredentials(
+        ComponentConnection componentConnection, CredentialStoreType credentialStoreType) {
+
+        long connectionId = componentConnection.connectionId();
+
+        Connection connection = connectionService.reloadConnection(connectionId);
+
+        if (Objects.equals(connection.getParameters(), componentConnection.getParameters())) {
+            log.warn(
+                "The credentials of connection {} were rejected and credential store {} is read-only, so they can't " +
+                    "be refreshed",
+                connectionId, credentialStoreType);
+
+            connectionService.updateConnectionCredentialStatus(connectionId, Connection.CredentialStatus.INVALID);
+        } else {
+            log.info(
+                "Credential store {} holds newer credentials for connection {}", credentialStoreType, connectionId);
+        }
+
+        return new ComponentConnection(
+            componentConnection.componentName(), connection.getConnectionVersion(), connectionId,
+            connection.getParameters(), connection.getAuthorizationType());
     }
 
     private boolean isReadOnlyStore(CredentialStoreType credentialStoreType) {

@@ -42,6 +42,14 @@ public interface ConnectionService {
 
     Optional<Connection> fetchConnection(long id);
 
+    default boolean isCredentialReadOnly(long id) {
+        return false;
+    }
+
+    default Connection reloadConnection(long id) {
+        return getConnection(id);
+    }
+
     List<Connection> getConnections(PlatformType type);
 
     List<Connection> getConnections(String componentName, int version, PlatformType type);
