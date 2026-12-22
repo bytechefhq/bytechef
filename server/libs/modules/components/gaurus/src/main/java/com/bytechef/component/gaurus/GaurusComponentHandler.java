@@ -90,18 +90,18 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
             responseType = null;
         }
 
-        String path = (String) metadataMap.get("path");
+        String endpointPath = (String) metadataMap.get("path");
 
         modifiableActionDefinition.perform((PerformFunction) (inputParameters, connectionParameters, context) -> {
             List<? extends Property> properties = modifiableActionDefinition.getProperties();
 
-            String normalizedPath = path;
+            String normalizedEndpointPath = endpointPath;
 
             for (Property property : properties) {
                 Map<String, Object> propertyMetadata = property.getMetadata();
 
                 if (propertyMetadata.get(TYPE) == PropertyType.PATH) {
-                    normalizedPath = normalizedPath.replace(
+                    normalizedEndpointPath = normalizedEndpointPath.replace(
                         "{" + property.getName() + "}",
                         URLEncoder.encode(
                             inputParameters.getRequiredString(property.getName()), StandardCharsets.UTF_8));
@@ -119,34 +119,36 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
 
             String queryString = getQueryString(getValuesMap(inputParameters, properties, PropertyType.QUERY));
 
-            String relativeUrl = queryString.isEmpty() ? normalizedPath : normalizedPath + "?" + queryString;
+            String relativeEndpointUrl =
+                queryString.isEmpty() ? normalizedEndpointPath : normalizedEndpointPath + "?" + queryString;
 
             Http.Body body = getBody(
                 (BodyContentType) metadataMap.get("bodyContentType"), (String) metadataMap.get("mimeType"),
                 inputParameters, properties);
 
-            String signedBody = EMPTY_BODY;
+            String signabledBody = EMPTY_BODY;
 
             if (body != null && body.getContentType() == BodyContentType.JSON) {
                 Object content = body.getContent();
 
-                signedBody = context.json(json -> json.write(content));
+                signabledBody = context.json(json -> json.write(content));
 
-                body = Http.Body.of(signedBody, "application/json");
+                body = Http.Body.of(signabledBody, "application/json");
             }
 
-            String signedUri = getSignedUri(getBaseUri(connectionParameters), relativeUrl);
+            String signableUri = getSignableUri(getBaseUri(connectionParameters), relativeEndpointUrl);
 
             String signature = getSignature(
-                clientId, clientSecret, requestId, timestamp, signedUri, signedBody, context);
+                clientId, clientSecret, requestId, timestamp, signableUri, signabledBody, context);
 
             context.log(log -> log.debug(
                 "Executing endpoint: {} with clientId: {}, requestId: {}, timestamp: {}, signed uri: {}, signature {}",
-                relativeUrl, clientId, requestId, timestamp, signedUri, signature));
+                relativeEndpointUrl, clientId, requestId, timestamp, signableUri, signature));
 
             Response response = context
                 .http(
-                    http -> http.exchange(relativeUrl, Http.RequestMethod.valueOf((String) metadataMap.get("method"))))
+                    http -> http.exchange(relativeEndpointUrl,
+                        Http.RequestMethod.valueOf((String) metadataMap.get("method"))))
                 .configuration(
                     Http.allowUnauthorizedCerts(connectionParameters.getBoolean(ALLOW_SELF_SIGNED_CERT, false))
                         .responseType(responseType))
@@ -250,7 +252,7 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
      * the query string. The path prefix comes from the base URI because the action paths are relative to it, and
      * anything the deployment puts in front of /api/client (a context path) is not signed.
      */
-    static String getSignedUri(String baseUri, String endpointUrl) {
+    static String getSignableUri(String baseUri, String endpointUrl) {
         URI uri = URI.create(baseUri);
 
         String absoluteApiPath = uri.getRawPath();
