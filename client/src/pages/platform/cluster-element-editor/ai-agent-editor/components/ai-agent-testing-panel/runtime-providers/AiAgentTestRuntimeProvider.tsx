@@ -4,9 +4,10 @@ import {ApprovalResolutionContext} from '@/shared/components/ai-chat/approvalRes
 import {humanizeAgentErrorMessage} from '@/shared/components/ai-chat/messages/humanizeAgentErrorMessage';
 import {SSERequestType, useSSE} from '@/shared/hooks/useSSE';
 import {useTestRunInteractions} from '@/shared/hooks/useTestRunInteractions';
-import {BASE_PATH} from '@/shared/middleware/platform/workflow/test';
+import {BASE_PATH, ResponseError} from '@/shared/middleware/platform/workflow/test';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {ToolExecutionEventI, hasLastAssistantMessageText} from '@/shared/util/assistant-message-utils';
+import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
 import {extractStreamChunk} from '@/shared/util/stream-utils';
 import {
     AppendMessage,
@@ -17,7 +18,7 @@ import {
     ThreadMessageLike,
     useExternalStoreRuntime,
 } from '@assistant-ui/react';
-import {ReactNode, useEffect, useMemo, useRef, useState} from 'react';
+import {ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -32,6 +33,8 @@ const getMessageIndex = (messageId: string | null) => {
 
     return indexMatch ? Number(indexMatch[1]) : -1;
 };
+
+const isAnswer = (message: ThreadMessageLike) => message.metadata?.custom?.answer === true;
 
 const getJsonPostInit = (body: Record<string, unknown>): RequestInit => ({
     body: JSON.stringify(body),
@@ -48,14 +51,12 @@ const stopTestRun = async (testId: string) => {
     const response = await fetch(`${AI_AGENT_TESTS_URL}/${encodeURIComponent(testId)}/stop`, {method: 'POST'});
 
     if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        throw new ResponseError(response, `HTTP ${response.status}`);
     }
 };
 
 const stopTestRunInBackground = (testId: string) => {
-    stopTestRun(testId).catch((error) => {
-        console.error('Failed to stop the AI agent test:', error);
-    });
+    stopTestRun(testId).catch(reportFailedTestRunStop);
 };
 
 const attachmentAdapter = new CompositeAttachmentAdapter([
@@ -126,6 +127,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
     const {
         answerQuestion,
         eventHandlers: interactionEventHandlers,
+        isQuestionPending,
         isTestRunActive,
         onRequestAbort,
         onRequestError,
@@ -146,6 +148,26 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         setStreamRequest,
         stopPausedRun: stopTestRun,
     });
+
+    const stopTurn = useCallback(() => {
+        reset();
+
+        if (!turnActiveRef.current) {
+            return;
+        }
+
+        awaitingStreamEventRef.current = false;
+        turnActiveRef.current = false;
+
+        setIsRunning(false);
+
+        const {jobKey} = useTestingModeStore.getState();
+
+        if (jobKey) {
+            stopTestRunInBackground(jobKey);
+            setStreamRequest(null);
+        }
+    }, [reset]);
 
     const showInteraction = (handler: (data: unknown) => void, data: unknown, malformedMessage: string) => {
         interactionShownRef.current = false;
@@ -293,9 +315,18 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         const input = message.content[0].text;
         const attachments = message.attachments ?? [];
 
-        setMessage({attachments: [...attachments], content: input, role: 'user'});
+        setMessage({
+            attachments: [...attachments],
+            content: input,
+            role: 'user',
+            ...(isQuestionPending() ? {metadata: {custom: {answer: true}}} : {}),
+        });
 
         if (answerQuestion(input)) {
+            if (attachments.length > 0) {
+                toast.warning('Attachments are not sent with an answer');
+            }
+
             return;
         }
 
@@ -304,18 +335,17 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
     };
 
     const onEdit = async (message: AppendMessage) => {
-        const parentIndex = message.parentId != null ? Number.parseInt(message.parentId, 10) : -1;
-        const editedIndex = Number.isNaN(parentIndex) ? messages.length : parentIndex + 1;
-
         reset();
-        truncateMessagesFrom(editedIndex);
+        truncateMessagesFrom(getMessageIndex(message.parentId) + 1);
 
         await onNew(message);
     };
 
     const onReload = async (parentId: string | null) => {
         const precedingMessages = messages.slice(0, getMessageIndex(parentId) + 1);
-        const userMessageIndex = precedingMessages.findLastIndex((message) => message.role === 'user');
+        const userMessageIndex = precedingMessages.findLastIndex(
+            (message) => message.role === 'user' && !isAnswer(message)
+        );
         const userMessage = messages[userMessageIndex];
 
         if (typeof userMessage?.content !== 'string') {
@@ -330,25 +360,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         startTestRun(userMessage.content, userMessage.attachments ?? []);
     };
 
-    const onCancel = async () => {
-        reset();
-
-        if (!turnActiveRef.current) {
-            return;
-        }
-
-        awaitingStreamEventRef.current = false;
-        turnActiveRef.current = false;
-
-        setIsRunning(false);
-
-        const {jobKey} = useTestingModeStore.getState();
-
-        if (jobKey) {
-            stopTestRunInBackground(jobKey);
-            setStreamRequest(null);
-        }
-    };
+    const onCancel = async () => stopTurn();
 
     const runtime = useExternalStoreRuntime({
         adapters: {
@@ -375,7 +387,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         [isTestRunActive, resolveApproval, setApprovalRequestDecision]
     );
 
-    useEffect(() => reset, [reset]);
+    useEffect(() => stopTurn, [stopTurn]);
 
     return (
         <ApprovalResolutionContext.Provider value={approvalResolution}>

@@ -4,9 +4,12 @@ import {WorkflowTestApi} from '@/shared/middleware/platform/workflow/test';
 import {
     ApprovalRequestEventI,
     AskUserQuestionEventI,
+    AskUserQuestionI,
+    ResumeFailureI,
     formatAskUserQuestionMessage,
     getResumeFailure,
 } from '@/shared/util/assistant-message-utils';
+import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
 import {getTestRunResumeRequest} from '@/shared/util/testWorkflow-utils';
 import {ThreadMessageLike} from '@assistant-ui/react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -34,6 +37,7 @@ export interface UseTestRunInteractionsResultI {
         ask_user_question: (data: unknown) => void;
         suspended: (data: unknown) => void;
     };
+    isQuestionPending: () => boolean;
     isTestRunActive: (resumeId: string) => boolean;
     onRequestAbort: (request: SSERequestType) => void;
     onRequestError: (status: number | null) => boolean;
@@ -67,6 +71,20 @@ const isApprovalRequestEvent = (data: unknown): data is ApprovalRequestEventI & 
     return typeof jobId === 'string' && typeof resumeId === 'string';
 };
 
+const isAskUserQuestion = (data: unknown): data is AskUserQuestionI => {
+    if (typeof data !== 'object' || data === null) {
+        return false;
+    }
+
+    const {options, question} = data as Partial<AskUserQuestionI>;
+
+    return (
+        typeof question === 'string' &&
+        Array.isArray(options) &&
+        options.every((option) => typeof option === 'object' && option !== null)
+    );
+};
+
 const isAskUserQuestionEvent = (data: unknown): data is AskUserQuestionEventI & {jobId: string} => {
     if (typeof data !== 'object' || data === null) {
         return false;
@@ -74,7 +92,7 @@ const isAskUserQuestionEvent = (data: unknown): data is AskUserQuestionEventI & 
 
     const {jobId, questions} = data as Partial<AskUserQuestionEventI>;
 
-    return typeof jobId === 'string' && Array.isArray(questions);
+    return typeof jobId === 'string' && Array.isArray(questions) && questions.every(isAskUserQuestion);
 };
 
 const isSuspendedEvent = (data: unknown): data is {jobId: string} =>
@@ -86,6 +104,28 @@ const getStatusMessage = (status: number | null): string | undefined => {
     }
 
     return status === 403 ? TEST_RUN_FORBIDDEN_MESSAGE : undefined;
+};
+
+const getApprovalError = (status: number | null): Error => {
+    const statusMessage = getStatusMessage(status);
+
+    if (statusMessage) {
+        return new Error(statusMessage);
+    }
+
+    return status === null
+        ? new ResumeError(status)
+        : new Error(`Failed to submit your decision (HTTP ${status}). Please try again.`);
+};
+
+const getAnswerFailure = (status: number | null): ResumeFailureI => {
+    if (status === 400) {
+        return {message: `Failed to submit your answer (HTTP ${status}).`, retryable: false};
+    }
+
+    const {message, retryable} = getResumeFailure(status);
+
+    return {message: getStatusMessage(status) || message, retryable};
 };
 
 export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): UseTestRunInteractionsResultI {
@@ -187,6 +227,8 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
         [startResume]
     );
 
+    const isQuestionPending = useCallback(() => pendingQuestionJobIdRef.current !== null, []);
+
     const isTestRunActive = useCallback((resumeId: string) => jobIds.has(resumeId), [jobIds]);
 
     const onRequestError = useCallback((status: number | null) => {
@@ -204,24 +246,23 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
 
         const {approval, jobId} = pendingResume;
         const {onPaused, removeLastAssistantMessage, setMessage} = propsRef.current;
-        const statusMessage = getStatusMessage(status);
 
         removeLastAssistantMessage();
         onPaused();
 
         if (approval) {
-            approval.reject(statusMessage ? new Error(statusMessage) : new ResumeError(status));
+            approval.reject(getApprovalError(status));
 
             return true;
         }
 
-        const {message, retryable} = getResumeFailure(status);
+        const {message, retryable} = getAnswerFailure(status);
 
         if (retryable) {
             pendingQuestionJobIdRef.current = jobId;
         }
 
-        setMessage({content: statusMessage || message, role: 'assistant'});
+        setMessage({content: message, role: 'assistant'});
 
         return true;
     }, []);
@@ -285,9 +326,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
         }
 
         if (pausedJobId) {
-            stopPausedRun(pausedJobId).catch((error) => {
-                console.error('Failed to stop the paused test run:', error);
-            });
+            stopPausedRun(pausedJobId).catch(reportFailedTestRunStop);
         }
     }, [updateJobIds]);
 
@@ -331,6 +370,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
     return {
         answerQuestion,
         eventHandlers,
+        isQuestionPending,
         isTestRunActive,
         onRequestAbort,
         onRequestError,
