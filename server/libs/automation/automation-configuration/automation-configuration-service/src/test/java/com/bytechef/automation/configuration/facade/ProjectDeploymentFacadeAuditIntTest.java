@@ -29,6 +29,7 @@ import com.bytechef.automation.configuration.config.ProjectAuditIntTestConfigura
 import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfigurationSharedMocks;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
@@ -278,6 +279,32 @@ class ProjectDeploymentFacadeAuditIntTest {
     }
 
     @Test
+    void testUpdateProjectDeploymentWorkflowRecordsTheWorkflowAndTheNewState() {
+        long projectDeploymentId = createProjectDeployment();
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = findProjectDeploymentWorkflow(projectDeploymentId);
+
+        projectDeploymentWorkflow.setEnabled(false);
+
+        projectDeploymentFacade.updateProjectDeploymentWorkflow(projectDeploymentWorkflow);
+
+        assertDeploymentWorkflowUpdated("updateProjectDeploymentWorkflow", projectDeploymentId);
+    }
+
+    @Test
+    void testSaveProjectDeploymentWorkflowIsRecordedOnce() {
+        long projectDeploymentId = createProjectDeployment();
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = findProjectDeploymentWorkflow(projectDeploymentId);
+
+        projectDeploymentWorkflow.setEnabled(false);
+
+        projectDeploymentFacade.saveProjectDeploymentWorkflow(projectDeploymentWorkflow);
+
+        assertDeploymentWorkflowUpdated("saveProjectDeploymentWorkflow", projectDeploymentId);
+    }
+
+    @Test
     void testDeleteProjectDeploymentRecordsTheDeletedDeployment() {
         long projectDeploymentId = createProjectDeployment();
 
@@ -457,6 +484,17 @@ class ProjectDeploymentFacadeAuditIntTest {
             .find());
     }
 
+    private void assertDeploymentWorkflowUpdated(String methodName, long projectDeploymentId) {
+        PersistentAuditEvent persistentAuditEvent = findSingleEvent(ProjectDeploymentAuditEvents.DEPLOYMENT_UPDATED);
+
+        assertSuccess(persistentAuditEvent);
+        assertData(
+            persistentAuditEvent, methodName,
+            Map.of(
+                "result", "SUCCESS", "projectDeploymentId", String.valueOf(projectDeploymentId), "workflowId",
+                publishedProjectWorkflow.getWorkflowId(), "enabled", "false"));
+    }
+
     private static void assertSuccess(PersistentAuditEvent persistentAuditEvent) {
         assertThat(persistentAuditEvent.getPlatform()).isEqualTo(PlatformType.AUTOMATION);
         assertThat(persistentAuditEvent.getPrincipal()).isEqualTo(ADMIN_LOGIN);
@@ -471,6 +509,12 @@ class ProjectDeploymentFacadeAuditIntTest {
         securityContext.setAuthentication(
             new UsernamePasswordAuthenticationToken(
                 ADMIN_LOGIN, "n/a", List.of(new SimpleGrantedAuthority(authority))));
+    }
+
+    private ProjectDeploymentWorkflow findProjectDeploymentWorkflow(long projectDeploymentId) {
+        return projectDeploymentWorkflowRepository
+            .findByProjectDeploymentIdAndWorkflowId(projectDeploymentId, publishedProjectWorkflow.getWorkflowId())
+            .orElseThrow();
     }
 
     private PersistentAuditEvent findSingleEvent(String eventType) {
