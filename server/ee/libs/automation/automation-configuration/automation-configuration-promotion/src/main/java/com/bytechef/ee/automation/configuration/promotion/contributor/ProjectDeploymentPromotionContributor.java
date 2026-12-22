@@ -228,7 +228,7 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
     }
 
     @Override
-    @PreAuthorize("hasPermission(@projectDeploymentPromotionAuthorizer.projectIdOfProjectDeployment(#sourceId), 'Project', 'DEPLOYMENT_CREATE')")
+    @PreAuthorize("hasPermission(@projectDeploymentPromotionAuthorizer.projectIdOfProjectDeployment(#sourceId), 'Project', 'DEPLOYMENT_CREATE') and hasPermission(#targetId, 'ProjectDeployment', 'DEPLOYMENT_EDIT')")
     @Transactional
     public void link(long sourceId, Environment sourceEnvironment, long targetId) {
         ProjectDeployment target = projectDeploymentService.getProjectDeployment(targetId);

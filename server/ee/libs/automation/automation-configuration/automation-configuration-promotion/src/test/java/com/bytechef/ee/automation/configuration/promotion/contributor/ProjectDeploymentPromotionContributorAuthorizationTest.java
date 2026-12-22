@@ -48,6 +48,18 @@ class ProjectDeploymentPromotionContributorAuthorizationTest {
     }
 
     @Test
+    void testProjectDeploymentPromotionContributorLinkRequiresProjectDeploymentEditOnTheTarget() {
+        assertPreAuthorize(
+            ProjectDeploymentPromotionContributor.class, "link",
+            new Class<?>[] {
+                long.class, Environment.class, long.class
+            },
+            "hasPermission(@projectDeploymentPromotionAuthorizer.projectIdOfProjectDeployment(#sourceId), " +
+                "'Project', 'DEPLOYMENT_CREATE') and " +
+                "hasPermission(#targetId, 'ProjectDeployment', 'DEPLOYMENT_EDIT')");
+    }
+
+    @Test
     void testProjectDeploymentPromotionContributorPromoteCallsConnectionScopeCheck() {
         Set<Class<?>> contributorClasses = assertEveryContributorCallsConnectionScopeCheck(CONTRIBUTOR_PACKAGE);
 
