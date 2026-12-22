@@ -255,7 +255,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
                     sendStartEvent(jobStream.sseStreamBridge(), getStartPayload(createdJobId, triggerName));
                 });
-        } catch (RuntimeException runtimeException) {
+        } catch (RuntimeException | Error throwable) {
             JobStream jobStream = jobStreamReference.get();
 
             if (jobStream != null) {
@@ -267,10 +267,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             Long createdJobId = createdJobIdReference.get();
 
             if (createdJobId != null) {
-                deleteFailedJob(createdJobId, runtimeException);
+                deleteFailedJob(createdJobId, throwable);
             }
 
-            throw runtimeException;
+            throw throwable;
         }
 
         JobStream jobStream = Objects.requireNonNull(jobStreamReference.get(), "jobStream");

@@ -855,8 +855,9 @@ class TestWorkflowExecutorTest {
         assertStoppedRunIsDeleted(payloads, transientWorkflowId);
     }
 
-    @Test
-    void testRunThatFailsToStartIsNotActive() {
+    @ParameterizedTest
+    @MethodSource("getCleanUpFailures")
+    void testRunThatFailsToStartIsNotActive(Throwable startFailure) {
         String transientWorkflowId = transientTestWorkflows.register(TRANSIENT_WORKFLOW_DEFINITION);
 
         mockWorkflow(transientWorkflowId);
@@ -866,14 +867,16 @@ class TestWorkflowExecutorTest {
 
             jobCreatedCallback.accept(JOB_ID);
 
-            throw new IllegalStateException("The job could not be started");
+            throw startFailure;
         });
 
         assertThatThrownBy(
             () -> testWorkflowExecutor.executeTransientAsync(
                 transientWorkflowId, Map.of(), WORKFLOW_ID, ENVIRONMENT_ID, key -> {}, key -> payload -> {},
                 (key, future) -> {}, key -> {}))
-                    .hasMessage("The job could not be started");
+                    .isSameAs(startFailure);
+
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
 
         assertNoTestRunIsActive();
     }
