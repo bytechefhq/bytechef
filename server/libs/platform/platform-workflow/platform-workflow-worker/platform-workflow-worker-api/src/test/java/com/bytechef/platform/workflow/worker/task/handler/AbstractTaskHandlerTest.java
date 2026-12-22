@@ -172,7 +172,7 @@ class AbstractTaskHandlerTest {
         when(
             actionDefinitionFacade.executePerform(
                 anyString(), anyInt(), anyString(), any(), any(), any(), any(), any(), anyMap(), anyMap(), anyMap(),
-                any(), any(), anyBoolean(), any(), any(), any()))
+                any(), any(), anyBoolean(), any(), any(), any(), anyBoolean()))
                     .thenThrow(new IllegalStateException("perform failed"));
 
         assertThatThrownBy(() -> taskHandler.handle(taskExecution()))
@@ -187,7 +187,7 @@ class AbstractTaskHandlerTest {
         when(
             actionDefinitionFacade.executePerform(
                 anyString(), anyInt(), anyString(), any(), any(), any(), any(), any(), anyMap(), anyMap(), anyMap(),
-                any(), any(), anyBoolean(), any(), any(), any()))
+                any(), any(), anyBoolean(), any(), any(), any(), anyBoolean()))
                     .thenAnswer(invocation -> {
                         SecurityContext securityContext = SecurityContextHolder.getContext();
 
