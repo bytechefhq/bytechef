@@ -68,6 +68,17 @@ class WorkspaceVariableGraphQlControllerTest {
     }
 
     @Test
+    void testUpdateWorkspaceVariableDelegates() {
+        Variable variable = new Variable(5L, "B", "2", 1, null, null, null, null);
+
+        when(workspaceVariableFacade.updateWorkspaceVariable(7L, 1L, 5L, "B", "2")).thenReturn(variable);
+
+        assertThat(controller.updateWorkspaceVariable(
+            7L, 1L, 5L, new VariableInput("B", "2"))).isEqualTo(
+                new VariableResponse(5L, "B", "2", 1, null, null, null, null));
+    }
+
+    @Test
     void testDeleteWorkspaceVariableDelegatesAndReturnsTrue() {
         assertThat(controller.deleteWorkspaceVariable(7L, 0L, 5L)).isTrue();
 
