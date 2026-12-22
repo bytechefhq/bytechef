@@ -22,7 +22,8 @@ import com.bytechef.automation.search.SearchResult;
 /**
  * @author Ivica Cardic
  */
-public record WorkflowSearchResult(Long id, long projectId, String label, String description)
+public record WorkflowSearchResult(
+    Long id, long projectId, String projectName, String label, String description)
     implements SearchResult<Long> {
 
     @Override

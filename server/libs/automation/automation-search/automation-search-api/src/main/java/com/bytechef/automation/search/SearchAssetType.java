@@ -21,9 +21,11 @@ package com.bytechef.automation.search;
  */
 public enum SearchAssetType {
 
+    AI_AGENT,
     API_COLLECTION,
     API_ENDPOINT,
     CONNECTION,
+    DATA_SYNC,
     DATA_TABLE,
     DEPLOYMENT,
     KNOWLEDGE_BASE,
