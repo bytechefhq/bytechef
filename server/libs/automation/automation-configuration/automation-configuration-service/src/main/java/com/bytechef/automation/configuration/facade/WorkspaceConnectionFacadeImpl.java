@@ -429,10 +429,8 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     }
 
     private void requireAutomationConnection(long connectionId) {
-        Connection connection = connectionService.getConnection(connectionId);
-
-        if (connection.getType() != PlatformType.AUTOMATION) {
-            throw new NoSuchElementException("Connection does not exist for id=" + connectionId);
-        }
+        connectionService.fetchConnection(connectionId)
+            .filter(connection -> connection.getType() == PlatformType.AUTOMATION)
+            .orElseThrow(() -> new NoSuchElementException("Connection does not exist for id=" + connectionId));
     }
 }

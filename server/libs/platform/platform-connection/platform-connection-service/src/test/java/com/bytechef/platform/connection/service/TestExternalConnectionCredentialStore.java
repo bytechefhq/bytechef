@@ -20,6 +20,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.credential.store.CredentialSecret;
 import com.bytechef.platform.credential.store.CredentialStore;
 import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.credential.store.exception.CredentialNotFoundException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,12 +34,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public class TestExternalConnectionCredentialStore implements CredentialStore {
 
+    private final Map<String, Map<String, Object>> cachedSecrets = new ConcurrentHashMap<>();
     private final Set<String> failingRefs = ConcurrentHashMap.newKeySet();
     private final Map<String, Map<String, Object>> secrets = new ConcurrentHashMap<>();
     private final List<Integer> versionsAtWrite = new CopyOnWriteArrayList<>();
     private boolean readOnly;
 
     public void clear() {
+        cachedSecrets.clear();
         failingRefs.clear();
         secrets.clear();
         versionsAtWrite.clear();
@@ -50,6 +53,12 @@ public class TestExternalConnectionCredentialStore implements CredentialStore {
 
     public void failOnRead(String ref) {
         failingRefs.add(ref);
+    }
+
+    public Map<String, ?> getStoredSecret(CredentialSecret secret) {
+        String ref = secret.getCredentialRef();
+
+        return ref == null ? Map.of() : secrets.getOrDefault(getKey(secret, ref), Map.of());
     }
 
     public int getSecretCount() {
@@ -82,7 +91,15 @@ public class TestExternalConnectionCredentialStore implements CredentialStore {
             throw new IllegalStateException("Failed to fetch secret " + ref);
         }
 
-        return secrets.getOrDefault(getKey(secret, ref), Map.of());
+        String key = getKey(secret, ref);
+
+        Map<String, Object> payload = readOnly ? cachedSecrets.computeIfAbsent(key, secrets::get) : secrets.get(key);
+
+        if (payload == null) {
+            throw new CredentialNotFoundException(getType(), ref);
+        }
+
+        return payload;
     }
 
     @Override
@@ -111,6 +128,20 @@ public class TestExternalConnectionCredentialStore implements CredentialStore {
 
         if (ref != null) {
             secrets.remove(getKey(secret, ref));
+        }
+    }
+
+    @Override
+    public boolean hasSecret(CredentialSecret secret) {
+        return !getStoredSecret(secret).isEmpty();
+    }
+
+    @Override
+    public void evictSecret(CredentialSecret secret) {
+        String ref = secret.getCredentialRef();
+
+        if (ref != null) {
+            cachedSecrets.remove(getKey(secret, ref));
         }
     }
 

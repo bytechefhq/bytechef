@@ -65,13 +65,17 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @ComponentRegistryConfigurationSharedMocks
 class TokenRefreshHandlerIntTest {
 
-    private static final Map<String, Object> READ_ONLY_SECRET = Map.of("access_token", "vault_access_token");
+    private static final Map<String, Object> OLD_SECRET = Map.of(
+        "access_token", "old_access_token", "refresh_token", "old_refresh_token");
 
     @Autowired
     private ConnectionRepository connectionRepository;
 
     @MockitoBean
     private ConnectionDefinitionService connectionDefinitionService;
+
+    @Autowired
+    private TestReadOnlyCredentialStore testReadOnlyCredentialStore;
 
     @Autowired
     private TokenRefreshHandler tokenRefreshHandler;
@@ -101,6 +105,8 @@ class TokenRefreshHandlerIntTest {
         logger.detachAppender(logAppender);
 
         connectionRepository.deleteAll();
+
+        testReadOnlyCredentialStore.reset();
     }
 
     @Test
@@ -163,7 +169,53 @@ class TokenRefreshHandlerIntTest {
     }
 
     @Test
-    void testRefreshCredentialsOnReadOnlyStoreDoesNotCallTheProvider() {
+    void testRefreshCredentialsOnReadOnlyStoreReturnsARotatedSecret() {
+        long connectionId = createReadOnlyConnection();
+
+        testReadOnlyCredentialStore.rotate(Map.of("access_token", "rotated_access_token"));
+
+        ComponentConnection refreshedComponentConnection = tokenRefreshHandler.refreshCredentials(
+            createComponentConnection(connectionId), mock(Context.class));
+
+        assertProviderNotCalled();
+        assertThat(getCredentialStatus(connectionId)).isEqualTo(Connection.CredentialStatus.VALID);
+
+        Map<String, Object> refreshedParameters = Map.copyOf(refreshedComponentConnection.getParameters());
+
+        assertThat(refreshedParameters).isEqualTo(Map.of("access_token", "rotated_access_token"));
+    }
+
+    @Test
+    void testRefreshCredentialsOnReadOnlyStoreMarksAnUnchangedSecretInvalid() {
+        long connectionId = createReadOnlyConnection();
+
+        tokenRefreshHandler.refreshCredentials(createComponentConnection(connectionId), mock(Context.class));
+
+        assertProviderNotCalled();
+        assertThat(getCredentialStatus(connectionId)).isEqualTo(Connection.CredentialStatus.INVALID);
+    }
+
+    @Test
+    void testRefreshCredentialsOnUnreachableReadOnlyStoreKeepsTheConnectionValid() {
+        long connectionId = createReadOnlyConnection();
+
+        testReadOnlyCredentialStore.failOnRead();
+
+        ComponentConnection componentConnection = createComponentConnection(connectionId);
+        Context context = mock(Context.class);
+
+        assertThatThrownBy(() -> tokenRefreshHandler.refreshCredentials(componentConnection, context))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Store unreachable");
+        assertThat(getCredentialStatus(connectionId)).isEqualTo(Connection.CredentialStatus.VALID);
+    }
+
+    private void assertProviderNotCalled() {
+        verify(connectionDefinitionService, never()).executeRefresh(anyString(), anyInt(), any(), any(), any());
+        verify(connectionDefinitionService, never()).executeAcquire(anyString(), anyInt(), any(), any(), any());
+    }
+
+    private long createReadOnlyConnection() {
         Connection connection = createConnection();
 
         connection.setCredentialRef("vault-ref");
@@ -172,28 +224,20 @@ class TokenRefreshHandlerIntTest {
 
         Connection readOnlyConnection = connectionRepository.save(connection);
 
-        long connectionId = readOnlyConnection.getId();
+        return readOnlyConnection.getId();
+    }
 
-        ComponentConnection refreshedComponentConnection = tokenRefreshHandler.refreshCredentials(
-            createComponentConnection(connectionId), mock(Context.class));
-
-        verify(connectionDefinitionService, never()).executeRefresh(anyString(), anyInt(), any(), any(), any());
-        verify(connectionDefinitionService, never()).executeAcquire(anyString(), anyInt(), any(), any(), any());
-
-        Connection persistedConnection = connectionRepository.findById(connectionId)
+    private Connection.CredentialStatus getCredentialStatus(long connectionId) {
+        Connection connection = connectionRepository.findById(connectionId)
             .orElseThrow();
 
-        assertThat(persistedConnection.getCredentialStatus()).isEqualTo(Connection.CredentialStatus.INVALID);
-
-        Map<String, Object> refreshedParameters = Map.copyOf(refreshedComponentConnection.getParameters());
-
-        assertThat(refreshedParameters).isEqualTo(READ_ONLY_SECRET);
+        return connection.getCredentialStatus();
     }
 
     private static ComponentConnection createComponentConnection(long connectionId) {
         return new ComponentConnection(
             "testComponent", 1, connectionId,
-            Map.of("access_token", "old_access_token", "refresh_token", "old_refresh_token"),
+            OLD_SECRET,
             AuthorizationType.OAUTH2_AUTHORIZATION_CODE);
     }
 
@@ -219,34 +263,63 @@ class TokenRefreshHandlerIntTest {
     static class ReadOnlyCredentialStoreConfiguration {
 
         @Bean
-        CredentialStore readOnlyCredentialStore() {
-            return new CredentialStore() {
+        TestReadOnlyCredentialStore testReadOnlyCredentialStore() {
+            return new TestReadOnlyCredentialStore();
+        }
+    }
 
-                @Override
-                public CredentialStoreType getType() {
-                    return CredentialStoreType.HASHICORP_VAULT;
-                }
+    static class TestReadOnlyCredentialStore implements CredentialStore {
 
-                @Override
-                public boolean isReadOnly() {
-                    return true;
-                }
+        private Map<String, Object> cachedSecret = OLD_SECRET;
+        private boolean failing;
+        private Map<String, Object> secret = OLD_SECRET;
 
-                @Override
-                public Map<String, ?> getSecret(CredentialSecret secret) {
-                    return READ_ONLY_SECRET;
-                }
+        void failOnRead() {
+            failing = true;
+        }
 
-                @Override
-                public void storeSecret(CredentialSecret secret, Map<String, ?> payload) {
-                    throw new ReadOnlyCredentialStoreException(getType());
-                }
+        void reset() {
+            cachedSecret = OLD_SECRET;
+            failing = false;
+            secret = OLD_SECRET;
+        }
 
-                @Override
-                public void deleteSecret(CredentialSecret secret) {
-                    throw new ReadOnlyCredentialStoreException(getType());
-                }
-            };
+        void rotate(Map<String, Object> rotatedSecret) {
+            secret = Map.copyOf(rotatedSecret);
+        }
+
+        @Override
+        public CredentialStoreType getType() {
+            return CredentialStoreType.HASHICORP_VAULT;
+        }
+
+        @Override
+        public boolean isReadOnly() {
+            return true;
+        }
+
+        @Override
+        public Map<String, ?> getSecret(CredentialSecret credentialSecret) {
+            if (failing) {
+                throw new IllegalStateException("Store unreachable");
+            }
+
+            return Map.copyOf(cachedSecret);
+        }
+
+        @Override
+        public void storeSecret(CredentialSecret credentialSecret, Map<String, ?> payload) {
+            throw new ReadOnlyCredentialStoreException(getType());
+        }
+
+        @Override
+        public void deleteSecret(CredentialSecret credentialSecret) {
+            throw new ReadOnlyCredentialStoreException(getType());
+        }
+
+        @Override
+        public void evictSecret(CredentialSecret credentialSecret) {
+            cachedSecret = secret;
         }
     }
 }

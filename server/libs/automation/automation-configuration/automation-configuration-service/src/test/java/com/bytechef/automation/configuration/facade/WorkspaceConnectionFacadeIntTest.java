@@ -206,7 +206,8 @@ public class WorkspaceConnectionFacadeIntTest {
             .getConnectionId())
                 .isEqualTo(connectionId);
 
-        when(connectionService.getConnection(connectionId)).thenReturn(createConnection(ConnectionStatus.ACTIVE, 3));
+        when(connectionService.fetchConnection(connectionId))
+            .thenReturn(Optional.of(createConnection(ConnectionStatus.ACTIVE, 3)));
 
         // When - Disconnect the connection
         workspaceConnectionFacade.disconnectConnection(connectionId);
@@ -246,7 +247,8 @@ public class WorkspaceConnectionFacadeIntTest {
             .getConnectionId())
                 .isEqualTo(connectionId);
 
-        when(connectionService.getConnection(connectionId)).thenReturn(createConnection(ConnectionStatus.ACTIVE, 3));
+        when(connectionService.fetchConnection(connectionId))
+            .thenReturn(Optional.of(createConnection(ConnectionStatus.ACTIVE, 3)));
 
         // When - Disconnect the connection
         workspaceConnectionFacade.disconnectConnection(connectionId);
@@ -290,7 +292,8 @@ public class WorkspaceConnectionFacadeIntTest {
 
         workflowTestConfigurationRepository.save(testConfiguration);
 
-        when(connectionService.getConnection(connectionId)).thenReturn(createConnection(ConnectionStatus.ACTIVE, 3));
+        when(connectionService.fetchConnection(connectionId))
+            .thenReturn(Optional.of(createConnection(ConnectionStatus.ACTIVE, 3)));
 
         // When - Disconnect the connection
         workspaceConnectionFacade.disconnectConnection(connectionId);
@@ -325,7 +328,8 @@ public class WorkspaceConnectionFacadeIntTest {
 
         saveWorkflowTestConfiguration("workflow-outside-any-project", connectionId);
 
-        when(connectionService.getConnection(connectionId)).thenReturn(createConnection(ConnectionStatus.ACTIVE, 3));
+        when(connectionService.fetchConnection(connectionId))
+            .thenReturn(Optional.of(createConnection(ConnectionStatus.ACTIVE, 3)));
 
         Optional<ProjectWorkflow> projectWorkflowOptional =
             projectWorkflowRepository.findByWorkflowId(projectDeploymentWorkflow.getWorkflowId());
@@ -390,7 +394,8 @@ public class WorkspaceConnectionFacadeIntTest {
         WorkflowTestConfiguration workflowTestConfiguration = saveWorkflowTestConfiguration(
             projectDeploymentWorkflow.getWorkflowId(), connectionId);
 
-        when(connectionService.getConnection(connectionId)).thenReturn(createConnection(ConnectionStatus.ACTIVE, 3));
+        when(connectionService.fetchConnection(connectionId))
+            .thenReturn(Optional.of(createConnection(ConnectionStatus.ACTIVE, 3)));
 
         workspaceConnectionFacade.disconnectConnection(
             connectionId, ConnectionWorkflowDTO.Usage.DEPLOYMENT,
@@ -420,7 +425,8 @@ public class WorkspaceConnectionFacadeIntTest {
         WorkflowTestConfiguration secondWorkflowTestConfiguration = saveWorkflowTestConfiguration(
             "second-workflow-id", connectionId);
 
-        when(connectionService.getConnection(connectionId)).thenReturn(createConnection(ConnectionStatus.ACTIVE, 3));
+        when(connectionService.fetchConnection(connectionId))
+            .thenReturn(Optional.of(createConnection(ConnectionStatus.ACTIVE, 3)));
 
         workspaceConnectionFacade.disconnectConnection(
             connectionId, ConnectionWorkflowDTO.Usage.EDITOR,
@@ -444,7 +450,8 @@ public class WorkspaceConnectionFacadeIntTest {
         WorkflowTestConfiguration workflowTestConfiguration = saveWorkflowTestConfiguration(
             "unrelated-workflow-id", 6363L);
 
-        when(connectionService.getConnection(connectionId)).thenReturn(createConnection(ConnectionStatus.ACTIVE, 3));
+        when(connectionService.fetchConnection(connectionId))
+            .thenReturn(Optional.of(createConnection(ConnectionStatus.ACTIVE, 3)));
 
         long workflowTestConfigurationId = Validate.notNull(workflowTestConfiguration.getId(), "id");
 
@@ -465,7 +472,7 @@ public class WorkspaceConnectionFacadeIntTest {
     void testGetConnectionWorkflowsRejectsEmbeddedConnection() {
         long connectionId = 7171L;
 
-        when(connectionService.getConnection(connectionId)).thenReturn(createEmbeddedConnection());
+        when(connectionService.fetchConnection(connectionId)).thenReturn(Optional.of(createEmbeddedConnection()));
 
         assertThatThrownBy(() -> workspaceConnectionFacade.getConnectionWorkflows(connectionId))
             .isInstanceOf(NoSuchElementException.class);
@@ -475,8 +482,7 @@ public class WorkspaceConnectionFacadeIntTest {
     void testDisconnectConnectionRejectsUnknownConnection() {
         long unknownConnectionId = 11111L;
 
-        when(connectionService.getConnection(unknownConnectionId))
-            .thenThrow(new NoSuchElementException("Connection does not exist for id=" + unknownConnectionId));
+        when(connectionService.fetchConnection(unknownConnectionId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> workspaceConnectionFacade.disconnectConnection(unknownConnectionId))
             .isInstanceOf(NoSuchElementException.class)
@@ -596,7 +602,8 @@ public class WorkspaceConnectionFacadeIntTest {
     void testUpdateConnectionCredentialsDelegatesForAutomationConnection() {
         Map<String, String> parameters = Map.of("token", "new-token");
 
-        when(connectionService.getConnection(1L)).thenReturn(createConnection(ConnectionStatus.ACTIVE, 3));
+        when(connectionService.fetchConnection(1L))
+            .thenReturn(Optional.of(createConnection(ConnectionStatus.ACTIVE, 3)));
 
         workspaceConnectionFacade.updateConnectionCredentials(1L, parameters, 3);
 
@@ -609,7 +616,7 @@ public class WorkspaceConnectionFacadeIntTest {
 
         connection.setType(PlatformType.EMBEDDED);
 
-        when(connectionService.getConnection(1L)).thenReturn(connection);
+        when(connectionService.fetchConnection(1L)).thenReturn(Optional.of(connection));
 
         Map<String, Object> parameters = Map.of("token", "new-token");
 
@@ -626,7 +633,8 @@ public class WorkspaceConnectionFacadeIntTest {
             .id(1L)
             .build();
 
-        when(connectionService.getConnection(1L)).thenReturn(createConnection(ConnectionStatus.ACTIVE, 3));
+        when(connectionService.fetchConnection(1L))
+            .thenReturn(Optional.of(createConnection(ConnectionStatus.ACTIVE, 3)));
         when(connectionFacade.getConnection(1L)).thenReturn(connectionDTO);
 
         assertThat(workspaceConnectionFacade.getConnection(1L)).isSameAs(connectionDTO);
@@ -638,7 +646,7 @@ public class WorkspaceConnectionFacadeIntTest {
 
         connection.setType(PlatformType.EMBEDDED);
 
-        when(connectionService.getConnection(1L)).thenReturn(connection);
+        when(connectionService.fetchConnection(1L)).thenReturn(Optional.of(connection));
 
         assertThatThrownBy(() -> workspaceConnectionFacade.getConnection(1L))
             .isInstanceOf(NoSuchElementException.class);
@@ -648,7 +656,8 @@ public class WorkspaceConnectionFacadeIntTest {
 
     @Test
     void testDeleteDelegatesForAutomationConnection() {
-        when(connectionService.getConnection(1L)).thenReturn(createConnection(ConnectionStatus.ACTIVE, 3));
+        when(connectionService.fetchConnection(1L))
+            .thenReturn(Optional.of(createConnection(ConnectionStatus.ACTIVE, 3)));
 
         workspaceConnectionFacade.delete(1L);
 
@@ -657,7 +666,7 @@ public class WorkspaceConnectionFacadeIntTest {
 
     @Test
     void testDeleteRejectsEmbeddedConnection() {
-        when(connectionService.getConnection(1L)).thenReturn(createEmbeddedConnection());
+        when(connectionService.fetchConnection(1L)).thenReturn(Optional.of(createEmbeddedConnection()));
 
         assertThatThrownBy(() -> workspaceConnectionFacade.delete(1L))
             .isInstanceOf(NoSuchElementException.class);
@@ -667,7 +676,7 @@ public class WorkspaceConnectionFacadeIntTest {
 
     @Test
     void testDisconnectConnectionRejectsEmbeddedConnection() {
-        when(connectionService.getConnection(1L)).thenReturn(createEmbeddedConnection());
+        when(connectionService.fetchConnection(1L)).thenReturn(Optional.of(createEmbeddedConnection()));
 
         assertThatThrownBy(() -> workspaceConnectionFacade.disconnectConnection(1L))
             .isInstanceOf(NoSuchElementException.class)
@@ -678,7 +687,8 @@ public class WorkspaceConnectionFacadeIntTest {
     void testUpdateDelegatesForAutomationConnection() {
         List<Tag> tags = List.of(new Tag("tag1"));
 
-        when(connectionService.getConnection(1L)).thenReturn(createConnection(ConnectionStatus.ACTIVE, 3));
+        when(connectionService.fetchConnection(1L))
+            .thenReturn(Optional.of(createConnection(ConnectionStatus.ACTIVE, 3)));
 
         workspaceConnectionFacade.update(1L, "renamed", tags, 3);
         workspaceConnectionFacade.update(1L, "renamed", Map.of("baseUri", "https://new.example.com"), tags, 3);
@@ -689,7 +699,7 @@ public class WorkspaceConnectionFacadeIntTest {
 
     @Test
     void testUpdateRejectsEmbeddedConnection() {
-        when(connectionService.getConnection(1L)).thenReturn(createEmbeddedConnection());
+        when(connectionService.fetchConnection(1L)).thenReturn(Optional.of(createEmbeddedConnection()));
 
         List<Tag> tags = List.of();
         Map<String, Object> parameters = Map.of("baseUri", "https://attacker.example.com");
@@ -707,7 +717,8 @@ public class WorkspaceConnectionFacadeIntTest {
     void testUpdateConnectionTagsDelegatesForAutomationConnection() {
         List<Tag> tags = List.of(new Tag("tag1"));
 
-        when(connectionService.getConnection(1L)).thenReturn(createConnection(ConnectionStatus.ACTIVE, 3));
+        when(connectionService.fetchConnection(1L))
+            .thenReturn(Optional.of(createConnection(ConnectionStatus.ACTIVE, 3)));
 
         workspaceConnectionFacade.updateConnectionTags(1L, tags);
 
@@ -716,7 +727,7 @@ public class WorkspaceConnectionFacadeIntTest {
 
     @Test
     void testUpdateConnectionTagsRejectsEmbeddedConnection() {
-        when(connectionService.getConnection(1L)).thenReturn(createEmbeddedConnection());
+        when(connectionService.fetchConnection(1L)).thenReturn(Optional.of(createEmbeddedConnection()));
 
         List<Tag> tags = List.of(new Tag("tag1"));
 

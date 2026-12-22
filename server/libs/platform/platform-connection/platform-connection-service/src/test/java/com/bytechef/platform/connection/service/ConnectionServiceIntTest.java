@@ -28,6 +28,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.credential.store.exception.CredentialNotFoundException;
 import com.bytechef.platform.credential.store.exception.ReadOnlyCredentialStoreException;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.tag.domain.Tag;
@@ -274,7 +275,7 @@ class ConnectionServiceIntTest {
         connectionService.delete(id);
 
         assertThat(connectionRepository.findById(id)).isNotPresent();
-        assertThat(testExternalConnectionCredentialStore.getSecret(saved)).isEmpty();
+        assertThat(testExternalConnectionCredentialStore.hasSecret(saved)).isFalse();
     }
 
     @Test
@@ -498,16 +499,115 @@ class ConnectionServiceIntTest {
     }
 
     @Test
-    void testGetConnectionsByIdFailsWhenASecretCannotBeRead() {
-        Connection unreadableConnection = createExternalConnection();
+    void testGetConnectionsByIdReturnsAConnectionWhoseSecretCannotBeRead() {
+        Connection readableConnection = createExternalConnection();
+        Connection unreadableConnection = createUnreadableConnection();
 
-        testExternalConnectionCredentialStore.failOnRead(
-            Validate.notNull(unreadableConnection.getCredentialRef(), "credentialRef"));
+        List<Connection> connections = connectionService.getConnections(
+            List.of(
+                Validate.notNull(readableConnection.getId(), "id"),
+                Validate.notNull(unreadableConnection.getId(), "id")));
 
-        List<Long> connectionIds = List.of(Validate.notNull(unreadableConnection.getId(), "id"));
+        assertThat(connections).extracting(Connection::getId)
+            .containsExactlyInAnyOrder(readableConnection.getId(), unreadableConnection.getId());
+    }
 
-        assertThatThrownBy(() -> connectionService.getConnections(connectionIds))
-            .isInstanceOf(IllegalStateException.class);
+    @Test
+    void testGetConnectionFailsWhenTheSecretIsMissing() {
+        long id = Validate.notNull(createConnectionWithMissingSecret().getId(), "id");
+
+        assertThatThrownBy(() -> connectionService.getConnection(id))
+            .isInstanceOf(CredentialNotFoundException.class);
+    }
+
+    @Test
+    void testMissingSecretDoesNotRollBackTheTransactionOfTheCaller() {
+        long id = Validate.notNull(createConnectionWithMissingSecret().getId(), "id");
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            assertThatThrownBy(() -> connectionService.getConnection(id))
+                .isInstanceOf(CredentialNotFoundException.class);
+
+            connectionService.updateCreatedBy(id, "other@localhost.com");
+        });
+
+        assertThat(connectionRepository.findById(id)).get()
+            .extracting(Connection::getCreatedBy)
+            .isEqualTo("other@localhost.com");
+    }
+
+    @Test
+    void testReplaceConnectionParametersRestoresAMissingSecret() {
+        Connection connection = createConnectionWithMissingSecret();
+
+        long id = Validate.notNull(connection.getId(), "id");
+
+        connectionService.replaceConnectionParameters(id, Map.of("key1", "restored"), connection.getVersion());
+
+        assertExternalConnection(id, "name", Map.of("key1", "restored"));
+    }
+
+    @Test
+    void testMetadataUpdatesDoNotReadTheSecret() {
+        Connection connection = createUnreadableConnection();
+        Tag tag = tagRepository.save(new Tag("tag1"));
+
+        long id = Validate.notNull(connection.getId(), "id");
+        long tagId = Validate.notNull(tag.getId(), "id");
+
+        connectionService.update(id, List.of(tagId));
+        connectionService.updateConnectionCredentialStatus(id, Connection.CredentialStatus.INVALID);
+
+        Connection persistedConnection = connectionRepository.findById(id)
+            .orElseThrow();
+
+        connectionService.update(id, "renamed", null, persistedConnection.getVersion());
+
+        persistedConnection = connectionRepository.findById(id)
+            .orElseThrow();
+
+        assertThat(persistedConnection.getName()).isEqualTo("renamed");
+        assertThat(persistedConnection.getTagIds()).containsExactly(tagId);
+        assertThat(persistedConnection.getCredentialStatus()).isEqualTo(Connection.CredentialStatus.INVALID);
+        assertThat(persistedConnection.getParameters()).isEmpty();
+    }
+
+    @Test
+    void testDeleteWorksWhenTheStoreIsNoLongerRegistered() {
+        Connection connection = getConnection();
+
+        connection.setCredentialRef("orphaned-ref");
+        connection.setCredentialStoreType(CredentialStoreType.AWS_SECRETS_MANAGER);
+        connection.setParameters(Map.of());
+
+        Connection savedConnection = connectionRepository.save(connection);
+
+        long id = Validate.notNull(savedConnection.getId(), "id");
+
+        connectionService.delete(id);
+
+        assertThat(connectionRepository.findById(id)).isEmpty();
+    }
+
+    @Test
+    void testReloadConnectionReadsARotatedSecret() {
+        Connection connection = createExternalConnection();
+
+        long id = Validate.notNull(connection.getId(), "id");
+
+        testExternalConnectionCredentialStore.setReadOnly(true);
+
+        assertThat(connectionService.getConnection(id)
+            .getParameters()).isEqualTo(Map.of("key1", "value1"));
+
+        testExternalConnectionCredentialStore.storeSecret(connection, Map.of("key1", "rotated"));
+
+        assertThat(connectionService.getConnection(id)
+            .getParameters()).isEqualTo(Map.of("key1", "value1"));
+        assertThat(connectionService.reloadConnection(id)
+            .getParameters()).isEqualTo(Map.of("key1", "rotated"));
     }
 
     @Test
@@ -524,7 +624,7 @@ class ConnectionServiceIntTest {
         otherEnvironmentProbe.setCredentialRef(created.getCredentialRef());
         otherEnvironmentProbe.setEnvironmentId(Environment.STAGING.ordinal());
 
-        assertThat(testExternalConnectionCredentialStore.getSecret(otherEnvironmentProbe)).isEmpty();
+        assertThat(testExternalConnectionCredentialStore.hasSecret(otherEnvironmentProbe)).isFalse();
     }
 
     @Test
@@ -597,6 +697,23 @@ class ConnectionServiceIntTest {
         assertThat(connection.getParameters()).isEqualTo(parameters);
     }
 
+    private Connection createConnectionWithMissingSecret() {
+        Connection connection = createExternalConnection();
+
+        testExternalConnectionCredentialStore.deleteSecret(connection);
+
+        return connection;
+    }
+
+    private Connection createUnreadableConnection() {
+        Connection connection = createExternalConnection();
+
+        testExternalConnectionCredentialStore.failOnRead(
+            Validate.notNull(connection.getCredentialRef(), "credentialRef"));
+
+        return connection;
+    }
+
     private Connection createExternalConnection() {
         Connection connection = getConnection();
 
@@ -641,7 +758,7 @@ class ConnectionServiceIntTest {
             Connection connection = afterSaveEvent.getEntity();
 
             credentialsStatusUpdatedFlags.add(connection.isCredentialsStatusUpdated());
-            externalSecrets.add(testExternalConnectionCredentialStore.getSecret(connection));
+            externalSecrets.add(testExternalConnectionCredentialStore.getStoredSecret(connection));
         }
 
         void clear() {
