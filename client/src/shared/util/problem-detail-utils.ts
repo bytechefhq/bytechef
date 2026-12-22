@@ -1,5 +1,7 @@
 export const ACCESS_DENIED_ERROR_CODE = 'ACCESS_DENIED';
 
+export const TEST_RUN_OWNER_REQUIRED_ERROR_CODE = 'TEST_RUN_OWNER_REQUIRED';
+
 export interface ProblemDetailI {
     detail?: string;
     errorCode?: string;

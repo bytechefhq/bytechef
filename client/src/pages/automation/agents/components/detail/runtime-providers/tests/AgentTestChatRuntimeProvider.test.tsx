@@ -15,7 +15,13 @@ import {type MockInstance, afterEach, beforeEach, describe, expect, it, vi} from
 import {AgentTestChatRuntimeProvider, useAgentTestChatRuntime} from '../AgentTestChatRuntimeProvider';
 
 vi.mock('@/shared/hooks/useSSE', () => ({
-    useSSE: vi.fn(() => ({close: vi.fn(), connectionState: 'IDLE', data: null, error: null})),
+    useSSE: vi.fn(() => ({
+        abandonStart: vi.fn(() => false),
+        close: vi.fn(),
+        connectionState: 'IDLE',
+        data: null,
+        error: null,
+    })),
 }));
 
 vi.mock('@/shared/mutations/platform/resumeJobs.mutations', () => ({
@@ -76,7 +82,13 @@ describe('useAgentTestChatRuntime', () => {
     beforeEach(() => {
         consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-        mockUseSSE.mockReturnValue({close: vi.fn(), connectionState: 'IDLE', data: null, error: null} as never);
+        mockUseSSE.mockReturnValue({
+            abandonStart: vi.fn(() => false),
+            close: vi.fn(),
+            connectionState: 'IDLE',
+            data: null,
+            error: null,
+        } as never);
     });
 
     afterEach(() => {
@@ -193,7 +205,13 @@ describe('useAgentTestChatRuntime', () => {
 
         expect(result.current.isRunning).toBe(true);
 
-        mockUseSSE.mockReturnValue({close: vi.fn(), connectionState: 'ERROR', data: null, error: null} as never);
+        mockUseSSE.mockReturnValue({
+            abandonStart: vi.fn(() => false),
+            close: vi.fn(),
+            connectionState: 'ERROR',
+            data: null,
+            error: null,
+        } as never);
 
         rerender();
 
@@ -387,5 +405,64 @@ describe('AgentTestChatRuntimeProvider', () => {
         unmount();
 
         expect(stopWorkflowTestSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops a run whose chat was cleared before it started and leaves a new run alone', async () => {
+        const {rerender} = render(toChat());
+
+        await sendMessage('First');
+        await waitFor(() => expect(server.streamRequests).toHaveLength(1));
+
+        rerender(toChat(1));
+
+        await sendMessage('Second');
+        await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+
+        await act(async () => {
+            server.send('start', {jobId: '42'}, 1);
+            server.send('start', {jobId: JOB_ID}, 0);
+            server.send('stream', 'Late text', 0);
+        });
+
+        await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+
+        await act(async () => server.send('stream', 'Second reply', 1));
+
+        expect(await screen.findByText('Second reply')).toBeInTheDocument();
+        expect(screen.queryByText(/Late text/)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Stop generating'})).toBeInTheDocument();
+        expect(server.stoppedUrls).toHaveLength(1);
+    });
+
+    it('stops a run whose chat was closed before it started', async () => {
+        const {unmount} = render(toChat());
+
+        await sendMessage('Send it');
+        await waitFor(() => expect(server.streamRequests).toHaveLength(1));
+
+        unmount();
+
+        expect(server.stoppedUrls).toEqual([]);
+
+        await act(async () => server.send('start', {jobId: JOB_ID}));
+
+        await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+    });
+
+    it.each([
+        [
+            {errorCode: 'TEST_RUN_OWNER_REQUIRED', status: 403},
+            'Only the person who started this test run can answer it.',
+        ],
+        [undefined, 'Failed to submit your decision (HTTP 403). Please try again.'],
+    ])('names the owner on the card only when the refusal is %j', async (problemDetail, errorMessage) => {
+        await startPausedRun();
+
+        server.refuseNextStream(403, problemDetail);
+
+        await clickApprove();
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(errorMessage);
+        expect(screen.getByRole('button', {name: 'Approve'})).toBeEnabled();
     });
 });

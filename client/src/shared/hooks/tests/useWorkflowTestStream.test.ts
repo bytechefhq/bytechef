@@ -1370,9 +1370,9 @@ describe('useWorkflowTestStream', () => {
 
             const {result} = renderHook(() => useWorkflowTestStream({onRequestError, workflowId: 'workflow-123'}));
 
-            act(() => getSSEOptions().onRequestError(410));
+            act(() => getSSEOptions().onRequestError(403, null, 'TEST_RUN_OWNER_REQUIRED'));
 
-            expect(onRequestError).toHaveBeenCalledWith(410);
+            expect(onRequestError).toHaveBeenCalledWith(403, 'TEST_RUN_OWNER_REQUIRED');
             expect(result.current.error).toBeNull();
 
             act(() => getSSEOptions().onRequestError(500));

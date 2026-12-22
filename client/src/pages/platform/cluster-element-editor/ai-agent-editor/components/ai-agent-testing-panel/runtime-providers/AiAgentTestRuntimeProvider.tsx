@@ -135,7 +135,9 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         onRequestSuccess,
         reset,
         resolveApproval,
+        startRun,
     } = useTestRunInteractions({
+        abandonStart: () => abandonStart(),
         getResumeRequest,
         onPaused: endTurn,
         onResumed: beginTurn,
@@ -147,7 +149,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         removeLastAssistantMessage,
         setMessage,
         setStreamRequest,
-        stopPausedRun: stopTestRun,
+        stopRun: stopTestRun,
     });
 
     const stopTurn = useCallback(() => {
@@ -161,10 +163,10 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         turnActiveRef.current = false;
 
         setIsRunning(false);
+        setStreamRequest(null);
 
         if (testIdRef.current) {
             stopTestRunInBackground(testIdRef.current);
-            setStreamRequest(null);
         }
     }, [reset]);
 
@@ -190,7 +192,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
         }
     };
 
-    useSSE(streamRequest, {
+    const {abandonStart} = useSSE(streamRequest, {
         eventHandlers: {
             approval_request: whileTurnActive((data) =>
                 showInteraction(
@@ -218,24 +220,19 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
 
                 endTurn();
             }),
-            start: (data) => {
+            start: whileTurnActive((data) => {
                 try {
                     const {testId} = typeof data === 'string' ? JSON.parse(data) : (data as {testId: string});
 
-                    if (turnActiveRef.current) {
-                        testIdRef.current = testId;
+                    testIdRef.current = testId;
 
-                        setJobKey(testId);
-                    } else {
-                        stopTestRunInBackground(testId);
-                        setStreamRequest(null);
-                    }
+                    setJobKey(testId);
                 } catch (error) {
                     console.error('Failed to parse start event data:', error);
 
                     failTurn('Failed to start the AI agent test. Please try again.');
                 }
-            },
+            }),
             stream: whileTurnActive((data) => {
                 const chunk = extractStreamChunk(data);
 
@@ -267,8 +264,8 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
             endTurn();
         },
         onRequestAbort,
-        onRequestError: (status) => {
-            if (onRequestError(status) || !turnActiveRef.current) {
+        onRequestError: (status, _request, errorCode) => {
+            if (onRequestError(status, errorCode) || !turnActiveRef.current) {
                 return;
             }
 
@@ -300,7 +297,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
                 url: AI_AGENT_TESTS_URL,
             };
 
-            setStreamRequest(request);
+            startRun(request);
         } catch (error) {
             console.error('Failed to build AI agent test request:', error);
 

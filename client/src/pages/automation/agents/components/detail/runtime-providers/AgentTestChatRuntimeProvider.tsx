@@ -115,7 +115,9 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
         onRequestSuccess,
         reset,
         resolveApproval,
+        startRun,
     } = useTestRunInteractions({
+        abandonStart: () => abandonStart(),
         onPaused: () => setIsRunning(false),
         onResumed: () => setIsRunning(true),
         placeAssistantContent: (content) =>
@@ -168,11 +170,11 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
         [interactionEventHandlers]
     );
 
-    const {connectionState} = useSSE(streamRequest, {
+    const {abandonStart, connectionState} = useSSE(streamRequest, {
         eventHandlers,
         onRequestAbort,
-        onRequestError: (status) => {
-            if (onRequestError(status)) {
+        onRequestError: (status, _request, errorCode) => {
+            if (onRequestError(status, errorCode)) {
                 return;
             }
 
@@ -217,14 +219,14 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
                     workflowId,
                 });
 
-                setStreamRequest(request);
+                startRun(request);
             } catch (error) {
                 console.error('Failed to build agent test chat stream request:', error);
 
                 setIsRunning(false);
             }
         },
-        [answerQuestion, conversationId, currentEnvironmentId, reset, setMessage, workflowId]
+        [answerQuestion, conversationId, currentEnvironmentId, reset, setMessage, startRun, workflowId]
     );
 
     const runtime = useExternalStoreRuntime(

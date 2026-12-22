@@ -107,7 +107,9 @@ export function WorkflowTestChatRuntimeProvider({
         onRequestSuccess,
         reset,
         resolveApproval,
+        startRun,
     } = useTestRunInteractions({
+        abandonStart: () => abandonStart(),
         onPaused: () => {
             awaitingStreamEventRef.current = false;
 
@@ -126,7 +128,11 @@ export function WorkflowTestChatRuntimeProvider({
         setStreamRequest: (request) => setStreamRequest(request),
     });
 
-    const {error: streamError, setStreamRequest} = useWorkflowTestStream({
+    const {
+        abandonStart,
+        error: streamError,
+        setStreamRequest,
+    } = useWorkflowTestStream({
         eventHandlers,
         onError: (errorMessage) => {
             awaitingStreamEventRef.current = false;
@@ -207,7 +213,7 @@ export function WorkflowTestChatRuntimeProvider({
 
             awaitingStreamEventRef.current = true;
 
-            setStreamRequest(request);
+            startRun(request);
         } catch (error) {
             console.error('Failed to build test workflow stream request:', error);
 

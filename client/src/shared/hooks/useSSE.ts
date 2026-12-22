@@ -1,4 +1,5 @@
-import {useEffect, useRef, useState} from 'react';
+import {readProblemDetail} from '@/shared/util/problem-detail-utils';
+import {useCallback, useEffect, useRef, useState} from 'react';
 
 type EventHandlersType = Record<string, (data: unknown) => void>;
 
@@ -9,6 +10,7 @@ const SPACE = ' ';
 export type SSERequestType = null | {
     url: string;
     init?: RequestInit;
+    onAbandonedStart?: (data: unknown) => void;
 };
 
 export type UseSSEOptionsType = {
@@ -17,12 +19,13 @@ export type UseSSEOptionsType = {
 
     onRequestAbort?: (request: SSERequestType) => void;
 
-    onRequestError?: (status: number | null, request: SSERequestType) => void;
+    onRequestError?: (status: number | null, request: SSERequestType, errorCode?: string) => void;
 
     onRequestSuccess?: (request: SSERequestType) => void;
 };
 
 export type UseSSEResultType<T = unknown> = {
+    abandonStart: () => boolean;
     data: T | string | null;
     error: string | null;
     errorStatus: number | null;
@@ -95,12 +98,15 @@ export const useSSE = <T = unknown>(request: SSERequestType, options: UseSSEOpti
     const [errorStatus, setErrorStatus] = useState<number | null>(null);
     const [connectionState, setConnectionState] = useState<'CONNECTING' | 'CONNECTED' | 'ERROR' | 'CLOSED'>('CLOSED');
 
+    const abandonStartRef = useRef<(() => boolean) | null>(null);
     const abortControllerRef = useRef<AbortController | null>(null);
     const handlersRef = useRef<EventHandlersType | undefined>(options.eventHandlers);
     const onCloseRef = useRef<(() => void) | undefined>(options.onClose);
     const onRequestAbortRef = useRef<UseSSEOptionsType['onRequestAbort']>(options.onRequestAbort);
     const onRequestErrorRef = useRef<UseSSEOptionsType['onRequestError']>(options.onRequestError);
     const onRequestSuccessRef = useRef<UseSSEOptionsType['onRequestSuccess']>(options.onRequestSuccess);
+
+    const abandonStart = useCallback(() => abandonStartRef.current?.() ?? false, []);
 
     const close = () => {
         if (abortControllerRef.current) {
@@ -125,9 +131,45 @@ export const useSSE = <T = unknown>(request: SSERequestType, options: UseSSEOpti
             return;
         }
 
-        const {init, url} = request;
+        const {init, onAbandonedStart, url} = request;
         const controller = new AbortController();
 
+        let abandoned = false;
+        let startPending = !!onAbandonedStart;
+
+        const abandonPendingStart = () => {
+            abandoned ||= startPending;
+
+            return startPending;
+        };
+
+        const handleAbandonedStart = (data: unknown) => {
+            startPending = false;
+
+            controller.abort();
+
+            onAbandonedStart?.(data);
+        };
+
+        const handleStart = (data: unknown) => {
+            startPending = false;
+
+            handlersRef.current?.start?.(data);
+        };
+
+        const dispatch = (chunk: string) => {
+            if (!abandoned) {
+                parseAndDispatchSSE(
+                    chunk,
+                    (data) => setData(data as T),
+                    startPending ? {...handlersRef.current, start: handleStart} : handlersRef.current
+                );
+            } else if (startPending) {
+                parseAndDispatchSSE(chunk, () => undefined, {start: handleAbandonedStart});
+            }
+        };
+
+        abandonStartRef.current = abandonPendingStart;
         abortControllerRef.current = controller;
 
         void (async () => {
@@ -149,27 +191,34 @@ export const useSSE = <T = unknown>(request: SSERequestType, options: UseSSEOpti
                     signal: controller.signal,
                 });
 
-                if (controller.signal.aborted || abortControllerRef.current !== controller) {
+                const {body, ok, status} = response;
+                const problemDetail = ok ? null : await readProblemDetail(response);
+
+                if (!abandoned && (controller.signal.aborted || abortControllerRef.current !== controller)) {
                     onRequestAbortRef.current?.(request);
 
                     return;
                 }
 
-                if (!response.ok || !response.body) {
-                    setError(`HTTP ${response.status}`);
-                    setErrorStatus(response.status);
-                    setConnectionState('ERROR');
+                if (!ok || !body) {
+                    if (!abandoned) {
+                        setError(`HTTP ${status}`);
+                        setErrorStatus(status);
+                        setConnectionState('ERROR');
 
-                    onRequestErrorRef.current?.(response.status, request);
+                        onRequestErrorRef.current?.(status, request, problemDetail?.errorCode);
+                    }
 
                     return;
                 }
 
-                setConnectionState('CONNECTED');
+                if (!abandoned) {
+                    setConnectionState('CONNECTED');
 
-                onRequestSuccessRef.current?.(request);
+                    onRequestSuccessRef.current?.(request);
+                }
 
-                const reader = response.body.getReader();
+                const reader = body.getReader();
                 const decoder = new TextDecoder('utf-8');
                 let buffer = '';
 
@@ -187,18 +236,10 @@ export const useSSE = <T = unknown>(request: SSERequestType, options: UseSSEOpti
 
                     buffer = parts.pop() || '';
 
-                    for (const part of parts) {
-                        parseAndDispatchSSE(
-                            part,
-                            (data) => {
-                                setData(data as T);
-                            },
-                            handlersRef.current
-                        );
-                    }
+                    parts.forEach(dispatch);
                 }
 
-                if (controller.signal.aborted || abortControllerRef.current !== controller) {
+                if (!abandoned && (controller.signal.aborted || abortControllerRef.current !== controller)) {
                     onRequestAbortRef.current?.(request);
 
                     return;
@@ -206,19 +247,21 @@ export const useSSE = <T = unknown>(request: SSERequestType, options: UseSSEOpti
 
                 // flush any remaining buffered event
                 if (buffer.trim()) {
-                    parseAndDispatchSSE(
-                        buffer,
-                        (data) => {
-                            setData(data as T);
-                        },
-                        handlersRef.current
-                    );
+                    dispatch(buffer);
+                }
+
+                if (abandoned) {
+                    return;
                 }
 
                 setConnectionState('CLOSED');
 
                 onCloseRef.current?.();
             } catch (error) {
+                if (abandoned) {
+                    return;
+                }
+
                 if ((error as Error)?.name === 'AbortError') {
                     onRequestAbortRef.current?.(request);
                 } else {
@@ -227,14 +270,21 @@ export const useSSE = <T = unknown>(request: SSERequestType, options: UseSSEOpti
 
                     onRequestErrorRef.current?.(null, request);
                 }
+            } finally {
+                startPending = false;
             }
         })();
 
         return () => {
-            controller.abort();
+            abandonPendingStart();
+
+            if (!abandoned) {
+                controller.abort();
+            }
+
             setConnectionState('CLOSED');
         };
     }, [request]);
 
-    return {close, connectionState, data, error, errorStatus};
+    return {abandonStart, close, connectionState, data, error, errorStatus};
 };
