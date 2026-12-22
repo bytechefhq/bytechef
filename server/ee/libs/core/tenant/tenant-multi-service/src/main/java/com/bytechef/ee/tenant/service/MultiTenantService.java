@@ -11,6 +11,7 @@ import com.bytechef.ee.tenant.repository.TenantRepository;
 import com.bytechef.ee.tenant.util.TenantUtils;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.access.TenantAccessGuard;
 import com.bytechef.tenant.annotation.ConditionalOnMultiTenant;
 import com.bytechef.tenant.constant.Tenancy;
 import com.bytechef.tenant.domain.Tenant;
@@ -157,7 +158,8 @@ public class MultiTenantService implements TenantService, ResourceLoaderAware {
     @Override
     public void loadChangelog(List<String> tenantIds, Tenancy tenancy) {
         for (String tenantId : tenantIds) {
-            TenantContext.runWithTenantId(tenantId, () -> loadChangelog(tenantId, tenancy));
+            TenantContext.runWithTenantId(
+                tenantId, () -> TenantAccessGuard.runAsMaintenance(() -> loadChangelog(tenantId, tenancy)));
 
             log.info("Completed tenant id {} change log", tenantId);
         }

@@ -85,7 +85,7 @@ public class CallStatusHandler {
             return;
         }
 
-        TenantContext.runWithTenantId(
+        TenantContext.runUnlessInactive(
             (String) callStatusEvent.getMetadata(CURRENT_TENANT_ID), () -> applyStatusCallback(parameters));
     }
 

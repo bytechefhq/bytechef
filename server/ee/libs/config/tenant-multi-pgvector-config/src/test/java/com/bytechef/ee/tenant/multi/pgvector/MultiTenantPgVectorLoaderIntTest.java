@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.tenant.multi.sql.MultiTenantPgVectorDataSource;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.access.TenantAccessGuard;
 import com.bytechef.tenant.service.TenantService;
 import com.zaxxer.hikari.HikariDataSource;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -66,7 +67,8 @@ class MultiTenantPgVectorLoaderIntTest {
 
         // Tenant-aware template: each borrowed connection runs SET search_path TO bytechef_vectorstore_000001,
         // which does not exist until the loader creates it. This is the production wiring that triggered 3F000.
-        tenantJdbcTemplate = new JdbcTemplate(new MultiTenantPgVectorDataSource(hikariDataSource));
+        tenantJdbcTemplate =
+            new JdbcTemplate(new MultiTenantPgVectorDataSource(hikariDataSource, new TenantAccessGuard(() -> null)));
 
         // Plain template (default search_path) used to assert the resulting catalog state.
         plainJdbcTemplate = new JdbcTemplate(hikariDataSource);

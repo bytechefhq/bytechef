@@ -12,6 +12,7 @@ dependencies {
     implementation(project(":server:libs:core:tenant:tenant-api"))
     implementation(project(":server:libs:platform:platform-webhook:platform-webhook-api"))
 
+    testImplementation("jakarta.servlet:jakarta.servlet-api")
     testImplementation("org.awaitility:awaitility")
     testImplementation(project(":server:libs:test:test-support"))
 }

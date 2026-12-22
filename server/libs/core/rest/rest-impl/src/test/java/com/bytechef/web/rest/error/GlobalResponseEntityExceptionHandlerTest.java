@@ -28,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bytechef.exception.AbstractErrorType;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import java.io.EOFException;
 import java.io.IOException;
 import java.time.Duration;
@@ -93,6 +94,18 @@ class GlobalResponseEntityExceptionHandlerTest {
         Throwable throwable = new EOFException();
 
         assertNull(exceptionHandler.handleAnyException(throwable, newRequest()));
+    }
+
+    @Test
+    void testHandleAnyExceptionAnswersGoneForInactiveTenant() {
+        Throwable throwable = new IllegalStateException(
+            "Could not open a transaction", new InactiveTenantException("000001"));
+
+        ResponseEntity<ProblemDetail> responseEntity = exceptionHandler.handleAnyException(throwable, newRequest());
+
+        assertNotNull(responseEntity);
+        assertEquals(HttpStatus.GONE, responseEntity.getStatusCode());
+        assertNull(responseEntity.getBody());
     }
 
     @Test

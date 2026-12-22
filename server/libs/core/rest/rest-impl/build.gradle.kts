@@ -7,6 +7,7 @@ dependencies {
     implementation("org.springframework.security:spring-security-core")
     implementation(project(":server:libs:core:encryption:encryption-api"))
     implementation(project(":server:libs:core:rest:rest-api"))
+    implementation(project(":server:libs:core:tenant:tenant-api"))
 
     testImplementation("jakarta.validation:jakarta.validation-api")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")

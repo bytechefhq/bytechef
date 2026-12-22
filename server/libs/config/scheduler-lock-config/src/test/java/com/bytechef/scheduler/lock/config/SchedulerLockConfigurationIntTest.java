@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.ee.tenant.multi.sql.MultiTenantDataSource;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.access.TenantAccessGuard;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -115,7 +116,7 @@ class SchedulerLockConfigurationIntTest {
         AtomicInteger runs = new AtomicInteger();
 
         try (AnnotationConfigApplicationContext coordinator = createCoordinator(
-            new MultiTenantDataSource(dataSource), runs)) {
+            new MultiTenantDataSource(dataSource, new TenantAccessGuard(() -> null)), runs)) {
 
             CleanupJob cleanupJob = coordinator.getBean(CleanupJob.class);
 

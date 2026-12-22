@@ -10,13 +10,16 @@ package com.bytechef.ee.tenant.multi.security.config;
 import com.bytechef.ee.tenant.multi.security.MultiTenantUserDetailsService;
 import com.bytechef.ee.tenant.multi.security.web.authentication.MultiTenantAuthenticationFailureHandler;
 import com.bytechef.ee.tenant.multi.security.web.authentication.MultiTenantAuthenticationSuccessHandler;
+import com.bytechef.ee.tenant.multi.security.web.filter.InactiveTenantFilter;
 import com.bytechef.ee.tenant.multi.security.web.filter.MultiTenantInternalFilter;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.security.web.config.TwoFactorAuthenticationCustomizer;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.tenant.annotation.ConditionalOnMultiTenant;
+import com.bytechef.tenant.service.TenantDeletionService;
 import com.bytechef.tenant.service.TenantService;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.web.authentication.RememberMeServices;
@@ -31,6 +34,11 @@ import org.springframework.security.web.authentication.RememberMeServices;
 @ConditionalOnMultiTenant
 public class MultiTenantSecurityConfiguration {
 
+    /**
+     * The default of the {@code spring.security.filter.order} property.
+     */
+    private static final int SPRING_SECURITY_FILTER_ORDER = -100;
+
     @Bean
     MultiTenantAuthenticationFailureHandler multiTenantAuthenticationFailureHandler() {
         return new MultiTenantAuthenticationFailureHandler();
@@ -43,6 +51,18 @@ public class MultiTenantSecurityConfiguration {
 
         return new MultiTenantAuthenticationSuccessHandler(rememberMeServices, tenantService,
             twoFactorAuthenticationCustomizerProvider);
+    }
+
+    @Bean
+    FilterRegistrationBean<InactiveTenantFilter> inactiveTenantFilterRegistrationBean(
+        ObjectProvider<TenantDeletionService> tenantDeletionServiceProvider) {
+
+        FilterRegistrationBean<InactiveTenantFilter> filterRegistrationBean = new FilterRegistrationBean<>(
+            new InactiveTenantFilter(tenantDeletionServiceProvider));
+
+        filterRegistrationBean.setOrder(SPRING_SECURITY_FILTER_ORDER - 1);
+
+        return filterRegistrationBean;
     }
 
     @Bean

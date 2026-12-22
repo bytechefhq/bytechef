@@ -95,7 +95,7 @@ public class TaskCoordinatorMessageBrokerConfigurerConfiguration {
         MessageEventTracing messageEventTracing, TaskCoordinator taskCoordinator) {
 
         public void onApplicationEvent(ApplicationEvent applicationEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) applicationEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     applicationEvent, "task.application",
@@ -103,7 +103,7 @@ public class TaskCoordinatorMessageBrokerConfigurerConfiguration {
         }
 
         public void onErrorEvent(ErrorEvent errorEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) errorEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     errorEvent, "task.error",
@@ -111,7 +111,7 @@ public class TaskCoordinatorMessageBrokerConfigurerConfiguration {
         }
 
         public void onResumeJobEvent(ResumeJobEvent resumeJobEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) resumeJobEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     resumeJobEvent, "job.resume",
@@ -119,7 +119,7 @@ public class TaskCoordinatorMessageBrokerConfigurerConfiguration {
         }
 
         public void onStartJobEvent(StartJobEvent startJobEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) startJobEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     startJobEvent, "job.start",
@@ -127,7 +127,7 @@ public class TaskCoordinatorMessageBrokerConfigurerConfiguration {
         }
 
         public void onStopJobEvent(StopJobEvent stopJobEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) stopJobEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     stopJobEvent, "job.stop",
@@ -135,7 +135,7 @@ public class TaskCoordinatorMessageBrokerConfigurerConfiguration {
         }
 
         public void onTaskExecutionCompleteEvent(TaskExecutionCompleteEvent taskExecutionCompleteEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) taskExecutionCompleteEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     taskExecutionCompleteEvent, "task.complete",

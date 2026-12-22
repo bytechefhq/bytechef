@@ -17,6 +17,7 @@
 package com.bytechef.tenant.sql;
 
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.access.TenantAccessGuard;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.PrintWriter;
 import java.sql.Connection;
@@ -32,12 +33,26 @@ import javax.sql.DataSource;
  */
 public abstract class BaseDataSource implements DataSource {
 
-    private final DataSource dataSource;
     private static final String SET_SEARCH_PATH_STATEMENT = "SET search_path TO ";
 
+    private final DataSource dataSource;
+    private final TenantAccessGuard tenantAccessGuard;
+
+    /**
+     * Creates a data source that treats every tenant as active.
+     */
     @SuppressFBWarnings("EI")
     public BaseDataSource(DataSource dataSource) {
+        this(dataSource, new TenantAccessGuard(() -> null));
+    }
+
+    /**
+     * Creates a data source that opens no connection for a tenant refused by the guard.
+     */
+    @SuppressFBWarnings("EI")
+    public BaseDataSource(DataSource dataSource, TenantAccessGuard tenantAccessGuard) {
         this.dataSource = dataSource;
+        this.tenantAccessGuard = tenantAccessGuard;
     }
 
     @Override
@@ -86,6 +101,8 @@ public abstract class BaseDataSource implements DataSource {
 
     @Override
     public Connection getConnection() throws SQLException {
+        tenantAccessGuard.checkCurrentTenant();
+
         Connection connection = dataSource.getConnection();
 
         setSearchPath(connection);
@@ -95,6 +112,8 @@ public abstract class BaseDataSource implements DataSource {
 
     @Override
     public Connection getConnection(String username, String password) throws SQLException {
+        tenantAccessGuard.checkCurrentTenant();
+
         Connection connection = dataSource.getConnection(username, password);
 
         setSearchPath(connection);

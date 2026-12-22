@@ -71,7 +71,7 @@ public class TriggerWorkerMessageBrokerConfigurerConfiguration {
         MessageEventTracing messageEventTracing, TriggerWorker triggerWorker) {
 
         public void onCancelControlTriggerEvent(MessageEvent<?> messageEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) messageEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     messageEvent, "trigger.cancel",
@@ -79,7 +79,7 @@ public class TriggerWorkerMessageBrokerConfigurerConfiguration {
         }
 
         public void onTriggerExecutionEvent(TriggerExecutionEvent triggerExecutionEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) triggerExecutionEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> messageEventTracing.runWithTraceContext(
                     triggerExecutionEvent, "trigger.execute",

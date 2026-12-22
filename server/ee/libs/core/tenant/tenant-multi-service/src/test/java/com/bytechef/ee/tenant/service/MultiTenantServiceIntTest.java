@@ -8,23 +8,33 @@
 package com.bytechef.ee.tenant.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import com.bytechef.ee.tenant.config.TenantMultiServiceIntTestConfiguration;
 import com.bytechef.ee.tenant.repository.TenantDeletionRepository;
 import com.bytechef.ee.tenant.repository.TenantRepository;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.access.TenantAccessGuard;
 import com.bytechef.tenant.constant.Tenancy;
+import com.bytechef.tenant.exception.InactiveTenantException;
+import com.bytechef.tenant.service.TenantDeletionService;
+import com.bytechef.tenant.sql.BaseDataSource;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.liquibase.autoconfigure.LiquibaseProperties;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -46,7 +56,13 @@ class MultiTenantServiceIntTest {
     private DataSource dataSource;
 
     @Autowired
+    private LiquibaseProperties liquibaseProperties;
+
+    @Autowired
     private MultiTenantService multiTenantService;
+
+    @Autowired
+    private ResourceLoader resourceLoader;
 
     @Autowired
     private TenantDeletionRepository tenantDeletionRepository;
@@ -124,6 +140,32 @@ class MultiTenantServiceIntTest {
 
         assertThat(TenantContext.getCurrentTenantId()).isEqualTo("000099");
         assertThat(fetchProbeTenantIds("bytechef_000001")).containsExactly("000001");
+    }
+
+    @Test
+    void testLoadChangelogUpgradesPendingTenantThatIsRefusedOtherwise() {
+        tenantDeletionRepository.savePendingDeletion("000002", "admin", Instant.now(), Instant.now());
+
+        AtomicReference<TenantDeletionService> tenantDeletionServiceReference = new AtomicReference<>();
+
+        DataSource guardedDataSource = new BaseDataSource(
+            dataSource, new TenantAccessGuard(tenantDeletionServiceReference::get)) {};
+
+        // The service reads through the data source it guards, as in the application.
+
+        tenantDeletionServiceReference.set(
+            new TenantDeletionServiceImpl(new TenantDeletionRepository(guardedDataSource)));
+
+        MultiTenantService guardedMultiTenantService = new MultiTenantService(
+            guardedDataSource, mock(ApplicationEventPublisher.class), liquibaseProperties, tenantRepository);
+
+        guardedMultiTenantService.setResourceLoader(resourceLoader);
+
+        guardedMultiTenantService.loadChangelog(List.of("000001", "000002"), Tenancy.MULTITENANT);
+
+        assertThat(countAppliedChangeSets("bytechef_000002")).isEqualTo(2);
+        assertThatThrownBy(() -> TenantContext.callWithTenantId("000002", guardedDataSource::getConnection))
+            .matches(InactiveTenantException::isCauseOf);
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")

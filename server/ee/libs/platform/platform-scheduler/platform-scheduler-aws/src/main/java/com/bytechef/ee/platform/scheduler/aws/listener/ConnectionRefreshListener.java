@@ -40,6 +40,6 @@ public class ConnectionRefreshListener {
         String tenantId = split[0];
         Long connectionId = Long.valueOf(split[1]);
 
-        TenantContext.runWithTenantId(tenantId, () -> connectionFacade.executeConnectionRefresh(connectionId));
+        TenantContext.runUnlessInactive(tenantId, () -> connectionFacade.executeConnectionRefresh(connectionId));
     }
 }

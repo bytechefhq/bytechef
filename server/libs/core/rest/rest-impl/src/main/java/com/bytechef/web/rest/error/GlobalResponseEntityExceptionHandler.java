@@ -19,6 +19,7 @@ package com.bytechef.web.rest.error;
 import com.bytechef.exception.AbstractException;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -187,6 +188,13 @@ public class GlobalResponseEntityExceptionHandler extends AbstractResponseEntity
         }
 
         markErrorHandled(request);
+
+        if (InactiveTenantException.isCauseOf(throwable)) {
+            log.debug("Refused a request for an inactive tenant: {}", throwable.getMessage());
+
+            return ResponseEntity.status(HttpStatus.GONE)
+                .build();
+        }
 
         AccessDeniedException accessDeniedException = findAccessDeniedException(throwable);
 

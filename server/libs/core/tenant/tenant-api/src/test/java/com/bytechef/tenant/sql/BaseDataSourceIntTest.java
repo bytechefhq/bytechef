@@ -17,8 +17,15 @@
 package com.bytechef.tenant.sql;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.access.TenantAccessGuard;
+import com.bytechef.tenant.exception.InactiveTenantException;
+import com.bytechef.tenant.service.TenantDeletionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -107,6 +114,29 @@ class BaseDataSourceIntTest {
             assertThat(querySingleValue(connection, "SELECT origin FROM marker")).isEqualTo("vector");
             assertThat(querySingleValue(connection, "SELECT origin FROM public_only")).isEqualTo("public");
         }
+    }
+
+    @Test
+    void testGetConnectionRefusesInactiveTenantBeforeTakingConnection() {
+        TenantContext.setCurrentTenantId("000004");
+
+        TenantDeletionService tenantDeletionService = mock(TenantDeletionService.class);
+
+        when(tenantDeletionService.isInactive("000004")).thenReturn(true);
+
+        DataSource pooledDataSource = mock(DataSource.class);
+
+        BaseDataSource dataSource = new BaseDataSource(
+            pooledDataSource, new TenantAccessGuard(() -> tenantDeletionService)) {};
+
+        assertThatThrownBy(dataSource::getConnection).isInstanceOf(InactiveTenantException.class);
+        assertThatThrownBy(() -> {
+            try (Connection connection = dataSource.getConnection("user", "password")) {
+                connection.isValid(1);
+            }
+        }).isInstanceOf(InactiveTenantException.class);
+
+        verifyNoInteractions(pooledDataSource);
     }
 
     private static String querySingleValue(Connection connection, String sql) throws SQLException {
