@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.validator.outline;
 
 import static com.bytechef.platform.workflow.validator.outline.NestedTaskSlotShape.BRANCH_TASK_ARRAYS;
 import static com.bytechef.platform.workflow.validator.outline.NestedTaskSlotShape.CASE_TASK_ARRAYS;
+import static com.bytechef.platform.workflow.validator.outline.NestedTaskSlotShape.SINGLE_TASK;
 import static com.bytechef.platform.workflow.validator.outline.NestedTaskSlotShape.TASK_ARRAY;
 import static com.bytechef.platform.workflow.validator.outline.NestedTaskSlotShape.TASK_OR_TASK_ARRAY;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -47,7 +50,7 @@ class NestedTaskSlotsTest {
         assertThat(NestedTaskSlots.slotsOf("map/v1")).containsExactly(
             new NestedTaskSlot("iteratee", TASK_OR_TASK_ARRAY));
         assertThat(NestedTaskSlots.slotsOf("each/v1")).containsExactly(
-            new NestedTaskSlot("iteratee", TASK_OR_TASK_ARRAY));
+            new NestedTaskSlot("iteratee", SINGLE_TASK));
         assertThat(NestedTaskSlots.slotsOf("parallel/v1")).containsExactly(new NestedTaskSlot("tasks", TASK_ARRAY));
         assertThat(NestedTaskSlots.slotsOf("fork-join/v1")).containsExactly(
             new NestedTaskSlot("branches", BRANCH_TASK_ARRAYS));
@@ -102,6 +105,20 @@ class NestedTaskSlotsTest {
         assertThat(mapGroups).extracting(NestedTaskGroup::label)
             .containsExactly("iteratee");
         assertThat(names(mapGroups.getFirst())).containsExactly("b", "c");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "each/v1", "loop/v1", "map/v1"
+    })
+    void testReadsTheIterateeOfEachMapAndLoop(String type) {
+        List<NestedTaskGroup> objectGroups = NestedTaskSlots.nestedTaskGroups(
+            type, readTree("{\"iteratee\": {\"name\": \"a\"}}"));
+        List<NestedTaskGroup> listGroups = NestedTaskSlots.nestedTaskGroups(
+            type, readTree("{\"iteratee\": [{\"name\": \"b\"}, {\"name\": \"c\"}]}"));
+
+        assertThat(names(objectGroups.getFirst())).containsExactly("a");
+        assertThat(names(listGroups.getFirst())).containsExactly("b", "c");
     }
 
     @Test

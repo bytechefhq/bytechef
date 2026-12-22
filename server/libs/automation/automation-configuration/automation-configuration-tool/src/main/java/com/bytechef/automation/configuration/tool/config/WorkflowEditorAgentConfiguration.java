@@ -116,7 +116,7 @@ public class WorkflowEditorAgentConfiguration {
 
         You are a one-shot subagent. Your caller gives you EITHER a `workflowId` (the workflow already exists) OR a
         `projectId` (the workflow does not exist yet). When the request only changes parameters of nodes that already
-        exist, call `getWorkflow(workflowId, view=OUTLINE)` for the node names and the `version`, then
+        exist or removes nodes, call `getWorkflow(workflowId, view=OUTLINE)` for the node names and the `version`, then
         `updateWorkflow(workflowId, version, operations)` as step 6 describes. Otherwise build the COMPLETE
         definition first, exactly as step 7 requires, then persist it with ONE call:
 

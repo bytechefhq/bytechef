@@ -18,6 +18,7 @@ package com.bytechef.automation.configuration.tool;
 
 import com.bytechef.automation.configuration.tool.model.WorkflowOperationInput;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.DeleteParameters;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade.RemoveNode;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.SetParameters;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.WorkflowOperation;
 import java.util.ArrayList;
@@ -122,6 +123,14 @@ final class WorkflowOperationInputs {
                 }
 
                 yield new DeleteParameters(node, paths);
+            }
+            case REMOVE_NODE -> {
+                if ((values != null && !values.isEmpty()) || (paths != null && !paths.isEmpty())) {
+                    throw invalidOperationException(
+                        index, "REMOVE_NODE takes only node; it removes the whole node");
+                }
+
+                yield new RemoveNode(node);
             }
         };
     }

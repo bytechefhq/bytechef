@@ -127,19 +127,20 @@ public class ProjectWorkflowTools {
             "with its name, type, label in quotes and validation errors, nested by slot.";
 
     static final String UPDATE_WORKFLOW_OPERATIONS_DESCRIPTION =
-        " To change parameters of existing nodes, pass operations instead of definition: each names a node and either "
-            +
-            "sets parameters (SET_PARAMETERS with values, keyed by path such as \"text\", \"body.id\" or " +
-            "\"items[0].name\") or deletes them (DELETE_PARAMETERS with paths). You do not need the definition for " +
-            "that, only the node names and the version, which getWorkflow returns with view OUTLINE. Pass definition " +
-            "for every other change. If one operation fails, nothing is saved.";
+        " To change parameters of existing nodes or remove a node, pass operations instead of definition: each names " +
+            "a node and sets parameters (SET_PARAMETERS with values, keyed by path such as \"text\", \"body.id\" or " +
+            "\"items[0].name\"), deletes them (DELETE_PARAMETERS with paths) or removes the task or cluster element " +
+            "with everything nested in it (REMOVE_NODE). Change or remove the references to a removed node in the " +
+            "same call. You do not need the definition for that, only the node names and the version, which " +
+            "getWorkflow returns with view OUTLINE. Pass definition for every other change. If one operation fails, " +
+            "nothing is saved.";
     static final String OPERATIONS_DESCRIPTION =
-        "The parameter changes to apply, in order, instead of definition";
+        "The parameter changes and removals to apply, in order, instead of definition";
 
     private static final String FIX_DEFINITION = "Fix every one of them and save the complete definition again.";
     private static final String FIX_OPERATIONS =
         "Fix every one of them and send the operations again, together with operations that fix the other nodes. " +
-            "If an error is not about a parameter, send the complete definition instead.";
+            "If operations cannot fix an error, send the complete definition instead.";
 
     private final ComponentDefinitionFacade componentDefinitionFacade;
     private final ProjectFacade projectFacade;
@@ -633,14 +634,15 @@ public class ProjectWorkflowTools {
         Set<String> otherNodeWarnings = getOtherNodeWarnings(
             workflowValidationResult, getNamesWithTasks(definition, changed));
 
-        if (!changed.isEmpty() && !otherNodeWarnings.isEmpty()) {
+        if (workflowEditResult.modified() && !otherNodeWarnings.isEmpty()) {
             otherNodeWarnings.retainAll(
                 getWarningsBefore(projectWorkflowDTO.getDefinition(), workflowId, toolContext));
         }
 
-        ProjectWorkflowDTO updatedProjectWorkflowDTO = changed.isEmpty()
-            ? projectWorkflowDTO : saveDefinition(workflowId, projectWorkflowDTO, definition, version, toolContext);
+        ProjectWorkflowDTO updatedProjectWorkflowDTO = workflowEditResult.modified()
+            ? saveDefinition(workflowId, projectWorkflowDTO, definition, version, toolContext) : projectWorkflowDTO;
 
+        List<String> removed = workflowEditResult.removed();
         List<String> warnings = new ArrayList<>(workflowEditResult.warnings());
         int otherWarnings = 0;
 
@@ -655,7 +657,7 @@ public class ProjectWorkflowTools {
         return new WorkflowSaveInfo(
             updatedProjectWorkflowDTO.getId(), updatedProjectWorkflowDTO.getProjectWorkflowId(),
             updatedProjectWorkflowDTO.getLabel(), updatedProjectWorkflowDTO.getVersion(), warnings,
-            changed, otherWarnings);
+            changed, removed.isEmpty() ? null : removed, otherWarnings);
     }
 
     private static String getStaleVersionMessage(

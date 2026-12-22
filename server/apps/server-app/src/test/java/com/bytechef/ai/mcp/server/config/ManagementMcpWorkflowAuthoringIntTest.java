@@ -573,6 +573,58 @@ class ManagementMcpWorkflowAuthoringIntTest {
     }
 
     @Test
+    void testRemovesANodeOnlyTogetherWithItsReferences() {
+        String definition = definition("slack/v1/sendChannelMessage").replace(
+            "\"tasks\":[",
+            "\"tasks\":[{\"label\":\"Read\",\"name\":\"slack_1\",\"type\":\"slack/v1/sendChannelMessage\"," +
+                "\"parameters\":{\"channel\":\"" + SLACK_CHANNEL_ID + "\",\"text\":\"First\"}},");
+
+        String referencingDefinition = definition.replace("Hello from an MCP client", "Sent ${slack_1.ts}");
+
+        ToolResult createResult = callTool(
+            "createProjectWorkflow",
+            Map.of("projectId", projectId, "name", "Notify Slack", "definition", referencingDefinition));
+
+        assertThat(createResult.error()).as(createResult.text())
+            .isFalse();
+
+        String workflowId = (String) JsonUtils.readMap(createResult.text())
+            .get("workflow_id");
+
+        int version = getWorkflowVersion(workflowId);
+        Map<String, ?> removeOperation = Map.of("op", "REMOVE_NODE", "node", "slack_1");
+
+        ToolResult refusedResult = callTool(
+            "updateWorkflow",
+            Map.of("workflowId", workflowId, "version", version, "operations", List.of(removeOperation)));
+
+        assertThat(refusedResult.error()).as(refusedResult.text())
+            .isTrue();
+        assertThat(refusedResult.text()).startsWith("Nothing was saved")
+            .contains("Task 'slack_1' doesn't exist");
+        assertThat(getWorkflowTasks(workflowId)).hasSize(2);
+        assertThat(getWorkflowVersion(workflowId)).isEqualTo(version);
+
+        ToolResult savedResult = callTool(
+            "updateWorkflow",
+            Map.of(
+                "workflowId", workflowId, "version", version, "operations",
+                List.of(
+                    removeOperation,
+                    Map.of("op", "SET_PARAMETERS", "node", SLACK_NODE_NAME, "values", Map.of("text", "Sent")))));
+
+        assertThat(savedResult.error()).as(savedResult.text())
+            .isFalse();
+
+        Map<String, ?> savedResultMap = JsonUtils.readMap(savedResult.text());
+
+        assertThat(savedResultMap.get("removed")).isEqualTo(List.of("slack_1"));
+        assertThat(savedResultMap.get("changed")).isEqualTo(List.of(SLACK_NODE_NAME));
+        assertThat(getWorkflowTasks(workflowId)).hasSize(1);
+        assertThat(getWorkflowVersion(workflowId)).isEqualTo(version + 1);
+    }
+
+    @Test
     void testLookupPropertyOptionsResolvesOptionsWithAConnectionOfTheCallersWorkspace() {
         doReturn(List.of(new Option(ComponentDsl.option("general", SLACK_CHANNEL_ID))))
             .when(actionDefinitionFacade)

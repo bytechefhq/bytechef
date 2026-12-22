@@ -27,8 +27,9 @@ import org.springframework.ai.tool.annotation.ToolParam;
  */
 @SuppressFBWarnings("EI")
 public record WorkflowOperationInput(
-    @ToolParam(description = "SET_PARAMETERS or DELETE_PARAMETERS") WorkflowOperationType op,
-    @ToolParam(description = "The name of the trigger, task or cluster element to change") String node,
+    @ToolParam(description = "SET_PARAMETERS, DELETE_PARAMETERS or REMOVE_NODE") WorkflowOperationType op,
+    @ToolParam(
+        description = "The name of the trigger, task or cluster element to change, or of the task or cluster element to remove") String node,
     @ToolParam(
         required = false,
         description = "SET_PARAMETERS: the new values by parameter path. Quote a key that contains a dot: headers['X.Y']") @Nullable Map<String, Object> values,
