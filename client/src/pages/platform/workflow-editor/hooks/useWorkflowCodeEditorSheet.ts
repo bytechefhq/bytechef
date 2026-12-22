@@ -101,7 +101,11 @@ const useWorkflowCodeEditorSheet = ({
     const copilotEnabled = ai.copilot.enabled;
 
     const {getPersistedJobId, persistJobId} = usePersistJobId(workflow.id, currentEnvironmentId);
-    const {close: closeWorkflowTestStream, setStreamRequest} = useWorkflowTestStream({
+    const {
+        close: closeWorkflowTestStream,
+        setStreamRequest,
+        startRun,
+    } = useWorkflowTestStream({
         onError: () => {
             setWorkflowTestExecution(undefined);
             setWorkflowIsRunning(false);
@@ -185,7 +189,7 @@ const useWorkflowCodeEditorSheet = ({
                 id: workflow.id,
             });
 
-            setStreamRequest(request);
+            startRun(request);
         }
     };
 

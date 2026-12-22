@@ -87,6 +87,7 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
         getPersistedJobId,
         persistJobId,
         setStreamRequest,
+        startRun,
     } = useWorkflowTestStream({
         onError: () => setJobId(null),
         onResult: () => {
@@ -256,7 +257,7 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
                     environmentId: currentEnvironmentId,
                     id: workflow.id,
                 });
-                setStreamRequest(request);
+                startRun(request);
             }
         }
     }, [
@@ -266,9 +267,9 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
         chatTrigger,
         persistJobId,
         setShowBottomPanelOpen,
-        setStreamRequest,
         setWorkflowIsRunning,
         setWorkflowTestExecution,
+        startRun,
         workflow.id,
     ]);
 
