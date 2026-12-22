@@ -262,6 +262,15 @@ public class TestWorkflowExecutorIntTestConfiguration {
         return syncWorkerExecutor;
     }
 
+    @Bean(name = "testRunExecutor")
+    TaskExecutor testRunExecutor() {
+        SimpleAsyncTaskExecutor testRunExecutor = new SimpleAsyncTaskExecutor("test-run-");
+
+        testRunExecutor.setTaskDecorator(new TenantTaskDecorator());
+
+        return testRunExecutor;
+    }
+
     @Bean
     SubflowAiAgentDataSource subflowAiAgentDataSource() {
         SubflowAiAgentDataSource subflowAiAgentDataSource = mock(SubflowAiAgentDataSource.class);

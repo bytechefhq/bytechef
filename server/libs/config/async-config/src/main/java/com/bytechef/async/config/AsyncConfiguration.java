@@ -50,6 +50,7 @@ public class AsyncConfiguration implements AsyncConfigurer {
 
     public static final String MESSAGE_EVENT_EXECUTOR = "messageEventExecutor";
     public static final String TASK_EXECUTOR = "taskExecutor";
+    public static final String TEST_RUN_EXECUTOR = "testRunExecutor";
     public static final String WEBHOOK_DELIVERY_EXECUTOR = "webhookDeliveryExecutor";
     public static final String WORKER_EXECUTOR = "workerExecutor";
     public static final String SYNC_WORKER_EXECUTOR = "syncWorkerExecutor";
@@ -101,6 +102,11 @@ public class AsyncConfiguration implements AsyncConfigurer {
             SYNC_WORKER_CONCURRENCY_PROPERTY, Integer.class, DEFAULT_SYNC_WORKER_CONCURRENCY);
 
         return createExecutor("sync-worker-", concurrencyLimit);
+    }
+
+    @Bean(name = TEST_RUN_EXECUTOR)
+    AsyncTaskExecutor testRunExecutor() {
+        return createExecutor("test-run-", SimpleAsyncTaskExecutor.UNBOUNDED_CONCURRENCY);
     }
 
     @Bean(name = WEBHOOK_DELIVERY_EXECUTOR)
