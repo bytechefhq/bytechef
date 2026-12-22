@@ -15,6 +15,7 @@ import com.bytechef.commons.data.jdbc.converter.EncryptedMapWrapperToStringConve
 import com.bytechef.commons.data.jdbc.converter.EncryptedStringToMapWrapperConverter;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.embedded.configuration.callback.IntegrationWorkflowCallback;
 import com.bytechef.ee.embedded.configuration.config.EmbeddedOwnerContributorConfiguration;
 import com.bytechef.ee.embedded.configuration.instance.accessor.IntegrationJobPrincipalAccessor;
@@ -33,6 +34,7 @@ import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
@@ -47,6 +49,7 @@ import tools.jackson.databind.ObjectMapper;
  * @author Ivica Cardic
  */
 @EnableAutoConfiguration
+@EnableConfigurationProperties(ApplicationProperties.class)
 @EnableCaching
 @Import({
     EmbeddedOwnerContributorConfiguration.class, EncryptionImpl.class,

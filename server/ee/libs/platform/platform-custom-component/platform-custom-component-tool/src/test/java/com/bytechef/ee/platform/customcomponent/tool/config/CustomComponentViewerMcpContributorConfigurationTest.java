@@ -61,6 +61,14 @@ class CustomComponentViewerMcpContributorConfigurationTest {
     }
 
     @Test
+    void testToolsArePlatformWide() {
+        McpServerToolCallbackContributor contributor = configuration.customComponentViewerMcpContributor(
+            mock(CustomComponentFacade.class));
+
+        assertThat(contributor.isPlatformWide()).isTrue();
+    }
+
+    @Test
     void testShaperOmitsLanguageForViewerAutoDetection() {
         McpServerToolCallbackContributor contributor = configuration.customComponentViewerMcpContributor(
             mock(CustomComponentFacade.class));
