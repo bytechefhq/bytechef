@@ -294,6 +294,32 @@ describe('CommandBarDialog', () => {
         expect(await screen.findByRole('status', {name: 'Searching'})).toBeInTheDocument();
     });
 
+    it('shows that a sub-mode search is running while the previous results are listed', async () => {
+        registerCommands([
+            openWorkflowCommand(async (query) => [
+                {
+                    actions: [{to: '/result', type: 'navigate'}],
+                    id: `result.${query}`,
+                    title: `Result ${query || 'all'}`,
+                },
+            ]),
+        ]);
+
+        renderDialog();
+
+        await userEvent.click(screen.getByText('Open workflow'));
+
+        expect(await screen.findByText('Result all')).toBeInTheDocument();
+        expect(screen.queryByRole('status', {name: 'Searching'})).not.toBeInTheDocument();
+
+        await userEvent.keyboard('ab');
+
+        expect(screen.getByText('Result all')).toBeInTheDocument();
+        expect(screen.getByRole('status', {name: 'Searching'})).toBeInTheDocument();
+        expect(await screen.findByText('Result ab')).toBeInTheDocument();
+        expect(screen.queryByRole('status', {name: 'Searching'})).not.toBeInTheDocument();
+    });
+
     it('tells the user when a sub-mode search failed', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -736,6 +762,33 @@ describe('CommandBarDialog', () => {
 
             expect(screen.getByRole('status', {name: 'Searching'})).toBeInTheDocument();
             expect(await screen.findByText('No results found.')).toBeInTheDocument();
+        });
+
+        it('shows that the search is running while commands already match', async () => {
+            let resolveSearch: (commands: CommandType[]) => void = () => {};
+
+            const search = vi.fn(() => new Promise<CommandType[]>((resolve) => (resolveSearch = resolve)));
+
+            registerSearch(search, [
+                {actions: [{to: '/other', type: 'navigate'}], group: 'Navigation', id: 'nav', title: 'Acme settings'},
+            ]);
+            renderDialog();
+
+            expect(screen.queryByRole('status', {name: 'Searching'})).not.toBeInTheDocument();
+
+            await typeQuery('acme');
+
+            expect(screen.getByText('Acme settings')).toBeInTheDocument();
+            expect(screen.getAllByRole('status', {name: 'Searching'})).toHaveLength(1);
+
+            await waitFor(() => expect(search).toHaveBeenCalled());
+
+            expect(screen.getAllByRole('status', {name: 'Searching'})).toHaveLength(1);
+
+            resolveSearch([workflowResult]);
+
+            expect(await screen.findByText('Send invoice')).toBeInTheDocument();
+            expect(screen.queryByRole('status', {name: 'Searching'})).not.toBeInTheDocument();
         });
 
         it('tells the user when the search failed', async () => {
