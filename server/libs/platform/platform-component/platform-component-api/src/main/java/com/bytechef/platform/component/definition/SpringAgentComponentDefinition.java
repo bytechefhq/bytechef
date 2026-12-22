@@ -61,23 +61,23 @@ public interface SpringAgentComponentDefinition extends ClusterRootComponentDefi
     default Map<String, List<String>> getActionClusterElementTypes() {
         return Map.of(
             RUN,
-            List.of(MODEL.key(), CHAT_MEMORY.key(), GUARDRAILS.key(), TYPING_INDICATORS.key(), AGENTS.key()));
+            List.of(MODEL.name(), CHAT_MEMORY.name(), GUARDRAILS.name(), TYPING_INDICATORS.name(), AGENTS.name()));
     }
 
     @Override
     default Map<String, List<String>> getClusterElementClusterElementTypes() {
         return Map.ofEntries(
-            Map.entry(AGENT, List.of(MODEL.key(), RAG.key(), GUARDRAILS.key(), TOOLS.key())),
-            Map.entry(CONDITIONAL, List.of(AGENTS.key())),
-            Map.entry(GRAPH, List.of(AGENTS.key())),
-            Map.entry(LOOP, List.of(AGENTS.key())),
-            Map.entry(PARALLEL, List.of(AGENTS.key())),
-            Map.entry(SEQUENCE, List.of(AGENTS.key())),
-            Map.entry(CHECK_FOR_VIOLATIONS.key(), List.of(CHECK_FOR_VIOLATIONS.key())),
-            Map.entry(SANITIZE_TEXT.key(), List.of(SANITIZE_TEXT.key())),
-            Map.entry(JAILBREAK, List.of(MODEL.key())),
-            Map.entry(NSFW, List.of(MODEL.key())),
-            Map.entry(TOPICAL_ALIGNMENT, List.of(MODEL.key())),
-            Map.entry(CUSTOM, List.of(MODEL.key())));
+            Map.entry(AGENT, List.of(MODEL.name(), RAG.name(), GUARDRAILS.name(), TOOLS.name())),
+            Map.entry(CONDITIONAL, List.of(AGENTS.name())),
+            Map.entry(GRAPH, List.of(AGENTS.name())),
+            Map.entry(LOOP, List.of(AGENTS.name())),
+            Map.entry(PARALLEL, List.of(AGENTS.name())),
+            Map.entry(SEQUENCE, List.of(AGENTS.name())),
+            Map.entry(CHECK_FOR_VIOLATIONS.key(), List.of(CHECK_FOR_VIOLATIONS.name())),
+            Map.entry(SANITIZE_TEXT.key(), List.of(SANITIZE_TEXT.name())),
+            Map.entry(JAILBREAK, List.of(MODEL.name())),
+            Map.entry(NSFW, List.of(MODEL.name())),
+            Map.entry(TOPICAL_ALIGNMENT, List.of(MODEL.name())),
+            Map.entry(CUSTOM, List.of(MODEL.name())));
     }
 }
