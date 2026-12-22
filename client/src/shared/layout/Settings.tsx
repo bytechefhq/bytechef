@@ -66,7 +66,11 @@ const Settings = ({sidebarNavItems, title = 'Settings'}: SettingsProps) => {
             return edition === EditionType.EE && aiHubEnabled;
         }
 
-        if (pageKey === 'ai/rules' || navItem.href?.startsWith(EMBEDDED_SETTINGS_PATH_PREFIX)) {
+        if (
+            pageKey === 'ai/rules' ||
+            pageKey === 'organization-templates' ||
+            navItem.href?.startsWith(EMBEDDED_SETTINGS_PATH_PREFIX)
+        ) {
             return edition === EditionType.EE && tenantAdmin;
         }
 
