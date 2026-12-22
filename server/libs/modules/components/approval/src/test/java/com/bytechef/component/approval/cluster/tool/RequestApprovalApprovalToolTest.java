@@ -150,7 +150,11 @@ class RequestApprovalApprovalToolTest {
         Object result = getToolFunction().apply(
             inputParameters, connectionParameters, extensions, Map.of(), clusterElementContextAware);
 
-        assertEquals(RequestApprovalApprovalTool.EDITOR_ENVIRONMENT_RESULT, result);
+        assertEquals(
+            "Approval requests cannot be sent in this test run, so nothing was approved. Do not perform the action " +
+                "that needed approval; tell the user that it needs approval, which is possible after the workflow or " +
+                "agent is deployed.",
+            result);
         verify(actionContextAware, never()).getApprovalLinks(any());
         verify(actionContextAware, never()).suspend(any(Suspend.class));
     }
