@@ -4941,14 +4941,14 @@ export type MutationLinkAppInstancePromotionTargetArgs = {
 };
 
 
-export type MutationMarkConnectionsPendingReassignmentArgs = {
-  userLogin: Scalars['String']['input'];
-  workspaceId: Scalars['ID']['input'];
+export type MutationLinkEnvironmentPromotionTargetArgs = {
+  input: LinkEnvironmentPromotionTargetInput;
 };
 
 
-export type MutationLinkEnvironmentPromotionTargetArgs = {
-  input: LinkEnvironmentPromotionTargetInput;
+export type MutationMarkConnectionsPendingReassignmentArgs = {
+  userLogin: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
