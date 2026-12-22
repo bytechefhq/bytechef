@@ -3,7 +3,7 @@ import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useW
 import {BASE_PATH} from '@/shared/middleware/platform/workflow/test';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {clearWorkflowTestRunStops} from '@/shared/util/stopWorkflowTestRun';
-import {act, waitFor} from '@testing-library/react';
+import {act, cleanup, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {createTestRunServer} from './createTestRunServer';
@@ -36,6 +36,7 @@ const SWITCHES: [string, string, () => void][] = [
     ],
 ];
 
+const getAttachUrl = (jobId: string) => `${BASE_PATH}/workflow-tests/${jobId}/attach`;
 const getStopUrl = (jobId: string) => `${BASE_PATH}/workflow-tests/${jobId}/stop`;
 
 export const describeTestRunControls = (renderRunControls: () => RenderedRunControlsI) =>
@@ -256,5 +257,145 @@ export const describeTestRunControls = (renderRunControls: () => RenderedRunCont
             await waitFor(() => expect(server.streamRequests[0].disconnected).toBe(true));
             expect(server.stoppedUrls).toEqual([]);
             expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID);
+        });
+
+        describe('when every attempt of Stop fails', () => {
+            const failStop = async (runControls: RenderedRunControlsI, whileRepeating?: () => Promise<void> | void) => {
+                vi.useFakeTimers();
+
+                await clickStop(runControls);
+
+                expect(isRunning(runControls)).toBe(false);
+
+                await whileRepeating?.();
+                await act(async () => vi.advanceTimersByTimeAsync(60000));
+
+                vi.useRealTimers();
+            };
+
+            const startRun = async () => {
+                const runControls = renderRunControls();
+
+                await clickRun(runControls);
+                await act(async () => server.send('start', {jobId: FIRST_JOB_ID}));
+                await waitFor(() => expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID));
+
+                server.failStops(503, 4);
+
+                return runControls;
+            };
+
+            beforeEach(() => {
+                vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            });
+
+            afterEach(async () => {
+                vi.useRealTimers();
+
+                await act(async () => cleanup());
+
+                vi.mocked(console.error).mockRestore();
+            });
+
+            it('gets the run back and can stop it', async () => {
+                const runControls = await startRun();
+
+                await failStop(runControls);
+
+                expect(server.stoppedUrls).toHaveLength(4);
+                expect(isRunning(runControls)).toBe(true);
+                expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID);
+                expect(server.streamRequests.at(-1)!.url).toBe(getAttachUrl(FIRST_JOB_ID));
+
+                await clickStop(runControls);
+
+                expect(server.stoppedUrls).toHaveLength(5);
+                expect(isRunning(runControls)).toBe(false);
+                expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
+            });
+
+            it('shows the end of the run that it got back', async () => {
+                const runControls = await startRun();
+
+                await failStop(runControls);
+                await act(async () => server.send('result', {job: {status: 'COMPLETED'}}));
+
+                await waitFor(() => expect(isRunning(runControls)).toBe(false));
+                expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
+            });
+
+            it('keeps a working Stop when the server cannot be reached for the attach either', async () => {
+                const runControls = await startRun();
+
+                server.breakNextStream();
+
+                await failStop(runControls);
+
+                expect(server.streamRequests).toHaveLength(2);
+                expect(isRunning(runControls)).toBe(true);
+
+                await clickStop(runControls);
+
+                expect(server.stoppedUrls).toHaveLength(5);
+                expect(isRunning(runControls)).toBe(false);
+            });
+
+            it('gets a run back that was stopped before its start', async () => {
+                const runControls = renderRunControls();
+
+                server.failStops(503, 4);
+
+                await clickRun(runControls);
+                await failStop(runControls, () => act(async () => server.send('start', {jobId: FIRST_JOB_ID})));
+
+                expect(server.stoppedUrls).toHaveLength(4);
+                expect(isRunning(runControls)).toBe(true);
+                expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID);
+            });
+
+            it.each([
+                ['has started', true],
+                ['has not reported its start', false],
+            ])('leaves a newer run alone that %s', async (_, started) => {
+                const runControls = await startRun();
+
+                await failStop(runControls, async () => {
+                    await clickRun(runControls);
+
+                    if (started) {
+                        await act(async () => server.send('start', {jobId: SECOND_JOB_ID}));
+                    }
+                });
+
+                expect(server.stoppedUrls).toEqual(Array(4).fill(getStopUrl(FIRST_JOB_ID)));
+                expect(server.streamRequests).toHaveLength(2);
+                expect(server.streamRequests[1].disconnected).toBeUndefined();
+                expect(isRunning(runControls)).toBe(true);
+                expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(started ? SECOND_JOB_ID : null);
+            });
+
+            it.each(SWITCHES)(
+                'keeps the id for the next visit when the %s has changed',
+                async (_, nextJobIdKey, switchTo) => {
+                    const runControls = await startRun();
+
+                    await failStop(runControls, () => act(async () => switchTo()));
+
+                    expect(isRunning(runControls)).toBe(false);
+                    expect(server.streamRequests).toHaveLength(1);
+                    expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID);
+                    expect(localStorage.getItem(nextJobIdKey)).toBeNull();
+                }
+            );
+
+            it('keeps the id for the next visit when the page was left', async () => {
+                const runControls = await startRun();
+
+                await failStop(runControls, () => runControls.unmount());
+
+                expect(server.stoppedUrls).toHaveLength(4);
+                expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID);
+                expect(server.streamRequests).toHaveLength(1);
+            });
         });
     });

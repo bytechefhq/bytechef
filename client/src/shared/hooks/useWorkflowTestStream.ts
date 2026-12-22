@@ -29,6 +29,7 @@ export interface UseWorkflowTestStreamProps {
     workflowId: string;
     onResult?: (execution: WorkflowTestExecution) => void;
     onRunDropped?: () => void;
+    onRunRestored?: () => void;
     onError?: (errorMessage?: string) => void;
     onRequestAbort?: (request: SSERequestType) => void;
     onRequestError?: (status: number | null, errorCode?: string) => boolean;
@@ -237,6 +238,7 @@ export interface UseWorkflowTestStreamResultI {
     setStreamRequest: (request: SSERequestType) => void;
     startRun: (request: NonNullable<SSERequestType>) => void;
     stopLostRun: () => void;
+    stopRun: () => void;
 }
 
 export function useWorkflowTestStream({
@@ -247,6 +249,7 @@ export function useWorkflowTestStream({
     onRequestSuccess,
     onResult,
     onRunDropped,
+    onRunRestored,
     onStart,
     onStreamEnd,
     workflowId,
@@ -255,8 +258,12 @@ export function useWorkflowTestStream({
     const [streamRequest, setStreamRequest] = useState<SSERequestType>(null);
 
     const currentRunKeyRef = useRef<string>(undefined);
+    const mountedRunKeyRef = useRef<string>(undefined);
+    const onRunRestoredRef = useRef(onRunRestored);
     const progressOwnedNodeNamesRef = useRef(new Set<string>());
     const questionShownRef = useRef(false);
+    const restoredJobIdRef = useRef<string | null>(null);
+    const runCountRef = useRef(0);
     const runJobIdRef = useRef<string | null>(null);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
@@ -288,6 +295,11 @@ export function useWorkflowTestStream({
     );
 
     const runKey = `${workflowId}:${currentEnvironmentId}`;
+
+    const isRestoredRun = useCallback(
+        () => restoredJobIdRef.current !== null && restoredJobIdRef.current === runJobIdRef.current,
+        []
+    );
 
     const releaseProgressOwnership = (name: string | undefined) => {
         if (name) {
@@ -504,6 +516,12 @@ export function useWorkflowTestStream({
                 return;
             }
 
+            if (status === null && isRestoredRun()) {
+                setStreamRequest(null);
+
+                return;
+            }
+
             if (status !== null) {
                 persistJobId(null);
             }
@@ -514,6 +532,8 @@ export function useWorkflowTestStream({
             setStreamRequest(null);
         },
         onRequestSuccess: () => {
+            restoredJobIdRef.current = null;
+
             setRequestErrorConsumed(false);
 
             onRequestSuccess?.();
@@ -532,6 +552,45 @@ export function useWorkflowTestStream({
         setStreamRequest(getTestWorkflowAttachRequest({jobId}));
     }, []);
 
+    const restoreRun = useCallback(
+        (jobId: string, runCount: number) => {
+            const persistedJobId = getPersistedJobId();
+
+            if (persistedJobId && persistedJobId !== jobId) {
+                return;
+            }
+
+            if (mountedRunKeyRef.current !== runKey) {
+                storeJobId(jobId);
+
+                return;
+            }
+
+            if (runCountRef.current !== runCount || !onRunRestoredRef.current) {
+                return;
+            }
+
+            persistJobId(jobId);
+
+            restoredJobIdRef.current = jobId;
+
+            onRunRestoredRef.current();
+            attachToRun(jobId);
+        },
+        [attachToRun, getPersistedJobId, persistJobId, runKey, storeJobId]
+    );
+
+    const sendStop = useCallback(
+        (jobId: string, runCount: number) => {
+            stopWorkflowTestRun(jobId).catch((error) => {
+                reportFailedTestRunStop(error);
+
+                restoreRun(jobId, runCount);
+            });
+        },
+        [restoreRun]
+    );
+
     const stopLostRun = useCallback(() => {
         const jobId = runJobIdRef.current;
 
@@ -541,20 +600,36 @@ export function useWorkflowTestStream({
 
         persistJobId(null);
 
-        stopWorkflowTestRun(jobId).catch(reportFailedTestRunStop);
-    }, [persistJobId]);
+        sendStop(jobId, runCountRef.current);
+    }, [persistJobId, sendStop]);
+
+    const stopRun = useCallback(() => {
+        const jobId = runJobIdRef.current ?? getPersistedJobId();
+
+        close();
+        setStreamRequest(null);
+
+        if (!jobId) {
+            return;
+        }
+
+        persistJobId(null);
+
+        sendStop(jobId, runCountRef.current);
+    }, [close, getPersistedJobId, persistJobId, sendStop]);
 
     const startRun = useCallback(
         (request: NonNullable<SSERequestType>) => {
             stopLostRun();
             persistJobId(null);
-            setStreamRequest(
-                withStopOnAbandonedStart(request, (jobId) => {
-                    stopWorkflowTestRun(jobId).catch(reportFailedTestRunStop);
-                })
-            );
+
+            runCountRef.current += 1;
+
+            const runCount = runCountRef.current;
+
+            setStreamRequest(withStopOnAbandonedStart(request, (jobId) => sendStop(jobId, runCount)));
         },
-        [persistJobId, stopLostRun]
+        [persistJobId, sendStop, stopLostRun]
     );
 
     const dropRun = useCallback(() => {
@@ -573,6 +648,15 @@ export function useWorkflowTestStream({
 
     useLayoutEffect(() => {
         currentRunKeyRef.current = runKey;
+        onRunRestoredRef.current = onRunRestored;
+    }, [onRunRestored, runKey]);
+
+    useLayoutEffect(() => {
+        mountedRunKeyRef.current = runKey;
+
+        return () => {
+            mountedRunKeyRef.current = undefined;
+        };
     }, [runKey]);
 
     useEffect(
@@ -585,8 +669,8 @@ export function useWorkflowTestStream({
     );
 
     useEffect(
-        () => registerWorkflowTestRun({drop: dropRun, isWorking: () => streamRequest !== null}),
-        [dropRun, streamRequest]
+        () => registerWorkflowTestRun({drop: dropRun, isWorking: () => streamRequest !== null || isRestoredRun()}),
+        [dropRun, isRestoredRun, streamRequest]
     );
 
     return {
@@ -598,5 +682,6 @@ export function useWorkflowTestStream({
         setStreamRequest,
         startRun,
         stopLostRun,
+        stopRun,
     };
 }

@@ -16,10 +16,9 @@ import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/s
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {useWorkflowTestStream} from '@/shared/hooks/useWorkflowTestStream';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {useQueryClient} from '@tanstack/react-query';
-import {RefObject, useCallback, useEffect, useMemo, useState} from 'react';
+import {RefObject, useCallback, useEffect, useMemo} from 'react';
 import {PanelImperativeHandle} from 'react-resizable-panels';
 import {useLoaderData, useNavigate, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
@@ -31,8 +30,6 @@ interface UseIntegrationHeaderProps {
 }
 
 export const useIntegrationHeader = ({bottomResizablePanelRef, integrationId}: UseIntegrationHeaderProps) => {
-    const [jobId, setJobId] = useState<string | null>(null);
-
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const workflow = useWorkflowDataStore((state) => state.workflow);
     const {setShowBottomPanelOpen, setWorkflowIsRunning, setWorkflowTestExecution, showBottomPanel} =
@@ -67,25 +64,13 @@ export const useIntegrationHeader = ({bottomResizablePanelRef, integrationId}: U
 
     const queryClient = useQueryClient();
 
-    const {
-        attachToRun,
-        close: closeWorkflowTestStream,
-        error: workflowTestStreamError,
-        getPersistedJobId,
-        persistJobId,
-        setStreamRequest,
-        startRun,
-    } = useWorkflowTestStream({
-        onError: () => setJobId(null),
+    const {attachToRun, getPersistedJobId, startRun, stopRun} = useWorkflowTestStream({
         onResult: () => {
             if (bottomResizablePanelRef.current && bottomResizablePanelRef.current.getSize().asPercentage === 0) {
                 bottomResizablePanelRef.current.resize(350);
             }
-
-            setJobId(null);
         },
-        onRunDropped: () => setJobId(null),
-        onStart: (jobId) => setJobId(jobId),
+        onRunRestored: () => setWorkflowIsRunning(true),
         workflowId: workflow.id!,
     });
 
@@ -245,7 +230,6 @@ export const useIntegrationHeader = ({bottomResizablePanelRef, integrationId}: U
             captureIntegrationWorkflowTested();
 
             setWorkflowIsRunning(true);
-            setJobId(null);
 
             const request = getTestWorkflowStreamPostRequest({
                 environmentId: currentEnvironmentId,
@@ -274,17 +258,8 @@ export const useIntegrationHeader = ({bottomResizablePanelRef, integrationId}: U
 
     const handleStopClick = useCallback(() => {
         setWorkflowIsRunning(false);
-        closeWorkflowTestStream();
-        setStreamRequest(null);
+        stopRun();
 
-        const currentJobId = jobId || getPersistedJobId();
-
-        if (currentJobId) {
-            persistJobId(null);
-            setJobId(null);
-
-            void stopWorkflowTestRun(currentJobId);
-        }
         if (!useWorkflowEditorStore.getState().workflowTestExecution) {
             setShowBottomPanelOpen(false);
 
@@ -292,16 +267,7 @@ export const useIntegrationHeader = ({bottomResizablePanelRef, integrationId}: U
                 bottomResizablePanelRef.current.resize(0);
             }
         }
-    }, [
-        bottomResizablePanelRef,
-        closeWorkflowTestStream,
-        getPersistedJobId,
-        jobId,
-        persistJobId,
-        setShowBottomPanelOpen,
-        setStreamRequest,
-        setWorkflowIsRunning,
-    ]);
+    }, [bottomResizablePanelRef, setShowBottomPanelOpen, setWorkflowIsRunning, stopRun]);
 
     // On mount: try to restore an ongoing workflow execution using jobId persisted in localStorage by calling
     // attach endpoint.
@@ -317,16 +283,9 @@ export const useIntegrationHeader = ({bottomResizablePanelRef, integrationId}: U
         }
 
         setWorkflowIsRunning(true);
-        setJobId(persistedJobId);
 
         attachToRun(persistedJobId);
-    }, [attachToRun, workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning, setJobId]);
-
-    useEffect(() => {
-        if (workflowTestStreamError) {
-            setJobId(null);
-        }
-    }, [workflowTestStreamError]);
+    }, [attachToRun, workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning]);
 
     return {
         handleIntegrationValueChange,
