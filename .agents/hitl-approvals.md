@@ -29,6 +29,10 @@ Tasks inbox section). Load-bearing pieces:
 - **Pausable editor test runs.** The editor's Chat panel and the Agents page test chat start a test run with
   `pausable: true`. The run stays in memory (`PausedTestRuns`, 10 minutes after the last access) and is resumed through
   `POST /internal/workflow-tests/{jobId}/resume` by the user who started it.
+  - An AI agent Playground turn runs as a one-task pausable editor test run. It is resumed through
+    `POST /internal/ai-agent-tests/{testId}/resume`, where `testId` is the job id, under the same rules: same user, in
+    memory, 10 minutes, same bodies. A paused Playground run keeps the model, prompt and tools it paused with, so edits
+    made while the card is open apply from the next message.
   - The gate, `requestApproval` (step and tool) and `askUserQuestion` check `ActionContextAware.isPausableTestRun()` and
     suspend with a `TEST_RUN_INTERACTION` map (`TestRunInteractions`), which the engine sends to the test chat. No link
     is created, no channel runs, and `formUrl` and `APPROVAL_RESUME` are not set.
