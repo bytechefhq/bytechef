@@ -285,7 +285,7 @@ class McpClientToolFacadeTest {
         @Test
         void testMcpServerToolsNeedAllThreeChecks() {
             grant(1L, "McpServer", "MCP_EDIT");
-            grant(2L, "Connection", "WORKFLOW_VIEW");
+            grant(2L, "Connection", "CONNECTION_VIEW");
 
             when(mcpComponentConnectionAccess.isMcpServerConnection(1L, 2L)).thenReturn(true);
 
@@ -295,7 +295,7 @@ class McpClientToolFacadeTest {
         @Test
         void testMcpServerToolsAreRefusedWithViewAccessOnly() {
             grant(1L, "McpServer", "MCP_VIEW");
-            grant(2L, "Connection", "WORKFLOW_VIEW");
+            grant(2L, "Connection", "CONNECTION_VIEW");
 
             when(mcpComponentConnectionAccess.isMcpServerConnection(1L, 2L)).thenReturn(true);
 
@@ -314,20 +314,9 @@ class McpClientToolFacadeTest {
         @Test
         void testMcpServerToolsAreRefusedForAConnectionOfAnotherWorkspace() {
             grant(1L, "McpServer", "MCP_EDIT");
-            grant(2L, "Connection", "WORKFLOW_VIEW");
+            grant(2L, "Connection", "CONNECTION_VIEW");
 
             assertMcpServerToolsAreRefused();
-        }
-
-        @Test
-        void testWorkflowNodeToolsAreRefusedWithViewAccessOnly() {
-            grant("workflow1", "Workflow", "WORKFLOW_VIEW");
-
-            assertThatThrownBy(
-                () -> mcpClientToolFacade.getWorkflowNodeMcpClientTools("workflow1", "aiAgent_1", "mcpClient_1", 1L))
-                    .isInstanceOf(AccessDeniedException.class);
-
-            verifyNoInteractions(clusterElementDefinitionFacade);
         }
 
         private void assertMcpServerToolsAreRefused() {

@@ -1521,7 +1521,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
     @Override
     @PreAuthorize("hasPermission(#agentId, 'AiAgent', 'AGENT_EDIT') " +
-        "and hasPermission(#connectionId, 'Connection', 'WORKFLOW_VIEW')")
+        "and hasPermission(#connectionId, 'Connection', 'CONNECTION_VIEW')")
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<McpClientToolDTO> getAgentMcpClientTools(long agentId, long connectionId) {
         validateConnectionInAgentWorkspace(agentService.getAgent(agentId), connectionId);

@@ -37,7 +37,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
  *
  * @author Ivica Cardic
  */
-class WorkflowEditFacadeAuthorizationTest {
+class WorkflowEditingFacadesAuthorizationTest {
 
     private static final String IN_DEVELOPMENT =
         "hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, 'WORKFLOW_EDIT', "
@@ -91,6 +91,14 @@ class WorkflowEditFacadeAuthorizationTest {
 
     static Stream<Arguments> guardedFacades() {
         return Stream.of(
+            Arguments.of(
+                McpClientToolFacadeImpl.class,
+                Map.of(
+                    "getMcpServerMcpClientTools",
+                    "hasPermission(#mcpServerId, 'McpServer', 'MCP_EDIT') "
+                        + "and hasPermission(#connectionId, 'Connection', 'CONNECTION_VIEW') "
+                        + "and @mcpComponentConnectionAccess.isMcpServerConnection(#mcpServerId, #connectionId)",
+                    "getWorkflowNodeMcpClientTools", IN_REQUESTED_ENVIRONMENT)),
             Arguments.of(
                 WorkflowNodeParameterFacadeImpl.class,
                 Map.of(
