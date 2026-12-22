@@ -9,7 +9,7 @@ Development tools for ByteChef — one plugin, six capabilities:
 | **ByteChef Code Workflow Builder** | Author whole projects (automation) and integrations (embedded) as code and **deploy** them |
 | **ByteChef Management MCP Setup** | Connect Claude to a running instance's Management MCP server so it can build workflows live |
 | **ByteChef Workflow Builder** | Create/build/import/publish workflows **live**, over the Management MCP server, against a connected instance |
-| **ByteChef App Builder** | Create an app from the `create-bytechef-app` template's directory, write its key to `.env.local`, bind connections, and build, deploy and bind its workflows (DEVELOPMENT only) |
+| **ByteChef App Builder** | Create an app from the `create-bytechef-app` template's directory, write its key to `.env.local`, declare what it needs, and build and deploy its workflows (DEVELOPMENT only) |
 
 The MCP Setup, Workflow Builder and App Builder skills use a configured instance: the Management MCP server's URL and an admin API key, which the MCP Setup skill asks for. The App Builder also uses the `bytechef` CLI with an automation API key. The Custom Component and Code Workflow Builders deploy through the `bytechef` CLI, or over curl with `BYTECHEF_BASE_URL` and `BYTECHEF_API_KEY` set in the environment (the skill asks otherwise).
 
@@ -77,18 +77,17 @@ n8n workflow into ByteChef".
 ### ByteChef App Builder
 
 The coding-agent loop for an app made from the `create-bytechef-app` template, DEVELOPMENT only. It prefers API
-Platform endpoints for the app's logic, then Call-workflow bindings (long-running, approval and background runs), then
+Platform endpoints for the app's logic, then Call-workflow needs (long-running, approval and background runs), then
 direct actions or tools, then the proxy, and builds scheduled workflows that write to a data table when the app needs
-periodic work. The CLI manages the app (`bytechef automation app create|link|list|status|bind connection|bind
-workflow|bind api-collection|unbind connection|unbind workflow|unbind api-collection|key rotate`,
-`bytechef automation connection list`), writing the app key straight into `.env.local` so it never passes through the
-model. The management MCP server builds workflows (`buildWorkflow` with `kind` `API_ENDPOINT`, `SCHEDULED` or
-`APP_CALLABLE`), publishes them (`publishProject`), creates API collections and endpoints (`createAppApiCollection`,
-`createAppApiEndpoint`, `updateAppApiCollectionVersion`, `listAppApiCollections`), data tables
-(`createAppDataTable`) and deploys (`deployProject`), all EE. Needs an automation API key and an admin API key, both
-created in DEVELOPMENT.
+periodic work. An app belongs to a project and ships with its versions. The `bytechef` CLI manages the app: it creates
+and links it, sets its needs and commit, fills its preview and rotates the preview's key, writing the key straight into
+`.env.local` so it never passes through the model. The CLI also applies and publishes the workflow files. The management
+MCP server creates API collections and endpoints (`createAppApiCollection`, `createAppApiEndpoint`,
+`updateAppApiCollectionVersion`, `listAppApiCollections`) and data tables (`createAppDataTable`), and deploys
+(`deployProject`), all EE. Needs an automation API key created in DEVELOPMENT; the management MCP server signs in with
+OAuth2 or an admin API key.
 
-Ask: "Create a ByteChef app for this project and bind my HubSpot connection" / "Give my app an endpoint that lists
+Ask: "Create a ByteChef app for this project and let it use my HubSpot connection" / "Give my app an endpoint that lists
 open orders" / "Refresh this report every hour" / "Give my app a workflow that onboards a customer".
 
 ## Installation

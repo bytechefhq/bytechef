@@ -30,6 +30,8 @@ A project is to its workflows what a file-system directory is to its files:
   workflow is added, removed, or renamed. It takes the same instant as the workflow change that caused it.
 - **Editing a workflow's content** is editing a file: it changes the workflow's `lastModifiedDate`, never the
   project's, because the list of workflows did not change.
+- **An app in the project** is a file of the same directory: adding, renaming or removing it changes the list, editing
+  anything else about it does not.
 - **Changing the project's own attributes** (name, description, category, tags) moves the project's
   `lastModifiedDate` to now. The project has no separate `ctime`, so this deliberately departs from the analogy (D-1).
 
@@ -44,13 +46,15 @@ A project is to its workflows what a file-system directory is to its files:
 | PV-5 | Duplicate workflow | Creates a copy in the source workflow's project, labelled before its first save, so copy `createdDate == lastModifiedDate == now`. The copy is an added workflow, so PV-2 applies to the project. |
 | PV-6 | Delete workflow | Project `lastModifiedDate = now`. |
 | PV-7 | Edit project attributes | Project `lastModifiedDate = now`. |
-| PV-8 | Publish project | The DRAFT version N becomes PUBLISHED with `publishedDate`; a new DRAFT version N+1 is added. Project `createdDate == lastModifiedDate ==` version N's `publishedDate` (the new draft is born at that instant). Every workflow of version N is duplicated into N+1, then the copy's `createdDate`, `createdBy`, `lastModifiedDate` and `lastModifiedBy` are set to the source workflow's, so the draft keeps the workflows' history. |
+| PV-8 | Publish project | The DRAFT version N becomes PUBLISHED with `publishedDate`; a new DRAFT version N+1 is added. Project `createdDate == lastModifiedDate ==` version N's `publishedDate` (the new draft is born at that instant). Every workflow of version N is duplicated into N+1, then the copy's `createdDate`, `createdBy`, `lastModifiedDate` and `lastModifiedBy` are set to the source workflow's, so the draft keeps the workflows' history. With EE Apps, the publish also writes a version of each app of the project from its accepted draft, and stops on an app whose draft changed since it was accepted, or that needs a workflow version N does not have, unless the caller acknowledged that app; this sets no date of its own. |
 | PV-9 | Restore version N into the draft | The draft's workflows are replaced by fresh copies of version N's workflows (fresh dates). Project dates are set to the ones the draft had when version N was the draft, derived from publish dates: `createdDate` = version N-1's `publishedDate` (version N's own for N = 1), `lastModifiedDate` = version N's `publishedDate`. |
+| PV-10 | App of the project (EE Apps) | Adding, renaming and removing an app follow PV-2, PV-4 and PV-6: project `lastModifiedDate` = the app's `createdDate`, the app's `lastModifiedDate`, or now. An app brought back into the draft by an import or a pull moves it to now. Every other edit (description, category, icon, source, needs, commit, preview choices, the instances in its project deployments) follows PV-3 and leaves the project's dates alone. |
 
 ## Status and enforcement
 
 All rules hold for Automation projects (CE `ProjectFacadeImpl`/`ProjectWorkflowFacadeImpl`, EE
-`AutomationProjectFacadeImpl`). Embedded integrations (`IntegrationFacadeImpl`, `IntegrationWorkflowFacadeImpl`) are not
+`AutomationProjectFacadeImpl`). PV-10 is kept by `AppFacadeImpl` (EE) through the same
+`ProjectService.updateLastModified`. Embedded integrations (`IntegrationFacadeImpl`, `IntegrationWorkflowFacadeImpl`) are not
 covered yet.
 
 | ID | Enforced by |
@@ -64,6 +68,7 @@ covered yet.
 | PV-7 | `ProjectFacadeIntTest.testUpdateProjectMovesProjectLastModifiedDate` |
 | PV-8 | `ProjectFacadeIntTest.testPublishProjectSetsProjectDatesToThePublishedDate`, `ProjectFacadeIntTest.testPublishProjectKeepsWorkflowAuditFieldsInNextDraft`, `WorkflowServiceIntTest.testDuplicateWorkflowPreservingAuditKeepsSourceAuditFields` |
 | PV-9 | `ProjectFacadeIntTest.testRestoreProjectVersionSetsProjectDatesFromThePublishDates`, `AutomationProjectFacadeIntTest.testRestoreProjectVersionSetsProjectDatesFromThePublishDates` |
+| PV-10 | `AppFacadeIntTest.testAddRenameRemoveMoveTheProjectDate`, `AppFacadeIntTest.testEditKeepsTheProjectDate` |
 
 ## Decisions
 
