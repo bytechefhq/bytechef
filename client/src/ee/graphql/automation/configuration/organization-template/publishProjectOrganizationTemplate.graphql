@@ -1,0 +1,13 @@
+mutation publishProjectOrganizationTemplate(
+    $projectId: ID!
+    $name: String!
+    $description: String!
+    $categories: [String!]!
+) {
+    publishProjectOrganizationTemplate(
+        projectId: $projectId
+        name: $name
+        description: $description
+        categories: $categories
+    )
+}

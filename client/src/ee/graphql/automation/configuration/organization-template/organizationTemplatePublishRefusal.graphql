@@ -1,0 +1,3 @@
+query organizationTemplatePublishRefusal($type: OrganizationTemplateType!, $projectId: ID!, $workflowUuid: String) {
+    organizationTemplatePublishRefusal(type: $type, projectId: $projectId, workflowUuid: $workflowUuid)
+}

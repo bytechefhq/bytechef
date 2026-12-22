@@ -1,0 +1,3 @@
+mutation updateOrganizationTemplate($uuid: String!, $name: String!, $description: String!, $categories: [String!]!) {
+    updateOrganizationTemplate(uuid: $uuid, name: $name, description: $description, categories: $categories)
+}
