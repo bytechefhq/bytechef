@@ -47,6 +47,7 @@ export const useOrganizationTemplatePublishDialog = ({
     const {
         data: organizationTemplateData,
         isError: isOrganizationTemplateError,
+        isFetching: isOrganizationTemplateFetching,
         isPending: isOrganizationTemplatePending,
         refetch: refetchOrganizationTemplate,
     } = useOrganizationTemplateBySourceQuery(source, {gcTime: 0, retry: 1});
@@ -193,12 +194,13 @@ export const useOrganizationTemplatePublishDialog = ({
         handleTryAgainClick: () => void refetchOrganizationTemplate(),
         handleUnpublishConfirm,
         hasUnsavedDetails,
-        isLoadError: isOrganizationTemplateError && !organizationTemplateData,
+        isLoadError: isOrganizationTemplateError,
         isLoading: isOrganizationTemplatePending,
         isMutationPending,
         isNameTooLong,
         isPublishPending,
         isRepublishPending,
+        isTryAgainPending: isOrganizationTemplateError && isOrganizationTemplateFetching,
         isUnpublishPending,
         isUpdatePending,
         maxNameLength: MAX_NAME_LENGTH,

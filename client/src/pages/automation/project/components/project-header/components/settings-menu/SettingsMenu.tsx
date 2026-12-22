@@ -23,7 +23,7 @@ import {useGetWorkflowQuery} from '@/shared/queries/automation/workflows.queries
 import {UpdateWorkflowMutationType} from '@/shared/types';
 import {useQueryClient} from '@tanstack/react-query';
 import {LoaderCircleIcon, SettingsIcon} from 'lucide-react';
-import {ReactNode, RefObject, Suspense, lazy, useState} from 'react';
+import {ReactNode, RefObject, Suspense, lazy, useEffect, useState} from 'react';
 import {PanelImperativeHandle} from 'react-resizable-panels';
 import {useNavigate} from 'react-router-dom';
 import {useShallow} from 'zustand/react/shallow';
@@ -146,6 +146,14 @@ const SettingsMenu = ({
                   value: 'workflow',
               }
             : undefined);
+
+    useEffect(
+        () => () => {
+            setShowProjectOrganizationTemplateDialog(false);
+            setShowWorkflowOrganizationTemplateDialog(false);
+        },
+        [project.id, workflow?.workflowUuid]
+    );
 
     return (
         <>
@@ -292,6 +300,7 @@ const SettingsMenu = ({
                     <Suspense fallback={null}>
                         <OrganizationTemplatePublishDialog
                             defaultName={project.name}
+                            key={project.id}
                             onClose={() => setShowProjectOrganizationTemplateDialog(false)}
                             projectId={project.id!}
                             type={OrganizationTemplateType.Project}
@@ -329,6 +338,7 @@ const SettingsMenu = ({
                     <Suspense fallback={null}>
                         <OrganizationTemplatePublishDialog
                             defaultName={workflow.label ?? ''}
+                            key={`${project.id}-${workflow.workflowUuid}`}
                             onClose={() => setShowWorkflowOrganizationTemplateDialog(false)}
                             projectId={project.id!}
                             type={OrganizationTemplateType.Workflow}
