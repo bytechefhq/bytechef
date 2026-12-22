@@ -47,6 +47,10 @@ final class WorkflowParameterPath implements Comparable<WorkflowParameterPath> {
         this.steps = steps;
     }
 
+    static WorkflowParameterPath root() {
+        return new WorkflowParameterPath(List.of());
+    }
+
     static WorkflowParameterPath parse(String path) {
         List<Step> steps = new ArrayList<>();
 
@@ -101,6 +105,75 @@ final class WorkflowParameterPath implements Comparable<WorkflowParameterPath> {
         return steps.hashCode();
     }
 
+    @Override
+    public String toString() {
+        return toPath(steps);
+    }
+
+    WorkflowParameterPath field(String name) {
+        return append(new Step(name, -1));
+    }
+
+    WorkflowParameterPath item(int index) {
+        return append(new Step(null, index));
+    }
+
+    /**
+     * Returns the array when this path names an item of it, because deleting the item moves the items after it.
+     */
+    WorkflowParameterPath toDeletedPath() {
+        Step lastStep = steps.getLast();
+
+        return lastStep.isIndex() ? new WorkflowParameterPath(steps.subList(0, steps.size() - 1)) : this;
+    }
+
+    boolean contains(WorkflowParameterPath other) {
+        return steps.size() <= other.steps.size() && steps.equals(other.steps.subList(0, steps.size()));
+    }
+
+    /**
+     * Returns the path as component definitions write it in their lookup dependencies: without quotes, and with
+     * {@code [index]} for every array index.
+     */
+    String toDefinitionPath() {
+        StringBuilder sb = new StringBuilder();
+
+        for (Step step : steps) {
+            if (step.isIndex()) {
+                sb.append("[index]");
+            } else {
+                sb.append(sb.isEmpty() ? "" : ".")
+                    .append(step.name());
+            }
+        }
+
+        return sb.toString();
+    }
+
+    /**
+     * Returns whether both paths go through the same items of the arrays they share.
+     */
+    boolean hasSameIndexesAs(WorkflowParameterPath other) {
+        for (int position = 0; position < Math.min(steps.size(), other.steps.size()); position++) {
+            Step step = steps.get(position);
+            Step otherStep = other.steps.get(position);
+
+            if (!step.equals(otherStep)) {
+                return !step.isIndex() || !otherStep.isIndex();
+            }
+        }
+
+        return true;
+    }
+
+    private WorkflowParameterPath append(Step step) {
+        List<Step> childSteps = new ArrayList<>(steps);
+
+        childSteps.add(step);
+
+        return new WorkflowParameterPath(childSteps);
+    }
+
     String firstName() {
         Step step = steps.getFirst();
 
@@ -152,7 +225,12 @@ final class WorkflowParameterPath implements Comparable<WorkflowParameterPath> {
     }
 
     boolean isSet(JsonNode parametersJsonNode) {
-        return get(getContainer(parametersJsonNode), steps.getLast()) != null;
+        return getValue(parametersJsonNode) != null;
+    }
+
+    @Nullable
+    JsonNode getValue(JsonNode parametersJsonNode) {
+        return get(getContainer(parametersJsonNode), steps.getLast());
     }
 
     void delete(JsonNode parametersJsonNode) {
