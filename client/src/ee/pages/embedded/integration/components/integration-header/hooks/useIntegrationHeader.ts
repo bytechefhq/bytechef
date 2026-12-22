@@ -15,8 +15,8 @@ import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useW
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {useWorkflowTestStream} from '@/shared/hooks/useWorkflowTestStream';
-import {WorkflowTestApi} from '@/shared/middleware/platform/workflow/test';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {getTestWorkflowAttachRequest, getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {useQueryClient} from '@tanstack/react-query';
 import {RefObject, useCallback, useEffect, useMemo, useState} from 'react';
@@ -24,8 +24,6 @@ import {PanelImperativeHandle} from 'react-resizable-panels';
 import {useLoaderData, useNavigate, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
 import {useShallow} from 'zustand/react/shallow';
-
-const workflowTestApi = new WorkflowTestApi();
 
 interface UseIntegrationHeaderProps {
     bottomResizablePanelRef: RefObject<PanelImperativeHandle | null>;
@@ -281,7 +279,7 @@ export const useIntegrationHeader = ({bottomResizablePanelRef, integrationId}: U
         const currentJobId = jobId || getPersistedJobId();
 
         if (currentJobId) {
-            void workflowTestApi.stopWorkflowTest({jobId: currentJobId}, {keepalive: true}).finally(() => {
+            void stopWorkflowTestRun(currentJobId, {keepalive: true}).finally(() => {
                 persistJobId(null);
                 setJobId(null);
             });

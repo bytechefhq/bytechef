@@ -29,7 +29,6 @@ vi.mock('@/shared/stores/useEnvironmentStore', () => ({
 
 vi.mock('@/shared/hooks/useSSE', () => ({
     useSSE: vi.fn(() => ({
-        abandonStart: vi.fn(() => false),
         close: vi.fn(),
         connectionState: 'CLOSED',
         data: null,
@@ -95,7 +94,6 @@ function createAttachmentMessage(text: string) {
 describe('AiAgentTestRuntimeProvider', () => {
     beforeEach(() => {
         vi.mocked(useSSE).mockReturnValue({
-            abandonStart: vi.fn(() => false),
             close: vi.fn(),
             connectionState: 'CLOSED',
             data: null,
@@ -849,6 +847,24 @@ describe('AiAgentTestRuntimeProvider', () => {
                 ['user', 'Send it now'],
                 ['assistant', []],
             ]);
+        });
+
+        it('stops the working run when its message is edited', async () => {
+            renderChat();
+
+            await sendMessage('Send it');
+            await startRun();
+
+            await act(async () => {
+                await getRuntimeOptions().onEdit({
+                    ...createTextMessage('Send it later'),
+                    parentId: null,
+                } as unknown as AppendMessage);
+            });
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+            expect(getRuntimeOptions().isRunning).toBe(true);
+            expect(server.streamRequests).toHaveLength(2);
         });
 
         it('drops the chat from an edited later message on', async () => {

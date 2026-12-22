@@ -1,6 +1,7 @@
 import useWorkflowEditorStore, {WorkflowEditorI} from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import {usePersistJobId} from '@/shared/hooks/usePersistJobId';
 import {WorkflowTestApi} from '@/shared/middleware/platform/workflow/test';
+import {clearWorkflowTestRunStops} from '@/shared/util/stopWorkflowTestRun';
 import {act, renderHook} from '@testing-library/react';
 import {useBlocker} from 'react-router-dom';
 import {Mock, afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -36,6 +37,7 @@ describe('useWorkflowTestRunGuard', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        clearWorkflowTestRunStops();
 
         mockPersistJobId = vi.fn();
         mockGetPersistedJobId = vi.fn().mockReturnValue(jobId);

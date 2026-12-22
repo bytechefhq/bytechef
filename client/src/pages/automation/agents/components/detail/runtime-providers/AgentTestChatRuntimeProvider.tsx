@@ -113,11 +113,13 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
         onRequestAbort,
         onRequestError,
         onRequestSuccess,
+        onRunEnded,
+        onRunStarted,
         reset,
         resolveApproval,
         startRun,
     } = useTestRunInteractions({
-        abandonStart: () => abandonStart(),
+        closeStream: () => closeStream(),
         onPaused: () => setIsRunning(false),
         onResumed: () => setIsRunning(true),
         placeAssistantContent: (content) =>
@@ -134,6 +136,7 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
             error: (data: unknown) => {
                 const errorMessage = typeof data === 'string' && data ? data : 'An unexpected error occurred';
 
+                onRunEnded();
                 setMessages((previousMessages) => setLastAssistantMessageError(previousMessages, errorMessage));
                 setIsRunning(false);
                 setStreamRequest(null);
@@ -155,10 +158,12 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
                 } catch (error) {
                     console.error('Failed to parse agent test chat result:', error);
                 } finally {
+                    onRunEnded();
                     setIsRunning(false);
                     setStreamRequest(null);
                 }
             },
+            start: onRunStarted,
             stream: (data: unknown) => {
                 const chunk = extractStreamChunk(data);
 
@@ -167,11 +172,12 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
                 }
             },
         }),
-        [interactionEventHandlers]
+        [interactionEventHandlers, onRunEnded, onRunStarted]
     );
 
-    const {abandonStart, connectionState} = useSSE(streamRequest, {
+    const {close: closeStream, connectionState} = useSSE(streamRequest, {
         eventHandlers,
+        onClose: onRunEnded,
         onRequestAbort,
         onRequestError: (status, _request, errorCode) => {
             if (onRequestError(status, errorCode)) {

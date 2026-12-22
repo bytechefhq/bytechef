@@ -1,11 +1,9 @@
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import {usePersistJobId} from '@/shared/hooks/usePersistJobId';
-import {WorkflowTestApi} from '@/shared/middleware/platform/workflow/test';
+import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useBlocker} from 'react-router-dom';
 import {useShallow} from 'zustand/react/shallow';
-
-const workflowTestApi = new WorkflowTestApi();
 
 export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentId?: number) {
     const [showLeaveDialog, setShowLeaveDialog] = useState(false);
@@ -44,7 +42,7 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
         setShowLeaveDialog(false);
 
         if (jobId) {
-            await workflowTestApi.stopWorkflowTest({jobId}, {keepalive: true}).finally(() => persistJobId(null));
+            await stopWorkflowTestRun(jobId, {keepalive: true}).finally(() => persistJobId(null));
         }
 
         if (pendingAction === 'reload') {
@@ -102,7 +100,7 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
             return;
         }
 
-        void workflowTestApi.stopWorkflowTest({jobId}, {keepalive: true}).finally(() => persistJobId(null));
+        void stopWorkflowTestRun(jobId, {keepalive: true}).finally(() => persistJobId(null));
     }, [getPersistedJobId, persistJobId]);
 
     const onPageHide = useCallback(() => {
@@ -146,7 +144,7 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
             const jobId = workflowTestJobIdRef.current ?? getPersistedJobId();
 
             if (jobId) {
-                void workflowTestApi.stopWorkflowTest({jobId}, {keepalive: true}).finally(() => persistJobId(null));
+                void stopWorkflowTestRun(jobId, {keepalive: true}).finally(() => persistJobId(null));
             }
         };
     }, [onBeforeUnload, onKeyDown, onPageHide, getPersistedJobId, persistJobId]);

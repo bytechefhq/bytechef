@@ -8,8 +8,8 @@ import {
     useAutomationProjectsQuery,
     usePublishAutomationProjectMutation,
 } from '@/shared/middleware/graphql';
-import {WorkflowTestApi} from '@/shared/middleware/platform/workflow/test';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {getTestWorkflowAttachRequest, getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {useIsMutating, useQueryClient} from '@tanstack/react-query';
 import {RefObject, useCallback, useEffect, useRef, useState} from 'react';
@@ -17,8 +17,6 @@ import {PanelImperativeHandle} from 'react-resizable-panels';
 import {useNavigate, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
 import {useShallow} from 'zustand/react/shallow';
-
-const workflowTestApi = new WorkflowTestApi();
 
 interface UseAutomationEditorHeaderProps {
     bottomResizablePanelRef: RefObject<PanelImperativeHandle | null>;
@@ -211,7 +209,7 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
         const currentJobId = jobId || getPersistedJobId();
 
         if (currentJobId) {
-            void workflowTestApi.stopWorkflowTest({jobId: currentJobId}, {keepalive: true}).finally(() => {
+            void stopWorkflowTestRun(currentJobId, {keepalive: true}).finally(() => {
                 persistJobId(null);
                 setJobId(null);
             });

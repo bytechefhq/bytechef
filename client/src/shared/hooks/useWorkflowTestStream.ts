@@ -223,7 +223,6 @@ function parseTaskLifecyclePayload(data: unknown): TaskLifecyclePayloadI | undef
 }
 
 export interface UseWorkflowTestStreamResultI {
-    abandonStart: () => boolean;
     close: () => void;
     error: string | null;
     getPersistedJobId: () => string | null;
@@ -273,11 +272,7 @@ export function useWorkflowTestStream({
         }
     };
 
-    const {
-        abandonStart,
-        close: closeSSE,
-        error,
-    } = useSSE<WorkflowTestExecution>(streamRequest, {
+    const {close: closeSSE, error} = useSSE<WorkflowTestExecution>(streamRequest, {
         eventHandlers: {
             ask_user_question: (data) => {
                 if (
@@ -493,7 +488,6 @@ export function useWorkflowTestStream({
     }, [closeSSE]);
 
     return {
-        abandonStart,
         close,
         error: requestErrorConsumed ? null : error,
         getPersistedJobId,

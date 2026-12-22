@@ -55,7 +55,7 @@ const EMPTY_ASSISTANT_MESSAGE: ThreadMessageLike = {content: '', role: 'assistan
 
 let messages: ThreadMessageLike[];
 
-const abandonStart = vi.fn(() => false);
+const closeStream = vi.fn();
 const onPaused = vi.fn();
 const onResumed = vi.fn();
 const setStreamRequest = vi.fn();
@@ -64,7 +64,7 @@ const stopRun = vi.fn();
 const renderInteractions = (props: Partial<UseTestRunInteractionsPropsI> = {}) =>
     renderHook((overrides: Partial<UseTestRunInteractionsPropsI>) =>
         useTestRunInteractions({
-            abandonStart,
+            closeStream,
             onPaused,
             onResumed,
             placeAssistantContent: (content) => {
@@ -670,17 +670,34 @@ describe('useTestRunInteractions', () => {
             expect(result.current.onRequestError(500)).toBe(false);
         });
 
-        it('stops nothing when no run is paused', () => {
+        it('stops nothing before a run started', () => {
             const {result} = renderInteractions();
 
             act(() => result.current.reset());
 
+            expect(closeStream).not.toHaveBeenCalled();
+            expect(onPaused).not.toHaveBeenCalled();
+            expect(stopRun).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['stops the run that continues after a decision', false],
+            ['stops nothing when the run that continued after a decision ended', true],
+        ])('%s', (_, runEnded) => {
+            const {result} = renderInteractions();
+
             act(() => result.current.eventHandlers.approval_request(APPROVAL_EVENT));
             act(() => void result.current.resolveApproval('resume-1', {approved: true}));
             act(() => result.current.onRequestSuccess());
+
+            if (runEnded) {
+                act(() => result.current.onRunEnded());
+            }
+
+            act(() => result.current.reset());
             act(() => result.current.reset());
 
-            expect(stopRun).not.toHaveBeenCalled();
+            expect(stopRun.mock.calls).toEqual(runEnded ? [] : [[JOB_ID]]);
         });
 
         it('stops the run through the workflow test API by default', () => {
@@ -689,7 +706,7 @@ describe('useTestRunInteractions', () => {
             act(() => result.current.eventHandlers.approval_request(APPROVAL_EVENT));
             act(() => result.current.reset());
 
-            expect(hoisted.stopWorkflowTest).toHaveBeenCalledExactlyOnceWith({jobId: JOB_ID});
+            expect(hoisted.stopWorkflowTest).toHaveBeenCalledExactlyOnceWith({jobId: JOB_ID}, undefined);
         });
 
         it('keeps a failed stop request away from the caller', async () => {

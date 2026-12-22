@@ -5,7 +5,6 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/shared/hooks/useSSE', () => ({
     useSSE: vi.fn(() => ({
-        abandonStart: vi.fn(() => false),
         close: vi.fn(),
         connectionState: 'CLOSED',
         data: null,

@@ -8,8 +8,8 @@ import endChatTestSession from '@/pages/platform/workflow-editor/utils/endChatTe
 import startChatTestSession from '@/pages/platform/workflow-editor/utils/startChatTestSession';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {useWorkflowTestStream} from '@/shared/hooks/useWorkflowTestStream';
-import {WorkflowTestApi} from '@/shared/middleware/platform/workflow/test';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {getTestWorkflowAttachRequest, getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {useQueryClient} from '@tanstack/react-query';
 import {RefObject, useCallback, useEffect, useState} from 'react';
@@ -17,8 +17,6 @@ import {PanelImperativeHandle} from 'react-resizable-panels';
 import {useNavigate, useParams, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
 import {useShallow} from 'zustand/react/shallow';
-
-const workflowTestApi = new WorkflowTestApi();
 
 interface UseProjectHeaderProps {
     bottomResizablePanelRef: RefObject<PanelImperativeHandle | null>;
@@ -163,7 +161,7 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
         setStreamRequest(null);
 
         if (jobId) {
-            void workflowTestApi.stopWorkflowTest({jobId}, {keepalive: true}).finally(() => {
+            void stopWorkflowTestRun(jobId, {keepalive: true}).finally(() => {
                 persistJobId(null);
                 setJobId(null);
             });
