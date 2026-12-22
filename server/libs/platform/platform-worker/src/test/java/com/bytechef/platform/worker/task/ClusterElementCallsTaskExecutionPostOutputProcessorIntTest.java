@@ -24,7 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
+import com.bytechef.atlas.configuration.domain.CancelControlTask;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
 import com.bytechef.atlas.execution.domain.TaskExecution;
@@ -32,6 +34,7 @@ import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.atlas.file.storage.TaskFileStorageImpl;
 import com.bytechef.atlas.worker.TaskWorker;
 import com.bytechef.atlas.worker.config.TaskWorkerConfiguration;
+import com.bytechef.atlas.worker.event.CancelControlTaskEvent;
 import com.bytechef.atlas.worker.event.TaskExecutionEvent;
 import com.bytechef.atlas.worker.task.handler.TaskExecutionPostOutputProcessor;
 import com.bytechef.atlas.worker.task.handler.TaskHandler;
@@ -41,8 +44,11 @@ import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
 import com.bytechef.message.broker.MessageBroker;
+import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.SuspendAwareSseEmitterHandler;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCall;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCall.Status;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallDrain;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef;
@@ -50,13 +56,17 @@ import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.worker.config.PlatformWorkerConfiguration;
 import com.bytechef.platform.workflow.execution.constant.TaskExecutionMetadataConstants;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -363,6 +373,51 @@ class ClusterElementCallsTaskExecutionPostOutputProcessorIntTest {
 
         assertFalse(metadata.containsKey(TaskExecutionMetadataConstants.CLUSTER_ELEMENT_CALLS));
         assertFalse(metadata.containsKey(TaskExecutionMetadataConstants.CLUSTER_ELEMENT_CALL_RECORDS));
+    }
+
+    @Test
+    void testCancelledStreamLeavesNoCallsBehind() throws Exception {
+        TaskExecution taskExecution = createTaskExecution("streamUntilCancelled/v1");
+
+        long jobId = Objects.requireNonNull(taskExecution.getJobId());
+        long taskExecutionId = Objects.requireNonNull(taskExecution.getId());
+
+        AtomicReference<ClusterElementCallRef> refReference = new AtomicReference<>();
+        CountDownLatch streamStartedLatch = new CountDownLatch(1);
+        CountDownLatch streamCancelledLatch = new CountDownLatch(1);
+
+        testTaskHandlerRegistry.register(
+            "streamUntilCancelled/v1", clonedTaskExecution -> new SuspendAwareSseEmitterHandler(
+                emitter -> {
+                    emitter.addTimeoutListener(streamCancelledLatch::countDown);
+
+                    refReference.set(start(jobId, taskExecutionId, "httpClient_1"));
+
+                    streamStartedLatch.countDown();
+                },
+                mock(ActionContextAware.class)));
+
+        Thread workerThread = Thread.ofPlatform()
+            .daemon()
+            .start(() -> taskWorker.onTaskExecutionEvent(new TaskExecutionEvent(taskExecution)));
+
+        assertTrue(streamStartedLatch.await(10, TimeUnit.SECONDS));
+
+        taskWorker.onCancelControlTaskEvent(new CancelControlTaskEvent(new CancelControlTask(jobId, taskExecutionId)));
+
+        assertTrue(streamCancelledLatch.await(10, TimeUnit.SECONDS));
+        assertTrue(workerThread.join(Duration.ofSeconds(10)));
+
+        recorder.callFailed(jobId, taskExecutionId, refReference.get(), "The tool was interrupted");
+
+        ClusterElementCallDrain drain = recorder.drain(taskExecutionId);
+
+        assertTrue(
+            drain.calls()
+                .isEmpty());
+        assertTrue(
+            drain.records()
+                .isEmpty());
     }
 
     private ClusterElementCallRef start(long jobId, long taskExecutionId, String workflowNodeName) {

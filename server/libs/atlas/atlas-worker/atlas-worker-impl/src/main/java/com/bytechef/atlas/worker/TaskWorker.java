@@ -167,6 +167,10 @@ public class TaskWorker {
                 }
             }
 
+            if (future.isCancelled()) {
+                notifyTaskExecutionCancelled(taskExecution);
+            }
+
             taskExecutionFutureMap.remove(taskExecution.getId());
         }
     }
@@ -330,6 +334,16 @@ public class TaskWorker {
         notifyTaskExecutionFinished(taskExecution);
 
         eventPublisher.publishEvent(new TaskExecutionErrorEvent(taskExecution));
+    }
+
+    private void notifyTaskExecutionCancelled(TaskExecution taskExecution) {
+        for (TaskExecutionPostOutputProcessor taskExecutionPostOutputProcessor : taskExecutionPostOutputProcessors) {
+            try {
+                taskExecutionPostOutputProcessor.onTaskExecutionCancelled(taskExecution);
+            } catch (RuntimeException exception) {
+                log.error(exception.getMessage(), exception);
+            }
+        }
     }
 
     private void notifyTaskExecutionFinished(TaskExecution taskExecution) {
