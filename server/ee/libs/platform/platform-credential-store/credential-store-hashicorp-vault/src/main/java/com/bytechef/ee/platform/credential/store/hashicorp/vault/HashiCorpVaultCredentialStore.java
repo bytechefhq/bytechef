@@ -13,6 +13,7 @@ import com.bytechef.platform.credential.store.CredentialPathResolver;
 import com.bytechef.platform.credential.store.CredentialSecret;
 import com.bytechef.platform.credential.store.CredentialStore;
 import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.credential.store.exception.CredentialNotFoundException;
 import com.bytechef.platform.credential.store.exception.ReadOnlyCredentialStoreException;
 import com.bytechef.tenant.TenantContext;
 import com.github.benmanes.caffeine.cache.Cache;
@@ -87,7 +88,11 @@ public class HashiCorpVaultCredentialStore implements CredentialStore {
 
         Map<String, Object> payload = lookupSecret(resolvePath(secret, ref));
 
-        return payload == null ? Map.of() : payload;
+        if (payload == null) {
+            throw new CredentialNotFoundException(getType(), ref);
+        }
+
+        return payload;
     }
 
     @Override
@@ -138,6 +143,15 @@ public class HashiCorpVaultCredentialStore implements CredentialStore {
         String path = resolvePath(secret, ref);
 
         kvOps().delete(path);
+    }
+
+    @Override
+    public void evictSecret(CredentialSecret secret) {
+        String ref = secret.getCredentialRef();
+
+        if (cache != null && ref != null) {
+            cache.invalidate(resolvePath(secret, ref));
+        }
     }
 
     private @Nullable Map<String, Object> lookupSecret(String path) {

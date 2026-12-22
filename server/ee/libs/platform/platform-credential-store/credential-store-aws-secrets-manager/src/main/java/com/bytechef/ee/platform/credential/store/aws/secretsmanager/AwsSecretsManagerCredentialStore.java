@@ -8,11 +8,14 @@
 package com.bytechef.ee.platform.credential.store.aws.secretsmanager;
 
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.credential.store.CredentialPathResolver;
 import com.bytechef.platform.credential.store.CredentialSecret;
 import com.bytechef.platform.credential.store.CredentialStore;
 import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.credential.store.exception.CredentialNotFoundException;
+import com.bytechef.platform.credential.store.exception.CredentialStoreErrorType;
 import com.bytechef.platform.credential.store.exception.ReadOnlyCredentialStoreException;
 import com.bytechef.tenant.TenantContext;
 import com.github.benmanes.caffeine.cache.Cache;
@@ -32,6 +35,8 @@ import software.amazon.awssdk.services.secretsmanager.model.GetSecretValueReques
 import software.amazon.awssdk.services.secretsmanager.model.GetSecretValueResponse;
 import software.amazon.awssdk.services.secretsmanager.model.PutSecretValueRequest;
 import software.amazon.awssdk.services.secretsmanager.model.ResourceNotFoundException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -92,7 +97,11 @@ public class AwsSecretsManagerCredentialStore implements CredentialStore {
 
         Map<String, Object> payload = lookupSecret(resolvePath(secret, ref));
 
-        return payload == null ? Map.of() : payload;
+        if (payload == null) {
+            throw new CredentialNotFoundException(getType(), ref);
+        }
+
+        return payload;
     }
 
     @Override
@@ -177,6 +186,15 @@ public class AwsSecretsManagerCredentialStore implements CredentialStore {
         }
     }
 
+    @Override
+    public void evictSecret(CredentialSecret secret) {
+        String ref = secret.getCredentialRef();
+
+        if (cache != null && ref != null) {
+            cache.invalidate(resolvePath(secret, ref));
+        }
+    }
+
     private @Nullable Map<String, Object> lookupSecret(String secretName) {
         if (cache == null) {
             return fetchSecret(secretName);
@@ -185,15 +203,14 @@ public class AwsSecretsManagerCredentialStore implements CredentialStore {
         return cache.get(secretName, this::fetchSecret);
     }
 
-    @SuppressWarnings("unchecked")
     private @Nullable Map<String, Object> fetchSecret(String secretName) {
+        GetSecretValueResponse response;
+
         try {
-            GetSecretValueResponse response = secretsManagerClient.getSecretValue(
+            response = secretsManagerClient.getSecretValue(
                 GetSecretValueRequest.builder()
                     .secretId(secretName)
                     .build());
-
-            return objectMapper.readValue(response.secretString(), Map.class);
         } catch (ResourceNotFoundException resourceNotFoundException) {
             log.warn("Secret not found in AWS Secrets Manager: {}", secretName);
 
@@ -202,6 +219,30 @@ public class AwsSecretsManagerCredentialStore implements CredentialStore {
             throw new IllegalStateException(
                 "Failed to fetch secret from AWS Secrets Manager: " + secretName, e);
         }
+
+        return deserialize(secretName, response.secretString());
+    }
+
+    private Map<String, Object> deserialize(String secretName, @Nullable String secretString) {
+        Map<String, Object> payload = null;
+
+        if (secretString != null) {
+            try {
+                payload = objectMapper.readValue(secretString, new TypeReference<>() {});
+            } catch (JacksonException jacksonException) {
+                log.warn(
+                    "Secret {} could not be parsed: {}", secretName, jacksonException.getClass()
+                        .getSimpleName());
+            }
+        }
+
+        if (payload == null) {
+            throw new ConfigurationException(
+                "Secret %s in AWS Secrets Manager is not a JSON object".formatted(secretName),
+                CredentialStoreErrorType.INVALID_CREDENTIAL);
+        }
+
+        return payload;
     }
 
     private String serialize(Map<String, ?> parameters) {
