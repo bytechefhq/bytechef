@@ -181,7 +181,7 @@ the compiled classes of every server library except the components.
 - Calls: controllers call facades, not services or repositories (remote controllers may call services). Facades call
   services, not repositories. Services do not call facades. Only services, repositories and `config` classes use a
   repository; a record or enum declared in a repository package is data and may be used anywhere. Domain classes do not depend on the other layers. Classes outside `com.bytechef.ee` do not depend on
-  `com.bytechef.ee`. Packages do not form cycles.
+  `com.bytechef.ee`. Packages do not form cycles: each recorded line is one package using another that leads back to it.
 - Annotations: `@PreAuthorize` and `@PostAuthorize` only on facades. `@Transactional` only on services and facades,
   never on controllers. No field injection and no `@Autowired` methods: inject through the constructor.
 - Coding: no `java.util.logging`, and no `System.out`, `System.err` or `printStackTrace()`. Use SLF4J.
