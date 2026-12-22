@@ -530,11 +530,13 @@ class WebhookWebSocketHandlerTest {
         CallSession callSession = callSessionRegistry.getSessionByCallSid(CALL_SID)
             .orElseThrow();
 
+        String workflowExecutionId = createWebhookId();
+
         callSession.initCompletionLatch();
         callSession.setCallDuration(42);
         callSession.setSignalCompletionOnClose(true);
         callSession.setSubJobId(7L);
-        callSession.setWorkflowExecutionId("workflow-execution-id");
+        callSession.setWorkflowExecutionId(workflowExecutionId);
 
         webhookWebSocketHandler.afterConnectionClosed(webSocketSession, CloseStatus.GOING_AWAY.withReason("bye"));
 
@@ -543,7 +545,7 @@ class WebhookWebSocketHandlerTest {
         assertThat(callSession.awaitCompletion(0, TimeUnit.MILLISECONDS)).isTrue();
 
         verify(workflowContinuationHelper).createContinuationJob(
-            "workflow-execution-id",
+            workflowExecutionId,
             Map.of(
                 "callDuration", 42, "callSid", CALL_SID, "callStatus", "websocket_closed", "closeReason", "bye",
                 "closeStatusCode", CloseStatus.GOING_AWAY.getCode()));
@@ -561,10 +563,12 @@ class WebhookWebSocketHandlerTest {
         CallSession callSession = callSessionRegistry.getSessionByCallSid(CALL_SID)
             .orElseThrow();
 
+        String workflowExecutionId = createWebhookId();
+
         callSession.initCompletionLatch();
         callSession.setSignalCompletionOnClose(true);
         callSession.setSubJobId(7L);
-        callSession.setWorkflowExecutionId("workflow-execution-id");
+        callSession.setWorkflowExecutionId(workflowExecutionId);
 
         doThrow(new IllegalStateException("job not found")).when(jobFacade)
             .stopJob(7L);
@@ -577,7 +581,7 @@ class WebhookWebSocketHandlerTest {
         ArgumentCaptor<Map<String, Object>> afterCallDataArgumentCaptor = ArgumentCaptor.forClass(Map.class);
 
         verify(workflowContinuationHelper).createContinuationJob(
-            eq("workflow-execution-id"), afterCallDataArgumentCaptor.capture());
+            eq(workflowExecutionId), afterCallDataArgumentCaptor.capture());
 
         assertThat(afterCallDataArgumentCaptor.getValue()).doesNotContainKey("callDuration")
             .containsEntry("closeStatusCode", CloseStatus.NORMAL.getCode());
@@ -613,9 +617,11 @@ class WebhookWebSocketHandlerTest {
         CallSession callSession = callSessionRegistry.getSessionByCallSid(CALL_SID)
             .orElseThrow();
 
+        String workflowExecutionId = createWebhookId();
+
         callSession.initCompletionLatch();
         callSession.setSubJobId(7L);
-        callSession.setWorkflowExecutionId("workflow-execution-id");
+        callSession.setWorkflowExecutionId(workflowExecutionId);
 
         webhookWebSocketHandler.afterConnectionClosed(webSocketSession, CloseStatus.NORMAL);
 
@@ -641,6 +647,68 @@ class WebhookWebSocketHandlerTest {
         assertThat(callSessionRegistry.hasSession(CALL_SID)).isTrue();
 
         verifyNoInteractions(jobFacade, workflowContinuationHelper);
+    }
+
+    @Test
+    void testWebsocketSubflowStartsInTheTenantOfTheWebhookId() throws Exception {
+        List<String> tenantIds = new CopyOnWriteArrayList<>();
+        Workflow workflow = mockWorkflowWithTrigger(Map.of("websocketTasks", "{}"));
+        Workflow subflowWorkflow = mock(Workflow.class);
+
+        when(subflowWorkflow.getId()).thenReturn("subflow-id");
+        when(jobPrincipalAccessor.getWorkflowId(1L, WORKFLOW_UUID)).thenAnswer(invocation -> {
+            tenantIds.add(TenantContext.getCurrentTenantId());
+
+            return WORKFLOW_ID;
+        });
+        when(workflowService.getWorkflow(WORKFLOW_ID)).thenAnswer(invocation -> {
+            tenantIds.add(TenantContext.getCurrentTenantId());
+
+            return workflow;
+        });
+        when(workflowService.create(any(), any(), any())).thenAnswer(invocation -> {
+            tenantIds.add(TenantContext.getCurrentTenantId());
+
+            return subflowWorkflow;
+        });
+        when(jobFacade.createJob(any(JobParametersDTO.class))).thenAnswer(invocation -> {
+            tenantIds.add(TenantContext.getCurrentTenantId());
+
+            return 99L;
+        });
+
+        WebSocketSession webSocketSession = mockWebSocketSession(
+            "session-1", "/webhooks/" + createWebhookId("tenant1") + "?callSid=" + CALL_SID);
+
+        webhookWebSocketHandler.afterConnectionEstablished(webSocketSession);
+
+        verify(jobFacade, timeout(5000)).createJob(any(JobParametersDTO.class));
+
+        await().atMost(Duration.ofSeconds(5))
+            .untilAsserted(
+                () -> assertThat(tenantIds).containsExactly("tenant1", "tenant1", "tenant1", "tenant1"));
+    }
+
+    @Test
+    void testCloseStopsTheSubflowInTheTenantOfTheWebhookId() throws Exception {
+        List<String> tenantIds = new CopyOnWriteArrayList<>();
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks?callSid=" + CALL_SID);
+
+        webhookWebSocketHandler.afterConnectionEstablished(webSocketSession);
+
+        CallSession callSession = callSessionRegistry.getSessionByCallSid(CALL_SID)
+            .orElseThrow();
+
+        callSession.setSignalCompletionOnClose(true);
+        callSession.setSubJobId(7L);
+        callSession.setWorkflowExecutionId(createWebhookId("tenant1"));
+
+        doAnswer(invocation -> tenantIds.add(TenantContext.getCurrentTenantId())).when(jobFacade)
+            .stopJob(7L);
+
+        webhookWebSocketHandler.afterConnectionClosed(webSocketSession, CloseStatus.NORMAL);
+
+        assertThat(tenantIds).containsExactly("tenant1");
     }
 
     private WebSocketSession getRegisteredWebSocketSession() {
