@@ -259,6 +259,28 @@ describe('resourceCommandSource', () => {
         expect([...types].sort()).toEqual(RESOURCE_COMMAND_CASES.map(({type}) => type).sort());
     });
 
+    it('lists every workflow when many share the searched name', async () => {
+        const workflows = Array.from({length: 28}, (_, index) => ({
+            id: String(index + 1),
+            name: 'workflow1',
+            projectId: String(index + 1),
+            type: SearchAssetType.Workflow,
+        }));
+
+        fetcherMock.mockImplementation((_document: unknown, {limit}: {limit: number}) => async () => ({
+            automationSearch: workflows.slice(0, limit),
+        }));
+
+        const openWorkflow = resourceCommandSource
+            .getCommands(context)
+            .find((command) => command.id === 'resource.open.WORKFLOW')!;
+
+        const signal = new AbortController().signal;
+
+        expect(await resourceCommandSource.search!('workflow1', signal, context)).toHaveLength(workflows.length);
+        expect(await openWorkflow.children!.resolve('workflow1', signal)).toHaveLength(workflows.length);
+    });
+
     it('leaves unavailable resource types out of the search', async () => {
         fetcherMock.mockReturnValue(async () => ({automationSearch: []}));
 

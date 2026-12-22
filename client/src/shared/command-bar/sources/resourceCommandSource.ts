@@ -32,7 +32,7 @@ import {
     ZapIcon,
 } from 'lucide-react';
 
-export const RESOURCE_RESULT_LIMIT = 20;
+export const RESOURCE_RESULT_LIMIT = 100;
 
 interface ResourceCommandDescriptorI {
     available?: (context: CommandContextI) => boolean;

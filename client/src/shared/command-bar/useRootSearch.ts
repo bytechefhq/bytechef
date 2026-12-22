@@ -2,7 +2,7 @@ import {type CommandChildrenI, type CommandContextI, type CommandSourceI} from '
 import {DEFAULT_MIN_QUERY_LENGTH} from '@/shared/command-bar/useResolvedChildren';
 import {useMemo} from 'react';
 
-export const ROOT_SEARCH_RESULT_LIMIT = 10;
+export const ROOT_SEARCH_RESULT_LIMIT = 100;
 
 export function useRootSearch(sources: CommandSourceI[], context: CommandContextI): CommandChildrenI {
     return useMemo(
