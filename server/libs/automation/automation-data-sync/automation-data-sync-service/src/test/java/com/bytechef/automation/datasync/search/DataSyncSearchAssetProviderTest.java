@@ -23,14 +23,19 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import com.bytechef.automation.datasync.domain.DataSync;
 import com.bytechef.automation.datasync.service.DataSyncService;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * @author Ivica Cardic
@@ -40,7 +45,7 @@ class DataSyncSearchAssetProviderTest {
     private final DataSyncService dataSyncService = mock(DataSyncService.class);
     private final ProjectService projectService = mock(ProjectService.class);
     private final DataSyncSearchAssetProvider searchAssetProvider = new DataSyncSearchAssetProvider(
-        dataSyncService, projectService);
+        dataSyncService, projectService, projectVisibilityFilterHiding(Set.of()));
 
     @BeforeEach
     void beforeEach() {
@@ -68,6 +73,17 @@ class DataSyncSearchAssetProviderTest {
         assertThat(searchAssetProvider.search("order", 1, Set.of(10L)))
             .extracting(DataSyncSearchResult::id)
             .containsExactly(2L);
+    }
+
+    @Test
+    void testSearchLeavesOutHiddenProjects() {
+        DataSyncSearchAssetProvider hidingSearchAssetProvider = new DataSyncSearchAssetProvider(
+            dataSyncService, projectService, projectVisibilityFilterHiding(Set.of(200L)));
+
+        assertThat(hidingSearchAssetProvider.search("order", 10, Set.of(10L)))
+            .extracting(DataSyncSearchResult::id)
+            .containsExactly(1L);
+        assertThat(hidingSearchAssetProvider.search("helpdesk", 10, Set.of(10L))).isEmpty();
     }
 
     @Test
@@ -111,5 +127,20 @@ class DataSyncSearchAssetProviderTest {
         when(project.getName()).thenReturn(name);
 
         return project;
+    }
+
+    private static ProjectVisibilityFilter projectVisibilityFilterHiding(Set<Long> hiddenProjectIds) {
+        ResourceVisibilityResolver resourceVisibilityResolver = (resourceType, workspaceId, candidates) -> candidates
+            .stream()
+            .map(VisibilityRecord::id)
+            .filter(projectId -> !hiddenProjectIds.contains(projectId))
+            .collect(Collectors.toSet());
+
+        @SuppressWarnings("unchecked")
+        ObjectProvider<ResourceVisibilityResolver> resourceVisibilityResolverProvider = mock(ObjectProvider.class);
+
+        when(resourceVisibilityResolverProvider.getIfAvailable()).thenReturn(resourceVisibilityResolver);
+
+        return new ProjectVisibilityFilter(resourceVisibilityResolverProvider);
     }
 }
