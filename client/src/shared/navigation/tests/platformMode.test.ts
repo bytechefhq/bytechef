@@ -1,6 +1,38 @@
 import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
-import {resolvePlatformMode, resolveShellPlatformMode} from '@/shared/navigation/platformMode';
-import {describe, expect, it} from 'vitest';
+import {
+    getOnlyEnabledPlatformType,
+    isPlatformTypeEnabled,
+    resolvePlatformMode,
+    resolveShellPlatformMode,
+} from '@/shared/navigation/platformMode';
+import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {beforeEach, describe, expect, it} from 'vitest';
+
+describe('enabled platform types', () => {
+    beforeEach(() => {
+        applicationInfoStore.setState({platformType: {automationEnabled: true, embeddedEnabled: true}});
+    });
+
+    it('has no only type when both are enabled', () => {
+        expect(getOnlyEnabledPlatformType()).toBeUndefined();
+        expect(isPlatformTypeEnabled(PlatformType.AUTOMATION)).toBe(true);
+        expect(isPlatformTypeEnabled(PlatformType.EMBEDDED)).toBe(true);
+    });
+
+    it('is Embedded when Automation is disabled', () => {
+        applicationInfoStore.setState({platformType: {automationEnabled: false, embeddedEnabled: true}});
+
+        expect(getOnlyEnabledPlatformType()).toBe(PlatformType.EMBEDDED);
+        expect(isPlatformTypeEnabled(PlatformType.AUTOMATION)).toBe(false);
+    });
+
+    it('is Automation when Embedded is disabled', () => {
+        applicationInfoStore.setState({platformType: {automationEnabled: true, embeddedEnabled: false}});
+
+        expect(getOnlyEnabledPlatformType()).toBe(PlatformType.AUTOMATION);
+        expect(isPlatformTypeEnabled(PlatformType.EMBEDDED)).toBe(false);
+    });
+});
 
 describe('resolvePlatformMode', () => {
     it('takes Automation from the URL over the stored mode', () => {
