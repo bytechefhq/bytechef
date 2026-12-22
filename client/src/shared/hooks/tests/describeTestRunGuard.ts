@@ -141,6 +141,7 @@ export const describeTestRunGuard = (useHeader: UseHeaderType, blocker: BlockerI
             await act(async () => cleanup());
 
             vi.unstubAllGlobals();
+            vi.restoreAllMocks();
         });
 
         describe.each([
@@ -251,6 +252,42 @@ export const describeTestRunGuard = (useHeader: UseHeaderType, blocker: BlockerI
             expect(useWorkflowEditorStore.getState().workflowIsRunning).toBe(false);
             expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(JOB_ID);
         });
+
+        it.each([
+            ['has started', true],
+            ['has not started', false],
+        ])(
+            'does not show a left run that %s when its stop fails while the next workflow is loading',
+            async (_, started) => {
+                vi.spyOn(console, 'error').mockImplementation(() => undefined);
+                server.failStops(500);
+
+                const page = await renderPageWithRun(started);
+
+                vi.useFakeTimers();
+
+                await confirmLeave(page);
+
+                if (!started) {
+                    await startRun();
+                }
+
+                await act(async () => vi.advanceTimersByTimeAsync(60000));
+
+                const expectOnlyIdKept = () => {
+                    expect(server.stoppedUrls).toEqual(Array(4).fill(STOP_URL));
+                    expect(server.streamRequests).toHaveLength(1);
+                    expect(useWorkflowEditorStore.getState().workflowIsRunning).toBe(false);
+                    expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(JOB_ID);
+                };
+
+                expectOnlyIdKept();
+
+                await loadNextWorkflow();
+
+                expectOnlyIdKept();
+            }
+        );
 
         it.each([
             ['workflow', loadNextWorkflow],

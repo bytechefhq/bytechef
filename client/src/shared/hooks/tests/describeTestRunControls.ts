@@ -36,6 +36,11 @@ const SWITCHES: [string, string, () => void][] = [
     ],
 ];
 
+const switchBack = () => {
+    environmentStore.setState({currentEnvironmentId: 1});
+    useWorkflowDataStore.setState({workflow: {id: 'workflow-1', nodeNames: []}});
+};
+
 const getAttachUrl = (jobId: string) => `${BASE_PATH}/workflow-tests/${jobId}/attach`;
 const getStopUrl = (jobId: string) => `${BASE_PATH}/workflow-tests/${jobId}/stop`;
 
@@ -385,6 +390,47 @@ export const describeTestRunControls = (renderRunControls: () => RenderedRunCont
                     expect(server.streamRequests).toHaveLength(1);
                     expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID);
                     expect(localStorage.getItem(nextJobIdKey)).toBeNull();
+                }
+            );
+
+            it.each(SWITCHES)(
+                'only keeps the id when the %s has changed and is changed back',
+                async (_, nextJobIdKey, switchTo) => {
+                    const runControls = await startRun();
+
+                    vi.useFakeTimers();
+
+                    await act(async () => switchTo());
+                    await act(async () => switchBack());
+                    await act(async () => vi.advanceTimersByTimeAsync(60000));
+
+                    expect(server.stoppedUrls).toHaveLength(4);
+
+                    expect(isRunning(runControls)).toBe(false);
+                    expect(server.streamRequests).toHaveLength(1);
+                    expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID);
+                    expect(localStorage.getItem(nextJobIdKey)).toBeNull();
+                }
+            );
+
+            it.each(SWITCHES)(
+                'keeps the id although a run of another %s has started meanwhile',
+                async (_, nextJobIdKey, switchTo) => {
+                    const runControls = await startRun();
+
+                    server.failStops(503);
+
+                    vi.useFakeTimers();
+
+                    await act(async () => switchTo());
+                    await clickRun(runControls);
+                    await act(async () => server.send('start', {jobId: SECOND_JOB_ID}));
+                    await act(async () => switchBack());
+                    await act(async () => vi.advanceTimersByTimeAsync(60000));
+
+                    expect(isRunning(runControls)).toBe(false);
+                    expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID);
+                    expect(localStorage.getItem(nextJobIdKey)).toBe(SECOND_JOB_ID);
                 }
             );
 
