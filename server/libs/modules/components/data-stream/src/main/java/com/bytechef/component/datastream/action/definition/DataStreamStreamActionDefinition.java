@@ -55,7 +55,7 @@ import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.parameters.JobParameter;
 import org.springframework.batch.core.job.parameters.JobParameters;
-import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.step.StepExecution;
 import org.springframework.core.NestedExceptionUtils;
 
@@ -63,17 +63,17 @@ public class DataStreamStreamActionDefinition extends AbstractActionDefinitionWr
 
     private final InMemoryBatchJobFactory inMemoryBatchJobFactory;
     private final Job job;
-    private final JobLauncher jobLauncher;
+    private final JobOperator jobOperator;
 
     public DataStreamStreamActionDefinition(
-        ActionDefinition actionDefinition, Job job, JobLauncher jobLauncher,
+        ActionDefinition actionDefinition, Job job, JobOperator jobOperator,
         InMemoryBatchJobFactory inMemoryBatchJobFactory) {
 
         super(actionDefinition);
 
         this.inMemoryBatchJobFactory = inMemoryBatchJobFactory;
         this.job = job;
-        this.jobLauncher = jobLauncher;
+        this.jobOperator = jobOperator;
     }
 
     @Override
@@ -148,7 +148,7 @@ public class DataStreamStreamActionDefinition extends AbstractActionDefinitionWr
                 TenantContext.DEFAULT_TENANT_ID, () -> inMemoryBatchJobFactory.runJob(jobParameters));
         } else {
             jobExecution = TenantContext.callWithTenantId(
-                TenantContext.DEFAULT_TENANT_ID, () -> jobLauncher.run(job, jobParameters));
+                TenantContext.DEFAULT_TENANT_ID, () -> jobOperator.start(job, jobParameters));
         }
 
         List<Throwable> failureExceptions = jobExecution.getAllFailureExceptions();

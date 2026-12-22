@@ -27,7 +27,7 @@ import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.platform.component.definition.AbstractComponentDefinitionWrapper;
 import com.bytechef.platform.component.definition.DataStreamComponentDefinition;
 import org.springframework.batch.core.job.Job;
-import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
@@ -40,7 +40,7 @@ public class DataStreamComponentHandler implements ComponentHandler {
     private final DataStreamComponentDefinition componentDefinition;
 
     public DataStreamComponentHandler(
-        @Qualifier("dataStreamJob") Job job, JobLauncher jobLauncher, InMemoryBatchJobFactory inMemoryBatchJobFactory) {
+        @Qualifier("dataStreamJob") Job job, JobOperator jobOperator, InMemoryBatchJobFactory inMemoryBatchJobFactory) {
 
         this.componentDefinition = new DataStreamComponentDefinitionImpl(
             component(DATA_STREAM)
@@ -48,7 +48,7 @@ public class DataStreamComponentHandler implements ComponentHandler {
                 .description("With the Data Stream, you can transfer large amounts of data efficiently.")
                 .icon("path:assets/data-stream.svg")
                 .categories(ComponentCategory.HELPERS)
-                .actions(DataStreamStreamAction.of(job, jobLauncher, inMemoryBatchJobFactory)));
+                .actions(DataStreamStreamAction.of(job, jobOperator, inMemoryBatchJobFactory)));
     }
 
     @Override

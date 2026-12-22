@@ -36,9 +36,12 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.batch.core.job.Job;
+import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
 import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
+import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -128,6 +131,25 @@ class DataStreamConfigurationIntTest {
         assertThat(createRunsTogether(run -> 1)).hasSize(RUN_COUNT - 1);
 
         assertThat(countJobInstances()).isEqualTo(1);
+    }
+
+    @Test
+    void testStartedJobKeepsItsParameters() throws Exception {
+        JobOperator jobOperator = applicationContext.getBean(JobOperator.class);
+        Job job = applicationContext.getBean(JOB_NAME, Job.class);
+
+        for (long jobId = 1; jobId <= 2; jobId++) {
+            JobParameters jobParameters = new JobParametersBuilder()
+                .addLong("jobId", jobId)
+                .toJobParameters();
+
+            JobExecution jobExecution = jobOperator.start(job, jobParameters);
+
+            assertThat(jobExecution.getJobParameters()).isEqualTo(jobParameters);
+            assertThat(jobExecution.getStepExecutions()).hasSize(1);
+        }
+
+        assertThat(countJobInstances()).isEqualTo(2);
     }
 
     private static List<Throwable> createRunsTogether(IntUnaryOperator jobIdOperator) throws InterruptedException {
