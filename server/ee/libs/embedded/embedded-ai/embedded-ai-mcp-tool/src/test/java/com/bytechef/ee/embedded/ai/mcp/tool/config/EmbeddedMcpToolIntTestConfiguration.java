@@ -69,6 +69,7 @@ import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.connection.service.ConnectionServiceImpl;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacadeImpl;
 import com.bytechef.platform.mcp.service.McpComponentServiceImpl;
 import com.bytechef.platform.mcp.service.McpServerServiceImpl;
 import com.bytechef.platform.mcp.service.McpToolServiceImpl;
@@ -122,7 +123,7 @@ import tools.jackson.databind.ObjectMapper;
     McpIntegrationInstanceConfigurationServiceImpl.class, McpIntegrationInstanceConfigurationWorkflowServiceImpl.class,
     McpIntegrationInstanceRowFacadeImpl.class,
     McpIntegrationInstanceToolServiceImpl.class, McpIntegrationInstanceWorkflowServiceImpl.class,
-    McpServerServiceImpl.class, McpToolBeforeDeleteEventListener.class,
+    McpServerAccessFacadeImpl.class, McpServerServiceImpl.class, McpToolBeforeDeleteEventListener.class,
     McpToolServiceImpl.class, ProjectServiceImpl.class, ProjectWorkflowServiceImpl.class
 })
 @Configuration

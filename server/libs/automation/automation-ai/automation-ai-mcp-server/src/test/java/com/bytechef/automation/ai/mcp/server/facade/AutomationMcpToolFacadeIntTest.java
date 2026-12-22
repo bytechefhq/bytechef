@@ -515,7 +515,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
         when(clusterElementDefinitionFacade.executeTool(
             eq("slack"), eq(1), eq("sendMessage"), any(), isNull(), anyLong(), eq(PlatformType.AUTOMATION)))
                 .thenThrow(componentDisabledException);
@@ -533,7 +533,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
 
         assertThat(facade.getToolSpecifications(mcpTool)).hasSize(2);
 
