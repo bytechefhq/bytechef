@@ -157,6 +157,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
     const pendingQuestionJobIdRef = useRef<string | null>(null);
     const pendingResumeRef = useRef<PendingResumeI | null>(null);
     const propsRef = useRef(props);
+    const requestPendingRef = useRef(false);
 
     const updateJobIds = useCallback((updatedJobIds: ReadonlyMap<string, string>) => {
         jobIdsRef.current = updatedJobIds;
@@ -255,6 +256,8 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
     const onRequestError = useCallback((status: number | null, errorCode?: string) => {
         const pendingResume = pendingResumeRef.current;
 
+        requestPendingRef.current = false;
+
         if (!pendingResume) {
             return false;
         }
@@ -300,6 +303,8 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
     const onRequestSuccess = useCallback(() => {
         const pendingResume = pendingResumeRef.current;
 
+        requestPendingRef.current = false;
+
         if (!pendingResume) {
             return;
         }
@@ -330,11 +335,12 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
             setStreamRequest,
             stopRun = stopWorkflowTest,
         } = propsRef.current;
-        const startAbandoned = abandonStart();
+        const startAbandoned = abandonStart() || requestPendingRef.current;
 
         pausedJobIdRef.current = null;
         pendingQuestionJobIdRef.current = null;
         pendingResumeRef.current = null;
+        requestPendingRef.current = false;
 
         if (jobIdsRef.current.size > 0) {
             updateJobIds(new Map());
@@ -391,6 +397,8 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
 
     const startRun = useCallback((request: NonNullable<SSERequestType>) => {
         const {setStreamRequest, stopRun = stopWorkflowTest} = propsRef.current;
+
+        requestPendingRef.current = true;
 
         setStreamRequest({
             ...request,

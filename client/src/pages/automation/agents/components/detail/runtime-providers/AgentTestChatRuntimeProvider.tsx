@@ -1,5 +1,5 @@
 import {ApprovalResolutionContext} from '@/shared/components/ai-chat/approvalResolutionContext';
-import {useSSE} from '@/shared/hooks/useSSE';
+import {SSERequestType, useSSE} from '@/shared/hooks/useSSE';
 import {UseTestRunInteractionsResultI, useTestRunInteractions} from '@/shared/hooks/useTestRunInteractions';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {
@@ -96,7 +96,7 @@ export interface UseAgentTestChatRuntimeResultI {
 export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRuntimeResultI {
     const [messages, setMessages] = useState<ThreadMessageLike[]>([]);
     const [isRunning, setIsRunning] = useState(false);
-    const [streamRequest, setStreamRequest] = useState<{url: string; init?: RequestInit} | null>(null);
+    const [streamRequest, setStreamRequest] = useState<SSERequestType>(null);
 
     const [conversationId] = useState(() => generateRandomId());
 
