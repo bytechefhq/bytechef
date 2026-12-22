@@ -186,6 +186,52 @@ public class TaskExecutionServiceIntTest {
     }
 
     @Test
+    public void testFailIfUnfinishedFailsStartedTaskExecution() {
+        long taskExecutionId = getId(saveTaskExecution(saveJob(), TaskExecution.Status.STARTED));
+
+        assertThat(taskExecutionService.failIfUnfinished(taskExecutionId, new ExecutionError("expired", List.of())))
+            .isTrue();
+
+        TaskExecution persistedTaskExecution = getPersistedTaskExecution(taskExecutionId);
+
+        assertThat(persistedTaskExecution.getStatus()).isEqualTo(TaskExecution.Status.FAILED);
+        assertThat(persistedTaskExecution.getEndDate()).isNotNull();
+        assertThat(persistedTaskExecution.getError()
+            .getMessage()).isEqualTo("expired");
+
+        assertRowLockReleased(taskExecutionId);
+    }
+
+    @Test
+    public void testFailIfUnfinishedLeavesCompletedTaskExecution() {
+        long taskExecutionId = getId(saveTaskExecution(saveJob(), TaskExecution.Status.COMPLETED));
+
+        assertThat(taskExecutionService.failIfUnfinished(taskExecutionId, new ExecutionError("expired", List.of())))
+            .isFalse();
+
+        TaskExecution persistedTaskExecution = getPersistedTaskExecution(taskExecutionId);
+
+        assertThat(persistedTaskExecution.getStatus()).isEqualTo(TaskExecution.Status.COMPLETED);
+        assertThat(persistedTaskExecution.getError()).isNull();
+
+        assertRowLockReleased(taskExecutionId);
+    }
+
+    @Test
+    public void testUpdateProgressKeepsTheStoredStatus() {
+        long taskExecutionId = getId(saveTaskExecution(saveJob(), TaskExecution.Status.COMPLETED));
+
+        taskExecutionService.updateProgress(taskExecutionId, 80);
+
+        TaskExecution persistedTaskExecution = getPersistedTaskExecution(taskExecutionId);
+
+        assertThat(persistedTaskExecution.getProgress()).isEqualTo(80);
+        assertThat(persistedTaskExecution.getStatus()).isEqualTo(TaskExecution.Status.COMPLETED);
+
+        assertRowLockReleased(taskExecutionId);
+    }
+
+    @Test
     public void testUpdateKeepsStartDateOfClaimedTaskExecution() {
         Instant startDate = Instant.parse("2026-09-25T10:00:00Z");
 

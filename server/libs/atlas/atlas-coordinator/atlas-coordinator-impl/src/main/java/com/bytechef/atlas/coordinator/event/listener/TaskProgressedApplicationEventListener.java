@@ -20,7 +20,6 @@ package com.bytechef.atlas.coordinator.event.listener;
 
 import com.bytechef.atlas.coordinator.event.ApplicationEvent;
 import com.bytechef.atlas.coordinator.event.TaskProgressedApplicationEvent;
-import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -40,12 +39,8 @@ public class TaskProgressedApplicationEventListener implements ApplicationEventL
     @Override
     public void onApplicationEvent(ApplicationEvent applicationEvent) {
         if (applicationEvent instanceof TaskProgressedApplicationEvent taskProgressedWorkflowEvent) {
-            TaskExecution taskExecution = taskExecutionService.getTaskExecution(
-                taskProgressedWorkflowEvent.getTaskExecutionId());
-
-            taskExecution.setProgress(taskProgressedWorkflowEvent.getProgress());
-
-            taskExecutionService.update(taskExecution);
+            taskExecutionService.updateProgress(
+                taskProgressedWorkflowEvent.getTaskExecutionId(), taskProgressedWorkflowEvent.getProgress());
         }
     }
 }

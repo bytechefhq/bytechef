@@ -294,6 +294,45 @@ class RemoteTaskExecutionServiceClientIntTest {
     }
 
     @Test
+    void testFailIfUnfinished() {
+        TaskExecution startedTaskExecution = createTaskExecution("started", null, 1, TaskExecution.Status.STARTED);
+        TaskExecution completedTaskExecution = createTaskExecution(
+            "completed", null, 2, TaskExecution.Status.COMPLETED);
+
+        ExecutionError executionError = new ExecutionError("Approval expired", List.of("line 1", "line 2"));
+
+        assertThat(remoteTaskExecutionServiceClient.failIfUnfinished(id(startedTaskExecution), executionError))
+            .isTrue();
+        assertThat(remoteTaskExecutionServiceClient.failIfUnfinished(id(completedTaskExecution), executionError))
+            .isFalse();
+
+        TaskExecution failedTaskExecution = taskExecutionService.getTaskExecution(id(startedTaskExecution));
+
+        assertThat(failedTaskExecution.getStatus()).isEqualTo(TaskExecution.Status.FAILED);
+        assertThat(failedTaskExecution.getEndDate()).isNotNull();
+        assertThat(failedTaskExecution.getError())
+            .usingRecursiveComparison()
+            .isEqualTo(executionError);
+
+        TaskExecution untouchedTaskExecution = taskExecutionService.getTaskExecution(id(completedTaskExecution));
+
+        assertThat(untouchedTaskExecution.getStatus()).isEqualTo(TaskExecution.Status.COMPLETED);
+        assertThat(untouchedTaskExecution.getError()).isNull();
+    }
+
+    @Test
+    void testUpdateProgressKeepsTheRest() {
+        TaskExecution taskExecution = createTaskExecution("setValue", null, 1, TaskExecution.Status.COMPLETED);
+
+        remoteTaskExecutionServiceClient.updateProgress(id(taskExecution), 40);
+
+        TaskExecution storedTaskExecution = taskExecutionService.getTaskExecution(id(taskExecution));
+
+        assertThat(storedTaskExecution.getProgress()).isEqualTo(40);
+        assertThat(storedTaskExecution.getStatus()).isEqualTo(TaskExecution.Status.COMPLETED);
+    }
+
+    @Test
     void testUpdateStoresStatusOutputAndError() {
         Instant startDate = Instant.now()
             .truncatedTo(ChronoUnit.MILLIS);

@@ -37,6 +37,7 @@ service TaskExecutionRemoteService {
   rpc CancelIfUnfinished(IdRequest) returns (BoolResponse);
   rpc CompleteIfNotCancelled(IdRequest) returns (BoolResponse);
   rpc Create(RemoteTaskExecution) returns (RemoteTaskExecution);
+  rpc FailIfUnfinished(FailIfUnfinishedRequest) returns (BoolResponse);
   rpc FetchLastFailedJobTaskExecution(IdRequest) returns (TaskExecutionResult);
   rpc FetchLastJobTaskExecution(IdRequest) returns (TaskExecutionResult);
   rpc FetchTaskExecution(IdRequest) returns (TaskExecutionResult);
@@ -47,6 +48,7 @@ service TaskExecutionRemoteService {
   rpc GetTaskExecution(IdRequest) returns (RemoteTaskExecution);
   rpc GetTaskExecutionForUpdate(IdRequest) returns (RemoteTaskExecution);
   rpc Update(RemoteTaskExecution) returns (RemoteTaskExecution);
+  rpc UpdateProgress(UpdateProgressRequest) returns (google.protobuf.Empty);
 }
 
 service TaskExecutionLockedUpdatesRemoteService {
@@ -248,4 +250,14 @@ message FailedLeafJobTaskExecutionsRequest {
   repeated int64 superseded_task_execution_ids = 2;
   int32 page_number = 3;
   int32 page_size = 4;
+}
+
+message FailIfUnfinishedRequest {
+  int64 id = 1;
+  RemoteExecutionError error = 2;
+}
+
+message UpdateProgressRequest {
+  int64 id = 1;
+  int32 progress = 2;
 }

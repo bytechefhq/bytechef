@@ -17,6 +17,7 @@
 package com.bytechef.atlas.execution.service;
 
 import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.error.ExecutionError;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -48,6 +49,8 @@ public interface TaskExecutionService {
     Optional<TaskExecution> fetchLastStartedJobTaskExecution(long jobId);
 
     Optional<TaskExecution> fetchTaskExecution(long id);
+
+    boolean failIfUnfinished(long id, ExecutionError error);
 
     Map<Long, Long> getChildCounts(List<Long> parentIds);
 
@@ -96,4 +99,6 @@ public interface TaskExecutionService {
      * @return the saved task execution
      */
     TaskExecution update(long id, Consumer<TaskExecution> taskExecutionModifier);
+
+    void updateProgress(long id, int progress);
 }

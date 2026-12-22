@@ -10,6 +10,7 @@ package com.bytechef.ee.atlas.execution.remote.grpc;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteExecutionError;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteFileEntry;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteJob;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteJobParameters;
@@ -18,6 +19,7 @@ import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteTaskExecutions;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.ResumeJobRequest;
 import com.bytechef.ee.remote.grpc.JsonBytes;
 import com.bytechef.ee.remote.grpc.ProtoJsonMapper;
+import com.bytechef.error.ExecutionError;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import java.util.List;
@@ -42,6 +44,10 @@ public class AtlasExecutionProtoMapper {
                 .build());
         this.jsonBytes = new JsonBytes(objectMapper);
         this.taskExecutionProtoMapper = new TaskExecutionProtoMapper(objectMapper);
+    }
+
+    public ExecutionError toExecutionError(RemoteExecutionError remoteExecutionError) {
+        return protoJsonMapper.toObject(remoteExecutionError, ExecutionError.class);
     }
 
     public FileEntry toFileEntry(RemoteFileEntry remoteFileEntry) {
@@ -72,6 +78,10 @@ public class AtlasExecutionProtoMapper {
 
     public JobParametersDTO toJobParametersDTO(RemoteJobParameters remoteJobParameters) {
         return protoJsonMapper.toObject(remoteJobParameters, JobParametersDTO.class);
+    }
+
+    public RemoteExecutionError toProto(ExecutionError executionError) {
+        return protoJsonMapper.toProto(executionError, RemoteExecutionError.newBuilder());
     }
 
     public RemoteFileEntry toProto(FileEntry fileEntry) {

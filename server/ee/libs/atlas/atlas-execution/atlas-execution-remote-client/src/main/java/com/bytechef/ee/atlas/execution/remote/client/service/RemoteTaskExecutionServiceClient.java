@@ -11,11 +11,14 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.ee.atlas.execution.remote.grpc.AtlasExecutionProtoMapper;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.BoolResponse;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.FailIfUnfinishedRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.FailedLeafJobTaskExecutionsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.TaskExecutionRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.TaskExecutionResult;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.UpdateProgressRequest;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
+import com.bytechef.error.ExecutionError;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -122,6 +125,17 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
     }
 
     @Override
+    public boolean failIfUnfinished(long id, ExecutionError error) {
+        BoolResponse boolResponse = getStub().failIfUnfinished(
+            FailIfUnfinishedRequest.newBuilder()
+                .setId(id)
+                .setError(atlasExecutionProtoMapper.toProto(error))
+                .build());
+
+        return boolResponse.getValue();
+    }
+
+    @Override
     public Map<Long, Long> getChildCounts(List<Long> parentIds) {
         throw new UnsupportedOperationException();
     }
@@ -217,6 +231,15 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
     @Override
     public TaskExecution update(long id, Consumer<TaskExecution> taskExecutionModifier) {
         throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void updateProgress(long id, int progress) {
+        getStub().updateProgress(
+            UpdateProgressRequest.newBuilder()
+                .setId(id)
+                .setProgress(progress)
+                .build());
     }
 
     private Optional<TaskExecution> toTaskExecution(TaskExecutionResult taskExecutionResult) {

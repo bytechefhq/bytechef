@@ -10,12 +10,15 @@ package com.bytechef.ee.atlas.execution.remote.grpc;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.BoolResponse;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.FailIfUnfinishedRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.FailedLeafJobTaskExecutionsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteTaskExecution;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteTaskExecutions;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.TaskExecutionRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.TaskExecutionResult;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.UpdateProgressRequest;
+import com.google.protobuf.Empty;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.stub.StreamObserver;
 import java.util.List;
@@ -64,6 +67,17 @@ public class TaskExecutionRemoteServiceGrpcServer
     }
 
     @Override
+    public void failIfUnfinished(FailIfUnfinishedRequest request, StreamObserver<BoolResponse> responseObserver) {
+        responseObserver.onNext(
+            BoolResponse.newBuilder()
+                .setValue(
+                    taskExecutionService.failIfUnfinished(
+                        request.getId(), atlasExecutionProtoMapper.toExecutionError(request.getError())))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
     public void getJobTaskExecutions(IdRequest request, StreamObserver<RemoteTaskExecutions> responseObserver) {
         responseObserver.onNext(
             atlasExecutionProtoMapper
@@ -107,6 +121,14 @@ public class TaskExecutionRemoteServiceGrpcServer
     public void update(RemoteTaskExecution request, StreamObserver<RemoteTaskExecution> responseObserver) {
         responseObserver.onNext(atlasExecutionProtoMapper
             .toProto(taskExecutionService.update(atlasExecutionProtoMapper.toTaskExecution(request))));
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void updateProgress(UpdateProgressRequest request, StreamObserver<Empty> responseObserver) {
+        taskExecutionService.updateProgress(request.getId(), request.getProgress());
+
+        responseObserver.onNext(Empty.getDefaultInstance());
         responseObserver.onCompleted();
     }
 
