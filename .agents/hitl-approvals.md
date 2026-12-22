@@ -197,7 +197,8 @@ Tasks inbox section). Load-bearing pieces:
 - **Deferred calls are re-issued.** `DeferredToolCallReplay.of(conversation)` replaces each `NOT_EXECUTED_TOOL_RESULT`
   in the suspended round with `DEFERRED_TOOL_RESULT`. It wraps the chat model so the first model response of the
   resumed turn re-issues those calls (ids suffixed `_deferred`), and they run without depending on the model to repeat
-  them. This applies to every suspending tool.
+  them. This applies to every suspending tool. After a denial the deferred calls are not re-issued: they keep
+  `NOT_EXECUTED_TOOL_RESULT`, which tells the model to call them again if they are still needed.
 - **No approval under a subagent.** A `requestApproval` tool under a subagent is rejected by
   `WorkflowValidator.validateApprovalGatePlacement` (a save-time error attributed to the node, recursively through
   nested task tools) and by `AiAgentUtilsTaskTool.checkSubagentTools` before the agent runs, because the suspend would be
