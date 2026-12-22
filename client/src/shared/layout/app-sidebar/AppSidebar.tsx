@@ -162,7 +162,7 @@ export function AppSidebar({navigation}: AppSidebarProps) {
         const environmentSwitchPath = getEnvironmentSwitchPath(firstAccessibleEnvironmentId);
 
         if (environmentSwitchPath) {
-            navigate(environmentSwitchPath);
+            void navigate(environmentSwitchPath);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [accessibleEnvironmentIds, currentEnvironmentId, setCurrentEnvironmentId]);
