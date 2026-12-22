@@ -34,6 +34,7 @@ import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.tool.model.CreatedIntegrationWorkflowInfo;
 import com.bytechef.ee.embedded.configuration.tool.model.IntegrationWorkflowInfo;
 import com.bytechef.ee.embedded.configuration.tool.model.IntegrationWorkflowSaveInfo;
+import com.bytechef.ee.embedded.configuration.tool.model.IntegrationWorkflowSummaryInfo;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -146,7 +147,7 @@ class IntegrationWorkflowToolsTest {
         when(integrationWorkflowFacade.getIntegrationWorkflows(7L))
             .thenReturn(List.of(buildDto("wf-1", 1L, 1, 1), buildDto("wf-2", 2L, 1, 1)));
 
-        List<IntegrationWorkflowInfo> result = createTools().listWorkflows(7L);
+        List<IntegrationWorkflowSummaryInfo> result = createTools().listWorkflows(7L);
 
         assertThat(result).hasSize(2);
         assertThat(result.get(0)
@@ -154,11 +155,26 @@ class IntegrationWorkflowToolsTest {
     }
 
     @Test
+    void testListAndSearchWorkflowsLeaveOutTheDefinitions() {
+        when(integrationWorkflowFacade.getIntegrationWorkflows(7L))
+            .thenReturn(List.of(buildDto("wf-1", 1L, 1, 4)));
+
+        IntegrationWorkflowTools integrationWorkflowTools = createTools();
+
+        List<IntegrationWorkflowSummaryInfo> listed = integrationWorkflowTools.listWorkflows(7L);
+        List<IntegrationWorkflowSummaryInfo> found = integrationWorkflowTools.searchWorkflows("flow", 7L);
+
+        assertThat(JsonUtils.write(listed)).contains("\"workflow_id\":\"wf-1\"", "\"version\":4")
+            .doesNotContain("definition", "trigger");
+        assertThat(found).isEqualTo(listed);
+    }
+
+    @Test
     void testSearchWorkflowsScopedToIntegration() {
         when(integrationWorkflowFacade.getIntegrationWorkflows(7L))
             .thenReturn(List.of(buildDto("wf-1", 1L, 1, 1)));
 
-        List<IntegrationWorkflowInfo> result = createTools().searchWorkflows("flow", 7L);
+        List<IntegrationWorkflowSummaryInfo> result = createTools().searchWorkflows("flow", 7L);
 
         assertThat(result).hasSize(1);
 
@@ -170,7 +186,7 @@ class IntegrationWorkflowToolsTest {
         when(integrationWorkflowFacade.getIntegrationWorkflows())
             .thenReturn(List.of(buildDto("wf-1", 1L, 1, 1), buildDto("wf-2", 2L, 1, 1)));
 
-        List<IntegrationWorkflowInfo> result = createTools().searchWorkflows("my flow", null);
+        List<IntegrationWorkflowSummaryInfo> result = createTools().searchWorkflows("my flow", null);
 
         assertThat(result).hasSize(2);
     }
@@ -180,7 +196,7 @@ class IntegrationWorkflowToolsTest {
         when(integrationWorkflowFacade.getIntegrationWorkflows())
             .thenReturn(List.of(buildDto("wf-1", 1L, 1, 1)));
 
-        List<IntegrationWorkflowInfo> result = createTools().searchWorkflows("nomatch", null);
+        List<IntegrationWorkflowSummaryInfo> result = createTools().searchWorkflows("nomatch", null);
 
         assertThat(result).isEmpty();
     }
