@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -156,21 +157,7 @@ public class PropertyServiceImpl implements PropertyService {
     public void save(
         String key, Map<String, ?> value, Property.Scope scope, @Nullable Long scopeId, @Nullable Long environmentId) {
 
-        Optional<Property> propertyOptional = findProperty(key, scope, scopeId, environmentId);
-
-        if (propertyOptional.isEmpty()) {
-            Property newProperty = createProperty(key, scope, scopeId, environmentId);
-
-            if (insertProperty(newProperty, property -> storeNewValue(property, value)).isPresent()) {
-                return;
-            }
-        }
-
-        Property property = propertyOptional
-            .or(() -> findProperty(key, scope, scopeId, environmentId))
-            .orElseThrow(() -> new IllegalArgumentException("Property not found: " + key));
-
-        updateValue(property, value);
+        saveValue(key, property -> value, scope, scopeId, environmentId);
     }
 
     @Override
@@ -281,9 +268,7 @@ public class PropertyServiceImpl implements PropertyService {
     }
 
     private Property populateValue(Property property) {
-        CredentialStore store = getStore(property.getCredentialStoreType());
-
-        property.setValue(store.getSecret(property));
+        property.setValue(getStoredValue(property));
 
         return property;
     }
@@ -359,8 +344,39 @@ public class PropertyServiceImpl implements PropertyService {
     private void saveUpdatedValue(
         String key, UnaryOperator<Map<String, ?>> valueUpdater, Property.Scope scope, @Nullable Long scopeId) {
 
-        saveProperty(
-            key, scope, scopeId, null, property -> property.setValue(valueUpdater.apply(property.getValue())));
+        nestedTransactionTemplate.executeWithoutResult(
+            status -> saveValue(
+                key, property -> valueUpdater.apply(getStoredValue(property)), scope, scopeId, null));
+    }
+
+    private Map<String, ?> getStoredValue(Property property) {
+        CredentialStore store = getStore(property.getCredentialStoreType());
+
+        return store.getSecret(property);
+    }
+
+    private void saveValue(
+        String key, Function<Property, Map<String, ?>> valueFunction, Property.Scope scope, @Nullable Long scopeId,
+        @Nullable Long environmentId) {
+
+        Optional<Property> propertyOptional = findProperty(key, scope, scopeId, environmentId);
+
+        if (propertyOptional.isEmpty()) {
+            Property newProperty = createProperty(key, scope, scopeId, environmentId);
+
+            Optional<Property> insertedPropertyOptional = insertProperty(
+                newProperty, property -> storeNewValue(property, valueFunction.apply(property)));
+
+            if (insertedPropertyOptional.isPresent()) {
+                return;
+            }
+        }
+
+        Property property = propertyOptional
+            .or(() -> findProperty(key, scope, scopeId, environmentId))
+            .orElseThrow(() -> new IllegalArgumentException("Property not found: " + key));
+
+        updateValue(property, valueFunction.apply(property));
     }
 
     private void saveProperty(
