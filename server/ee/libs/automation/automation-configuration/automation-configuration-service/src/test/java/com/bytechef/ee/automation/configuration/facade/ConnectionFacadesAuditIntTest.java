@@ -19,7 +19,7 @@ import com.bytechef.ee.automation.configuration.audit.ConnectionAuditEvents;
 import com.bytechef.ee.automation.configuration.audit.ConnectionAuditMapper;
 import com.bytechef.ee.automation.configuration.config.EeAutomationConfigurationIntTestConfiguration;
 import com.bytechef.ee.automation.configuration.dto.BulkReassignResultDTO;
-import com.bytechef.ee.automation.configuration.facade.ConnectionReassignmentFacade.MarkPendingOutcome;
+import com.bytechef.ee.automation.configuration.dto.MarkPendingOutcome;
 import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
 import com.bytechef.ee.platform.audit.aspect.AuditAspect;
 import com.bytechef.ee.platform.audit.aspect.AuditCaptureAspect;
@@ -51,6 +51,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -288,11 +289,11 @@ class ConnectionFacadesAuditIntTest {
             ConnectionService connectionService, ObjectProvider<MeterRegistry> meterRegistryProvider,
             ProjectDeploymentWorkflowService projectDeploymentWorkflowService, UserService userService,
             WorkflowService workflowService, WorkspaceConnectionService workspaceConnectionService,
-            WorkspaceUserService workspaceUserService) {
+            WorkspaceUserService workspaceUserService, @Lazy ConnectionReassignmentFacade self) {
 
             return new ConnectionReassignmentFacadeImpl(
                 connectionService, meterRegistryProvider, projectDeploymentWorkflowService, userService,
-                workflowService, workspaceConnectionService, workspaceUserService);
+                workflowService, workspaceConnectionService, workspaceUserService, self);
         }
 
         @Bean
