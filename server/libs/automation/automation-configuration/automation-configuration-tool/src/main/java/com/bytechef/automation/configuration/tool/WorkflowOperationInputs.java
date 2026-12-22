@@ -23,6 +23,7 @@ import com.bytechef.platform.configuration.facade.WorkflowEditFacade.WorkflowOpe
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -45,30 +46,48 @@ final class WorkflowOperationInputs {
 
     private static WorkflowOperation toOperation(int index, @Nullable WorkflowOperationInput workflowOperationInput) {
         if (workflowOperationInput == null || workflowOperationInput.op() == null) {
-            throw missingFieldException(index, "needs op");
+            throw invalidOperationException(index, "needs op");
         }
 
         String node = workflowOperationInput.node();
+        Map<String, Object> values = workflowOperationInput.values();
+        List<String> paths = workflowOperationInput.paths();
 
         if (node == null || node.isBlank()) {
-            throw missingFieldException(index, "needs node");
+            throw invalidOperationException(index, "needs node");
         }
 
         return switch (workflowOperationInput.op()) {
             case SET_PARAMETERS -> {
-                Map<String, Object> values = workflowOperationInput.values();
-
                 if (values == null || values.isEmpty()) {
-                    throw missingFieldException(index, "SET_PARAMETERS needs values");
+                    throw invalidOperationException(index, "SET_PARAMETERS needs values");
+                }
+
+                if (paths != null && !paths.isEmpty()) {
+                    throw invalidOperationException(
+                        index,
+                        "SET_PARAMETERS takes values, not paths; delete parameters with a separate DELETE_PARAMETERS " +
+                            "operation");
                 }
 
                 yield new SetParameters(node, values);
             }
             case DELETE_PARAMETERS -> {
-                List<String> paths = workflowOperationInput.paths();
-
                 if (paths == null || paths.isEmpty()) {
-                    throw missingFieldException(index, "DELETE_PARAMETERS needs paths");
+                    throw invalidOperationException(index, "DELETE_PARAMETERS needs paths");
+                }
+
+                if (values != null && !values.isEmpty()) {
+                    throw invalidOperationException(
+                        index,
+                        "DELETE_PARAMETERS takes paths, not values; set parameters with a separate SET_PARAMETERS " +
+                            "operation");
+                }
+
+                if (paths.stream()
+                    .anyMatch(Objects::isNull)) {
+
+                    throw invalidOperationException(index, "DELETE_PARAMETERS has an empty path");
                 }
 
                 yield new DeleteParameters(node, paths);
@@ -76,7 +95,7 @@ final class WorkflowOperationInputs {
         };
     }
 
-    private static IllegalArgumentException missingFieldException(int index, String message) {
+    private static IllegalArgumentException invalidOperationException(int index, String message) {
         return new IllegalArgumentException("operations[" + index + "]: " + message);
     }
 }

@@ -24,6 +24,7 @@ import com.bytechef.automation.configuration.tool.model.WorkflowOperationType;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.DeleteParameters;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.SetParameters;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -63,6 +64,38 @@ class WorkflowOperationInputsTest {
             "operations[0]: needs node",
             new WorkflowOperationInput(WorkflowOperationType.SET_PARAMETERS, " ", Map.of("text", "Hi"), null));
         assertRefused("operations[1]: needs op", SET, null);
+    }
+
+    @Test
+    void testRefusesTheFieldOfTheOtherOperation() {
+        assertRefused(
+            "operations[0]: SET_PARAMETERS takes values, not paths; delete parameters with a separate " +
+                "DELETE_PARAMETERS operation",
+            new WorkflowOperationInput(
+                WorkflowOperationType.SET_PARAMETERS, "slack_1", Map.of("text", "Hi"), List.of("channel")));
+        assertRefused(
+            "operations[0]: DELETE_PARAMETERS takes paths, not values; set parameters with a separate " +
+                "SET_PARAMETERS operation",
+            new WorkflowOperationInput(
+                WorkflowOperationType.DELETE_PARAMETERS, "slack_1", Map.of("text", "Hi"), List.of("channel")));
+    }
+
+    @Test
+    void testAcceptsAnEmptyFieldOfTheOtherOperation() {
+        assertThat(
+            WorkflowOperationInputs.toOperations(
+                List.of(
+                    new WorkflowOperationInput(
+                        WorkflowOperationType.SET_PARAMETERS, "slack_1", Map.of("text", "Hi"), List.of()))))
+                            .containsExactly(new SetParameters("slack_1", Map.of("text", "Hi")));
+    }
+
+    @Test
+    void testRefusesAnEmptyPath() {
+        assertRefused(
+            "operations[0]: DELETE_PARAMETERS has an empty path",
+            new WorkflowOperationInput(
+                WorkflowOperationType.DELETE_PARAMETERS, "slack_1", null, Collections.singletonList(null)));
     }
 
     private static void assertRefused(String message, @Nullable WorkflowOperationInput... workflowOperationInputs) {
