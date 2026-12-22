@@ -1,0 +1,9 @@
+query appMissingNeeds($appInstanceId: ID!, $projectVersion: Int!) {
+    appMissingNeeds(appInstanceId: $appInstanceId, projectVersion: $projectVersion) {
+        key
+        kind
+        label
+        need
+        needHash
+    }
+}

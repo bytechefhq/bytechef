@@ -1,0 +1,11 @@
+query projectApps($projectId: ID!) {
+    projectApps(projectId: $projectId) {
+        id
+        name
+        description
+        projectId
+        kind
+        status
+        lastModifiedDate
+    }
+}

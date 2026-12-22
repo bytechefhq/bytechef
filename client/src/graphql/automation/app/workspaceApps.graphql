@@ -1,0 +1,9 @@
+query workspaceApps($workspaceId: ID!) {
+    apps(workspaceId: $workspaceId) {
+        id
+        name
+        projectId
+        kind
+        lastModifiedDate
+    }
+}

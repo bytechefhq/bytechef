@@ -28,7 +28,7 @@ const AppRotateKeyDialog = ({appInstance, onClose, open}: AppRotateKeyDialogProp
         onSuccess: (data) => {
             void queryClient.invalidateQueries({queryKey: ['apps']});
             void queryClient.invalidateQueries({queryKey: ['app']});
-            void queryClient.invalidateQueries({queryKey: ['hostedAppInstances']});
+            void queryClient.invalidateQueries({queryKey: ['projectDeploymentApps']});
 
             setSecretKey(data.rotateAppInstanceSecretKey.secretKey ?? undefined);
         },

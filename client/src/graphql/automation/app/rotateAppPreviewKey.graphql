@@ -1,0 +1,9 @@
+mutation rotateAppPreviewKey($appId: ID!) {
+    rotateAppPreviewKey(appId: $appId) {
+        appInstance {
+            id
+            secretKeyHint
+        }
+        secretKey
+    }
+}

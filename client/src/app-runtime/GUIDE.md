@@ -65,6 +65,7 @@ update(id, values), remove(id)}`.
   naming any other column is refused with an error.
 - Column names are lower case, and rows carry them that way: a column made as `createdAt` is `row.createdat`. A filter, a
   sort or a write that names it in another case is refused with an error that gives the right name.
+- A table lists the columns the app uses. Rows carry only those and `id`, and a filter or a sort may name only those.
 - Every row has an `id`. Pass it back as you received it. Use only operations listed for the table. If the app may not
   read a table, `rows` stays empty and `error` says so.
 - If a table has an owner column, the server fills it and returns only the person's own rows. Never set it.

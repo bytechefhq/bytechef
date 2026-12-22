@@ -1,0 +1,5 @@
+mutation updateAppPreviewUserAuth($appId: ID!, $userAuthMode: AppUserAuthMode!) {
+    updateAppPreviewUserAuth(appId: $appId, userAuthMode: $userAuthMode) {
+        ...AppPreviewFields
+    }
+}

@@ -1,0 +1,15 @@
+query appVersions($appId: ID!) {
+    appVersions(appId: $appId) {
+        id
+        appId
+        projectVersion
+        gitRef
+        gitCommitSha
+        neededWorkflows {
+            projectUuid
+            workflowUuid
+        }
+        createdBy
+        createdDate
+    }
+}

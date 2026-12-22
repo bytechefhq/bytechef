@@ -216,6 +216,7 @@ const AppInstanceDeploymentSettingsDialog = ({
             void queryClient.invalidateQueries({queryKey: ['app']});
             void queryClient.invalidateQueries({queryKey: ['appInstance']});
             void queryClient.invalidateQueries({queryKey: ['appInstanceDeploymentSettings']});
+            void queryClient.invalidateQueries({queryKey: ['projectDeploymentApps']});
 
             setShowClearDialog(false);
 

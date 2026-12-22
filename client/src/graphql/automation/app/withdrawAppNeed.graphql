@@ -1,0 +1,5 @@
+mutation withdrawAppNeed($appInstanceId: ID!, $kind: AppNeedKind!, $key: String!, $needHash: String!) {
+    withdrawAppNeed(appInstanceId: $appInstanceId, kind: $kind, key: $key, needHash: $needHash) {
+        ...AppConfirmedNeedsFields
+    }
+}

@@ -1,0 +1,5 @@
+query appReleases($appInstanceId: ID!, $limit: Int) {
+    appReleases(appInstanceId: $appInstanceId, limit: $limit) {
+        ...AppReleaseFields
+    }
+}

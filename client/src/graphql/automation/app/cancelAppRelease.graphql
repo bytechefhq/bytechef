@@ -1,0 +1,7 @@
+mutation cancelAppRelease($appInstanceId: ID!, $appReleaseId: ID!) {
+    cancelAppRelease(appInstanceId: $appInstanceId, appReleaseId: $appReleaseId) {
+        id
+        appInstanceId
+        status
+    }
+}

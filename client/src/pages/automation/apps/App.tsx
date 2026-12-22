@@ -1,8 +1,6 @@
 import '@/shared/styles/dropdownMenu.css';
 import Button from '@/components/Button/Button';
-import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
-import {Breadcrumb, BreadcrumbItem, BreadcrumbList} from '@/components/ui/breadcrumb';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -12,356 +10,259 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import AppActivityTab from '@/pages/automation/apps/components/AppActivityTab';
-import AppApiCollectionsTab from '@/pages/automation/apps/components/AppApiCollectionsTab';
-import AppBindingsTab from '@/pages/automation/apps/components/AppBindingsTab';
 import AppDeleteDialog from '@/pages/automation/apps/components/AppDeleteDialog';
-import AppDeploymentSummary from '@/pages/automation/apps/components/AppDeploymentSummary';
-import AppDeploymentsTab from '@/pages/automation/apps/components/AppDeploymentsTab';
 import AppDialog from '@/pages/automation/apps/components/AppDialog';
-import AppInstanceSelect from '@/pages/automation/apps/components/AppInstanceSelect';
-import AppInstancesTab from '@/pages/automation/apps/components/AppInstancesTab';
-import AppLeftSidebar from '@/pages/automation/apps/components/AppLeftSidebar';
-import AppOverviewTab from '@/pages/automation/apps/components/AppOverviewTab';
+import AppDraftPanel from '@/pages/automation/apps/components/AppDraftPanel';
+import AppNeedsEditor from '@/pages/automation/apps/components/AppNeedsEditor';
+import AppPreviewTab from '@/pages/automation/apps/components/AppPreviewTab';
 import AppStatusSwitch from '@/pages/automation/apps/components/AppStatusSwitch';
-import AppWorkflowsTab from '@/pages/automation/apps/components/AppWorkflowsTab';
-import {APP_MANAGE_SCOPE} from '@/pages/automation/apps/constants';
-import useAppDeployScopes from '@/pages/automation/apps/hooks/useAppDeployScopes';
-import useAppManageScopes from '@/pages/automation/apps/hooks/useAppManageScopes';
-import useAppOwnerNames from '@/pages/automation/apps/hooks/useAppOwnerNames';
-import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import ListPageBreadcrumbItem from '@/shared/components/ListPageBreadcrumbItem';
-import Header from '@/shared/layout/Header';
-import LayoutContainer from '@/shared/layout/LayoutContainer';
+import AppVersionsTab from '@/pages/automation/apps/components/AppVersionsTab';
+import {APP_DEPLOY_SCOPE, APP_KIND_LABELS, APP_MANAGE_SCOPE} from '@/pages/automation/apps/constants';
+import ProjectBreadcrumb from '@/pages/automation/project/components/project-header/components/ProjectBreadcrumb';
+import ProjectItemSelect from '@/pages/automation/project/components/project-header/components/ProjectItemSelect';
+import ProjectsLeftSidebar from '@/pages/automation/project/components/projects-sidebar/ProjectsLeftSidebar';
+import useProjectOfItem from '@/pages/automation/project/hooks/useProjectOfItem';
+import useProjectsLeftSidebarStore from '@/pages/automation/project/stores/useProjectsLeftSidebarStore';
+import LeftSidebarButton from '@/shared/layout/LeftSidebarButton';
 import {
     App as AppType,
-    AppInstance,
-    AppInstanceStatus,
+    EnvironmentEnum,
+    useAppPreviewQuery,
     useAppQuery,
     useMyWorkspaceScopesQuery,
 } from '@/shared/middleware/graphql';
-import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {
-    ActivityIcon,
-    BoxesIcon,
-    EditIcon,
-    EllipsisVerticalIcon,
-    LinkIcon,
-    NetworkIcon,
-    PlusIcon,
-    RocketIcon,
-    TrashIcon,
-    WorkflowIcon,
-} from 'lucide-react';
-import {ReactNode, useCallback, useMemo, useState} from 'react';
+import {useGetProjectWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
+import {EditIcon, EllipsisVerticalIcon, TrashIcon} from 'lucide-react';
+import {useState} from 'react';
 import {useNavigate, useParams} from 'react-router-dom';
-
-const INSTANCE_TAB_VALUES = ['activity', 'api-collections', 'connections', 'deployments', 'workflows'];
+import {twMerge} from 'tailwind-merge';
+import {useShallow} from 'zustand/react/shallow';
 
 const AppDetail = () => {
-    const [activeTab, setActiveTab] = useState('overview');
-    const [selectedAppInstanceId, setSelectedAppInstanceId] = useState<string | undefined>();
-    const [showCreateDialog, setShowCreateDialog] = useState(false);
+    const [activeTab, setActiveTab] = useState('draft');
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditDialog, setShowEditDialog] = useState(false);
 
-    const {id} = useParams<{id: string}>();
-
-    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
-
-    const getOwnerName = useAppOwnerNames();
+    const {projectLeftSidebarOpen, setProjectLeftSidebarOpen} = useProjectsLeftSidebarStore(
+        useShallow((state) => ({
+            projectLeftSidebarOpen: state.projectLeftSidebarOpen,
+            setProjectLeftSidebarOpen: state.setProjectLeftSidebarOpen,
+        }))
+    );
 
     const navigate = useNavigate();
 
-    const appId = id ?? '';
+    const {appId = '', projectId} = useParams<{appId: string; projectId: string}>();
 
-    const {data, error, isLoading} = useAppQuery({id: appId}, {enabled: !!appId});
+    const {data, dataUpdatedAt, error, isLoading} = useAppQuery({id: appId}, {enabled: !!appId});
 
-    const {data: scopesData} = useMyWorkspaceScopesQuery({workspaceId: String(currentWorkspaceId)});
+    const app = data?.app as AppType | undefined;
 
-    const canManage = (scopesData?.myWorkspaceScopes ?? []).includes(APP_MANAGE_SCOPE);
+    const project = useProjectOfItem({itemUpdatedAt: dataUpdatedAt, projectId: app?.projectId});
 
-    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+    const {data: projectWorkflows} = useGetProjectWorkflowsQuery(Number(app?.projectId ?? 0), !!app);
 
-    const fetchedApp = data?.app as AppType | undefined;
-
-    const app = useMemo(
-        () =>
-            fetchedApp && {
-                ...fetchedApp,
-                foreignInstances: fetchedApp.foreignInstances.filter(
-                    (foreignAppInstance) => Number(foreignAppInstance.environmentId) === currentEnvironmentId
-                ),
-                instances: fetchedApp.instances.filter(
-                    (appInstance) => Number(appInstance.environmentId) === currentEnvironmentId
-                ),
-            },
-        [currentEnvironmentId, fetchedApp]
+    const {data: scopesData, isLoading: scopesLoading} = useMyWorkspaceScopesQuery(
+        {environment: EnvironmentEnum.Development, workspaceId: app?.workspaceId ?? ''},
+        {enabled: !!app?.workspaceId}
     );
 
-    const appInstances = useMemo(() => app?.instances ?? [], [app?.instances]);
-
-    const manageTargets = useMemo(
-        () =>
-            appInstances.map((appInstance) => ({
-                environmentId: appInstance.environmentId,
-                workspaceId: appInstance.workspaceId,
-            })),
-        [appInstances]
+    const {data: previewData} = useAppPreviewQuery(
+        {appId},
+        {enabled: !!appId && (scopesData?.myWorkspaceScopes ?? []).includes(APP_MANAGE_SCOPE)}
     );
 
-    const canManageWorkspace = useAppManageScopes(manageTargets);
-    const canDeployWorkspace = useAppDeployScopes(manageTargets);
+    const developmentScopes = scopesData?.myWorkspaceScopes ?? [];
 
-    const canManageInstance = useCallback(
-        (appInstance: AppInstance) =>
-            appInstance.status !== AppInstanceStatus.Terminated &&
-            canManageWorkspace(appInstance.workspaceId, appInstance.environmentId),
-        [canManageWorkspace]
-    );
+    const canManage = developmentScopes.includes(APP_MANAGE_SCOPE);
 
-    const canDeployInstance = useCallback(
-        (appInstance: AppInstance) =>
-            appInstance.status !== AppInstanceStatus.Terminated &&
-            canDeployWorkspace(appInstance.workspaceId, appInstance.environmentId),
-        [canDeployWorkspace]
-    );
+    const canDeploy = developmentScopes.includes(APP_DEPLOY_SCOPE);
 
-    const selectedAppInstance =
-        appInstances.find((appInstance) => appInstance.id === selectedAppInstanceId) ?? appInstances[0];
+    const previewAppInstance = previewData?.appPreview?.appInstance;
 
-    const renderInstanceTab = (renderTab: (appInstance: AppInstance) => ReactNode) =>
-        selectedAppInstance ? (
-            renderTab(selectedAppInstance)
-        ) : (
-            <EmptyState
-                description="Create an instance on the Instances tab, or ask its owner to share one with you."
-                icon={<BoxesIcon />}
-                title="No instance to show"
-            />
+    const handleDeleted = () => {
+        const firstProjectWorkflowId = projectWorkflows?.[0]?.projectWorkflowId;
+
+        navigate(
+            app && firstProjectWorkflowId !== undefined
+                ? `/automation/projects/${app.projectId}/project-workflows/${firstProjectWorkflowId}`
+                : '/automation/projects'
         );
+    };
 
     return (
-        <LayoutContainer
-            header={
-                <Header
-                    position="main"
-                    right={
-                        app &&
-                        canManage && (
-                            <div className="flex items-center gap-2">
-                                <AppStatusSwitch app={app} canManage={canManage} />
-
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button
-                                            aria-label="App actions"
-                                            icon={<EllipsisVerticalIcon />}
-                                            size="icon"
-                                            variant="ghost"
-                                        />
-                                    </DropdownMenuTrigger>
-
-                                    <DropdownMenuContent align="end" className="p-0">
-                                        <DropdownMenuItem
-                                            className="dropdown-menu-item"
-                                            onClick={() => setShowEditDialog(true)}
-                                        >
-                                            <EditIcon /> Edit
-                                        </DropdownMenuItem>
-
-                                        <DropdownMenuSeparator className="m-0" />
-
-                                        <DropdownMenuItem
-                                            className="dropdown-menu-item-destructive"
-                                            onClick={() => setShowDeleteDialog(true)}
-                                            variant="destructive"
-                                        >
-                                            <TrashIcon /> Delete
-                                        </DropdownMenuItem>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-
-                                {showEditDialog && (
-                                    <AppDialog
-                                        app={app}
-                                        canShare={canManage}
-                                        onOpenChange={(nextOpen) => {
-                                            if (!nextOpen) {
-                                                setShowEditDialog(false);
-                                            }
-                                        }}
-                                        open={showEditDialog}
-                                    />
-                                )}
-                            </div>
-                        )
+        <div className="flex size-full">
+            <div
+                className={twMerge(
+                    'h-full w-[355px] shrink-0 transition-[margin-left,opacity] duration-300 ease-[cubic-bezier(0.33,1,0.68,1)]',
+                    projectLeftSidebarOpen ? 'ml-0 opacity-100' : 'ml-[-355px] opacity-0'
+                )}
+            >
+                <ProjectsLeftSidebar
+                    currentAppId={appId}
+                    currentWorkflowId=""
+                    onProjectClick={(clickedProjectId, projectWorkflowId) =>
+                        navigate(`/automation/projects/${clickedProjectId}/project-workflows/${projectWorkflowId}`)
                     }
-                    title={
-                        <Breadcrumb className="min-w-0">
-                            <BreadcrumbList className="flex-nowrap">
-                                <ListPageBreadcrumbItem label="Apps" to="/automation/apps" />
-
-                                <BreadcrumbItem className="min-w-0 text-content-neutral-primary">
-                                    <h1 className="truncate font-semibold">{app?.name || 'Loading...'}</h1>
-                                </BreadcrumbItem>
-                            </BreadcrumbList>
-                        </Breadcrumb>
-                    }
+                    projectId={Number(projectId ?? 0)}
                 />
-            }
-            leftSidebarBody={<AppLeftSidebar currentId={appId} />}
-            leftSidebarHeader={
-                <Header
-                    position="sidebar"
-                    right={
-                        canManage && (
-                            <Button
-                                aria-label="New App"
-                                icon={<PlusIcon className="size-4" />}
-                                onClick={() => setShowCreateDialog(true)}
-                                size="icon"
-                                variant="ghost"
+            </div>
+
+            <div className="flex min-w-0 flex-1 flex-col">
+                <header className="flex items-center justify-between gap-2 px-4 py-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                        <LeftSidebarButton
+                            onLeftSidebarOpenClick={() => setProjectLeftSidebarOpen(!projectLeftSidebarOpen)}
+                        />
+
+                        {project && app && (
+                            <ProjectBreadcrumb
+                                itemSelect={
+                                    <ProjectItemSelect
+                                        currentAppId={app.id}
+                                        currentLabel={app.name}
+                                        onWorkflowValueChange={(projectWorkflowId) =>
+                                            navigate(
+                                                `/automation/projects/${project.id}/project-workflows/${projectWorkflowId}`
+                                            )
+                                        }
+                                        projectId={project.id!}
+                                        projectWorkflows={projectWorkflows ?? []}
+                                    />
+                                }
+                                project={project}
                             />
-                        )
-                    }
-                    title="Apps"
-                />
-            }
-            leftSidebarWidth="64"
-        >
-            <PageLoader errors={[error as Error | null]} loading={isLoading}>
-                {app && (
-                    <div className="flex h-full w-full flex-col p-4 pt-1">
-                        <Tabs className="flex-1" onValueChange={setActiveTab} value={activeTab}>
-                            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                                <TabsList className="max-w-full justify-start overflow-x-auto">
-                                    <TabsTrigger value="overview">Overview</TabsTrigger>
+                        )}
 
-                                    <TabsTrigger value="instances">
-                                        <BoxesIcon className="mr-2 size-4 max-sm:hidden" />
-                                        Instances
-                                    </TabsTrigger>
+                        {app && (
+                            <span className="shrink-0 text-sm text-content-neutral-secondary">
+                                {APP_KIND_LABELS[app.kind]}
+                            </span>
+                        )}
+                    </div>
 
-                                    <TabsTrigger value="connections">
-                                        <LinkIcon className="mr-2 size-4 max-sm:hidden" />
-                                        Connections
-                                    </TabsTrigger>
+                    {app && canManage && (
+                        <div className="flex items-center gap-2">
+                            <AppStatusSwitch app={app} />
 
-                                    <TabsTrigger value="api-collections">
-                                        <NetworkIcon className="mr-2 size-4 max-sm:hidden" />
-                                        API Collections
-                                    </TabsTrigger>
-
-                                    <TabsTrigger value="workflows">
-                                        <WorkflowIcon className="mr-2 size-4 max-sm:hidden" />
-                                        Workflows
-                                    </TabsTrigger>
-
-                                    <TabsTrigger value="deployments">
-                                        <RocketIcon className="mr-2 size-4 max-sm:hidden" />
-                                        Deployments
-                                    </TabsTrigger>
-
-                                    <TabsTrigger value="activity">
-                                        <ActivityIcon className="mr-2 size-4 max-sm:hidden" />
-                                        Activity
-                                    </TabsTrigger>
-                                </TabsList>
-
-                                {INSTANCE_TAB_VALUES.includes(activeTab) && appInstances.length > 1 && (
-                                    <AppInstanceSelect
-                                        appInstances={appInstances}
-                                        onValueChange={setSelectedAppInstanceId}
-                                        value={selectedAppInstance?.id}
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        aria-label="App actions"
+                                        icon={<EllipsisVerticalIcon />}
+                                        size="icon"
+                                        variant="ghost"
                                     />
-                                )}
-                            </div>
+                                </DropdownMenuTrigger>
 
-                            {activeTab === 'deployments' && selectedAppInstance && (
-                                <div className="mb-4 empty:hidden">
-                                    <AppDeploymentSummary
-                                        appInstanceId={selectedAppInstance.id}
-                                        key={selectedAppInstance.id}
-                                    />
+                                <DropdownMenuContent align="end" className="p-0">
+                                    <DropdownMenuItem
+                                        className="dropdown-menu-item"
+                                        onClick={() => setShowEditDialog(true)}
+                                    >
+                                        <EditIcon /> Edit
+                                    </DropdownMenuItem>
+
+                                    <DropdownMenuSeparator className="m-0" />
+
+                                    <DropdownMenuItem
+                                        className="dropdown-menu-item-destructive"
+                                        onClick={() => setShowDeleteDialog(true)}
+                                        variant="destructive"
+                                    >
+                                        <TrashIcon /> Delete
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
+                    )}
+                </header>
+
+                <PageLoader errors={[error as Error | null]} loading={isLoading || scopesLoading}>
+                    {app && (
+                        <div className="min-h-0 flex-1 overflow-y-auto p-4 pt-1" key={app.id}>
+                            {!canManage && (
+                                <div className="flex flex-col gap-4">
+                                    <p className="text-sm text-content-neutral-secondary">
+                                        Only people who can manage apps in Development see the draft, the needs and the
+                                        preview of an app. You can see its published versions.
+                                    </p>
+
+                                    <AppVersionsTab app={app} />
                                 </div>
                             )}
 
-                            <TabsContent className="flex flex-1 flex-col" value="overview">
-                                <AppOverviewTab app={app} ownerName={getOwnerName(app.ownerUserId)} />
-                            </TabsContent>
+                            {canManage && (
+                                <Tabs onValueChange={setActiveTab} value={activeTab}>
+                                    <TabsList className="mb-4">
+                                        <TabsTrigger value="draft">Draft</TabsTrigger>
 
-                            <TabsContent className="flex flex-1 flex-col" value="instances">
-                                <AppInstancesTab
+                                        <TabsTrigger value="needs">Needs</TabsTrigger>
+
+                                        <TabsTrigger value="preview">Preview</TabsTrigger>
+
+                                        <TabsTrigger value="versions">Versions</TabsTrigger>
+
+                                        <TabsTrigger value="activity">Activity</TabsTrigger>
+                                    </TabsList>
+
+                                    <TabsContent value="draft">
+                                        <AppDraftPanel
+                                            app={app}
+                                            canDeploy={canDeploy}
+                                            previewAppInstanceId={previewAppInstance?.id}
+                                        />
+                                    </TabsContent>
+
+                                    <TabsContent value="needs">
+                                        <AppNeedsEditor app={app} />
+                                    </TabsContent>
+
+                                    <TabsContent value="preview">
+                                        <AppPreviewTab app={app} />
+                                    </TabsContent>
+
+                                    <TabsContent value="versions">
+                                        <AppVersionsTab app={app} />
+                                    </TabsContent>
+
+                                    <TabsContent value="activity">
+                                        {previewAppInstance ? (
+                                            <AppActivityTab appId={app.id} appInstance={previewAppInstance} />
+                                        ) : (
+                                            <p className="text-sm text-content-neutral-secondary">
+                                                The app has no preview yet, so there is no activity to show.
+                                            </p>
+                                        )}
+                                    </TabsContent>
+                                </Tabs>
+                            )}
+
+                            {showEditDialog && (
+                                <AppDialog
                                     app={app}
-                                    canDeployInstance={canDeployInstance}
-                                    canManageApp={canManage}
-                                    canManageInstance={canManageInstance}
+                                    onOpenChange={(nextOpen) => {
+                                        if (!nextOpen) {
+                                            setShowEditDialog(false);
+                                        }
+                                    }}
+                                    open={showEditDialog}
                                 />
-                            </TabsContent>
+                            )}
 
-                            <TabsContent className="flex flex-1 flex-col" value="connections">
-                                {renderInstanceTab((appInstance) => (
-                                    <AppBindingsTab
-                                        appInstanceId={appInstance.id}
-                                        canManage={canManageInstance(appInstance)}
-                                        key={appInstance.id}
-                                    />
-                                ))}
-                            </TabsContent>
-
-                            <TabsContent className="flex flex-1 flex-col" value="api-collections">
-                                {renderInstanceTab((appInstance) => (
-                                    <AppApiCollectionsTab
-                                        appInstanceId={appInstance.id}
-                                        canManage={canManageInstance(appInstance)}
-                                        key={appInstance.id}
-                                    />
-                                ))}
-                            </TabsContent>
-
-                            <TabsContent className="flex flex-1 flex-col" value="workflows">
-                                {renderInstanceTab((appInstance) => (
-                                    <AppWorkflowsTab
-                                        appInstanceId={appInstance.id}
-                                        canManage={canManageInstance(appInstance)}
-                                        key={appInstance.id}
-                                    />
-                                ))}
-                            </TabsContent>
-
-                            <TabsContent className="flex flex-1 flex-col" value="deployments">
-                                {renderInstanceTab((appInstance) => (
-                                    <AppDeploymentsTab
-                                        appInstanceId={appInstance.id}
-                                        canDeploy={canDeployInstance(appInstance)}
-                                        deploymentConnectionId={appInstance.deploymentConnectionId}
-                                        deploymentProviderAvailable={appInstance.deploymentProviderAvailable}
-                                        key={appInstance.id}
-                                    />
-                                ))}
-                            </TabsContent>
-
-                            <TabsContent className="flex flex-1 flex-col" value="activity">
-                                {renderInstanceTab((appInstance) => (
-                                    <AppActivityTab appId={appId} appInstance={appInstance} key={appInstance.id} />
-                                ))}
-                            </TabsContent>
-                        </Tabs>
-
-                        {showDeleteDialog && (
-                            <AppDeleteDialog
-                                app={app}
-                                onClose={() => setShowDeleteDialog(false)}
-                                onDeleted={() => navigate('/automation/apps')}
-                                open={showDeleteDialog}
-                            />
-                        )}
-                    </div>
-                )}
-            </PageLoader>
-
-            {canManage && <AppDialog onOpenChange={setShowCreateDialog} open={showCreateDialog} />}
-        </LayoutContainer>
+                            {showDeleteDialog && (
+                                <AppDeleteDialog
+                                    app={app}
+                                    onClose={() => setShowDeleteDialog(false)}
+                                    onDeleted={handleDeleted}
+                                    open={showDeleteDialog}
+                                />
+                            )}
+                        </div>
+                    )}
+                </PageLoader>
+            </div>
+        </div>
     );
 };
 

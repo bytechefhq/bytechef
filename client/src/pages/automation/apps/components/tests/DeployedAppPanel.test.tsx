@@ -1,0 +1,306 @@
+import {render, screen, stubMutation, userEvent, within} from '@/shared/util/test-utils';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+import DeployedAppPanel from '../DeployedAppPanel';
+
+const hoisted = vi.hoisted(() => ({
+    confirmedNeeds: [] as Record<string, unknown>[],
+    listScopes: {apiCollections: true, connections: true, projectDeployments: true, projects: true, tables: true},
+    missingNeeds: [] as Record<string, unknown>[],
+}));
+
+vi.mock('@/pages/automation/apps/hooks/useAppNeedListScopes', () => ({
+    default: vi.fn(() => hoisted.listScopes),
+}));
+
+vi.mock('@/shared/middleware/graphql', async () => ({
+    ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
+    useAppConfirmedNeedsQuery: vi.fn(() => ({
+        data: {appConfirmedNeeds: {appInstanceId: '13', needs: hoisted.confirmedNeeds}},
+        error: null,
+        isLoading: false,
+    })),
+    useAppMissingNeedsQuery: vi.fn(() => ({data: {appMissingNeeds: hoisted.missingNeeds}})),
+    useDataTablesQuery: vi.fn((_variables: unknown, options: {enabled?: boolean}) => ({
+        data: options?.enabled === false ? undefined : {dataTables: [{baseName: 'stock', columns: [], id: '40'}]},
+    })),
+    useDeleteDormantAppMutation: vi.fn(),
+    useEnableAppInstanceMutation: vi.fn(),
+    useWithdrawAppNeedMutation: vi.fn(),
+}));
+
+vi.mock('@/shared/queries/automation/projectDeployments.queries', async () => ({
+    ...(await vi.importActual<Record<string, unknown>>('@/shared/queries/automation/projectDeployments.queries')),
+    useGetWorkspaceProjectDeploymentsQuery: vi.fn(() => ({data: [{id: 91, name: 'Shared Production', projectId: 4}]})),
+}));
+
+vi.mock('@/shared/queries/automation/connections.queries', async () => ({
+    ...(await vi.importActual<Record<string, unknown>>('@/shared/queries/automation/connections.queries')),
+    useGetWorkspaceConnectionsQuery: vi.fn(() => ({data: []})),
+}));
+
+vi.mock('@/ee/shared/mutations/automation/apiCollections.queries', () => ({
+    useGetApiCollectionsQuery: vi.fn(() => ({data: []})),
+}));
+
+vi.mock('@/pages/automation/apps/hooks/useAppWorkflowNames', () => ({
+    default: () => ({
+        workflowItems: [],
+        workflowLabel: ({workflowUuid}: {workflowUuid: string}) => `Shared / ${workflowUuid}`,
+    }),
+}));
+
+vi.mock('@/pages/automation/apps/components/AppReleasesList', () => ({
+    default: ({appInstanceId, canDeploy}: {appInstanceId: string; canDeploy?: boolean}) => (
+        <div data-testid="app-releases-list">{`${appInstanceId} ${canDeploy ? 'can deploy' : 'cannot deploy'}`}</div>
+    ),
+}));
+
+vi.mock('@/pages/automation/apps/components/AppInstanceDialog', () => ({
+    default: () => <div data-testid="app-instance-dialog" />,
+}));
+
+vi.mock('@/pages/automation/apps/components/AppInstanceShareDialog', () => ({
+    default: () => <div data-testid="app-instance-share-dialog" />,
+}));
+
+vi.mock('@/pages/automation/apps/components/AppInstanceConfigurationDialog', () => ({
+    default: () => <div data-testid="app-instance-configuration-dialog" />,
+}));
+
+vi.mock('@/pages/automation/apps/components/AppInstanceDeploymentSettingsDialog', () => ({
+    default: () => <div data-testid="app-instance-deployment-settings-dialog" />,
+}));
+
+vi.mock('@/pages/automation/apps/components/AppRotateKeyDialog', () => ({
+    default: () => <div data-testid="app-rotate-key-dialog" />,
+}));
+
+const {useDataTablesQuery, useDeleteDormantAppMutation, useEnableAppInstanceMutation, useWithdrawAppNeedMutation} =
+    await import('@/shared/middleware/graphql');
+
+const enableMutation = stubMutation(vi.mocked(useEnableAppInstanceMutation));
+
+const withdrawMutation = stubMutation(vi.mocked(useWithdrawAppNeedMutation));
+const deleteDormantMutation = stubMutation(vi.mocked(useDeleteDormantAppMutation));
+
+const standaloneInstance = {
+    app: {id: '2', name: 'Customer portal', status: 'ACTIVE'},
+    currentDeployment: null,
+    deploymentConnectionId: '5',
+    deploymentProviderAvailable: true,
+    deployments: [],
+    enabled: true,
+    environmentId: '2',
+    hostingTarget: 'VERCEL',
+    id: '13',
+    inVersion: true,
+    name: 'Billing Production',
+    projectDeploymentId: '50',
+    projectVersion: 7,
+    secretKeyHint: 'x9Q2',
+    secretKeyLastUsedDate: null,
+    url: 'https://portal.example.com',
+    userAuthMode: 'REQUIRED',
+    visibility: 'PRIVATE',
+    workspaceId: '7',
+} as never;
+
+const renderPanel = (props: Partial<Parameters<typeof DeployedAppPanel>[0]> = {}) =>
+    render(
+        <DeployedAppPanel
+            appInstance={standaloneInstance}
+            canDeploy={true}
+            canManage={true}
+            onOpenChange={vi.fn()}
+            open={true}
+            {...props}
+        />
+    );
+
+describe('DeployedAppPanel', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+
+        hoisted.listScopes = {
+            apiCollections: true,
+            connections: true,
+            projectDeployments: true,
+            projects: true,
+            tables: true,
+        };
+        hoisted.missingNeeds = [];
+
+        hoisted.confirmedNeeds = [
+            {
+                coveredByOtherRow: false,
+                fillingId: '40',
+                key: 'stock',
+                kind: 'TABLE',
+                need: {
+                    columns: {name: 'STRING'},
+                    operations: ['READ'],
+                    ownerColumn: null,
+                    serverSetValues: {},
+                    tableName: 'stock',
+                    writableColumns: [],
+                },
+                needHash: 'hash-stock',
+                usedByLiveVersion: true,
+            },
+            {
+                coveredByOtherRow: false,
+                fillingId: '91',
+                key: 'notify',
+                kind: 'WORKFLOW',
+                need: {projectUuid: 'project-4', workflowUuid: 'notify-workflow'},
+                needHash: 'hash-notify',
+                usedByLiveVersion: false,
+            },
+        ];
+    });
+
+    it('shows the address, key, sign-in, sharing, configuration and releases of a standalone app', () => {
+        renderPanel();
+
+        expect(
+            within(screen.getByRole('region', {name: 'Address'})).getByText('https://portal.example.com')
+        ).toBeInTheDocument();
+        expect(
+            within(screen.getByRole('region', {name: 'Key'})).getByText('The key ends in x9Q2.')
+        ).toBeInTheDocument();
+        expect(within(screen.getByRole('region', {name: 'Sign-in'})).getByText('Required')).toBeInTheDocument();
+        expect(
+            within(screen.getByRole('region', {name: 'Sharing'})).getByText('Only the people it is shared with')
+        ).toBeInTheDocument();
+        expect(
+            within(screen.getByRole('region', {name: 'Configuration'})).getByRole('button', {name: 'Configure'})
+        ).toBeInTheDocument();
+        expect(screen.getByTestId('app-releases-list')).toHaveTextContent('13 can deploy');
+        expect(screen.getByRole('switch', {name: 'Enable app Customer portal'})).toBeChecked();
+    });
+
+    it.each([
+        [false, true, /its calls that need it fail at once/],
+        [true, true, /Another confirmed need covers what the live version uses, so its calls keep working/],
+        [false, false, /The live version does not use it/],
+    ])(
+        'says what withdrawing does: covered by another %s, used by the live version %s',
+        async (coveredByOtherRow, usedByLiveVersion, message) => {
+            hoisted.confirmedNeeds = [{...hoisted.confirmedNeeds[0], coveredByOtherRow, usedByLiveVersion}];
+
+            renderPanel();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Withdraw'}));
+
+            expect(screen.getByRole('alertdialog')).toHaveTextContent(message);
+        }
+    );
+
+    it('switches off an app that left the version while it was on, and does not switch it on again', async () => {
+        const dormantInstance = {...(standaloneInstance as object), inVersion: false} as never;
+
+        const {rerender} = renderPanel({appInstance: dormantInstance});
+
+        await userEvent.click(screen.getByRole('switch', {name: 'Enable app Customer portal'}));
+
+        expect(enableMutation.mutate).toHaveBeenCalledWith({enable: false, id: '13'});
+
+        rerender(
+            <DeployedAppPanel
+                appInstance={{...(dormantInstance as object), enabled: false} as never}
+                canDeploy={true}
+                canManage={true}
+                onOpenChange={vi.fn()}
+                open={true}
+            />
+        );
+
+        expect(screen.getByRole('switch', {name: 'Enable app Customer portal'})).toBeDisabled();
+    });
+
+    it('lists the confirmed needs, marks the ones the live version does not use and withdraws one', async () => {
+        renderPanel();
+
+        const confirmedNeeds = screen.getByRole('region', {name: 'Confirmed needs'});
+
+        const stockItem = within(confirmedNeeds).getByRole('listitem', {name: 'table stock'});
+
+        expect(within(stockItem).getByText(/Filled with stock/)).toBeInTheDocument();
+        expect(within(stockItem).queryByText('Not used by the live version')).not.toBeInTheDocument();
+
+        const notifyItem = within(confirmedNeeds).getByRole('listitem', {name: 'Shared / notify-workflow'});
+
+        expect(within(notifyItem).getByText(/Filled with Shared Production/)).toBeInTheDocument();
+        expect(within(notifyItem).getByText('Not used by the live version')).toBeInTheDocument();
+
+        await userEvent.click(within(notifyItem).getByRole('button', {name: 'Withdraw'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Withdraw need'}));
+
+        expect(withdrawMutation.mutate).toHaveBeenCalledWith({
+            appInstanceId: '13',
+            key: 'notify',
+            kind: 'WORKFLOW',
+            needHash: 'hash-notify',
+        });
+    });
+
+    it('warns that withdrawing a need the live version uses makes its calls fail at once', async () => {
+        renderPanel();
+
+        const stockItem = within(screen.getByRole('region', {name: 'Confirmed needs'})).getByRole('listitem', {
+            name: 'table stock',
+        });
+
+        await userEvent.click(within(stockItem).getByRole('button', {name: 'Withdraw'}));
+
+        expect(
+            screen.getByText(/The live version uses it, so its calls that need it fail at once\./)
+        ).toBeInTheDocument();
+    });
+
+    it('leaves out every change without APP_MANAGE and the switch without APP_DEPLOY', () => {
+        renderPanel({canDeploy: false, canManage: false});
+
+        expect(screen.queryByRole('button', {name: 'Withdraw'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Rotate key'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Share'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Configure'})).not.toBeInTheDocument();
+        expect(screen.getByRole('switch', {name: 'Enable app Customer portal'})).toBeDisabled();
+        expect(screen.getByTestId('app-releases-list')).toHaveTextContent('13 cannot deploy');
+    });
+
+    it('keeps the switch of an app that is off disabled while it needs setup, like its row does', () => {
+        hoisted.missingNeeds = [
+            {key: 'stock', kind: 'TABLE', label: 'table stock', need: {tableName: 'stock'}, needHash: 'hash-stock'},
+        ];
+
+        renderPanel({appInstance: {...(standaloneInstance as object), enabled: false} as never, projectVersion: 7});
+
+        expect(screen.getByRole('switch', {name: 'Enable app Customer portal'})).toBeDisabled();
+    });
+
+    it('names the filling only from lists the user may view', () => {
+        hoisted.listScopes = {...hoisted.listScopes, tables: false};
+
+        renderPanel();
+
+        const stockItem = screen.getByRole('listitem', {name: 'table stock'});
+
+        expect(within(stockItem).queryByText(/Filled with stock/)).not.toBeInTheDocument();
+        expect(within(stockItem).getByText('Filled')).toBeInTheDocument();
+        expect(vi.mocked(useDataTablesQuery)).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({enabled: false})
+        );
+    });
+
+    it('deletes an app the version of its deployment no longer has', async () => {
+        renderPanel({appInstance: {...(standaloneInstance as object), enabled: false, inVersion: false} as never});
+
+        await userEvent.click(screen.getByRole('button', {name: 'Delete'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Delete app'}));
+
+        expect(deleteDormantMutation.mutate).toHaveBeenCalledWith({appInstanceId: '13'});
+    });
+});

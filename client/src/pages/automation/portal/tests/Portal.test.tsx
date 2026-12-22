@@ -335,6 +335,27 @@ describe('Portal', () => {
         });
     });
 
+    it('names each project deployment when one app runs twice in the environment of the same workspace', async () => {
+        hoisted.portalAppsByEnvironment['2'] = [
+            portalApp({
+                instances: [
+                    instance({id: '101', name: 'Billing Production', url: 'https://crm.example.com'}),
+                    instance({id: '102', name: 'Billing EU', url: 'https://eu.crm.example.com'}),
+                ],
+            }),
+        ];
+
+        renderPortal();
+
+        await userEvent.click(await screen.findByRole('button', {name: 'Open CRM Dashboard'}));
+
+        const dialog = await screen.findByRole('dialog');
+
+        expect(within(dialog).getByRole('button', {name: /Billing Production/})).toBeInTheDocument();
+        expect(within(dialog).getByRole('button', {name: /Billing EU/})).toBeInTheDocument();
+        expect(within(dialog).getAllByText('Sales')).toHaveLength(2);
+    });
+
     it('never opens an instance whose address is not http or https', async () => {
         hoisted.portalAppsByEnvironment['2'] = [
             portalApp({instances: [instance({url: 'javascript:alert(1)'})]}),

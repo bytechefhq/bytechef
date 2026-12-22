@@ -1,0 +1,407 @@
+import {Workflow} from '@/shared/middleware/automation/configuration';
+import {render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+import ProjectDeploymentAppsReview from '../ProjectDeploymentAppsReview';
+
+const hoisted = vi.hoisted(() => ({
+    appInstances: [] as Record<string, unknown>[],
+    appVersions: {} as Record<string, number[]>,
+    failing: [] as string[],
+    loading: [] as string[],
+    loadingMissingNeedsVersions: [] as number[],
+    missingNeeds: {} as Record<
+        string,
+        Array<{key: string; kind: string; label: string; need: object; needHash: string}>
+    >,
+    neededWorkflows: [] as {projectUuid: string; workflowUuid: string}[],
+    versionWorkflows: {} as Record<number, unknown[]>,
+}));
+
+const missingNeed = (kind: string, key: string) => ({
+    key,
+    kind: kind.toUpperCase(),
+    label: `${kind} ${key}`,
+    need: {},
+    needHash: `hash-${key}`,
+});
+
+vi.mock('@/pages/automation/apps/hooks/useProjectDeploymentApps', () => ({
+    default: () => ({
+        appInstances: hoisted.appInstances,
+        appsEnabled: true,
+        canDeploy: true,
+        canManage: true,
+        error: hoisted.failing.includes('apps') ? new Error('unavailable') : null,
+        isLoading: false,
+    }),
+}));
+
+vi.mock('@/pages/automation/apps/hooks/useAppWorkflowNames', () => ({
+    default: () => ({
+        workflowItems: [],
+        workflowLabel: ({workflowUuid}: {workflowUuid: string}) => `Billing / ${workflowUuid}`,
+    }),
+}));
+
+vi.mock('@/shared/queries/automation/projectWorkflows.queries', async () => ({
+    ...(await vi.importActual<Record<string, unknown>>('@/shared/queries/automation/projectWorkflows.queries')),
+    useGetProjectVersionWorkflowsQuery: vi.fn(
+        (_projectId: number, projectVersion: number, _includeAllFields: boolean, enabled?: boolean) => {
+            const failing = hoisted.failing.includes('workflows');
+
+            return {
+                data: enabled === false || failing ? undefined : (hoisted.versionWorkflows[projectVersion] ?? []),
+                isError: failing,
+            };
+        }
+    ),
+}));
+
+vi.mock('@/shared/middleware/graphql', async () => ({
+    ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
+    useAppConfirmedNeedsQuery: vi.fn((variables: {appInstanceId: string}, options: {enabled?: boolean}) => ({
+        data:
+            options?.enabled === false || hoisted.failing.includes('needs') || hoisted.loading.includes('needs')
+                ? undefined
+                : {
+                      appConfirmedNeeds: {
+                          appInstanceId: variables.appInstanceId,
+                          needs: [
+                              {
+                                  fillingId: null,
+                                  key: 'approve',
+                                  kind: 'WORKFLOW',
+                                  need: {projectUuid: 'project-3', workflowUuid: 'approve-workflow'},
+                                  needHash: 'hash-approve',
+                                  usedByLiveVersion: true,
+                              },
+                              {
+                                  fillingId: null,
+                                  key: 'archive',
+                                  kind: 'WORKFLOW',
+                                  need: {projectUuid: 'project-3', workflowUuid: 'archive-workflow'},
+                                  needHash: 'hash-archive',
+                                  usedByLiveVersion: false,
+                              },
+                          ],
+                      },
+                  },
+        isError: hoisted.failing.includes('needs'),
+    })),
+    useAppMissingNeedsQuery: vi.fn(
+        (variables: {appInstanceId: string; projectVersion: number}, options: {enabled?: boolean}) => ({
+            data:
+                options?.enabled === false || hoisted.loadingMissingNeedsVersions.includes(variables.projectVersion)
+                    ? undefined
+                    : {appMissingNeeds: hoisted.missingNeeds[variables.appInstanceId] ?? []},
+            isError: false,
+        })
+    ),
+    useAppVersionsQuery: vi.fn((variables: {appId: string}) => ({
+        data: hoisted.failing.includes('versions')
+            ? undefined
+            : {
+                  appVersions: (hoisted.appVersions[variables.appId] ?? []).map((projectVersion) => ({
+                      appId: variables.appId,
+                      gitCommitSha: null,
+                      gitRef: null,
+                      id: `${variables.appId}-${projectVersion}`,
+                      neededWorkflows: hoisted.neededWorkflows,
+                      projectVersion,
+                  })),
+              },
+        isError: hoisted.failing.includes('versions'),
+    })),
+}));
+
+vi.mock('@/pages/automation/apps/components/AppNeedsConfirmDialog', () => ({
+    default: ({missingNeeds, projectVersion}: {missingNeeds: Array<{label: string}>; projectVersion: number}) => (
+        <div data-testid="app-needs-confirm-dialog">{`${projectVersion}: ${missingNeeds.map((missingNeed) => missingNeed.label).join(', ')}`}</div>
+    ),
+}));
+
+const {useAppMissingNeedsQuery} = await import('@/shared/middleware/graphql');
+
+const appInstance = (overrides: Record<string, unknown>) => ({
+    app: {id: '1', name: 'App', status: 'ACTIVE'},
+    currentDeployment: null,
+    deploymentConnectionId: null,
+    deploymentProviderAvailable: true,
+    deployments: [],
+    enabled: true,
+    environmentId: '2',
+    hostingTarget: 'BYTECHEF',
+    id: '10',
+    inVersion: true,
+    name: 'Billing Production',
+    projectDeploymentId: '50',
+    projectVersion: 7,
+    secretKeyHint: null,
+    secretKeyLastUsedDate: null,
+    url: null,
+    userAuthMode: 'NONE',
+    visibility: 'WORKSPACE',
+    workspaceId: '7',
+    ...overrides,
+});
+
+const callableWorkflow = (workflowUuid: string, inputSchema?: string): Workflow => ({
+    id: `${workflowUuid}-id`,
+    triggers: [{name: 'trigger_1', parameters: {inputSchema}, type: 'workflow/v1/newWorkflowCall'}],
+    workflowUuid,
+});
+
+const VERSION_WORKFLOWS = [callableWorkflow('archive-workflow'), callableWorkflow('other-workflow')];
+
+const renderReview = (
+    onBlockedChange = vi.fn(),
+    newProjectVersion = 8,
+    workflows = VERSION_WORKFLOWS,
+    disabledWorkflowUuids: string[] = []
+) =>
+    render(
+        <ProjectDeploymentAppsReview
+            disabledWorkflowUuids={disabledWorkflowUuids}
+            newProjectVersion={newProjectVersion}
+            onBlockedChange={onBlockedChange}
+            projectDeployment={{environmentId: 2, id: 50, name: 'Billing Production', projectId: 3, projectVersion: 7}}
+            projectUuid="project-3"
+            workflows={workflows}
+        />
+    );
+
+describe('ProjectDeploymentAppsReview', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+
+        hoisted.appInstances = [
+            appInstance({app: {id: '1', name: 'Invoice approvals', status: 'ACTIVE'}, id: '11'}),
+            appInstance({
+                app: {id: '2', name: 'Customer portal', status: 'ACTIVE'},
+                deploymentConnectionId: '5',
+                hostingTarget: 'VERCEL',
+                id: '13',
+            }),
+            appInstance({app: {id: '3', name: 'Stock overview', status: 'ACTIVE'}, enabled: false, id: '12'}),
+        ];
+        hoisted.appVersions = {'1': [6, 7], '2': [7, 8], '3': [7, 8]};
+        hoisted.failing = [];
+        hoisted.loading = [];
+        hoisted.loadingMissingNeedsVersions = [];
+        hoisted.neededWorkflows = [];
+        hoisted.versionWorkflows = {};
+        hoisted.missingNeeds = {
+            '12': [missingNeed('table', 'stock')],
+            '13': [missingNeed('table', 'stock'), missingNeed('workflow', 'notify')],
+        };
+    });
+
+    it('names the apps the version removes and the workflows the online screen calls that it drops', () => {
+        renderReview();
+
+        expect(
+            screen.getByText(
+                'Version V8 does not have Invoice approvals, so it goes offline in this deployment. Its URL, key, sign-in, sharing and confirmed needs are kept for a later version that has it.'
+            )
+        ).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                'The screen of Customer portal that is online still calls Billing / approve-workflow, which version V8 drops. Those calls fail until a release of the app that no longer calls it is online.'
+            )
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/archive-workflow/)).not.toBeInTheDocument();
+    });
+
+    it('shows the needs a switched-on app has not confirmed first, and keeps the deploy blocked until they are', async () => {
+        const onBlockedChange = vi.fn();
+
+        renderReview(onBlockedChange);
+
+        const needs = screen.getByRole('listitem', {name: 'Customer portal'});
+
+        expect(
+            within(needs).getByText(
+                'Customer portal needs what nobody confirmed in Production yet: table "stock", workflow "notify"'
+            )
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/Stock overview/)).not.toBeInTheDocument();
+        expect(vi.mocked(useAppMissingNeedsQuery)).not.toHaveBeenCalledWith(
+            {appInstanceId: '12', projectVersion: 8},
+            expect.objectContaining({enabled: true})
+        );
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(true));
+
+        await userEvent.click(within(needs).getByRole('button', {name: 'Confirm needs'}));
+
+        expect(screen.getByTestId('app-needs-confirm-dialog')).toHaveTextContent('8: table stock, workflow notify');
+    });
+
+    it('does not block the deploy when every switched-on app has what the version needs', async () => {
+        hoisted.missingNeeds = {};
+
+        const onBlockedChange = vi.fn();
+
+        renderReview(onBlockedChange);
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+        expect(screen.queryByRole('button', {name: 'Confirm needs'})).not.toBeInTheDocument();
+    });
+
+    it('keeps the deploy blocked while it still checks what a switched-on app needs', async () => {
+        hoisted.missingNeeds = {};
+        hoisted.loadingMissingNeedsVersions = [8];
+
+        const onBlockedChange = vi.fn();
+
+        renderReview(onBlockedChange);
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenCalledWith(true));
+
+        expect(onBlockedChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it('does not let the result for another version unblock the deploy', async () => {
+        hoisted.missingNeeds = {};
+        hoisted.appVersions = {'1': [7, 8, 9], '2': [7, 8, 9], '3': [7, 8, 9]};
+
+        const onBlockedChange = vi.fn();
+
+        const {rerender} = renderReview(onBlockedChange);
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+        hoisted.loadingMissingNeedsVersions = [9];
+
+        rerender(
+            <ProjectDeploymentAppsReview
+                disabledWorkflowUuids={[]}
+                newProjectVersion={9}
+                onBlockedChange={onBlockedChange}
+                projectDeployment={{
+                    environmentId: 2,
+                    id: 50,
+                    name: 'Billing Production',
+                    projectId: 3,
+                    projectVersion: 7,
+                }}
+                projectUuid="project-3"
+                workflows={VERSION_WORKFLOWS}
+            />
+        );
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(true));
+    });
+
+    it('warns when the version changes the input schema of a workflow the online screen calls', async () => {
+        hoisted.missingNeeds = {};
+        hoisted.versionWorkflows = {7: [callableWorkflow('approve-workflow', '{"type":"object","properties":{}}')]};
+
+        const onBlockedChange = vi.fn();
+
+        renderReview(onBlockedChange, 8, [
+            callableWorkflow('approve-workflow', '{"type":"object","properties":{"note":{"type":"string"}}}'),
+        ]);
+
+        expect(
+            screen.getByText(
+                'The screen of Customer portal that is online still calls Billing / approve-workflow, whose input schema version V8 changes. Those calls can fail until a release of the app for version V8 is online.'
+            )
+        ).toBeInTheDocument();
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+    });
+
+    it('does not warn about an input schema that is only written differently', () => {
+        hoisted.missingNeeds = {};
+        hoisted.versionWorkflows = {7: [callableWorkflow('approve-workflow', '{"type":"object","properties":{}}')]};
+
+        renderReview(vi.fn(), 8, [callableWorkflow('approve-workflow', '{ "properties": {}, "type": "object" }')]);
+
+        expect(screen.queryByText(/input schema/)).not.toBeInTheDocument();
+    });
+
+    it('compares the input schema with the version of the release that is online', () => {
+        hoisted.missingNeeds = {};
+        hoisted.appInstances = [
+            appInstance({
+                app: {id: '2', name: 'Customer portal', status: 'ACTIVE'},
+                currentDeployment: {appVersion: {projectVersion: 6}},
+                hostingTarget: 'VERCEL',
+                id: '13',
+            }),
+        ];
+        hoisted.versionWorkflows = {
+            6: [callableWorkflow('approve-workflow')],
+            7: [callableWorkflow('approve-workflow', '{"type":"object"}')],
+        };
+
+        renderReview(vi.fn(), 8, [callableWorkflow('approve-workflow', '{"type":"object"}')]);
+
+        expect(screen.getByText(/whose input schema version V8 changes/)).toBeInTheDocument();
+    });
+
+    it('warns, without blocking, when a workflow of the project that a switched-on app needs is switched off', async () => {
+        hoisted.missingNeeds = {};
+        hoisted.neededWorkflows = [
+            {projectUuid: 'project-3', workflowUuid: 'archive-workflow'},
+            {projectUuid: 'project-3', workflowUuid: 'other-workflow'},
+            {projectUuid: 'project-4', workflowUuid: 'foreign-workflow'},
+        ];
+
+        const onBlockedChange = vi.fn();
+
+        renderReview(onBlockedChange, 8, VERSION_WORKFLOWS, ['other-workflow', 'foreign-workflow']);
+
+        expect(
+            screen.getByText(
+                'Customer portal needs Billing / other-workflow, which is switched off. Its calls fail until the workflow is switched on.'
+            )
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/Stock overview/)).not.toBeInTheDocument();
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+    });
+
+    it.each(['needs', 'versions', 'workflows'])(
+        'says an app could not be checked when its %s fail to load',
+        (failing) => {
+            hoisted.failing = [failing];
+            hoisted.missingNeeds = {};
+
+            renderReview(vi.fn(), 8, [callableWorkflow('approve-workflow')]);
+
+            expect(
+                within(screen.getByRole('listitem', {name: 'Customer portal'})).getByText(
+                    'Customer portal could not be checked.'
+                )
+            ).toBeInTheDocument();
+        }
+    );
+
+    it('says the apps could not be checked when they fail to load', () => {
+        hoisted.appInstances = [];
+        hoisted.failing = ['apps'];
+
+        renderReview();
+
+        expect(
+            within(screen.getByRole('region', {name: 'Apps'})).getByText('The apps could not be checked.')
+        ).toBeInTheDocument();
+    });
+
+    it('keeps the deploy blocked while it still loads what the online screen calls', async () => {
+        hoisted.loading = ['needs'];
+        hoisted.missingNeeds = {};
+
+        const onBlockedChange = vi.fn();
+
+        renderReview(onBlockedChange);
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenCalledWith(true));
+
+        expect(onBlockedChange).not.toHaveBeenCalledWith(false);
+    });
+});

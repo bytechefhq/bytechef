@@ -1,0 +1,63 @@
+query appDraft($appId: ID!) {
+    appDraft(appId: $appId) {
+        appId
+        kind
+        accepted
+        acceptedDate
+        needs {
+            ...AppNeedsFields
+        }
+        needsSha256
+        needsAccepted
+        acceptedNeeds {
+            ...AppNeedsFields
+        }
+        sourceSha256
+        sourceAccepted
+        acceptedSourceSha256
+        gitRef
+        gitCommitSha
+        acceptedGitRef
+        acceptedGitCommitSha
+    }
+}
+
+fragment AppNeedsFields on AppNeeds {
+    workflows {
+        key
+        projectUuid
+        workflowUuid
+        inputSchema
+        outputSchema
+    }
+    tables {
+        key
+        tableName
+        columns {
+            name
+            type
+        }
+        operations
+        ownerColumn
+        writableColumns
+        serverSetValues {
+            column
+            type
+            value
+        }
+    }
+    connections {
+        key
+        componentName
+        connectionVersion
+        actionNames
+        toolNames
+        proxyEnabled
+        proxyAllowedMethods
+    }
+    apiCollections {
+        key
+        name
+        endpoints
+    }
+}

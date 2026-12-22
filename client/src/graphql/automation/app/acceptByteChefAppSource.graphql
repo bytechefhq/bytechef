@@ -1,3 +1,0 @@
-mutation acceptByteChefAppSource($appId: ID!, $sha256: String!) {
-    acceptByteChefAppSource(appId: $appId, sha256: $sha256)
-}

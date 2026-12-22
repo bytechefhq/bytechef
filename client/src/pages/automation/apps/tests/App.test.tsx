@@ -1,99 +1,123 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
-import {APP_MANAGE_SCOPE} from '@/pages/automation/apps/constants';
-import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {mockScrollIntoView, render, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
-import {MemoryRouter, Route, Routes} from 'react-router-dom';
+import {ReactNode, useState} from 'react';
+import {Link, MemoryRouter, Route, Routes} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AppDetail from '../App';
 
+const {useAppPreviewQuery, useMyWorkspaceScopesQuery} = await import('@/shared/middleware/graphql');
+
 const hoisted = vi.hoisted(() => ({
-    canDeploy: true,
-    extraInstances: [] as unknown[],
-    scopes: [] as string[],
-    useAppInstanceVersionsQueryMock: vi.fn(),
+    kind: 'BYTECHEF',
+    navigate: vi.fn(),
+    scopes: ['APP_VIEW', 'APP_MANAGE'] as string[],
 }));
 
-vi.mock('@/pages/automation/apps/hooks/useAppDeployScopes', () => ({
-    default: vi.fn(() => () => hoisted.canDeploy),
-}));
-
-vi.mock('@/pages/automation/apps/hooks/useAppManageScopes', () => ({
-    default: vi.fn(() => () => true),
-}));
-
-vi.mock('@/pages/automation/apps/hooks/useAppOwnerNames', () => ({
-    default: vi.fn(() => () => 'Owner'),
+vi.mock('react-router-dom', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('react-router-dom')>()),
+    useNavigate: () => hoisted.navigate,
 }));
 
 vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
-    useAppDeploymentsQuery: vi.fn(() => ({data: {appDeployments: []}, error: null, isLoading: false})),
-    useAppInstanceDeploymentSummaryQuery: vi.fn(() => ({
-        data: {appInstance: {currentDeployment: null, deployments: [], id: '21'}},
-        isLoading: false,
+    useAppPreviewQuery: vi.fn(() => ({
+        data: {appPreview: {appInstance: {environmentId: '0', id: '77', workspaceId: '7'}}},
     })),
-    useAppInstanceVersionsQuery: hoisted.useAppInstanceVersionsQueryMock,
-    useAppQuery: vi.fn(() => ({
+    useAppQuery: vi.fn(({id}: {id: string}) => ({
         data: {
             app: {
-                description: 'Shared CRM',
-                foreignInstances: [],
-                id: '5',
-                instances: [
-                    {
-                        deploymentConnectionId: null,
-                        deploymentProviderAvailable: false,
-                        environmentId: '0',
-                        hostingTarget: 'SELF_HOSTED',
-                        id: '20',
-                        name: 'crm-dev',
-                        status: 'ACTIVE',
-                        workspaceId: '7',
-                    },
-                    {
-                        deploymentConnectionId: '31',
-                        deploymentProviderAvailable: true,
-                        environmentId: '2',
-                        hostingTarget: 'VERCEL',
-                        id: '21',
-                        name: 'crm-prod',
-                        status: 'ACTIVE',
-                        workspaceId: '7',
-                    },
-                    ...hoisted.extraInstances,
-                ],
-                name: 'group-crm',
+                description: 'Approves invoices',
+                id,
+                instances: [],
+                kind: hoisted.kind,
+                name: 'Invoice approvals',
                 ownerUserId: '1',
+                projectId: '3',
                 status: 'ACTIVE',
                 workspaceId: '7',
             },
         },
+        dataUpdatedAt: 1,
         error: null,
         isLoading: false,
     })),
-    useAppsQuery: vi.fn(() => ({
-        data: {
-            apps: [
-                {id: '6', name: 'billing-portal'},
-                {id: '5', name: 'group-crm'},
-            ],
-        },
-        error: null,
-        isLoading: false,
-    })),
-    useCancelAppDeploymentMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
-    useDeployAppInstanceMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
     useMyWorkspaceScopesQuery: vi.fn(() => ({data: {myWorkspaceScopes: hoisted.scopes}})),
-    useRollbackAppInstanceMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
+}));
+
+vi.mock('@/pages/automation/project/hooks/useProjectOfItem', () => ({
+    default: () => ({id: 3, name: 'Billing', workspaceId: 7}),
+}));
+
+vi.mock('@/shared/queries/automation/projectWorkflows.queries', async () => ({
+    ...(await vi.importActual<Record<string, unknown>>('@/shared/queries/automation/projectWorkflows.queries')),
+    useGetProjectWorkflowsQuery: vi.fn(() => ({data: [{label: 'Approve', projectWorkflowId: 31}]})),
+}));
+
+vi.mock('@/pages/automation/project/components/projects-sidebar/ProjectsLeftSidebar', () => ({
+    default: ({currentAppId, projectId}: {currentAppId?: string; projectId: number}) => (
+        <aside>{`Sidebar of project ${projectId} at app ${currentAppId}`}</aside>
+    ),
+}));
+
+vi.mock('@/pages/automation/project/components/project-header/components/ProjectBreadcrumb', () => ({
+    default: ({itemSelect}: {itemSelect: ReactNode}) => <nav>{itemSelect}</nav>,
+}));
+
+vi.mock('@/pages/automation/project/components/project-header/components/ProjectItemSelect', () => ({
+    default: ({currentAppId, currentLabel}: {currentAppId?: string; currentLabel?: string}) => (
+        <span>{`Switcher at app ${currentAppId}: ${currentLabel}`}</span>
+    ),
+}));
+
+vi.mock('@/pages/automation/apps/components/AppStatusSwitch', () => ({
+    default: () => <div>Status switch</div>,
+}));
+
+vi.mock('@/pages/automation/apps/components/AppDraftPanel', () => ({
+    default: ({canDeploy}: {canDeploy: boolean}) => <div>{`Draft panel, can deploy: ${canDeploy}`}</div>,
+}));
+
+vi.mock('@/pages/automation/apps/components/AppDeleteDialog', () => ({
+    default: ({onDeleted}: {onDeleted: () => void}) => <button onClick={onDeleted}>Confirm delete</button>,
+}));
+
+vi.mock('@/pages/automation/apps/components/AppNeedsEditor', () => ({
+    default: function NeedsEditor({app}: {app: {id: string}}) {
+        const [editedAppId, setEditedAppId] = useState<string | undefined>();
+
+        return (
+            <div>
+                <div>Needs editor</div>
+
+                <button onClick={() => setEditedAppId(app.id)}>Edit needs</button>
+
+                {editedAppId && <p>{`Unsaved needs of app ${editedAppId}`}</p>}
+            </div>
+        );
+    },
+}));
+
+vi.mock('@/pages/automation/apps/components/AppPreviewTab', () => ({
+    default: () => <div>Preview choices</div>,
+}));
+
+vi.mock('@/pages/automation/apps/components/AppVersionsTab', () => ({
+    default: () => <div>Versions list</div>,
+}));
+
+vi.mock('@/pages/automation/apps/components/AppActivityTab', () => ({
+    default: ({appInstance}: {appInstance: {id: string}}) => <div>{`Activity of ${appInstance.id}`}</div>,
 }));
 
 const renderPage = () =>
     render(
         <TooltipProvider>
-            <MemoryRouter initialEntries={['/automation/apps/5']}>
+            <MemoryRouter initialEntries={['/automation/projects/3/apps/5']}>
+                <Link to="/automation/projects/3/apps/6">Other app</Link>
+
                 <Routes>
-                    <Route element={<AppDetail />} path="/automation/apps/:id" />
+                    <Route element={<AppDetail />} path="/automation/projects/:projectId/apps/:appId" />
                 </Routes>
             </MemoryRouter>
         </TooltipProvider>
@@ -102,125 +126,92 @@ const renderPage = () =>
 describe('AppDetail', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-
-        hoisted.canDeploy = true;
-        hoisted.extraInstances = [];
-        hoisted.scopes = [];
-        hoisted.useAppInstanceVersionsQueryMock.mockReturnValue({
-            data: {appInstanceVersions: [{createdDate: '2026-11-12T10:00:00Z', id: '3', name: 'v3'}]},
-            isLoading: false,
-        });
-
-        environmentStore.setState({currentEnvironmentId: 2});
-
         windowResizeObserver();
         mockScrollIntoView();
+
+        hoisted.kind = 'BYTECHEF';
+        hoisted.scopes = ['APP_VIEW', 'APP_MANAGE'];
     });
 
-    it('lists the workspace apps in the left sidebar with the open app current', () => {
+    it('opens the app inside its project with the project sidebar and switcher', () => {
         renderPage();
 
-        expect(screen.getByPlaceholderText('Search apps...')).toBeInTheDocument();
-        expect(screen.getByRole('link', {name: 'group-crm'})).toHaveAttribute('aria-current', 'page');
-        expect(screen.getByRole('link', {name: 'billing-portal'})).toHaveAttribute('href', '/automation/apps/6');
+        expect(screen.getByText('Sidebar of project 3 at app 5')).toBeInTheDocument();
+        expect(screen.getByText('Switcher at app 5: Invoice approvals')).toBeInTheDocument();
     });
 
-    it('offers New App in the left sidebar only with APP_MANAGE', () => {
-        const {unmount} = renderPage();
-
-        expect(screen.queryByRole('button', {name: 'New App'})).not.toBeInTheDocument();
-
-        unmount();
-
-        hoisted.scopes = [APP_MANAGE_SCOPE];
-
+    it('shows the draft first, and the needs, preview, versions and activity on their tabs', async () => {
         renderPage();
 
-        expect(screen.getByRole('button', {name: 'New App'})).toBeInTheDocument();
+        expect(screen.getByText('Draft panel, can deploy: false')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Needs'}));
+
+        expect(screen.getByText('Needs editor')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Preview'}));
+
+        expect(screen.getByText('Preview choices')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Versions'}));
+
+        expect(screen.getByText('Versions list')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Activity'}));
+
+        expect(screen.getByText('Activity of 77')).toBeInTheDocument();
     });
 
-    it('offers Deploy on the deployments tab to an owner with APP_DEPLOY in the instance workspace', async () => {
-        const useAppDeployScopes = (await import('@/pages/automation/apps/hooks/useAppDeployScopes')).default;
+    it('reads the scopes of the Development environment, where the draft and the preview live', () => {
+        hoisted.scopes = ['APP_VIEW', 'APP_MANAGE', 'APP_DEPLOY'];
 
         renderPage();
 
-        await userEvent.click(screen.getByRole('tab', {name: /Deployments/}));
-
-        expect(await screen.findByRole('button', {name: 'Deploy'})).toBeEnabled();
-        expect(vi.mocked(useAppDeployScopes)).toHaveBeenCalledWith([{environmentId: '2', workspaceId: '7'}]);
-        expect(hoisted.useAppInstanceVersionsQueryMock).toHaveBeenCalledWith(
-            {appInstanceId: '21', limit: 50},
-            expect.objectContaining({enabled: true})
+        expect(vi.mocked(useMyWorkspaceScopesQuery)).toHaveBeenCalledWith(
+            {environment: 'DEVELOPMENT', workspaceId: '7'},
+            {enabled: true}
         );
+        expect(screen.getByText('Draft panel, can deploy: true')).toBeInTheDocument();
+        expect(vi.mocked(useAppPreviewQuery)).toHaveBeenLastCalledWith({appId: '5'}, {enabled: true});
     });
 
-    it('hides Deploy on the deployments tab without APP_DEPLOY', async () => {
-        hoisted.canDeploy = false;
+    it('shows someone without APP_MANAGE the versions, and asks the server for nothing it would refuse', () => {
+        hoisted.scopes = ['APP_VIEW'];
 
         renderPage();
 
-        await userEvent.click(screen.getByRole('tab', {name: /Deployments/}));
-
-        expect(await screen.findByRole('heading', {name: 'No deployments yet'})).toBeInTheDocument();
-        expect(screen.queryByRole('button', {name: 'Deploy'})).not.toBeInTheDocument();
+        expect(screen.getByText('Versions list')).toBeInTheDocument();
+        expect(screen.getByText(/Only people who can manage apps in Development/)).toBeInTheDocument();
+        expect(screen.queryByRole('tab', {name: 'Draft'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab', {name: 'Needs'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab', {name: 'Preview'})).not.toBeInTheDocument();
+        expect(screen.queryByText(/Draft panel/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'App actions'})).not.toBeInTheDocument();
+        expect(vi.mocked(useAppPreviewQuery)).not.toHaveBeenCalledWith({appId: '5'}, {enabled: true});
     });
 
-    it('keeps Edit and Delete in the header actions menu', async () => {
-        const {useMyWorkspaceScopesQuery} = await import('@/shared/middleware/graphql');
-
-        vi.mocked(useMyWorkspaceScopesQuery).mockReturnValue({
-            data: {myWorkspaceScopes: [APP_MANAGE_SCOPE]},
-        } as never);
-
+    it('carries nothing over to another app that is already cached', async () => {
         renderPage();
 
-        expect(screen.queryByRole('button', {name: 'Edit'})).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', {name: 'Delete'})).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole('tab', {name: 'Needs'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Edit needs'}));
+
+        expect(screen.getByText('Unsaved needs of app 5')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('link', {name: 'Other app'}));
+
+        expect(screen.getByText('Switcher at app 6: Invoice approvals')).toBeInTheDocument();
+        expect(screen.getByText('Needs editor')).toBeInTheDocument();
+        expect(screen.queryByText(/Unsaved needs/)).not.toBeInTheDocument();
+    });
+
+    it('goes back to the project of the app after deleting it', async () => {
+        renderPage();
 
         await userEvent.click(screen.getByRole('button', {name: 'App actions'}));
+        await userEvent.click(await screen.findByRole('menuitem', {name: 'Delete'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Confirm delete'}));
 
-        expect(await screen.findByRole('menuitem', {name: 'Edit'})).toBeInTheDocument();
-        expect(screen.getByRole('menuitem', {name: 'Delete'})).toBeInTheDocument();
-
-        vi.mocked(useMyWorkspaceScopesQuery).mockReturnValue({data: {myWorkspaceScopes: []}} as never);
-    });
-
-    it('shows only the instances of the environment chosen in the sidebar', async () => {
-        renderPage();
-
-        await userEvent.click(screen.getByRole('tab', {name: /Instances/}));
-
-        expect(await screen.findByText('crm-prod')).toBeInTheDocument();
-        expect(screen.queryByText('crm-dev')).not.toBeInTheDocument();
-    });
-
-    it('skips the instance picker and the deployment summary while the environment has one instance', async () => {
-        renderPage();
-
-        await userEvent.click(screen.getByRole('tab', {name: /Connections/}));
-
-        expect(screen.queryByRole('combobox', {name: 'Instance'})).not.toBeInTheDocument();
-        expect(screen.queryByText('No deployments yet')).not.toBeInTheDocument();
-    });
-
-    it('names the instance in the picker without its environment', async () => {
-        hoisted.extraInstances = [
-            {
-                deploymentConnectionId: null,
-                deploymentProviderAvailable: false,
-                environmentId: '2',
-                hostingTarget: 'SELF_HOSTED',
-                id: '22',
-                name: 'crm-staging',
-                status: 'ACTIVE',
-                workspaceId: '7',
-            },
-        ];
-
-        renderPage();
-
-        await userEvent.click(screen.getByRole('tab', {name: /Connections/}));
-
-        expect(await screen.findByRole('combobox', {name: 'Instance'})).toHaveTextContent(/^crm-prod \(Active\)$/);
+        expect(hoisted.navigate).toHaveBeenCalledWith('/automation/projects/3/project-workflows/31');
     });
 });
