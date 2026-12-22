@@ -39,6 +39,6 @@ public class OrganizationTemplateFileStorageImpl implements OrganizationTemplate
 
     @Override
     public FileEntry storeFileContent(String filename, byte[] data) {
-        return fileStorageService.storeFileContent(ORGANIZATION_TEMPLATES_DIR, filename, data);
+        return fileStorageService.storeFileContent(ORGANIZATION_TEMPLATES_DIR, filename, data, true);
     }
 }
