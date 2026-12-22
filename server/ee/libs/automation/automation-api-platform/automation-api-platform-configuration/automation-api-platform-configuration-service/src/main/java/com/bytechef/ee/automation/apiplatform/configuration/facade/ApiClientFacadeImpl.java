@@ -7,9 +7,12 @@
 
 package com.bytechef.ee.automation.apiplatform.configuration.facade;
 
+import com.bytechef.ee.automation.apiplatform.configuration.audit.ApiClientAuditEvents;
 import com.bytechef.ee.automation.apiplatform.configuration.domain.ApiClient;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiClientService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.audit.AuditData;
+import com.bytechef.platform.audit.Audited;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,11 +37,17 @@ public class ApiClientFacadeImpl implements ApiClientFacade {
     }
 
     @Override
+    @Audited(event = ApiClientAuditEvents.API_CLIENT_CREATED, data = {
+        @AuditData(key = "name", value = "#apiClient.name")
+    })
     public String create(ApiClient apiClient) {
         return apiClientService.create(apiClient);
     }
 
     @Override
+    @Audited(event = ApiClientAuditEvents.API_CLIENT_DELETED, data = {
+        @AuditData(key = "apiClientId", value = "#id")
+    })
     @PreAuthorize("isResourceOwner(#id, 'ApiClient')")
     public void delete(long id) {
         apiClientService.delete(id);
@@ -57,6 +66,10 @@ public class ApiClientFacadeImpl implements ApiClientFacade {
     }
 
     @Override
+    @Audited(event = ApiClientAuditEvents.API_CLIENT_UPDATED, data = {
+        @AuditData(key = "apiClientId", value = "#apiClient.id"),
+        @AuditData(key = "name", value = "#apiClient.name")
+    })
     @PreAuthorize("isResourceOwner(#apiClient.id, 'ApiClient')")
     public ApiClient update(ApiClient apiClient) {
         return apiClientService.update(apiClient);
