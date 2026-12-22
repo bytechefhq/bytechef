@@ -88,20 +88,18 @@ const AppActivityLogList = ({appId, appInstance}: AppActivityLogListProps) => {
 
     return (
         <>
-            {isLoading && <div className="p-4 text-sm text-content-neutral-secondary">Loading...</div>}
+            {isLoading && <div className="text-sm text-content-neutral-secondary">Loading...</div>}
 
             {!isLoading && error && loadedLogs.length === 0 && (
-                <div className="p-4 text-sm text-content-destructive">
-                    The activity of this app could not be loaded.
-                </div>
+                <div className="text-sm text-content-destructive">The activity of this app could not be loaded.</div>
             )}
 
             {!isLoading && !error && loadedLogs.length === 0 && <AppActivityEmptyState appInstance={appInstance} />}
 
             {loadedLogs.length > 0 && (
                 <>
-                    <p className="flex min-h-9 items-center text-sm text-content-neutral-secondary">
-                        {`The invocations of the selected instance of this app, in the ${getEnvironmentName(appInstance)} environment.`}
+                    <p className="text-sm text-content-neutral-secondary">
+                        {`The calls that the preview of this app made, in the ${getEnvironmentName(appInstance)} environment.`}
                     </p>
 
                     <ExternalInvocationsTable externalInvocationLogs={loadedLogs} onViewJob={handleViewJob} showUser />

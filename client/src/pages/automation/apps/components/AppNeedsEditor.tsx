@@ -1,0 +1,664 @@
+import Button from '@/components/Button/Button';
+import ComboBox from '@/components/ComboBox/ComboBox';
+import {Input} from '@/components/Input/Input';
+import PageLoader from '@/components/PageLoader';
+import Switch from '@/components/Switch/Switch';
+import {Checkbox} from '@/components/ui/checkbox';
+import {Label} from '@/components/ui/label';
+import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import AppNeedChangeList from '@/pages/automation/apps/components/AppNeedChangeList';
+import {APP_DATA_TABLE_OPERATIONS, APP_DATA_TABLE_OPERATION_LABELS} from '@/pages/automation/apps/constants';
+import useAppWorkflowNames, {AppWorkflowItemI} from '@/pages/automation/apps/hooks/useAppWorkflowNames';
+import {
+    APP_NEED_GROUP_LABELS,
+    APP_PROXY_METHODS,
+    AppApiCollectionNeedType,
+    AppConnectionNeedType,
+    AppNeedGroupType,
+    AppNeedsType,
+    AppTableNeedType,
+    AppWorkflowNeedType,
+    EMPTY_APP_NEEDS,
+    diffAppNeeds,
+    getAllowedNeedGroups,
+    toAppNeedsInput,
+    validateAppNeeds,
+} from '@/pages/automation/apps/utils/appNeeds';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import {
+    AppKind,
+    useAppComponentOperationsQuery,
+    useAppDraftQuery,
+    useDataTablesQuery,
+    useUpdateAppNeedsMutation,
+} from '@/shared/middleware/graphql';
+import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
+import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
+import {useQueryClient} from '@tanstack/react-query';
+import {TrashIcon} from 'lucide-react';
+import {ReactNode, useMemo, useState} from 'react';
+
+const ADD_NEED_LABELS: Record<AppNeedGroupType, string> = {
+    apiCollections: 'Add API collection',
+    connections: 'Add connection',
+    tables: 'Add data table',
+    workflows: 'Add workflow',
+};
+
+const NEW_NEEDS: {[GroupType in AppNeedGroupType]: AppNeedsType[GroupType][number]} = {
+    apiCollections: {endpoints: [], key: '', name: ''},
+    connections: {
+        actionNames: [],
+        componentName: '',
+        connectionVersion: 1,
+        key: '',
+        proxyAllowedMethods: [],
+        proxyEnabled: false,
+        toolNames: [],
+    },
+    tables: {
+        columns: [],
+        key: '',
+        operations: [],
+        ownerColumn: null,
+        serverSetValues: [],
+        tableName: '',
+        writableColumns: [],
+    },
+    workflows: {inputSchema: null, key: '', outputSchema: null, projectUuid: '', workflowUuid: ''},
+};
+
+const toggleValue = (values: string[], value: string, checked: boolean) =>
+    checked ? [...values, value] : values.filter((existingValue) => existingValue !== value);
+
+interface CheckboxFieldProps {
+    ariaLabel?: string;
+    checked: boolean;
+    id: string;
+    label: string;
+    onCheckedChange: (checked: boolean) => void;
+}
+
+const CheckboxField = ({ariaLabel, checked, id, label, onCheckedChange}: CheckboxFieldProps) => (
+    <div className="flex items-center gap-2">
+        <Checkbox
+            aria-label={ariaLabel}
+            checked={checked}
+            id={id}
+            onCheckedChange={(nextChecked) => onCheckedChange(nextChecked === true)}
+        />
+
+        <Label className="font-normal" htmlFor={id}>
+            {label}
+        </Label>
+    </div>
+);
+
+interface NeedFieldsetProps {
+    children: ReactNode;
+    needKey: string;
+    onKeyChange: (key: string) => void;
+    onRemove: () => void;
+}
+
+const NeedFieldset = ({children, needKey, onKeyChange, onRemove}: NeedFieldsetProps) => (
+    <li className="space-y-3 rounded-md border border-stroke-neutral-secondary p-3">
+        <div className="flex items-end gap-2">
+            <fieldset className="flex-1 space-y-1 border-0 p-0">
+                <Label>Key</Label>
+
+                <Input aria-label="Key" onChange={(event) => onKeyChange(event.target.value)} value={needKey} />
+            </fieldset>
+
+            <Button aria-label="Remove need" icon={<TrashIcon />} onClick={onRemove} size="icon" variant="ghost" />
+        </div>
+
+        {children}
+    </li>
+);
+
+interface NeedEditorProps<NeedType> {
+    idPrefix: string;
+    need: NeedType;
+    onChange: (need: NeedType) => void;
+    workspaceId: string;
+}
+
+const TableNeedEditor = ({idPrefix, need, onChange, workspaceId}: NeedEditorProps<AppTableNeedType>) => {
+    const {data} = useDataTablesQuery({environmentId: String(DEVELOPMENT_ENVIRONMENT), workspaceId});
+
+    const dataTables = useMemo(() => data?.dataTables ?? [], [data]);
+
+    const dataTableItems = useMemo(
+        () => dataTables.map((dataTable) => ({label: dataTable.baseName, value: dataTable.baseName})),
+        [dataTables]
+    );
+
+    return (
+        <>
+            <fieldset className="space-y-1 border-0 p-0">
+                <Label>Data table</Label>
+
+                <ComboBox
+                    aria-label="Data table"
+                    items={dataTableItems}
+                    onChange={(item) => {
+                        const dataTable = dataTables.find((table) => table.baseName === item?.value);
+
+                        if (dataTable) {
+                            const columnNames = dataTable.columns.map((column) => column.name);
+
+                            onChange({
+                                ...need,
+                                columns: dataTable.columns.map((column) => ({name: column.name, type: column.type})),
+                                ownerColumn: null,
+                                serverSetValues: need.serverSetValues.filter((serverSetValue) =>
+                                    columnNames.includes(serverSetValue.column)
+                                ),
+                                tableName: dataTable.baseName,
+                                writableColumns: [],
+                            });
+                        }
+                    }}
+                    value={need.tableName || undefined}
+                />
+            </fieldset>
+
+            <fieldset className="space-y-1 border-0 p-0">
+                <legend className="text-sm font-medium">Operations</legend>
+
+                <div className="flex flex-wrap gap-4">
+                    {APP_DATA_TABLE_OPERATIONS.map((operation) => (
+                        <CheckboxField
+                            checked={need.operations.includes(operation)}
+                            id={`${idPrefix}-operation-${operation}`}
+                            key={operation}
+                            label={APP_DATA_TABLE_OPERATION_LABELS[operation]}
+                            onCheckedChange={(checked) =>
+                                onChange({
+                                    ...need,
+                                    operations: APP_DATA_TABLE_OPERATIONS.filter((tableOperation) =>
+                                        tableOperation === operation
+                                            ? checked
+                                            : need.operations.includes(tableOperation)
+                                    ),
+                                })
+                            }
+                        />
+                    ))}
+                </div>
+            </fieldset>
+
+            {need.columns.length > 0 && (
+                <fieldset className="space-y-1 border-0 p-0">
+                    <legend className="text-sm font-medium">Columns the app can write</legend>
+
+                    <div className="flex flex-wrap gap-4">
+                        {need.columns.map((column) => (
+                            <CheckboxField
+                                ariaLabel={`Writable ${column.name}`}
+                                checked={need.writableColumns.includes(column.name)}
+                                id={`${idPrefix}-writable-${column.name}`}
+                                key={column.name}
+                                label={column.name}
+                                onCheckedChange={(checked) =>
+                                    onChange({
+                                        ...need,
+                                        writableColumns: toggleValue(need.writableColumns, column.name, checked),
+                                    })
+                                }
+                            />
+                        ))}
+                    </div>
+                </fieldset>
+            )}
+
+            {need.columns.length > 0 && (
+                <fieldset className="max-w-sm space-y-1 border-0 p-0">
+                    <Label>Owner column</Label>
+
+                    <ComboBox
+                        aria-label="Owner column"
+                        items={[
+                            {label: 'None', value: ''},
+                            ...need.columns.map((column) => ({label: column.name, value: column.name})),
+                        ]}
+                        onChange={(item) => onChange({...need, ownerColumn: item?.value || null})}
+                        value={need.ownerColumn ?? ''}
+                    />
+                </fieldset>
+            )}
+
+            {need.serverSetValues.length > 0 && (
+                <p className="text-sm text-content-neutral-secondary">
+                    {`Set by the server: ${need.serverSetValues.map((serverSetValue) => serverSetValue.column).join(', ')}`}
+                </p>
+            )}
+        </>
+    );
+};
+
+interface WorkflowNeedEditorProps extends Omit<NeedEditorProps<AppWorkflowNeedType>, 'workspaceId'> {
+    workflowItems: AppWorkflowItemI[];
+}
+
+const WorkflowNeedEditor = ({need, onChange, workflowItems}: WorkflowNeedEditorProps) => {
+    return (
+        <fieldset className="space-y-1 border-0 p-0">
+            <Label>Workflow</Label>
+
+            <ComboBox
+                aria-label="Workflow"
+                items={workflowItems}
+                onChange={(item) => {
+                    if (item) {
+                        onChange({
+                            ...need,
+                            ...(item.value === need.workflowUuid ? {} : {inputSchema: null, outputSchema: null}),
+                            projectUuid: item.projectUuid as string,
+                            workflowUuid: item.value,
+                        });
+                    }
+                }}
+                value={need.workflowUuid || undefined}
+            />
+        </fieldset>
+    );
+};
+
+const ConnectionNeedEditor = ({idPrefix, need, onChange, workspaceId}: NeedEditorProps<AppConnectionNeedType>) => {
+    const {data: connections} = useGetWorkspaceConnectionsQuery({
+        environmentId: DEVELOPMENT_ENVIRONMENT,
+        id: Number(workspaceId),
+    });
+
+    const {data: componentDefinitions} = useGetComponentDefinitionsQuery({connectionDefinitions: true});
+
+    const componentVersion = Math.max(
+        0,
+        ...(componentDefinitions ?? [])
+            .filter((componentDefinition) => componentDefinition.name === need.componentName)
+            .map((componentDefinition) => componentDefinition.version)
+    );
+
+    const {data: operationsData} = useAppComponentOperationsQuery(
+        {componentName: need.componentName, componentVersion},
+        {enabled: !!need.componentName && componentVersion > 0}
+    );
+
+    const connectionItems = useMemo(
+        () =>
+            (connections ?? []).map((connection) => ({
+                componentName: connection.componentName,
+                connectionVersion: connection.connectionVersion,
+                label: `${connection.name} (${connection.componentName})`,
+                value: String(connection.id),
+            })),
+        [connections]
+    );
+
+    const selectedConnection = connectionItems.find(
+        (item) => item.componentName === need.componentName && item.connectionVersion === need.connectionVersion
+    );
+
+    const actionNames = operationsData?.appComponentOperations.actionNames ?? [];
+    const toolNames = operationsData?.appComponentOperations.toolNames ?? [];
+
+    return (
+        <>
+            <fieldset className="space-y-1 border-0 p-0">
+                <Label>Connection</Label>
+
+                <ComboBox
+                    aria-label="Connection"
+                    items={connectionItems}
+                    onChange={(item) => {
+                        if (item) {
+                            onChange({
+                                ...need,
+                                actionNames: [],
+                                componentName: item.componentName as string,
+                                connectionVersion: item.connectionVersion as number,
+                                toolNames: [],
+                            });
+                        }
+                    }}
+                    value={selectedConnection?.value}
+                />
+            </fieldset>
+
+            {actionNames.length > 0 && (
+                <fieldset className="space-y-1 border-0 p-0">
+                    <legend className="text-sm font-medium">Actions</legend>
+
+                    <div className="flex flex-wrap gap-4">
+                        {actionNames.map((actionName) => (
+                            <CheckboxField
+                                ariaLabel={`Action ${actionName}`}
+                                checked={need.actionNames.includes(actionName)}
+                                id={`${idPrefix}-action-${actionName}`}
+                                key={actionName}
+                                label={actionName}
+                                onCheckedChange={(checked) =>
+                                    onChange({...need, actionNames: toggleValue(need.actionNames, actionName, checked)})
+                                }
+                            />
+                        ))}
+                    </div>
+                </fieldset>
+            )}
+
+            {toolNames.length > 0 && (
+                <fieldset className="space-y-1 border-0 p-0">
+                    <legend className="text-sm font-medium">Tools</legend>
+
+                    <div className="flex flex-wrap gap-4">
+                        {toolNames.map((toolName) => (
+                            <CheckboxField
+                                ariaLabel={`Tool ${toolName}`}
+                                checked={need.toolNames.includes(toolName)}
+                                id={`${idPrefix}-tool-${toolName}`}
+                                key={toolName}
+                                label={toolName}
+                                onCheckedChange={(checked) =>
+                                    onChange({...need, toolNames: toggleValue(need.toolNames, toolName, checked)})
+                                }
+                            />
+                        ))}
+                    </div>
+                </fieldset>
+            )}
+
+            <Switch
+                checked={need.proxyEnabled}
+                label="Let the app call the API of the connection through ByteChef"
+                onCheckedChange={(checked) => onChange({...need, proxyEnabled: checked})}
+            />
+
+            {need.proxyEnabled && (
+                <fieldset className="space-y-1 border-0 p-0">
+                    <legend className="text-sm font-medium">Allowed methods</legend>
+
+                    <div className="flex flex-wrap gap-4">
+                        {APP_PROXY_METHODS.map((method) => (
+                            <CheckboxField
+                                ariaLabel={`Method ${method}`}
+                                checked={need.proxyAllowedMethods.includes(method)}
+                                id={`${idPrefix}-method-${method}`}
+                                key={method}
+                                label={method}
+                                onCheckedChange={(checked) =>
+                                    onChange({
+                                        ...need,
+                                        proxyAllowedMethods: APP_PROXY_METHODS.filter((proxyMethod) =>
+                                            proxyMethod === method
+                                                ? checked
+                                                : need.proxyAllowedMethods.includes(proxyMethod)
+                                        ),
+                                    })
+                                }
+                            />
+                        ))}
+                    </div>
+                </fieldset>
+            )}
+        </>
+    );
+};
+
+const ApiCollectionNeedEditor = ({
+    idPrefix,
+    need,
+    onChange,
+    workspaceId,
+}: NeedEditorProps<AppApiCollectionNeedType>) => {
+    const {data: apiCollections} = useGetApiCollectionsQuery({
+        environmentId: DEVELOPMENT_ENVIRONMENT,
+        id: Number(workspaceId),
+    });
+
+    const apiCollectionItems = useMemo(
+        () => (apiCollections ?? []).map((apiCollection) => ({label: apiCollection.name, value: apiCollection.name})),
+        [apiCollections]
+    );
+
+    const endpointNames = useMemo(
+        () =>
+            (apiCollections ?? [])
+                .find((apiCollection) => apiCollection.name === need.name)
+                ?.endpoints?.flatMap((endpoint) => (endpoint.name ? [endpoint.name] : [])) ?? [],
+        [apiCollections, need.name]
+    );
+
+    return (
+        <>
+            <fieldset className="space-y-1 border-0 p-0">
+                <Label>API collection</Label>
+
+                <ComboBox
+                    aria-label="API collection"
+                    items={apiCollectionItems}
+                    onChange={(item) => {
+                        if (item) {
+                            onChange({...need, endpoints: [], name: item.value});
+                        }
+                    }}
+                    value={need.name || undefined}
+                />
+            </fieldset>
+
+            {endpointNames.length > 0 && (
+                <fieldset className="space-y-1 border-0 p-0">
+                    <legend className="text-sm font-medium">Endpoints</legend>
+
+                    <div className="flex flex-wrap gap-4">
+                        {endpointNames.map((endpointName) => (
+                            <CheckboxField
+                                ariaLabel={`Endpoint ${endpointName}`}
+                                checked={need.endpoints.includes(endpointName)}
+                                id={`${idPrefix}-endpoint-${endpointName}`}
+                                key={endpointName}
+                                label={endpointName}
+                                onCheckedChange={(checked) =>
+                                    onChange({...need, endpoints: toggleValue(need.endpoints, endpointName, checked)})
+                                }
+                            />
+                        ))}
+                    </div>
+                </fieldset>
+            )}
+        </>
+    );
+};
+
+interface AppNeedsEditorProps {
+    app: {id: string; kind: AppKind; projectId: string; workspaceId: string};
+}
+
+const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
+    const [editedNeeds, setEditedNeeds] = useState<AppNeedsType | undefined>();
+    const [errors, setErrors] = useState<string[]>([]);
+
+    const queryClient = useQueryClient();
+
+    const {data, error, isLoading} = useAppDraftQuery({appId: app.id});
+
+    const {workflowItems, workflowLabel} = useAppWorkflowNames(app.workspaceId);
+
+    const updateAppNeedsMutation = useUpdateAppNeedsMutation({
+        onSuccess: () => {
+            setEditedNeeds(undefined);
+
+            void queryClient.invalidateQueries({queryKey: ['appDraft']});
+            void queryClient.invalidateQueries({queryKey: ['projectAppPublishReview']});
+            void queryClient.invalidateQueries({queryKey: ['appPreview']});
+        },
+    });
+
+    const draftNeeds = data?.appDraft.needs;
+
+    const acceptedNeeds = data?.appDraft.acceptedNeeds;
+
+    const needs = editedNeeds ?? draftNeeds ?? EMPTY_APP_NEEDS;
+
+    const savedChanges = useMemo(
+        () => (editedNeeds ? diffAppNeeds(acceptedNeeds, editedNeeds, {workflowLabel}) : []),
+        [acceptedNeeds, editedNeeds, workflowLabel]
+    );
+
+    const allowedGroups = getAllowedNeedGroups(app.kind);
+
+    const updateNeed = <GroupType extends AppNeedGroupType>(
+        group: GroupType,
+        index: number,
+        need?: AppNeedsType[GroupType][number]
+    ) => {
+        const groupNeeds = [...needs[group]] as AppNeedsType[GroupType][number][];
+
+        if (need) {
+            groupNeeds[index] = need;
+        } else {
+            groupNeeds.splice(index, 1);
+        }
+
+        setEditedNeeds({...needs, [group]: groupNeeds});
+    };
+
+    const addNeed = (group: AppNeedGroupType) =>
+        setEditedNeeds({...needs, [group]: [...needs[group], NEW_NEEDS[group]]});
+
+    const saveNeeds = () => {
+        const validationErrors = validateAppNeeds(app.kind, needs);
+
+        setErrors(validationErrors);
+
+        if (validationErrors.length === 0) {
+            updateAppNeedsMutation.mutate({appId: app.id, needs: toAppNeedsInput(needs)});
+        }
+    };
+
+    const renderNeedEditor = (group: AppNeedGroupType, need: AppNeedsType[AppNeedGroupType][number], index: number) => {
+        const idPrefix = `app-need-${group}-${index}`;
+
+        const onChange = (changedNeed: AppNeedsType[AppNeedGroupType][number]) => updateNeed(group, index, changedNeed);
+
+        if (group === 'tables') {
+            return (
+                <TableNeedEditor
+                    idPrefix={idPrefix}
+                    need={need as AppTableNeedType}
+                    onChange={onChange}
+                    workspaceId={app.workspaceId}
+                />
+            );
+        }
+
+        if (group === 'workflows') {
+            return (
+                <WorkflowNeedEditor
+                    idPrefix={idPrefix}
+                    need={need as AppWorkflowNeedType}
+                    onChange={onChange}
+                    workflowItems={workflowItems}
+                />
+            );
+        }
+
+        if (group === 'connections') {
+            return (
+                <ConnectionNeedEditor
+                    idPrefix={idPrefix}
+                    need={need as AppConnectionNeedType}
+                    onChange={onChange}
+                    workspaceId={app.workspaceId}
+                />
+            );
+        }
+
+        return (
+            <ApiCollectionNeedEditor
+                idPrefix={idPrefix}
+                need={need as AppApiCollectionNeedType}
+                onChange={onChange}
+                workspaceId={app.workspaceId}
+            />
+        );
+    };
+
+    return (
+        <PageLoader errors={[error as Error | null]} loading={isLoading}>
+            <div className="flex flex-col gap-6">
+                <p className="text-sm text-content-neutral-secondary">
+                    Needs say what the app asks of ByteChef. Saving accepts the needs: the preview uses them at once,
+                    and the next publish of the project publishes them.
+                </p>
+
+                {allowedGroups.map((group) => (
+                    <section aria-label={APP_NEED_GROUP_LABELS[group]} className="space-y-2" key={group}>
+                        <h2 className="text-sm font-semibold">{`${APP_NEED_GROUP_LABELS[group]} needs`}</h2>
+
+                        {needs[group].length === 0 && <p className="text-sm text-content-neutral-secondary">None.</p>}
+
+                        <ul className="space-y-2">
+                            {needs[group].map((need, index) => (
+                                <NeedFieldset
+                                    key={index}
+                                    needKey={need.key}
+                                    onKeyChange={(key) => updateNeed(group, index, {...need, key})}
+                                    onRemove={() => updateNeed(group, index)}
+                                >
+                                    {renderNeedEditor(group, need, index)}
+                                </NeedFieldset>
+                            ))}
+                        </ul>
+
+                        <Button label={ADD_NEED_LABELS[group]} onClick={() => addNeed(group)} variant="outline" />
+                    </section>
+                ))}
+
+                {errors.length > 0 && (
+                    <ul className="space-y-1 text-sm text-content-destructive" role="alert">
+                        {errors.map((message) => (
+                            <li key={message}>{message}</li>
+                        ))}
+                    </ul>
+                )}
+
+                {editedNeeds && (
+                    <section aria-label="What saving accepts" className="space-y-2">
+                        <h2 className="text-sm font-semibold">What saving accepts</h2>
+
+                        {savedChanges.length > 0 ? (
+                            <AppNeedChangeList changes={savedChanges} />
+                        ) : (
+                            <p className="text-sm text-content-neutral-secondary">
+                                The edited needs are the ones accepted now.
+                            </p>
+                        )}
+                    </section>
+                )}
+
+                <div className="flex justify-end gap-2">
+                    {editedNeeds && (
+                        <Button
+                            label="Discard changes"
+                            onClick={() => {
+                                setEditedNeeds(undefined);
+                                setErrors([]);
+                            }}
+                            variant="outline"
+                        />
+                    )}
+
+                    <Button
+                        disabled={!editedNeeds || updateAppNeedsMutation.isPending}
+                        label="Save and accept needs"
+                        onClick={saveNeeds}
+                    />
+                </div>
+            </div>
+        </PageLoader>
+    );
+};
+
+export default AppNeedsEditor;

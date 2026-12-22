@@ -1,0 +1,27 @@
+query appPreview($appId: ID!) {
+    appPreview(appId: $appId) {
+        ...AppPreviewFields
+    }
+}
+
+fragment AppPreviewFields on AppPreview {
+    appInstance {
+        id
+        environmentId
+        workspaceId
+        secretKeyHint
+        secretKeyLastUsedDate
+        userAuthMode
+    }
+    workflowProjectDeploymentId
+    choices {
+        appInstanceId
+        needs {
+            kind
+            key
+            needHash
+            fillingId
+        }
+    }
+    missingNeeds
+}

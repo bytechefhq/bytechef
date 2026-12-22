@@ -1,0 +1,5 @@
+mutation confirmAppNeeds($appInstanceId: ID!, $projectVersion: Int!, $choices: AppNeedChoicesInput!) {
+    confirmAppNeeds(appInstanceId: $appInstanceId, projectVersion: $projectVersion, choices: $choices) {
+        ...AppConfirmedNeedsFields
+    }
+}

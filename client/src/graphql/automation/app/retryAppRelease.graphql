@@ -1,0 +1,6 @@
+mutation retryAppRelease($appInstanceId: ID!) {
+    retryAppRelease(appInstanceId: $appInstanceId) {
+        id
+        status
+    }
+}

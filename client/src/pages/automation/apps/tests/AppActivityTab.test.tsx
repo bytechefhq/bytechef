@@ -129,7 +129,7 @@ describe('AppActivityTab', () => {
         renderTab();
 
         expect(
-            screen.getByText('The invocations of the selected instance of this app, in the Production environment.')
+            screen.getByText('The calls that the preview of this app made, in the Production environment.')
         ).toBeInTheDocument();
     });
 

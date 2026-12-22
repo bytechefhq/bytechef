@@ -1,4 +1,5 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {
     act,
@@ -164,7 +165,15 @@ describe('Portal', () => {
         renderPortal();
 
         expect(await screen.findByText('No Apps Yet')).toBeInTheDocument();
-        expect(screen.getByText(/once an administrator marks them discoverable/)).toBeInTheDocument();
+        expect(screen.getByText(/has "Show in App Portal" turned on/)).toBeInTheDocument();
+    });
+
+    it('explains in Development that apps run by ByteChef need another environment', async () => {
+        environmentStore.setState({currentEnvironmentId: DEVELOPMENT_ENVIRONMENT});
+
+        renderPortal();
+
+        expect(await screen.findByText(/do not appear here in Development/)).toBeInTheDocument();
     });
 
     it('loads the apps of the current environment and refetches when the environment changes', async () => {
@@ -333,6 +342,27 @@ describe('Portal', () => {
         await waitFor(() => {
             expect(hoisted.recordAppLaunch).toHaveBeenCalledWith({appInstanceId: '102'});
         });
+    });
+
+    it('names each project deployment when one app runs twice in the environment of the same workspace', async () => {
+        hoisted.portalAppsByEnvironment['2'] = [
+            portalApp({
+                instances: [
+                    instance({id: '101', name: 'Billing Production', url: 'https://crm.example.com'}),
+                    instance({id: '102', name: 'Billing EU', url: 'https://eu.crm.example.com'}),
+                ],
+            }),
+        ];
+
+        renderPortal();
+
+        await userEvent.click(await screen.findByRole('button', {name: 'Open CRM Dashboard'}));
+
+        const dialog = await screen.findByRole('dialog');
+
+        expect(within(dialog).getByRole('button', {name: /Billing Production/})).toBeInTheDocument();
+        expect(within(dialog).getByRole('button', {name: /Billing EU/})).toBeInTheDocument();
+        expect(within(dialog).getAllByText('Sales')).toHaveLength(2);
     });
 
     it('never opens an instance whose address is not http or https', async () => {

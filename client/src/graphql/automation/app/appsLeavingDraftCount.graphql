@@ -1,0 +1,3 @@
+query appsLeavingDraftCount($projectId: ID!, $projectVersion: Int!) {
+    appsLeavingDraftCount(projectId: $projectId, projectVersion: $projectVersion)
+}

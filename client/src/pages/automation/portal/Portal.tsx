@@ -7,11 +7,18 @@ import PortalFilters from '@/pages/automation/portal/components/PortalFilters';
 import PortalInstanceSelect from '@/pages/automation/portal/components/PortalInstanceSelect';
 import usePortal from '@/pages/automation/portal/hooks/usePortal';
 import {PortalAppInstanceType, PortalAppType} from '@/pages/automation/portal/utils';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
+import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {ArrowLeftIcon, LayoutGridIcon} from 'lucide-react';
 import {useId, useMemo, useState} from 'react';
 import {useNavigate} from 'react-router-dom';
+
+const DEVELOPMENT_MESSAGE =
+    'Apps that run in ByteChef do not appear here in Development. Deploy the app to Staging or Production and switch to that environment.';
+const NO_APPS_MESSAGE =
+    'An app appears here when it is active, has "Show in App Portal" turned on and has an instance in this environment that you can open.';
 
 interface PortalSectionProps {
     onLaunch: (portalAppInstance: PortalAppInstanceType) => void;
@@ -64,6 +71,8 @@ const Portal = () => {
         setSearch,
         toggleFavorite,
     } = usePortal();
+
+    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
     const navigate = useNavigate();
 
@@ -135,7 +144,9 @@ const Portal = () => {
                 ) : (
                     <EmptyList
                         icon={<LayoutGridIcon className="size-24 text-stroke-neutral-tertiary" />}
-                        message="Apps appear here once an administrator marks them discoverable and gives you access to one of their instances."
+                        message={
+                            currentEnvironmentId === DEVELOPMENT_ENVIRONMENT ? DEVELOPMENT_MESSAGE : NO_APPS_MESSAGE
+                        }
                         title="No Apps Yet"
                     />
                 )}

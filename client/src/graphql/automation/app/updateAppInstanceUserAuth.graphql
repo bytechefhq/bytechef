@@ -12,7 +12,10 @@ mutation updateAppInstanceUserAuth($id: ID!, $userAuthMode: AppUserAuthMode!) {
         environmentId
         name
         ownerUserId
-        status
+        projectDeploymentId
+        enabled
+        inVersion
+        projectVersion
         visibility
         hostingTarget
         url

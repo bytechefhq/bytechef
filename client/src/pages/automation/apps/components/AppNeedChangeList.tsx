@@ -1,0 +1,57 @@
+import Badge from '@/components/Badge/Badge';
+import {APP_NEED_GROUP_LABELS, AppNeedChangeI, AppNeedChangeKindType} from '@/pages/automation/apps/utils/appNeeds';
+
+const CHANGE_LABELS: Record<AppNeedChangeKindType, string> = {
+    added: 'Added',
+    changed: 'Changed',
+    removed: 'Removed',
+};
+
+interface AppNeedChangeListProps {
+    changes: AppNeedChangeI[];
+    showChange?: boolean;
+}
+
+const AppNeedChangeList = ({changes, showChange = true}: AppNeedChangeListProps) => (
+    <ul className="divide-y divide-stroke-neutral-primary rounded-md border border-stroke-neutral-secondary">
+        {changes.map((change) => (
+            <li className="flex flex-col gap-1 px-3 py-2 text-sm" key={`${change.group}:${change.key}`}>
+                <div className="flex items-center gap-2">
+                    <span className="font-medium">{change.key}</span>
+
+                    <span className="text-content-neutral-secondary">{APP_NEED_GROUP_LABELS[change.group]}</span>
+
+                    {showChange && (
+                        <Badge
+                            label={CHANGE_LABELS[change.change]}
+                            styleType={change.change === 'removed' ? 'destructive-outline' : 'outline-outline'}
+                            weight="semibold"
+                        />
+                    )}
+                </div>
+
+                {change.change === 'changed' && showChange ? (
+                    <>
+                        {change.changedFields && change.changedFields.length > 0 && (
+                            <span className="text-content-neutral-secondary">{`Changed: ${change.changedFields.join(', ')}`}</span>
+                        )}
+
+                        {change.before === change.after ? (
+                            <span className="text-content-neutral-secondary">{change.after}</span>
+                        ) : (
+                            <>
+                                <span className="text-content-neutral-secondary">{`Was: ${change.before}`}</span>
+
+                                <span className="text-content-neutral-secondary">{`Now: ${change.after}`}</span>
+                            </>
+                        )}
+                    </>
+                ) : (
+                    <span className="text-content-neutral-secondary">{change.after ?? change.before}</span>
+                )}
+            </li>
+        ))}
+    </ul>
+);
+
+export default AppNeedChangeList;

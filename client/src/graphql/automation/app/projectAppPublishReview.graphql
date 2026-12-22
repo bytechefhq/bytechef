@@ -1,0 +1,12 @@
+query projectAppPublishReview($projectId: ID!) {
+    projectAppPublishReview(projectId: $projectId) {
+        appId
+        name
+        state
+        details
+        sourceSha256
+        needsSha256
+        needsAcceptedAfterSource
+        contentKey
+    }
+}
