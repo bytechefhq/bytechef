@@ -18,7 +18,7 @@ const MCP_CLIENT: ClusterElementItemType = {
 const GATE: ClusterElementItemType = {
     name: 'aiAgentUtils_1',
     parameters: {name: 'Approval gate'},
-    type: 'aiAgentUtils/v1/approvalGate',
+    type: 'aiAgentUtils/v1/approvalToolGate',
 };
 
 const GMAIL: ClusterElementItemType = {name: 'gmail_1', type: 'gmail/v1/sendEmail'};

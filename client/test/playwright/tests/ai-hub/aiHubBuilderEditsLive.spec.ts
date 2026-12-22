@@ -58,7 +58,7 @@ const EDIT_CASES: EditCaseI[] = [
     {
         expectedNodeTypes: [
             /^dateHelper\/v1\/getCurrentDate$/,
-            /^aiAgentUtils\/v1\/approvalGate$/,
+            /^aiAgentUtils\/v1\/approvalToolGate$/,
             /^slack\/v1\/sendChannelMessage$/,
         ],
         instruction:

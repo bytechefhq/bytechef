@@ -359,7 +359,7 @@ test.describe('Tool permissions of an MCP server (#7805)', () => {
                     tools: [{name: 'mcpClient_1', parameters: {...PERMISSIONS, writeToolsPermission: 'ask'}}],
                 },
                 name: 'aiAgentUtils_1',
-                type: 'aiAgentUtils/v1/approvalGate',
+                type: 'aiAgentUtils/v1/approvalToolGate',
             },
         ]);
 

@@ -47,10 +47,10 @@ const AGENT_WITH_SAME_NAMED_APPROVAL_CHANNEL: WorkflowDefinitionType = {
                                 },
                             ],
                         },
-                        label: 'Approval Gate',
-                        name: 'approvalGate_1',
+                        label: 'Approval Tool Gate',
+                        name: 'approvalToolGate_1',
                         parameters: {name: 'slackGate'},
-                        type: 'aiAgentUtils/v1/approvalGate',
+                        type: 'aiAgentUtils/v1/approvalToolGate',
                     },
                 ],
             },
@@ -120,7 +120,7 @@ test.describe('Workflow editor cluster element layout', () => {
 
             await expect(page.getByLabel(`${SHARED_NODE_NAME} node`, {exact: true}).first()).toBeVisible();
 
-            for (const clusterElementName of ['model_1', 'approvalGate_1', 'sendChannelMessage_1']) {
+            for (const clusterElementName of ['model_1', 'approvalToolGate_1', 'sendChannelMessage_1']) {
                 await expect(page.getByLabel(`${clusterElementName} node`, {exact: true})).toBeVisible();
             }
 

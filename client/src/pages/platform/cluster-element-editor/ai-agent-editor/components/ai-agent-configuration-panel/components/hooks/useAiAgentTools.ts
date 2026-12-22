@@ -6,7 +6,7 @@ import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {NodeDataType} from '@/shared/types';
 import {useMemo} from 'react';
 
-const APPROVAL_GATE = 'approvalGate';
+const APPROVAL_TOOL_GATE = 'approvalToolGate';
 
 export interface ToolItemI {
     clusterElementType: string;
@@ -98,7 +98,7 @@ export default function useAiAgentTools(): UseAiAgentToolsI {
 
             const operationName = element.operationName || element.type?.split('/')[2] || '';
 
-            if (operationName !== APPROVAL_GATE) {
+            if (operationName !== APPROVAL_TOOL_GATE) {
                 ungatedTools.push(mapToolElement(element, definitionsMap));
 
                 return;
