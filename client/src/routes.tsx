@@ -66,7 +66,7 @@ import {
 } from '@/shared/navigation/settingsPaths';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {EnvironmentKeys} from '@/shared/queries/platform/environments.queries';
-import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import redirectOutsideDevelopmentEnvironment from '@/shared/util/redirectOutsideDevelopmentEnvironment';
@@ -863,23 +863,8 @@ export const loadEnvironments = async (queryClient: QueryClient) => {
     }
 };
 
-export const redirectAutomationIndex = async (queryClient: QueryClient) => {
-    await ensureApplicationInfoLoaded();
-
-    const {ai, application} = applicationInfoStore.getState();
-
-    const automationIndexRedirectPath = await loadAutomationIndexRedirect(queryClient);
-
-    if (
-        application?.edition === EditionType.EE &&
-        ai.hub.enabled &&
-        automationIndexRedirectPath !== AUTOMATION_GETTING_STARTED_ROUTE_PATH
-    ) {
-        return redirect('ai-hub');
-    }
-
-    return redirect(automationIndexRedirectPath);
-};
+export const redirectAutomationIndex = async (queryClient: QueryClient) =>
+    redirect(await loadAutomationIndexRedirect(queryClient));
 
 export const redirectWhenAssetFilesDisabled = async () => {
     await ensureApplicationInfoLoaded();

@@ -10,7 +10,7 @@ const GETTING_STARTED_PATH = '/automation/getting-started';
 const PROJECTS_PATH = '/automation/projects';
 
 test.describe('AI Hub navigation', () => {
-    test('opening /automation lands on the AI Hub, the first automation nav entry, once Getting Started is done', async ({
+    test('opening /automation lands on Projects, with the AI Hub as the first nav entry, once Getting Started is done', async ({
         authenticatedPage: page,
     }) => {
         await prepareAiHub(page);
@@ -21,7 +21,7 @@ test.describe('AI Hub navigation', () => {
 
         await page.goto('/automation');
 
-        await page.waitForURL((url) => url.pathname === AI_HUB_PATH);
+        await page.waitForURL((url) => url.pathname === PROJECTS_PATH);
 
         const mainNavigation = page.getByRole('navigation', {name: 'Main navigation'});
 
