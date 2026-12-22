@@ -1457,6 +1457,23 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.navigate).not.toHaveBeenCalled();
         });
 
+        it.each(TEST_RUN_RESUME_PATHS)('sends %s once when its 403 names the owner of the run', async (path) => {
+            const ownerRequiredResponse = new Response(JSON.stringify({errorCode: 'TEST_RUN_OWNER_REQUIRED'}), {
+                status: 403,
+            });
+            const innerFetch = vi.fn().mockResolvedValue(ownerRequiredResponse);
+
+            window.fetch = innerFetch as unknown as typeof window.fetch;
+
+            renderHook(() => useFetchInterceptor());
+
+            const response = await window.fetch(path, {body: '{"approved":true}', method: 'POST'});
+
+            expect(response).toBe(ownerRequiredResponse);
+            expect(innerFetch).toHaveBeenCalledTimes(1);
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+        });
+
         it.each(TEST_RUN_RESUME_PATHS)('replays %s once after a csrf 403', async (path) => {
             const {innerFetch, response} = fetchWithResponses(path, 200);
 
