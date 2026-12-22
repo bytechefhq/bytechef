@@ -26,6 +26,7 @@ src/main/java/com/bytechef/ee/automation/configuration/public_/web/rest/model/Pr
 src/main/java/com/bytechef/ee/automation/configuration/public_/web/rest/model/ProjectDeploymentReferenceModel.java
 src/main/java/com/bytechef/ee/automation/configuration/public_/web/rest/model/ProjectDeploymentWorkflowModel.java
 src/main/java/com/bytechef/ee/automation/configuration/public_/web/rest/model/ProjectModel.java
+src/main/java/com/bytechef/ee/automation/configuration/public_/web/rest/model/ProjectPullResultModel.java
 src/main/java/com/bytechef/ee/automation/configuration/public_/web/rest/model/ProjectReferenceModel.java
 src/main/java/com/bytechef/ee/automation/configuration/public_/web/rest/model/ProjectVersionModel.java
 src/main/java/com/bytechef/ee/automation/configuration/public_/web/rest/model/ProjectWorkflowBasicModel.java

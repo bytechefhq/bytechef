@@ -17,10 +17,10 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * Where the app instance is hosted. BYTECHEF is an instance run by ByteChef itself: it has no secret key and binds only workflows and data tables.
+ * Where the app instance is hosted. BYTECHEF is an instance run by ByteChef itself: it has no secret key and no releases, and its app needs only workflows and data tables.
  */
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-15T23:52:56.415781+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T11:13:50.670168+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public enum AppHostingTargetModel {
   
   VERCEL("VERCEL"),

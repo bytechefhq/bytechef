@@ -7,8 +7,8 @@ package com.bytechef.ee.automation.app.public_.web.rest.management;
 
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppComponentOperationsModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInputModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceSecretKeyModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppModel;
+import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppPublishReviewModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppStatusUpdateModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppUpdateModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.EnvironmentModel;
@@ -41,7 +41,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T22:08:52.163262+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T11:13:50.670168+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "app", description = "The Automation App Management Public API")
 public interface AppApi {
@@ -53,12 +53,12 @@ public interface AppApi {
     String PATH_CREATE_APP = "/apps";
     /**
      * POST /apps : Create an app
-     * Create an app and its first instance in the request&#39;s environment. The response carries the instance&#39;s secret key, which is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+     * Create an app in a project. The app gets an instance in each deployment of the project whose version has the app. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
      *
-     * @param workspaceId The id of a workspace. (required)
+     * @param projectId The id of the project the app belongs to. (required)
      * @param appInputModel  (required)
      * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The first instance of the created app and its secret key. (status code 201)
+     * @return The created app. (status code 201)
      *         or Bad request (status code 400)
      *         or Unauthorized (status code 401)
      *         or Forbidden (status code 403)
@@ -69,11 +69,11 @@ public interface AppApi {
     @Operation(
         operationId = "createApp",
         summary = "Create an app",
-        description = "Create an app and its first instance in the request's environment. The response carries the instance's secret key, which is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
+        description = "Create an app in a project. The app gets an instance in each deployment of the project whose version has the app. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
         tags = { "app" },
         responses = {
-            @ApiResponse(responseCode = "201", description = "The first instance of the created app and its secret key.", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = AppInstanceSecretKeyModel.class))
+            @ApiResponse(responseCode = "201", description = "The created app.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = AppModel.class))
             }),
             @ApiResponse(responseCode = "400", description = "Bad request", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
@@ -104,15 +104,15 @@ public interface AppApi {
         produces = { "application/json" },
         consumes = { "application/json" }
     )
-    default ResponseEntity<AppInstanceSecretKeyModel> createApp(
-        @NotNull @Parameter(name = "workspaceId", description = "The id of a workspace.", required = true, in = ParameterIn.QUERY) @Valid @RequestParam(value = "workspaceId", required = true) Long workspaceId,
+    default ResponseEntity<AppModel> createApp(
+        @NotNull @Parameter(name = "projectId", description = "The id of the project the app belongs to.", required = true, in = ParameterIn.QUERY) @Valid @RequestParam(value = "projectId", required = true) Long projectId,
         @Parameter(name = "AppInputModel", description = "", required = true) @Valid @RequestBody AppInputModel appInputModel,
         @Parameter(name = "X-Environment", description = "The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
     ) {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"appInstance\" : { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 }, \"secretKey\" : \"secretKey\" }";
+                    String exampleString = "{ \"id\" : 0, \"uuid\" : \"uuid\", \"name\" : \"name\", \"description\" : \"description\", \"projectId\" : 6, \"workspaceId\" : 1, \"kind\" : \"BYTECHEF\", \"ownerUserId\" : 5, \"categoryId\" : 5, \"hasIcon\" : true, \"status\" : \"DRAFT\", \"portalDiscoverable\" : true, \"instances\" : [ { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }, { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 } ], \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
@@ -156,7 +156,7 @@ public interface AppApi {
     String PATH_DELETE_APP = "/apps/{id}";
     /**
      * DELETE /apps/{id} : Delete an app
-     * Delete an app together with its instances and their bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+     * Delete an app together with its instances and their confirmed needs. An app that has versions is only removed from the draft of its project and keeps its versions and instances. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
      *
      * @param id The id of an app. (required)
      * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -171,7 +171,7 @@ public interface AppApi {
     @Operation(
         operationId = "deleteApp",
         summary = "Delete an app",
-        description = "Delete an app together with its instances and their bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
+        description = "Delete an app together with its instances and their confirmed needs. An app that has versions is only removed from the draft of its project and keeps its versions and instances. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
         tags = { "app" },
         responses = {
             @ApiResponse(responseCode = "204", description = "The app was deleted."),
@@ -305,7 +305,7 @@ public interface AppApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : 0, \"uuid\" : \"uuid\", \"name\" : \"name\", \"description\" : \"description\", \"workspaceId\" : 6, \"ownerUserId\" : 1, \"categoryId\" : 5, \"hasIcon\" : true, \"status\" : \"DRAFT\", \"visibility\" : \"PRIVATE\", \"portalDiscoverable\" : true, \"instances\" : [ { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 }, { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 } ], \"foreignInstances\" : [ { \"id\" : 7, \"name\" : \"name\", \"workspaceId\" : 1, \"currentAppDeploymentId\" : 1 }, { \"id\" : 7, \"name\" : \"name\", \"workspaceId\" : 1, \"currentAppDeploymentId\" : 1 } ], \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }";
+                    String exampleString = "{ \"id\" : 0, \"uuid\" : \"uuid\", \"name\" : \"name\", \"description\" : \"description\", \"projectId\" : 6, \"workspaceId\" : 1, \"kind\" : \"BYTECHEF\", \"ownerUserId\" : 5, \"categoryId\" : 5, \"hasIcon\" : true, \"status\" : \"DRAFT\", \"portalDiscoverable\" : true, \"instances\" : [ { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }, { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 } ], \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
@@ -349,7 +349,7 @@ public interface AppApi {
     String PATH_GET_APP_COMPONENT_OPERATIONS = "/apps/component-operations";
     /**
      * GET /apps/component-operations : Get the operations of a component
-     * Get the names of the actions and agent tools a component version offers: the values the allow-lists of a connection binding accept.
+     * Get the names of the actions and agent tools a component version offers: the values actionNames and toolNames of a connection need accept.
      *
      * @param componentName The name of a component. (required)
      * @param componentVersion The version of the component. (required)
@@ -364,7 +364,7 @@ public interface AppApi {
     @Operation(
         operationId = "getAppComponentOperations",
         summary = "Get the operations of a component",
-        description = "Get the names of the actions and agent tools a component version offers: the values the allow-lists of a connection binding accept.",
+        description = "Get the names of the actions and agent tools a component version offers: the values actionNames and toolNames of a connection need accept.",
         tags = { "app" },
         responses = {
             @ApiResponse(responseCode = "200", description = "The names of the component's actions and agent tools.", content = {
@@ -505,7 +505,107 @@ public interface AppApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "[ { \"id\" : 0, \"uuid\" : \"uuid\", \"name\" : \"name\", \"description\" : \"description\", \"workspaceId\" : 6, \"ownerUserId\" : 1, \"categoryId\" : 5, \"hasIcon\" : true, \"status\" : \"DRAFT\", \"visibility\" : \"PRIVATE\", \"portalDiscoverable\" : true, \"instances\" : [ { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 }, { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 } ], \"foreignInstances\" : [ { \"id\" : 7, \"name\" : \"name\", \"workspaceId\" : 1, \"currentAppDeploymentId\" : 1 }, { \"id\" : 7, \"name\" : \"name\", \"workspaceId\" : 1, \"currentAppDeploymentId\" : 1 } ], \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }, { \"id\" : 0, \"uuid\" : \"uuid\", \"name\" : \"name\", \"description\" : \"description\", \"workspaceId\" : 6, \"ownerUserId\" : 1, \"categoryId\" : 5, \"hasIcon\" : true, \"status\" : \"DRAFT\", \"visibility\" : \"PRIVATE\", \"portalDiscoverable\" : true, \"instances\" : [ { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 }, { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 } ], \"foreignInstances\" : [ { \"id\" : 7, \"name\" : \"name\", \"workspaceId\" : 1, \"currentAppDeploymentId\" : 1 }, { \"id\" : 7, \"name\" : \"name\", \"workspaceId\" : 1, \"currentAppDeploymentId\" : 1 } ], \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 } ]";
+                    String exampleString = "[ { \"id\" : 0, \"uuid\" : \"uuid\", \"name\" : \"name\", \"description\" : \"description\", \"projectId\" : 6, \"workspaceId\" : 1, \"kind\" : \"BYTECHEF\", \"ownerUserId\" : 5, \"categoryId\" : 5, \"hasIcon\" : true, \"status\" : \"DRAFT\", \"portalDiscoverable\" : true, \"instances\" : [ { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }, { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 } ], \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }, { \"id\" : 0, \"uuid\" : \"uuid\", \"name\" : \"name\", \"description\" : \"description\", \"projectId\" : 6, \"workspaceId\" : 1, \"kind\" : \"BYTECHEF\", \"ownerUserId\" : 5, \"categoryId\" : 5, \"hasIcon\" : true, \"status\" : \"DRAFT\", \"portalDiscoverable\" : true, \"instances\" : [ { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }, { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 } ], \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 } ]";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+            }
+        });
+        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
+
+    }
+
+
+    String PATH_GET_PROJECT_APP_PUBLISH_REVIEW = "/projects/{id}/app-publish-review";
+    /**
+     * GET /projects/{id}/app-publish-review : Review the apps of a project before publishing it
+     * Review the apps of a project before it is published. Each app is PUBLISHED, LEFT_OUT (nothing accepted yet), CHANGED (changed since it was accepted) or WORKFLOW_MISSING (a needed workflow of the project is missing or cannot be called). A CHANGED or WORKFLOW_MISSING entry carries a contentKey: a publish stops with 409 unless its acknowledgedContentKeys hold that key. Acknowledging a CHANGED key publishes the last accepted version of the app; acknowledging a WORKFLOW_MISSING key publishes the app whose calls of that workflow then fail. Needs PROJECT_PUBLISH in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+     *
+     * @param id The id of a project. (required)
+     * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+     * @return One entry per app and problem. (status code 200)
+     *         or Bad request (status code 400)
+     *         or Unauthorized (status code 401)
+     *         or Forbidden (status code 403)
+     *         or Not found (status code 404)
+     *         or Conflict (status code 409)
+     *         or Internal server error (status code 500)
+     */
+    @Operation(
+        operationId = "getProjectAppPublishReview",
+        summary = "Review the apps of a project before publishing it",
+        description = "Review the apps of a project before it is published. Each app is PUBLISHED, LEFT_OUT (nothing accepted yet), CHANGED (changed since it was accepted) or WORKFLOW_MISSING (a needed workflow of the project is missing or cannot be called). A CHANGED or WORKFLOW_MISSING entry carries a contentKey: a publish stops with 409 unless its acknowledgedContentKeys hold that key. Acknowledging a CHANGED key publishes the last accepted version of the app; acknowledging a WORKFLOW_MISSING key publishes the app whose calls of that workflow then fail. Needs PROJECT_PUBLISH in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
+        tags = { "app" },
+        responses = {
+            @ApiResponse(responseCode = "200", description = "One entry per app and problem.", content = {
+                @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = AppPublishReviewModel.class)))
+            }),
+            @ApiResponse(responseCode = "400", description = "Bad request", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "404", description = "Not found", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "409", description = "Conflict", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            })
+        },
+        security = {
+            @SecurityRequirement(name = "bearerAuth")
+        }
+    )
+    @RequestMapping(
+        method = RequestMethod.GET,
+        value = AppApi.PATH_GET_PROJECT_APP_PUBLISH_REVIEW,
+        produces = { "application/json" }
+    )
+    default ResponseEntity<List<AppPublishReviewModel>> getProjectAppPublishReview(
+        @Parameter(name = "id", description = "The id of a project.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id,
+        @Parameter(name = "X-Environment", description = "The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
+    ) {
+        getRequest().ifPresent(request -> {
+            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "[ { \"appId\" : 0, \"name\" : \"name\", \"state\" : \"PUBLISHED\", \"details\" : \"details\", \"needsAcceptedAfterSource\" : true, \"contentKey\" : \"contentKey\" }, { \"appId\" : 0, \"name\" : \"name\", \"state\" : \"PUBLISHED\", \"details\" : \"details\", \"needsAcceptedAfterSource\" : true, \"contentKey\" : \"contentKey\" } ]";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
@@ -608,7 +708,7 @@ public interface AppApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : 0, \"uuid\" : \"uuid\", \"name\" : \"name\", \"description\" : \"description\", \"workspaceId\" : 6, \"ownerUserId\" : 1, \"categoryId\" : 5, \"hasIcon\" : true, \"status\" : \"DRAFT\", \"visibility\" : \"PRIVATE\", \"portalDiscoverable\" : true, \"instances\" : [ { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 }, { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 } ], \"foreignInstances\" : [ { \"id\" : 7, \"name\" : \"name\", \"workspaceId\" : 1, \"currentAppDeploymentId\" : 1 }, { \"id\" : 7, \"name\" : \"name\", \"workspaceId\" : 1, \"currentAppDeploymentId\" : 1 } ], \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }";
+                    String exampleString = "{ \"id\" : 0, \"uuid\" : \"uuid\", \"name\" : \"name\", \"description\" : \"description\", \"projectId\" : 6, \"workspaceId\" : 1, \"kind\" : \"BYTECHEF\", \"ownerUserId\" : 5, \"categoryId\" : 5, \"hasIcon\" : true, \"status\" : \"DRAFT\", \"portalDiscoverable\" : true, \"instances\" : [ { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }, { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 } ], \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
@@ -711,7 +811,7 @@ public interface AppApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : 0, \"uuid\" : \"uuid\", \"name\" : \"name\", \"description\" : \"description\", \"workspaceId\" : 6, \"ownerUserId\" : 1, \"categoryId\" : 5, \"hasIcon\" : true, \"status\" : \"DRAFT\", \"visibility\" : \"PRIVATE\", \"portalDiscoverable\" : true, \"instances\" : [ { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 }, { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 } ], \"foreignInstances\" : [ { \"id\" : 7, \"name\" : \"name\", \"workspaceId\" : 1, \"currentAppDeploymentId\" : 1 }, { \"id\" : 7, \"name\" : \"name\", \"workspaceId\" : 1, \"currentAppDeploymentId\" : 1 } ], \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }";
+                    String exampleString = "{ \"id\" : 0, \"uuid\" : \"uuid\", \"name\" : \"name\", \"description\" : \"description\", \"projectId\" : 6, \"workspaceId\" : 1, \"kind\" : \"BYTECHEF\", \"ownerUserId\" : 5, \"categoryId\" : 5, \"hasIcon\" : true, \"status\" : \"DRAFT\", \"portalDiscoverable\" : true, \"instances\" : [ { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }, { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 } ], \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }

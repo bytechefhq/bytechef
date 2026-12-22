@@ -22,7 +22,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppCategory", description = "The category of an app. With an id it is that existing category, the name is ignored, and an unknown id answers 400 APP_CATEGORY_INVALID. Without an id the name picks the category of that name, created when there is none; an empty name means no category, which on update clears it.")
 @JsonTypeName("AppCategory")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-17T00:27:49.077723+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppCategoryModel {
 
   private @Nullable Long id;

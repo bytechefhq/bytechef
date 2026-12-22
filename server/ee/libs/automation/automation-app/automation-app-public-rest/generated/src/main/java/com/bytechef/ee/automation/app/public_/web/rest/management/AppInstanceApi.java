@@ -6,13 +6,11 @@
 package com.bytechef.ee.automation.app.public_.web.rest.management;
 
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppBindableConnectionModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppBindingInputModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppBindingModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceDeploymentSettingsUpdateModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceInputModel;
+import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceEnabledUpdateModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceSecretKeyModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceStatusUpdateModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceUpdateModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceUserAuthUpdateModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.EnvironmentModel;
@@ -45,7 +43,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T22:08:52.163262+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T11:13:50.670168+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "app-instance", description = "The Automation App Instance Management Public API")
 public interface AppInstanceApi {
@@ -54,218 +52,10 @@ public interface AppInstanceApi {
         return Optional.empty();
     }
 
-    String PATH_BIND_APP_INSTANCE_CONNECTION = "/app-instances/{id}/connections/{bindingKey}";
-    /**
-     * PUT /app-instances/{id}/connections/{bindingKey} : Bind a connection to an app instance
-     * Bind a connection to an app instance under a binding key, replacing any binding that already uses the key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-     *
-     * @param id The id of an app instance. (required)
-     * @param bindingKey The binding key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-     * @param appBindingInputModel  (required)
-     * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The connection binding. (status code 200)
-     *         or Bad request (status code 400)
-     *         or Unauthorized (status code 401)
-     *         or Forbidden (status code 403)
-     *         or Not found (status code 404)
-     *         or Conflict (status code 409)
-     *         or Internal server error (status code 500)
-     */
-    @Operation(
-        operationId = "bindAppInstanceConnection",
-        summary = "Bind a connection to an app instance",
-        description = "Bind a connection to an app instance under a binding key, replacing any binding that already uses the key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
-        tags = { "app-instance" },
-        responses = {
-            @ApiResponse(responseCode = "200", description = "The connection binding.", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = AppBindingModel.class))
-            }),
-            @ApiResponse(responseCode = "400", description = "Bad request", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "404", description = "Not found", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "409", description = "Conflict", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            })
-        },
-        security = {
-            @SecurityRequirement(name = "bearerAuth")
-        }
-    )
-    @RequestMapping(
-        method = RequestMethod.PUT,
-        value = AppInstanceApi.PATH_BIND_APP_INSTANCE_CONNECTION,
-        produces = { "application/json" },
-        consumes = { "application/json" }
-    )
-    default ResponseEntity<AppBindingModel> bindAppInstanceConnection(
-        @Parameter(name = "id", description = "The id of an app instance.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id,
-        @Parameter(name = "bindingKey", description = "The binding key, matching ^[a-z][a-z0-9_-]{0,63}$.", required = true, in = ParameterIn.PATH) @PathVariable("bindingKey") String bindingKey,
-        @Parameter(name = "AppBindingInputModel", description = "", required = true) @Valid @RequestBody AppBindingInputModel appBindingInputModel,
-        @Parameter(name = "X-Environment", description = "The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
-    ) {
-        getRequest().ifPresent(request -> {
-            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : 0, \"appInstanceId\" : 6, \"bindingKey\" : \"bindingKey\", \"connectionId\" : 1, \"connectionName\" : \"connectionName\", \"componentName\" : \"componentName\", \"connectionVersion\" : 5, \"actionNames\" : [ \"actionNames\", \"actionNames\" ], \"toolNames\" : [ \"toolNames\", \"toolNames\" ], \"proxyEnabled\" : true, \"proxyAllowedMethods\" : [ \"proxyAllowedMethods\", \"proxyAllowedMethods\" ] }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-            }
-        });
-        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
-
-    }
-
-
-    String PATH_CREATE_APP_INSTANCE = "/apps/{id}/instances";
-    /**
-     * POST /apps/{id}/instances : Create an instance of an app
-     * Create an instance of an app in a workspace in the request&#39;s environment. The response carries the instance&#39;s secret key, which is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-     *
-     * @param id The id of an app. (required)
-     * @param appInstanceInputModel  (required)
-     * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The created instance and its secret key. (status code 201)
-     *         or Bad request (status code 400)
-     *         or Unauthorized (status code 401)
-     *         or Forbidden (status code 403)
-     *         or Not found (status code 404)
-     *         or Conflict (status code 409)
-     *         or Internal server error (status code 500)
-     */
-    @Operation(
-        operationId = "createAppInstance",
-        summary = "Create an instance of an app",
-        description = "Create an instance of an app in a workspace in the request's environment. The response carries the instance's secret key, which is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
-        tags = { "app-instance" },
-        responses = {
-            @ApiResponse(responseCode = "201", description = "The created instance and its secret key.", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = AppInstanceSecretKeyModel.class))
-            }),
-            @ApiResponse(responseCode = "400", description = "Bad request", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "404", description = "Not found", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "409", description = "Conflict", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            })
-        },
-        security = {
-            @SecurityRequirement(name = "bearerAuth")
-        }
-    )
-    @RequestMapping(
-        method = RequestMethod.POST,
-        value = AppInstanceApi.PATH_CREATE_APP_INSTANCE,
-        produces = { "application/json" },
-        consumes = { "application/json" }
-    )
-    default ResponseEntity<AppInstanceSecretKeyModel> createAppInstance(
-        @Parameter(name = "id", description = "The id of an app.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id,
-        @Parameter(name = "AppInstanceInputModel", description = "", required = true) @Valid @RequestBody AppInstanceInputModel appInstanceInputModel,
-        @Parameter(name = "X-Environment", description = "The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
-    ) {
-        getRequest().ifPresent(request -> {
-            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"appInstance\" : { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 }, \"secretKey\" : \"secretKey\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-            }
-        });
-        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
-
-    }
-
-
     String PATH_DELETE_APP_INSTANCE = "/app-instances/{id}";
     /**
      * DELETE /app-instances/{id} : Delete an app instance
-     * Delete an app instance together with its bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+     * Delete an app instance whose project deployment runs a version without the app, together with its confirmed needs. Needs APP_MANAGE in the deployment&#39;s environment. While the version has the app it answers 409 APP_VERSION_IN_USE; the preview of an app answers 400 APP_PREVIEW_NOT_SUPPORTED.
      *
      * @param id The id of an app instance. (required)
      * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -280,7 +70,7 @@ public interface AppInstanceApi {
     @Operation(
         operationId = "deleteAppInstance",
         summary = "Delete an app instance",
-        description = "Delete an app instance together with its bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
+        description = "Delete an app instance whose project deployment runs a version without the app, together with its confirmed needs. Needs APP_MANAGE in the deployment's environment. While the version has the app it answers 409 APP_VERSION_IN_USE; the preview of an app answers 400 APP_PREVIEW_NOT_SUPPORTED.",
         tags = { "app-instance" },
         responses = {
             @ApiResponse(responseCode = "204", description = "The instance was deleted."),
@@ -318,6 +108,109 @@ public interface AppInstanceApi {
     ) {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+            }
+        });
+        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
+
+    }
+
+
+    String PATH_ENABLE_APP_INSTANCE = "/app-instances/{id}/enabled";
+    /**
+     * PUT /app-instances/{id}/enabled : Switch an app on or off
+     * Switch an app on or off in its project deployment. Switching on needs APP_DEPLOY in the deployment&#39;s environment and every need of the deployed version confirmed and filled, else 409 APP_NEEDS_NOT_CONFIRMED.
+     *
+     * @param id The id of an app instance. (required)
+     * @param appInstanceEnabledUpdateModel  (required)
+     * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+     * @return The updated instance. (status code 200)
+     *         or Bad request (status code 400)
+     *         or Unauthorized (status code 401)
+     *         or Forbidden (status code 403)
+     *         or Not found (status code 404)
+     *         or Conflict (status code 409)
+     *         or Internal server error (status code 500)
+     */
+    @Operation(
+        operationId = "enableAppInstance",
+        summary = "Switch an app on or off",
+        description = "Switch an app on or off in its project deployment. Switching on needs APP_DEPLOY in the deployment's environment and every need of the deployed version confirmed and filled, else 409 APP_NEEDS_NOT_CONFIRMED.",
+        tags = { "app-instance" },
+        responses = {
+            @ApiResponse(responseCode = "200", description = "The updated instance.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = AppInstanceModel.class))
+            }),
+            @ApiResponse(responseCode = "400", description = "Bad request", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "404", description = "Not found", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "409", description = "Conflict", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            })
+        },
+        security = {
+            @SecurityRequirement(name = "bearerAuth")
+        }
+    )
+    @RequestMapping(
+        method = RequestMethod.PUT,
+        value = AppInstanceApi.PATH_ENABLE_APP_INSTANCE,
+        produces = { "application/json" },
+        consumes = { "application/json" }
+    )
+    default ResponseEntity<AppInstanceModel> enableAppInstance(
+        @Parameter(name = "id", description = "The id of an app instance.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id,
+        @Parameter(name = "AppInstanceEnabledUpdateModel", description = "", required = true) @Valid @RequestBody AppInstanceEnabledUpdateModel appInstanceEnabledUpdateModel,
+        @Parameter(name = "X-Environment", description = "The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
+    ) {
+        getRequest().ifPresent(request -> {
+            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
                     String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
@@ -414,7 +307,7 @@ public interface AppInstanceApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 }";
+                    String exampleString = "{ \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
@@ -457,13 +350,13 @@ public interface AppInstanceApi {
 
     String PATH_GET_APP_INSTANCE_BINDABLE_CONNECTIONS = "/app-instances/{id}/bindable-connections";
     /**
-     * GET /app-instances/{id}/bindable-connections : Get the bindable connections of an app instance
-     * Get the connections that can be bound to an app instance: those of the instance&#39;s workspace and environment that the caller can see. A connection is usable when its credentials are valid and the caller may use it.
+     * GET /app-instances/{id}/bindable-connections : Get the connections an app instance can use
+     * Get the connections that can fill a connection need of an app instance: those of the instance&#39;s workspace and environment that the caller can see. A connection is usable when its credentials are valid and the caller may use it.
      *
      * @param id The id of an app instance. (required)
      * @param componentName Only connections of this component. (optional)
      * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The bindable connections. (status code 200)
+     * @return The connections that can fill a need. (status code 200)
      *         or Bad request (status code 400)
      *         or Unauthorized (status code 401)
      *         or Forbidden (status code 403)
@@ -473,11 +366,11 @@ public interface AppInstanceApi {
      */
     @Operation(
         operationId = "getAppInstanceBindableConnections",
-        summary = "Get the bindable connections of an app instance",
-        description = "Get the connections that can be bound to an app instance: those of the instance's workspace and environment that the caller can see. A connection is usable when its credentials are valid and the caller may use it.",
+        summary = "Get the connections an app instance can use",
+        description = "Get the connections that can fill a connection need of an app instance: those of the instance's workspace and environment that the caller can see. A connection is usable when its credentials are valid and the caller may use it.",
         tags = { "app-instance" },
         responses = {
-            @ApiResponse(responseCode = "200", description = "The bindable connections.", content = {
+            @ApiResponse(responseCode = "200", description = "The connections that can fill a need.", content = {
                 @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = AppBindableConnectionModel.class)))
             }),
             @ApiResponse(responseCode = "400", description = "Bad request", content = {
@@ -559,12 +452,12 @@ public interface AppInstanceApi {
 
     String PATH_GET_APP_INSTANCE_BINDINGS = "/app-instances/{id}/connections";
     /**
-     * GET /app-instances/{id}/connections : Get the connection bindings of an app instance
-     * Get the connection bindings of an app instance.
+     * GET /app-instances/{id}/connections : Get the connections of an app instance
+     * Get the connections that fill the needs of an app instance.
      *
      * @param id The id of an app instance. (required)
      * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The connection bindings. (status code 200)
+     * @return The connections. (status code 200)
      *         or Bad request (status code 400)
      *         or Unauthorized (status code 401)
      *         or Forbidden (status code 403)
@@ -574,11 +467,11 @@ public interface AppInstanceApi {
      */
     @Operation(
         operationId = "getAppInstanceBindings",
-        summary = "Get the connection bindings of an app instance",
-        description = "Get the connection bindings of an app instance.",
+        summary = "Get the connections of an app instance",
+        description = "Get the connections that fill the needs of an app instance.",
         tags = { "app-instance" },
         responses = {
-            @ApiResponse(responseCode = "200", description = "The connection bindings.", content = {
+            @ApiResponse(responseCode = "200", description = "The connections.", content = {
                 @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = AppBindingModel.class)))
             }),
             @ApiResponse(responseCode = "400", description = "Bad request", content = {
@@ -716,7 +609,107 @@ public interface AppInstanceApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "[ { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 }, { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 } ]";
+                    String exampleString = "[ { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }, { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 } ]";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+            }
+        });
+        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
+
+    }
+
+
+    String PATH_GET_PROJECT_DEPLOYMENT_APPS = "/project-deployments/{id}/apps";
+    /**
+     * GET /project-deployments/{id}/apps : Get the apps of a project deployment
+     * Get the apps of a project deployment: one instance per app of its project, switched on or off. Needs APP_VIEW in the deployment&#39;s environment. A deployment of another environment than the request&#39;s is not found.
+     *
+     * @param id The id of a project deployment. (required)
+     * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
+     * @return The app instances of the project deployment. (status code 200)
+     *         or Bad request (status code 400)
+     *         or Unauthorized (status code 401)
+     *         or Forbidden (status code 403)
+     *         or Not found (status code 404)
+     *         or Conflict (status code 409)
+     *         or Internal server error (status code 500)
+     */
+    @Operation(
+        operationId = "getProjectDeploymentApps",
+        summary = "Get the apps of a project deployment",
+        description = "Get the apps of a project deployment: one instance per app of its project, switched on or off. Needs APP_VIEW in the deployment's environment. A deployment of another environment than the request's is not found.",
+        tags = { "app-instance" },
+        responses = {
+            @ApiResponse(responseCode = "200", description = "The app instances of the project deployment.", content = {
+                @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = AppInstanceModel.class)))
+            }),
+            @ApiResponse(responseCode = "400", description = "Bad request", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "404", description = "Not found", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "409", description = "Conflict", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            })
+        },
+        security = {
+            @SecurityRequirement(name = "bearerAuth")
+        }
+    )
+    @RequestMapping(
+        method = RequestMethod.GET,
+        value = AppInstanceApi.PATH_GET_PROJECT_DEPLOYMENT_APPS,
+        produces = { "application/json" }
+    )
+    default ResponseEntity<List<AppInstanceModel>> getProjectDeploymentApps(
+        @Parameter(name = "id", description = "The id of a project deployment.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id,
+        @Parameter(name = "X-Environment", description = "The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
+    ) {
+        getRequest().ifPresent(request -> {
+            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "[ { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }, { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 } ]";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
@@ -760,7 +753,7 @@ public interface AppInstanceApi {
     String PATH_ROTATE_APP_INSTANCE_SECRET_KEY = "/app-instances/{id}/secret-key";
     /**
      * POST /app-instances/{id}/secret-key : Rotate the secret key of an app instance
-     * Rotate the secret key of an app instance. The previous key stops working. The new key is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+     * Rotate the secret key of an app in its project deployment. The previous key stops working. The new key is shown only once. Needs APP_MANAGE in the deployment&#39;s environment.
      *
      * @param id The id of an app instance. (required)
      * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -775,7 +768,7 @@ public interface AppInstanceApi {
     @Operation(
         operationId = "rotateAppInstanceSecretKey",
         summary = "Rotate the secret key of an app instance",
-        description = "Rotate the secret key of an app instance. The previous key stops working. The new key is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
+        description = "Rotate the secret key of an app in its project deployment. The previous key stops working. The new key is shown only once. Needs APP_MANAGE in the deployment's environment.",
         tags = { "app-instance" },
         responses = {
             @ApiResponse(responseCode = "200", description = "The instance and its new secret key.", content = {
@@ -816,105 +809,10 @@ public interface AppInstanceApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"appInstance\" : { \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 }, \"secretKey\" : \"secretKey\" }";
+                    String exampleString = "{ \"appInstance\" : { \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }, \"secretKey\" : \"secretKey\" }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-            }
-        });
-        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
-
-    }
-
-
-    String PATH_UNBIND_APP_INSTANCE_CONNECTION = "/app-instances/{id}/connections/{bindingKey}";
-    /**
-     * DELETE /app-instances/{id}/connections/{bindingKey} : Unbind a connection from an app instance
-     * Remove the connection binding of an app instance under a binding key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-     *
-     * @param id The id of an app instance. (required)
-     * @param bindingKey The binding key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-     * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The connection binding was removed. (status code 204)
-     *         or Bad request (status code 400)
-     *         or Unauthorized (status code 401)
-     *         or Forbidden (status code 403)
-     *         or Not found (status code 404)
-     *         or Conflict (status code 409)
-     *         or Internal server error (status code 500)
-     */
-    @Operation(
-        operationId = "unbindAppInstanceConnection",
-        summary = "Unbind a connection from an app instance",
-        description = "Remove the connection binding of an app instance under a binding key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
-        tags = { "app-instance" },
-        responses = {
-            @ApiResponse(responseCode = "204", description = "The connection binding was removed."),
-            @ApiResponse(responseCode = "400", description = "Bad request", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "404", description = "Not found", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "409", description = "Conflict", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            })
-        },
-        security = {
-            @SecurityRequirement(name = "bearerAuth")
-        }
-    )
-    @RequestMapping(
-        method = RequestMethod.DELETE,
-        value = AppInstanceApi.PATH_UNBIND_APP_INSTANCE_CONNECTION,
-        produces = { "application/json" }
-    )
-    default ResponseEntity<Void> unbindAppInstanceConnection(
-        @Parameter(name = "id", description = "The id of an app instance.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id,
-        @Parameter(name = "bindingKey", description = "The binding key, matching ^[a-z][a-z0-9_-]{0,63}$.", required = true, in = ParameterIn.PATH) @PathVariable("bindingKey") String bindingKey,
-        @Parameter(name = "X-Environment", description = "The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
-    ) {
-        getRequest().ifPresent(request -> {
-            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
                     String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
@@ -955,7 +853,7 @@ public interface AppInstanceApi {
     String PATH_UPDATE_APP_INSTANCE = "/app-instances/{id}";
     /**
      * PATCH /app-instances/{id} : Update an app instance
-     * Update an app instance. Fields that are absent keep their stored value; an empty url clears it. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+     * Update an app instance. Fields that are absent keep their stored value; an empty url clears it. A new hostingTarget clears the deployment connection and settings, and answers 409 while a release waits or runs. Needs APP_MANAGE in the deployment&#39;s environment.
      *
      * @param id The id of an app instance. (required)
      * @param appInstanceUpdateModel  (required)
@@ -971,7 +869,7 @@ public interface AppInstanceApi {
     @Operation(
         operationId = "updateAppInstance",
         summary = "Update an app instance",
-        description = "Update an app instance. Fields that are absent keep their stored value; an empty url clears it. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
+        description = "Update an app instance. Fields that are absent keep their stored value; an empty url clears it. A new hostingTarget clears the deployment connection and settings, and answers 409 while a release waits or runs. Needs APP_MANAGE in the deployment's environment.",
         tags = { "app-instance" },
         responses = {
             @ApiResponse(responseCode = "200", description = "The updated instance.", content = {
@@ -1014,7 +912,7 @@ public interface AppInstanceApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 }";
+                    String exampleString = "{ \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
@@ -1058,7 +956,7 @@ public interface AppInstanceApi {
     String PATH_UPDATE_APP_INSTANCE_DEPLOYMENT_SETTINGS = "/app-instances/{id}/deployment-settings";
     /**
      * PUT /app-instances/{id}/deployment-settings : Set the deployment connection and settings of an app instance
-     * Set the connection and the settings the deployment provider of the app instance&#39;s hosting target uses: a Vercel connection with projectId, repository and an optional target and teamId for VERCEL, an HTTP Client connection with deployUrl and optional statusUrl and cancelUrl for SELF_HOSTED. The connection must be one the instance could bind and the provider must accept the settings, otherwise 400 APP_DEPLOYMENT_SETTINGS_INVALID. An absent connectionId with absent or empty settings clears both; an absent connectionId with settings answers 400. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+     * Set the connection and the settings the deployment provider of the app instance&#39;s hosting target uses: a Vercel connection with projectId, repository and an optional target and teamId for VERCEL, an HTTP Client connection with deployUrl and optional statusUrl and cancelUrl for SELF_HOSTED. The connection must be one the instance can use and the provider must accept the settings, otherwise 400 APP_DEPLOYMENT_SETTINGS_INVALID. The caller must own the connection or be a tenant administrator, and have CONNECTION_EDIT on it. An absent connectionId with absent or empty settings clears both; an absent connectionId with settings answers 400. Needs APP_MANAGE in the deployment&#39;s environment.
      *
      * @param id The id of an app instance. (required)
      * @param appInstanceDeploymentSettingsUpdateModel  (required)
@@ -1074,7 +972,7 @@ public interface AppInstanceApi {
     @Operation(
         operationId = "updateAppInstanceDeploymentSettings",
         summary = "Set the deployment connection and settings of an app instance",
-        description = "Set the connection and the settings the deployment provider of the app instance's hosting target uses: a Vercel connection with projectId, repository and an optional target and teamId for VERCEL, an HTTP Client connection with deployUrl and optional statusUrl and cancelUrl for SELF_HOSTED. The connection must be one the instance could bind and the provider must accept the settings, otherwise 400 APP_DEPLOYMENT_SETTINGS_INVALID. An absent connectionId with absent or empty settings clears both; an absent connectionId with settings answers 400. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
+        description = "Set the connection and the settings the deployment provider of the app instance's hosting target uses: a Vercel connection with projectId, repository and an optional target and teamId for VERCEL, an HTTP Client connection with deployUrl and optional statusUrl and cancelUrl for SELF_HOSTED. The connection must be one the instance can use and the provider must accept the settings, otherwise 400 APP_DEPLOYMENT_SETTINGS_INVALID. The caller must own the connection or be a tenant administrator, and have CONNECTION_EDIT on it. An absent connectionId with absent or empty settings clears both; an absent connectionId with settings answers 400. Needs APP_MANAGE in the deployment's environment.",
         tags = { "app-instance" },
         responses = {
             @ApiResponse(responseCode = "200", description = "The updated instance.", content = {
@@ -1117,110 +1015,7 @@ public interface AppInstanceApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-            }
-        });
-        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
-
-    }
-
-
-    String PATH_UPDATE_APP_INSTANCE_STATUS = "/app-instances/{id}/status";
-    /**
-     * PUT /app-instances/{id}/status : Change the status of an app instance
-     * Change the status of an app instance. TERMINATED is final and removes the instance&#39;s bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-     *
-     * @param id The id of an app instance. (required)
-     * @param appInstanceStatusUpdateModel  (required)
-     * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The updated instance. (status code 200)
-     *         or Bad request (status code 400)
-     *         or Unauthorized (status code 401)
-     *         or Forbidden (status code 403)
-     *         or Not found (status code 404)
-     *         or Conflict (status code 409)
-     *         or Internal server error (status code 500)
-     */
-    @Operation(
-        operationId = "updateAppInstanceStatus",
-        summary = "Change the status of an app instance",
-        description = "Change the status of an app instance. TERMINATED is final and removes the instance's bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
-        tags = { "app-instance" },
-        responses = {
-            @ApiResponse(responseCode = "200", description = "The updated instance.", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = AppInstanceModel.class))
-            }),
-            @ApiResponse(responseCode = "400", description = "Bad request", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "404", description = "Not found", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "409", description = "Conflict", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            })
-        },
-        security = {
-            @SecurityRequirement(name = "bearerAuth")
-        }
-    )
-    @RequestMapping(
-        method = RequestMethod.PUT,
-        value = AppInstanceApi.PATH_UPDATE_APP_INSTANCE_STATUS,
-        produces = { "application/json" },
-        consumes = { "application/json" }
-    )
-    default ResponseEntity<AppInstanceModel> updateAppInstanceStatus(
-        @Parameter(name = "id", description = "The id of an app instance.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id,
-        @Parameter(name = "AppInstanceStatusUpdateModel", description = "", required = true) @Valid @RequestBody AppInstanceStatusUpdateModel appInstanceStatusUpdateModel,
-        @Parameter(name = "X-Environment", description = "The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
-    ) {
-        getRequest().ifPresent(request -> {
-            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 }";
+                    String exampleString = "{ \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
@@ -1264,7 +1059,7 @@ public interface AppInstanceApi {
     String PATH_UPDATE_APP_INSTANCE_USER_AUTH = "/app-instances/{id}/user-auth";
     /**
      * PUT /app-instances/{id}/user-auth : Change the sign-in mode of an app instance
-     * Change whether the app instance signs its users in. Any mode but NONE needs the authorization server and answers 409 APP_USER_AUTH_UNAVAILABLE without it. An instance with a url gets its OAuth2 client when sign-in is turned on and loses it when sign-in is turned off. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
+     * Change whether the app instance signs its users in. Any mode but NONE needs the authorization server and answers 409 APP_USER_AUTH_UNAVAILABLE without it. An instance with a url gets its OAuth2 client when sign-in is turned on and loses it when sign-in is turned off. Needs APP_MANAGE in the deployment&#39;s environment.
      *
      * @param id The id of an app instance. (required)
      * @param appInstanceUserAuthUpdateModel  (required)
@@ -1280,7 +1075,7 @@ public interface AppInstanceApi {
     @Operation(
         operationId = "updateAppInstanceUserAuth",
         summary = "Change the sign-in mode of an app instance",
-        description = "Change whether the app instance signs its users in. Any mode but NONE needs the authorization server and answers 409 APP_USER_AUTH_UNAVAILABLE without it. An instance with a url gets its OAuth2 client when sign-in is turned on and loses it when sign-in is turned off. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
+        description = "Change whether the app instance signs its users in. Any mode but NONE needs the authorization server and answers 409 APP_USER_AUTH_UNAVAILABLE without it. An instance with a url gets its OAuth2 client when sign-in is turned on and loses it when sign-in is turned off. Needs APP_MANAGE in the deployment's environment.",
         tags = { "app-instance" },
         responses = {
             @ApiResponse(responseCode = "200", description = "The updated instance.", content = {
@@ -1323,7 +1118,7 @@ public interface AppInstanceApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : 5, \"uuid\" : \"uuid\", \"appId\" : 2, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 7, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 9, \"status\" : \"ACTIVE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 3, \"deploymentConnectionId\" : 2, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 4 }";
+                    String exampleString = "{ \"id\" : 2, \"uuid\" : \"uuid\", \"appId\" : 7, \"appName\" : \"appName\", \"appHasIcon\" : true, \"workspaceId\" : 9, \"environment\" : \"DEVELOPMENT\", \"name\" : \"name\", \"ownerUserId\" : 3, \"projectDeploymentId\" : 2, \"enabled\" : true, \"inVersion\" : true, \"projectVersion\" : 4, \"visibility\" : \"PRIVATE\", \"hostingTarget\" : \"VERCEL\", \"url\" : \"url\", \"secretKeyHint\" : \"secretKeyHint\", \"secretKeyLastUsedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"userAuthMode\" : \"NONE\", \"configuration\" : { \"key\" : \"\" }, \"currentAppDeploymentId\" : 7, \"deploymentConnectionId\" : 1, \"deploymentSettings\" : { \"key\" : \"\" }, \"createdBy\" : \"createdBy\", \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedBy\" : \"lastModifiedBy\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"version\" : 1 }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }

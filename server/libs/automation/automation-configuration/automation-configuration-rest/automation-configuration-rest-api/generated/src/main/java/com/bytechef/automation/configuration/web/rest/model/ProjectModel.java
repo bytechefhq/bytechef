@@ -31,7 +31,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "Project", description = "A group of workflows that make one logical project.")
 @JsonTypeName("Project")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-03T14:37:43.821704+01:00[Europe/Zagreb]", comments = "Generator version: 7.26.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:36:32.674261+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class ProjectModel {
 
   private @Nullable String createdBy;
@@ -105,6 +105,8 @@ public class ProjectModel {
   private @Nullable Integer developmentDeploymentCount;
 
   private List<Long> projectWorkflowIds = new ArrayList<>();
+
+  private @Nullable Boolean publishable;
 
   private List<@Valid TagModel> tags = new ArrayList<>();
 
@@ -491,6 +493,27 @@ public class ProjectModel {
     this.projectWorkflowIds = projectWorkflowIds;
   }
 
+  public ProjectModel publishable(@Nullable Boolean publishable) {
+    this.publishable = publishable;
+    return this;
+  }
+
+  /**
+   * If the project's draft version has something to publish: a workflow or other content, such as an accepted app.
+   * @return publishable
+   */
+  
+  @Schema(name = "publishable", accessMode = Schema.AccessMode.READ_ONLY, description = "If the project's draft version has something to publish: a workflow or other content, such as an accepted app.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("publishable")
+  public @Nullable Boolean getPublishable() {
+    return publishable;
+  }
+
+  @JsonProperty("publishable")
+  public void setPublishable(@Nullable Boolean publishable) {
+    this.publishable = publishable;
+  }
+
   public ProjectModel tags(List<@Valid TagModel> tags) {
     this.tags = tags;
     return this;
@@ -609,6 +632,7 @@ public class ProjectModel {
         Objects.equals(this.codeWorkflowLanguage, project.codeWorkflowLanguage) &&
         Objects.equals(this.developmentDeploymentCount, project.developmentDeploymentCount) &&
         Objects.equals(this.projectWorkflowIds, project.projectWorkflowIds) &&
+        Objects.equals(this.publishable, project.publishable) &&
         Objects.equals(this.tags, project.tags) &&
         Objects.equals(this.unpublishedChanges, project.unpublishedChanges) &&
         Objects.equals(this.workspaceId, project.workspaceId) &&
@@ -617,7 +641,7 @@ public class ProjectModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(createdBy, createdDate, description, id, lastModifiedBy, lastModifiedDate, name, lastPublishedDate, lastStatus, lastProjectVersion, uuid, visibility, category, codeWorkflow, codeWorkflowLanguage, developmentDeploymentCount, projectWorkflowIds, tags, unpublishedChanges, workspaceId, version);
+    return Objects.hash(createdBy, createdDate, description, id, lastModifiedBy, lastModifiedDate, name, lastPublishedDate, lastStatus, lastProjectVersion, uuid, visibility, category, codeWorkflow, codeWorkflowLanguage, developmentDeploymentCount, projectWorkflowIds, publishable, tags, unpublishedChanges, workspaceId, version);
   }
 
   @Override
@@ -641,6 +665,7 @@ public class ProjectModel {
     sb.append("    codeWorkflowLanguage: ").append(toIndentedString(codeWorkflowLanguage)).append("\n");
     sb.append("    developmentDeploymentCount: ").append(toIndentedString(developmentDeploymentCount)).append("\n");
     sb.append("    projectWorkflowIds: ").append(toIndentedString(projectWorkflowIds)).append("\n");
+    sb.append("    publishable: ").append(toIndentedString(publishable)).append("\n");
     sb.append("    tags: ").append(toIndentedString(tags)).append("\n");
     sb.append("    unpublishedChanges: ").append(toIndentedString(unpublishedChanges)).append("\n");
     sb.append("    workspaceId: ").append(toIndentedString(workspaceId)).append("\n");

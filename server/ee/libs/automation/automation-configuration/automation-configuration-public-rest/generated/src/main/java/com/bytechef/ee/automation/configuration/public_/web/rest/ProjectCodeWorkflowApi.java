@@ -34,7 +34,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-14T19:07:56.006852+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T11:14:00.267378+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "project-code-workflow", description = "The Automation Project Code Workflow Public API")
 public interface ProjectCodeWorkflowApi {
@@ -52,6 +52,7 @@ public interface ProjectCodeWorkflowApi {
      * @param projectFile The file of a code-native project. (required)
      * @param xEnvironment The environment. (optional)
      * @param enable Whether to make the published project live in the environment: create and enable its deployment when it has none there, otherwise move the existing one to the published version and enable it. (optional, default to false)
+     * @param acknowledgedContentKeys The keys of the content the publisher acknowledges, as the publish review lists them: content that changed since it was accepted, which is published as last accepted, and content that needs a workflow the version does not have, whose calls to that workflow fail. Without its key, such content stops the publish with a conflict. (optional)
      * @return Successful operation. (status code 204)
      */
     @Operation(
@@ -72,7 +73,8 @@ public interface ProjectCodeWorkflowApi {
         @Parameter(name = "workspaceId", description = "The id of a workspace this project will belong.", required = true) @Valid @RequestParam(value = "workspaceId", required = true) Long workspaceId,
         @Parameter(name = "projectFile", description = "The file of a code-native project.", required = true) @RequestPart(value = "projectFile", required = true) MultipartFile projectFile,
         @Parameter(name = "X-Environment", description = "The environment.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment,
-        @Parameter(name = "enable", description = "Whether to make the published project live in the environment: create and enable its deployment when it has none there, otherwise move the existing one to the published version and enable it.", in = ParameterIn.QUERY) @Valid @RequestParam(value = "enable", required = false, defaultValue = "false") Boolean enable
+        @Parameter(name = "enable", description = "Whether to make the published project live in the environment: create and enable its deployment when it has none there, otherwise move the existing one to the published version and enable it.", in = ParameterIn.QUERY) @Valid @RequestParam(value = "enable", required = false, defaultValue = "false") Boolean enable,
+        @Parameter(name = "acknowledgedContentKeys", description = "The keys of the content the publisher acknowledges, as the publish review lists them: content that changed since it was accepted, which is published as last accepted, and content that needs a workflow the version does not have, whose calls to that workflow fail. Without its key, such content stops the publish with a conflict.", in = ParameterIn.QUERY) @RequestParam(value = "acknowledgedContentKeys", required = false) @Nullable List<String> acknowledgedContentKeys
     ) {
         return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
 

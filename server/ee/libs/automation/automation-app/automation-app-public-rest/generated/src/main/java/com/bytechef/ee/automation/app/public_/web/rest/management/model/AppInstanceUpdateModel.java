@@ -29,37 +29,14 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppInstanceUpdate", description = "The values to change on an app instance. Every field is optional; an absent field keeps its stored value.")
 @JsonTypeName("AppInstanceUpdate")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-17T03:16:20.884871+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppInstanceUpdateModel {
-
-  private @Nullable String name;
 
   private @Nullable AppHostingTargetModel hostingTarget;
 
   private @Nullable String url;
 
   private JsonNullable<Map<String, Object>> _configuration = JsonNullable.<Map<String, Object>>undefined();
-
-  public AppInstanceUpdateModel name(@Nullable String name) {
-    this.name = name;
-    return this;
-  }
-
-  /**
-   * Get name
-   * @return name
-   */
-  @Size(max = 256) 
-  @Schema(name = "name", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-  @JsonProperty("name")
-  public @Nullable String getName() {
-    return name;
-  }
-
-  @JsonProperty("name")
-  public void setName(@Nullable String name) {
-    this.name = name;
-  }
 
   public AppInstanceUpdateModel hostingTarget(@Nullable AppHostingTargetModel hostingTarget) {
     this.hostingTarget = hostingTarget;
@@ -140,8 +117,7 @@ public class AppInstanceUpdateModel {
       return false;
     }
     AppInstanceUpdateModel appInstanceUpdate = (AppInstanceUpdateModel) o;
-    return Objects.equals(this.name, appInstanceUpdate.name) &&
-        Objects.equals(this.hostingTarget, appInstanceUpdate.hostingTarget) &&
+    return Objects.equals(this.hostingTarget, appInstanceUpdate.hostingTarget) &&
         Objects.equals(this.url, appInstanceUpdate.url) &&
         equalsNullable(this._configuration, appInstanceUpdate._configuration);
   }
@@ -152,7 +128,7 @@ public class AppInstanceUpdateModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(name, hostingTarget, url, hashCodeNullable(_configuration));
+    return Objects.hash(hostingTarget, url, hashCodeNullable(_configuration));
   }
 
   private static <T> int hashCodeNullable(JsonNullable<T> a) {
@@ -166,7 +142,6 @@ public class AppInstanceUpdateModel {
   public String toString() {
     StringBuilder sb = new StringBuilder();
     sb.append("class AppInstanceUpdateModel {\n");
-    sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    hostingTarget: ").append(toIndentedString(hostingTarget)).append("\n");
     sb.append("    url: ").append(toIndentedString(url)).append("\n");
     sb.append("    _configuration: ").append(toIndentedString(_configuration)).append("\n");

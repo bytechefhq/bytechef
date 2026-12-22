@@ -34,7 +34,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-14T19:07:56.006852+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T05:02:52.839929+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "project", description = "The Automation Project Public API")
 public interface ProjectApi {
@@ -102,7 +102,7 @@ public interface ProjectApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : 0, \"name\" : \"name\", \"description\" : \"description\", \"lastVersion\" : 6, \"lastPublishedVersion\" : 1, \"lastPublishedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"versions\" : [ { \"version\" : 5, \"status\" : \"DRAFT\", \"description\" : \"description\", \"publishedDate\" : \"2000-01-23T04:56:07.000+00:00\" }, { \"version\" : 5, \"status\" : \"DRAFT\", \"description\" : \"description\", \"publishedDate\" : \"2000-01-23T04:56:07.000+00:00\" } ], \"workflows\" : [ { \"id\" : \"id\", \"uuid\" : \"uuid\", \"label\" : \"label\" }, { \"id\" : \"id\", \"uuid\" : \"uuid\", \"label\" : \"label\" } ] }";
+                    String exampleString = "{ \"id\" : 0, \"name\" : \"name\", \"description\" : \"description\", \"codeWorkflow\" : true, \"lastVersion\" : 6, \"lastPublishedVersion\" : 1, \"lastPublishedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"versions\" : [ { \"version\" : 5, \"status\" : \"DRAFT\", \"description\" : \"description\", \"publishedDate\" : \"2000-01-23T04:56:07.000+00:00\" }, { \"version\" : 5, \"status\" : \"DRAFT\", \"description\" : \"description\", \"publishedDate\" : \"2000-01-23T04:56:07.000+00:00\" } ], \"uuid\" : \"uuid\", \"workflows\" : [ { \"id\" : \"id\", \"uuid\" : \"uuid\", \"label\" : \"label\" }, { \"id\" : \"id\", \"uuid\" : \"uuid\", \"label\" : \"label\" } ] }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
@@ -143,7 +143,7 @@ public interface ProjectApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "[ { \"id\" : 0, \"name\" : \"name\", \"description\" : \"description\", \"lastVersion\" : 6, \"lastPublishedVersion\" : 1, \"lastPublishedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\" }, { \"id\" : 0, \"name\" : \"name\", \"description\" : \"description\", \"lastVersion\" : 6, \"lastPublishedVersion\" : 1, \"lastPublishedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\" } ]";
+                    String exampleString = "[ { \"id\" : 0, \"name\" : \"name\", \"description\" : \"description\", \"codeWorkflow\" : true, \"lastVersion\" : 6, \"lastPublishedVersion\" : 1, \"lastPublishedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\" }, { \"id\" : 0, \"name\" : \"name\", \"description\" : \"description\", \"codeWorkflow\" : true, \"lastVersion\" : 6, \"lastPublishedVersion\" : 1, \"lastPublishedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\" } ]";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }

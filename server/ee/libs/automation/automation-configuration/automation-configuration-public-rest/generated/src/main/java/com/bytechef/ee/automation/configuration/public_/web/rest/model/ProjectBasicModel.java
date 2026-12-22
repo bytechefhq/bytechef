@@ -24,7 +24,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "ProjectBasic", description = "A project list row.")
 @JsonTypeName("ProjectBasic")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-14T19:07:56.006852+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T00:11:06.494410+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class ProjectBasicModel {
 
   private Long id;
@@ -32,6 +32,8 @@ public class ProjectBasicModel {
   private @Nullable String name;
 
   private @Nullable String description;
+
+  private @Nullable Boolean codeWorkflow;
 
   private @Nullable Integer lastVersion;
 
@@ -115,6 +117,27 @@ public class ProjectBasicModel {
   @JsonProperty("description")
   public void setDescription(@Nullable String description) {
     this.description = description;
+  }
+
+  public ProjectBasicModel codeWorkflow(@Nullable Boolean codeWorkflow) {
+    this.codeWorkflow = codeWorkflow;
+    return this;
+  }
+
+  /**
+   * Whether the project is deployed from a file of code workflows.
+   * @return codeWorkflow
+   */
+  
+  @Schema(name = "codeWorkflow", description = "Whether the project is deployed from a file of code workflows.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("codeWorkflow")
+  public @Nullable Boolean getCodeWorkflow() {
+    return codeWorkflow;
+  }
+
+  @JsonProperty("codeWorkflow")
+  public void setCodeWorkflow(@Nullable Boolean codeWorkflow) {
+    this.codeWorkflow = codeWorkflow;
   }
 
   public ProjectBasicModel lastVersion(@Nullable Integer lastVersion) {
@@ -213,6 +236,7 @@ public class ProjectBasicModel {
     return Objects.equals(this.id, projectBasic.id) &&
         Objects.equals(this.name, projectBasic.name) &&
         Objects.equals(this.description, projectBasic.description) &&
+        Objects.equals(this.codeWorkflow, projectBasic.codeWorkflow) &&
         Objects.equals(this.lastVersion, projectBasic.lastVersion) &&
         Objects.equals(this.lastPublishedVersion, projectBasic.lastPublishedVersion) &&
         Objects.equals(this.lastPublishedDate, projectBasic.lastPublishedDate) &&
@@ -221,7 +245,7 @@ public class ProjectBasicModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, name, description, lastVersion, lastPublishedVersion, lastPublishedDate, lastModifiedDate);
+    return Objects.hash(id, name, description, codeWorkflow, lastVersion, lastPublishedVersion, lastPublishedDate, lastModifiedDate);
   }
 
   @Override
@@ -231,6 +255,7 @@ public class ProjectBasicModel {
     sb.append("    id: ").append(toIndentedString(id)).append("\n");
     sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    description: ").append(toIndentedString(description)).append("\n");
+    sb.append("    codeWorkflow: ").append(toIndentedString(codeWorkflow)).append("\n");
     sb.append("    lastVersion: ").append(toIndentedString(lastVersion)).append("\n");
     sb.append("    lastPublishedVersion: ").append(toIndentedString(lastPublishedVersion)).append("\n");
     sb.append("    lastPublishedDate: ").append(toIndentedString(lastPublishedDate)).append("\n");

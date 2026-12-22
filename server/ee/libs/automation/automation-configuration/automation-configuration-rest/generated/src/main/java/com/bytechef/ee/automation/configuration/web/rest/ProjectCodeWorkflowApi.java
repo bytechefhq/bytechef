@@ -5,6 +5,7 @@
  */
 package com.bytechef.ee.automation.configuration.web.rest;
 
+import org.springframework.lang.Nullable;
 import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -32,7 +33,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-14T01:01:08.731551+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T11:14:07.986782+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "project-code-workflow", description = "The Automation Project Code Workflow Internal API")
 public interface ProjectCodeWorkflowApi {
@@ -48,6 +49,7 @@ public interface ProjectCodeWorkflowApi {
      *
      * @param workspaceId The id of a workspace this project will belong. (required)
      * @param projectFile The file of a code-native project. (required)
+     * @param acknowledgedContentKeys The keys of the content the publisher acknowledges: content that changed since it was accepted, which is published as last accepted, and content that needs a workflow the version does not have. (optional)
      * @return Successful operation. (status code 204)
      */
     @Operation(
@@ -66,7 +68,8 @@ public interface ProjectCodeWorkflowApi {
     )
     default ResponseEntity<Void> deployProject(
         @Parameter(name = "workspaceId", description = "The id of a workspace this project will belong.", required = true) @Valid @RequestParam(value = "workspaceId", required = true) Long workspaceId,
-        @Parameter(name = "projectFile", description = "The file of a code-native project.", required = true) @RequestPart(value = "projectFile", required = true) MultipartFile projectFile
+        @Parameter(name = "projectFile", description = "The file of a code-native project.", required = true) @RequestPart(value = "projectFile", required = true) MultipartFile projectFile,
+        @Parameter(name = "acknowledgedContentKeys", description = "The keys of the content the publisher acknowledges: content that changed since it was accepted, which is published as last accepted, and content that needs a workflow the version does not have.", in = ParameterIn.QUERY) @RequestParam(value = "acknowledgedContentKeys", required = false) @Nullable List<String> acknowledgedContentKeys
     ) {
         return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
 
