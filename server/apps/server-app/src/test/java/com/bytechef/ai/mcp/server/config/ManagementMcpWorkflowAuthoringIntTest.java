@@ -787,7 +787,7 @@ class ManagementMcpWorkflowAuthoringIntTest {
                             "name", "model_1", "type", "openAi/v1/model", "parameters", Map.of("model", "gpt-5.1"))),
                     putClusterElement(
                         "tools", Map.of(
-                            "type", "aiAgentUtils/v1/approvalGate", "name", "gate_1", "parameters",
+                            "type", "aiAgentUtils/v1/approvalToolGate", "name", "gate_1", "parameters",
                             Map.of("name", "Approval"))))));
 
         assertThat(addResult.error()).as(addResult.text())
