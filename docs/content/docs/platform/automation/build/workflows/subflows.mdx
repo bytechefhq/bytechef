@@ -75,7 +75,7 @@ A subflow runs as an isolated child job of the parent's Subflow step. The parent
 
 - **No external trigger fires.** The New Workflow Call trigger defines the interface (the input schema); it is not an event source. Nothing polls and no webhook is called. A callable workflow does not need a webhook or schedule trigger.
 - **Inputs and outputs are the whole contract.** The caller provides data that matches the input schema and receives the Response to Workflow Call output. No other data crosses the boundary.
-- **Pause and resume work across the boundary.** A child job can pause (for an approval, a question to a person or an agent step) and resume. The parent's Subflow step waits until the child completes.
+- **Pause and resume work across the boundary.** A child job can pause (for an approval, a question to a person or an agent step) and resume. The parent's Subflow step waits until the child completes. When you test the parent in the workflow editor's chat, the child's approval card or question appears in that chat.
 - **Synchronous runs cannot pause.** A run that must answer its caller immediately cannot wait for a person. This applies to a workflow whose webhook trigger returns a synchronous response, and to a subflow called synchronously from such a workflow or from the editor. A webhook workflow that returns a synchronous response is rejected before it starts if it contains a step that pauses the run, such as an approval or wait step, and a step that still tries to pause a synchronous run fails it with an error that names the step. Use a trigger that responds asynchronously for workflows that need to pause.
 
 ## When an AI agent calls a subflow

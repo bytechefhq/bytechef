@@ -278,7 +278,8 @@ A reconciliation job runs every 15 minutes and corrects tasks whose run state ch
 | Response | The resume link is single-use. Later responses return HTTP `410`. |
 | Stop | Stopping a run that waits on an approval cancels the approval. |
 | Restart | Restarting a run that waits on an approval returns HTTP `409`. |
-| Editor test run | The step suspends but sends nothing to channels. Open the returned `formUrl` manually. The Request Approval tool returns a result stating that it cannot be approved in the editor. |
+| Test run in a chat | In the test chats of the workflow editor and of an agent, the run pauses and the approval card appears in the chat. Nothing is sent to channels. The run waits up to 10 minutes for an answer. This includes approvals in a workflow or agent that a Subflow or Call AI Agent step calls. |
+| Other editor test runs | The step suspends but sends nothing to channels. Open the returned `formUrl` manually. The Request Approval tool returns a result stating that it cannot be approved in the editor. |
 | Synchronous runs | A workflow that contains a step that can pause the run (an approval step, a wait step, or an agent with an Approval Tool Gate) is rejected before it starts when called synchronously. |
 
 There are no reminders or escalation. An expired approval fails the run, which triggers `JOB_FAILED` notifications.
