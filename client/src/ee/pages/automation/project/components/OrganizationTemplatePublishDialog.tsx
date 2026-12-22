@@ -19,6 +19,11 @@ import {OrganizationTemplateType} from '@/shared/middleware/graphql';
 import {AlertTriangleIcon} from 'lucide-react';
 import {useId} from 'react';
 
+const DIALOG_TITLES: Record<OrganizationTemplateType, string> = {
+    [OrganizationTemplateType.Project]: 'Publish project to organization',
+    [OrganizationTemplateType.Workflow]: 'Publish workflow to organization',
+};
+
 export interface OrganizationTemplatePublishDialogProps {
     defaultName: string;
     onClose: () => void;
@@ -77,14 +82,7 @@ const OrganizationTemplatePublishDialog = ({
         <Dialog onOpenChange={(open) => !open && !isMutationPending && onClose()} open>
             <DialogContent size="md">
                 <DialogMain>
-                    <DialogHeader
-                        showCloseButton={!isMutationPending}
-                        title={
-                            type === OrganizationTemplateType.Project
-                                ? 'Publish project to organization'
-                                : 'Publish workflow to organization'
-                        }
-                    />
+                    <DialogHeader showCloseButton={!isMutationPending} title={DIALOG_TITLES[type]} />
 
                     <DialogBody>
                         {isLoading && (
