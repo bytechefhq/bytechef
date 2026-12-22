@@ -1915,7 +1915,7 @@ class PermissionServiceIntTest {
             workspaceUserRepository,
             List.of(
                 new ProjectOwnershipResolver(
-                    beanFactory.getBeanProvider(EmbeddedResourceResolver.class), projectService, userService)),
+                    beanFactory.getBeanProvider(EmbeddedResourceResolver.class), projectRepository, userService)),
             List.of(), permissiveResolver(), List.of(),
             new StaticListableBeanFactory().getBeanProvider(ConnectedUserAccessDecider.class),
             embeddedScopeCacheService, mock(EmbeddedUserRepository.class),

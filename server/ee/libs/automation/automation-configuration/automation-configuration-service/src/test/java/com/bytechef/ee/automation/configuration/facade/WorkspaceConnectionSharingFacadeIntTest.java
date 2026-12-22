@@ -19,18 +19,22 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration.OVERRIDE;
 
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.WorkspaceConnection;
+import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
+import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacadeImpl;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.automation.configuration.security.ConnectedUserAccessDecider;
 import com.bytechef.automation.configuration.security.ConnectionOwnershipResolver;
 import com.bytechef.automation.configuration.security.EmbeddedResourceResolver;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
-import com.bytechef.automation.configuration.service.CurrentUserResolver;
+import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
+import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
@@ -99,12 +103,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  */
 @SpringBootTest(
     classes = {
-        WorkspaceConnectionFacadeIntTest.WorkspaceConnectionFacadeIntTestConfiguration.class,
+        WorkspaceConnectionSharingFacadeIntTest.WorkspaceConnectionSharingFacadeIntTestConfiguration.class,
         ConnectionOwnershipResolver.class
     },
     properties = "bytechef.edition=ee")
-@WorkspaceConnectionFacadeIntTest.WorkspaceConnectionFacadeIntTestMocks
-class WorkspaceConnectionFacadeIntTest {
+@WorkspaceConnectionSharingFacadeIntTest.WorkspaceConnectionSharingFacadeIntTestMocks
+class WorkspaceConnectionSharingFacadeIntTest {
 
     private static final String BODY_REACHED = "body reached";
     private static final long CONNECTION_ID = 11L;
@@ -138,6 +142,9 @@ class WorkspaceConnectionFacadeIntTest {
 
     @Autowired
     private ResourceGrantService resourceGrantService;
+
+    @Autowired
+    private WorkspaceConnectionFacade workspaceConnectionFacade;
 
     @Autowired
     private WorkspaceConnectionRepository workspaceConnectionRepository;
@@ -246,10 +253,9 @@ class WorkspaceConnectionFacadeIntTest {
 
     @Test
     void testEveryGatedMethodIsEvaluated() {
-        List<String> annotatedMethods = Arrays.stream(WorkspaceConnectionFacadeImpl.class.getDeclaredMethods())
+        List<String> annotatedMethods = Arrays
+            .stream(WorkspaceConnectionSharingFacadeImpl.class.getDeclaredMethods())
             .filter(method -> method.getAnnotation(PreAuthorize.class) != null)
-            .filter(method -> !Set.of("create", "delete", "updateConnectionCredentials")
-                .contains(method.getName()))
             .map(Method::getName)
             .distinct()
             .sorted()
@@ -267,7 +273,7 @@ class WorkspaceConnectionFacadeIntTest {
 
         authenticate(OWNER_LOGIN, AuthorityConstants.USER);
 
-        assertBodyReached(() -> workspaceConnectionSharingFacade.delete(CONNECTION_ID));
+        assertBodyReached(() -> workspaceConnectionFacade.delete(CONNECTION_ID));
     }
 
     @Test
@@ -277,7 +283,7 @@ class WorkspaceConnectionFacadeIntTest {
 
         authenticate(OWNER_LOGIN, AuthorityConstants.USER);
 
-        assertThatThrownBy(() -> workspaceConnectionSharingFacade.delete(CONNECTION_ID))
+        assertThatThrownBy(() -> workspaceConnectionFacade.delete(CONNECTION_ID))
             .isInstanceOf(AccessDeniedException.class);
     }
 
@@ -288,7 +294,7 @@ class WorkspaceConnectionFacadeIntTest {
 
         authenticate(ADMIN_LOGIN, AuthorityConstants.USER);
 
-        assertThatThrownBy(() -> workspaceConnectionSharingFacade.delete(CONNECTION_ID))
+        assertThatThrownBy(() -> workspaceConnectionFacade.delete(CONNECTION_ID))
             .isInstanceOf(AccessDeniedException.class);
     }
 
@@ -299,7 +305,7 @@ class WorkspaceConnectionFacadeIntTest {
 
         authenticate(MEMBER_LOGIN, AuthorityConstants.USER);
 
-        assertThatThrownBy(() -> workspaceConnectionSharingFacade.delete(CONNECTION_ID))
+        assertThatThrownBy(() -> workspaceConnectionFacade.delete(CONNECTION_ID))
             .isInstanceOf(AccessDeniedException.class);
     }
 
@@ -307,7 +313,7 @@ class WorkspaceConnectionFacadeIntTest {
     void testDeleteAllowsATenantAdmin() {
         authenticate(TENANT_ADMIN_LOGIN, AuthorityConstants.ADMIN);
 
-        assertBodyReached(() -> workspaceConnectionSharingFacade.delete(CONNECTION_ID));
+        assertBodyReached(() -> workspaceConnectionFacade.delete(CONNECTION_ID));
     }
 
     @Test
@@ -318,7 +324,7 @@ class WorkspaceConnectionFacadeIntTest {
         authenticate(OWNER_LOGIN, AuthorityConstants.USER);
 
         assertBodyReached(
-            () -> workspaceConnectionSharingFacade.updateConnectionCredentials(CONNECTION_ID, Map.of(), 0));
+            () -> workspaceConnectionFacade.updateConnectionCredentials(CONNECTION_ID, Map.of(), 0));
     }
 
     @Test
@@ -329,7 +335,7 @@ class WorkspaceConnectionFacadeIntTest {
         authenticate(OWNER_LOGIN, AuthorityConstants.USER);
 
         assertThatThrownBy(
-            () -> workspaceConnectionSharingFacade.updateConnectionCredentials(CONNECTION_ID, Map.of(), 0))
+            () -> workspaceConnectionFacade.updateConnectionCredentials(CONNECTION_ID, Map.of(), 0))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
@@ -341,7 +347,7 @@ class WorkspaceConnectionFacadeIntTest {
         authenticate(ADMIN_LOGIN, AuthorityConstants.USER);
 
         assertThatThrownBy(
-            () -> workspaceConnectionSharingFacade.updateConnectionCredentials(CONNECTION_ID, Map.of(), 0))
+            () -> workspaceConnectionFacade.updateConnectionCredentials(CONNECTION_ID, Map.of(), 0))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
@@ -353,7 +359,7 @@ class WorkspaceConnectionFacadeIntTest {
         authenticate(MEMBER_LOGIN, AuthorityConstants.USER);
 
         assertThatThrownBy(
-            () -> workspaceConnectionSharingFacade.updateConnectionCredentials(CONNECTION_ID, Map.of(), 0))
+            () -> workspaceConnectionFacade.updateConnectionCredentials(CONNECTION_ID, Map.of(), 0))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
@@ -362,7 +368,7 @@ class WorkspaceConnectionFacadeIntTest {
         authenticate(TENANT_ADMIN_LOGIN, AuthorityConstants.ADMIN);
 
         assertBodyReached(
-            () -> workspaceConnectionSharingFacade.updateConnectionCredentials(CONNECTION_ID, Map.of(), 0));
+            () -> workspaceConnectionFacade.updateConnectionCredentials(CONNECTION_ID, Map.of(), 0));
     }
 
     @Test
@@ -371,7 +377,7 @@ class WorkspaceConnectionFacadeIntTest {
 
         authenticate(TENANT_ADMIN_LOGIN, AuthorityConstants.ADMIN);
 
-        workspaceConnectionSharingFacade.updateConnectionCredentials(CONNECTION_ID, Map.of("token", "new"), 0);
+        workspaceConnectionFacade.updateConnectionCredentials(CONNECTION_ID, Map.of("token", "new"), 0);
 
         verify(connectionFacade).updateCredentials(CONNECTION_ID, Map.of("token", "new"), 0);
     }
@@ -382,7 +388,7 @@ class WorkspaceConnectionFacadeIntTest {
 
         authenticate(TENANT_ADMIN_LOGIN, AuthorityConstants.ADMIN);
 
-        workspaceConnectionSharingFacade.updateConnectionCredentials(CONNECTION_ID, Map.of("token", "new"), 0);
+        workspaceConnectionFacade.updateConnectionCredentials(CONNECTION_ID, Map.of("token", "new"), 0);
 
         verify(connectionFacade).updateCredentials(CONNECTION_ID, Map.of("token", "new"), 0);
     }
@@ -399,7 +405,7 @@ class WorkspaceConnectionFacadeIntTest {
 
         authenticate(MEMBER_LOGIN, AuthorityConstants.USER);
 
-        workspaceConnectionSharingFacade.updateConnectionCredentials(CONNECTION_ID, Map.of("token", "new"), 0);
+        workspaceConnectionFacade.updateConnectionCredentials(CONNECTION_ID, Map.of("token", "new"), 0);
 
         verify(connectionFacade).updateCredentials(CONNECTION_ID, Map.of("token", "new"), 0);
     }
@@ -416,7 +422,7 @@ class WorkspaceConnectionFacadeIntTest {
         authenticate(OWNER_LOGIN, AuthorityConstants.USER);
 
         assertThatThrownBy(
-            () -> workspaceConnectionSharingFacade.updateConnectionCredentials(CONNECTION_ID, Map.of(), 0))
+            () -> workspaceConnectionFacade.updateConnectionCredentials(CONNECTION_ID, Map.of(), 0))
                 .isInstanceOf(AccessDeniedException.class);
 
         verify(connectionFacade, never()).updateCredentials(anyLong(), any(), anyInt());
@@ -425,13 +431,13 @@ class WorkspaceConnectionFacadeIntTest {
     @Nested
     @NestedTestConfiguration(OVERRIDE)
     @SpringBootTest(
-        classes = WorkspaceConnectionFacadeIntTest.WorkspaceConnectionFacadeIntTestConfiguration.class,
+        classes = WorkspaceConnectionSharingFacadeIntTest.WorkspaceConnectionSharingFacadeIntTestConfiguration.class,
         properties = "bytechef.edition=ee")
-    @WorkspaceConnectionFacadeIntTestMocks
+    @WorkspaceConnectionSharingFacadeIntTestMocks
     class WithoutOwnershipResolver {
 
         @ParameterizedTest
-        @MethodSource("com.bytechef.ee.automation.configuration.facade.WorkspaceConnectionFacadeIntTest#gatedMethods")
+        @MethodSource("com.bytechef.ee.automation.configuration.facade.WorkspaceConnectionSharingFacadeIntTest#gatedMethods")
         void testGateDeniesTheConnectionOwner(String methodName) {
             authenticate(OWNER_LOGIN, AuthorityConstants.USER);
 
@@ -439,7 +445,7 @@ class WorkspaceConnectionFacadeIntTest {
         }
 
         @ParameterizedTest
-        @MethodSource("com.bytechef.ee.automation.configuration.facade.WorkspaceConnectionFacadeIntTest#gatedMethods")
+        @MethodSource("com.bytechef.ee.automation.configuration.facade.WorkspaceConnectionSharingFacadeIntTest#gatedMethods")
         void testGateDeniesAWorkspaceAdmin(String methodName) {
             authenticate(ADMIN_LOGIN, AuthorityConstants.USER);
 
@@ -447,7 +453,7 @@ class WorkspaceConnectionFacadeIntTest {
         }
 
         @ParameterizedTest
-        @MethodSource("com.bytechef.ee.automation.configuration.facade.WorkspaceConnectionFacadeIntTest#gatedMethods")
+        @MethodSource("com.bytechef.ee.automation.configuration.facade.WorkspaceConnectionSharingFacadeIntTest#gatedMethods")
         void testGateAllowsATenantAdmin(String methodName) {
             authenticate(TENANT_ADMIN_LOGIN, AuthorityConstants.ADMIN);
 
@@ -522,19 +528,22 @@ class WorkspaceConnectionFacadeIntTest {
     @MockitoBean(types = {
         ConnectionFacade.class, ConnectionLifecycleFacade.class, ConnectionService.class,
         EmbeddedScopeCacheService.class, EmbeddedUserRepository.class, PermissionScopeRegistry.class,
-        ProjectDeploymentWorkflowService.class, ProjectRepository.class,
-        ProjectService.class, ResourceGrantService.class, UserService.class, WorkflowTestConfigurationService.class,
+        ProjectDeploymentService.class, ProjectDeploymentWorkflowService.class, ProjectService.class,
+        ProjectWorkflowService.class, ResourceGrantService.class, UserService.class, WorkflowService.class,
+        WorkflowTestConfigurationService.class,
         WorkspaceConnectionRepository.class, WorkspaceConnectionService.class, WorkspaceFacade.class,
         WorkspaceScopeCache.class, WorkspaceUserRepository.class, WorkspaceUserService.class
     })
-    @interface WorkspaceConnectionFacadeIntTestMocks {
+    @interface WorkspaceConnectionSharingFacadeIntTestMocks {
     }
 
     @SpringBootConfiguration
     @EnableMethodSecurity
     @ImportAutoConfiguration(AutomationMethodSecurityConfiguration.class)
-    @Import(WorkspaceConnectionFacadeImpl.class)
-    static class WorkspaceConnectionFacadeIntTestConfiguration {
+    @Import({
+        WorkspaceConnectionFacadeImpl.class, WorkspaceConnectionSharingFacadeImpl.class
+    })
+    static class WorkspaceConnectionSharingFacadeIntTestConfiguration {
 
         @Bean("permissionService")
         PermissionServiceImpl permissionService(
@@ -542,13 +551,13 @@ class WorkspaceConnectionFacadeIntTest {
             ObjectProvider<ConnectionService> connectionServiceProvider,
             EmbeddedScopeCacheService embeddedScopeCacheService, EmbeddedUserRepository embeddedUserRepository,
             ObjectProvider<EmbeddedResourceResolver> embeddedResourceResolverProvider,
-            PermissionScopeRegistry permissionScopeRegistry, ProjectRepository projectRepository,
+            PermissionScopeRegistry permissionScopeRegistry, ProjectService projectService,
             ObjectProvider<ResourceOwnershipResolver> resourceOwnershipResolverProvider,
             ResourceVisibilityResolver resourceVisibilityResolver, UserService userService,
             WorkspaceScopeCache workspaceScopeCache, WorkspaceUserRepository workspaceUserRepository) {
 
             return new PermissionServiceImpl(
-                new CurrentUserResolver(userService), permissionScopeRegistry, projectRepository,
+                new CurrentUserResolverImpl(userService), permissionScopeRegistry, projectService,
                 workspaceScopeCache, workspaceUserRepository, resourceOwnershipResolverProvider.orderedStream()
                     .toList(),
                 List.of(), resourceVisibilityResolver, List.of(), connectedUserAccessDeciderProvider,

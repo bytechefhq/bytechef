@@ -18,6 +18,7 @@ package com.bytechef.platform.connection.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,6 +29,7 @@ import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.connection.security.ConnectionOwnershipExemption;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.oauth2.service.OAuth2AuthorizationContextService;
 import com.bytechef.platform.oauth2.service.OAuth2Service;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.tag.service.TagService;
@@ -180,7 +182,7 @@ class ConnectionFacadeTest {
     private ConnectionFacadeImpl newFacade(String edition) {
         return new ConnectionFacadeImpl(
             connectionDefinitionService, connectionOwnershipExemptionProvider, connectionService, edition,
-            jobPrincipalAccessorRegistry, oAuth2Service, tagService, workflowTestConfigurationService,
-            meterRegistryProvider);
+            jobPrincipalAccessorRegistry, mock(OAuth2AuthorizationContextService.class), oAuth2Service, tagService,
+            workflowTestConfigurationService, meterRegistryProvider);
     }
 }

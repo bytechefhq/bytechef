@@ -36,6 +36,7 @@ import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacadeImp
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.automation.configuration.security.ConnectionEnvironmentResolver;
+import com.bytechef.automation.configuration.security.WorkspaceConnectionExtension;
 import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -1075,10 +1076,14 @@ class EmbeddedConnectedUserGatesIntTest {
             WorkflowTestConfigurationService workflowTestConfigurationService) {
 
             return new WorkspaceConnectionFacadeImpl(
-                platformConnectionFacade, mock(ConnectionLifecycleFacade.class), connectionService, resourceVisibilityResolver,
-                new StaticListableBeanFactory().getBeanProvider(MeterRegistry.class), permissionService, mock(ProjectDeploymentService.class),
-                projectDeploymentWorkflowService, mock(ProjectService.class), mock(ProjectWorkflowService.class), userService, mock(WorkflowService.class),
-                workflowTestConfigurationService, mock(WorkspaceConnectionService.class), mock(WorkspaceFacade.class));
+                platformConnectionFacade, mock(ConnectionLifecycleFacade.class), connectionService,
+                resourceVisibilityResolver,
+                new StaticListableBeanFactory().getBeanProvider(MeterRegistry.class), permissionService,
+                mock(ProjectDeploymentService.class),
+                projectDeploymentWorkflowService, mock(ProjectService.class), mock(ProjectWorkflowService.class),
+                userService, mock(WorkflowService.class),
+                workflowTestConfigurationService, mock(WorkspaceConnectionService.class), mock(WorkspaceFacade.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkspaceConnectionExtension.class));
         }
 
         @Bean

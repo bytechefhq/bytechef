@@ -164,7 +164,7 @@ class ProjectDeploymentJobPrincipalAccessorIntTest {
 
         ProjectDeployment projectDeployment = createProjectDeployment(project);
 
-        projectWorkflowService.addWorkflow(project.getId(), 3, workflowId, workflowUuid);
+        projectWorkflowService.addWorkflow(project.getId(), 3, workflowId, workflowUuid, ProjectWorkflowType.WORKFLOW);
 
         ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
 

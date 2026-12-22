@@ -19,6 +19,7 @@ package com.bytechef.automation.configuration.facade;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.audit.WorkspaceConnectionAuditEvents;
+import com.bytechef.automation.configuration.audit.WorkspaceConnectionCreatedAuditMapper;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
@@ -26,6 +27,7 @@ import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.domain.WorkspaceConnection;
 import com.bytechef.automation.configuration.dto.ConnectionWorkflowDTO;
+import com.bytechef.automation.configuration.security.WorkspaceConnectionExtension;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -36,7 +38,6 @@ import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.exception.ConfigurationException;
-import com.bytechef.platform.annotation.ConditionalOnCEVersion;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
@@ -48,7 +49,6 @@ import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.connection.security.ConnectionSecrets;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
-import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
@@ -72,8 +72,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -85,29 +83,27 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @Transactional
-@ConditionalOnCEVersion
 public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade {
-
-    private static final Logger log = LoggerFactory.getLogger(WorkspaceConnectionFacadeImpl.class);
 
     private static final String CONNECTION_EDIT = "CONNECTION_EDIT";
     private static final String CONNECTION_TYPE = "Connection";
 
-    protected final ConnectionFacade connectionFacade;
-    protected final ConnectionLifecycleFacade connectionLifecycleFacade;
-    protected final ConnectionService connectionService;
-    protected final ResourceVisibilityResolver resourceVisibilityResolver;
-    protected final MeterRegistry meterRegistry;
-    protected final PermissionService permissionService;
-    protected final ProjectDeploymentService projectDeploymentService;
-    protected final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
-    protected final ProjectService projectService;
-    protected final ProjectWorkflowService projectWorkflowService;
-    protected final UserService userService;
-    protected final WorkflowService workflowService;
-    protected final WorkflowTestConfigurationService workflowTestConfigurationService;
-    protected final WorkspaceConnectionService workspaceConnectionService;
-    protected final WorkspaceFacade workspaceFacade;
+    private final ConnectionFacade connectionFacade;
+    private final ConnectionLifecycleFacade connectionLifecycleFacade;
+    private final ConnectionService connectionService;
+    private final ResourceVisibilityResolver resourceVisibilityResolver;
+    private final MeterRegistry meterRegistry;
+    private final PermissionService permissionService;
+    private final ProjectDeploymentService projectDeploymentService;
+    private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
+    private final ProjectService projectService;
+    private final ProjectWorkflowService projectWorkflowService;
+    private final UserService userService;
+    private final WorkflowService workflowService;
+    private final WorkflowTestConfigurationService workflowTestConfigurationService;
+    private final ObjectProvider<WorkspaceConnectionExtension> workspaceConnectionExtensions;
+    private final WorkspaceConnectionService workspaceConnectionService;
+    private final WorkspaceFacade workspaceFacade;
 
     @SuppressFBWarnings({
         "CT_CONSTRUCTOR_THROW", "EI", "EI2"
@@ -120,7 +116,8 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
         ProjectWorkflowService projectWorkflowService, UserService userService, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService,
-        WorkspaceConnectionService workspaceConnectionService, WorkspaceFacade workspaceFacade) {
+        WorkspaceConnectionService workspaceConnectionService, WorkspaceFacade workspaceFacade,
+        ObjectProvider<WorkspaceConnectionExtension> workspaceConnectionExtensions) {
 
         this.connectionFacade = connectionFacade;
         this.connectionLifecycleFacade = connectionLifecycleFacade;
@@ -135,6 +132,7 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
         this.userService = userService;
         this.workflowService = workflowService;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
+        this.workspaceConnectionExtensions = workspaceConnectionExtensions;
         this.workspaceConnectionService = workspaceConnectionService;
         this.workspaceFacade = workspaceFacade;
     }
@@ -152,13 +150,8 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     }
 
     @Override
-    @Audited(event = WorkspaceConnectionAuditEvents.CONNECTION_CREATED, data = {
-        @AuditData(key = "workspaceId", value = "#workspaceId"),
-        @AuditData(key = "connectionId", value = "#result"),
-        @AuditData(key = "name", value = "#connectionDTO.name"),
-        @AuditData(key = "componentName", value = "#connectionDTO.componentName"),
-        @AuditData(key = "environmentId", value = "#connectionDTO.environmentId")
-    })
+    @Audited(
+        event = WorkspaceConnectionAuditEvents.CONNECTION_CREATED, mapper = WorkspaceConnectionCreatedAuditMapper.class)
     @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'CONNECTION_CREATE', #connectionDTO.environmentId)")
     public long create(long workspaceId, ConnectionDTO connectionDTO) {
         ResourceVisibility requestedVisibility = connectionDTO.visibility();
@@ -196,6 +189,9 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     public void delete(long connectionId) {
         requireAutomationConnectionUnlessConnectedUser(connectionId);
 
+        workspaceConnectionExtensions.orderedStream()
+            .forEach(workspaceConnectionExtension -> workspaceConnectionExtension.beforeDelete(connectionId));
+
         workspaceConnectionService.deleteWorkspaceConnection(connectionId);
 
         connectionFacade.delete(connectionId);
@@ -205,7 +201,8 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     @Audited(event = WorkspaceConnectionAuditEvents.CONNECTION_DISCONNECTED, data = {
         @AuditData(key = "connectionId", value = "#connectionId")
     })
-    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_DELETE')")
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_DELETE') && " +
+        "(isResourceOwner(#connectionId, 'Connection') || isTenantAdmin())")
     public void disconnectConnection(long connectionId) {
         requireAutomationConnection(connectionId);
 
@@ -222,7 +219,8 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
         @AuditData(key = "usage", value = "#usage"),
         @AuditData(key = "id", value = "#id")
     })
-    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_DELETE')")
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_DELETE') && " +
+        "(isResourceOwner(#connectionId, 'Connection') || isTenantAdmin())")
     public void disconnectConnection(long connectionId, ConnectionWorkflowDTO.Usage usage, long id) {
         requireAutomationConnection(connectionId);
 
@@ -300,8 +298,11 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
                 ? connectionDTO : connectionDTO.withoutCredentials());
     }
 
-    protected List<Long> getSharedConnectionIds() {
-        return List.of();
+    private List<Long> getSharedConnectionIds() {
+        return workspaceConnectionExtensions.orderedStream()
+            .map(WorkspaceConnectionExtension::getSharedConnectionIds)
+            .flatMap(List::stream)
+            .toList();
     }
 
     /**
@@ -325,7 +326,7 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
      * because {@link WorkspaceFacade#getUserWorkspaces(long)} returns every workspace (CE has no membership table). In
      * EE it delegates to the real {@code WorkspaceUserService} and blocks cross-workspace attaches.
      */
-    protected void validateCurrentUserIsWorkspaceMember(long workspaceId) {
+    private void validateCurrentUserIsWorkspaceMember(long workspaceId) {
         String currentUserLogin = SecurityUtils.getCurrentUserLogin();
 
         if (currentUserLogin == null) {

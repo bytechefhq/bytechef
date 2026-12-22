@@ -7,13 +7,11 @@
 
 package com.bytechef.ee.automation.configuration.facade;
 
-import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.util.List;
 
 /**
- * EE-only workspace connection visibility and sharing. Extends the CE base contract so the EE impl is the active bean
- * for both interfaces in EE and transparently satisfies CE consumers (CE REST/GraphQL).
+ * EE-only workspace connection visibility and sharing.
  *
  * <p>
  * <b>Authorization model:</b> every mutation here is owner-or-workspace-ADMIN, expressed in SpEL on the implementation.
@@ -30,7 +28,7 @@ import java.util.List;
  *
  * @author Ivica Cardic
  */
-public interface WorkspaceConnectionSharingFacade extends WorkspaceConnectionFacade {
+public interface WorkspaceConnectionSharingFacade {
 
     /**
      * Sets the connection's reach. Rejects a rung the connection type does not support, and rejects

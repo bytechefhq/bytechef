@@ -291,7 +291,7 @@ class PermissionServiceIntTest {
         };
 
         return new PermissionServiceImpl(
-            new CurrentUserResolver(userService), mockProjectRepository,
+            new CurrentUserResolverImpl(userService), mockProjectRepository,
             List.of(resolver("Project", ResourceOwner.ofWorkspace(42L))),
             List.of(projectVisibilityProvider), new DefaultResourceVisibilityResolver());
     }

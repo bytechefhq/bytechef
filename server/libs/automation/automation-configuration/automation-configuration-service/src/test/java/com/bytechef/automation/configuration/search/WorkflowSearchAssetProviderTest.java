@@ -93,7 +93,7 @@ class WorkflowSearchAssetProviderTest {
         when(workflowService.getWorkflows(anyList())).thenReturn(workflows);
 
         WorkflowSearchAssetProvider workflowSearchAssetProvider = new WorkflowSearchAssetProvider(
-            projectService, projectWorkflowService, workflowService);
+            projectService, permissiveProjectVisibilityFilter(), projectWorkflowService, workflowService);
 
         List<WorkflowSearchResult> results = workflowSearchAssetProvider.search("order", 10, Set.of(10L));
 
@@ -123,7 +123,7 @@ class WorkflowSearchAssetProviderTest {
         when(workflowService.getWorkflows(anyList())).thenReturn(workflows);
 
         WorkflowSearchAssetProvider workflowSearchAssetProvider = new WorkflowSearchAssetProvider(
-            projectService, projectWorkflowService, workflowService);
+            projectService, permissiveProjectVisibilityFilter(), projectWorkflowService, workflowService);
 
         assertThat(workflowSearchAssetProvider.search("workflow1", 10, Set.of(10L)))
             .extracting(WorkflowSearchResult::id)

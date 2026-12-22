@@ -24,6 +24,7 @@ import com.bytechef.automation.configuration.security.ResourceEnvironmentResolve
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
 import com.bytechef.automation.configuration.security.ResourceVisibilityProvider;
 import com.bytechef.automation.configuration.service.CurrentUserResolver;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import com.bytechef.ee.automation.configuration.repository.EmbeddedUserRepository;
@@ -125,7 +126,7 @@ class PermissionServiceVisibilityTest {
         };
 
         PermissionServiceImpl permissionService = new PermissionServiceImpl(
-            currentUserResolver, mock(PermissionScopeRegistry.class), mock(ProjectRepository.class),
+            currentUserResolver, mock(PermissionScopeRegistry.class), mock(ProjectService.class),
             mock(WorkspaceScopeCache.class), mock(WorkspaceUserRepository.class),
             List.of(embeddedConnectionOwnershipResolver), List.of(connectionVisibilityProvider()),
             visibilityResolver(Set.of()), List.of(),
@@ -241,12 +242,12 @@ class PermissionServiceVisibilityTest {
     void testPrivateConnectionCannotBeAttachedToAProjectWorkflowByANonOwner() {
         authenticate("ana");
 
-        ProjectRepository projectRepository = mock(ProjectRepository.class);
+        ProjectService projectService = mock(ProjectService.class);
 
-        when(projectRepository.findByWorkflowId("workflow-1")).thenReturn(Optional.of(new Project()));
+        when(projectService.fetchWorkflowProject("workflow-1")).thenReturn(Optional.of(new Project()));
 
         assertThat(
-            permissionService(Set.of(), projectRepository)
+            permissionService(Set.of(), projectService)
                 .hasResourceScopeIfProjectWorkflow("workflow-1", PRIVATE_CONNECTION_ID, CONNECTION,
                     "CONNECTION_EDIT"))
                         .isFalse();
@@ -256,12 +257,12 @@ class PermissionServiceVisibilityTest {
     void testWorkspaceConnectionCanBeAttachedToAProjectWorkflow() {
         authenticate("ana");
 
-        ProjectRepository projectRepository = mock(ProjectRepository.class);
+        ProjectService projectService = mock(ProjectService.class);
 
-        when(projectRepository.findByWorkflowId("workflow-1")).thenReturn(Optional.of(new Project()));
+        when(projectService.fetchWorkflowProject("workflow-1")).thenReturn(Optional.of(new Project()));
 
         assertThat(
-            permissionService(Set.of(), projectRepository)
+            permissionService(Set.of(), projectService)
                 .hasResourceScopeIfProjectWorkflow(
                     "workflow-1", WORKSPACE_CONNECTION_ID, CONNECTION, "CONNECTION_EDIT"))
                         .isTrue();
@@ -283,7 +284,7 @@ class PermissionServiceVisibilityTest {
         authenticate("ana");
 
         PermissionServiceImpl permissionService = connectionUsageService(
-            Environment.DEVELOPMENT, mock(ProjectRepository.class));
+            Environment.DEVELOPMENT, mock(ProjectService.class));
 
         assertThat(
             permissionService.canUseConnectionInWorkspace(
@@ -295,15 +296,15 @@ class PermissionServiceVisibilityTest {
     void testOrganizationConnectionIsUsableInAProjectWorkflowOfAnyWorkspace() {
         authenticate("ana");
 
-        ProjectRepository projectRepository = mock(ProjectRepository.class);
+        ProjectService projectService = mock(ProjectService.class);
         Project project = new Project();
 
         project.setWorkspaceId(OTHER_WORKSPACE_ID);
 
-        when(projectRepository.findByWorkflowId("workflow-1")).thenReturn(Optional.of(project));
+        when(projectService.fetchWorkflowProject("workflow-1")).thenReturn(Optional.of(project));
 
         assertThat(
-            connectionUsageService(Environment.DEVELOPMENT, projectRepository)
+            connectionUsageService(Environment.DEVELOPMENT, projectService)
                 .canUseConnectionInWorkflow(ORGANIZATION_CONNECTION_ID, "workflow-1", Environment.DEVELOPMENT))
                     .isTrue();
     }
@@ -313,7 +314,7 @@ class PermissionServiceVisibilityTest {
         authenticate("ana");
 
         PermissionServiceImpl permissionService = connectionUsageService(
-            Environment.PRODUCTION, mock(ProjectRepository.class));
+            Environment.PRODUCTION, mock(ProjectService.class));
 
         assertThat(
             permissionService.canUseConnectionInWorkspace(
@@ -326,7 +327,7 @@ class PermissionServiceVisibilityTest {
         authenticate("ana");
 
         PermissionServiceImpl permissionService = connectionUsageService(
-            Environment.DEVELOPMENT, mock(ProjectRepository.class));
+            Environment.DEVELOPMENT, mock(ProjectService.class));
 
         assertThat(
             permissionService.canUseConnectionInWorkspace(
@@ -343,7 +344,7 @@ class PermissionServiceVisibilityTest {
         when(currentUserResolver.fetchCurrentUserId()).thenReturn(OptionalLong.of(7L));
 
         PermissionServiceImpl permissionService = new PermissionServiceImpl(
-            currentUserResolver, mock(PermissionScopeRegistry.class), mock(ProjectRepository.class),
+            currentUserResolver, mock(PermissionScopeRegistry.class), mock(ProjectService.class),
             mock(WorkspaceScopeCache.class), mock(WorkspaceUserRepository.class),
             List.of(connectionOwnershipResolver()), List.of(connectionVisibilityProvider()),
             visibilityResolver(Set.of()), List.of(connectionEnvironmentResolver(Environment.DEVELOPMENT)),
@@ -359,7 +360,7 @@ class PermissionServiceVisibilityTest {
     }
 
     private static PermissionServiceImpl connectionUsageService(
-        Environment connectionEnvironment, ProjectRepository projectRepository) {
+        Environment connectionEnvironment, ProjectService projectService) {
 
         CurrentUserResolver currentUserResolver = mock(CurrentUserResolver.class);
 
@@ -371,7 +372,7 @@ class PermissionServiceVisibilityTest {
             .thenReturn(Set.of("CONNECTION_VIEW"));
 
         return new PermissionServiceImpl(
-            currentUserResolver, mock(PermissionScopeRegistry.class), projectRepository,
+            currentUserResolver, mock(PermissionScopeRegistry.class), projectService,
             workspaceScopeCache, mock(WorkspaceUserRepository.class),
             List.of(connectionOwnershipResolver()), List.of(connectionVisibilityProvider()),
             visibilityResolver(Set.of()), List.of(connectionEnvironmentResolver(connectionEnvironment)),
@@ -401,11 +402,11 @@ class PermissionServiceVisibilityTest {
      * only come from the visibility precondition.
      */
     private static PermissionServiceImpl permissionService(Set<Long> grantedConnectionIds) {
-        return permissionService(grantedConnectionIds, mock(ProjectRepository.class));
+        return permissionService(grantedConnectionIds, mock(ProjectService.class));
     }
 
     private static PermissionServiceImpl permissionService(
-        Set<Long> grantedConnectionIds, ProjectRepository projectRepository) {
+        Set<Long> grantedConnectionIds, ProjectService projectService) {
 
         CurrentUserResolver currentUserResolver = mock(CurrentUserResolver.class);
 
@@ -417,7 +418,7 @@ class PermissionServiceVisibilityTest {
             .thenReturn(Set.of("CONNECTION_EDIT", "API_KEY_EDIT"));
 
         return new PermissionServiceImpl(
-            currentUserResolver, mock(PermissionScopeRegistry.class), projectRepository,
+            currentUserResolver, mock(PermissionScopeRegistry.class), projectService,
             workspaceScopeCache, mock(WorkspaceUserRepository.class),
             List.of(connectionOwnershipResolver(), apiKeyOwnershipResolver()),
             List.of(connectionVisibilityProvider()), visibilityResolver(grantedConnectionIds), List.of(),
@@ -569,8 +570,10 @@ class PermissionServiceVisibilityTest {
             project.setWorkspaceId(WORKSPACE_ID);
 
             ProjectRepository projectRepository = mock(ProjectRepository.class);
+            ProjectService projectService = mock(ProjectService.class);
 
-            when(projectRepository.findByWorkflowId(WORKFLOW_ID)).thenReturn(Optional.of(project));
+            when(projectService.fetchProject(PRIVATE_PROJECT_ID)).thenReturn(Optional.of(project));
+            when(projectService.fetchWorkflowProject(WORKFLOW_ID)).thenReturn(Optional.of(project));
             when(projectRepository.findById(PRIVATE_PROJECT_ID)).thenReturn(Optional.of(project));
 
             CurrentUserResolver currentUserResolver = mock(CurrentUserResolver.class);
@@ -598,7 +601,7 @@ class PermissionServiceVisibilityTest {
                 });
 
             return new PermissionServiceImpl(
-                currentUserResolver, mock(PermissionScopeRegistry.class), projectRepository,
+                currentUserResolver, mock(PermissionScopeRegistry.class), projectService,
                 workspaceScopeCache, mock(WorkspaceUserRepository.class),
                 List.of(new ProjectOwnershipResolver(
                     new StaticListableBeanFactory().getBeanProvider(EmbeddedResourceResolver.class), projectRepository,

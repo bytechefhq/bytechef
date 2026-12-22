@@ -604,7 +604,7 @@ public class ProjectDeploymentFacadeIntTest {
 
     @Test
     public void testGetProjectDeploymentsReturnsOnlyTheNonEmbeddedDeploymentsOfTheEnvironment() {
-        authenticate("owner");
+        authenticateUser("owner");
 
         ProjectDTO automationProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
         ProjectDTO plainProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
@@ -637,7 +637,7 @@ public class ProjectDeploymentFacadeIntTest {
 
     @Test
     public void testGetProjectDeploymentsHidesDeploymentsOfProjectsTheCallerCannotSee() {
-        authenticate("owner");
+        authenticateUser("owner");
 
         ProjectDTO privateProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
         ProjectDTO workspaceProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
@@ -657,7 +657,7 @@ public class ProjectDeploymentFacadeIntTest {
 
         projectRepository.save(privateProject);
 
-        authenticate("viewer");
+        authenticateUser("viewer");
 
         List<ProjectDeployment> projectDeployments = projectDeploymentFacade.getProjectDeployments(
             workspace.getId(), Environment.DEVELOPMENT, null, null);
@@ -667,7 +667,7 @@ public class ProjectDeploymentFacadeIntTest {
             .doesNotContain("private");
     }
 
-    private static void authenticate(String login) {
+    private static void authenticateUser(String login) {
         SecurityContextHolder.getContext()
             .setAuthentication(
                 new UsernamePasswordAuthenticationToken(
