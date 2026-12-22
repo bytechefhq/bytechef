@@ -23,6 +23,7 @@ import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.ee.automation.configuration.domain.OrganizationTemplate;
 import com.bytechef.ee.automation.configuration.file.storage.OrganizationTemplateFileStorage;
 import com.bytechef.ee.automation.configuration.repository.OrganizationTemplateRepository;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.file.storage.exception.FileStorageException;
@@ -39,6 +40,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -48,7 +51,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * @author Ivica Cardic
  */
 @ExtendWith({
-    MockitoExtension.class, ObjectMapperSetupExtension.class
+    MockitoExtension.class, ObjectMapperSetupExtension.class, OutputCaptureExtension.class
 })
 class OrganizationTemplateServiceTest {
 
@@ -348,6 +351,74 @@ class OrganizationTemplateServiceTest {
         when(organizationTemplateFileStorage.readFileToBytes(OLD_FILE_ENTRY)).thenReturn(DATA);
 
         assertThat(organizationTemplateService.getTemplateData(organizationTemplate)).isEqualTo(DATA);
+    }
+
+    @Test
+    void testGetTemplateDataOfUnreadableFile(CapturedOutput capturedOutput) {
+        UUID uuid = UUID.randomUUID();
+        OrganizationTemplate organizationTemplate = createOrganizationTemplate(TemplateType.PROJECT);
+
+        organizationTemplate.setTemplate(OLD_FILE_ENTRY);
+        organizationTemplate.setUuid(uuid);
+
+        when(organizationTemplateFileStorage.readFileToBytes(OLD_FILE_ENTRY))
+            .thenThrow(new FileStorageException("The file is gone"));
+
+        assertThatThrownBy(() -> organizationTemplateService.getTemplateData(organizationTemplate))
+            .isInstanceOfSatisfying(
+                ConfigurationException.class,
+                exception -> assertThat(exception.getErrorMessageCode())
+                    .isEqualTo("error.organizationTemplate.111"))
+            .hasMessage(
+                "The template content could not be read. Try again. If it keeps failing, ask an organization admin to "
+                    +
+                    "republish or remove the template.")
+            .hasNoCause();
+
+        assertThat(capturedOutput).contains(String.valueOf(uuid), "The file is gone");
+    }
+
+    @Test
+    void testFileFailuresDoNotLogTheTemplateContent(CapturedOutput capturedOutput) {
+        String url = "base64://" + "A".repeat(500) + "CONTENT_END";
+
+        FileEntry fileEntry = new FileEntry("template.zip", "zip", "application/zip", url);
+
+        OrganizationTemplate organizationTemplate = createOrganizationTemplate(TemplateType.PROJECT);
+
+        when(organizationTemplateFileStorage.storeFileContent(anyString(), any())).thenReturn(fileEntry);
+        when(organizationTemplateRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(organizationTemplateFileStorage.readFileToBytes(fileEntry))
+            .thenThrow(new FileStorageException("Failed to open " + url, new IllegalStateException(url)));
+        doThrow(new FileStorageException("Failed to delete " + url, new IllegalStateException(url)))
+            .when(organizationTemplateFileStorage)
+            .deleteFile(fileEntry);
+
+        organizationTemplateService.create(organizationTemplate, DATA);
+
+        completeTransaction(TransactionSynchronization.STATUS_UNKNOWN);
+        completeTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
+
+        assertThatThrownBy(() -> organizationTemplateService.getTemplateData(organizationTemplate))
+            .isInstanceOf(ConfigurationException.class);
+
+        assertThat(capturedOutput)
+            .contains("Kept the organization template file", "Failed to delete organization template file",
+                "Failed to read organization template file")
+            .doesNotContain("CONTENT_END");
+    }
+
+    @Test
+    void testCreateWithUnknownCommitOutcomeKeepsAndLogsTheNewFile(CapturedOutput capturedOutput) {
+        mockStoreAndSave();
+
+        organizationTemplateService.create(createOrganizationTemplate(TemplateType.PROJECT), DATA);
+
+        completeTransaction(TransactionSynchronization.STATUS_UNKNOWN);
+
+        assertThat(capturedOutput).contains("WARN", NEW_FILE_ENTRY.getUrl());
+
+        verify(organizationTemplateFileStorage, never()).deleteFile(any());
     }
 
     @Test
