@@ -225,8 +225,9 @@ public class WorkflowAuthoringMcpContributorConfiguration {
         steps.add("getWorkflow for the current version of a saved workflow");
 
         steps.add(
-            "updateWorkflow to save a changed definition, with the same checks; warnings such as a missing "
-                + "connection are fixed after saving");
+            "updateWorkflow to save a change, with the same checks: operations to set or delete parameters of "
+                + "existing nodes by name, without the definition, and the whole definition for anything else; "
+                + "warnings such as a missing connection are fixed after saving");
 
         if (names.contains("saveWorkflowNodeSampleOutput")) {
             steps.add(

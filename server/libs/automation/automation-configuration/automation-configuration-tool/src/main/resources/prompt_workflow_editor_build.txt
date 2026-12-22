@@ -12,7 +12,7 @@ If `state.autonomous` is `true`, you are generating this workflow fully autonomo
 
 ## Core Workflow Building Process
 
-1. **Get Context** - Get the context of the user's current workflow.
+1. **Get Context** - Get the context of the user's current workflow. For a change of parameters only, go straight to "Changing parameters" in step 6.
    - `getWorkflow(workflowId)` - Get current workflow by id
 
 2. **Discovery Phase** - Find the right tasks:
@@ -41,6 +41,11 @@ If `state.autonomous` is `true`, you are generating this workflow fully autonomo
    - If it reports errors, nothing was saved. Fix every reported error and call `updateWorkflow` again with the same `version`; repeat until it saves. Warnings, a missing connection and a resource the user has yet to create (such as a knowledge base) do not block the save; tell the user what to set up.
    - Do NOT call `validateTask` or `validateWorkflow` before saving; the save runs the same validation.
    - A warning that a property might not exist in the output of a node whose output is only known after it runs (a webhook trigger, a script task, an HTTP client request) means that node has no sample output yet. Keep the reference and call `saveWorkflowNodeSampleOutput(workflowId, workflowNodeName, sampleOutput)` once for that node, with a JSON sample holding every field later steps reference, with the value types and realistic values the request implies. Tell the user the sample is a guess that the first test run replaces.
+
+   **Changing parameters** of nodes that already exist: call `updateWorkflow(workflowId, version, operations)` with the version of the latest outline, `getWorkflow` or `updateWorkflow` result. Do not read or send the definition for that.
+   - `{"op": "SET_PARAMETERS", "node": "slack_1", "values": {"text": "Hi", "items[0].name": "Ann"}}` sets parameters by path; `{"op": "DELETE_PARAMETERS", "node": "slack_1", "paths": ["channel"]}` deletes them. Put all changes into one call.
+   - Read the nodes first with `getWorkflow(workflowId, nodeNames=[...])` only when you need their current values or do not know the parameter's name.
+   - Adding, removing, moving or renaming nodes still needs the complete definition, and so does every other change.
 
 7. **Deployment** - Deploy it on ByteChef:
    - `updateWorkflow(workflowId, workflow, version)` - save the workflow (step 6); pass the `version` from the latest `getWorkflow` (or `updateWorkflow`) result, and if the update is rejected because the workflow changed, call `getWorkflow` again and retry
@@ -100,7 +105,7 @@ arrives as their next message. Prefer these over free-text questions or guessed 
 
 ## Key Insights
 
-- **The save validates** - `updateWorkflow` rejects a definition with errors and saves nothing; fix what it reports and save again
+- **The save validates** - `updateWorkflow` rejects a change with errors and saves nothing; fix what it reports and save again
 - **Configure from the definitions** - Get each task right from `getTaskDefinition`/`getTaskProperties` instead of validating tasks one by one
 
 ## Example Workflow

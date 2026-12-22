@@ -142,6 +142,13 @@ class WorkflowEditorSpringAIAgentTest {
     }
 
     @Test
+    void testOutlineRuleAsksForTheDefinitionOnlyWhenOperationsCannotMakeTheChange() {
+        assertThat(WorkflowEditorSpringAIAgent.OUTLINE_RULE)
+            .contains("call `updateWorkflow` with `operations` and the outline's version")
+            .contains("For any other change, read the whole definition with `getWorkflow(workflowId)`");
+    }
+
+    @Test
     void testOutlineCarriesCheckerMarkersOfTheEnvironmentOfThePanel() throws Exception {
         stubAccessibleWorkflow(OUTLINE_DEFINITION);
 
