@@ -723,7 +723,7 @@ so it composes them as a third argument to the call:
     perform: function (input, context) {
         const draft = context.component.aiAgent.chat({messages: [{role: "user", content: "Draft a reply"}]}, null, {
             model: {type: "openAi/v1/model", connection: "openai_prod", parameters: {model: "gpt-4o"}},
-            tools: [{type: "slack/v1/sendMessage", connection: "slack_prod", name: "post_to_slack"}]
+            tools: [{type: "slack/v1/sendChannelMessage", connection: "slack_prod", name: "post_to_slack"}]
         });
 
         return context.component.aiAgent.chat({messages: [{role: "user", content: "Review: " + draft}]}, null, {
@@ -751,7 +751,7 @@ elements takes a list. Each element is:
 What you cannot write here is a connection. An element *names* one the task declared, so credentials stay wired by the
 user per environment exactly as for any other task, and a name the task never declared fails the call. Naming a tool
 matters more in code than on a canvas: the list is written by hand, and without a `name` the model sees the
-platform's generated `SLACK_SendMessage`.
+platform's generated `SLACK_SEND_CHANNEL_MESSAGE`.
 
 Java tasks compose the same thing through the SDK, which builds the identical structure:
 
@@ -768,7 +768,7 @@ WorkflowDsl.task("ask_agent")
                     .parameter("model", "gpt-4o"))
             .elements(
                 "tools",
-                clusterElement("slack/v1/sendMessage")
+                clusterElement("slack/v1/sendChannelMessage")
                     .connection("slack_prod")
                     .name("post_to_slack"))));
 ```
