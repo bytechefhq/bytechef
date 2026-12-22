@@ -16,6 +16,7 @@ dependencies {
     testImplementation(project(":server:libs:atlas:atlas-coordinator:atlas-coordinator-impl"))
     testImplementation(project(":server:libs:atlas:atlas-execution:atlas-execution-api"))
     testImplementation(project(":server:libs:atlas:atlas-execution:atlas-execution-repository:atlas-execution-repository-memory"))
+    testImplementation(testFixtures(project(":server:libs:atlas:atlas-execution:atlas-execution-repository:atlas-execution-repository-memory")))
     testImplementation(project(":server:libs:atlas:atlas-execution:atlas-execution-service"))
     testImplementation(project(":server:libs:atlas:atlas-file-storage:atlas-file-storage-api"))
     testImplementation(project(":server:libs:atlas:atlas-file-storage:atlas-file-storage-impl"))

@@ -21,4 +21,8 @@ dependencies {
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
     testImplementation("org.springframework:spring-test")
     testImplementation(project(":server:libs:test:test-support"))
+
+    // Test fixtures
+    testFixturesImplementation("org.springframework:spring-test")
+    testFixturesImplementation("org.springframework:spring-tx")
 }

@@ -39,8 +39,8 @@ import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.facade.JobFacadeImpl;
 import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
 import com.bytechef.atlas.execution.repository.memory.InMemoryContextRepository;
-import com.bytechef.atlas.execution.repository.memory.InMemoryJobRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryTaskExecutionRepository;
+import com.bytechef.atlas.execution.repository.memory.VersionedInMemoryJobRepository;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.ContextServiceImpl;
 import com.bytechef.atlas.execution.service.JobService;
@@ -253,7 +253,7 @@ class AiAgentChatActionIntTest {
         taskStateFacade = new InMemoryTaskStateFacade();
         Evaluator evaluator = SpelEvaluator.create();
 
-        jobService = new JobServiceImpl(new InMemoryJobRepository(taskExecutionRepository, objectMapper));
+        jobService = new JobServiceImpl(new VersionedInMemoryJobRepository(taskExecutionRepository, objectMapper));
         taskExecutionService = new TaskExecutionServiceImpl(taskExecutionRepository);
         taskFileStorage = new TaskFileStorageImpl(new Base64FileStorageService());
 
