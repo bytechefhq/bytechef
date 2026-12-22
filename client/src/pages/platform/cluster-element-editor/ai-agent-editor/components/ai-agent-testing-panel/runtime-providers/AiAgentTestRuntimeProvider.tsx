@@ -357,6 +357,12 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
 
     useEffect(() => reset, [reset]);
 
+    useEffect(() => {
+        window.addEventListener('pagehide', reset);
+
+        return () => window.removeEventListener('pagehide', reset);
+    }, [reset]);
+
     return (
         <ApprovalResolutionContext.Provider value={approvalResolution}>
             <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>
