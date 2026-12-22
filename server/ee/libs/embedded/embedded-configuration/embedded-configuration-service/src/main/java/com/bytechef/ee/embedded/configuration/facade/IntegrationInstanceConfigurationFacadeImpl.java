@@ -864,11 +864,23 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
     public void updateIntegrationInstanceConfigurationWorkflow(
         IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow) {
 
-        validateIntegrationInstanceConfigurationWorkflow(integrationInstanceConfigurationWorkflow);
-
         IntegrationInstanceConfigurationWorkflow previousIntegrationInstanceConfigurationWorkflow =
             integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflow(
                 Validate.notNull(integrationInstanceConfigurationWorkflow.getId(), "id"));
+
+        if (!Objects.equals(
+            integrationInstanceConfigurationWorkflow.getIntegrationInstanceConfigurationId(),
+            previousIntegrationInstanceConfigurationWorkflow.getIntegrationInstanceConfigurationId())) {
+
+            throw new ConfigurationException(
+                "Integration instance configuration workflow id=%s does not belong to integration instance configuration id=%s"
+                    .formatted(
+                        previousIntegrationInstanceConfigurationWorkflow.getId(),
+                        integrationInstanceConfigurationWorkflow.getIntegrationInstanceConfigurationId()),
+                IntegrationInstanceConfigurationErrorType.WORKFLOW_NOT_IN_CONFIGURATION);
+        }
+
+        validateIntegrationInstanceConfigurationWorkflow(integrationInstanceConfigurationWorkflow);
 
         IntegrationInstanceConfigurationWorkflow updatedIntegrationInstanceConfigurationWorkflow =
             integrationInstanceConfigurationWorkflowService.update(integrationInstanceConfigurationWorkflow);
