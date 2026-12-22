@@ -5,7 +5,7 @@
  * you may not use this file except in compliance with the Enterprise License.
  */
 
-package com.bytechef.ee.automation.configuration.audit;
+package com.bytechef.ee.automation.configuration.facade;
 
 import com.bytechef.automation.configuration.domain.TemplateType;
 import com.bytechef.ee.automation.configuration.domain.OrganizationTemplate;

@@ -20,7 +20,6 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.TemplateArchiveService;
 import com.bytechef.ee.automation.configuration.audit.OrganizationTemplateAuditEvents;
-import com.bytechef.ee.automation.configuration.audit.OrganizationTemplateAuditMapper;
 import com.bytechef.ee.automation.configuration.domain.OrganizationTemplate;
 import com.bytechef.ee.automation.configuration.dto.OrganizationTemplateDTO;
 import com.bytechef.ee.automation.configuration.exception.OrganizationTemplateErrorType;
