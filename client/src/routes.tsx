@@ -907,6 +907,14 @@ export const loadEnvironments = async (queryClient: QueryClient) => {
     }
 };
 
+export const loadProjectWorkflowEditor = async (queryClient: QueryClient, projectId: number) =>
+    redirectOutsideDevelopmentEnvironment('/automation/deployments') ??
+    queryClient.query({
+        queryFn: () => new ProjectApi().getProject({id: projectId}),
+        queryKey: ProjectKeys.project(projectId),
+        staleTime: 'static',
+    });
+
 const isAiHubFirstPage = async () => {
     if (!useAiHubSettingsStore.getState().firstPage) {
         return false;
