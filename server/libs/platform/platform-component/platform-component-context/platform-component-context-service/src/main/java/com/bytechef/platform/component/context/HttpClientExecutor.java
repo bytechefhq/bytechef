@@ -49,7 +49,6 @@ import com.github.mizosoft.methanol.Methanol;
 import com.github.mizosoft.methanol.MoreBodyPublishers;
 import com.github.mizosoft.methanol.MultipartBodyPublisher;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Type;
@@ -123,12 +122,6 @@ class HttpClientExecutor {
         int componentVersion, @Nullable String componentOperationName,
         @Nullable ComponentConnection componentConnection, Context context) throws Exception {
 
-        Thread thread = Thread.currentThread();
-
-        if (thread.isInterrupted()) {
-            throw new InterruptedException("The request was not sent, because the thread was interrupted");
-        }
-
         HttpResponse<?> httpResponse;
 
         try (HttpClient httpClient = createHttpClient(
@@ -153,6 +146,8 @@ class HttpClientExecutor {
             try {
                 httpResponse = httpClient.send(httpRequest, createResponseBodyHandler(configuration));
             } catch (InterruptedException interruptedException) {
+                Thread thread = Thread.currentThread();
+
                 thread.interrupt();
 
                 throw interruptedException;
@@ -781,8 +776,7 @@ class HttpClientExecutor {
             }
         }
 
-        return new FileEntryImpl(
-            tempFileStorage.storeFileContent(filename, new InterruptRestoringInputStream(httpResponseBody)));
+        return new FileEntryImpl(tempFileStorage.storeFileContent(filename, httpResponseBody));
     }
 
     @Nullable
@@ -813,43 +807,6 @@ class HttpClientExecutor {
         }
 
         return filename.isEmpty() ? null : filename;
-    }
-
-    private static class InterruptRestoringInputStream extends FilterInputStream {
-
-        private InterruptRestoringInputStream(InputStream inputStream) {
-            super(inputStream);
-        }
-
-        @Override
-        public int read() throws IOException {
-            try {
-                return super.read();
-            } catch (IOException ioException) {
-                restoreInterrupt(ioException);
-
-                throw ioException;
-            }
-        }
-
-        @Override
-        public int read(byte[] bytes, int offset, int length) throws IOException {
-            try {
-                return super.read(bytes, offset, length);
-            } catch (IOException ioException) {
-                restoreInterrupt(ioException);
-
-                throw ioException;
-            }
-        }
-
-        private static void restoreInterrupt(IOException ioException) {
-            if (ioException.getCause() instanceof InterruptedException) {
-                Thread thread = Thread.currentThread();
-
-                thread.interrupt();
-            }
-        }
     }
 
     private static class ResponseImpl implements Response {

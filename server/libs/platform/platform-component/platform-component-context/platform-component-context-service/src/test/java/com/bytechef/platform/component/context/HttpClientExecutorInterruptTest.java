@@ -90,7 +90,7 @@ class HttpClientExecutorInterruptTest {
     void testAnInterruptedRequestKeepsTheInterrupt() throws Exception {
         AtomicReference<RuntimeException> exceptionReference = new AtomicReference<>();
 
-        boolean interrupted = interruptWhileHeld(() -> {
+        boolean interrupted = interruptWhileWaiting(held, () -> {
             try {
                 get(HELD_PATH, Http.ResponseType.TEXT);
             } catch (RuntimeException exception) {
@@ -111,21 +111,34 @@ class HttpClientExecutorInterruptTest {
     @Test
     @Timeout(30)
     void testAnInterruptedBodyReadKeepsTheInterrupt() throws Exception {
+        CountDownLatch bodyReadStarted = new CountDownLatch(1);
+        AtomicReference<IOException> ioExceptionReference = new AtomicReference<>();
+
         Mockito.when(tempFileStorage.storeFileContent(Mockito.anyString(), Mockito.any(InputStream.class)))
             .thenAnswer(invocation -> {
                 InputStream inputStream = invocation.getArgument(1);
 
+                assertEquals("part", new String(inputStream.readNBytes(4), StandardCharsets.UTF_8));
+
+                bodyReadStarted.countDown();
+
                 try {
                     inputStream.readAllBytes();
                 } catch (IOException ioException) {
+                    ioExceptionReference.set(ioException);
+
                     throw new IllegalStateException(ioException.getMessage());
                 }
 
                 return null;
             });
 
-        boolean interrupted = interruptWhileHeld(() -> get(HELD_BODY_PATH, Http.ResponseType.BINARY));
+        boolean interrupted = interruptWhileWaiting(
+            bodyReadStarted, () -> get(HELD_BODY_PATH, Http.ResponseType.BINARY));
 
+        IOException ioException = ioExceptionReference.get();
+
+        assertInstanceOf(InterruptedException.class, ioException.getCause());
         assertTrue(interrupted);
     }
 
@@ -195,7 +208,9 @@ class HttpClientExecutorInterruptTest {
         }
     }
 
-    private boolean interruptWhileHeld(Runnable runnable) throws InterruptedException {
+    private static boolean interruptWhileWaiting(CountDownLatch reached, Runnable runnable)
+        throws InterruptedException {
+
         AtomicBoolean interrupted = new AtomicBoolean();
 
         Thread thread = Thread.ofVirtual()
@@ -211,7 +226,11 @@ class HttpClientExecutorInterruptTest {
                 }
             });
 
-        held.await();
+        reached.await();
+
+        while (thread.getState() != Thread.State.WAITING) {
+            Thread.onSpinWait();
+        }
 
         thread.interrupt();
         thread.join();
