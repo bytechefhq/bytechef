@@ -127,3 +127,21 @@ it('shows the published version in a tooltip when hovering the dot', async () =>
 
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Published V2');
 });
+
+it('offers a project that has only an app', async () => {
+    render(
+        <TooltipProvider>
+            <ProjectTitle
+                firstAppPaths={new Map([[3, '/automation/projects/3/apps/5']])}
+                onProjectValueChange={mockOnProjectValueChange}
+                project={mockProject}
+                projects={mockProjects}
+            />
+        </TooltipProvider>
+    );
+
+    await userEvent.click(screen.getByLabelText('Project select'));
+    await userEvent.click(screen.getByRole('menuitemradio', {name: 'Empty Project'}));
+
+    expect(mockOnProjectValueChange).toHaveBeenCalledWith(3);
+});

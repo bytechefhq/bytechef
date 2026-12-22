@@ -277,6 +277,20 @@ describe('Projects Import Functionality', () => {
         });
     });
 
+    it('refreshes the app counts when the project import succeeds', async () => {
+        queryClient.setQueryData(['workspaceApps', {workspaceId: '1'}], {apps: []});
+
+        renderProjects();
+
+        const fileInput = document.querySelector('input[type="file"][accept=".zip"]') as HTMLInputElement;
+
+        fireEvent.change(fileInput, {target: {files: [new File(['test content'], 'test-project.zip')]}});
+
+        await waitFor(() => {
+            expect(queryClient.getQueryState(['workspaceApps', {workspaceId: '1'}])?.isInvalidated).toBe(true);
+        });
+    });
+
     it('should capture analytics when the project import succeeds', async () => {
         renderProjects();
 

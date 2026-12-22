@@ -169,13 +169,12 @@ describe('filterAutomationNavigation', () => {
         expect(hrefs(undefined, false)).not.toContain('/automation/chats');
     });
 
-    it('shows the Apps entry only on the EE edition', () => {
+    it('has no Apps entry, because apps live in their projects and project deployments', () => {
         const hrefs = (edition: EditionType | undefined) =>
             filterAutomationNavigation({...baseFilter, edition}).map((navItem) => navItem.href);
 
-        expect(hrefs(EditionType.EE)).toContain('/automation/apps');
+        expect(hrefs(EditionType.EE)).not.toContain('/automation/apps');
         expect(hrefs(EditionType.CE)).not.toContain('/automation/apps');
-        expect(hrefs(undefined)).not.toContain('/automation/apps');
     });
 
     it('shows the API Collections entry only on the EE edition', () => {

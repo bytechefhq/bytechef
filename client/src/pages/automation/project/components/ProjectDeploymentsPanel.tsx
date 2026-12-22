@@ -6,6 +6,7 @@ import ProjectDeploymentList from '@/pages/automation/project-deployments/compon
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
 import useOpenSavedProjectDeployment from '@/pages/automation/project-deployments/hooks/useOpenSavedProjectDeployment';
 import ProjectPublishDialog from '@/pages/automation/projects/components/ProjectPublishDialog';
+import usePublishDisabledReason from '@/pages/automation/projects/hooks/usePublishDisabledReason';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import PublishButton from '@/shared/components/PublishButton';
@@ -89,6 +90,8 @@ const ProjectDeploymentsPanel = ({
 
     const {data: taskDispatcherDefinitions} = useGetTaskDispatcherDefinitionsQuery();
 
+    const publishDisabledReason = usePublishDisabledReason(project);
+
     const environmentProjectDeployments = useMemo(
         () =>
             (projectDeployments ?? [])
@@ -159,11 +162,7 @@ const ProjectDeploymentsPanel = ({
                     <EmptyState
                         actions={
                             <PublishButton
-                                disabledReason={
-                                    project.projectWorkflowIds?.length
-                                        ? undefined
-                                        : 'Add a workflow before publishing the project.'
-                                }
+                                disabledReason={publishDisabledReason}
                                 onClick={() => setShowPublishProjectDialog(true)}
                             />
                         }

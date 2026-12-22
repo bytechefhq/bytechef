@@ -9,13 +9,18 @@ export interface UpdateProjectGitConfigurationInputI {
     enabled: boolean;
 }
 
+export interface ProjectPullResultI {
+    publishBlockers: string[];
+    published: boolean;
+}
+
 interface MutationCallbacksI {
     onSuccess?: () => void;
 }
 
 export interface ProjectGitApiI {
     useProjectGitConfigurationQuery: (projectId: number) => {data: ProjectGitConfigurationI | undefined};
-    usePullProjectFromGitMutation: (callbacks: MutationCallbacksI) => {
+    usePullProjectFromGitMutation: (callbacks: {onSuccess?: (result: ProjectPullResultI) => void}) => {
         isPending: boolean;
         mutate: (input: {id: number}) => void;
     };

@@ -1,6 +1,8 @@
 import EmptyList from '@/components/EmptyList';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
+import ProjectDeploymentApps from '@/pages/automation/apps/components/ProjectDeploymentApps';
+import useProjectDeploymentApps from '@/pages/automation/apps/hooks/useProjectDeploymentApps';
 import useDataSyncs from '@/pages/automation/data-syncs/hooks/useDataSyncs';
 import useAgentDeployments from '@/pages/automation/project-deployments/hooks/useAgentDeployments';
 import useDataSyncDeployments from '@/pages/automation/project-deployments/hooks/useDataSyncDeployments';
@@ -14,7 +16,7 @@ import ProjectDeploymentAgentList from '../project-deployment-agent-list/Project
 import ProjectDeploymentDataSyncList from '../project-deployment-data-sync-list/ProjectDeploymentDataSyncList';
 import ProjectDeploymentWorkflowList from '../project-deployment-workflow-list/ProjectDeploymentWorkflowList';
 
-export type ProjectDeploymentListTabType = 'agents' | 'dataSyncs' | 'workflows';
+export type ProjectDeploymentListTabType = 'agents' | 'apps' | 'dataSyncs' | 'workflows';
 
 interface ProjectDeploymentTabsProps {
     activeTab: ProjectDeploymentListTabType;
@@ -43,6 +45,7 @@ const ProjectDeploymentTabs = ({
     const {agentDeployments} = useAgentDeployments();
     const {dataSyncs} = useDataSyncs();
     const {dataSyncDeployments} = useDataSyncDeployments();
+    const {appInstances, appsEnabled} = useProjectDeploymentApps(projectDeployment);
 
     const agentWorkflowUuids = useMemo(() => new Set(agents.map((agent) => agent.projectWorkflowUuid)), [agents]);
 
@@ -76,6 +79,7 @@ const ProjectDeploymentTabs = ({
         [projectDeploymentDataSyncs]
     );
 
+    const projectDeploymentEnabled = projectDeploymentMap.get(projectDeployment.id!) ?? projectDeployment.enabled!;
     const projectDeploymentWorkflows = projectDeployment.projectDeploymentWorkflows || [];
 
     const ordinaryProjectDeploymentWorkflows = projectDeploymentWorkflows.filter(
@@ -103,6 +107,8 @@ const ProjectDeploymentTabs = ({
                 <TabsTrigger value="agents">Agents ({projectDeploymentAgents.length})</TabsTrigger>
 
                 <TabsTrigger value="dataSyncs">Data Syncs ({projectDeploymentDataSyncs.length})</TabsTrigger>
+
+                {appsEnabled && <TabsTrigger value="apps">Apps ({appInstances.length})</TabsTrigger>}
             </TabsList>
 
             <TabsContent value="workflows">
@@ -111,9 +117,7 @@ const ProjectDeploymentTabs = ({
                         componentDefinitions={componentDefinitions}
                         environmentId={projectDeployment.environmentId!}
                         hideOpenInProject={hideOpenWorkflowInProject}
-                        projectDeploymentEnabled={
-                            projectDeploymentMap.get(projectDeployment.id!) ?? projectDeployment.enabled!
-                        }
+                        projectDeploymentEnabled={projectDeploymentEnabled}
                         projectDeploymentId={projectDeployment.id!}
                         projectDeploymentWorkflows={ordinaryProjectDeploymentWorkflows}
                         projectId={project.id!}
@@ -145,6 +149,14 @@ const ProjectDeploymentTabs = ({
                     projectDeploymentWorkflows={projectDeploymentWorkflows}
                 />
             </TabsContent>
+
+            {appsEnabled && (
+                <TabsContent value="apps">
+                    <ProjectDeploymentApps
+                        projectDeployment={{...projectDeployment, enabled: projectDeploymentEnabled}}
+                    />
+                </TabsContent>
+            )}
         </Tabs>
     );
 };

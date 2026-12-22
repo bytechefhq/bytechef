@@ -6,6 +6,20 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ProjectDeploymentListItem from './ProjectDeploymentListItem';
 
+const hoisted = vi.hoisted(() => ({
+    appInstances: [] as unknown[],
+    error: null as Error | null,
+    useProjectDeploymentAppsMock: vi.fn(),
+}));
+
+vi.mock('@/pages/automation/apps/hooks/useProjectDeploymentApps', () => ({
+    default: (projectDeployment: unknown, enabled: boolean) => {
+        hoisted.useProjectDeploymentAppsMock(projectDeployment, enabled);
+
+        return {appInstances: enabled ? hoisted.appInstances : [], error: enabled ? hoisted.error : null};
+    },
+}));
+
 vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
     useHasWorkspaceScope: () => true,
 }));
@@ -61,6 +75,9 @@ const getWorkflowsTrigger = () => screen.getByRole('button', {hidden: true, name
 
 describe('ProjectDeploymentListItem row click', () => {
     beforeEach(() => {
+        hoisted.appInstances = [];
+        hoisted.error = null;
+
         windowResizeObserver();
     });
 
@@ -95,7 +112,33 @@ describe('ProjectDeploymentListItem row click', () => {
         expect(getWorkflowsTrigger()).toHaveAttribute('aria-expanded', 'false');
     });
 
-    it('should not offer to expand a deployment without workflows, nor expand it on a row click', async () => {
+    it('should expand a deployment that has only apps', async () => {
+        hoisted.appInstances = [{id: '11'}];
+
+        renderItem({...projectDeployment, projectDeploymentWorkflows: []});
+
+        expect(screen.getByRole('button', {name: 'Toggle deployment'})).toBeInTheDocument();
+
+        await userEvent.click(screen.getByText('My Project Deployment'));
+
+        await waitFor(() => expect(getWorkflowsTrigger()).toHaveAttribute('aria-expanded', 'true'));
+    });
+
+    it('should expand a deployment without workflows whose apps could not be loaded', () => {
+        hoisted.error = new Error('Not available');
+
+        renderItem({...projectDeployment, projectDeploymentWorkflows: []});
+
+        expect(screen.getByRole('button', {name: 'Toggle deployment'})).toBeInTheDocument();
+    });
+
+    it('should not ask for the apps of a deployment that has workflows', () => {
+        renderItem();
+
+        expect(hoisted.useProjectDeploymentAppsMock).toHaveBeenCalledWith(projectDeployment, false);
+    });
+
+    it('should not offer to expand a deployment without workflows and apps, nor expand it on a row click', async () => {
         renderItem({...projectDeployment, projectDeploymentWorkflows: []});
 
         expect(screen.queryByRole('button', {name: 'Toggle deployment'})).not.toBeInTheDocument();

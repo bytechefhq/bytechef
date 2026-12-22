@@ -7,7 +7,7 @@ import {Textarea} from '@/components/ui/textarea';
 import {PUBLISH_DESCRIPTION_PLACEHOLDER} from '@/shared/constants';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {SendIcon} from 'lucide-react';
-import {useEffect, useState} from 'react';
+import {ReactNode, useEffect, useState} from 'react';
 import {useForm} from 'react-hook-form';
 import {twMerge} from 'tailwind-merge';
 import * as z from 'zod';
@@ -17,6 +17,7 @@ const formSchema = z.object({
 });
 
 interface PublishPopoverProps {
+    children?: ReactNode;
     disabled?: boolean;
     disabledTooltip?: string;
     isPending: boolean;
@@ -24,12 +25,14 @@ interface PublishPopoverProps {
     onPublishSubmit: ({description, onSuccess}: {description?: string; onSuccess: () => void}) => void;
     open?: boolean;
     submitButtonClassName?: string;
+    submitDisabled?: boolean;
     title: string;
     tooltip: string;
     triggerButtonClassName?: string;
 }
 
 const PublishPopover = ({
+    children,
     disabled,
     disabledTooltip,
     isPending,
@@ -37,6 +40,7 @@ const PublishPopover = ({
     onPublishSubmit,
     open: controlledOpen,
     submitButtonClassName,
+    submitDisabled,
     title,
     tooltip,
     triggerButtonClassName,
@@ -146,11 +150,13 @@ const PublishPopover = ({
                             />
                         </div>
 
+                        {children}
+
                         <div className="flex justify-end">
                             <Button
                                 aria-label="Publish button"
                                 className={submitButtonClassName}
-                                disabled={isPending}
+                                disabled={isPending || submitDisabled}
                                 icon={isPending ? <LoadingIcon /> : undefined}
                                 label="Publish"
                                 size="sm"

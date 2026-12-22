@@ -1,5 +1,5 @@
 import {registerStaleChunkReload, reloadOnStaleChunk} from '@/shared/util/reloadOnStaleChunk';
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const createStorage = () => {
     const values = new Map<string, string>();
@@ -53,7 +53,15 @@ describe('reloadOnStaleChunk', () => {
 });
 
 describe('registerStaleChunkReload', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+
     afterEach(() => {
+        window.dispatchEvent(new Event('pagehide'));
+
+        vi.useRealTimers();
+
         window.sessionStorage.clear();
 
         vi.restoreAllMocks();
@@ -89,5 +97,91 @@ describe('registerStaleChunkReload', () => {
 
         expect(reload).not.toHaveBeenCalled();
         expect(event.defaultPrevented).toBe(false);
+    });
+
+    it('does not cancel a navigation that aborted the import of the chunk', () => {
+        const reload = vi.fn();
+
+        vi.spyOn(window, 'location', 'get').mockReturnValue({...window.location, reload});
+
+        registerStaleChunkReload();
+
+        window.dispatchEvent(new Event('beforeunload'));
+
+        const event = new Event('vite:preloadError', {cancelable: true});
+
+        window.dispatchEvent(event);
+
+        expect(reload).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBe(true);
+
+        window.dispatchEvent(new Event('pagehide'));
+
+        vi.advanceTimersByTime(60_000);
+
+        expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('reloads the page once the grace time is over when the page never went away, as after a download', () => {
+        const reload = vi.fn();
+
+        vi.spyOn(window, 'location', 'get').mockReturnValue({...window.location, reload});
+
+        registerStaleChunkReload();
+
+        window.dispatchEvent(new Event('beforeunload'));
+
+        vi.advanceTimersByTime(4_000);
+
+        window.dispatchEvent(new Event('vite:preloadError', {cancelable: true}));
+
+        vi.advanceTimersByTime(5_999);
+
+        expect(reload).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(1);
+
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives a navigation that starts while the reload waits its own grace time', () => {
+        const reload = vi.fn();
+
+        vi.spyOn(window, 'location', 'get').mockReturnValue({...window.location, reload});
+
+        registerStaleChunkReload();
+
+        window.dispatchEvent(new Event('beforeunload'));
+        window.dispatchEvent(new Event('vite:preloadError', {cancelable: true}));
+
+        vi.advanceTimersByTime(9_000);
+
+        window.dispatchEvent(new Event('beforeunload'));
+
+        vi.advanceTimersByTime(9_999);
+
+        expect(reload).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(1);
+
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('reloads the page again when it is still open long after a navigation started, as after a download', () => {
+        const reload = vi.fn();
+
+        vi.spyOn(window, 'location', 'get').mockReturnValue({...window.location, reload});
+
+        registerStaleChunkReload();
+
+        const now = Date.now();
+
+        window.dispatchEvent(new Event('beforeunload'));
+
+        vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
+
+        window.dispatchEvent(new Event('vite:preloadError', {cancelable: true}));
+
+        expect(reload).toHaveBeenCalled();
     });
 });

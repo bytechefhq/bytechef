@@ -19,6 +19,14 @@ import {onlineManager} from '@tanstack/react-query';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
+    appPublishReview: {
+        acknowledgedContentKeys: [] as string[],
+        blocked: false,
+        handlePublishError: vi.fn(),
+        reviews: [] as Array<Record<string, unknown>>,
+        toggleContentKey: vi.fn(),
+    },
+    handlePublishProjectSubmit: vi.fn(),
     handleRunClick: vi.fn(),
     isMutating: vi.fn(() => 0),
     navigate: vi.fn(),
@@ -42,7 +50,7 @@ vi.mock('@/pages/automation/agents/hooks/useAgents', () => ({
 vi.mock('@/pages/automation/project/components/project-header/hooks/useProjectHeader', () => ({
     useProjectHeader: () => ({
         handleProjectWorkflowValueChange: vi.fn(),
-        handlePublishProjectSubmit: vi.fn(),
+        handlePublishProjectSubmit: hoisted.handlePublishProjectSubmit,
         handleRunClick: () => hoisted.handleRunClick(),
         handleShowOutputClick: vi.fn(),
         handleStopClick: vi.fn(),
@@ -66,7 +74,32 @@ vi.mock('@/pages/platform/workflow-editor/components/WorkflowActionsButton', () 
 }));
 
 vi.mock('@/shared/components/PublishPopover', () => ({
-    default: () => <button>Publish</button>,
+    default: ({
+        children,
+        onPublishSubmit,
+        submitDisabled,
+    }: {
+        children?: React.ReactNode;
+        onPublishSubmit: (values: {description?: string; onSuccess: () => void}) => void;
+        submitDisabled?: boolean;
+    }) => (
+        <>
+            <button>Publish</button>
+
+            {children}
+
+            <button
+                disabled={submitDisabled}
+                onClick={() => onPublishSubmit({description: 'Release', onSuccess: () => undefined})}
+            >
+                Submit publish
+            </button>
+        </>
+    ),
+}));
+
+vi.mock('@/pages/automation/apps/hooks/useProjectAppPublishReview', () => ({
+    default: vi.fn(() => hoisted.appPublishReview),
 }));
 
 vi.mock('@/pages/automation/project/components/project-header/components/DeployButton', () => ({
@@ -164,6 +197,14 @@ const runCommand = (command: CommandType) => {
 
 beforeEach(() => {
     applicationInfoStore.setState({application: {edition: EditionType.CE}});
+    hoisted.appPublishReview = {
+        acknowledgedContentKeys: [],
+        blocked: false,
+        handlePublishError: vi.fn(),
+        reviews: [],
+        toggleContentKey: vi.fn(),
+    };
+    hoisted.handlePublishProjectSubmit.mockReset();
     hoisted.handleRunClick.mockReset();
     hoisted.isMutating.mockReturnValue(0);
     hoisted.project = {id: 5, name: 'Brokers'};
@@ -188,6 +229,61 @@ it('orders the header actions Output, Test, Publish, Deploy, Settings', () => {
         .filter((label) => ['Deploy', 'Output', 'Publish', 'Settings', 'Test'].includes(label ?? ''));
 
     expect(actionLabels).toEqual(['Output', 'Test', 'Publish', 'Deploy', 'Settings']);
+});
+
+it('lists the apps the editor publish would refuse and keeps Publish off until each is ticked', () => {
+    hoisted.appPublishReview = {
+        ...hoisted.appPublishReview,
+        blocked: true,
+        reviews: [
+            {
+                appId: '5',
+                contentKey: 'app:u5:outdated',
+                details: 'The needs changed since the app was accepted',
+                name: 'Invoice approvals',
+                state: 'CHANGED',
+            },
+        ],
+    };
+
+    renderProjectHeader();
+
+    expect(screen.getByText('Invoice approvals')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Submit publish'})).toBeDisabled();
+});
+
+it('publishes from the editor with the acknowledged app keys and hands a refusal to the app review', () => {
+    hoisted.appPublishReview = {...hoisted.appPublishReview, acknowledgedContentKeys: ['app:u5:outdated']};
+
+    renderProjectHeader();
+
+    fireEvent.click(screen.getByRole('button', {name: 'Submit publish'}));
+
+    expect(hoisted.handlePublishProjectSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({acknowledgedContentKeys: ['app:u5:outdated'], description: 'Release'})
+    );
+
+    const [{onError}] = hoisted.handlePublishProjectSubmit.mock.calls[0];
+    const refusal = new Error('refused');
+
+    onError(refusal);
+
+    expect(hoisted.appPublishReview.handlePublishError).toHaveBeenCalledWith(refusal);
+});
+
+it('asks for the app review of the project only while the publish popover is open', async () => {
+    const {default: useProjectAppPublishReview} =
+        await import('@/pages/automation/apps/hooks/useProjectAppPublishReview');
+
+    useProjectHeaderDialogsStore.setState({publishPopoverOpen: false});
+
+    renderProjectHeader();
+
+    expect(vi.mocked(useProjectAppPublishReview)).toHaveBeenLastCalledWith(5, false);
+
+    act(() => useProjectHeaderDialogsStore.setState({publishPopoverOpen: true}));
+
+    expect(vi.mocked(useProjectAppPublishReview)).toHaveBeenLastCalledWith(5, true);
 });
 
 it('shows the current workflow in the breadcrumb switcher', () => {

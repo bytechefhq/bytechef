@@ -1,5 +1,5 @@
 import {PromotionChangeKind, PromotionResourceType} from '@/shared/middleware/graphql';
-import {render, screen} from '@/shared/util/test-utils';
+import {render, screen, within} from '@/shared/util/test-utils';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
 
@@ -96,19 +96,94 @@ describe('EnvironmentPromotionConfirmStep', () => {
         expect(onDestructiveAcknowledgedChange).toHaveBeenCalledWith(true);
     });
 
-    it('shows the app acknowledgement text for APP_INSTANCE', () => {
+    it('lists the apps of the version with what each fills, newly uses or still needs, and the app warnings', () => {
         render(
             <EnvironmentPromotionConfirmStep
-                destructiveChangeCount={1}
+                destructiveChangeCount={0}
                 isDestructiveAcknowledged={false}
                 onDestructiveAcknowledgedChange={vi.fn()}
-                preview={makePreview({resourceType: PromotionResourceType.AppInstance})}
-                targetLabel="PRODUCTION"
+                preview={makePreview({
+                    changes: [
+                        {
+                            assetType: 'App',
+                            destructive: false,
+                            detail: 'Filled in Production: table stock. May newly use in Production once confirmed there: workflow notify',
+                            key: 'app-1',
+                            kind: PromotionChangeKind.Update,
+                            name: 'Customer portal',
+                            parentName: 'Billing',
+                        },
+                        {
+                            assetType: 'App',
+                            destructive: false,
+                            detail: 'Starts switched off in Production',
+                            key: 'app-2',
+                            kind: PromotionChangeKind.Create,
+                            name: 'Invoice approvals',
+                            parentName: 'Billing',
+                        },
+                        {
+                            assetType: 'App',
+                            destructive: false,
+                            detail: 'No longer in this version',
+                            key: 'app-3',
+                            kind: PromotionChangeKind.Update,
+                            name: 'Old screen',
+                            parentName: 'Billing',
+                        },
+                        {
+                            assetType: 'WORKFLOW',
+                            destructive: false,
+                            detail: null,
+                            key: 'workflow-1',
+                            kind: PromotionChangeKind.Update,
+                            name: 'Approve invoice',
+                            parentName: 'Billing',
+                        },
+                    ],
+                    warnings: [
+                        'App "Customer portal" needs what is not confirmed in Production: workflow notify (suggested deployment "Shared Production"). Someone with APP_MANAGE confirms it there.',
+                        'Workflow "Approve invoice" uses a connection that is missing in Production.',
+                    ],
+                })}
+                targetLabel="Production"
             />
         );
 
+        const apps = screen.getByRole('region', {name: 'Apps'});
+
+        const customerPortal = within(apps).getByRole('listitem', {name: 'Customer portal'});
+
+        expect(within(customerPortal).getByText('Filled in Production: table stock')).toBeInTheDocument();
         expect(
-            screen.getByRole('checkbox', {name: 'These changes widen, narrow or redirect what the app may call'})
+            within(customerPortal).getByText('May newly use in Production once confirmed there: workflow notify')
         ).toBeInTheDocument();
+        expect(
+            within(within(apps).getByRole('listitem', {name: 'Invoice approvals'})).getByText(
+                'Starts switched off in Production'
+            )
+        ).toBeInTheDocument();
+        expect(
+            within(within(apps).getByRole('listitem', {name: 'Old screen'})).getByText('No longer in this version')
+        ).toBeInTheDocument();
+        expect(within(apps).queryByText('Approve invoice')).not.toBeInTheDocument();
+        expect(
+            within(apps).getByText(/^App "Customer portal" needs what is not confirmed in Production/)
+        ).toBeInTheDocument();
+        expect(within(apps).queryByText(/uses a connection that is missing/)).not.toBeInTheDocument();
+    });
+
+    it('shows no Apps section when the version has no apps', () => {
+        render(
+            <EnvironmentPromotionConfirmStep
+                destructiveChangeCount={0}
+                isDestructiveAcknowledged={false}
+                onDestructiveAcknowledgedChange={vi.fn()}
+                preview={makePreview()}
+                targetLabel="Production"
+            />
+        );
+
+        expect(screen.queryByRole('region', {name: 'Apps'})).not.toBeInTheDocument();
     });
 });

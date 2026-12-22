@@ -1,4 +1,7 @@
 import {type ProjectAgentSummaryI} from '@/pages/automation/agents/utils/getProjectAgentSummaries';
+import ProjectAppCreationActions from '@/pages/automation/apps/components/ProjectAppCreationActions';
+import ProjectApps from '@/pages/automation/apps/components/ProjectApps';
+import {type ProjectAppSummaryI} from '@/pages/automation/apps/utils/getProjectAppSummaries';
 import {type ProjectDataSyncSummaryI} from '@/pages/automation/data-syncs/utils/getProjectDataSyncSummaries';
 import ProjectDeploymentsPanel from '@/pages/automation/project/components/ProjectDeploymentsPanel';
 import ProjectAgentCreationActions from '@/pages/automation/projects/components/project-agent-list/ProjectAgentCreationActions';
@@ -22,6 +25,8 @@ interface OpenProjectI {
 
 interface ProjectListRowProps {
     agentSummary?: ProjectAgentSummaryI;
+    appSummary?: ProjectAppSummaryI;
+    appsEnabled: boolean;
     componentDefinitions?: ComponentDefinitionBasic[];
     dataSyncSummary?: ProjectDataSyncSummaryI;
     dateKind: ProjectRowDateKindType;
@@ -37,6 +42,8 @@ interface ProjectListRowProps {
 
 const ProjectListRow = ({
     agentSummary,
+    appSummary,
+    appsEnabled,
     componentDefinitions,
     dataSyncSummary,
     dateKind,
@@ -50,6 +57,7 @@ const ProjectListRow = ({
     workflowsQueryEnabled,
 }: ProjectListRowProps) => {
     const agentCount = agentSummary?.count ?? 0;
+    const appCount = appSummary?.count ?? 0;
     const dataSyncCount = dataSyncSummary?.count ?? 0;
     const expandedProjectDeploymentId = openProject?.expandedProjectDeploymentId;
 
@@ -67,6 +75,9 @@ const ProjectListRow = ({
                 agentCount > 0 ? <ProjectAgentCreationActions placement="tabRow" project={project} /> : undefined
             }
             agentsContent={<ProjectAgentList componentDefinitions={componentDefinitions} project={project} />}
+            appCount={appsEnabled ? appCount : undefined}
+            appsActions={appCount > 0 ? <ProjectAppCreationActions placement="tabRow" project={project} /> : undefined}
+            appsContent={appsEnabled ? <ProjectApps project={project} /> : undefined}
             dataSyncCount={dataSyncCount}
             dataSyncsActions={
                 dataSyncCount > 0 ? <ProjectDataSyncCreationActions placement="tabRow" project={project} /> : undefined
@@ -97,6 +108,7 @@ const ProjectListRow = ({
                 />
             }
             firstAgentPath={agentSummary?.firstAgentPath}
+            firstAppPath={appSummary?.firstAppPath}
             firstDataSyncPath={dataSyncSummary?.firstDataSyncPath}
             onTabChange={(tab, nextExpandedProjectDeploymentId) =>
                 onTabChange(project.id!, tab, nextExpandedProjectDeploymentId)

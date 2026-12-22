@@ -206,7 +206,7 @@ describe('App', () => {
 
         const navNames = getAllByText(/.+/, {selector: 'nav > span'}).map((navEntry) => navEntry.textContent);
 
-        expect(navNames).toContain('Apps');
+        expect(navNames).toContain('Projects');
         expect(navNames).not.toContain('App Portal');
     });
 

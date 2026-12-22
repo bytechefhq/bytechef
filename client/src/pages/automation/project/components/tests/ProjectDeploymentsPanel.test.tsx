@@ -375,4 +375,17 @@ describe('ProjectDeploymentsPanel', () => {
 
         expect(screen.getByRole('button', {name: 'Publish'})).toBeDisabled();
     });
+
+    it('publishes from the empty state of a project that has only an app the server calls publishable', () => {
+        hoisted.projectDeployments = [];
+
+        renderProjectDeploymentsPanel(undefined, {
+            ...project,
+            lastPublishedDate: undefined,
+            projectWorkflowIds: [],
+            publishable: true,
+        } as Project);
+
+        expect(screen.getByRole('button', {name: 'Publish'})).toBeEnabled();
+    });
 });

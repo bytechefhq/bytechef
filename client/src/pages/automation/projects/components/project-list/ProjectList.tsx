@@ -1,6 +1,10 @@
 import {Collapsible} from '@/components/ui/collapsible';
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
 import getProjectAgentSummaries from '@/pages/automation/agents/utils/getProjectAgentSummaries';
+import ProjectAppCreationActions from '@/pages/automation/apps/components/ProjectAppCreationActions';
+import ProjectApps from '@/pages/automation/apps/components/ProjectApps';
+import useWorkspaceApps from '@/pages/automation/apps/hooks/useWorkspaceApps';
+import getProjectAppSummaries from '@/pages/automation/apps/utils/getProjectAppSummaries';
 import useDataSyncs from '@/pages/automation/data-syncs/hooks/useDataSyncs';
 import getProjectDataSyncSummaries from '@/pages/automation/data-syncs/utils/getProjectDataSyncSummaries';
 import ProjectDeploymentsPanel from '@/pages/automation/project/components/ProjectDeploymentsPanel';
@@ -57,9 +61,13 @@ const ProjectList = ({
     const {agents} = useAgents();
     const {dataSyncs} = useDataSyncs();
 
+    const {apps, appsEnabled} = useWorkspaceApps();
+
     const agentSummariesByProjectId = useMemo(() => getProjectAgentSummaries(agents), [agents]);
 
     const dataSyncSummariesByProjectId = useMemo(() => getProjectDataSyncSummaries(dataSyncs), [dataSyncs]);
+
+    const appSummariesByProjectId = useMemo(() => getProjectAppSummaries(apps), [apps]);
 
     useEffect(() => {
         if (!searchParams.has('projectId') && !searchParams.has('tab')) {
@@ -133,6 +141,8 @@ const ProjectList = ({
                 const agentCount = agentSummary?.count || 0;
                 const dataSyncSummary = dataSyncSummariesByProjectId.get(project.id!);
                 const dataSyncCount = dataSyncSummary?.count || 0;
+                const appSummary = appSummariesByProjectId.get(project.id!);
+                const appCount = appsEnabled ? (appSummary?.count ?? 0) : undefined;
 
                 return (
                     <Collapsible
@@ -158,6 +168,13 @@ const ProjectList = ({
                             agentsContent={
                                 <ProjectAgentList componentDefinitions={componentDefinitions} project={project} />
                             }
+                            appCount={appCount}
+                            appsActions={
+                                appCount ? (
+                                    <ProjectAppCreationActions placement="tabRow" project={project} />
+                                ) : undefined
+                            }
+                            appsContent={appsEnabled ? <ProjectApps project={project} /> : undefined}
                             dataSyncCount={dataSyncCount}
                             dataSyncsActions={
                                 dataSyncCount > 0 ? (
@@ -178,6 +195,7 @@ const ProjectList = ({
                                 />
                             }
                             firstAgentPath={agentSummary?.firstAgentPath}
+                            firstAppPath={appSummary?.firstAppPath}
                             firstDataSyncPath={dataSyncSummary?.firstDataSyncPath}
                             key={project.id}
                             onTabChange={(tab, expandedProjectDeploymentId) =>

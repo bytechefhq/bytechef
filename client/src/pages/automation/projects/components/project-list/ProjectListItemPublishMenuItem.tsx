@@ -3,17 +3,17 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import {SendIcon} from 'lucide-react';
 
 interface ProjectListItemPublishMenuItemProps {
-    hasWorkflows: boolean;
     onClick: () => void;
+    publishDisabledReason?: string;
 }
 
-const ProjectListItemPublishMenuItem = ({hasWorkflows, onClick}: ProjectListItemPublishMenuItemProps) => (
+const ProjectListItemPublishMenuItem = ({onClick, publishDisabledReason}: ProjectListItemPublishMenuItemProps) => (
     <Tooltip>
         <TooltipTrigger asChild>
             <span className="block">
                 <DropdownMenuItem
                     aria-label="Publish Project"
-                    disabled={!hasWorkflows}
+                    disabled={!!publishDisabledReason}
                     icon={<SendIcon />}
                     label="Publish"
                     onSelect={onClick}
@@ -21,7 +21,7 @@ const ProjectListItemPublishMenuItem = ({hasWorkflows, onClick}: ProjectListItem
             </span>
         </TooltipTrigger>
 
-        {!hasWorkflows && <TooltipContent>Add a workflow before publishing the project.</TooltipContent>}
+        {publishDisabledReason && <TooltipContent>{publishDisabledReason}</TooltipContent>}
     </Tooltip>
 );
 

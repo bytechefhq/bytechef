@@ -85,13 +85,13 @@ export const getDeploymentSortDirectionLabel = (key: DeploymentSortKeyType, dire
 };
 
 export function getDeploymentAttention(deployment: ProjectDeployment): DeploymentAttentionType | undefined {
-    if (!deployment.enabled) {
+    const deploymentWorkflows = deployment.projectDeploymentWorkflows ?? [];
+
+    if (!deployment.enabled || deploymentWorkflows.length === 0) {
         return undefined;
     }
 
-    const enabledWorkflows = (deployment.projectDeploymentWorkflows ?? []).filter(
-        (deploymentWorkflow) => deploymentWorkflow.enabled
-    );
+    const enabledWorkflows = deploymentWorkflows.filter((deploymentWorkflow) => deploymentWorkflow.enabled);
 
     if (enabledWorkflows.length === 0) {
         return {kind: 'noEnabledWorkflows'};

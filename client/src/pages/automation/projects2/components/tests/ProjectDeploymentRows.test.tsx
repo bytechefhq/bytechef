@@ -47,7 +47,14 @@ vi.mock('@/pages/automation/project-deployments2/components/DeploymentRow', () =
 }));
 
 const projectDeployments = [
-    {enabled: true, id: 1, name: 'Orders A', projectDeploymentWorkflows: [], projectId: 7, projectVersion: 3},
+    {
+        enabled: true,
+        id: 1,
+        name: 'Orders A',
+        projectDeploymentWorkflows: [{enabled: false, workflowId: 'w0'}],
+        projectId: 7,
+        projectVersion: 3,
+    },
     {
         enabled: true,
         id: 2,

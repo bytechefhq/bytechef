@@ -36,6 +36,9 @@ interface ProjectRowProps {
     agentCount: number;
     agentsActions?: ReactNode;
     agentsContent: ReactNode;
+    appCount?: number;
+    appsActions?: ReactNode;
+    appsContent?: ReactNode;
     dataSyncCount: number;
     dataSyncsActions?: ReactNode;
     dataSyncsContent: ReactNode;
@@ -43,6 +46,7 @@ interface ProjectRowProps {
     defaultTab?: ProjectListItemTabType;
     deploymentsContent: ReactNode;
     firstAgentPath?: string;
+    firstAppPath?: string;
     firstDataSyncPath?: string;
     onTabChange: (tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => void;
     project: Project;
@@ -59,6 +63,9 @@ const ProjectRow = ({
     agentCount,
     agentsActions,
     agentsContent,
+    appCount,
+    appsActions,
+    appsContent,
     dataSyncCount,
     dataSyncsActions,
     dataSyncsContent,
@@ -66,6 +73,7 @@ const ProjectRow = ({
     defaultTab = 'workflows',
     deploymentsContent,
     firstAgentPath,
+    firstAppPath,
     firstDataSyncPath,
     onTabChange,
     project,
@@ -86,12 +94,13 @@ const ProjectRow = ({
     const publishState = getProjectPublishState(project);
     const workflowCount = project.projectWorkflowIds?.length ?? 0;
     const deploymentCount = project.developmentDeploymentCount;
-    const showWorkflowCount = workflowCount > 0 || (agentCount === 0 && dataSyncCount === 0);
+    const showWorkflowCount = workflowCount > 0 || (agentCount === 0 && dataSyncCount === 0 && !appCount);
 
     const contents = [
         showWorkflowCount && pluralize(workflowCount, 'workflow'),
         agentCount > 0 && pluralize(agentCount, 'agent'),
         dataSyncCount > 0 && pluralize(dataSyncCount, 'data sync'),
+        !!appCount && pluralize(appCount, 'app'),
         deploymentCount !== undefined && pluralize(deploymentCount, 'deployment'),
     ].filter((content) => content !== false);
 
@@ -101,7 +110,7 @@ const ProjectRow = ({
             ? javaCodeWorkflow
                 ? undefined
                 : `/automation/projects/${project.id}/project-workflows/${project.projectWorkflowIds?.[0]}`
-            : (firstAgentPath ?? firstDataSyncPath);
+            : (firstAgentPath ?? firstDataSyncPath ?? firstAppPath);
     const publishedVersion = project.lastProjectVersion ? project.lastProjectVersion - 1 : undefined;
     const date = dateKind === 'published' ? project.lastPublishedDate : project.lastModifiedDate;
     const dateLabel = dateKind === 'published' ? 'Published' : 'Modified';
@@ -259,6 +268,10 @@ const ProjectRow = ({
                                         <div onClick={(event) => event.stopPropagation()} role="presentation">
                                             {agentsActions}
                                         </div>
+                                    ) : activeTab === 'apps' ? (
+                                        <div onClick={(event) => event.stopPropagation()} role="presentation">
+                                            {appsActions}
+                                        </div>
                                     ) : activeTab === 'dataSyncs' ? (
                                         <div onClick={(event) => event.stopPropagation()} role="presentation">
                                             {dataSyncsActions}
@@ -270,6 +283,8 @@ const ProjectRow = ({
                                 activeTab={activeTab ?? defaultTab}
                                 agentCount={agentCount}
                                 agentsContent={agentsContent}
+                                appCount={appCount}
+                                appsContent={appsContent}
                                 dataSyncCount={dataSyncCount}
                                 dataSyncsContent={dataSyncsContent}
                                 deploymentsContent={deploymentsContent}
