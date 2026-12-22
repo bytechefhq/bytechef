@@ -42,9 +42,9 @@ public class ProjectErrorType extends AbstractErrorType {
     public static final ProjectErrorType SEARCH_PROJECTS = new ProjectErrorType(112);
     public static final ProjectErrorType UPDATE_PROJECT = new ProjectErrorType(113);
 
-    public static final ProjectErrorType INVALID_PROJECT = new ProjectErrorType(104);
+    public static final ProjectErrorType INVALID_PROJECT = new ProjectErrorType(114);
 
-    public static final ProjectErrorType UNSUPPORTED_VISIBILITY = new ProjectErrorType(105);
+    public static final ProjectErrorType UNSUPPORTED_VISIBILITY = new ProjectErrorType(115);
 
     private ProjectErrorType(int errorKey) {
         super(Project.class, errorKey);
