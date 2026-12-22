@@ -1003,7 +1003,7 @@ class ProjectDeploymentPromotionContributorIntTest {
                                 {"name": "slack", "type": "slack/v1/sendMessage", "parameters": {}},
                                 {
                                     "name": "aiAgentUtils_1",
-                                    "type": "aiAgentUtils/v1/approvalGate",
+                                    "type": "aiAgentUtils/v1/approvalToolGate",
                                     "parameters": {},
                                     "clusterElements": {
                                         "tools": [{

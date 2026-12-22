@@ -261,7 +261,7 @@ class WorkflowFacadeIntTest {
                                 "tools": [
                                     {
                                         "name": "gate",
-                                        "type": "aiAgentUtils/v1/approvalGate",
+                                        "type": "aiAgentUtils/v1/approvalToolGate",
                                         "clusterElements": {
                                             "tools": [
                                                 {

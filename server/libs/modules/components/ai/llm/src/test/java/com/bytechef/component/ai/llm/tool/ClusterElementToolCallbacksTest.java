@@ -595,7 +595,8 @@ class ClusterElementToolCallbacksTest {
             .thenReturn(toolCallbackProviderFunction);
 
         List<ToolCallback> toolCallbacks = enforcedClusterElementToolCallbacks.build(
-            clusterElement("aiAgentUtils/v1/approvalGate", "approvalGate_1"), Map.of(), mock(ActionContext.class));
+            clusterElement("aiAgentUtils/v1/approvalToolGate", "approvalToolGate_1"), Map.of(),
+            mock(ActionContext.class));
 
         assertThat(toolCallbacks).containsExactly(delegatingToolCallback);
     }

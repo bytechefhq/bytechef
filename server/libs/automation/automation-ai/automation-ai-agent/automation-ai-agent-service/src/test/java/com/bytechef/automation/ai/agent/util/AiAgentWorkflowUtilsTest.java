@@ -841,11 +841,11 @@ class AiAgentWorkflowUtilsTest {
         assertThat(tools).extracting(tool -> tool.get("type"))
             .containsExactlyElementsOf(
                 Stream.concat(
-                    Stream.of("jira/v1/createIssue", "aiAgentUtils/v1/approvalGate"),
+                    Stream.of("jira/v1/createIssue", "aiAgentUtils/v1/approvalToolGate"),
                     DEFAULT_BUILT_IN_TOOL_TYPES.stream())
                     .toList());
 
-        Map<String, Object> gate = toolByType(generateHitlClusterElements(), "aiAgentUtils/v1/approvalGate");
+        Map<String, Object> gate = toolByType(generateHitlClusterElements(), "aiAgentUtils/v1/approvalToolGate");
 
         @SuppressWarnings("unchecked")
         Map<String, Object> gateClusterElements = (Map<String, Object>) gate.get("clusterElements");
@@ -860,7 +860,7 @@ class AiAgentWorkflowUtilsTest {
 
     @Test
     void testHitlApprovalChannelsEntriesAndTypes() {
-        Map<String, Object> gate = toolByType(generateHitlClusterElements(), "aiAgentUtils/v1/approvalGate");
+        Map<String, Object> gate = toolByType(generateHitlClusterElements(), "aiAgentUtils/v1/approvalToolGate");
 
         @SuppressWarnings("unchecked")
         Map<String, Object> gateClusterElements = (Map<String, Object>) gate.get("clusterElements");
@@ -879,7 +879,7 @@ class AiAgentWorkflowUtilsTest {
 
     @Test
     void testHitlGateExpiryParameter() {
-        Map<String, Object> gate = toolByType(generateHitlClusterElements(), "aiAgentUtils/v1/approvalGate");
+        Map<String, Object> gate = toolByType(generateHitlClusterElements(), "aiAgentUtils/v1/approvalToolGate");
 
         Map<String, Object> gateParameters = parameters(gate);
 
@@ -1076,11 +1076,11 @@ class AiAgentWorkflowUtilsTest {
         assertThat(tools).extracting(tool -> tool.get("type"))
             .containsExactlyElementsOf(
                 Stream.concat(
-                    Stream.of("aiAgentUtils/v1/approvalGate"),
+                    Stream.of("aiAgentUtils/v1/approvalToolGate"),
                     Stream.concat(DEFAULT_BUILT_IN_TOOL_TYPES.stream(), Stream.of("approval/v1/requestApproval")))
                     .toList());
 
-        Map<String, Object> gate = toolByType(clusterElements, "aiAgentUtils/v1/approvalGate");
+        Map<String, Object> gate = toolByType(clusterElements, "aiAgentUtils/v1/approvalToolGate");
 
         @SuppressWarnings("unchecked")
         Map<String, Object> gateClusterElements = (Map<String, Object>) gate.get("clusterElements");
@@ -1136,7 +1136,7 @@ class AiAgentWorkflowUtilsTest {
         List<Map<String, Object>> tools = tools(generateClusterElements(elements));
 
         assertThat(tools).extracting(tool -> tool.get("type"))
-            .doesNotContain("aiAgentUtils/v1/approvalGate")
+            .doesNotContain("aiAgentUtils/v1/approvalToolGate")
             .contains("stripe/v1/createRefund");
     }
 
@@ -1149,10 +1149,10 @@ class AiAgentWorkflowUtilsTest {
                     createRefundElement(2L))));
 
         assertThat(tools).extracting(tool -> tool.get("type"))
-            .contains("aiAgentUtils/v1/approvalGate", "stripe/v1/createRefund")
+            .contains("aiAgentUtils/v1/approvalToolGate", "stripe/v1/createRefund")
             .doesNotContain(MCP_TOOLS_TYPE);
 
-        Map<String, Object> gate = findTool(tools, "aiAgentUtils/v1/approvalGate");
+        Map<String, Object> gate = findTool(tools, "aiAgentUtils/v1/approvalToolGate");
 
         assertThat(parameters(gate)).containsOnlyKeys("name");
         assertThat(tools(nestedClusterElements(gate))).extracting(tool -> tool.get("type"))
@@ -1168,10 +1168,10 @@ class AiAgentWorkflowUtilsTest {
                     createApprovalGateElement(3L))));
 
         assertThat(tools).extracting(tool -> tool.get("type"))
-            .containsOnlyOnce("aiAgentUtils/v1/approvalGate")
+            .containsOnlyOnce("aiAgentUtils/v1/approvalToolGate")
             .doesNotContain(MCP_TOOLS_TYPE, "stripe/v1/createRefund");
 
-        Map<String, Object> gate = findTool(tools, "aiAgentUtils/v1/approvalGate");
+        Map<String, Object> gate = findTool(tools, "aiAgentUtils/v1/approvalToolGate");
 
         assertThat(parameters(gate)).containsEntry("approvalExpiresIn", 4);
         assertThat(tools(nestedClusterElements(gate))).extracting(tool -> tool.get("type"))
@@ -1187,7 +1187,7 @@ class AiAgentWorkflowUtilsTest {
 
         assertThat(tools).extracting(tool -> tool.get("type"))
             .contains(MCP_TOOLS_TYPE)
-            .doesNotContain("aiAgentUtils/v1/approvalGate");
+            .doesNotContain("aiAgentUtils/v1/approvalToolGate");
     }
 
     @Test
@@ -1197,7 +1197,7 @@ class AiAgentWorkflowUtilsTest {
                 List.of(createMcpElement(1L, Map.of("toolFilterType", "permissions"), false))));
 
         assertThat(tools).extracting(tool -> tool.get("type"))
-            .contains("aiAgentUtils/v1/approvalGate")
+            .contains("aiAgentUtils/v1/approvalToolGate")
             .doesNotContain(MCP_TOOLS_TYPE);
     }
 
@@ -1207,7 +1207,7 @@ class AiAgentWorkflowUtilsTest {
         AiAgentElement mcpElement = createMcpElement(1L, permissions, true);
 
         Map<String, Object> gate = findTool(
-            tools(generateClusterElements(List.of(mcpElement))), "aiAgentUtils/v1/approvalGate");
+            tools(generateClusterElements(List.of(mcpElement))), "aiAgentUtils/v1/approvalToolGate");
 
         Map<String, Object> compiledMcpElement = findTool(tools(nestedClusterElements(gate)), MCP_TOOLS_TYPE);
 
@@ -1274,7 +1274,7 @@ class AiAgentWorkflowUtilsTest {
                 tools(
                     generateClusterElements(
                         List.of(createMcpElement(1L, parameters, true), createApprovalGateElement(3L)))),
-                "aiAgentUtils/v1/approvalGate");
+                "aiAgentUtils/v1/approvalToolGate");
 
             assertThat(parameters(findTool(tools(nestedClusterElements(gate)), MCP_TOOLS_TYPE))).isEqualTo(parameters);
         }
@@ -1294,7 +1294,7 @@ class AiAgentWorkflowUtilsTest {
             .orElseThrow();
 
         Map<String, Object> gate = findTool(
-            tools(nestedClusterElements(aiAgentNode)), "aiAgentUtils/v1/approvalGate");
+            tools(nestedClusterElements(aiAgentNode)), "aiAgentUtils/v1/approvalToolGate");
 
         return (List<Map<String, Object>>) nestedClusterElements(gate).get("approvalChannels");
     }
@@ -1464,7 +1464,7 @@ class AiAgentWorkflowUtilsTest {
                 "aiAgentUtils_5", "aiAgentUtils_6", "aiAgentUtils_7", "aiAgentUtils_8", "aiAgentUtils_9",
                 "brave_webSearch", "approval_1");
 
-        Map<String, Object> gate = toolByType(clusterElements, "aiAgentUtils/v1/approvalGate");
+        Map<String, Object> gate = toolByType(clusterElements, "aiAgentUtils/v1/approvalToolGate");
 
         assertThat(gate.get("name")).isEqualTo("aiAgentUtils_1");
 
@@ -1635,7 +1635,7 @@ class AiAgentWorkflowUtilsTest {
         assertThat(toolByType(clusterElements, "brave/v1/webSearch").get("parameters")).isEqualTo(
             Map.of("q", "=fromAi('q', 'STRING', {'description': 'Q', 'required': true})"));
 
-        Map<String, Object> gate = toolByType(clusterElements, "aiAgentUtils/v1/approvalGate");
+        Map<String, Object> gate = toolByType(clusterElements, "aiAgentUtils/v1/approvalToolGate");
 
         assertThat(toolByType(nestedClusterElements(gate), "stripe/v1/createRefund").get("parameters")).isEqualTo(
             Map.of("amount", 100, "charge",
@@ -1658,7 +1658,7 @@ class AiAgentWorkflowUtilsTest {
 
         assertThat(toolByType(clusterElements, "slack/v1/sendMessage")).doesNotContainKey("connections");
 
-        Map<String, Object> gate = toolByType(clusterElements, "aiAgentUtils/v1/approvalGate");
+        Map<String, Object> gate = toolByType(clusterElements, "aiAgentUtils/v1/approvalToolGate");
 
         assertClusterElementConnectionsBlock(
             toolByType(nestedClusterElements(gate), "stripe/v1/createRefund"), "stripe");
