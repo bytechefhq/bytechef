@@ -91,7 +91,8 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
     AppProjectDeleteEventListener.class, AppProjectPublishPreListener.class, AppProjectPublisher.class,
     AppReachResolverImpl.class, AppReleaseQueue.class, AppReleaseStarter.class,
     AppProjectVersionDeleteEventListener.class, AppProjectVisibilityImpl.class, AppPublishReviewFacadeImpl.class,
-    AppRemover.class, ByteChefAppAssetFileDeletedListener.class, ByteChefAppSourceFacadeImpl.class,
+    AppRemover.class, ByteChefAppAssetFileDeletedListener.class, ByteChefAppBuilderFacadeImpl.class,
+    ByteChefAppPlanReviewer.class, ByteChefAppSourceFacadeImpl.class,
     ProjectGitFacadeImpl.class,
     ProjectGitSyncEventListenerImpl.class
 })

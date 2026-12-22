@@ -26,6 +26,7 @@ import com.bytechef.ee.automation.app.util.AppBindingKeys;
 import com.bytechef.ee.automation.app.util.AppProxyMethods;
 import com.bytechef.ee.automation.app.workflow.AppWorkflowSchemas;
 import com.bytechef.exception.ConfigurationException;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -57,6 +58,10 @@ final class AppNeedNormalizer {
         this.projectWorkflowService = projectWorkflowService;
     }
 
+    private static void checkKeys(String kind, Map<String, ?> needs) {
+        checkKeys(kind, needs.keySet());
+    }
+
     AppNeeds normalize(App app, AppNeeds needs) {
         return normalize(app, needs, true);
     }
@@ -83,10 +88,10 @@ final class AppNeedNormalizer {
         AppWorkflowSchemas.checkClosedObjectSchema(new HashMap<>(inputSchema));
     }
 
-    private static void checkKeys(String kind, Map<String, ?> needs) {
+    static void checkKeys(String kind, Collection<String> needKeys) {
         Map<String, String> keys = new HashMap<>();
 
-        for (String key : needs.keySet()) {
+        for (String key : needKeys) {
             if (!AppBindingKeys.isValidKey(key)) {
                 throw new ConfigurationException(
                     "%s key must match %s".formatted(kind, AppBindingKeys.keyPattern()),

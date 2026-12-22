@@ -122,6 +122,9 @@ public class App {
     @Column("source_asset_file_id")
     private @Nullable Long sourceAssetFileId;
 
+    @Column("source_unread")
+    private boolean sourceUnread;
+
     @Column
     private int status;
 
@@ -436,6 +439,10 @@ public class App {
 
     public void setVersion(int version) {
         this.version = version;
+    }
+
+    public boolean isSourceUnread() {
+        return sourceUnread;
     }
 
     public Long getWorkspaceId() {
