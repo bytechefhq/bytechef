@@ -1,6 +1,6 @@
 {
   "actionClusterElementTypes": {
-    "run": [ "model", "chatMemory", "guardrails", "typingIndicators", "agents" ]
+    "run": [ "MODEL", "CHAT_MEMORY", "GUARDRAILS", "TYPING_INDICATORS", "AGENTS" ]
   },
   "actions": [ {
     "batch": false,
@@ -67,18 +67,18 @@
     "workflowNodeDescription": null
   } ],
   "clusterElementClusterElementTypes": {
-    "nsfw": [ "model" ],
-    "graph": [ "agents" ],
-    "custom": [ "model" ],
-    "topicalAlignment": [ "model" ],
-    "sequence": [ "agents" ],
-    "conditional": [ "agents" ],
-    "agent": [ "model", "rag", "guardrails", "tools" ],
-    "loop": [ "agents" ],
-    "checkForViolations": [ "checkForViolations" ],
-    "parallel": [ "agents" ],
-    "sanitizeText": [ "sanitizeText" ],
-    "jailbreak": [ "model" ]
+    "loop": [ "AGENTS" ],
+    "agent": [ "MODEL", "RAG", "GUARDRAILS", "TOOLS" ],
+    "conditional": [ "AGENTS" ],
+    "sequence": [ "AGENTS" ],
+    "topicalAlignment": [ "MODEL" ],
+    "custom": [ "MODEL" ],
+    "graph": [ "AGENTS" ],
+    "nsfw": [ "MODEL" ],
+    "jailbreak": [ "MODEL" ],
+    "sanitizeText": [ "SANITIZE_TEXT" ],
+    "parallel": [ "AGENTS" ],
+    "checkForViolations": [ "CHECK_FOR_VIOLATIONS" ]
   },
   "clusterElementTypes": [ {
     "name": "MODEL",
