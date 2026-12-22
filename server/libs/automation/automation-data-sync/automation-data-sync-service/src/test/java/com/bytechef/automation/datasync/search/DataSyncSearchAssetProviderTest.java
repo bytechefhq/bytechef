@@ -1,0 +1,95 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.bytechef.automation.datasync.search;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.datasync.domain.DataSync;
+import com.bytechef.automation.datasync.service.DataSyncService;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * @author Ivica Cardic
+ */
+class DataSyncSearchAssetProviderTest {
+
+    private final DataSyncService dataSyncService = mock(DataSyncService.class);
+    private final ProjectService projectService = mock(ProjectService.class);
+    private final DataSyncSearchAssetProvider searchAssetProvider = new DataSyncSearchAssetProvider(
+        dataSyncService, projectService);
+
+    @BeforeEach
+    void beforeEach() {
+        List<DataSync> dataSyncs = List.of(
+            createDataSync(1L, "Support helper"), createDataSync(2L, "Order lookup"),
+            createDataSync(3L, "Order orphan"));
+        List<Project> projects = List.of(createProject(100L, "Orders"), createProject(200L, "Helpdesk"));
+
+        when(dataSyncService.getDataSyncs(10L)).thenReturn(dataSyncs);
+        when(dataSyncService.getProjectIds(anyCollection())).thenReturn(Map.of(1L, 100L, 2L, 200L));
+        when(projectService.getProjects(anyList())).thenReturn(projects);
+    }
+
+    @Test
+    void testSearchPutsOwnMatchesBeforeProjectMatches() {
+        List<DataSyncSearchResult> results = searchAssetProvider.search("ORDER", 10, Set.of(10L));
+
+        assertThat(results).containsExactly(
+            new DataSyncSearchResult(2L, "Order lookup", null, 200L, "Helpdesk"),
+            new DataSyncSearchResult(1L, "Support helper", null, 100L, "Orders"));
+    }
+
+    @Test
+    void testSearchAppliesLimit() {
+        assertThat(searchAssetProvider.search("order", 1, Set.of(10L)))
+            .extracting(DataSyncSearchResult::id)
+            .containsExactly(2L);
+    }
+
+    @Test
+    void testSearchReturnsNothingForOtherWorkspace() {
+        assertThat(searchAssetProvider.search("order", 10, Set.of(20L))).isEmpty();
+    }
+
+    private static DataSync createDataSync(long id, String title) {
+        DataSync dataSync = mock(DataSync.class);
+
+        when(dataSync.getId()).thenReturn(id);
+        when(dataSync.getTitle()).thenReturn(title);
+
+        return dataSync;
+    }
+
+    private static Project createProject(long id, String name) {
+        Project project = mock(Project.class);
+
+        when(project.getId()).thenReturn(id);
+        when(project.getName()).thenReturn(name);
+
+        return project;
+    }
+}
