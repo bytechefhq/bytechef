@@ -28,7 +28,7 @@ What each runner can do:
 | | GraalVM | Process | Docker | Kubernetes | AWS Batch |
 | --- | --- | --- | --- | --- | --- |
 | Script actions (JavaScript, Python) | Yes | Yes | Yes | Yes | Yes |
-| Script Bash action and Commands actions | No | Yes | Yes | Yes | Yes |
+| Script Bash and [other language](#script-languages) actions, Commands actions | No | Yes | Yes | Yes | Yes |
 | `context.component.*` calls from the script | Yes | No | No | No | No |
 | Input Files, Output Files, Environment | No | Yes | Yes | Yes | Yes |
 | Timeout | Trusted mode only | Yes | Yes | Yes | Yes |
@@ -36,8 +36,36 @@ What each runner can do:
 | Connections in `connections.json` | No | Yes | Yes | Yes | Yes |
 | Needs a `taskRunner` connection | No | No | No | Yes, `kubernetes` | Yes, `aws` |
 
-Only JavaScript, Python, Bash and shell run outside GraalVM. A task in any other language fails on an external runner
-with *Language '&lt;id&gt;' cannot be executed by an external task runner*.
+### Script languages
+
+JavaScript and Python run on every runner. Bash and these languages run outside GraalVM only. Each is an action of the
+Script component that runs a complete script, with the input in `INPUT_<name>` variables and the result written to
+`$BYTECHEF_OUTPUT_DIR/output.json`:
+
+| Action | Name | Command | Default image |
+| --- | --- | --- | --- |
+| Bun | `bun` | `bun run` | `oven/bun:1.3-alpine` |
+| C# | `csharp` | `dotnet run --file` | `mcr.microsoft.com/dotnet/sdk:10.0` |
+| Deno | `deno` | `deno run --allow-all` | `denoland/deno:2.5.6` |
+| F# | `fsharp` | `dotnet fsi` | `mcr.microsoft.com/dotnet/sdk:10.0` |
+| Go | `go` | `go run` | `golang:1.25-alpine` |
+| Groovy | `groovy` | `groovy` | `groovy:5.0-jdk21` |
+| Java | `java` | `jbang` | `jbangdev/jbang:0.145.0-java-21` |
+| JShell | `jshell` | `jbang` | `jbangdev/jbang:0.145.0-java-21` |
+| Julia | `julia` | `julia` | `julia:1.12` |
+| Kotlin | `kotlin` | `jbang` | `jbangdev/jbang:0.145.0-java-21` |
+| Lua | `lua` | `lua` | `nickblah/lua:5.4-alpine` |
+| Perl | `perl` | `perl` | `perl:5.42-slim` |
+| PHP | `php` | `php` | `php:8.4-cli-alpine` |
+| PowerShell | `powershell` | `pwsh -File` | `mcr.microsoft.com/dotnet/sdk:10.0` |
+| R | `r` | `Rscript` | `r-base:4.5.2` |
+| Ruby | `ruby` | `ruby` | `ruby:3.4-slim` |
+| zx | `zx` | `zx` | `ghcr.io/google/zx:8.8.5` |
+
+The command is what the Process runner looks up on the server's `PATH`; the image is the default of Docker, Kubernetes
+and AWS Batch. The [Script component](/reference/components/script_v1#other-languages) page describes the contract and
+what is particular to each language. To run a language that is not listed, use the **Commands** component's Shell action
+with an image that contains it.
 
 ## Choosing a runner on a task
 
@@ -69,7 +97,7 @@ When a task does not name a type:
 
 - The Script **JavaScript** and **Python** actions run on `graalvm`. This is why existing Script steps keep working
   unchanged.
-- The Script **Bash** action and the **Commands** actions run on the same runner the editor preselects: `process` if it
+- The Script **Bash** and other language actions and the **Commands** actions run on the same runner the editor preselects: `process` if it
   is enabled, else `docker`, else the first other enabled runner that can run them (`aws-batch`, then `kubernetes`).
   A step therefore runs where the editor showed it would. If none is enabled, the task fails with
   a message that names the key to set, for example *No enabled task runner can run commands. An operator must enable
@@ -351,7 +379,7 @@ on the server's host.
 
 | Property | Default | What it does |
 | --- | --- | --- |
-| `interpreter` | by action, see below | The executable the source file is handed to. Must not be blank when set. |
+| `interpreter` | by action, see below | The executable the source file is handed to. It replaces the program of the default command and keeps its arguments. Must not be blank when set. |
 | `inheritEnvironment` | `false` | Passes the server process's whole environment to the execution. |
 
 | Action | Source file | Default interpreter |
@@ -359,6 +387,7 @@ on the server's host.
 | Script JavaScript | `script.js` | `node` |
 | Script Python | `script.py` | `python3` |
 | Script Bash | `script.sh` | `bash` |
+| Other Script languages | by language | see [Script languages](#script-languages) |
 | Commands Shell | `commands.sh` | `/bin/sh` |
 | Commands Python | `script.py` | `python3` |
 | Commands Node | `script.js` | `node` |
@@ -419,7 +448,7 @@ bytechef.script.runners.docker.properties.allow-volume-mounts=true.*
 
 | Property | What it does |
 | --- | --- |
-| `image` | The image to run. Defaults to `node:22-alpine` for JavaScript and Node, `python:3.12-slim` for Python, and `ubuntu:24.04` for Bash and shell. |
+| `image` | The image to run. Defaults to `node:22-alpine` for JavaScript and Node, `python:3.12-slim` for Python, `ubuntu:24.04` for Bash and shell, and the image under [Script languages](#script-languages) for the rest. |
 | `entrypoint` | Replaces the interpreter; the source file is appended to it. |
 | `user` | The user the container runs as, as a name or a numeric `uid[:gid]`. |
 | `cpu` | CPUs the container may use, as a decimal (`0.5`). |
