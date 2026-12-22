@@ -33,6 +33,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.AppenderBase;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -93,6 +96,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -701,6 +705,47 @@ class TestWorkflowExecutorTest {
                 () -> assertThat(capturedOutput.getAll()).contains("WARN")
                     .contains("job " + JOB_ID)
                     .contains("Caused by: java.lang.IllegalArgumentException: The real reason"));
+    }
+
+    @Test
+    void testFailedRunIsLoggedBeforeItIsReportedAsFinished() {
+        putPausedTransientTestRun();
+
+        CountDownLatch releaseLatch = new CountDownLatch(1);
+
+        when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull())).thenAnswer(invocation -> {
+            assertThat(releaseLatch.await(CLEAN_UP_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)).isTrue();
+
+            throw new IllegalStateException("The job could not be read");
+        });
+
+        CompletableFuture<WorkflowTestExecutionDTO> future = resumeToTheEnd();
+
+        List<Boolean> finishedWhenLogged = new CopyOnWriteArrayList<>();
+
+        AppenderBase<ILoggingEvent> appender = new AppenderBase<>() {
+
+            @Override
+            protected void append(ILoggingEvent loggingEvent) {
+                finishedWhenLogged.add(future.isDone());
+            }
+        };
+
+        Logger logger = (Logger) LoggerFactory.getLogger(TestWorkflowExecutorImpl.class);
+
+        appender.start();
+        logger.addAppender(appender);
+
+        try {
+            releaseLatch.countDown();
+
+            assertThat(future).failsWithin(Duration.ofSeconds(10));
+
+            await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(finishedWhenLogged).containsExactly(false));
+        } finally {
+            logger.detachAppender(appender);
+        }
     }
 
     @Test

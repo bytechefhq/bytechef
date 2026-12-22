@@ -584,13 +584,13 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 return new WorkflowTestExecutionDTO(Objects.requireNonNull(runEnd.jobDTO(), "jobDTO"), null);
             }));
 
-        runFuture.whenComplete((result, throwable) -> {
+        CompletableFuture<WorkflowTestExecutionDTO> loggedRunFuture = runFuture.whenComplete((result, throwable) -> {
             if (throwable != null) {
                 log.warn("The test run of job {} failed", jobId, throwable);
             }
         });
 
-        CompletableFuture<WorkflowTestExecutionDTO> future = runFuture.copy();
+        CompletableFuture<WorkflowTestExecutionDTO> future = loggedRunFuture.copy();
 
         try {
             afterFutureCallback.accept(key, future);
