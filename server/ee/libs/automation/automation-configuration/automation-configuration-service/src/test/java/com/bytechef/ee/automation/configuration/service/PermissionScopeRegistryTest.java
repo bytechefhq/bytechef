@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.automation.configuration.security.constant.PermissionScopeType;
+import com.bytechef.automation.search.SearchAssetType;
 import com.bytechef.ee.automation.configuration.dto.BuiltInRoleDTO;
 import com.bytechef.ee.automation.configuration.dto.PermissionScopeGroupDTO;
 import com.bytechef.ee.automation.configuration.security.PermissionScopeProvider;
@@ -47,6 +48,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -400,6 +402,17 @@ class PermissionScopeRegistryTest {
             assertThat(gatedScopeNames)
                 .as("no PermissionScopeProvider may declare a scope that no @PreAuthorize gate or permission check enforces")
                 .containsAll(registeredScopeNames);
+        }
+
+        @Test
+        void testEverySearchableTypeNamesAViewScopeEveryBuiltInRoleHolds() {
+            List<String> viewScopeNames = Arrays.stream(SearchAssetType.values())
+                .map(SearchAssetType::getViewScope)
+                .distinct()
+                .toList();
+
+            assertThat(shippedPermissionScopeRegistry.getScopeNames(WorkspaceRole.VIEWER))
+                .containsAll(viewScopeNames);
         }
 
         @Test
