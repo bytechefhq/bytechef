@@ -14,6 +14,7 @@ export interface AuthenticationI {
     authenticated: boolean;
     loading: boolean;
     loginError: boolean;
+    mfaLocked: boolean;
     mfaRequired: boolean;
     sessionHasBeenFetched: boolean;
     showLogin: boolean;
@@ -30,6 +31,7 @@ const initialState = {
     authenticated: false,
     loading: false,
     loginError: false,
+    mfaLocked: false,
     mfaRequired: false,
     sessionHasBeenFetched: false,
     showLogin: false,
@@ -242,6 +244,7 @@ export const authenticationStore = createStore<AuthenticationI>()(
                             invalidateAccountRequest();
 
                             setAuthenticationState({
+                                mfaLocked: false,
                                 mfaRequired: false,
                             });
 
@@ -253,6 +256,7 @@ export const authenticationStore = createStore<AuthenticationI>()(
 
                             setAuthenticationState({
                                 loginError: true,
+                                mfaLocked: response.status === 429,
                             });
 
                             return undefined;
@@ -260,6 +264,7 @@ export const authenticationStore = createStore<AuthenticationI>()(
                     } catch {
                         setAuthenticationState({
                             loginError: true,
+                            mfaLocked: false,
                         });
 
                         return undefined;
