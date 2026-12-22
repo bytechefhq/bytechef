@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.workflow.test.facade;
 
+import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.APPROVAL_UNAVAILABLE_RESULT;
 import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.COMPONENT_NAME;
 import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.COMPONENT_TITLE;
 import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.FAILED_TASK_MESSAGE;
@@ -89,6 +90,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -1357,6 +1360,54 @@ class TestWorkflowExecutorIntTest {
         assertThat(getTaskOutputs(jobDTO)).containsEntry("echo", Map.of("value", "echoed"));
         assertThat(getPausedTestRuns().peek(jobId)).isEmpty();
         assertThat(getJobService().fetchJob(jobId)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "callAiAgent", "subflow"
+    })
+    void testPausableRunFinishesWhenACalledWorkflowRequestsApproval(String taskDispatcherName)
+        throws InterruptedException {
+
+        String childWorkflowId = createWorkflow(
+            """
+                {
+                    "outputs": [{"name": "decision", "value": "${approve}"}],
+                    "tasks": [{"name": "approve", "type": "suspendTest/v1/requestApproval"}]
+                }
+                """);
+
+        String workflowId = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {
+                            "name": "call",
+                            "type": "TASK_DISPATCHER/v1",
+                            "parameters": {"agentUuid": "CHILD", "message": "hello", "workflowUuid": "CHILD"}
+                        },
+                        {"name": "echo", "type": "testComponent/v1/echo", "parameters": {"value": "echoed"}}
+                    ]
+                }
+                """.replace("TASK_DISPATCHER", taskDispatcherName)
+                .replace("CHILD", childWorkflowId));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        List<String> eventNames = sseStreamBridge.getEventNames();
+
+        assertThat(eventNames.getLast()).isEqualTo("result");
+        assertThat(eventNames).doesNotContain("approval_request", "suspended", "error");
+
+        JobDTO jobDTO = getResult(sseStreamBridge).job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getTaskOutputs(jobDTO))
+            .containsEntry("call", Map.of("decision", APPROVAL_UNAVAILABLE_RESULT))
+            .containsEntry("echo", Map.of("value", "echoed"));
+        assertThat(getPausedTestRuns().peek(jobId)).isEmpty();
     }
 
     @Test

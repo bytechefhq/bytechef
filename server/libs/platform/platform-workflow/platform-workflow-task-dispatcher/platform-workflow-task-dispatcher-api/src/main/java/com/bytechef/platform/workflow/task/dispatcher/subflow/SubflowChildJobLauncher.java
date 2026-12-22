@@ -19,6 +19,7 @@ package com.bytechef.platform.workflow.task.dispatcher.subflow;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
 import java.util.HashMap;
@@ -55,6 +56,8 @@ public final class SubflowChildJobLauncher {
         Map<String, Object> childMetadata = new HashMap<>(job.getMetadata());
 
         SubflowRequestConstants.AGENT_LINK_KEYS.forEach(childMetadata::remove);
+
+        childMetadata.remove(MetadataConstants.PAUSABLE_TEST_RUN);
 
         JobParametersDTO jobParametersDTO = new JobParametersDTO(
             workflowId, taskExecution.getId(), inputs, null, null, List.of(), childMetadata);
