@@ -623,6 +623,32 @@ describe('WorkflowTestChatRuntimeProvider', () => {
             expect(stopWorkflowTestSpy).toHaveBeenCalledTimes(1);
         });
 
+        it.each([
+            ['an approval', APPROVAL_EVENT],
+            ['a question', QUESTION_EVENT],
+        ])('stops a run that waits on %s once when the page is left', async (_, event) => {
+            const {unmount} = await startPausedRun(event);
+
+            await act(async () => void window.dispatchEvent(new Event('pagehide')));
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+
+            unmount();
+
+            expect(server.stoppedUrls).toHaveLength(1);
+        });
+
+        it('stops the run when the page is left while a decision is being sent', async () => {
+            await startPausedRun();
+
+            server.holdNextStream();
+
+            await clickApprove();
+            await act(async () => void window.dispatchEvent(new Event('pagehide')));
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+        });
+
         it('still shows an accepted decision after the chat was closed and opened again', async () => {
             const {unmount} = await startPausedRun();
 
@@ -833,6 +859,16 @@ describe('WorkflowTestChatRuntimeProvider', () => {
                         expect(server.stoppedUrls).toHaveLength(1);
                     });
                 });
+            });
+
+            it('keeps a run whose connection was lost when the page is left', async () => {
+                await startWorkingRun();
+                await act(async () => server.breakStream());
+                await waitFor(() => expect(getRuntimeOptions().isRunning).toBe(false));
+                await act(async () => void window.dispatchEvent(new Event('pagehide')));
+
+                expect(server.stoppedUrls).toEqual([]);
+                expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(JOB_ID);
             });
 
             it('leaves the next run alone when the stop of a lost run is answered late', async () => {
