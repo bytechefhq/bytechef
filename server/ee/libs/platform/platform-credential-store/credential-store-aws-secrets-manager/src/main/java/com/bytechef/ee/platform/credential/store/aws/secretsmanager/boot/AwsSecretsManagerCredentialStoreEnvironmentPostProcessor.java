@@ -9,7 +9,6 @@ package com.bytechef.ee.platform.credential.store.aws.secretsmanager.boot;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 import org.springframework.boot.EnvironmentPostProcessor;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -33,7 +32,7 @@ public class AwsSecretsManagerCredentialStoreEnvironmentPostProcessor implements
         source.put(
             "spring.cloud.aws.secretsmanager.enabled",
             "ee".equalsIgnoreCase(environment.getProperty("bytechef.edition")) &&
-                Objects.equals(provider, "aws-secrets-manager"));
+                "aws-secrets-manager".equalsIgnoreCase(provider));
 
         MapPropertySource mapPropertySource = new MapPropertySource(
             "Custom Spring Cloud AWS Secrets Manager Credential Store Config", source);

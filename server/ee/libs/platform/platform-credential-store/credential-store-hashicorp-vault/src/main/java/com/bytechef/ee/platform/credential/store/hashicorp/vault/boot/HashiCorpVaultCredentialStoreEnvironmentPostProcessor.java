@@ -9,7 +9,6 @@ package com.bytechef.ee.platform.credential.store.hashicorp.vault.boot;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 import org.springframework.boot.EnvironmentPostProcessor;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -29,7 +28,7 @@ public class HashiCorpVaultCredentialStoreEnvironmentPostProcessor implements En
             "bytechef.credential-store.external.provider", String.class);
 
         if (!"ee".equalsIgnoreCase(environment.getProperty("bytechef.edition")) ||
-            !Objects.equals(provider, "hashicorp-vault")) {
+            !"hashicorp-vault".equalsIgnoreCase(provider)) {
 
             return;
         }
