@@ -603,7 +603,7 @@ export function useWorkflowTestStream({
     );
 
     const stopLostRun = useCallback(() => {
-        const jobId = runJobIdRef.current;
+        const jobId = runJobIdRef.current ?? getPersistedJobId();
 
         if (!jobId) {
             return;
@@ -612,7 +612,7 @@ export function useWorkflowTestStream({
         persistJobId(null);
 
         sendStop(jobId);
-    }, [persistJobId, sendStop]);
+    }, [getPersistedJobId, persistJobId, sendStop]);
 
     const stopRun = useCallback(() => {
         const jobId = runJobIdRef.current ?? getPersistedJobId();
