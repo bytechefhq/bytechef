@@ -21,5 +21,5 @@ package com.bytechef.platform.workflow.validator.outline;
  */
 public enum NestedTaskSlotShape {
 
-    TASK_ARRAY, TASK_OR_TASK_ARRAY, CASE_TASK_ARRAYS, BRANCH_TASK_ARRAYS
+    TASK_ARRAY, SINGLE_TASK, TASK_OR_TASK_ARRAY, CASE_TASK_ARRAYS, BRANCH_TASK_ARRAYS
 }

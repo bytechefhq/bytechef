@@ -23,6 +23,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.JsonNode;
@@ -135,6 +136,49 @@ class WorkflowNodesTest {
             .taskName()).isEqualTo("aiAgent_1");
         assertThat(WorkflowNodes.locate(definitionJsonNode, "aiAgent_1")
             .taskName()).isEqualTo("aiAgent_1");
+    }
+
+    @Test
+    void testLocateWithContainerTellsWhereANodeSits() {
+        JsonNode definitionJsonNode = JsonUtils.readTree("""
+            {"triggers": [{"name": "trigger_1", "type": "manual/v1/manual"}],
+             "tasks": [
+                {"name": "branch_1", "type": "branch/v1", "parameters": {
+                    "cases": [{"key": "a", "tasks": [{"name": "x_1", "type": "x/v1/x"}]}]}},
+                {"name": "forkJoin_1", "type": "fork-join/v1", "parameters": {
+                    "branches": [[], [{"name": "x_2", "type": "x/v1/x"}]]}},
+                {"name": "each_1", "type": "each/v1", "parameters": {
+                    "iteratee": {"name": "aiAgent_1", "type": "aiAgent/v1/chat", "clusterElements": {
+                        "model": {"name": "model_1", "type": "x/v1/x"},
+                        "tools": [{"name": "tool_1", "type": "x/v1/x"}]}}}}]}""");
+
+        assertLocation(definitionJsonNode, "trigger_1", "/triggers", null, null, null);
+        assertLocation(definitionJsonNode, "branch_1", "/tasks", null, null, null);
+        assertLocation(definitionJsonNode, "x_1", "/tasks/0/parameters/cases/0/tasks", null, "branch_1", "cases[a]");
+        assertLocation(definitionJsonNode, "x_2", "/tasks/1/parameters/branches/1", null, "forkJoin_1", "branches");
+        assertLocation(definitionJsonNode, "aiAgent_1", "/tasks/2/parameters", "iteratee", "each_1", "iteratee");
+        assertLocation(
+            definitionJsonNode, "model_1", "/tasks/2/parameters/iteratee/clusterElements", "model", "aiAgent_1",
+            "model");
+        assertLocation(
+            definitionJsonNode, "tool_1", "/tasks/2/parameters/iteratee/clusterElements/tools", null, "aiAgent_1",
+            "tools");
+    }
+
+    private static void assertLocation(
+        JsonNode definitionJsonNode, String nodeName, String containerPath, @Nullable String key,
+        @Nullable String ownerName, @Nullable String slotName) {
+
+        WorkflowNodeLocation workflowNodeLocation = WorkflowNodes.locateWithContainer(definitionJsonNode, nodeName);
+
+        assertThat(workflowNodeLocation.containerJsonNode()).isSameAs(definitionJsonNode.at(containerPath));
+        assertThat(workflowNodeLocation.key()).isEqualTo(key);
+        assertThat(workflowNodeLocation.slotName()).isEqualTo(slotName);
+
+        JsonNode ownerJsonNode = workflowNodeLocation.ownerJsonNode();
+
+        assertThat(ownerJsonNode == null ? null : ownerJsonNode.get("name")
+            .asString()).isEqualTo(ownerName);
     }
 
     @Test

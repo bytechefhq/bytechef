@@ -133,7 +133,9 @@ class WorkflowEditorAgentConfigurationTest {
         assertThat(resource.getContentAsString(StandardCharsets.UTF_8))
             .contains("`updateWorkflow(workflowId, version, operations)`")
             .contains("Do not read or send the definition for that")
-            .contains("Adding, removing, moving or renaming nodes still needs the complete definition");
+            .contains("{\"op\": \"REMOVE_NODE\", \"node\": \"slack_1\"}")
+            .contains("Adding, moving or renaming nodes")
+            .contains("still needs the complete definition");
     }
 
     @Test
@@ -141,7 +143,7 @@ class WorkflowEditorAgentConfigurationTest {
         String prompt = newPromptConfiguration().buildWorkflowSubAgentSystemPrompt(true);
 
         assertThat(prompt.substring(prompt.indexOf("## Brand-new workflows")))
-            .contains("`getWorkflow(workflowId, view=OUTLINE)`")
+            .contains("exist or removes nodes, call `getWorkflow(workflowId, view=OUTLINE)`")
             .contains("`updateWorkflow(workflowId, version, operations)`");
     }
 

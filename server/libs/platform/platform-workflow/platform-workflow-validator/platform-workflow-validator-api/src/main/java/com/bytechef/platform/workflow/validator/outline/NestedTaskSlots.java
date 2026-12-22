@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.validator.outline;
 
 import static com.bytechef.platform.workflow.validator.outline.NestedTaskSlotShape.BRANCH_TASK_ARRAYS;
 import static com.bytechef.platform.workflow.validator.outline.NestedTaskSlotShape.CASE_TASK_ARRAYS;
+import static com.bytechef.platform.workflow.validator.outline.NestedTaskSlotShape.SINGLE_TASK;
 import static com.bytechef.platform.workflow.validator.outline.NestedTaskSlotShape.TASK_ARRAY;
 import static com.bytechef.platform.workflow.validator.outline.NestedTaskSlotShape.TASK_OR_TASK_ARRAY;
 
@@ -48,7 +49,7 @@ public final class NestedTaskSlots {
         "branch", List.of(new NestedTaskSlot("cases", CASE_TASK_ARRAYS), new NestedTaskSlot("default", TASK_ARRAY)),
         "loop", List.of(new NestedTaskSlot("iteratee", TASK_OR_TASK_ARRAY)),
         "map", List.of(new NestedTaskSlot("iteratee", TASK_OR_TASK_ARRAY)),
-        "each", List.of(new NestedTaskSlot("iteratee", TASK_OR_TASK_ARRAY)),
+        "each", List.of(new NestedTaskSlot("iteratee", SINGLE_TASK)),
         "parallel", List.of(new NestedTaskSlot("tasks", TASK_ARRAY)),
         "fork-join", List.of(new NestedTaskSlot("branches", BRANCH_TASK_ARRAYS)),
         "on-error", List.of(
@@ -103,10 +104,13 @@ public final class NestedTaskSlots {
             }
 
             List<NestedTaskGroup> slotGroups = switch (nestedTaskSlot.shape()) {
-                case TASK_ARRAY -> List.of(new NestedTaskGroup(nestedTaskSlot.name(), tasks(slotJsonNode)));
-                case TASK_OR_TASK_ARRAY -> List.of(
-                    new NestedTaskGroup(
-                        nestedTaskSlot.name(), slotJsonNode.isObject() ? List.of(slotJsonNode) : tasks(slotJsonNode)));
+                case TASK_ARRAY -> List.of(arrayGroup(nestedTaskSlot.name(), slotJsonNode));
+                case SINGLE_TASK, TASK_OR_TASK_ARRAY -> List.of(
+                    slotJsonNode.isObject()
+                        ? new NestedTaskGroup(
+                            nestedTaskSlot.name(), nestedTaskSlot.name(), parametersJsonNode, nestedTaskSlot.name(),
+                            List.of(slotJsonNode))
+                        : arrayGroup(nestedTaskSlot.name(), slotJsonNode));
                 case CASE_TASK_ARRAYS -> caseGroups(nestedTaskSlot.name(), slotJsonNode);
                 case BRANCH_TASK_ARRAYS -> branchGroups(nestedTaskSlot.name(), slotJsonNode);
             };
@@ -115,6 +119,10 @@ public final class NestedTaskSlots {
         }
 
         return nestedTaskGroups;
+    }
+
+    private static NestedTaskGroup arrayGroup(String slotName, JsonNode arrayJsonNode) {
+        return new NestedTaskGroup(slotName, slotName, arrayJsonNode, null, tasks(arrayJsonNode));
     }
 
     private static List<NestedTaskGroup> caseGroups(String slotName, JsonNode casesJsonNode) {
@@ -129,7 +137,7 @@ public final class NestedTaskSlots {
 
             String key = keyJsonNode == null ? "" : keyJsonNode.asString("");
 
-            caseGroups.add(new NestedTaskGroup(slotName + "[" + key + "]", tasks(caseJsonNode.get("tasks"))));
+            caseGroups.add(arrayGroup(slotName + "[" + key + "]", caseJsonNode.path("tasks")));
         }
 
         return caseGroups;
@@ -143,14 +151,18 @@ public final class NestedTaskSlots {
         List<NestedTaskGroup> branchGroups = new ArrayList<>();
 
         for (int index = 0; index < branchesJsonNode.size(); index++) {
-            branchGroups.add(new NestedTaskGroup(slotName + "[" + index + "]", tasks(branchesJsonNode.get(index))));
+            JsonNode branchJsonNode = branchesJsonNode.get(index);
+
+            branchGroups.add(
+                new NestedTaskGroup(
+                    slotName + "[" + index + "]", slotName, branchJsonNode, null, tasks(branchJsonNode)));
         }
 
         return branchGroups;
     }
 
-    private static List<JsonNode> tasks(@Nullable JsonNode tasksJsonNode) {
-        if (tasksJsonNode == null || !tasksJsonNode.isArray()) {
+    private static List<JsonNode> tasks(JsonNode tasksJsonNode) {
+        if (!tasksJsonNode.isArray()) {
             return List.of();
         }
 

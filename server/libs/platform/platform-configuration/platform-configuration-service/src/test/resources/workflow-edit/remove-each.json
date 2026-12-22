@@ -1,0 +1,60 @@
+{
+  "note": "The editor leaves an empty iteratee object; the engine removes the key.",
+  "node": "x_1",
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "each_1",
+      "name": "each_1",
+      "type": "each/v1",
+      "parameters": {
+        "items": "=a",
+        "iteratee": {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        }
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "each_1",
+      "name": "each_1",
+      "type": "each/v1",
+      "parameters": {
+        "items": "=a"
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      }
+    } ]
+  }
+}

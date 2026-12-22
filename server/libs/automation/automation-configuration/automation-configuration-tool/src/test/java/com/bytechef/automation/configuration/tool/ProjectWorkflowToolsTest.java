@@ -73,6 +73,7 @@ import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade.RemoveNode;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.SetParameters;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.WorkflowEditResult;
 import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
@@ -1127,7 +1128,7 @@ class ProjectWorkflowToolsTest {
             when(projectWorkflowFacade.getProjectWorkflow(OWN_WORKFLOW_ID)).thenReturn(projectWorkflowDTO);
             when(workflowEditFacadeProvider.getIfAvailable()).thenReturn(workflowEditFacade);
             when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
-                .thenReturn(new WorkflowEditResult(edited, List.of("salesforce_1"), List.of()));
+                .thenReturn(new WorkflowEditResult(edited, true, List.of("salesforce_1"), List.of(), List.of()));
 
             ProjectWorkflowTools tools = newTools();
 
@@ -1698,7 +1699,8 @@ class ProjectWorkflowToolsTest {
                 .thenReturn(buildDto("wf-uuid-2", 88L, 4));
             lenient().when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
                 .thenReturn(
-                    new WorkflowEditResult(EDITED, List.of("slack_1"), List.of("slack_1: 'text' changed")));
+                    new WorkflowEditResult(
+                        EDITED, true, List.of("slack_1"), List.of(), List.of("slack_1: 'text' changed")));
             lenient().when(workflowValidatorFacade.validateWorkflow(anyString(), any(), anyLong()))
                 .thenReturn(new WorkflowValidatorFacade.WorkflowValidationResult(List.of(), List.of()));
         }
@@ -1818,7 +1820,7 @@ class ProjectWorkflowToolsTest {
                 .hasMessageContaining("Nothing was saved")
                 .hasMessageContaining(
                     "Fix every one of them and send the operations again, together with operations that fix the " +
-                        "other nodes. If an error is not about a parameter, send the complete definition instead.")
+                        "other nodes. If operations cannot fix an error, send the complete definition instead.")
                 .hasMessageContaining("[gmail_1] Field 'to' is required");
 
             verifyNothingSaved();
@@ -1883,7 +1885,7 @@ class ProjectWorkflowToolsTest {
         @Test
         void testUpdateWorkflowSavesNothingWhenTheOperationsChangeNothing() {
             when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
-                .thenReturn(new WorkflowEditResult(EDITED, List.of(), List.of()));
+                .thenReturn(new WorkflowEditResult(EDITED, false, List.of(), List.of(), List.of()));
 
             WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, toolContext);
 
@@ -1894,6 +1896,54 @@ class ProjectWorkflowToolsTest {
         }
 
         @Test
+        void testUpdateWorkflowSavesARemoval() {
+            String missingConnection = "Missing connection for slack";
+
+            when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
+                .thenReturn(
+                    new WorkflowEditResult(
+                        EDITED, true, List.of(), List.of("gmail_1"), List.of("outputs: 'result' uses 'gmail_1'")));
+            when(workflowValidatorFacade.validateWorkflow(eq(DEFINITION), any(), anyLong()))
+                .thenReturn(new WorkflowValidatorFacade.WorkflowValidationResult(List.of(), List.of()));
+            when(workflowValidatorFacade.validateWorkflow(eq(EDITED), any(), anyLong())).thenReturn(
+                new WorkflowValidatorFacade.WorkflowValidationResult(
+                    List.of("[slack_1] " + missingConnection), List.of(), List.of(missingConnectionIssue("slack_1"))));
+
+            WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow(
+                "wf-uuid-2", null, 3,
+                List.of(new WorkflowOperationInput(WorkflowOperationType.REMOVE_NODE, "gmail_1", null, null)),
+                toolContext);
+
+            assertThat(workflowSaveInfo.version()).isEqualTo(4);
+            assertThat(workflowSaveInfo.changed()).isEmpty();
+            assertThat(workflowSaveInfo.removed()).containsExactly("gmail_1");
+            assertThat(workflowSaveInfo.warnings())
+                .containsExactly("outputs: 'result' uses 'gmail_1'", "[slack_1] " + missingConnection);
+
+            verify(workflowEditFacade).applyOperations(DEFINITION, List.of(new RemoveNode("gmail_1")));
+            verify(projectWorkflowFacade).updateWorkflow("wf-uuid-2", EDITED, 3);
+        }
+
+        @Test
+        void testUpdateWorkflowSavesWhenModified() {
+            when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
+                .thenReturn(new WorkflowEditResult(EDITED, true, List.of(), List.of(), List.of()));
+
+            assertThat(tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, toolContext)
+                .version()).isEqualTo(4);
+        }
+
+        @Test
+        void testParameterOperationsReturnTheSameJsonAsBefore() {
+            WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, toolContext);
+
+            assertThat(
+                JsonUtils.readTree(JsonUtils.write(workflowSaveInfo))
+                    .propertyNames()).containsExactlyInAnyOrder(
+                        "id", "project_workflow_id", "name", "version", "warnings", "changed", "other_warnings");
+        }
+
+        @Test
         void testUpdateWorkflowReportsTheWarningsOfAChangedClusterElement() {
             String missingConnection = "Missing connection for slack";
             String edited = """
@@ -1901,7 +1951,7 @@ class ProjectWorkflowToolsTest {
                     "tools": [{"name": "slack_1", "type": "slack/v1/sendMessage"}]}}]}""";
 
             when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
-                .thenReturn(new WorkflowEditResult(edited, List.of("slack_1"), List.of()));
+                .thenReturn(new WorkflowEditResult(edited, true, List.of("slack_1"), List.of(), List.of()));
             when(projectWorkflowFacade.updateWorkflow("wf-uuid-2", edited, 3))
                 .thenReturn(buildDto("wf-uuid-2", 88L, 4));
             when(workflowValidatorFacade.validateWorkflow(eq(edited), any(), anyLong())).thenReturn(
@@ -1934,7 +1984,7 @@ class ProjectWorkflowToolsTest {
 
             assertThat(textValues(operationJsonNode.get("required"))).containsExactlyInAnyOrder("op", "node");
             assertThat(textValues(operationJsonNode.at("/properties/op/enum")))
-                .containsExactlyInAnyOrder("SET_PARAMETERS", "DELETE_PARAMETERS");
+                .containsExactlyInAnyOrder("SET_PARAMETERS", "DELETE_PARAMETERS", "REMOVE_NODE");
             assertThat(operationJsonNode.at("/properties/values/type")
                 .asString()).isEqualTo("object");
             assertThat(operationJsonNode.at("/properties/values/additionalProperties")

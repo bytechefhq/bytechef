@@ -1,0 +1,86 @@
+{
+  "node": "x_1",
+  "before": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "f_1",
+      "name": "f_1",
+      "type": "fork-join/v1",
+      "parameters": {
+        "branches": [ [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          }
+        } ], [ {
+          "label": "x_1",
+          "name": "x_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "x_1"
+          }
+        } ], [ {
+          "label": "e_1",
+          "name": "e_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "e_1"
+          }
+        } ] ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      }
+    } ]
+  },
+  "after": {
+    "tasks": [ {
+      "label": "before_1",
+      "name": "before_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "before_1"
+      }
+    }, {
+      "label": "f_1",
+      "name": "f_1",
+      "type": "fork-join/v1",
+      "parameters": {
+        "branches": [ [ {
+          "label": "a_1",
+          "name": "a_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "a_1"
+          }
+        } ], [ {
+          "label": "e_1",
+          "name": "e_1",
+          "type": "logger/v1/info",
+          "parameters": {
+            "text": "e_1"
+          }
+        } ] ]
+      }
+    }, {
+      "label": "after_1",
+      "name": "after_1",
+      "type": "logger/v1/info",
+      "parameters": {
+        "text": "after_1"
+      }
+    } ]
+  }
+}

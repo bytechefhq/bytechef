@@ -37,6 +37,7 @@ import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.DeleteParameters;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade.RemoveNode;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.SetParameters;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.WorkflowEditResult;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.WorkflowOperation;
@@ -44,6 +45,8 @@ import com.bytechef.platform.workflow.task.dispatcher.domain.TaskDispatcherDefin
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import com.bytechef.platform.workflow.validator.outline.WorkflowNodes;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +55,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -168,6 +172,7 @@ class WorkflowEditFacadeTest {
                 new SetParameters("slack_1", Map.of("text", "b")),
                 new SetParameters("slack_1", Map.of("text", "a"))));
 
+        assertThat(workflowEditResult.modified()).isFalse();
         assertThat(workflowEditResult.changed()).isEmpty();
     }
 
@@ -630,6 +635,176 @@ class WorkflowEditFacadeTest {
                 new SetParameters("slack_1", Map.of("text", "b"))));
 
         assertThat(workflowEditResult.changed()).containsExactly("slack_1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "branch-case", "branch-default", "cluster-element-list", "cluster-element-single", "condition", "each",
+        "fork-join", "graph", "loop", "map", "on-error", "parallel", "top-level"
+    })
+    void testRemovesANodeLikeTheEditor(String fixture) throws IOException {
+        JsonNode fixtureJsonNode = JsonUtils.readTree(
+            new ClassPathResource("workflow-edit/remove-" + fixture + ".json")
+                .getContentAsString(StandardCharsets.UTF_8));
+
+        JsonNode beforeJsonNode = fixtureJsonNode.get("before");
+
+        WorkflowEditResult workflowEditResult = workflowEditFacade.applyOperations(
+            beforeJsonNode.toString(), List.of(
+                new RemoveNode(
+                    fixtureJsonNode.get("node")
+                        .asString())));
+
+        assertThat(JsonUtils.readTree(workflowEditResult.definition())).isEqualTo(fixtureJsonNode.get("after"));
+        assertThat(workflowEditResult.modified()).isTrue();
+        assertThat(workflowEditResult.removed()).containsExactly("x_1");
+    }
+
+    @Test
+    void testRemovesATaskNestedTwoLevels() {
+        String slack = "{\"name\": \"slack_1\", \"type\": \"slack/v1/send\"}";
+        String definition = """
+            {"tasks": [{"name": "loop_1", "type": "loop/v1", "parameters": {"iteratee": [
+                {"name": "condition_1", "type": "condition/v1", "parameters": {"caseTrue": [SLACK]}}]}}]}""";
+
+        WorkflowEditResult workflowEditResult = workflowEditFacade.applyOperations(
+            definition.replace("SLACK", slack), List.of(new RemoveNode("slack_1")));
+
+        assertThat(JsonUtils.readTree(workflowEditResult.definition()))
+            .isEqualTo(JsonUtils.readTree(definition.replace("SLACK", "")));
+        assertThat(workflowEditResult.changed()).isEmpty();
+        assertThat(workflowEditResult.warnings()).isEmpty();
+    }
+
+    @Test
+    void testRemovesADispatcherWithEverythingInIt() {
+        WorkflowEditResult workflowEditResult = apply(new RemoveNode("loop_1"));
+
+        assertThat(workflowEditResult.removed()).containsExactly("loop_1", "aiAgent_1", "model_1");
+        assertThat(workflowEditResult.definition()).doesNotContain("loop_1", "aiAgent_1", "model_1");
+    }
+
+    @Test
+    void testRemovesTheTransitionsOfAGraphNode() {
+        WorkflowEditResult workflowEditResult = workflowEditFacade.applyOperations(
+            graph(
+                "\"startNode\": \"a\", \"transitions\": [{\"from\": \"a\", \"to\": \"b\"}, " +
+                    "{\"from\": \"b\", \"to\": \"c\"}, {\"from\": \"a\", \"to\": \"=trigger_1.next\"}, " +
+                    "{\"from\": \"a\", \"to\": \"c\"}]"),
+            List.of(new RemoveNode("b")));
+
+        assertThat(parameters(workflowEditResult, "graph_1").get("transitions")).hasToString(
+            "[{\"from\":\"a\",\"to\":\"=trigger_1.next\"},{\"from\":\"a\",\"to\":\"c\"}]");
+        assertThat(workflowEditResult.changed()).containsExactly("graph_1");
+        assertThat(workflowEditResult.warnings()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "\"startNode\": \"a\"", "\"startNode\": \" \"", "\"other\": 1"
+    })
+    void testRemovesTheStartNodeOfAGraph(String parameters) {
+        WorkflowEditResult workflowEditResult = workflowEditFacade.applyOperations(
+            graph(parameters), List.of(new RemoveNode("a")));
+
+        assertThat(workflowEditResult.definition()).doesNotContain("\"a\"");
+        assertThat(workflowEditResult.warnings())
+            .containsExactly("graph_1: 'a' was its start node; it now starts at 'b'");
+    }
+
+    @Test
+    void testDoesNotWarnAboutTheStartNodeTheCallSets() {
+        WorkflowEditResult workflowEditResult = workflowEditFacade.applyOperations(
+            graph("\"startNode\": \"a\""),
+            List.of(new RemoveNode("a"), new SetParameters("graph_1", Map.of("startNode", "c"))));
+
+        assertThat(parameters(workflowEditResult, "graph_1").get("startNode")
+            .asString()).isEqualTo("c");
+        assertThat(workflowEditResult.warnings()).noneMatch(warning -> warning.contains("start node"));
+    }
+
+    @Test
+    void testDropsAnEmptiedForkJoinBranch() {
+        WorkflowEditResult workflowEditResult = workflowEditFacade.applyOperations(
+            forkJoin("[[%s], [%s], [], [%s]]"), List.of(new RemoveNode("b")));
+
+        assertThat(parameters(workflowEditResult, "forkJoin_1").get("branches")).isEqualTo(
+            JsonUtils.readTree("[[%s], [], [%s]]".formatted(task("a"), task("c"))));
+        assertThat(workflowEditResult.warnings())
+            .containsExactly("forkJoin_1: branch 1 became empty and was dropped");
+    }
+
+    @Test
+    void testKeepsBranchIndexesDuringTheCall() {
+        WorkflowEditResult workflowEditResult = workflowEditFacade.applyOperations(
+            forkJoin("[[%s], [%s], [%s]]"), List.of(new RemoveNode("a"), new RemoveNode("b")));
+
+        assertThat(parameters(workflowEditResult, "forkJoin_1").get("branches"))
+            .isEqualTo(JsonUtils.readTree("[[%s]]".formatted(task("c"))));
+        assertThat(workflowEditResult.warnings()).containsExactly(
+            "forkJoin_1: branch 0 became empty and was dropped", "forkJoin_1: branch 1 became empty and was dropped");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "${slack_1.id}, true", "Id: ${slack_1}, true", "=slack_1.id, true", "=concat(slack_1.id), true",
+        "${slack_10.id}, false", "=other.slack_1, false", "slack_1, false"
+    })
+    void testWarnsAboutAnOutputOfARemovedNode(String value, boolean warns) {
+        String definition = """
+            {"outputs": [{"name": "result", "value": "%s"}], "tasks": [%s]}""".formatted(value, task("slack_1"));
+
+        WorkflowEditResult workflowEditResult = workflowEditFacade.applyOperations(
+            definition, List.of(new RemoveNode("slack_1")));
+
+        assertThat(workflowEditResult.warnings()).isEqualTo(
+            warns ? List.of("outputs: 'result' uses 'slack_1', which was removed") : List.of());
+    }
+
+    @Test
+    void testRefusesToRemoveATrigger() {
+        assertRefused(
+            "operations[0]: 'trigger_1' is a trigger; send the whole definition to change it",
+            new RemoveNode("trigger_1"));
+    }
+
+    @Test
+    void testRefusesAnOperationOnARemovedNode() {
+        assertThatThrownBy(
+            () -> apply(new RemoveNode("slack_1"), new SetParameters("slack_1", Map.of("text", "x"))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("operations[1]: node 'slack_1' not found");
+        assertThatThrownBy(() -> apply(new RemoveNode("condition_1"), new RemoveNode("gmail_1")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("operations[1]: node 'gmail_1' not found");
+    }
+
+    @Test
+    void testForgetsTheEditsOfARemovedNode() {
+        WorkflowEditResult workflowEditResult = workflowEditFacade.applyOperations(
+            DEPENDENTS_DEFINITION,
+            List.of(new SetParameters("slack_1", Map.of("channel", "B")), new RemoveNode("slack_1")));
+
+        assertThat(workflowEditResult.modified()).isTrue();
+        assertThat(workflowEditResult.changed()).isEmpty();
+        assertThat(workflowEditResult.removed()).containsExactly("slack_1");
+        assertThat(workflowEditResult.warnings()).isEmpty();
+    }
+
+    private static String task(String name) {
+        return "{\"name\": \"%s\", \"type\": \"logger/v1/info\"}".formatted(name);
+    }
+
+    private static String forkJoin(String branches) {
+        return """
+            {"tasks": [{"name": "forkJoin_1", "type": "fork-join/v1", "parameters": {"branches": %s}}]}"""
+            .formatted(branches.formatted(task("a"), task("b"), task("c")));
+    }
+
+    private static String graph(String parameters) {
+        return """
+            {"tasks": [{"name": "graph_1", "type": "graph/v1", "parameters": {"nodes": [%s, %s, %s], %s}}]}"""
+            .formatted(task("a"), task("b"), task("c"), parameters);
     }
 
     private List<String> nestedWarnings(WorkflowOperation workflowOperation) {
