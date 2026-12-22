@@ -30,6 +30,7 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEve
 import com.bytechef.tenant.TenantContext;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -772,6 +773,62 @@ class ClusterElementCallRecorderTest {
         recorder.drain(2L);
 
         assertTrue(recorder.claimFailure(2L, failure));
+    }
+
+    @Test
+    void testDiscardedTaskExecutionKeepsNoLateCalls() {
+        ClusterElementCallRef ref = start(recorder, null);
+
+        recorder.discard(10);
+
+        recorder.callFailed(1, 10, ref, "The tool was interrupted");
+        recorder.callSuspended(1, 10, "marker", start(recorder, null));
+        recorder.recordOutcome(
+            1, 10, "guardrails_1", "guardrails", null, ClusterElementCallRecord.Status.BLOCKED, null, null);
+
+        assertTrue(recorder.claimFailure(10, new RuntimeException("late")));
+        assertTrue(
+            recorder.findSuspendedCall(10, "marker")
+                .isEmpty());
+
+        ClusterElementCallDrain drain = recorder.drain(10);
+
+        assertTrue(
+            drain.calls()
+                .isEmpty());
+        assertTrue(
+            drain.records()
+                .isEmpty());
+    }
+
+    @Test
+    void testDiscardKeepsTheCallsOfOtherTaskExecutions() {
+        start(recorder, null);
+
+        recorder.callStarted(1, 11, "httpClient_1", "httpClient", null, null, null);
+
+        recorder.discard(10);
+
+        ClusterElementCallDrain drain = recorder.drain(11);
+
+        assertEquals(
+            1, drain.records()
+                .size());
+    }
+
+    @Test
+    void testListenerStillReceivesTheLateCallsOfADiscardedTaskExecution() throws Exception {
+        List<ClusterElementCallEvent> events = new ArrayList<>();
+
+        ClusterElementCallRef ref = start(recorder, null);
+
+        try (AutoCloseable ignored = recorder.addListener(1, events::add)) {
+            recorder.discard(10);
+
+            recorder.callFailed(1, 10, ref, "The tool was interrupted");
+        }
+
+        assertEquals(1, events.size());
     }
 
     private static ClusterElementCallRef start(ClusterElementCallRecorder recorder, String input) {

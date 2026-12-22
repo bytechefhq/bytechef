@@ -55,11 +55,13 @@ public final class ClusterElementCallRecorder {
 
     private static final Logger log = LoggerFactory.getLogger(ClusterElementCallRecorder.class);
 
+    private static final Duration DISCARDED_TASK_EXECUTION_EXPIRY = Duration.ofHours(1);
     private static final Duration UNDRAINED_CALLS_EXPIRY = Duration.ofHours(1);
 
     private static final ClusterElementCallRecorder INSTANCE = new ClusterElementCallRecorder();
 
     private final Cache<String, TaskExecutionCalls> callsByTaskExecution;
+    private final Cache<String, Boolean> discardedTaskExecutions;
     private final Map<String, List<Consumer<ClusterElementCallEvent>>> listenersByJob = new ConcurrentHashMap<>();
 
     public ClusterElementCallRecorder() {
@@ -69,6 +71,10 @@ public final class ClusterElementCallRecorder {
     ClusterElementCallRecorder(Ticker ticker) {
         this.callsByTaskExecution = Caffeine.newBuilder()
             .expireAfterAccess(UNDRAINED_CALLS_EXPIRY)
+            .ticker(ticker)
+            .build();
+        this.discardedTaskExecutions = Caffeine.newBuilder()
+            .expireAfterWrite(DISCARDED_TASK_EXECUTION_EXPIRY)
             .ticker(ticker)
             .build();
     }
@@ -161,8 +167,7 @@ public final class ClusterElementCallRecorder {
 
         ClusterElementCallRef ref = new ClusterElementCallRef(String.valueOf(UUID.randomUUID()), workflowNodeName);
 
-        TaskExecutionCalls taskExecutionCalls = callsByTaskExecution.get(
-            TenantCacheKeyUtils.getKey(taskExecutionId), key -> new TaskExecutionCalls());
+        TaskExecutionCalls taskExecutionCalls = getTaskExecutionCalls(taskExecutionId);
 
         synchronized (taskExecutionCalls) {
             ClusterElementCall merged = taskExecutionCalls.recordOutcomeAggregate(
@@ -178,8 +183,7 @@ public final class ClusterElementCallRecorder {
     }
 
     public boolean claimFailure(long taskExecutionId, Throwable throwable) {
-        TaskExecutionCalls taskExecutionCalls = callsByTaskExecution.get(
-            TenantCacheKeyUtils.getKey(taskExecutionId), key -> new TaskExecutionCalls());
+        TaskExecutionCalls taskExecutionCalls = getTaskExecutionCalls(taskExecutionId);
 
         synchronized (taskExecutionCalls) {
             Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -210,8 +214,7 @@ public final class ClusterElementCallRecorder {
     public void callSuspended(
         long jobId, long taskExecutionId, String suspendedToolResult, ClusterElementCallRef ref) {
 
-        TaskExecutionCalls taskExecutionCalls = callsByTaskExecution.get(
-            TenantCacheKeyUtils.getKey(taskExecutionId), key -> new TaskExecutionCalls());
+        TaskExecutionCalls taskExecutionCalls = getTaskExecutionCalls(taskExecutionId);
 
         synchronized (taskExecutionCalls) {
             taskExecutionCalls.suspend(suspendedToolResult, ref);
@@ -231,6 +234,13 @@ public final class ClusterElementCallRecorder {
         }
     }
 
+    public void discard(long taskExecutionId) {
+        String key = TenantCacheKeyUtils.getKey(taskExecutionId);
+
+        discardedTaskExecutions.put(key, true);
+        callsByTaskExecution.invalidate(key);
+    }
+
     public ClusterElementCallDrain drain(long taskExecutionId) {
         Map<String, TaskExecutionCalls> taskExecutionCallsMap = callsByTaskExecution.asMap();
 
@@ -245,6 +255,14 @@ public final class ClusterElementCallRecorder {
             return new ClusterElementCallDrain(
                 new HashMap<>(taskExecutionCalls.calls), new ArrayList<>(taskExecutionCalls.records.values()));
         }
+    }
+
+    private TaskExecutionCalls getTaskExecutionCalls(long taskExecutionId) {
+        TaskExecutionCalls taskExecutionCalls = callsByTaskExecution.get(
+            TenantCacheKeyUtils.getKey(taskExecutionId),
+            key -> discardedTaskExecutions.getIfPresent(key) == null ? new TaskExecutionCalls() : null);
+
+        return taskExecutionCalls == null ? new TaskExecutionCalls() : taskExecutionCalls;
     }
 
     private static ClusterElementCall mergeCall(ClusterElementCall existing, ClusterElementCall incoming) {
@@ -266,8 +284,7 @@ public final class ClusterElementCallRecorder {
         @Nullable String toolName, @Nullable String parentId, @Nullable String input, @Nullable String output,
         @Nullable String error, boolean approved) {
 
-        TaskExecutionCalls taskExecutionCalls = callsByTaskExecution.get(
-            TenantCacheKeyUtils.getKey(taskExecutionId), key -> new TaskExecutionCalls());
+        TaskExecutionCalls taskExecutionCalls = getTaskExecutionCalls(taskExecutionId);
 
         boolean listened = listenersByJob.containsKey(TenantCacheKeyUtils.getKey(jobId));
 

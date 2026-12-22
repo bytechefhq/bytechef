@@ -407,6 +407,30 @@ class TaskWorkerIntTest {
     }
 
     @Test
+    void testNotifiesPostOutputProcessorsOnlyOfTheCancelledTask() {
+        TaskExecution cancelledTaskExecution = createTaskExecution(Map.of(NAME, "name", TYPE, "sleep"));
+        TaskExecution completedTaskExecution = createTaskExecution(Map.of(NAME, "name", TYPE, "done"));
+
+        sendTaskExecutionEvent(completedTaskExecution);
+
+        awaitCompletedTaskExecution(completedTaskExecution);
+        awaitTaskExecutionUnregistered(completedTaskExecution);
+
+        sendTaskExecutionEvent(cancelledTaskExecution);
+
+        awaitTaskStartedApplicationEvent(cancelledTaskExecution);
+        awaitTaskExecutionRegistered(cancelledTaskExecution);
+
+        sendCancelControlTaskEvent(cancelledTaskExecution);
+
+        awaitTaskExecutionUnregistered(cancelledTaskExecution);
+
+        assertThat(handlerObservations.cancelledTaskExecutionIds())
+            .contains(cancelledTaskExecution.getId())
+            .doesNotContain(completedTaskExecution.getId());
+    }
+
+    @Test
     void testCancelControlTaskEventCancelsOnlyTheTasksOfTheCancelledJob() {
         TaskExecution firstTaskExecution = createTaskExecution(Map.of(NAME, "name", TYPE, "sleep"));
         TaskExecution secondTaskExecution = createTaskExecution(Map.of(NAME, "name", TYPE, "sleep"));
@@ -609,7 +633,8 @@ class TaskWorkerIntTest {
         }
     }
 
-    record HandlerObservations(Set<String> existingPaths, Set<Long> handledTaskExecutionIds) {
+    record HandlerObservations(
+        Set<Long> cancelledTaskExecutionIds, Set<String> existingPaths, Set<Long> handledTaskExecutionIds) {
     }
 
     @Configuration
@@ -674,7 +699,8 @@ class TaskWorkerIntTest {
 
         @Bean
         HandlerObservations handlerObservations() {
-            return new HandlerObservations(ConcurrentHashMap.newKeySet(), ConcurrentHashMap.newKeySet());
+            return new HandlerObservations(
+                ConcurrentHashMap.newKeySet(), ConcurrentHashMap.newKeySet(), ConcurrentHashMap.newKeySet());
         }
 
         @Bean
@@ -694,6 +720,26 @@ class TaskWorkerIntTest {
                 @Override
                 public void onTaskExecutionFinished(TaskExecution taskExecution) {
                     taskExecution.putMetadata(FINISHED, true);
+                }
+            };
+        }
+
+        @Bean
+        TaskExecutionPostOutputProcessor cancellationRecordingTaskExecutionPostOutputProcessor(
+            HandlerObservations handlerObservations) {
+
+            return new TaskExecutionPostOutputProcessor() {
+
+                @Override
+                public Object process(TaskExecution taskExecution, Object output) {
+                    return output;
+                }
+
+                @Override
+                public void onTaskExecutionCancelled(TaskExecution taskExecution) {
+                    Set<Long> cancelledTaskExecutionIds = handlerObservations.cancelledTaskExecutionIds();
+
+                    cancelledTaskExecutionIds.add(taskExecution.getId());
                 }
             };
         }
