@@ -308,6 +308,20 @@ class WorkflowEditFacadeTest {
         assertRefused(message, new DeleteParameters(node, List.of(path)));
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "condition_1 | tasks | its nested tasks are in caseTrue, caseFalse",
+        "graph_1 | iteratee[0].name | its nested tasks are in nodes",
+        "branch_1 | caseTrue | its nested tasks are in cases, default"
+    })
+    void testRefusesATaskSlotOfAnotherDispatcher(String node, String path, String slots) {
+        String slotName = path.replaceAll("\\[.*", "");
+
+        assertRefused(
+            "operations[0]: '" + node + "' has no parameter '" + slotName + "'; " + slots,
+            new SetParameters(node, Map.of(path, "x")));
+    }
+
     @Test
     void testSetsOrdinaryParametersOfADispatcher() {
         WorkflowEditResult workflowEditResult = apply(
@@ -564,7 +578,34 @@ class WorkflowEditFacadeTest {
         assertThat(
             nestedWarnings(new SetParameters("slack_1", Map.of("data", Map.of("pipeline", "B", "stage", "2")))))
                 .isEmpty();
-        assertThat(nestedWarnings(new SetParameters("slack_1", Map.of("data.other", "x")))).isEmpty();
+        assertThat(nestedWarnings(new DeleteParameters("slack_1", List.of("data.stage")))).isEmpty();
+    }
+
+    @Test
+    void testWarnsAboutANestedParameterTheActionDoesNotDeclare() {
+        stubActionProperties(nestedProperties());
+
+        assertThat(nestedWarnings(new SetParameters("slack_1", Map.of("data.other", "x")))).containsExactly(
+            "slack_1: 'data.other' is not a declared parameter; 'data' has pipeline, stage. Delete 'data.other' if " +
+                "it is a mistake");
+        assertThat(nestedWarnings(new SetParameters("slack_1", Map.of("rows[0].tabel", "x")))).containsExactly(
+            "slack_1: 'rows[0].tabel' is not a declared parameter; 'rows[0]' has table, record. Delete " +
+                "'rows[0].tabel' if it is a mistake");
+    }
+
+    @Test
+    void testWarnsAboutANestedParameterTheTriggerDoesNotDeclare() {
+        TriggerDefinition triggerDefinition = mock(TriggerDefinition.class);
+        List<Property> properties = nestedProperties();
+
+        doReturn(properties).when(triggerDefinition)
+            .getProperties();
+
+        when(triggerDefinitionService.getTriggerDefinition("slack", 1, "newMessage")).thenReturn(triggerDefinition);
+
+        assertThat(warnings(new SetParameters("trigger_1", Map.of("data.other", "x")))).containsExactly(
+            "trigger_1: 'data.other' is not a declared parameter; 'data' has pipeline, stage. Delete 'data.other' if " +
+                "it is a mistake");
     }
 
     @Test

@@ -66,6 +66,11 @@ public final class NestedTaskSlots {
         return SLOTS_BY_TYPE.getOrDefault(componentName, List.of());
     }
 
+    public static boolean isSlotName(String name) {
+        return SHAPE_WALK_SLOTS.stream()
+            .anyMatch(nestedTaskSlot -> name.equals(nestedTaskSlot.name()));
+    }
+
     public static List<NestedTaskGroup> nestedTaskGroups(String taskType, @Nullable JsonNode parametersJsonNode) {
         return nestedTaskGroups(slotsOf(taskType), parametersJsonNode);
     }
