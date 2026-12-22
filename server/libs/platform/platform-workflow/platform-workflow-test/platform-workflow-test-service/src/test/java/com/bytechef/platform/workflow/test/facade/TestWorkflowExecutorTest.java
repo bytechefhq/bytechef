@@ -335,6 +335,25 @@ class TestWorkflowExecutorTest {
     }
 
     @Test
+    void testStopThatFailsStillDeletesTheRun() {
+        putPausedTestRun();
+
+        taskStateFacade.save(JOB_RESUME_ID, "state");
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()));
+
+        doThrow(new IllegalArgumentException("Job can not be stopped")).when(jobSyncExecutor)
+            .stopJobNow(anyLong());
+
+        assertThat(resume(key -> payload -> testWorkflowExecutor.stop(JOB_ID))).isEqualTo(TestRunResumeOutcome.GONE);
+
+        assertThat(getPausedTestRuns().peek(JOB_ID)).isEmpty();
+        assertThat(taskStateFacade.fetchValue(JOB_RESUME_ID)).isEmpty();
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
+        verify(jobSyncExecutor, never()).resumeJob(anyLong(), any());
+    }
+
+    @Test
     void testStopWhileTheJobIsBeingResumedStopsTheResumedRun() {
         String transientWorkflowId = transientTestWorkflows.register(TRANSIENT_WORKFLOW_DEFINITION);
 
@@ -1471,7 +1490,8 @@ class TestWorkflowExecutorTest {
 
     private PausedTestRun putPausedTestRun(String workflowId) {
         PausedTestRun pausedTestRun = new PausedTestRun(
-            JOB_ID, TenantContext.getCurrentTenantId(), workflowId, null, Instant.parse("2026-12-21T10:00:00Z"));
+            JOB_ID, JOB_ID, TenantContext.getCurrentTenantId(), workflowId, null,
+            Instant.parse("2026-12-21T10:00:00Z"));
 
         getPausedTestRuns().put(pausedTestRun);
 

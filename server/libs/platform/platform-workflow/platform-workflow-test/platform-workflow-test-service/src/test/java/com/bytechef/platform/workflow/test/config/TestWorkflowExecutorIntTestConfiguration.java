@@ -98,6 +98,7 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
 import com.bytechef.task.dispatcher.callaiagent.CallAiAgentTaskDispatcherDefinitionFactory;
 import com.bytechef.task.dispatcher.condition.ConditionTaskDispatcherDefinitionFactory;
+import com.bytechef.task.dispatcher.fork.join.ForkJoinTaskDispatcherDefinitionFactory;
 import com.bytechef.task.dispatcher.loop.LoopTaskDispatcherDefinitionFactory;
 import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcherDefinitionFactory;
 import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcherDefinitionFactory;
@@ -150,7 +151,8 @@ import tools.jackson.databind.ObjectMapper;
 @Import({
     CallAiAgentTaskDispatcherDefinitionFactory.class, ConditionTaskDispatcherDefinitionFactory.class,
     ExecutionServiceFactoryImpl.class, JobFacadeFactoryImpl.class,
-    LoopTaskDispatcherDefinitionFactory.class, JacksonConfiguration.class, LiquibaseConfiguration.class,
+    ForkJoinTaskDispatcherDefinitionFactory.class, LoopTaskDispatcherDefinitionFactory.class,
+    JacksonConfiguration.class, LiquibaseConfiguration.class,
     ParallelTaskDispatcherDefinitionFactory.class, PostgreSQLContainerConfiguration.class,
     SubflowTaskDispatcherDefinitionFactory.class,
     TestWorkflowExecutorIntTestConfiguration.TestWorkflowExecutorIntTestJdbcConfiguration.class,

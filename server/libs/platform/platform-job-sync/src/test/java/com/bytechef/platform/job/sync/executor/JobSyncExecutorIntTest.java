@@ -977,6 +977,64 @@ class JobSyncExecutorIntTest {
     }
 
     @Test
+    void testStopIsRepeatedWhenItLosesToAConcurrentUpdate() {
+        AtomicInteger lostUpdates = new AtomicInteger();
+
+        doAnswer(invocation -> {
+            if (lostUpdates.getAndIncrement() == 0) {
+                throw new OptimisticLockingFailureException("concurrent update");
+            }
+
+            return jobService.setStatusToStopped(invocation.getArgument(0));
+        }).when(recordingJobService)
+            .setStatusToStopped(anyLong());
+
+        long jobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_WORKFLOW_ID, Map.of()));
+
+        taskGates.awaitStarted(jobId);
+
+        jobSyncExecutor.stopJobNow(jobId);
+
+        assertThat(lostUpdates).hasValue(2);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+    }
+
+    @Test
+    void testCalledWorkflowDoesNotStartAfterItsCallerEnded() {
+        long callerJobId = runJobToCompletion(OUTPUT_WORKFLOW_ID);
+
+        long jobId = startCalledJob(getTaskExecutionId(callerJobId, "greeting"));
+
+        observedMessageBroker.awaitQuiescence();
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(taskExecutionService.getJobTaskExecutions(jobId)).isEmpty();
+    }
+
+    @Test
+    void testCalledWorkflowIsDeletedWhenItsCallerWasDeleted() {
+        long callerJobId = runJobToCompletion(OUTPUT_WORKFLOW_ID);
+
+        long taskExecutionId = getTaskExecutionId(callerJobId, "greeting");
+
+        doReturn(Optional.empty()).when(recordingTaskExecutionService)
+            .fetchTaskExecution(taskExecutionId);
+
+        long jobId = startCalledJob(taskExecutionId);
+
+        observedMessageBroker.awaitQuiescence();
+
+        assertThat(jobService.fetchJob(jobId)).isEmpty();
+    }
+
+    private long startCalledJob(long parentTaskExecutionId) {
+        return jobSyncExecutor.startJob(
+            new JobParametersDTO(
+                OUTPUT_WORKFLOW_ID, parentTaskExecutionId, Map.of(), null, null, List.of(),
+                Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true)));
+    }
+
+    @Test
     void testTimedOutJobIsFailedEvenWhenTheFirstUpdateLosesToAConcurrentUpdate() {
         Thread awaitingThread = Thread.currentThread();
         AtomicBoolean concurrentUpdatePending = new AtomicBoolean();

@@ -340,10 +340,11 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         }
 
         long jobId = pausedTestRun.jobId();
+        long pausedJobId = pausedTestRun.pausedJobId();
 
-        Optional<Job> jobOptional = jobService.fetchJob(jobId);
+        Optional<Job> jobOptional = jobService.fetchJob(pausedJobId);
 
-        if (jobOptional.isEmpty() || !SuspendedJobs.isSuspended(jobOptional.get())) {
+        if (jobOptional.isEmpty() || !isWaitingForResume(jobOptional.get())) {
             deletePausedTestRun(
                 jobService, jobSyncExecutor, taskStateFacade, transientTestWorkflows, pausedTestRun);
 
@@ -363,7 +364,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             sendStartEvent(
                 jobStream.sseStreamBridge(), Map.of("jobId", String.valueOf(jobId), "resumed", true));
 
-            resumed = !cancelled.get() && jobSyncExecutor.resumeJob(jobId, resumeData);
+            resumed = !cancelled.get() && jobSyncExecutor.resumeJob(pausedJobId, resumeData);
         } catch (RuntimeException runtimeException) {
             if (jobStream != null) {
                 closeJobStream(jobStream);
@@ -378,10 +379,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             closeJobStream(jobStream);
 
             if (log.isDebugEnabled()) {
-                log.debug("Job {} could not be claimed for a resume", jobId);
+                log.debug("Job {} could not be claimed for a resume", pausedJobId);
             }
 
-            boolean started = jobService.fetchJob(jobId)
+            boolean started = jobService.fetchJob(pausedJobId)
                 .map(job -> job.getStatus() == Job.Status.STARTED)
                 .orElse(false);
 
@@ -487,8 +488,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
         Job job = awaitedJob.job();
 
-        if (isPausedPausableRun(job)) {
-            return new RunEnd(null, pause(job, testRunOwner));
+        Job pausedJob = isPausedPausableRun(job) ? job : awaitedJob.pausedChildJob();
+
+        if (pausedJob != null) {
+            return new RunEnd(null, pause(jobId, pausedJob, testRunOwner));
         }
 
         JobDTO jobDTO = callAndDeleteJob(
@@ -501,6 +504,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
     private <T> T callAndDeleteJob(long jobId, Supplier<T> supplier) {
         T result = callDeletingJobOnFailure(jobId, supplier);
+
+        deleteTaskStates(jobService, taskStateFacade, jobId);
 
         jobSyncExecutor.deleteJob(jobId);
 
@@ -530,16 +535,40 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         return new JobDTO(job, Map.of(), getJobTaskExecutions(jobId, true));
     }
 
-    private List<Map<String, Object>> pause(Job job, TestRunOwner testRunOwner) {
-        long jobId = Validate.notNull(job.getId(), "id");
+    private boolean isWaitingForResume(Job pausedJob) {
+        if (!SuspendedJobs.isSuspended(pausedJob)) {
+            return false;
+        }
 
+        Long parentTaskExecutionId = pausedJob.getParentTaskExecutionId();
+
+        while (parentTaskExecutionId != null) {
+            TaskExecution parentTaskExecution = taskExecutionService.getTaskExecution(parentTaskExecutionId);
+
+            Optional<Job> parentJobOptional = jobService.fetchJob(
+                Validate.notNull(parentTaskExecution.getJobId(), "jobId"));
+
+            if (parentJobOptional.isEmpty() || !SuspendedJobs.canRunTasks(parentJobOptional.get())) {
+                return false;
+            }
+
+            Job parentJob = parentJobOptional.get();
+
+            parentTaskExecutionId = parentJob.getParentTaskExecutionId();
+        }
+
+        return true;
+    }
+
+    private List<Map<String, Object>> pause(long jobId, Job pausedJob, TestRunOwner testRunOwner) {
         PausedTestRun pausedTestRun = new PausedTestRun(
-            jobId, testRunOwner.tenantId(), testRunOwner.workflowId(), testRunOwner.userLogin(), Instant.now());
+            jobId, Validate.notNull(pausedJob.getId(), "id"), testRunOwner.tenantId(), testRunOwner.workflowId(),
+            testRunOwner.userLogin(), Instant.now());
 
         Map<String, Object> interactionEvent;
 
         try {
-            interactionEvent = getInteractionEvent(job);
+            interactionEvent = getInteractionEvent(jobId, pausedJob);
         } catch (RuntimeException runtimeException) {
             deletePausedTestRun(
                 jobService, jobSyncExecutor, taskStateFacade, transientTestWorkflows, pausedTestRun);
@@ -560,12 +589,11 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         return pauseEvents;
     }
 
-    private @Nullable Map<String, Object> getInteractionEvent(Job job) {
-        long jobId = Validate.notNull(job.getId(), "id");
-        Long suspendedTaskExecutionId = SuspendedJobs.getSuspendedTaskExecutionId(job);
+    private Optional<Map<?, ?>> fetchInteraction(Job pausedJob) {
+        Long suspendedTaskExecutionId = SuspendedJobs.getSuspendedTaskExecutionId(pausedJob);
 
         if (suspendedTaskExecutionId == null) {
-            return null;
+            return Optional.empty();
         }
 
         TaskExecution suspendedTaskExecution = taskExecutionService.getTaskExecution(suspendedTaskExecutionId);
@@ -575,12 +603,14 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         Object suspendValue = metadata.get(MetadataConstants.SUSPEND);
 
         if (suspendValue == null) {
-            return null;
+            return Optional.empty();
         }
 
-        Suspend suspend = ConvertUtils.convertValue(suspendValue, Suspend.class);
+        return TestRunInteractionUtils.fetchInteraction(ConvertUtils.convertValue(suspendValue, Suspend.class));
+    }
 
-        Optional<Map<?, ?>> interactionOptional = TestRunInteractionUtils.fetchInteraction(suspend);
+    private @Nullable Map<String, Object> getInteractionEvent(long jobId, Job pausedJob) {
+        Optional<Map<?, ?>> interactionOptional = fetchInteraction(pausedJob);
 
         if (interactionOptional.isEmpty()) {
             return null;
@@ -593,7 +623,17 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         interaction.forEach((key, value) -> payload.put(String.valueOf(key), value));
 
         payload.put("jobId", String.valueOf(jobId));
-        payload.put("resumeId", job.getMetadata(MetadataConstants.JOB_RESUME_ID));
+        payload.put("resumeId", pausedJob.getMetadata(MetadataConstants.JOB_RESUME_ID));
+
+        if (!Objects.equals(pausedJob.getId(), jobId)) {
+            Workflow workflow = workflowService.getWorkflow(pausedJob.getWorkflowId());
+
+            String workflowLabel = workflow.getLabel();
+
+            if (workflowLabel != null && !workflowLabel.isBlank()) {
+                payload.put("workflowLabel", workflowLabel);
+            }
+        }
 
         return Map.of("event", String.valueOf(interaction.get(MetadataConstants.TYPE)), "payload", payload);
     }
@@ -798,9 +838,9 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                     return;
                 }
 
-                for (String jobResumeId : getJobResumeIds(jobOptional.get())) {
-                    taskStateFacade.delete(JobResumeId.parse(jobResumeId));
-                }
+                stopPausedJob(jobSyncExecutor, jobId);
+
+                deleteTaskStates(jobService, taskStateFacade, jobId);
 
                 jobSyncExecutor.deleteJob(jobId);
             } catch (RuntimeException runtimeException) {
@@ -809,6 +849,30 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 transientTestWorkflows.remove(pausedTestRun.workflowId());
             }
         });
+    }
+
+    private static void stopPausedJob(JobSyncExecutor jobSyncExecutor, long jobId) {
+        try {
+            jobSyncExecutor.stopJobNow(jobId);
+        } catch (RuntimeException runtimeException) {
+            log.warn("Failed to stop the paused test run of job {}", jobId, runtimeException);
+        }
+    }
+
+    private static void deleteTaskStates(JobService jobService, TaskStateFacade taskStateFacade, long jobId) {
+        Optional<Job> jobOptional = jobService.fetchJob(jobId);
+
+        if (jobOptional.isEmpty()) {
+            return;
+        }
+
+        for (long childJobId : jobService.getChildJobIds(jobId)) {
+            deleteTaskStates(jobService, taskStateFacade, childJobId);
+        }
+
+        for (String jobResumeId : getJobResumeIds(jobOptional.get())) {
+            taskStateFacade.delete(JobResumeId.parse(jobResumeId));
+        }
     }
 
     private static List<String> getJobResumeIds(Job job) {
