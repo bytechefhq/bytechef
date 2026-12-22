@@ -48,7 +48,7 @@ import com.bytechef.component.ai.agent.tool.AgentToolSuspension;
 import com.bytechef.component.ai.agent.tool.ConversationState;
 import com.bytechef.component.ai.agent.tool.PendingToolCall;
 import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
-import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsApprovalGate;
+import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsApprovalToolGate;
 import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsAskUserQuestionTool;
 import com.bytechef.component.ai.llm.advisor.CodeFenceStrippingAdvisor;
 import com.bytechef.component.ai.llm.advisor.JsonSchemaValidationAdvisor;
@@ -1940,8 +1940,8 @@ class AbstractAiAgentChatActionTest {
 
     private static Map<String, Object> createGatedMcpElement() {
         return Map.of(
-            "name", "approvalGate_1",
-            "type", "aiAgentUtils/v1/approvalGate",
+            "name", "approvalToolGate_1",
+            "type", "aiAgentUtils/v1/approvalToolGate",
             "parameters", Map.of("name", "Gate"),
             "clusterElements",
             Map.of(
@@ -1969,11 +1969,11 @@ class AbstractAiAgentChatActionTest {
             "mcpClient", 1, "mcpTools")).thenReturn(toolCallbackProviderFunction);
 
         ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> approvalGateDefinition =
-            new AiAgentUtilsApprovalGate(
+            new AiAgentUtilsApprovalToolGate(
                 clusterElementToolCallbacks, clusterElementDefinitionService).clusterElementDefinition;
 
         when(clusterElementDefinitionService.<MultipleConnectionsToolCallbackProviderFunction>getClusterElement(
-            "aiAgentUtils", 1, "approvalGate")).thenReturn(approvalGateDefinition.getElement());
+            "aiAgentUtils", 1, "approvalToolGate")).thenReturn(approvalGateDefinition.getElement());
     }
 
     @Test
@@ -2078,7 +2078,7 @@ class AbstractAiAgentChatActionTest {
                                         new ToolResponseMessage.ToolResponse(
                                             "call-1", "SLACK_SEND_MESSAGE", suspendedToolResult)))
                                 .build())),
-                    List.of(new PendingToolCall("call-1", suspendedToolResult, null, "id-1", "approvalGate_1")))));
+                    List.of(new PendingToolCall("call-1", suspendedToolResult, null, "id-1", "approvalToolGate_1")))));
 
         Map<String, ComponentConnection> connectionParameters = Map.of(
             "model_1", new ComponentConnection("testComponent", 1, 1L, Map.of(), null));
@@ -2128,7 +2128,7 @@ class AbstractAiAgentChatActionTest {
                                 new ToolResponseMessage.ToolResponse(
                                     "call-1", "SLACK_SEND_MESSAGE", suspendedToolResult)))
                         .build())),
-            List.of(new PendingToolCall("call-1", suspendedToolResult, null, "id-1", "approvalGate_1")));
+            List.of(new PendingToolCall("call-1", suspendedToolResult, null, "id-1", "approvalToolGate_1")));
 
         List<ClusterElementCallRecord> records;
 
@@ -2846,8 +2846,8 @@ class AbstractAiAgentChatActionTest {
                     "tools",
                     List.of(
                         Map.of(
-                            "name", "approvalGate_1",
-                            "type", "aiAgentUtils/v1/approvalGate",
+                            "name", "approvalToolGate_1",
+                            "type", "aiAgentUtils/v1/approvalToolGate",
                             "parameters", Map.of("name", "Outbound messages"),
                             "clusterElements",
                             Map.of(
@@ -3070,7 +3070,7 @@ class AbstractAiAgentChatActionTest {
                 action.resolveGatedToolResumeData(
                     NO_SIMULATION_INPUT, NO_RULE_CONTINUE_PARAMETERS, continueParameters(GATED_TOOL_NAME),
                     data(true, null), Map.of(),
-                    GATED_EXTENSIONS, context, new ClusterElementCallRef("gate-call", "approvalGate_1"));
+                    GATED_EXTENSIONS, context, new ClusterElementCallRef("gate-call", "approvalToolGate_1"));
             } finally {
                 records = ClusterElementCallRecorder.getInstance()
                     .drain(TOOL_CALL_TASK_EXECUTION_ID)
@@ -3104,7 +3104,8 @@ class AbstractAiAgentChatActionTest {
                                     new ToolResponseMessage.ToolResponse(
                                         "call_1", GATED_TOOL_NAME, gateSuspendedToolResult)))
                             .build())),
-                List.of(new PendingToolCall("call_1", gateSuspendedToolResult, null, "gate-call", "approvalGate_1")));
+                List.of(
+                    new PendingToolCall("call_1", gateSuspendedToolResult, null, "gate-call", "approvalToolGate_1")));
 
             when(context.getJobId()).thenReturn(TOOL_CALL_JOB_ID);
             when(context.getTaskExecutionId()).thenReturn(TOOL_CALL_TASK_EXECUTION_ID);
@@ -3184,7 +3185,8 @@ class AbstractAiAgentChatActionTest {
                                     new ToolResponseMessage.ToolResponse(
                                         "call_1", GATED_TOOL_NAME, gateSuspendedToolResult)))
                             .build())),
-                List.of(new PendingToolCall("call_1", gateSuspendedToolResult, null, "gate-call", "approvalGate_1")));
+                List.of(
+                    new PendingToolCall("call_1", gateSuspendedToolResult, null, "gate-call", "approvalToolGate_1")));
 
             Map<String, Object> subflowContinueParameters = new HashMap<>();
 
@@ -3432,7 +3434,7 @@ class AbstractAiAgentChatActionTest {
 
             when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new ComponentRuleEnforcer.Decision.Allow());
 
-            AiAgentUtilsApprovalGate approvalGate = new AiAgentUtilsApprovalGate(
+            AiAgentUtilsApprovalToolGate approvalGate = new AiAgentUtilsApprovalToolGate(
                 new ClusterElementToolCallbacks(
                     aiAgentToolFacade, clusterElementDefinitionService, List.of(componentRuleEnforcer)),
                 clusterElementDefinitionService);
@@ -3440,7 +3442,7 @@ class AbstractAiAgentChatActionTest {
             ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> approvalGateDefinition =
                 approvalGate.clusterElementDefinition;
 
-            when(clusterElementDefinitionService.getClusterElement("aiAgentUtils", 1, "approvalGate"))
+            when(clusterElementDefinitionService.getClusterElement("aiAgentUtils", 1, "approvalToolGate"))
                 .thenReturn(approvalGateDefinition.getElement());
 
             AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
@@ -3484,7 +3486,7 @@ class AbstractAiAgentChatActionTest {
             when(clusterElementDefinitionService.getClusterElementDefinition(anyString(), anyInt(), anyString()))
                 .thenReturn(gatedToolDefinition);
 
-            AiAgentUtilsApprovalGate approvalGate = new AiAgentUtilsApprovalGate(
+            AiAgentUtilsApprovalToolGate approvalGate = new AiAgentUtilsApprovalToolGate(
                 new ClusterElementToolCallbacks(
                     aiAgentToolFacade, clusterElementDefinitionService, List.of(componentRuleEnforcer)),
                 clusterElementDefinitionService);
@@ -3492,7 +3494,7 @@ class AbstractAiAgentChatActionTest {
             ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> approvalGateDefinition =
                 approvalGate.clusterElementDefinition;
 
-            when(clusterElementDefinitionService.getClusterElement("aiAgentUtils", 1, "approvalGate"))
+            when(clusterElementDefinitionService.getClusterElement("aiAgentUtils", 1, "approvalToolGate"))
                 .thenReturn(approvalGateDefinition.getElement());
 
             AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
@@ -4096,8 +4098,8 @@ class AbstractAiAgentChatActionTest {
                         "tools",
                         List.of(
                             Map.of(
-                                "name", "approvalGate_1",
-                                "type", "aiAgentUtils/v1/approvalGate",
+                                "name", "approvalToolGate_1",
+                                "type", "aiAgentUtils/v1/approvalToolGate",
                                 "parameters", Map.of("name", "Outbound messages"),
                                 "clusterElements",
                                 Map.of(
@@ -4172,14 +4174,14 @@ class AbstractAiAgentChatActionTest {
         }
 
         private void stubApprovalGate() {
-            AiAgentUtilsApprovalGate aiAgentUtilsApprovalGate = new AiAgentUtilsApprovalGate(
+            AiAgentUtilsApprovalToolGate aiAgentUtilsApprovalToolGate = new AiAgentUtilsApprovalToolGate(
                 new ClusterElementToolCallbacks(aiAgentToolFacade, clusterElementDefinitionService, List.of()),
                 clusterElementDefinitionService);
 
             ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> approvalGateDefinition =
-                aiAgentUtilsApprovalGate.clusterElementDefinition;
+                aiAgentUtilsApprovalToolGate.clusterElementDefinition;
 
-            when(clusterElementDefinitionService.getClusterElement("aiAgentUtils", 1, "approvalGate"))
+            when(clusterElementDefinitionService.getClusterElement("aiAgentUtils", 1, "approvalToolGate"))
                 .thenReturn(approvalGateDefinition.getElement());
         }
 

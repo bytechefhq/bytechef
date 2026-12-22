@@ -47,7 +47,7 @@ class SuspendingTasksTest {
                 "clusterElements", Map.of(
                     "tools", List.of(
                         Map.of(
-                            "name", "gate", "type", "aiAgentUtils/v1/approvalGate",
+                            "name", "gate", "type", "aiAgentUtils/v1/approvalToolGate",
                             "clusterElements", Map.of(
                                 "tools", List.of(Map.of("name", "send", "type", "gmail/v1/sendEmail"))))))));
 
