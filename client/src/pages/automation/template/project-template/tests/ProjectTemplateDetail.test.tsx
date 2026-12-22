@@ -13,6 +13,7 @@ const hoisted = vi.hoisted(() => ({
     getWorkspaceConnections: vi.fn(),
     importPending: false,
     importProjectTemplateMutate: vi.fn(),
+    importSucceeded: false,
     isFetching: false,
     isLoading: false,
     projectTemplate: null as unknown,
@@ -25,6 +26,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
     useImportProjectTemplateMutation: () => ({
         isPending: hoisted.importPending,
+        isSuccess: hoisted.importSucceeded,
         mutate: hoisted.importProjectTemplateMutate,
     }),
     useProjectTemplateQuery: (variables: unknown, options: unknown) => {
@@ -176,6 +178,7 @@ describe('ProjectTemplateDetail', () => {
         hoisted.currentWorkspaceName = 'Marketing Ops';
         hoisted.error = null;
         hoisted.importPending = false;
+        hoisted.importSucceeded = false;
         hoisted.isFetching = false;
         hoisted.isLoading = false;
         hoisted.projectTemplate = makeProjectTemplate();
@@ -204,6 +207,14 @@ describe('ProjectTemplateDetail', () => {
 
     it('locks the import button while the import runs', () => {
         hoisted.importPending = true;
+
+        renderProjectTemplateDetail();
+
+        expect(screen.getByRole('button', {name: 'Importing 2 workflows…'})).toBeDisabled();
+    });
+
+    it('keeps the import button locked after the import until the page is left', () => {
+        hoisted.importSucceeded = true;
 
         renderProjectTemplateDetail();
 

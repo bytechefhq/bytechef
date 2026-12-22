@@ -1,8 +1,7 @@
-import Button from '@/components/Button/Button';
-import EmptyList from '@/components/EmptyList';
 import {Skeleton} from '@/components/ui/skeleton';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import OrganizationTemplateNotFound from '@/pages/automation/template/components/OrganizationTemplateNotFound';
+import TemplateLoadError from '@/pages/automation/template/components/TemplateLoadError';
 import WorkflowTemplatePreview from '@/pages/automation/template/components/WorkflowTemplatePreview';
 import ProjectTemplateBeforeImport, {
     RequiredConnectionI,
@@ -22,9 +21,8 @@ import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/conne
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {isOrganizationTemplateNotFoundError} from '@/shared/util/organizationTemplateErrors';
-import {CircleAlertIcon, LayoutTemplateIcon, Loader2Icon, RefreshCwIcon} from 'lucide-react';
 import {useId, useMemo, useState} from 'react';
-import {Link, useLocation, useParams} from 'react-router-dom';
+import {useLocation, useParams} from 'react-router-dom';
 
 const TEMPLATES_PATH = '/automation/projects/templates';
 
@@ -185,43 +183,15 @@ const ProjectTemplateDetail = ({source}: ProjectTemplateDetailProps) => {
 
     // A failed background refetch keeps the template already shown; the error state is only for a page with nothing to show.
     if (!projectTemplate) {
-        const errorMessage = error instanceof Error && error.message ? error.message.replace(/\.$/, '') : undefined;
-
         return (
-            <div className="flex size-full items-center justify-center bg-surface-main p-6">
-                <EmptyList
-                    button={
-                        <div className="flex flex-wrap items-center justify-center gap-3">
-                            {isError && (
-                                <Button
-                                    disabled={isFetching}
-                                    icon={isFetching ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
-                                    label={isFetching ? 'Trying again…' : 'Try again'}
-                                    onClick={() => void refetch()}
-                                    variant="outline"
-                                />
-                            )}
-
-                            <Link className="text-sm text-content-brand-primary hover:underline" to={backTo}>
-                                Back to project templates
-                            </Link>
-                        </div>
-                    }
-                    icon={
-                        isError ? (
-                            <CircleAlertIcon className="size-10 text-content-destructive-primary" />
-                        ) : (
-                            <LayoutTemplateIcon className="size-10 text-content-neutral-secondary" />
-                        )
-                    }
-                    message={
-                        isError
-                            ? `${errorMessage ? `${errorMessage}. ` : ''}Check your connection and try again.`
-                            : 'It may have been removed or renamed.'
-                    }
-                    title={isError ? "Couldn't load this template" : 'Template not found'}
-                />
-            </div>
+            <TemplateLoadError
+                backLabel="Back to project templates"
+                backTo={backTo}
+                error={error}
+                isError={isError}
+                isFetching={isFetching}
+                onRetry={() => void refetch()}
+            />
         );
     }
 
