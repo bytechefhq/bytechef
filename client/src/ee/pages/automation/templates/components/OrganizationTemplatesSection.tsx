@@ -1,30 +1,28 @@
 import EmptyList from '@/components/EmptyList';
 import {Skeleton} from '@/components/ui/skeleton';
+import {OrganizationTemplateItemType} from '@/ee/pages/automation/templates/hooks/useOrganizationTemplates';
 import {TemplateCard} from '@/pages/automation/templates/components/TemplateCard';
 import {useTemplatesEnabled} from '@/pages/automation/templates/hooks/useTemplatesEnabled';
-import {OrganizationTemplateType, useOrganizationTemplatesQuery} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
-import {keepPreviousData} from '@tanstack/react-query';
 import {CircleAlertIcon, LayoutTemplateIcon} from 'lucide-react';
 import {useId, useMemo} from 'react';
 
 interface OrganizationTemplatesSectionProps {
-    category: string;
-    query: string;
-    type: OrganizationTemplateType;
+    hasOrganizationTemplates: boolean;
+    isError: boolean;
+    isLoading: boolean;
+    organizationTemplates: OrganizationTemplateItemType[];
 }
 
-const OrganizationTemplatesSection = ({category, query, type}: OrganizationTemplatesSectionProps) => {
+const OrganizationTemplatesSection = ({
+    hasOrganizationTemplates,
+    isError,
+    isLoading,
+    organizationTemplates,
+}: OrganizationTemplatesSectionProps) => {
     const {catalogEnabled} = useTemplatesEnabled();
 
     const headingId = useId();
-
-    const {data, isError, isLoading} = useOrganizationTemplatesQuery(
-        {category: category || undefined, query: query || undefined, type},
-        {placeholderData: keepPreviousData}
-    );
-
-    const organizationTemplates = data?.organizationTemplates ?? [];
 
     const {data: componentDefinitions} = useGetComponentDefinitionsQuery(
         {actionDefinitions: true, clusterElementDefinitions: true, triggerDefinitions: true},
@@ -38,8 +36,6 @@ const OrganizationTemplatesSection = ({category, query, type}: OrganizationTempl
             ),
         [componentDefinitions]
     );
-
-    const filtered = !!category || !!query;
 
     if (organizationTemplates.length > 0) {
         return (
@@ -66,6 +62,21 @@ const OrganizationTemplatesSection = ({category, query, type}: OrganizationTempl
         );
     }
 
+    if (isError) {
+        return (
+            <section aria-labelledby={headingId}>
+                <h2 className="mb-3 text-sm font-semibold text-content-neutral-primary" id={headingId}>
+                    Your organization
+                </h2>
+
+                <EmptyList
+                    icon={<CircleAlertIcon className="size-12 text-content-destructive-primary" />}
+                    title="Couldn't load your organization's templates"
+                />
+            </section>
+        );
+    }
+
     if (catalogEnabled) {
         return null;
     }
@@ -82,20 +93,13 @@ const OrganizationTemplatesSection = ({category, query, type}: OrganizationTempl
         );
     }
 
-    if (isError) {
-        return (
-            <EmptyList
-                icon={<CircleAlertIcon className="size-12 text-content-destructive-primary" />}
-                title="Couldn't load your organization's templates"
-            />
-        );
-    }
-
     return (
         <EmptyList
             icon={<LayoutTemplateIcon className="size-12 text-content-neutral-tertiary" />}
-            message={filtered ? 'Try a different search term or category.' : undefined}
-            title={filtered ? 'No matching templates' : 'No templates published for your organization yet'}
+            message={hasOrganizationTemplates ? 'Try a different search term or category.' : undefined}
+            title={
+                hasOrganizationTemplates ? 'No matching templates' : 'No templates published for your organization yet'
+            }
         />
     );
 };

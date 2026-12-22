@@ -1,5 +1,6 @@
 import PrebuiltTemplatesRoute from '@/pages/automation/templates/components/PrebuiltTemplatesRoute';
 import {getRouter} from '@/routes';
+import EEVersion from '@/shared/edition/EEVersion';
 import {QueryClient} from '@tanstack/react-query';
 import {ReactElement, ReactNode, isValidElement} from 'react';
 import {describe, expect, it, vi} from 'vitest';
@@ -41,34 +42,65 @@ const findRoute = (routes: RouteObjectI[], pathSegments: string[]): RouteObjectI
     return undefined;
 };
 
-const containsPrebuiltTemplatesRoute = (node: ReactNode): boolean => {
-    if (!isValidElement(node)) {
-        return false;
+const findElement = (node: ReactNode, type: unknown): ReactElement<{catalogRequired?: boolean}> | undefined => {
+    if (Array.isArray(node)) {
+        for (const child of node) {
+            const element = findElement(child, type);
+
+            if (element) {
+                return element;
+            }
+        }
+
+        return undefined;
     }
 
-    if (node.type === PrebuiltTemplatesRoute) {
-        return true;
+    if (!isValidElement<{catalogRequired?: boolean; children?: ReactNode}>(node)) {
+        return undefined;
     }
 
-    const {children} = (node as ReactElement<{children?: ReactNode}>).props;
-
-    return Array.isArray(children)
-        ? children.some((child) => containsPrebuiltTemplatesRoute(child))
-        : containsPrebuiltTemplatesRoute(children);
+    return node.type === type ? node : findElement(node.props.children, type);
 };
 
 describe('prebuilt template routes', () => {
     const routes = getRouter(new QueryClient()) as unknown as RouteObjectI[];
 
-    it.each([[['import', 'template/projects/:id']], [['import', 'template/workflows/:id']]])(
-        'guards the import route %j with PrebuiltTemplatesRoute',
-        (pathSegments) => {
-            const route = findRoute(routes, pathSegments);
+    it.each([
+        [['import', 'template/projects/:id']],
+        [['import', 'template/workflows/:id']],
+        [['/', '/', 'automation', 'projects/templates/:id']],
+        [['/', '/', 'automation', 'projects/:projectId/templates/:id']],
+    ])('requires the public catalog for the public template route %j', (pathSegments) => {
+        const route = findRoute(routes, pathSegments);
 
-            expect(route).toBeDefined();
-            expect(containsPrebuiltTemplatesRoute(route!.element)).toBe(true);
-        }
-    );
+        expect(route).toBeDefined();
+        expect(findElement(route!.element, PrebuiltTemplatesRoute)?.props.catalogRequired).toBe(true);
+    });
+
+    it.each([
+        [['/', '/', 'automation', 'projects/templates']],
+        [['/', '/', 'automation', 'projects/:projectId/templates']],
+    ])('guards the gallery route %j without requiring the public catalog', (pathSegments) => {
+        const route = findRoute(routes, pathSegments);
+
+        expect(route).toBeDefined();
+
+        const prebuiltTemplatesRoute = findElement(route!.element, PrebuiltTemplatesRoute);
+
+        expect(prebuiltTemplatesRoute).toBeDefined();
+        expect(prebuiltTemplatesRoute!.props.catalogRequired).toBeFalsy();
+    });
+
+    it.each([
+        [['/', '/', 'automation', 'projects/templates/organization/:uuid']],
+        [['/', '/', 'automation', 'projects/:projectId/templates/organization/:uuid']],
+    ])('offers the organization template route %j in the Enterprise Edition only', (pathSegments) => {
+        const route = findRoute(routes, pathSegments);
+
+        expect(route).toBeDefined();
+        expect(findElement(route!.element, EEVersion)).toBeDefined();
+        expect(findElement(route!.element, PrebuiltTemplatesRoute)).toBeUndefined();
+    });
 
     it.each([[['import', 'shared/projects/:id']], [['import', 'shared/workflows/:id']]])(
         'leaves the shared template route %j unguarded',
@@ -76,7 +108,7 @@ describe('prebuilt template routes', () => {
             const route = findRoute(routes, pathSegments);
 
             expect(route).toBeDefined();
-            expect(containsPrebuiltTemplatesRoute(route!.element)).toBe(false);
+            expect(findElement(route!.element, PrebuiltTemplatesRoute)).toBeUndefined();
         }
     );
 });

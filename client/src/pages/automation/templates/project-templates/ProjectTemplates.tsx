@@ -2,8 +2,9 @@ import Button from '@/components/Button/Button';
 import EmptyList from '@/components/EmptyList';
 import {Skeleton} from '@/components/ui/skeleton';
 import OrganizationTemplatesSection from '@/ee/pages/automation/templates/components/OrganizationTemplatesSection';
+import {useOrganizationTemplates} from '@/ee/pages/automation/templates/hooks/useOrganizationTemplates';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import {TemplatesLayoutContainerCategoryFilters} from '@/pages/automation/templates/components/layout-container/TemplatesLayoutContainerCategoryFilters';
+import {getTemplateCategoryLabel} from '@/pages/automation/templates/constants/templateCategories';
 import {useTemplatesEnabled} from '@/pages/automation/templates/hooks/useTemplatesEnabled';
 import {useTemplatesFilters} from '@/pages/automation/templates/hooks/useTemplatesFilters';
 import ProjectTemplateCard from '@/pages/automation/templates/project-templates/components/ProjectTemplateCard';
@@ -11,6 +12,7 @@ import ProjectTemplateFeaturedCard from '@/pages/automation/templates/project-te
 import ProjectTemplatesCategories from '@/pages/automation/templates/project-templates/components/ProjectTemplatesCategories';
 import ProjectTemplatesHeader from '@/pages/automation/templates/project-templates/components/ProjectTemplatesHeader';
 import {
+    CategorizedTemplateType,
     GalleryProjectTemplateI,
     getGalleryCategories,
     matchesTemplateQuery,
@@ -24,11 +26,17 @@ import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {CircleAlertIcon, LayoutTemplateIcon, Loader2Icon, RefreshCwIcon, SearchIcon} from 'lucide-react';
 import {useEffect, useId, useMemo, useRef, useState} from 'react';
 import {Link, useLocation, useNavigate} from 'react-router-dom';
+import {twMerge} from 'tailwind-merge';
 import {useDebouncedCallback} from 'use-debounce';
 
 const PROJECTS_PATH = '/automation/projects';
 
 const templatesLabel = (count: number) => (count === 1 ? '1 template' : `${count} templates`);
+
+const toCategorizedTemplate = ({categories}: {categories: string[]}): CategorizedTemplateType => ({
+    categoryIds: categories,
+    categoryLabels: categories.map(getTemplateCategoryLabel),
+});
 
 interface NoResultsCopyI {
     message: string;
@@ -90,6 +98,15 @@ const ProjectTemplates = () => {
         refetch,
     } = usePreBuiltProjectTemplatesQuery(undefined, {enabled: catalogEnabled, retry: 1});
 
+    const {
+        allOrganizationTemplates,
+        isEnterpriseEdition,
+        isError: isOrganizationTemplatesError,
+        isLoading: isOrganizationTemplatesLoading,
+        organizationTemplates,
+        searchMatches: organizationSearchMatches,
+    } = useOrganizationTemplates({category, query: searchText, type: OrganizationTemplateType.Project});
+
     const {data: workspaceProjects} = useGetWorkspaceProjectsQuery({id: currentWorkspaceId!}, !!currentWorkspaceId);
 
     // Connection status only matters when some template requires a connection.
@@ -105,8 +122,11 @@ const ProjectTemplates = () => {
     );
 
     const templates = useMemo(
-        () => (preBuiltProjectTemplates ?? []).filter((template) => template.id).map(toGalleryProjectTemplate),
-        [preBuiltProjectTemplates]
+        () =>
+            isError
+                ? []
+                : (preBuiltProjectTemplates ?? []).filter((template) => template.id).map(toGalleryProjectTemplate),
+        [isError, preBuiltProjectTemplates]
     );
 
     const searchMatches = useMemo(
@@ -114,7 +134,18 @@ const ProjectTemplates = () => {
         [templates, searchText]
     );
 
-    const categories = useMemo(() => getGalleryCategories(templates, searchMatches), [templates, searchMatches]);
+    const categories = useMemo(() => {
+        const galleryCategories = getGalleryCategories(
+            [...templates, ...allOrganizationTemplates.map(toCategorizedTemplate)],
+            [...searchMatches, ...organizationSearchMatches.map(toCategorizedTemplate)]
+        );
+
+        if (isEnterpriseEdition && category && !galleryCategories.some(({id}) => id === category)) {
+            galleryCategories.push({count: 0, id: category, label: getTemplateCategoryLabel(category)});
+        }
+
+        return galleryCategories;
+    }, [allOrganizationTemplates, category, isEnterpriseEdition, organizationSearchMatches, searchMatches, templates]);
 
     const projectCountsByName = useMemo(() => {
         const counts = new Map<string, number>();
@@ -143,9 +174,14 @@ const ProjectTemplates = () => {
               ).length
             : undefined;
 
-    const showCategories = categories.length > 1;
+    const templateCount = templates.length + allOrganizationTemplates.length;
+    const searchMatchCount = searchMatches.length + organizationSearchMatches.length;
 
-    const activeCategory = showCategories
+    const categoriesSelectable =
+        categories.length > 1 ||
+        (categories.length > 0 && (allOrganizationTemplates.length > 0 || (isEnterpriseEdition && !!category)));
+
+    const activeCategory = categoriesSelectable
         ? categories.find((galleryCategory) => galleryCategory.id === category)
         : undefined;
 
@@ -153,8 +189,10 @@ const ProjectTemplates = () => {
         ? searchMatches.filter((template) => template.categoryIds.includes(activeCategory.id))
         : searchMatches;
 
+    const resultCount = results.length + organizationTemplates.length;
+
     // Matches the selected category hides: say so instead of claiming nothing matches.
-    const matchesInOtherCategories = activeCategory && searchText && results.length === 0 ? searchMatches.length : 0;
+    const matchesInOtherCategories = activeCategory && searchText && resultCount === 0 ? searchMatchCount : 0;
 
     const filtered = !!searchText || !!activeCategory;
 
@@ -162,12 +200,13 @@ const ProjectTemplates = () => {
     const featuredTemplates = filtered ? [] : results.filter((template) => template.featured);
     const gridTemplates = filtered ? results : results.filter((template) => !template.featured);
 
+    const listsLoading = isLoading || isOrganizationTemplatesLoading;
+    const listsLoaded = !listsLoading && !isError && !isOrganizationTemplatesError;
+
     let countLabel: string | undefined;
 
-    if (catalogEnabled && !isLoading && !isError) {
-        countLabel = filtered
-            ? `${results.length} of ${templatesLabel(templates.length)}`
-            : templatesLabel(templates.length);
+    if (listsLoaded && (catalogEnabled || templateCount > 0)) {
+        countLabel = filtered ? `${resultCount} of ${templatesLabel(templateCount)}` : templatesLabel(templateCount);
     }
 
     const noResultsCopy = getNoResultsCopy(searchText, activeCategory?.label, matchesInOtherCategories);
@@ -203,85 +242,44 @@ const ProjectTemplates = () => {
     };
 
     const openOnlyResult = () => {
-        if (results.length === 1) {
-            void navigate(results[0].id, {state: {templatesSearch: locationSearch}});
+        if (listsLoading || resultCount !== 1) {
+            return;
+        }
+
+        const templatePath = results.length === 1 ? results[0].id : `organization/${organizationTemplates[0].uuid}`;
+
+        void navigate(templatePath, {state: {templatesSearch: locationSearch}});
+    };
+
+    const focusFirstResult = () => {
+        if (resultCount > 0) {
+            resultsRef.current?.querySelector<HTMLAnchorElement>('a[href]')?.focus();
         }
     };
 
-    const focusFirstResult = () => resultsRef.current?.querySelector<HTMLAnchorElement>('a[href]')?.focus();
-
     let liveMessage = '';
 
-    if (!isLoading && !isError && templates.length > 0) {
-        liveMessage = results.length > 0 ? `${templatesLabel(results.length)} shown` : 'No project templates match';
+    if (!listsLoading && resultCount > 0) {
+        liveMessage = `${templatesLabel(resultCount)} shown`;
+    } else if (listsLoaded && templateCount > 0) {
+        liveMessage = 'No project templates match';
     }
 
     const showCatalogTemplates = !isLoading && !isError && templates.length > 0;
+    const showSkeletons =
+        isLoading || (catalogEnabled && !isError && templates.length === 0 && isOrganizationTemplatesLoading);
 
-    const organizationTemplatesSection = (
-        <OrganizationTemplatesSection category={category ?? ''} query={query} type={OrganizationTemplateType.Project} />
-    );
+    const showSearch =
+        (catalogEnabled && !isError && (isLoading || templates.length > 0)) ||
+        allOrganizationTemplates.length > 0 ||
+        (isEnterpriseEdition && (!!searchText || !!category || (!catalogEnabled && isOrganizationTemplatesLoading)));
 
-    // A query that changes without typing (Back, a shared link) is shown in the box.
-    useEffect(() => {
-        if (query !== lastWrittenQueryRef.current) {
-            lastWrittenQueryRef.current = query;
+    const showGallery = isEnterpriseEdition || showCatalogTemplates;
+    const showCategories = categoriesSelectable && (templateCount > 0 || !listsLoading);
 
-            setSearchText(query);
-        }
-    }, [query]);
-
-    // "/" jumps to search from anywhere on the page, unless the user is already typing somewhere.
-    useEffect(() => {
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || !searchInputRef.current) {
-                return;
-            }
-
-            const target = event.target as HTMLElement | null;
-
-            if (target && (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName))) {
-                return;
-            }
-
-            event.preventDefault();
-
-            searchInputRef.current.focus();
-        };
-
-        document.addEventListener('keydown', handleKeyDown);
-
-        return () => document.removeEventListener('keydown', handleKeyDown);
-    }, []);
-
-    return (
-        <div className="flex size-full flex-col overflow-y-auto bg-surface-main md:overflow-hidden">
-            <ProjectTemplatesHeader
-                countLabel={countLabel}
-                onClearQuery={clearQuery}
-                onQueryChange={handleSearchTextChange}
-                onSearchArrowDown={focusFirstResult}
-                onSearchEnter={openOnlyResult}
-                query={searchText}
-                searchInputRef={searchInputRef}
-                showSearch={!catalogEnabled || (!isError && (isLoading || templates.length > 0))}
-            />
-
-            <p aria-live="polite" className="sr-only">
-                {liveMessage}
-            </p>
-
-            {!showCatalogTemplates && (
-                <EEVersion hidden>
-                    <div className="flex flex-col gap-6 p-4 *:max-w-5xl empty:hidden md:min-h-0 md:overflow-y-auto md:p-6">
-                        {!catalogEnabled && <TemplatesLayoutContainerCategoryFilters />}
-
-                        {organizationTemplatesSection}
-                    </div>
-                </EEVersion>
-            )}
-
-            {isLoading && (
+    const catalogState = (
+        <>
+            {showSkeletons && (
                 <div aria-busy="true" className="p-4 md:p-6" role="status">
                     <span className="sr-only">Loading project templates</span>
 
@@ -343,7 +341,7 @@ const ProjectTemplates = () => {
                 </div>
             )}
 
-            {catalogEnabled && !isLoading && !isError && templates.length === 0 && (
+            {catalogEnabled && listsLoaded && templateCount === 0 && (
                 <div className="flex flex-1 items-center justify-center p-6">
                     <EmptyList
                         button={
@@ -357,25 +355,95 @@ const ProjectTemplates = () => {
                     />
                 </div>
             )}
+        </>
+    );
 
-            {showCatalogTemplates && (
+    // A query that changes without typing (Back, a shared link) is shown in the box.
+    useEffect(() => {
+        if (query !== lastWrittenQueryRef.current) {
+            lastWrittenQueryRef.current = query;
+
+            setSearchText(query);
+        }
+    }, [query]);
+
+    // "/" jumps to search from anywhere on the page, unless the user is already typing somewhere.
+    useEffect(() => {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || !searchInputRef.current) {
+                return;
+            }
+
+            const target = event.target as HTMLElement | null;
+
+            if (target && (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName))) {
+                return;
+            }
+
+            event.preventDefault();
+
+            searchInputRef.current.focus();
+        };
+
+        document.addEventListener('keydown', handleKeyDown);
+
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, []);
+
+    return (
+        <div className="flex size-full flex-col overflow-y-auto bg-surface-main md:overflow-hidden">
+            <ProjectTemplatesHeader
+                countLabel={countLabel}
+                onClearQuery={clearQuery}
+                onQueryChange={handleSearchTextChange}
+                onSearchArrowDown={focusFirstResult}
+                onSearchEnter={openOnlyResult}
+                query={searchText}
+                searchInputRef={searchInputRef}
+                showSearch={showSearch}
+            />
+
+            <p aria-live="polite" className="sr-only">
+                {liveMessage}
+            </p>
+
+            {!showGallery && catalogState}
+
+            {showGallery && (
                 <div className="flex flex-col md:min-h-0 md:flex-1 md:flex-row">
                     {showCategories && (
                         <ProjectTemplatesCategories
                             activeCategoryId={activeCategory?.id}
                             categories={categories}
-                            totalCount={searchMatches.length}
+                            totalCount={searchMatchCount}
                         />
                     )}
 
                     <section
                         aria-label="Project templates"
-                        className="min-w-0 flex-1 p-4 md:overflow-y-auto md:p-6"
+                        className={twMerge(
+                            'min-w-0 flex-1 md:overflow-y-auto',
+                            showCatalogTemplates ? 'p-4 md:p-6' : 'flex flex-col'
+                        )}
                         ref={resultsRef}
                     >
                         <EEVersion hidden>
-                            <div className="mb-8 max-w-5xl empty:hidden">{organizationTemplatesSection}</div>
+                            <div
+                                className={twMerge(
+                                    '*:max-w-5xl empty:hidden',
+                                    showCatalogTemplates ? 'mb-8' : 'p-4 md:p-6'
+                                )}
+                            >
+                                <OrganizationTemplatesSection
+                                    hasOrganizationTemplates={allOrganizationTemplates.length > 0}
+                                    isError={isOrganizationTemplatesError}
+                                    isLoading={isOrganizationTemplatesLoading}
+                                    organizationTemplates={organizationTemplates}
+                                />
+                            </div>
                         </EEVersion>
+
+                        {catalogState}
 
                         {featuredTemplates.length > 0 && (
                             <section aria-labelledby={featuredHeadingId} className="mb-8 max-w-5xl">
@@ -427,7 +495,7 @@ const ProjectTemplates = () => {
                             </section>
                         )}
 
-                        {results.length === 0 && (
+                        {catalogEnabled && listsLoaded && templateCount > 0 && resultCount === 0 && (
                             <EmptyList
                                 button={
                                     <div className="flex flex-wrap items-center justify-center gap-3">

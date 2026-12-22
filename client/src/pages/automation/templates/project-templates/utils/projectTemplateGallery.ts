@@ -30,6 +30,8 @@ export interface GalleryProjectTemplateI {
     workflowLabels: string[];
 }
 
+export type CategorizedTemplateType = Pick<GalleryProjectTemplateI, 'categoryIds' | 'categoryLabels'>;
+
 export interface GalleryCategoryI {
     /** Templates in this category that match the current search. */
     count: number;
@@ -105,8 +107,8 @@ export const matchesTemplateQuery = (template: GalleryProjectTemplateI, query?: 
  * alphabetically so the list doesn't reshuffle as the catalog grows.
  */
 export const getGalleryCategories = (
-    templates: GalleryProjectTemplateI[],
-    searchMatches: GalleryProjectTemplateI[]
+    templates: CategorizedTemplateType[],
+    searchMatches: CategorizedTemplateType[]
 ): GalleryCategoryI[] => {
     const labels = new Map<string, string>();
 

@@ -393,14 +393,20 @@ describe('ProjectTemplateDetail', () => {
         });
     });
 
-    it('lists what else an organization template creates', () => {
-        hoisted.projectTemplate = {...makeProjectTemplate(), contents: [{count: 2, directory: 'agents'}]};
+    it.each([
+        {count: 1, directory: 'agents', label: '1 agent'},
+        {count: 2, directory: 'agents', label: '2 agents'},
+        {count: 1, directory: 'data-syncs', label: '1 data sync'},
+        {count: 3, directory: 'data-syncs', label: '3 data syncs'},
+        {count: 2, directory: 'custom-content-files', label: '2 custom content files'},
+    ])('says that an organization template also creates $label', ({count, directory, label}) => {
+        hoisted.projectTemplate = {...makeProjectTemplate(), contents: [{count, directory}]};
 
         renderOrganizationProjectTemplateDetail();
 
-        expect(screen.getByText('Also creates: 2 agents')).toBeInTheDocument();
-        expect(screen.queryByText(/^Data syncs were taken/)).not.toBeInTheDocument();
+        expect(screen.getByText(`Also creates: ${label}`)).toBeInTheDocument();
         expect(screen.queryByText(/^This project is a code workflow/)).not.toBeInTheDocument();
+        expect(screen.queryAllByText(/^Data syncs were taken/)).toHaveLength(directory === 'data-syncs' ? 1 : 0);
     });
 
     it('explains which version the data syncs of an organization template come from', () => {
@@ -414,8 +420,8 @@ describe('ProjectTemplateDetail', () => {
 
         renderOrganizationProjectTemplateDetail();
 
-        expect(screen.getByText('Also creates: 1 agents')).toBeInTheDocument();
-        expect(screen.getByText('Also creates: 3 data-syncs')).toBeInTheDocument();
+        expect(screen.getByText('Also creates: 1 agent')).toBeInTheDocument();
+        expect(screen.getByText('Also creates: 3 data syncs')).toBeInTheDocument();
         expect(
             screen.getByText(
                 "Data syncs were taken when the template was published, not from the project's published version."
