@@ -258,6 +258,7 @@ class WorkflowAuthoringMcpContributorTest {
 
         assertThat(instructions)
             .contains("createProjectWorkflow with the complete definition")
+            .contains("updateWorkflow to save a change, with the same checks: operations to set or delete parameters")
             .doesNotContain("empty workflow");
     }
 

@@ -127,6 +127,25 @@ class WorkflowEditorAgentConfigurationTest {
     }
 
     @Test
+    void testWorkflowEditorBuildPromptChangesParametersWithOperations() throws IOException {
+        Resource resource = new ClassPathResource("prompt_workflow_editor_build.txt");
+
+        assertThat(resource.getContentAsString(StandardCharsets.UTF_8))
+            .contains("`updateWorkflow(workflowId, version, operations)`")
+            .contains("Do not read or send the definition for that")
+            .contains("Adding, removing, moving or renaming nodes still needs the complete definition");
+    }
+
+    @Test
+    void testBuildWorkflowSubAgentPromptChangesParametersWithOperations() {
+        String prompt = newPromptConfiguration().buildWorkflowSubAgentSystemPrompt(true);
+
+        assertThat(prompt.substring(prompt.indexOf("## Brand-new workflows")))
+            .contains("`getWorkflow(workflowId, view=OUTLINE)`")
+            .contains("`updateWorkflow(workflowId, version, operations)`");
+    }
+
+    @Test
     void testBuildWorkflowSubAgentPromptPromisesNoOutlineContext() {
         assertThat(newPromptConfiguration().buildWorkflowSubAgentSystemPrompt(true)).doesNotContain("outline of");
     }
