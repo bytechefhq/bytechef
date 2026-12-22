@@ -42,7 +42,6 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.project.definition.ProjectDefinition;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.configuration.audit.OrganizationTemplateAuditEvents;
-import com.bytechef.ee.automation.configuration.audit.OrganizationTemplateAuditMapper;
 import com.bytechef.ee.automation.configuration.config.OrganizationTemplateIntTestConfiguration;
 import com.bytechef.ee.automation.configuration.domain.OrganizationTemplate;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
