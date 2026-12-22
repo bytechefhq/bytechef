@@ -927,6 +927,11 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     }
 
     @Override
+    @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_UPDATED, data = {
+        @AuditData(key = "projectDeploymentId", value = "#projectDeploymentWorkflow.projectDeploymentId"),
+        @AuditData(key = "workflowId", value = "#projectDeploymentWorkflow.workflowId"),
+        @AuditData(key = "enabled", value = "#projectDeploymentWorkflow.enabled")
+    })
     @PreAuthorize("hasPermission(#projectDeploymentWorkflow.projectDeploymentId, 'ProjectDeployment', 'DEPLOYMENT_PUSH')")
     public void updateProjectDeploymentWorkflow(ProjectDeploymentWorkflow projectDeploymentWorkflow) {
         ProjectDeploymentWorkflow oldProjectDeploymentWorkflow =
