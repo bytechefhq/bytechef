@@ -33,13 +33,18 @@ public final class AgentStopSignal {
 
     private final Set<Runnable> stopListeners = new LinkedHashSet<>();
     private boolean stopped;
+    private @Nullable Thread turnThread;
+
+    private AgentStopSignal(Thread turnThread) {
+        this.turnThread = turnThread;
+    }
 
     public static <T extends @Nullable Object> T callAgentTurn(Callable<T> agentTurn) throws Exception {
         if (CURRENT.get() != null) {
             return agentTurn.call();
         }
 
-        AgentStopSignal agentStopSignal = new AgentStopSignal();
+        AgentStopSignal agentStopSignal = new AgentStopSignal(Thread.currentThread());
 
         CURRENT.set(agentStopSignal);
 
@@ -52,11 +57,7 @@ public final class AgentStopSignal {
         } finally {
             CURRENT.remove();
 
-            Thread thread = Thread.currentThread();
-
-            if (thread.isInterrupted()) {
-                agentStopSignal.stop();
-            }
+            agentStopSignal.endTurn();
         }
     }
 
@@ -78,7 +79,7 @@ public final class AgentStopSignal {
 
     public void addStopListener(Runnable stopListener) {
         synchronized (stopListeners) {
-            if (!stopped) {
+            if (!isStopped()) {
                 stopListeners.add(stopListener);
 
                 return;
@@ -90,6 +91,10 @@ public final class AgentStopSignal {
 
     public boolean isStopped() {
         synchronized (stopListeners) {
+            if (turnThread != null && turnThread.isInterrupted()) {
+                stopped = true;
+            }
+
             return stopped;
         }
     }
@@ -112,6 +117,20 @@ public final class AgentStopSignal {
         }
 
         currentStopListeners.forEach(Runnable::run);
+    }
+
+    private void endTurn() {
+        boolean turnStopped;
+
+        synchronized (stopListeners) {
+            turnStopped = isStopped();
+
+            turnThread = null;
+        }
+
+        if (turnStopped) {
+            stop();
+        }
     }
 
     private static void restore(@Nullable AgentStopSignal agentStopSignal) {
