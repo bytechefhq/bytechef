@@ -356,6 +356,39 @@ class TaskWorkerIntTest {
     }
 
     @Test
+    void testFinalizeTaskOfACancelledTaskDoesNotStartInterrupted() {
+        String tempDirectoryPath = createTempDirectoryPath();
+
+        TaskExecution taskExecution = createTaskExecution(
+            Map.of(
+                NAME, "name",
+                TYPE, "interruptedSleep",
+                PRE, List.of(
+                    Map.of(
+                        NAME, "name",
+                        TYPE, "mkdir",
+                        PARAMETERS, Map.of("path", tempDirectoryPath))),
+                FINALIZE, List.of(
+                    Map.of(
+                        NAME, "name",
+                        TYPE, "blockingRm",
+                        PARAMETERS, Map.of("path", tempDirectoryPath)))));
+
+        sendTaskExecutionEvent(taskExecution);
+
+        awaitTaskExecutionRegistered(taskExecution);
+
+        await().atMost(EVENT_TIMEOUT)
+            .until(() -> new File(tempDirectoryPath).exists());
+
+        sendCancelControlTaskEvent(taskExecution);
+
+        awaitTaskExecutionUnregistered(taskExecution);
+
+        assertThat(new File(tempDirectoryPath)).doesNotExist();
+    }
+
+    @Test
     void testCancelControlTaskEventCancelsTheRunningTask() {
         TaskExecution taskExecution = createTaskExecution(Map.of(NAME, "name", TYPE, "sleep"));
 
@@ -739,6 +772,37 @@ class TaskWorkerIntTest {
                 try {
                     TimeUnit.SECONDS.sleep(30);
                 } catch (InterruptedException interruptedException) {
+                    throw new TaskExecutionException("Unable to sleep due interruption");
+                }
+
+                return null;
+            };
+        }
+
+        @Bean(name = "blockingRm")
+        TaskHandler<Boolean> blockingRmTaskHandler() {
+            return taskExecution -> {
+                try {
+                    TimeUnit.MILLISECONDS.sleep(1);
+                } catch (InterruptedException interruptedException) {
+                    throw new TaskExecutionException("Unable to sleep due interruption");
+                }
+
+                return FileSystemUtils.deleteRecursively(
+                    new File(MapUtils.getRequiredString(taskExecution.getParameters(), "path")));
+            };
+        }
+
+        @Bean(name = "interruptedSleep")
+        TaskHandler<Object> interruptedSleepTaskHandler() {
+            return taskExecution -> {
+                try {
+                    TimeUnit.SECONDS.sleep(30);
+                } catch (InterruptedException interruptedException) {
+                    Thread thread = Thread.currentThread();
+
+                    thread.interrupt();
+
                     throw new TaskExecutionException("Unable to sleep due interruption");
                 }
 
