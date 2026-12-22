@@ -267,7 +267,6 @@ class AuditDataContractTest {
         Map.entry("ProjectDeploymentPromotionContributor.dependencies", PROMOTION_PREVIEW),
         Map.entry("ProjectDeploymentPromotionContributor.link", RECORDED_BY_CALLER),
         Map.entry("ProjectDeploymentPromotionContributor.linkCandidates", PROMOTION_PREVIEW),
-        Map.entry("ProjectDeploymentFacadeImpl.updateProjectDeploymentTags", TAGS),
         Map.entry("ProjectDeploymentFacadeImpl.updateProjectDeploymentWorkflow", WORKFLOW_INPUTS),
         Map.entry("ProjectDeploymentPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("ProjectDeploymentPromotionContributor.promote", RECORDED_BY_CALLER),
