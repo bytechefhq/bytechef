@@ -3,7 +3,7 @@ import {Collapsible} from '@/components/ui/collapsible';
 import ProjectListItem from '@/pages/automation/projects/components/project-list/ProjectListItem';
 import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
 import {Project, ProjectStatus} from '@/shared/middleware/automation/configuration';
-import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {fireEvent, render, screen} from '@/shared/util/test-utils';
 import userEvent from '@testing-library/user-event';
@@ -96,7 +96,7 @@ const renderProjectListItem = (
     );
 
 beforeEach(() => {
-    applicationInfoStore.setState({workflowTemplates: {enabled: true}});
+    applicationInfoStore.setState({application: null, workflowTemplates: {enabled: true}});
     hoisted.navigate.mockReset();
     onTabChange.mockReset();
 });
@@ -290,6 +290,16 @@ it('hides creating a workflow from a template when workflow templates are turned
 
     expect(screen.getByRole('menuitem', {name: 'Import Workflow'})).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', {name: 'Create Workflow from Template'})).not.toBeInTheDocument();
+});
+
+it('keeps creating a workflow from a template in EE when workflow templates are turned off', async () => {
+    applicationInfoStore.setState({application: {edition: EditionType.EE}, workflowTemplates: {enabled: false}});
+
+    renderProjectListItem('workflows');
+
+    await userEvent.click(screen.getByLabelText('More Workflow Creation Actions'));
+
+    expect(screen.getByRole('menuitem', {name: 'Create Workflow from Template'})).toBeInTheDocument();
 });
 
 it('offers New Deployment on the deployments tab and opens the saved deployment', () => {

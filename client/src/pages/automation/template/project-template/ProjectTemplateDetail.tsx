@@ -2,6 +2,7 @@ import Button from '@/components/Button/Button';
 import EmptyList from '@/components/EmptyList';
 import {Skeleton} from '@/components/ui/skeleton';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import OrganizationTemplateNotFound from '@/pages/automation/template/components/OrganizationTemplateNotFound';
 import WorkflowTemplatePreview from '@/pages/automation/template/components/WorkflowTemplatePreview';
 import ProjectTemplateBeforeImport, {
     RequiredConnectionI,
@@ -12,31 +13,45 @@ import ProjectTemplateWorkflowList, {
     getWorkflowTabId,
 } from '@/pages/automation/template/project-template/components/ProjectTemplateWorkflowList';
 import {useProjectTemplateImport} from '@/pages/automation/template/project-template/hooks/useProjectTemplateImport';
+import {isCodeWorkflowTemplate} from '@/pages/automation/template/utils/isCodeWorkflowTemplate';
 import {toPreviewWorkflow} from '@/pages/automation/template/utils/toPreviewWorkflow';
 import {TemplateSource, useProjectTemplateQuery} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {isOrganizationTemplateNotFoundError} from '@/shared/util/organizationTemplateErrors';
 import {CircleAlertIcon, LayoutTemplateIcon, Loader2Icon, RefreshCwIcon} from 'lucide-react';
 import {useId, useMemo, useState} from 'react';
 import {Link, useLocation, useParams} from 'react-router-dom';
 
 const TEMPLATES_PATH = '/automation/projects/templates';
 
+const DATA_SYNCS_DIRECTORY = 'data-syncs';
+
 const MANUAL_TRIGGER_NAME = 'manual';
 
-const ProjectTemplateDetail = () => {
+const MAX_LOAD_RETRIES = 1;
+
+interface ProjectTemplateDetailProps {
+    source: TemplateSource;
+}
+
+const ProjectTemplateDetail = ({source}: ProjectTemplateDetailProps) => {
     const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | undefined>();
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const environments = useEnvironmentStore((state) => state.environments);
 
-    const {id} = useParams();
+    const {id, uuid} = useParams();
     const {state: locationState} = useLocation();
     const workflowsHeadingId = useId();
     const previewPanelId = useId();
+
+    const organizationSource = source === TemplateSource.Organization;
+
+    const templateId = organizationSource ? uuid! : id!;
 
     const {
         data: {projectTemplate} = {},
@@ -45,14 +60,20 @@ const ProjectTemplateDetail = () => {
         isFetching,
         isLoading,
         refetch,
-    } = useProjectTemplateQuery({id: id!, source: TemplateSource.Prebuilt}, {retry: 1});
+    } = useProjectTemplateQuery(
+        {id: templateId, source},
+        {
+            retry: (failureCount, error) =>
+                failureCount < MAX_LOAD_RETRIES && !(organizationSource && isOrganizationTemplateNotFoundError(error)),
+        }
+    );
 
     const projectName = projectTemplate?.project?.name;
 
     const {currentWorkspaceName, importPending, importProjectTemplate} = useProjectTemplateImport({
         projectName,
-        source: TemplateSource.Prebuilt,
-        templateId: id!,
+        source,
+        templateId,
         workflowCount: projectTemplate?.workflows.length ?? 0,
     });
 
@@ -158,6 +179,10 @@ const ProjectTemplateDetail = () => {
         return <ProjectTemplateDetailSkeleton />;
     }
 
+    if (organizationSource && isOrganizationTemplateNotFoundError(error)) {
+        return <OrganizationTemplateNotFound backLabel="Back to project templates" backTo={backTo} />;
+    }
+
     // A failed background refetch keeps the template already shown; the error state is only for a page with nothing to show.
     if (!projectTemplate) {
         const errorMessage = error instanceof Error && error.message ? error.message.replace(/\.$/, '') : undefined;
@@ -200,6 +225,10 @@ const ProjectTemplateDetail = () => {
         );
     }
 
+    const {contents} = projectTemplate;
+
+    const codeWorkflow = organizationSource && isCodeWorkflowTemplate(projectTemplate.workflows);
+
     return (
         <div className="flex size-full flex-col overflow-y-auto bg-surface-main md:overflow-hidden">
             <ProjectTemplateDetailHeader
@@ -226,6 +255,27 @@ const ProjectTemplateDetail = () => {
                         projectName={projectName}
                         requiredConnections={requiredConnections}
                     />
+
+                    {organizationSource && (contents.length > 0 || codeWorkflow) && (
+                        <div className="flex flex-col gap-1 text-sm text-content-neutral-secondary">
+                            {contents.map(({count, directory}) => (
+                                <p key={directory}>{`Also creates: ${count} ${directory}`}</p>
+                            ))}
+
+                            {contents.some(({directory}) => directory === DATA_SYNCS_DIRECTORY) && (
+                                <p>
+                                    Data syncs were taken when the template was published, not from the project&apos;s
+                                    published version.
+                                </p>
+                            )}
+
+                            {codeWorkflow && (
+                                <p>
+                                    This project is a code workflow: importing creates the project from its source only.
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                     <section className="flex flex-col gap-2">
                         <h2

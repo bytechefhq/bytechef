@@ -1,5 +1,6 @@
 import {DropdownMenuItem, DropdownMenuSeparator} from '@/components/DropdownMenu/DropdownMenu';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
+import {useTemplatesEnabled} from '@/pages/automation/templates/hooks/useTemplatesEnabled';
 import EEVersion from '@/shared/edition/EEVersion';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {
@@ -50,7 +51,7 @@ const ProjectTabButtons = ({
     projectId: number;
 }) => {
     const templatesSubmissionForm = useApplicationInfoStore((state) => state.templatesSubmissionForm.projects);
-    const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
+    const {templatesEnabled} = useTemplatesEnabled();
 
     return (
         <>
@@ -82,7 +83,7 @@ const ProjectTabButtons = ({
 
                     <DropdownMenuItem icon={<PlusIcon />} label="New Workflow" onSelect={onNewWorkflowClick} />
 
-                    {workflowTemplatesEnabled && (
+                    {templatesEnabled && (
                         <DropdownMenuItem
                             icon={<LayoutTemplateIcon />}
                             label="Workflow from Template"

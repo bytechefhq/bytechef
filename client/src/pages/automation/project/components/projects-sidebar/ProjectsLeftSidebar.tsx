@@ -21,6 +21,7 @@ import ProjectDialog from '@/pages/automation/projects/components/ProjectDialog'
 import ProjectAgentCreationActions from '@/pages/automation/projects/components/project-agent-list/ProjectAgentCreationActions';
 import ProjectDataSyncCreationActions from '@/pages/automation/projects/components/project-data-sync-list/ProjectDataSyncCreationActions';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {useTemplatesEnabled} from '@/pages/automation/templates/hooks/useTemplatesEnabled';
 import BetaBadge from '@/shared/components/BetaBadge';
 import WorkflowDialog from '@/shared/components/workflow/WorkflowDialog';
 import WorkflowsListFilter from '@/shared/components/workflow/WorkflowsListFilter';
@@ -31,7 +32,6 @@ import {useImportProjectMutation} from '@/shared/mutations/automation/projects.m
 import {useGetProjectWorkflowsQuery, useGetWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
 import {ProjectKeys, useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useGetWorkflowQuery} from '@/shared/queries/automation/workflows.queries';
-import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {ChevronDownIcon, LayoutTemplateIcon, LoaderCircleIcon, PlusIcon, UploadIcon} from 'lucide-react';
 import {RefObject, useEffect, useMemo, useRef, useState} from 'react';
@@ -93,7 +93,7 @@ const ProjectsLeftSidebar = ({
     const {calculateTimeDifference, getFilteredWorkflows, getWorkflowsProjectId} = useProjectsLeftSidebar();
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
-    const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
+    const {templatesEnabled} = useTemplatesEnabled();
 
     const {
         data: projects,
@@ -245,7 +245,7 @@ const ProjectsLeftSidebar = ({
                                         From Scratch
                                     </DropdownMenuItem>
 
-                                    {workflowTemplatesEnabled && (
+                                    {templatesEnabled && (
                                         <DropdownMenuItem
                                             className="cursor-pointer"
                                             onClick={() => navigate('/automation/projects/templates')}
@@ -346,7 +346,7 @@ const ProjectsLeftSidebar = ({
                             </DropdownMenuTrigger>
 
                             <DropdownMenuContent align="end">
-                                {workflowTemplatesEnabled && (
+                                {templatesEnabled && (
                                     <DropdownMenuItem
                                         className="cursor-pointer"
                                         onClick={() => navigate(`/automation/projects/${targetProjectId}/templates`)}

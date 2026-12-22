@@ -164,6 +164,14 @@ describe('ProjectTabButtons Export Functionality', () => {
         expect(screen.queryByRole('menuitem', {name: 'Workflow from Template'})).not.toBeInTheDocument();
     });
 
+    it('should keep Workflow from Template in EE when workflow templates are turned off', () => {
+        applicationInfoStore.setState({application: {edition: EditionType.EE}, workflowTemplates: {enabled: false}});
+
+        renderProjectTabButtons();
+
+        expect(screen.getByRole('menuitem', {name: 'Workflow from Template'})).toBeInTheDocument();
+    });
+
     it('should disable Import n8n Workflow when no AI provider is enabled', () => {
         renderProjectTabButtons({...mockProps, importN8nWorkflowDisabled: true});
 

@@ -1,18 +1,25 @@
 import EmptyList from '@/components/EmptyList';
 import {Skeleton} from '@/components/ui/skeleton';
+import OrganizationTemplatesSection from '@/ee/pages/automation/templates/components/OrganizationTemplatesSection';
 import {TemplateCard} from '@/pages/automation/templates/components/TemplateCard';
 import TemplatesLayoutContainer from '@/pages/automation/templates/components/layout-container/TemplatesLayoutContainer';
+import {useTemplatesEnabled} from '@/pages/automation/templates/hooks/useTemplatesEnabled';
 import {useTemplatesFilters} from '@/pages/automation/templates/hooks/useTemplatesFilters';
-import {usePreBuiltWorkflowTemplatesQuery} from '@/shared/middleware/graphql';
+import EEVersion from '@/shared/edition/EEVersion';
+import {OrganizationTemplateType, usePreBuiltWorkflowTemplatesQuery} from '@/shared/middleware/graphql';
 import {LayoutTemplateIcon} from 'lucide-react';
 
 const WorkflowTemplates = () => {
+    const {catalogEnabled} = useTemplatesEnabled();
     const {category, query} = useTemplatesFilters();
 
-    const {data: {preBuiltWorkflowTemplates} = {}, isLoading} = usePreBuiltWorkflowTemplatesQuery({
-        category,
-        query,
-    });
+    const {data: {preBuiltWorkflowTemplates} = {}, isLoading} = usePreBuiltWorkflowTemplatesQuery(
+        {
+            category,
+            query,
+        },
+        {enabled: catalogEnabled}
+    );
 
     const filtered = !!category || !!query;
     const workflowTemplates = preBuiltWorkflowTemplates ?? [];
@@ -20,6 +27,16 @@ const WorkflowTemplates = () => {
 
     return (
         <TemplatesLayoutContainer searchPlaceholder="Search workflows..." title="Explore Workflow Templates">
+            <EEVersion hidden>
+                <div className="mb-12 empty:hidden">
+                    <OrganizationTemplatesSection
+                        category={category ?? ''}
+                        query={query ?? ''}
+                        type={OrganizationTemplateType.Workflow}
+                    />
+                </div>
+            </EEVersion>
+
             {isLoading && (
                 <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
                     <Skeleton className="h-60 w-96" />
@@ -52,7 +69,7 @@ const WorkflowTemplates = () => {
                 </div>
             )}
 
-            {!isLoading && !hasTemplates && (
+            {catalogEnabled && !isLoading && !hasTemplates && (
                 <EmptyList
                     icon={<LayoutTemplateIcon className="size-12 text-content-neutral-tertiary" />}
                     message={

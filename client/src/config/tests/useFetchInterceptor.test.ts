@@ -1022,6 +1022,84 @@ describe('useFetchInterceptor', () => {
             }
         );
 
+        it.each(['projectTemplate', 'workflowTemplate'])(
+            'skips the toast for a missing organization template, which the %s page reports',
+            async (path) => {
+                renderHook(() => useFetchInterceptor());
+
+                hoisted.registeredHandlers!.response(
+                    createMockResponse({
+                        jsonData: {
+                            errors: [
+                                {
+                                    extensions: {classification: 'BAD_REQUEST', errorCode: 'error.project.115'},
+                                    message: 'Organization template id=uuid not found',
+                                    path: [path],
+                                },
+                            ],
+                        },
+                        status: 200,
+                        url: 'http://localhost/graphql',
+                    })
+                );
+
+                await flush();
+
+                expect(hoisted.toastError).not.toHaveBeenCalled();
+            }
+        );
+
+        it.each(['importProjectTemplate', 'importWorkflowTemplate'])(
+            'still toasts when %s refuses a missing organization template',
+            async (path) => {
+                renderHook(() => useFetchInterceptor());
+
+                hoisted.registeredHandlers!.response(
+                    createMockResponse({
+                        jsonData: {
+                            errors: [
+                                {
+                                    extensions: {classification: 'BAD_REQUEST', errorCode: 'error.project.115'},
+                                    message: 'Organization template id=uuid not found',
+                                    path: [path],
+                                },
+                            ],
+                        },
+                        status: 200,
+                        url: 'http://localhost/graphql',
+                    })
+                );
+
+                await flush();
+
+                expect(hoisted.toastError).toHaveBeenCalledTimes(1);
+            }
+        );
+
+        it.each(['projectTemplate', 'workflowTemplate'])('still toasts another error of %s', async (path) => {
+            renderHook(() => useFetchInterceptor());
+
+            hoisted.registeredHandlers!.response(
+                createMockResponse({
+                    jsonData: {
+                        errors: [
+                            {
+                                extensions: {classification: 'BAD_REQUEST', errorCode: 'error.project.104'},
+                                message: 'Organization template id=uuid not found',
+                                path: [path],
+                            },
+                        ],
+                    },
+                    status: 200,
+                    url: 'http://localhost/graphql',
+                })
+            );
+
+            await flush();
+
+            expect(hoisted.toastError).toHaveBeenCalledTimes(1);
+        });
+
         it('skips the toast for a failed AI Hub chat title, which the chats sidebar marks', async () => {
             renderHook(() => useFetchInterceptor());
 

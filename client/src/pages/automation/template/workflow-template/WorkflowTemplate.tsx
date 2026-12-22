@@ -2,6 +2,7 @@ import Button from '@/components/Button/Button';
 import {ComboBoxItemType} from '@/components/ComboBox';
 import ProjectDialog from '@/pages/automation/projects/components/ProjectDialog';
 import ComponentRow from '@/pages/automation/template/components/ComponentRow';
+import OrganizationTemplateNotFound from '@/pages/automation/template/components/OrganizationTemplateNotFound';
 import TemplateLayoutContainer from '@/pages/automation/template/components/TemplateLayoutContainer';
 import WorkflowTemplatePreview from '@/pages/automation/template/components/WorkflowTemplatePreview';
 import {toPreviewWorkflow} from '@/pages/automation/template/utils/toPreviewWorkflow';
@@ -10,31 +11,42 @@ import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {TemplateSource, useImportWorkflowTemplateMutation, useWorkflowTemplateQuery} from '@/shared/middleware/graphql';
 import {Workflow} from '@/shared/middleware/platform/configuration';
 import {useGetProjectQuery} from '@/shared/queries/automation/projects.queries';
+import {isOrganizationTemplateNotFoundError} from '@/shared/util/organizationTemplateErrors';
 import {PlusIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
-import {useNavigate, useParams} from 'react-router-dom';
+import {useLocation, useNavigate, useParams} from 'react-router-dom';
 
-const WorkflowTemplate = ({
-    fromInternalFlow,
-    sharedWorkflow = false,
-}: {
+const MAX_LOAD_RETRIES = 3;
+
+interface WorkflowTemplateProps {
     fromInternalFlow?: boolean;
-    sharedWorkflow?: boolean;
-}) => {
-    const {id, projectId} = useParams();
+    source: TemplateSource;
+}
+
+const WorkflowTemplate = ({fromInternalFlow, source}: WorkflowTemplateProps) => {
+    const {id, projectId, uuid} = useParams();
 
     const [connectedComponents, setConnectedComponents] = useState<string[]>([]);
     const [selectedProjectId, setSelectedProjectId] = useState<string | undefined>(projectId);
 
+    const {state: locationState} = useLocation();
     const navigate = useNavigate();
     const {captureProjectWorkflowCreatedFromTemplate} = useAnalytics();
 
-    const source = sharedWorkflow ? TemplateSource.Shared : TemplateSource.Prebuilt;
+    const organizationSource = source === TemplateSource.Organization;
 
-    const {data: {workflowTemplate} = {}} = useWorkflowTemplateQuery({
-        id: id!,
-        source,
-    });
+    const templateId = organizationSource ? uuid! : id!;
+
+    const {data: {workflowTemplate} = {}, error} = useWorkflowTemplateQuery(
+        {
+            id: templateId,
+            source,
+        },
+        {
+            retry: (failureCount, error) =>
+                failureCount < MAX_LOAD_RETRIES && !(organizationSource && isOrganizationTemplateNotFoundError(error)),
+        }
+    );
 
     const {data: project} = useGetProjectQuery(projectId ? +projectId : 0, undefined, !!projectId);
 
@@ -51,7 +63,7 @@ const WorkflowTemplate = ({
             importWorkflowTemplateMutation.mutate({
                 projectId: selectedProjectId,
                 source,
-                workflowUuid: id!,
+                workflowUuid: templateId,
             });
         }
     };
@@ -70,6 +82,18 @@ const WorkflowTemplate = ({
         () => (workflowTemplate?.workflow ? toPreviewWorkflow(workflowTemplate.workflow) : undefined),
         [workflowTemplate?.workflow]
     );
+
+    if (organizationSource && isOrganizationTemplateNotFoundError(error)) {
+        return (
+            <OrganizationTemplateNotFound
+                backLabel="Back to workflow templates"
+                backTo={{
+                    pathname: `/automation/projects/${projectId}/templates`,
+                    search: locationState?.templatesSearch ?? '',
+                }}
+            />
+        );
+    }
 
     return (
         <TemplateLayoutContainer fromInternalFlow={fromInternalFlow}>

@@ -1,6 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import ProjectsLeftSidebar from '@/pages/automation/project/components/projects-sidebar/ProjectsLeftSidebar';
-import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import React from 'react';
@@ -269,7 +269,7 @@ describe('ProjectsLeftSidebar', () => {
 
         setupImportProjectWorkflow();
 
-        applicationInfoStore.setState({workflowTemplates: {enabled: true}});
+        applicationInfoStore.setState({application: null, workflowTemplates: {enabled: true}});
     });
 
     afterEach(() => {
@@ -530,6 +530,20 @@ describe('ProjectsLeftSidebar', () => {
             .filter((menuItem) => /From Template/.test(menuItem.textContent ?? ''));
 
         expect(templateItems).toHaveLength(0);
+    });
+
+    it('keeps the template menu items in EE when workflow templates are turned off', () => {
+        applicationInfoStore.setState({application: {edition: EditionType.EE}, workflowTemplates: {enabled: false}});
+
+        setupQueries({selectedProjectId: 5});
+
+        renderWithProviders(<ProjectsLeftSidebar {...baseProps} projectId={5} />);
+
+        const templateItems = screen
+            .getAllByRole('menuitem')
+            .filter((menuItem) => /From Template/.test(menuItem.textContent ?? ''));
+
+        expect(templateItems).toHaveLength(2);
     });
 
     it('updates selectedProjectId when projectId prop changes', async () => {

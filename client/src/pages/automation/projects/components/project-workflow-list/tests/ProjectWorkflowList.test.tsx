@@ -1,6 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import ProjectWorkflowList from '@/pages/automation/projects/components/project-workflow-list/ProjectWorkflowList';
-import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -93,7 +93,7 @@ describe('ProjectWorkflowList', () => {
         mocks.hasEnabledAiProvider = true;
         mocks.workflows = [];
 
-        applicationInfoStore.setState({workflowTemplates: {enabled: true}});
+        applicationInfoStore.setState({application: null, workflowTemplates: {enabled: true}});
     });
 
     afterEach(() => {
@@ -151,6 +151,14 @@ describe('ProjectWorkflowList', () => {
 
         expect(screen.getByRole('menuitem', {name: 'Import Workflow'})).toBeInTheDocument();
         expect(screen.queryByRole('menuitem', {name: 'From Template'})).not.toBeInTheDocument();
+    });
+
+    it('should keep From Template in EE when workflow templates are turned off', async () => {
+        applicationInfoStore.setState({application: {edition: EditionType.EE}, workflowTemplates: {enabled: false}});
+
+        await openMenu();
+
+        expect(screen.getByRole('menuitem', {name: 'From Template'})).toBeInTheDocument();
     });
 
     it('should open the workflow file picker when Import Workflow is clicked', async () => {

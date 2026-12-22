@@ -1,3 +1,4 @@
+import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {render, screen} from '@/shared/util/test-utils';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -12,15 +13,32 @@ type WorkflowTemplateComponentType = WorkflowTemplateType['components'][number];
 const hoisted = vi.hoisted(() => ({
     hasData: true,
     isLoading: false,
+    organizationTemplatesSection: vi.fn(),
     templates: [] as Array<unknown>,
+    usePreBuiltWorkflowTemplatesQuery: vi.fn(),
 }));
 
-vi.mock('@/shared/middleware/graphql', () => ({
-    usePreBuiltWorkflowTemplatesQuery: () => ({
-        data: hoisted.hasData ? {preBuiltWorkflowTemplates: hoisted.templates} : undefined,
-        error: null,
-        isLoading: hoisted.isLoading,
-    }),
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
+    usePreBuiltWorkflowTemplatesQuery: (variables: unknown, options?: {enabled?: boolean}) => {
+        hoisted.usePreBuiltWorkflowTemplatesQuery(variables, options);
+
+        const enabled = options?.enabled !== false;
+
+        return {
+            data: enabled && hoisted.hasData ? {preBuiltWorkflowTemplates: hoisted.templates} : undefined,
+            error: null,
+            isLoading: enabled && hoisted.isLoading,
+        };
+    },
+}));
+
+vi.mock('@/ee/pages/automation/templates/components/OrganizationTemplatesSection', () => ({
+    default: (props: unknown) => {
+        hoisted.organizationTemplatesSection(props);
+
+        return <div data-testid="organization-templates" />;
+    },
 }));
 
 vi.mock('@/pages/automation/templates/components/TemplateCard', () => ({
@@ -60,6 +78,10 @@ const renderWorkflowTemplates = (initialEntry = '/') =>
 
 describe('WorkflowTemplates', () => {
     beforeEach(() => {
+        vi.clearAllMocks();
+
+        applicationInfoStore.setState({application: {edition: EditionType.CE}, workflowTemplates: {enabled: true}});
+
         hoisted.hasData = true;
         hoisted.isLoading = false;
         hoisted.templates = [];
@@ -126,5 +148,44 @@ describe('WorkflowTemplates', () => {
         renderWorkflowTemplates('/?category=marketing');
 
         expect(screen.getByText('No matching workflow templates')).toBeInTheDocument();
+    });
+
+    it('shows the organization templates that match the filters above the public ones in EE', () => {
+        applicationInfoStore.setState({application: {edition: EditionType.EE}});
+
+        renderWorkflowTemplates('/?category=sales&q=lead');
+
+        expect(screen.getByTestId('organization-templates')).toBeInTheDocument();
+        expect(hoisted.organizationTemplatesSection).toHaveBeenLastCalledWith({
+            category: 'sales',
+            query: 'lead',
+            type: 'WORKFLOW',
+        });
+    });
+
+    it('does not mount the organization templates in CE', () => {
+        renderWorkflowTemplates();
+
+        expect(hoisted.organizationTemplatesSection).not.toHaveBeenCalled();
+    });
+
+    it('neither loads nor shows the public catalog when it is turned off', () => {
+        applicationInfoStore.setState({
+            application: {edition: EditionType.EE},
+            workflowTemplates: {enabled: false},
+        });
+
+        hoisted.isLoading = true;
+
+        renderWorkflowTemplates();
+
+        expect(hoisted.usePreBuiltWorkflowTemplatesQuery).toHaveBeenCalled();
+        expect(hoisted.usePreBuiltWorkflowTemplatesQuery).not.toHaveBeenCalledWith(
+            expect.anything(),
+            expect.not.objectContaining({enabled: false})
+        );
+        expect(screen.getByTestId('organization-templates')).toBeInTheDocument();
+        expect(screen.queryByText('No workflow templates')).not.toBeInTheDocument();
+        expect(document.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
     });
 });

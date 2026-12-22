@@ -10,13 +10,15 @@ import {useMemo, useState} from 'react';
 import {useParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
-const ProjectTemplate = ({sharedProject = false}: {sharedProject?: boolean}) => {
+interface ProjectTemplateProps {
+    source: TemplateSource;
+}
+
+const ProjectTemplate = ({source}: ProjectTemplateProps) => {
     const [connectedComponents, setConnectedComponents] = useState<string[]>([]);
     const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | undefined>();
 
     const {id} = useParams();
-
-    const source = sharedProject ? TemplateSource.Shared : TemplateSource.Prebuilt;
 
     const {data: {projectTemplate} = {}} = useProjectTemplateQuery({
         id: id!,

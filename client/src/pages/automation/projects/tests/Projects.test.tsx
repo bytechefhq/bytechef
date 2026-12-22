@@ -477,6 +477,17 @@ describe('Projects menus', () => {
             expect(screen.queryByRole('menuitem', {name: 'From Template'})).not.toBeInTheDocument();
         });
 
+        it('should keep From Template in EE when workflow templates are turned off', async () => {
+            mockProjectsState.edition = 'EE';
+            mockProjectsState.workflowTemplatesEnabled = false;
+
+            renderProjects();
+
+            await openMenu();
+
+            expect(screen.getByRole('menuitem', {name: 'From Template'})).toBeInTheDocument();
+        });
+
         it('should open the file picker when Import Project is clicked', async () => {
             const clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click');
 

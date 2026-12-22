@@ -1,7 +1,10 @@
 import Button from '@/components/Button/Button';
 import EmptyList from '@/components/EmptyList';
 import {Skeleton} from '@/components/ui/skeleton';
+import OrganizationTemplatesSection from '@/ee/pages/automation/templates/components/OrganizationTemplatesSection';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {TemplatesLayoutContainerCategoryFilters} from '@/pages/automation/templates/components/layout-container/TemplatesLayoutContainerCategoryFilters';
+import {useTemplatesEnabled} from '@/pages/automation/templates/hooks/useTemplatesEnabled';
 import {useTemplatesFilters} from '@/pages/automation/templates/hooks/useTemplatesFilters';
 import ProjectTemplateCard from '@/pages/automation/templates/project-templates/components/ProjectTemplateCard';
 import ProjectTemplateFeaturedCard from '@/pages/automation/templates/project-templates/components/ProjectTemplateFeaturedCard';
@@ -13,7 +16,8 @@ import {
     matchesTemplateQuery,
     toGalleryProjectTemplate,
 } from '@/pages/automation/templates/project-templates/utils/projectTemplateGallery';
-import {usePreBuiltProjectTemplatesQuery} from '@/shared/middleware/graphql';
+import EEVersion from '@/shared/edition/EEVersion';
+import {OrganizationTemplateType, usePreBuiltProjectTemplatesQuery} from '@/shared/middleware/graphql';
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -62,6 +66,7 @@ const ProjectTemplates = () => {
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const environments = useEnvironmentStore((state) => state.environments);
 
+    const {catalogEnabled} = useTemplatesEnabled();
     const {category, query = '', setCategory, setQuery} = useTemplatesFilters();
 
     // The search box keeps its own text and writes it to the URL after a pause: a box driven straight from the URL
@@ -83,7 +88,7 @@ const ProjectTemplates = () => {
         isFetching,
         isLoading,
         refetch,
-    } = usePreBuiltProjectTemplatesQuery(undefined, {retry: 1});
+    } = usePreBuiltProjectTemplatesQuery(undefined, {enabled: catalogEnabled, retry: 1});
 
     const {data: workspaceProjects} = useGetWorkspaceProjectsQuery({id: currentWorkspaceId!}, !!currentWorkspaceId);
 
@@ -159,7 +164,7 @@ const ProjectTemplates = () => {
 
     let countLabel: string | undefined;
 
-    if (!isLoading && !isError) {
+    if (catalogEnabled && !isLoading && !isError) {
         countLabel = filtered
             ? `${results.length} of ${templatesLabel(templates.length)}`
             : templatesLabel(templates.length);
@@ -211,6 +216,12 @@ const ProjectTemplates = () => {
         liveMessage = results.length > 0 ? `${templatesLabel(results.length)} shown` : 'No project templates match';
     }
 
+    const showCatalogTemplates = !isLoading && !isError && templates.length > 0;
+
+    const organizationTemplatesSection = (
+        <OrganizationTemplatesSection category={category ?? ''} query={query} type={OrganizationTemplateType.Project} />
+    );
+
     // A query that changes without typing (Back, a shared link) is shown in the box.
     useEffect(() => {
         if (query !== lastWrittenQueryRef.current) {
@@ -253,12 +264,22 @@ const ProjectTemplates = () => {
                 onSearchEnter={openOnlyResult}
                 query={searchText}
                 searchInputRef={searchInputRef}
-                showSearch={!isError && (isLoading || templates.length > 0)}
+                showSearch={!catalogEnabled || (!isError && (isLoading || templates.length > 0))}
             />
 
             <p aria-live="polite" className="sr-only">
                 {liveMessage}
             </p>
+
+            {!showCatalogTemplates && (
+                <EEVersion hidden>
+                    <div className="flex flex-col gap-6 p-4 *:max-w-5xl empty:hidden md:min-h-0 md:overflow-y-auto md:p-6">
+                        {!catalogEnabled && <TemplatesLayoutContainerCategoryFilters />}
+
+                        {organizationTemplatesSection}
+                    </div>
+                </EEVersion>
+            )}
 
             {isLoading && (
                 <div aria-busy="true" className="p-4 md:p-6" role="status">
@@ -322,7 +343,7 @@ const ProjectTemplates = () => {
                 </div>
             )}
 
-            {!isLoading && !isError && templates.length === 0 && (
+            {catalogEnabled && !isLoading && !isError && templates.length === 0 && (
                 <div className="flex flex-1 items-center justify-center p-6">
                     <EmptyList
                         button={
@@ -337,7 +358,7 @@ const ProjectTemplates = () => {
                 </div>
             )}
 
-            {!isLoading && !isError && templates.length > 0 && (
+            {showCatalogTemplates && (
                 <div className="flex flex-col md:min-h-0 md:flex-1 md:flex-row">
                     {showCategories && (
                         <ProjectTemplatesCategories
@@ -352,6 +373,10 @@ const ProjectTemplates = () => {
                         className="min-w-0 flex-1 p-4 md:overflow-y-auto md:p-6"
                         ref={resultsRef}
                     >
+                        <EEVersion hidden>
+                            <div className="mb-8 max-w-5xl empty:hidden">{organizationTemplatesSection}</div>
+                        </EEVersion>
+
                         {featuredTemplates.length > 0 && (
                             <section aria-labelledby={featuredHeadingId} className="mb-8 max-w-5xl">
                                 <h2

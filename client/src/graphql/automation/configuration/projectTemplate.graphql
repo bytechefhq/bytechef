@@ -15,6 +15,10 @@ query projectTemplate($id: String!, $source: TemplateSource!) {
                 version
             }
         }
+        contents {
+            count
+            directory
+        }
         description
         project {
             name
