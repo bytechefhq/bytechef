@@ -58,7 +58,6 @@ import org.jspecify.annotations.Nullable;
  */
 public class ScriptActionDefinition extends AbstractActionDefinitionWrapper {
 
-    private static final String BASH = "bash";
     private static final Pattern INPUT_VARIABLE_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
     private static final String INPUT_VARIABLE_PREFIX = "INPUT_";
 
@@ -128,11 +127,11 @@ public class ScriptActionDefinition extends AbstractActionDefinitionWrapper {
     private Map<String, String> getEnvironment(Parameters inputParameters, Map<String, Object> input) {
         Map<String, String> environment = inputParameters.getMap(ENV, String.class, Map.of());
 
-        if (!BASH.equals(languageId)) {
+        if (requiredCapabilities == null) {
             return environment;
         }
 
-        Map<String, String> bashEnvironment = new HashMap<>();
+        Map<String, String> inputEnvironment = new HashMap<>();
 
         for (Map.Entry<String, Object> entry : input.entrySet()) {
             String name = entry.getKey();
@@ -142,15 +141,15 @@ public class ScriptActionDefinition extends AbstractActionDefinitionWrapper {
 
                 Object value = entry.getValue();
 
-                bashEnvironment.put(
+                inputEnvironment.put(
                     INPUT_VARIABLE_PREFIX + name,
                     value == null ? "" : value instanceof String string ? string : JsonUtils.write(value));
             }
         }
 
-        bashEnvironment.putAll(environment);
+        inputEnvironment.putAll(environment);
 
-        return bashEnvironment;
+        return inputEnvironment;
     }
 
     private String defaultTaskRunnerType() {

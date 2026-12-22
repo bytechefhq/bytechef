@@ -111,9 +111,8 @@ class TaskRunnerBootstrapTest {
     }
 
     @Test
-    void testTheInProcessOnlyLanguagesAreNotSupported() {
-        assertThat(TaskRunnerBootstrap.isSupported("ruby")).isFalse();
-        assertThat(TaskRunnerBootstrap.isSupported("java")).isFalse();
+    void testAnUnknownLanguageIsNotSupported() {
+        assertThat(TaskRunnerBootstrap.isSupported("cobol")).isFalse();
         assertThat(TaskRunnerBootstrap.isSupported("R")).isFalse();
     }
 
@@ -125,8 +124,9 @@ class TaskRunnerBootstrapTest {
     }
 
     @Test
-    void testShellNeedsNoBootstrap() {
+    void testAPlainScriptNeedsNoBootstrap() {
         assertThat(TaskRunnerBootstrap.append("shell", "echo hi\n", "process")).isEqualTo("echo hi\n");
         assertThat(TaskRunnerBootstrap.append("bash", "echo hi", "process")).isEqualTo("echo hi\n");
+        assertThat(TaskRunnerBootstrap.append("ruby", "puts 1", "process")).isEqualTo("puts 1\n");
     }
 }

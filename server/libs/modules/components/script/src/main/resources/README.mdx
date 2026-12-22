@@ -192,11 +192,58 @@ A non-zero exit code, including an exception thrown out of `perform`, fails the 
 
 ### Language Support By Runner
 
-The Process, Docker, Kubernetes and AWS Batch runners can only start an interpreter for JavaScript, Python, Bash and shell. Any other language is rejected by the runner's own validation before anything starts, with a message that names the language, for example *"Language 'ruby' cannot be executed by an external task runner."*
+JavaScript and Python run on every runner. Bash and the languages under **Other Languages** run on the Process, Docker, Kubernetes and AWS Batch runners only, so their **Task Runner** select does not list GraalVM, and at least one of those runners has to be enabled before their actions can run.
 
-That check is deliberately not enforced earlier, in the editor: the **Task Runner** select is built from what each enabled runner declares it can do, not from what languages it can run.
+### Other Languages
 
-In the current build this only matters for JavaScript, Python and Bash, the three languages this component's actions ship, and all three run on the external runners. The Ruby, Java and R actions exist in the codebase but are not registered on this component, for reasons unrelated to task runners.
+Each of these actions runs a complete script or program, not a `perform` function:
+
+| Action | Name | Command | Default image |
+| --- | --- | --- | --- |
+| Bun | `bun` | `bun run` | `oven/bun:1.3-alpine` |
+| C# | `csharp` | `dotnet run --file` | `mcr.microsoft.com/dotnet/sdk:10.0` |
+| Deno | `deno` | `deno run --allow-all` | `denoland/deno:2.5.6` |
+| F# | `fsharp` | `dotnet fsi` | `mcr.microsoft.com/dotnet/sdk:10.0` |
+| Go | `go` | `go run` | `golang:1.25-alpine` |
+| Groovy | `groovy` | `groovy` | `groovy:5.0-jdk21` |
+| Java | `java` | `jbang` | `jbangdev/jbang:0.145.0-java-21` |
+| JShell | `jshell` | `jbang` | `jbangdev/jbang:0.145.0-java-21` |
+| Julia | `julia` | `julia` | `julia:1.12` |
+| Kotlin | `kotlin` | `jbang` | `jbangdev/jbang:0.145.0-java-21` |
+| Lua | `lua` | `lua` | `nickblah/lua:5.4-alpine` |
+| Perl | `perl` | `perl` | `perl:5.42-slim` |
+| PHP | `php` | `php` | `php:8.4-cli-alpine` |
+| PowerShell | `powershell` | `pwsh -File` | `mcr.microsoft.com/dotnet/sdk:10.0` |
+| R | `r` | `Rscript` | `r-base:4.5.2` |
+| Ruby | `ruby` | `ruby` | `ruby:3.4-slim` |
+| zx | `zx` | `zx` | `ghcr.io/google/zx:8.8.5` |
+
+They follow the same contract as the **Bash** action:
+
+- Each **Input** value is in the environment variable `INPUT_<name>`: a string as it is, any other value as JSON. All of them are also in the JSON file named by `BYTECHEF_INPUT_FILE`.
+- Connection parameters are in the JSON file named by `BYTECHEF_CONNECTIONS_FILE`.
+- JSON written to `output.json` in the directory named by `BYTECHEF_OUTPUT_DIR` is returned in `vars`.
+- When **Task Runner** is left unset, the action runs on Process if it is enabled, else on Docker, else on the first other enabled runner.
+
+```ruby
+require 'json'
+
+name = ENV['INPUT_name']
+
+puts "Hello, #{name}"
+
+File.write("#{ENV['BYTECHEF_OUTPUT_DIR']}/output.json", JSON.generate({greeted: name}))
+```
+
+Under the Process runner the command must be installed on the server's host; the ByteChef image ships none of them. **Interpreter** replaces the program and keeps its arguments, so `/usr/local/go/bin/go` still runs as `go run`.
+
+A few languages have something to know about:
+
+- **Java**, **Kotlin** and **JShell** run with [JBang](https://www.jbang.dev), so a script can declare Maven dependencies with `//DEPS group:artifact:version`. The Java source is saved as `Main.java`, so its public class must be named `Main`. A Kotlin script downloads the Kotlin compiler on each run in the default image, so it needs network access. The JBang image is published for `amd64` only.
+- **C#** runs a single file with .NET 10 and turns off native AOT, so a script without `#:package` lines needs no network access.
+- **Bun** and **Deno** run TypeScript as well as JavaScript.
+- **zx** has no `zx` command in its image, so the containers start it with `node /zx/build/cli.js`. When you set another **Image**, also set **Entrypoint** to that image's own `zx`.
+- Lua, R, Julia, Java and Kotlin have no JSON library built in. Read `INPUT_<name>` variables instead of the input file, or use an **Image** that has one.
 
 ### The Bash Action
 
@@ -226,7 +273,7 @@ A workflow author can ask for the server's full environment instead, through the
 
 ### Limitations
 
-**Workflow expressions are not evaluated in script source.** A `${…}` written in the **JavaScript Code**, **Python Code** or **Bash Script** field reaches the interpreter exactly as you typed it. A JavaScript template literal such as `` `Hi ${name}` `` is your code, not a workflow expression, and this holds under every runner.
+**Workflow expressions are not evaluated in script source.** A `${…}` written in the **JavaScript Code** or **Python Code** field, or in the script field of any other language, reaches the interpreter exactly as you typed it. A JavaScript template literal such as `` `Hi ${name}` `` is your code, not a workflow expression, and this holds under every runner.
 
 Previously the source was passed through the workflow expression evaluator, and that is a breaking change if you relied on it: a bare `${name}` was substituted whenever the workflow context happened to carry a matching name, and anything more involved, such as `` `Total: ${a + b}` ``, a ternary or a function call, failed the whole task with `Invalid expression`, naming neither the script nor the property. Such a script now runs, and a script that did rely on the substitution receives a literal `${name}` instead of a value.
 

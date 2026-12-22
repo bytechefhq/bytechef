@@ -62,12 +62,6 @@ public class ProcessTaskRunner implements TaskRunner {
 
     private static final Duration DRAIN_GRACE = Duration.ofSeconds(5);
 
-    private static final Map<ExternalLanguage, String> DEFAULT_INTERPRETERS = Map.of(
-        ExternalLanguage.BASH, "bash",
-        ExternalLanguage.JAVASCRIPT, "node",
-        ExternalLanguage.PYTHON, "python3",
-        ExternalLanguage.SHELL, "/bin/sh");
-
     private final ApplicationProperties applicationProperties;
 
     public ProcessTaskRunner(ApplicationProperties applicationProperties) {
@@ -94,8 +88,9 @@ public class ProcessTaskRunner implements TaskRunner {
                 .description(
                     "The program the script or commands file is handed to, such as bash or " +
                         "/usr/local/bin/python3. It must be installed on the server's machine. Defaults " +
-                        "to bash for Bash, node for JavaScript, python3 for Python and /bin/sh for shell " +
-                        "commands, looked up on the server's PATH.")
+                        "to the program for the action's language, such as bash for Bash, node for " +
+                        "JavaScript, python3 for Python, ruby for Ruby and /bin/sh for shell commands, " +
+                        "looked up on the server's PATH.")
                 .required(false));
 
         properties.add(
@@ -134,8 +129,6 @@ public class ProcessTaskRunner implements TaskRunner {
             throw new IllegalArgumentException(
                 "Language '%s' cannot be executed by an external task runner".formatted(languageId));
         }
-
-        resolveInterpreter(request);
     }
 
     @Override
@@ -178,8 +171,11 @@ public class ProcessTaskRunner implements TaskRunner {
         Path sourcePath = workingDirectory.writeSourceFile(
             TaskRunnerBootstrap.sourceFileName(languageId), source);
 
-        ProcessBuilder processBuilder = new ProcessBuilder(
-            resolveInterpreter(request), sourcePath.toString());
+        List<String> command = resolveInterpreter(request);
+
+        command.add(sourcePath.toString());
+
+        ProcessBuilder processBuilder = new ProcessBuilder(command);
 
         processBuilder.directory(
             workingDirectory.getPath()
@@ -355,24 +351,18 @@ public class ProcessTaskRunner implements TaskRunner {
             .getBoolean(INHERIT_ENVIRONMENT, false);
     }
 
-    private static String resolveInterpreter(TaskRunnerRequest request) {
+    private static List<String> resolveInterpreter(TaskRunnerRequest request) {
+        ExternalLanguage externalLanguage = ExternalLanguage.of(request.languageId());
+
+        List<String> command = new ArrayList<>(externalLanguage.getInterpreter());
+
         String interpreter = request.runnerParameters()
             .getString(INTERPRETER);
 
         if (interpreter != null && !interpreter.isBlank()) {
-            return interpreter;
+            command.set(0, interpreter);
         }
 
-        String languageId = request.languageId();
-
-        String defaultInterpreter = DEFAULT_INTERPRETERS.get(ExternalLanguage.of(languageId));
-
-        if (defaultInterpreter == null) {
-            throw new IllegalArgumentException(
-                "The process runner has no default interpreter for language '%s'; set one on the task runner"
-                    .formatted(languageId));
-        }
-
-        return defaultInterpreter;
+        return command;
     }
 }

@@ -17,6 +17,7 @@ import static com.bytechef.platform.component.runner.TaskRunnerConstants.IMAGE;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableValueProperty;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.component.runner.remote.DefaultImages;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
@@ -24,7 +25,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
@@ -56,9 +56,6 @@ record AwsBatchRunnerSettings(
     private static final Pattern BUCKET_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$");
     private static final Duration DEFAULT_COMPLETION_CHECK_INTERVAL = Duration.ofSeconds(5);
     private static final String DEFAULT_FILE_SIDECAR_IMAGE = "curlimages/curl:8.11.1";
-    private static final Map<String, String> DEFAULT_IMAGES = Map.of(
-        "bash", "ubuntu:24.04", "javascript", "node:22-alpine", "js", "node:22-alpine", "python", "python:3.12-slim",
-        "shell", "ubuntu:24.04");
     private static final int DEFAULT_MEMORY = 2048;
     private static final BigDecimal DEFAULT_VCPU = BigDecimal.ONE;
     private static final BigDecimal MIN_MAIN_VCPU = new BigDecimal("0.25");
@@ -74,13 +71,10 @@ record AwsBatchRunnerSettings(
         String image = text(parameters.getString(IMAGE));
 
         if (image == null) {
-            image = DEFAULT_IMAGES.get(languageId);
-        }
-
-        if (image == null) {
-            throw new IllegalArgumentException(
-                "The aws-batch runner has no default image for language '%s'; name one on the task runner"
-                    .formatted(languageId));
+            image = DefaultImages.find(languageId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                    "The aws-batch runner has no default image for language '%s'; name one on the task runner"
+                        .formatted(languageId)));
         }
 
         String jobQueue = jobQueue(parameters);
@@ -141,8 +135,8 @@ record AwsBatchRunnerSettings(
                 .description(
                     "The container image the code runs in, as a registry reference such as " +
                         "ghcr.io/acme/tools:1.4. It must contain the interpreter for the action's " +
-                        "language. Defaults to an official image for the language: Ubuntu for Bash and " +
-                        "shell commands, Node.js for JavaScript and Python for Python.")
+                        "language. Defaults to an image for the language, such as Ubuntu for Bash and " +
+                        "shell commands, Node.js for JavaScript, Python for Python and Ruby for Ruby.")
                 .required(false));
         properties.add(
             array(ENTRYPOINT)

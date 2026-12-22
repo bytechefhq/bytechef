@@ -50,16 +50,31 @@ class ScriptCodeEditorSpringAIAgentSystemMessageTest {
     }
 
     @Test
-    void testCreateSystemMessageRejectsUnknownLanguage() throws Exception {
+    void testCreateSystemMessageDescribesThePlainScriptRuntime() throws Exception {
         Map<String, Object> stateMap = new HashMap<>();
 
         stateMap.put("parameters", Map.of("language", "ruby"));
 
         ScriptCodeEditorSpringAIAgent agent = newAgent();
 
+        SystemMessage systemMessage = agent.createSystemMessage(new State(stateMap), newContexts());
+
+        assertThat(systemMessage.getContent()).contains("The language you have to assist with is Ruby.")
+            .contains("There is no `perform` function")
+            .contains("BYTECHEF_OUTPUT_DIR");
+    }
+
+    @Test
+    void testCreateSystemMessageRejectsUnknownLanguage() throws Exception {
+        Map<String, Object> stateMap = new HashMap<>();
+
+        stateMap.put("parameters", Map.of("language", "cobol"));
+
+        ScriptCodeEditorSpringAIAgent agent = newAgent();
+
         assertThatThrownBy(() -> agent.createSystemMessage(new State(stateMap), newContexts()))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Unexpected value: ruby");
+            .hasMessage("Unexpected value: cobol");
     }
 
     private static ScriptCodeEditorSpringAIAgent newAgent() throws Exception {

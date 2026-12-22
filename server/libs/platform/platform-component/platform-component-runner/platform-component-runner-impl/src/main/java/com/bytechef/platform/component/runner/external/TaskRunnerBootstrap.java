@@ -35,7 +35,7 @@ public final class TaskRunnerBootstrap {
         return switch (ExternalLanguage.of(languageId)) {
             case JAVASCRIPT -> separated + javaScriptBootstrap(runnerType);
             case PYTHON -> separated + pythonBootstrap(runnerType);
-            case BASH, SHELL -> separated;
+            default -> separated;
         };
     }
 
@@ -46,12 +46,9 @@ public final class TaskRunnerBootstrap {
     }
 
     public static String sourceFileName(String languageId) {
-        return switch (ExternalLanguage.of(languageId)) {
-            case JAVASCRIPT -> "script.js";
-            case PYTHON -> "script.py";
-            case BASH -> "script.sh";
-            case SHELL -> "commands.sh";
-        };
+        ExternalLanguage externalLanguage = ExternalLanguage.of(languageId);
+
+        return externalLanguage.getSourceFileName();
     }
 
     @SuppressFBWarnings("VA_FORMAT_STRING_USES_NEWLINE")

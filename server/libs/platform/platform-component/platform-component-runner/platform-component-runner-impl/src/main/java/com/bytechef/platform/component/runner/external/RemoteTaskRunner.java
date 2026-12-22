@@ -70,12 +70,6 @@ public class RemoteTaskRunner implements TaskRunner {
 
     private static final int STDERR_BUFFER_SIZE = 8 * 1024;
 
-    private static final Map<ExternalLanguage, List<String>> DEFAULT_INTERPRETERS = Map.of(
-        ExternalLanguage.BASH, List.of("bash"),
-        ExternalLanguage.JAVASCRIPT, List.of("node"),
-        ExternalLanguage.PYTHON, List.of("python3"),
-        ExternalLanguage.SHELL, List.of("/bin/sh"));
-
     private final RemoteTaskRunnerBackend backend;
     private final ApplicationProperties applicationProperties;
     private final Supplier<String> randomKeySupplier;
@@ -145,8 +139,6 @@ public class RemoteTaskRunner implements TaskRunner {
         }
 
         RemoteTaskRunnerSettings.of(request, limits(), getType());
-
-        resolveInterpreter(request);
 
         backend.validate(request, context);
     }
@@ -396,7 +388,7 @@ public class RemoteTaskRunner implements TaskRunner {
         return new ResolvedKey(new RemoteJobKey(randomKeySupplier.get(), null), false);
     }
 
-    private List<String> resolveInterpreter(TaskRunnerRequest request) {
+    private static List<String> resolveInterpreter(TaskRunnerRequest request) {
         List<String> entrypoint = request.runnerParameters()
             .getList(ENTRYPOINT, String.class, List.of());
 
@@ -404,17 +396,9 @@ public class RemoteTaskRunner implements TaskRunner {
             return entrypoint;
         }
 
-        String languageId = request.languageId();
+        ExternalLanguage externalLanguage = ExternalLanguage.of(request.languageId());
 
-        List<String> defaultInterpreter = DEFAULT_INTERPRETERS.get(ExternalLanguage.of(languageId));
-
-        if (defaultInterpreter == null) {
-            throw new IllegalArgumentException(
-                "The %s runner has no default interpreter for language '%s'; set an entrypoint on the task runner"
-                    .formatted(getType(), languageId));
-        }
-
-        return defaultInterpreter;
+        return externalLanguage.getContainerInterpreter();
     }
 
     private static void checkInputSize(Path path, long maxTransferBytes, String type) throws IOException {
