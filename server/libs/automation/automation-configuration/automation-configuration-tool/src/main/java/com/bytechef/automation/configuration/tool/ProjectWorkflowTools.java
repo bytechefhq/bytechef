@@ -127,13 +127,16 @@ public class ProjectWorkflowTools {
             "with its name, type, label in quotes and validation errors, nested by slot.";
 
     static final String UPDATE_WORKFLOW_OPERATIONS_DESCRIPTION =
-        " To change parameters, or add, replace or remove a task, pass operations instead of definition. Each sets " +
+        " To change parameters, or add, replace or remove a task or cluster element, pass operations instead of " +
+            "definition. Each sets " +
             "parameters of a node (SET_PARAMETERS with values, keyed by path such as \"text\", \"body.id\" or " +
             "\"items[0].name\"), deletes them (DELETE_PARAMETERS with paths), removes a task or cluster element with " +
-            "everything nested in it (REMOVE_NODE), or adds or replaces a task (PUT_TASK with task). A new task goes " +
-            "to the end or to position, and gets a name when it has none; created returns the names. A replaced " +
-            "task keeps its place and the nested tasks and cluster elements you leave out. To move a task, remove it " +
-            "and put it again. Change or remove the references to a removed node in the same call. You do not need " +
+            "everything nested in it (REMOVE_NODE), adds or replaces a task (PUT_TASK with task), or adds or " +
+            "replaces a cluster element, such as the model or a tool of an AI agent (PUT_CLUSTER_ELEMENT with node, " +
+            "clusterElementType and element). A new task goes to the end or to position. A new node gets a name when " +
+            "it has none; created returns the names. A replaced node keeps its place and the nested tasks and " +
+            "cluster elements you leave out. To move a node, remove it and put it again. Change or remove the references to a removed node in the same call. You do not need "
+            +
             "the definition for that, only the node names and the version, which getWorkflow returns with view " +
             "OUTLINE. Pass definition for every other change. If one operation fails, nothing is saved.";
     static final String OPERATIONS_DESCRIPTION =

@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.configuration.facade;
 
+import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.TaskPosition;
@@ -37,6 +38,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -45,13 +47,13 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Replaces and adds tasks in a workflow definition. One instance serves one edit.
+ * Replaces and adds tasks and cluster elements in a workflow definition. One instance serves one edit.
  *
  * @author Ivica Cardic
  */
-final class TaskWriter {
+final class NodeWriter {
 
-    private static final Logger log = LoggerFactory.getLogger(TaskWriter.class);
+    private static final Logger log = LoggerFactory.getLogger(NodeWriter.class);
 
     private static final String CLUSTER_ELEMENTS = "clusterElements";
     private static final String LABEL = "label";
@@ -61,6 +63,7 @@ final class TaskWriter {
     private static final String PARAMETERS = "parameters";
     private static final String TYPE = "type";
 
+    private final ClusterElementPlacement clusterElementPlacement;
     private final ComponentDefinitionService componentDefinitionService;
     private final ObjectNode definitionObjectNode;
     private final NodeNames nodeNames;
@@ -68,11 +71,12 @@ final class TaskWriter {
     private final TaskDispatcherDefinitionService taskDispatcherDefinitionService;
     private final TaskPlacement taskPlacement;
 
-    TaskWriter(
+    NodeWriter(
         ObjectNode definitionObjectNode, NodeNames nodeNames, NodeRemover nodeRemover,
         ComponentDefinitionService componentDefinitionService,
         TaskDispatcherDefinitionService taskDispatcherDefinitionService) {
 
+        this.clusterElementPlacement = new ClusterElementPlacement(componentDefinitionService);
         this.componentDefinitionService = componentDefinitionService;
         this.definitionObjectNode = definitionObjectNode;
         this.nodeNames = nodeNames;
@@ -86,9 +90,9 @@ final class TaskWriter {
      *
      * @return the nodes the given task brought, the task first
      */
-    List<WorkflowNode> put(ObjectNode taskObjectNode, @Nullable TaskPosition taskPosition) {
+    List<WorkflowNode> putTask(ObjectNode taskObjectNode, @Nullable TaskPosition taskPosition) {
         removeNullFields(taskObjectNode);
-        checkNodes(taskObjectNode);
+        checkNodes(taskObjectNode, WorkflowNodeKind.TASK);
 
         Map<String, WorkflowNodeLocation> locations = WorkflowNodes.locations(definitionObjectNode);
 
@@ -107,7 +111,8 @@ final class TaskWriter {
         }
 
         if (workflowNode.kind() == WorkflowNodeKind.CLUSTER_ELEMENT) {
-            throw new IllegalArgumentException("'" + name + "' is a cluster element, not a task");
+            throw new IllegalArgumentException(
+                "'" + name + "' is a cluster element, not a task; use PUT_CLUSTER_ELEMENT");
         }
 
         if (taskPosition != null) {
@@ -115,7 +120,56 @@ final class TaskWriter {
                 "'" + name + "' already exists; a replaced task keeps its place, so leave out position");
         }
 
-        return replace((ObjectNode) workflowNode.jsonNode(), taskObjectNode);
+        return replace((ObjectNode) workflowNode.jsonNode(), taskObjectNode, WorkflowNodeKind.TASK);
+    }
+
+    /**
+     * Replaces the cluster element of the same name, or adds the element to the slot when there is none.
+     *
+     * @return the nodes the given element brought, the element first
+     */
+    List<WorkflowNode> putClusterElement(String ownerName, String slotName, ObjectNode elementObjectNode) {
+        removeNullFields(elementObjectNode);
+        checkNodes(elementObjectNode, WorkflowNodeKind.CLUSTER_ELEMENT);
+
+        WorkflowNode ownerNode = WorkflowNodes.locate(definitionObjectNode, ownerName);
+
+        ClusterElementType clusterElementType = clusterElementPlacement.getClusterElementType(ownerNode, slotName);
+        Map<String, WorkflowNodeLocation> locations = WorkflowNodes.locations(definitionObjectNode);
+        String name = getText(elementObjectNode, NAME);
+
+        WorkflowNodeLocation workflowNodeLocation = locations.get(name);
+
+        if (workflowNodeLocation == null) {
+            clusterElementPlacement.checkFree(ownerNode, clusterElementType);
+
+            prepareNewNodes(elementObjectNode, WorkflowNodeKind.CLUSTER_ELEMENT);
+
+            clusterElementPlacement.insert(ownerNode, clusterElementType, elementObjectNode);
+
+            return WorkflowNodes.nodesOf(elementObjectNode, WorkflowNodeKind.CLUSTER_ELEMENT);
+        }
+
+        WorkflowNode workflowNode = workflowNodeLocation.workflowNode();
+
+        if (workflowNode.kind() == WorkflowNodeKind.TRIGGER) {
+            throw new IllegalArgumentException("'" + name + "' is a trigger, not a cluster element");
+        }
+
+        if (workflowNode.kind() == WorkflowNodeKind.TASK) {
+            throw new IllegalArgumentException("'" + name + "' is a task, not a cluster element; use PUT_TASK");
+        }
+
+        JsonNode currentOwnerJsonNode = workflowNodeLocation.ownerJsonNode();
+
+        if (currentOwnerJsonNode != ownerNode.jsonNode() || !slotName.equals(workflowNodeLocation.slotName())) {
+            throw new IllegalArgumentException(
+                "'" + name + "' is in '" + workflowNodeLocation.slotName() + "' of '" +
+                    getText(currentOwnerJsonNode, NAME) + "'; to move it, remove it first");
+        }
+
+        return replace(
+            (ObjectNode) workflowNode.jsonNode(), elementObjectNode, WorkflowNodeKind.CLUSTER_ELEMENT);
     }
 
     /**
@@ -148,19 +202,25 @@ final class TaskWriter {
     }
 
     private List<WorkflowNode> add(ObjectNode taskObjectNode, @Nullable TaskPosition taskPosition) {
-        List<WorkflowNode> workflowNodes = WorkflowNodes.nodesOf(taskObjectNode);
-
-        nameNodes(workflowNodes);
-        completeNodes(workflowNodes);
+        prepareNewNodes(taskObjectNode, WorkflowNodeKind.TASK);
 
         taskPlacement.insert(taskObjectNode, taskPosition);
 
-        return WorkflowNodes.nodesOf(taskObjectNode);
+        return WorkflowNodes.nodesOf(taskObjectNode, WorkflowNodeKind.TASK);
     }
 
-    private List<WorkflowNode> replace(ObjectNode previousObjectNode, ObjectNode taskObjectNode) {
-        List<WorkflowNode> previousNodes = WorkflowNodes.nodesOf(previousObjectNode);
-        List<WorkflowNode> givenNodes = WorkflowNodes.nodesOf(taskObjectNode);
+    private void prepareNewNodes(ObjectNode nodeObjectNode, WorkflowNodeKind workflowNodeKind) {
+        List<WorkflowNode> workflowNodes = WorkflowNodes.nodesOf(nodeObjectNode, workflowNodeKind);
+
+        nameNodes(workflowNodes);
+        completeNodes(workflowNodes);
+    }
+
+    private List<WorkflowNode> replace(
+        ObjectNode previousObjectNode, ObjectNode nodeObjectNode, WorkflowNodeKind workflowNodeKind) {
+
+        List<WorkflowNode> previousNodes = WorkflowNodes.nodesOf(previousObjectNode, workflowNodeKind);
+        List<WorkflowNode> givenNodes = WorkflowNodes.nodesOf(nodeObjectNode, workflowNodeKind);
 
         List<Replacement> replacements = getReplacements(previousNodes, givenNodes);
 
@@ -168,11 +228,11 @@ final class TaskWriter {
             if (replacement.sameType()) {
                 keepFields(replacement.previousObjectNode(), replacement.objectNode());
             } else {
-                keepFieldsOfOtherType(replacement.previousObjectNode(), replacement.objectNode());
+                keepFieldsOfOtherType(replacement);
             }
         }
 
-        List<WorkflowNode> remainingNodes = WorkflowNodes.nodesOf(taskObjectNode);
+        List<WorkflowNode> remainingNodes = WorkflowNodes.nodesOf(nodeObjectNode, workflowNodeKind);
 
         checkTypeChanges(replacements, getNames(remainingNodes));
 
@@ -214,9 +274,9 @@ final class TaskWriter {
             }
         }
 
-        writeFields(taskObjectNode, previousObjectNode);
+        writeFields(nodeObjectNode, previousObjectNode);
 
-        return WorkflowNodes.nodesOf(previousObjectNode)
+        return WorkflowNodes.nodesOf(previousObjectNode, workflowNodeKind)
             .stream()
             .filter(
                 workflowNode -> workflowNode.jsonNode() == previousObjectNode ||
@@ -243,7 +303,7 @@ final class TaskWriter {
 
                     replacements.add(
                         new Replacement(
-                            previousObjectNode, givenObjectNode,
+                            previousObjectNode, givenObjectNode, givenNode.kind(),
                             getText(previousObjectNode, TYPE).equals(getText(givenObjectNode, TYPE)),
                             NodeRemover.ROUTING_PARAMETERS.stream()
                                 .filter(parametersJsonNode::has)
@@ -263,7 +323,8 @@ final class TaskWriter {
                 continue;
             }
 
-            Set<String> droppedNames = getNames(WorkflowNodes.nodesOf(replacement.previousObjectNode()));
+            Set<String> droppedNames = getNames(
+                WorkflowNodes.nodesOf(replacement.previousObjectNode(), replacement.workflowNodeKind()));
 
             droppedNames.removeAll(remainingNames);
 
@@ -286,7 +347,7 @@ final class TaskWriter {
             }
         }
 
-        keepClusterElements(previousObjectNode, taskObjectNode);
+        keepClusterElements(previousObjectNode, taskObjectNode, slotName -> true);
 
         JsonNode previousParametersJsonNode = previousObjectNode.path(PARAMETERS);
         JsonNode parametersJsonNode = taskObjectNode.path(PARAMETERS);
@@ -316,17 +377,28 @@ final class TaskWriter {
         }
     }
 
-    private static void keepFieldsOfOtherType(ObjectNode previousObjectNode, ObjectNode taskObjectNode) {
+    private void keepFieldsOfOtherType(Replacement replacement) {
+        ObjectNode previousObjectNode = replacement.previousObjectNode();
+        ObjectNode taskObjectNode = replacement.objectNode();
+
         for (String keptName : List.of(LABEL, "description")) {
             JsonNode previousJsonNode = previousObjectNode.get(keptName);
 
-            if (previousJsonNode != null && !taskObjectNode.has(keptName)) {
+            if (previousJsonNode != null && !taskObjectNode.has(keptName) &&
+                !(keptName.equals(LABEL) && hasDefaultLabel(replacement))) {
+
                 taskObjectNode.set(keptName, previousJsonNode);
             }
         }
 
         if (isSameComponent(getText(previousObjectNode, TYPE), getText(taskObjectNode, TYPE))) {
-            keepClusterElements(previousObjectNode, taskObjectNode);
+            String name = getText(taskObjectNode, NAME);
+
+            WorkflowNode workflowNode = new WorkflowNode(name, replacement.workflowNodeKind(), name, taskObjectNode);
+
+            keepClusterElements(
+                previousObjectNode, taskObjectNode,
+                slotName -> clusterElementPlacement.hasSlot(workflowNode, slotName));
         }
 
         JsonNode nodePositionJsonNode = previousObjectNode.path(METADATA)
@@ -340,19 +412,32 @@ final class TaskWriter {
         }
     }
 
-    private static void keepClusterElements(ObjectNode previousObjectNode, ObjectNode taskObjectNode) {
+    private boolean hasDefaultLabel(Replacement replacement) {
+        ObjectNode previousObjectNode = replacement.previousObjectNode();
+
+        String previousName = getText(previousObjectNode, NAME);
+
+        String title = getTitle(
+            new WorkflowNode(previousName, replacement.workflowNodeKind(), previousName, previousObjectNode));
+
+        return getText(previousObjectNode, LABEL).equals(title);
+    }
+
+    private static void keepClusterElements(
+        ObjectNode previousObjectNode, ObjectNode taskObjectNode, Predicate<String> slotNamePredicate) {
+
         if (!(previousObjectNode.get(CLUSTER_ELEMENTS) instanceof ObjectNode previousClusterElementsObjectNode)) {
             return;
         }
 
-        if (!(taskObjectNode.get(CLUSTER_ELEMENTS) instanceof ObjectNode clusterElementsObjectNode)) {
-            taskObjectNode.set(CLUSTER_ELEMENTS, previousClusterElementsObjectNode);
-
-            return;
-        }
+        ObjectNode clusterElementsObjectNode =
+            taskObjectNode.get(CLUSTER_ELEMENTS) instanceof ObjectNode givenObjectNode
+                ? givenObjectNode : taskObjectNode.putObject(CLUSTER_ELEMENTS);
 
         for (Map.Entry<String, JsonNode> entry : previousClusterElementsObjectNode.properties()) {
-            if (!clusterElementsObjectNode.hasNonNull(entry.getKey())) {
+            String slotName = entry.getKey();
+
+            if (!clusterElementsObjectNode.hasNonNull(slotName) && slotNamePredicate.test(slotName)) {
                 clusterElementsObjectNode.set(entry.getKey(), entry.getValue());
             }
         }
@@ -462,16 +547,18 @@ final class TaskWriter {
         }
     }
 
-    private static void checkNodes(ObjectNode taskObjectNode) {
-        checkNode(taskObjectNode, WorkflowNodeKind.TASK, "the task", "task");
+    private static void checkNodes(ObjectNode nodeObjectNode, WorkflowNodeKind workflowNodeKind) {
+        String fieldName = workflowNodeKind == WorkflowNodeKind.TASK ? "task" : "element";
 
-        String taskName = getText(taskObjectNode, NAME);
+        checkNode(nodeObjectNode, workflowNodeKind, "the " + fieldName, fieldName);
 
-        String taskDescription = taskName.isBlank() ? "the task" : "'" + taskName + "'";
-        List<WorkflowNode> workflowNodes = WorkflowNodes.nodesOf(taskObjectNode);
+        String name = getText(nodeObjectNode, NAME);
+
+        String nodeDescription = name.isBlank() ? "the " + fieldName : "'" + name + "'";
+        List<WorkflowNode> workflowNodes = WorkflowNodes.nodesOf(nodeObjectNode, workflowNodeKind);
 
         for (WorkflowNode workflowNode : workflowNodes.subList(1, workflowNodes.size())) {
-            String description = "a node nested in " + taskDescription;
+            String description = "a node nested in " + nodeDescription;
 
             checkNode((ObjectNode) workflowNode.jsonNode(), workflowNode.kind(), description, description);
         }
@@ -489,7 +576,8 @@ final class TaskWriter {
 
         if (type.isBlank()) {
             throw new IllegalArgumentException(
-                (typelessDescription.equals("task") || name.isBlank() ? typelessDescription : description) +
+                (!typelessDescription.equals(namelessDescription) || name.isBlank() ? typelessDescription : description)
+                    +
                     " needs type");
         }
 
@@ -562,7 +650,7 @@ final class TaskWriter {
 
     private static boolean isListOfLists(JsonNode jsonNode) {
         return jsonNode.isArray() && jsonNode.valueStream()
-            .allMatch(TaskWriter::isListOfObjects);
+            .allMatch(NodeWriter::isListOfObjects);
     }
 
     private static boolean isListOfCases(JsonNode jsonNode) {
@@ -597,6 +685,7 @@ final class TaskWriter {
     }
 
     private record Replacement(
-        ObjectNode previousObjectNode, ObjectNode objectNode, boolean sameType, List<String> givenRoutingParameters) {
+        ObjectNode previousObjectNode, ObjectNode objectNode, WorkflowNodeKind workflowNodeKind, boolean sameType,
+        List<String> givenRoutingParameters) {
     }
 }

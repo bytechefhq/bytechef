@@ -23,6 +23,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.platform.component.domain.ActionDefinition;
 import com.bytechef.platform.component.domain.ArrayProperty;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
@@ -39,6 +40,7 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.DeleteParameters;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade.PutClusterElement;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.PutTask;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.RemoveNode;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.SetParameters;
@@ -123,6 +125,27 @@ class WorkflowEditFacadeTest {
                     "tools": [{"name": "slackTool_1", "type": "slack/v1/sendMessage",
                         "parameters": {"channel": "A", "thread": "1"}}]
                 }}
+            ]
+        }
+        """;
+
+    private static final String AGENT_DEFINITION = """
+        {
+            "triggers": [{"name": "trigger_1", "type": "aiAgent/v1/newMessage"}],
+            "tasks": [
+                {"name": "slack_2", "type": "slack/v1/sendChannelMessage"},
+                {"name": "loop_1", "type": "loop/v1", "parameters": {"iteratee": [
+                    {"name": "aiAgent_1", "type": "aiAgent/v1/chat", "clusterElements": {
+                        "model": {"label": "OpenAI", "name": "model_1", "type": "openAi/v1/model",
+                            "parameters": {"model": "old"}},
+                        "tools": [
+                            {"label": "Team chat", "name": "slack_1", "type": "slack/v1/sendMessage",
+                                "metadata": {"ui": {"nodePosition": {"x": 1}}},
+                                "parameters": {"channel": "A", "text": "t"}},
+                            {"name": "gate_1", "type": "aiAgentUtils/v1/approvalGate", "clusterElements": {
+                                "tools": [{"name": "jira_1", "type": "jira/v1/createIssue"}]}}
+                        ]}}
+                ]}}
             ]
         }
         """;
@@ -1114,7 +1137,8 @@ class WorkflowEditFacadeTest {
     @Test
     void testRefusesANameOfATriggerOrClusterElement() {
         assertRefused(
-            "operations[0]: 'model_1' is a cluster element, not a task", put("{'name': 'model_1', 'type': 'a/v1/b'}"));
+            "operations[0]: 'model_1' is a cluster element, not a task; use PUT_CLUSTER_ELEMENT",
+            put("{'name': 'model_1', 'type': 'a/v1/b'}"));
         assertRefused(
             "operations[0]: 'trigger_1' is a trigger, not a task", put("{'name': 'trigger_1', 'type': 'a/v1/b'}"));
     }
@@ -1636,6 +1660,473 @@ class WorkflowEditFacadeTest {
 
     private static String task(String name) {
         return "{\"name\": \"%s\", \"type\": \"logger/v1/info\"}".formatted(name);
+    }
+
+    @Test
+    void testAddsAnElementToAListSlot() {
+        stubClusterRoots();
+
+        WorkflowEditResult workflowEditResult = edit(
+            AGENT_DEFINITION, putElement("aiAgent_1", "tools", "{'name': 'gmail_1', 'type': 'gmail/v1/sendEmail'}"));
+
+        assertThat(names(slot(workflowEditResult, "aiAgent_1", "tools"))).containsExactly("slack_1", "gate_1",
+            "gmail_1");
+        assertThat(workflowEditResult.created()).containsExactly("gmail_1");
+        assertThat(workflowEditResult.changed()).isEmpty();
+        assertThat(workflowEditResult.removed()).isEmpty();
+        assertThat(workflowEditResult.modified()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", ", 'clusterElements': null", ", 'clusterElements': {}", ", 'clusterElements': {'tools': null}",
+        ", 'clusterElements': {'tools': []}"
+    })
+    void testCreatesTheSlotsThatAreMissing(String clusterElements) {
+        stubClusterRoots();
+
+        WorkflowEditResult workflowEditResult = edit(
+            tasks("{'name': 'aiAgent_1', 'type': 'aiAgent/v1/chat'" + clusterElements + "}"),
+            putElement("aiAgent_1", "tools", "{'name': 'slack_1', 'type': 'slack/v1/sendMessage'}"),
+            putElement("aiAgent_1", "model", "{'name': 'model_1', 'type': 'openAi/v1/model'}"));
+
+        assertThat(slot(workflowEditResult, "aiAgent_1", "tools")
+            .isArray()).isTrue();
+        assertThat(names(slot(workflowEditResult, "aiAgent_1", "tools"))).containsExactly("slack_1");
+        assertThat(slot(workflowEditResult, "aiAgent_1", "model")
+            .path("name")
+            .asString()).isEqualTo("model_1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "null", "{}", "[]"
+    })
+    void testFillsAnEmptySingleSlot(String empty) {
+        stubClusterRoots();
+
+        WorkflowEditResult workflowEditResult = edit(
+            tasks("{'name': 'aiAgent_1', 'type': 'aiAgent/v1/chat', 'clusterElements': {'model': " + empty + "}}"),
+            putElement("aiAgent_1", "model", "{'name': 'model_1', 'type': 'openAi/v1/model'}"));
+
+        assertThat(slot(workflowEditResult, "aiAgent_1", "model")
+            .path("name")
+            .asString()).isEqualTo("model_1");
+    }
+
+    @Test
+    void testKeepsAnElementThatSitsInAListSlotWithoutAList() {
+        stubClusterRoots();
+
+        WorkflowEditResult workflowEditResult = edit(
+            tasks(
+                "{'name': 'aiAgent_1', 'type': 'aiAgent/v1/chat', 'clusterElements': {'tools': {'name': 'a_1', " +
+                    "'type': 'a/v1/b'}}}"),
+            putElement("aiAgent_1", "tools", "{'name': 'slack_1', 'type': 'slack/v1/sendMessage'}"));
+
+        assertThat(names(slot(workflowEditResult, "aiAgent_1", "tools"))).containsExactly("a_1", "slack_1");
+    }
+
+    @Test
+    void testAddsAnElementToANestedRoot() {
+        stubClusterRoots();
+
+        WorkflowEditResult workflowEditResult = edit(
+            AGENT_DEFINITION, putElement("gate_1", "tools", "{'name': 'gmail_1', 'type': 'gmail/v1/sendEmail'}"));
+
+        assertThat(names(slot(workflowEditResult, "gate_1", "tools"))).containsExactly("jira_1", "gmail_1");
+        assertThat(workflowEditResult.created()).containsExactly("gmail_1");
+    }
+
+    @Test
+    void testReplacesAnElementInItsPlace() {
+        stubClusterRoots();
+
+        WorkflowEditResult workflowEditResult = edit(
+            AGENT_DEFINITION,
+            putElement(
+                "aiAgent_1", "tools",
+                "{'name': 'slack_1', 'type': 'slack/v1/sendMessage', 'parameters': {'channel': 'B'}}"));
+
+        assertThat(names(slot(workflowEditResult, "aiAgent_1", "tools"))).containsExactly("slack_1", "gate_1");
+        assertThat(slot(workflowEditResult, "aiAgent_1", "tools")
+            .get(0)).isEqualTo(
+                JsonUtils.readTree(
+                    json(
+                        "{'label': 'Team chat', 'name': 'slack_1', 'type': 'slack/v1/sendMessage', " +
+                            "'metadata': {'ui': {'nodePosition': {'x': 1}}}, 'parameters': {'channel': 'B'}}")));
+        assertThat(workflowEditResult.changed()).containsExactly("slack_1");
+        assertThat(workflowEditResult.created()).isEmpty();
+    }
+
+    @Test
+    void testKeepsTheElementsAReplacedElementHolds() {
+        stubClusterRoots();
+
+        WorkflowEditResult workflowEditResult = edit(
+            AGENT_DEFINITION,
+            putElement(
+                "aiAgent_1", "tools",
+                "{'name': 'gate_1', 'type': 'aiAgentUtils/v1/approvalGate', 'parameters': {'note': 1}}"));
+
+        assertThat(names(slot(workflowEditResult, "gate_1", "tools"))).containsExactly("jira_1");
+        assertThat(workflowEditResult.changed()).containsExactly("gate_1");
+        assertThat(workflowEditResult.removed()).isEmpty();
+    }
+
+    @Test
+    void testSwapsTheModelUnderTheSameName() {
+        stubClusterRoots();
+        stubComponentTitle("openAi", "OpenAI");
+        stubComponentTitle("anthropic", "Anthropic");
+
+        WorkflowEditResult workflowEditResult = edit(
+            AGENT_DEFINITION,
+            putElement(
+                "aiAgent_1", "model",
+                "{'name': 'model_1', 'type': 'anthropic/v1/model', 'parameters': {'model': 'new'}}"));
+
+        assertThat(slot(workflowEditResult, "aiAgent_1", "model")).isEqualTo(
+            JsonUtils.readTree(
+                json(
+                    "{'label': 'Anthropic', 'name': 'model_1', 'type': 'anthropic/v1/model', " +
+                        "'parameters': {'model': 'new'}}")));
+        assertThat(workflowEditResult.changed()).containsExactly("model_1");
+    }
+
+    @Test
+    void testKeepsALabelTheUserGaveWhenTheTypeChanges() {
+        stubClusterRoots();
+        stubComponentTitle("slack", "Slack");
+        stubComponentTitle("gmail", "Gmail");
+
+        WorkflowEditResult workflowEditResult = edit(
+            AGENT_DEFINITION, putElement("aiAgent_1", "tools", "{'name': 'slack_1', 'type': 'gmail/v1/sendEmail'}"));
+
+        assertThat(slot(workflowEditResult, "aiAgent_1", "tools")
+            .get(0)
+            .get("label")
+            .asString()).isEqualTo("Team chat");
+    }
+
+    @Test
+    void testDropsADefaultLabelWhenTheTypeOfATaskChanges() {
+        stubComponentTitle("slack", "Slack");
+        stubComponentTitle("gmail", "Gmail");
+
+        WorkflowEditResult workflowEditResult = edit(
+            tasks("{'label': 'Slack', 'name': 'a_1', 'type': 'slack/v1/send'}"),
+            put("{'name': 'a_1', 'type': 'gmail/v1/send'}"));
+
+        assertThat(tasksOf(workflowEditResult).get(0)
+            .get("label")
+            .asString()).isEqualTo("Gmail");
+    }
+
+    @Test
+    void testRefusesASecondElementInASingleSlot() {
+        stubClusterRoots();
+
+        String message = "operations[0]: 'model' of 'aiAgent_1' already holds 'model_1'; put it under that name to " +
+            "replace it";
+
+        assertEditRefused(message, putElement("aiAgent_1", "model", "{'name': 'model_2', 'type': 'openAi/v1/model'}"));
+        assertEditRefused(message, putElement("aiAgent_1", "model", "{'type': 'openAi/v1/model'}"));
+    }
+
+    @Test
+    void testRefusesToReplaceAnElementWithoutAName() {
+        stubClusterRoots();
+
+        assertThatThrownBy(
+            () -> edit(
+                tasks(
+                    "{'name': 'aiAgent_1', 'type': 'aiAgent/v1/chat', " +
+                        "'clusterElements': {'model': {'type': 'openAi/v1/model'}}}"),
+                putElement("aiAgent_1", "model", "{'type': 'openAi/v1/model'}")))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(
+                        "operations[0]: 'model' of 'aiAgent_1' holds an element without a name, which only the " +
+                            "complete definition can replace");
+    }
+
+    @Test
+    void testRefusesATypeOfTheSameComponentWithoutTheFilledSlot() {
+        stubClusterRoots();
+
+        assertEditRefused(
+            "operations[0]: changing the type of 'gate_1' would drop 'jira_1'; remove them first",
+            putElement("aiAgent_1", "tools", "{'name': 'gate_1', 'type': 'aiAgentUtils/v1/todoWriteTool'}"));
+    }
+
+    @Test
+    void testKeepsTheSlotsATaskTypeOfTheSameComponentHas() {
+        stubClusterRoots();
+
+        String store = "{'name': 'store_1', 'type': 'pgVector/v1/load', 'clusterElements': {" +
+            "'embedding': {'name': 'embedding_1', 'type': 'openAi/v1/embedding'}%s}}";
+
+        WorkflowEditResult workflowEditResult = edit(
+            tasks(store.formatted(", 'documentReader': null")),
+            put("{'name': 'store_1', 'type': 'pgVector/v1/search'}"));
+
+        assertThat(slot(workflowEditResult, "store_1", "embedding")
+            .path("name")
+            .asString()).isEqualTo("embedding_1");
+
+        assertThatThrownBy(
+            () -> edit(
+                tasks(store.formatted(", 'documentReader': {'name': 'reader_1', 'type': 'pdf/v1/reader'}")),
+                put("{'name': 'store_1', 'type': 'pgVector/v1/search'}")))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(
+                        "operations[0]: changing the type of 'store_1' would drop 'reader_1'; remove them first");
+    }
+
+    @Test
+    void testRefusesAnUnknownSlot() {
+        stubClusterRoots();
+
+        assertEditRefused(
+            "operations[0]: 'aiAgent_1' has no cluster element type 'tool'; it has model, tools",
+            putElement("aiAgent_1", "tool", "{'type': 'slack/v1/sendMessage'}"));
+        assertEditRefused(
+            "operations[0]: 'gate_1' has no cluster element type 'model'; it has approvalChannels, tools",
+            putElement("gate_1", "model", "{'type': 'openAi/v1/model'}"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "search,embedding", "load,'documentReader, embedding'", "other,'documentReader, embedding'"
+    })
+    void testOffersTheSlotsOfTheAction(String action, String slots) {
+        stubClusterRoots();
+
+        assertThatThrownBy(
+            () -> edit(
+                tasks("{'name': 'store_1', 'type': 'pgVector/v1/%s'}".formatted(action)),
+                putElement("store_1", "x", "{'type': 'a/v1/b'}")))
+                    .hasMessage(
+                        "operations[0]: 'store_1' has no cluster element type 'x'; it has " + slots);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "slack_1", "slack_2", "loop_1", "trigger_1"
+    })
+    void testRefusesANodeWithoutClusterElements(String nodeName) {
+        stubClusterRoots();
+        stubComponentTitle("slack", "Slack");
+
+        assertEditRefused(
+            "operations[0]: '" + nodeName + "' takes no cluster elements",
+            putElement(nodeName, "tools", "{'type': 'gmail/v1/sendEmail'}"));
+    }
+
+    @Test
+    void testRefusesANodeWhoseDefinitionCannotBeRead() {
+        assertEditRefused(
+            "operations[0]: the definition of 'aiAgent_1' could not be read, so its cluster element types are unknown",
+            putElement("aiAgent_1", "tools", "{'type': 'gmail/v1/sendEmail'}"));
+    }
+
+    @Test
+    void testRefusesToMoveAnElement() {
+        stubClusterRoots();
+
+        assertEditRefused(
+            "operations[0]: 'slack_1' is in 'tools' of 'aiAgent_1'; to move it, remove it first",
+            putElement("gate_1", "tools", "{'name': 'slack_1', 'type': 'slack/v1/sendMessage'}"));
+        assertEditRefused(
+            "operations[0]: 'model_1' is in 'model' of 'aiAgent_1'; to move it, remove it first",
+            putElement("aiAgent_1", "tools", "{'name': 'model_1', 'type': 'openAi/v1/model'}"));
+    }
+
+    @Test
+    void testRefusesANameOfATaskOrTrigger() {
+        stubClusterRoots();
+
+        assertEditRefused(
+            "operations[0]: 'slack_2' is a task, not a cluster element; use PUT_TASK",
+            putElement("aiAgent_1", "tools", "{'name': 'slack_2', 'type': 'slack/v1/sendMessage'}"));
+        assertEditRefused(
+            "operations[0]: 'trigger_1' is a trigger, not a cluster element",
+            putElement("aiAgent_1", "tools", "{'name': 'trigger_1', 'type': 'slack/v1/sendMessage'}"));
+    }
+
+    @Test
+    void testRefusesABadElement() {
+        stubClusterRoots();
+
+        assertEditRefused(
+            "operations[0]: element needs type", putElement("aiAgent_1", "tools", "{'name': 'slack_9'}"));
+        assertEditRefused(
+            "operations[0]: parameters of the element must be an object",
+            putElement("aiAgent_1", "tools", "{'type': 'slack/v1/sendMessage', 'parameters': 'x'}"));
+        assertEditRefused(
+            "operations[0]: a node nested in the element needs type",
+            putElement(
+                "aiAgent_1", "tools",
+                "{'type': 'aiAgentUtils/v1/approvalGate', 'clusterElements': {'tools': [{'label': 'x'}]}}"));
+        assertEditRefused(
+            "operations[0]: the name 'slack_2' is already used",
+            putElement(
+                "aiAgent_1", "tools",
+                "{'type': 'aiAgentUtils/v1/approvalGate', 'clusterElements': {'tools': [{'name': 'slack_2', " +
+                    "'type': 'slack/v1/sendMessage'}]}}"));
+        assertEditRefused(
+            "operations[0]: node 'aiAgent_2' not found; did you mean 'aiAgent_1'?",
+            putElement("aiAgent_2", "tools", "{'type': 'slack/v1/sendMessage'}"));
+    }
+
+    @Test
+    void testNamesAndLabelsTheElement() {
+        stubClusterRoots();
+        stubComponentTitle("slack", "Slack");
+
+        WorkflowEditResult workflowEditResult = edit(
+            AGENT_DEFINITION,
+            putElement(
+                "aiAgent_1", "tools",
+                "{'type': 'aiAgentUtils/v1/approvalGate', 'clusterElements': {'tools': [{'type': " +
+                    "'slack/v1/sendMessage'}]}}"),
+            putElement("aiAgent_1", "tools", "{'type': 'slack/v1/sendMessage'}"));
+
+        assertThat(workflowEditResult.created()).containsExactly("aiAgentUtils_1", "slack_3", "slack_4");
+        assertThat(slot(workflowEditResult, "aiAgent_1", "tools")
+            .get(3)).isEqualTo(
+                JsonUtils.readTree(json("{'type': 'slack/v1/sendMessage', 'name': 'slack_4', 'label': 'Slack'}")));
+    }
+
+    @Test
+    void testDoesNotGenerateANameALaterElementBrings() {
+        stubClusterRoots();
+
+        assertThat(
+            edit(
+                AGENT_DEFINITION, putElement("aiAgent_1", "tools", "{'type': 'slack/v1/sendMessage'}"),
+                putElement("aiAgent_1", "tools", "{'name': 'slack_3', 'type': 'slack/v1/sendMessage'}")).created())
+                    .containsExactly("slack_4", "slack_3");
+    }
+
+    @Test
+    void testWrapsAToolInAGateInOneCall() {
+        stubClusterRoots();
+
+        WorkflowEditResult workflowEditResult = edit(
+            AGENT_DEFINITION, new RemoveNode("slack_1"),
+            putElement("aiAgent_1", "tools", "{'name': 'gate_2', 'type': 'aiAgentUtils/v1/approvalGate'}"),
+            putElement(
+                "gate_2", "tools",
+                "{'name': 'slack_1', 'type': 'slack/v1/sendMessage', 'parameters': {'channel': 'A'}}"));
+
+        assertThat(names(slot(workflowEditResult, "aiAgent_1", "tools"))).containsExactly("gate_1", "gate_2");
+        assertThat(names(slot(workflowEditResult, "gate_2", "tools"))).containsExactly("slack_1");
+        assertThat(workflowEditResult.created()).containsExactly("gate_2");
+        assertThat(workflowEditResult.changed()).containsExactly("slack_1");
+        assertThat(workflowEditResult.removed()).isEmpty();
+    }
+
+    @Test
+    void testAppliesLaterOperationsToThePutElement() {
+        stubClusterRoots();
+
+        WorkflowEditResult workflowEditResult = edit(
+            AGENT_DEFINITION, new SetParameters("slack_1", Map.of("channel", "1")),
+            putElement(
+                "aiAgent_1", "tools",
+                "{'name': 'slack_1', 'type': 'slack/v1/sendMessage', 'parameters': {'channel': '2'}}"),
+            new SetParameters("slack_1", Map.of("channel", "3")));
+
+        assertThat(parameters(workflowEditResult, "slack_1")).hasToString("{\"channel\":\"3\"}");
+    }
+
+    @Test
+    void testAddsElementsToAnAgentPutInTheSameCall() {
+        stubClusterRoots();
+
+        WorkflowEditResult workflowEditResult = edit(
+            tasks(task("a")), put("{'name': 'aiAgent_1', 'type': 'aiAgent/v1/chat'}"),
+            putElement("aiAgent_1", "model", "{'type': 'openAi/v1/model'}"));
+
+        assertThat(workflowEditResult.created()).containsExactly("aiAgent_1", "openAi_1");
+    }
+
+    @Test
+    void testChecksTheParametersOfThePutElement() {
+        stubClusterRoots();
+        stubClusterElementProperties();
+
+        assertThat(
+            edit(
+                AGENT_DEFINITION,
+                putElement("aiAgent_1", "tools", "{'type': 'slack/v1/sendMessage', 'parameters': {'chanel': 'A'}}"))
+                    .warnings()).singleElement()
+                        .asString()
+                        .startsWith("slack_3: ")
+                        .contains("chanel");
+        assertThat(
+            edit(
+                AGENT_DEFINITION,
+                putElement(
+                    "aiAgent_1", "tools",
+                    "{'name': 'slack_1', 'type': 'slack/v1/sendMessage', 'parameters': {'channel': 'B', " +
+                        "'toolName': 'x'}}")).warnings()).isEmpty();
+    }
+
+    private void stubClusterRoots() {
+        ClusterElementType modelType = new ClusterElementType("MODEL", "model", "Model", true);
+        ClusterElementType toolsType = new ClusterElementType("TOOLS", "tools", "Tools", true, false);
+        ClusterElementType channelsType = new ClusterElementType(
+            "APPROVAL_CHANNELS", "approvalChannels", "Channels", true, false);
+        ClusterElementType readerType = new ClusterElementType("DOCUMENT_READER", "documentReader", "Reader");
+        ClusterElementType embeddingType = new ClusterElementType("EMBEDDING", "embedding", "Embedding");
+
+        stubClusterRoot("aiAgent", List.of(modelType, toolsType), Map.of(), Map.of("jailbreak", List.of("model")));
+        stubClusterRoot(
+            "aiAgentUtils", List.of(modelType, channelsType, toolsType), Map.of(),
+            Map.of("approvalGate", List.of("APPROVAL_CHANNELS", "tools"), "todoWriteTool", List.of()));
+        stubClusterRoot(
+            "pgVector", List.of(readerType, embeddingType),
+            Map.of("search", List.of("EMBEDDING"), "load", List.of("DOCUMENT_READER", "EMBEDDING")), Map.of());
+    }
+
+    private void stubClusterRoot(
+        String componentName, List<ClusterElementType> clusterElementTypes,
+        Map<String, List<String>> actionClusterElementTypes,
+        Map<String, List<String>> clusterElementClusterElementTypes) {
+
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getClusterElementTypes()).thenReturn(clusterElementTypes);
+        when(componentDefinition.getActionClusterElementTypes()).thenReturn(actionClusterElementTypes);
+        when(componentDefinition.getClusterElementClusterElementTypes()).thenReturn(clusterElementClusterElementTypes);
+        when(componentDefinitionService.getComponentDefinition(componentName, 1)).thenReturn(componentDefinition);
+    }
+
+    private void stubComponentTitle(String componentName, String title) {
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getTitle()).thenReturn(title);
+        when(componentDefinition.getClusterElementTypes()).thenReturn(List.of());
+        when(componentDefinitionService.getComponentDefinition(componentName, 1)).thenReturn(componentDefinition);
+    }
+
+    private static PutClusterElement putElement(String node, String clusterElementType, String element) {
+        return new PutClusterElement(node, clusterElementType, JsonUtils.readMap(json(element)));
+    }
+
+    private static JsonNode slot(WorkflowEditResult workflowEditResult, String nodeName, String clusterElementType) {
+        return WorkflowNodes.find(workflowEditResult.definition(), List.of(nodeName))
+            .get(nodeName)
+            .path("clusterElements")
+            .path(clusterElementType);
+    }
+
+    private void assertEditRefused(String message, WorkflowOperation workflowOperation) {
+        assertThatThrownBy(() -> edit(AGENT_DEFINITION, workflowOperation))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage(message);
     }
 
     private static String forkJoin(String branches) {

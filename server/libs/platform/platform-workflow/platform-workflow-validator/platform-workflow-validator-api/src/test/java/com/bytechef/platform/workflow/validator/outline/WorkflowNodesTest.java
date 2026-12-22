@@ -57,7 +57,7 @@ class WorkflowNodesTest {
             {"type": "loop/v1", "parameters": {"iteratee": [{"name": "a_1", "type": "a/v1/b"},
                 {"name": "a_1", "type": "aiAgent/v1/chat", "clusterElements": {"model": {"type": "m/v1/model"}}}]}}""");
 
-        List<WorkflowNode> workflowNodes = WorkflowNodes.nodesOf(taskJsonNode);
+        List<WorkflowNode> workflowNodes = WorkflowNodes.nodesOf(taskJsonNode, WorkflowNodeKind.TASK);
 
         assertThat(workflowNodes).extracting(WorkflowNode::name)
             .containsExactly("", "a_1", "a_1", "");

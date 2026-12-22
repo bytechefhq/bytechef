@@ -20,6 +20,7 @@ import com.bytechef.automation.configuration.tool.model.WorkflowOperationInput;
 import com.bytechef.automation.configuration.tool.model.WorkflowOperationType;
 import com.bytechef.automation.configuration.tool.model.WorkflowTaskPositionInput;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.DeleteParameters;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade.PutClusterElement;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.PutTask;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.RemoveNode;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.SetParameters;
@@ -102,12 +103,25 @@ final class WorkflowOperationInputs {
         Map<String, Object> values = workflowOperationInput.values();
         List<String> paths = workflowOperationInput.paths();
 
+        if (workflowOperationInput.op() != WorkflowOperationType.PUT_CLUSTER_ELEMENT &&
+            (blankToNull(workflowOperationInput.clusterElementType()) != null ||
+                !isEmpty(workflowOperationInput.element()))) {
+
+            throw invalidOperationException(
+                index, workflowOperationInput.op() +
+                    " takes no clusterElementType or element; use PUT_CLUSTER_ELEMENT");
+        }
+
         if (workflowOperationInput.op() == WorkflowOperationType.PUT_TASK) {
             return toPutTask(index, workflowOperationInput);
         }
 
         if (node == null || node.isBlank()) {
-            throw invalidOperationException(index, "needs node");
+            throw invalidOperationException(
+                index,
+                workflowOperationInput.op() == WorkflowOperationType.PUT_CLUSTER_ELEMENT
+                    ? "PUT_CLUSTER_ELEMENT needs node, the task or cluster element that holds the element"
+                    : "needs node");
         }
 
         if (!isEmpty(workflowOperationInput.task()) || toTaskPosition(workflowOperationInput.position()) != null) {
@@ -159,6 +173,7 @@ final class WorkflowOperationInputs {
                 yield new RemoveNode(node);
             }
             case PUT_TASK -> toPutTask(index, workflowOperationInput);
+            case PUT_CLUSTER_ELEMENT -> toPutClusterElement(index, node, workflowOperationInput);
         };
     }
 
@@ -183,6 +198,32 @@ final class WorkflowOperationInputs {
         }
 
         return new PutTask(task, toTaskPosition(workflowOperationInput.position()));
+    }
+
+    private static PutClusterElement toPutClusterElement(
+        int index, String node, WorkflowOperationInput workflowOperationInput) {
+
+        String clusterElementType = blankToNull(workflowOperationInput.clusterElementType());
+        Map<String, Object> element = workflowOperationInput.element();
+        List<String> paths = workflowOperationInput.paths();
+
+        if (!isEmpty(workflowOperationInput.values()) || (paths != null && !paths.isEmpty())) {
+            throw invalidOperationException(
+                index,
+                "PUT_CLUSTER_ELEMENT takes node, clusterElementType and element, not values or paths; parameters go " +
+                    "in element");
+        }
+
+        if (clusterElementType == null) {
+            throw invalidOperationException(
+                index, "PUT_CLUSTER_ELEMENT needs clusterElementType, such as model or tools");
+        }
+
+        if (element == null || element.isEmpty()) {
+            throw invalidOperationException(index, "PUT_CLUSTER_ELEMENT needs element");
+        }
+
+        return new PutClusterElement(node, clusterElementType, element);
     }
 
     private static @Nullable TaskPosition toTaskPosition(

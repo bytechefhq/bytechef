@@ -65,8 +65,8 @@ public class ProjectWorkflowAgentToolCallback implements ToolCallback {
             %s
 
             Read the nodes with getWorkflow and fix every error with updateWorkflow, with operations for wrong \
-            parameters or tasks and the complete definition for anything else, then call checkWorkflow with the \
-            workflow id to confirm no error is left. Use only output properties the tasks really produce and \
+            parameters, tasks or cluster elements and the complete definition for anything else, then call \
+            checkWorkflow with the workflow id to confirm no error is left. Use only output properties the tasks really produce and \
             resources that exist. If an error can only be fixed by the user, leave it and say so.""";
 
     private static final String INPUT_SCHEMA =
