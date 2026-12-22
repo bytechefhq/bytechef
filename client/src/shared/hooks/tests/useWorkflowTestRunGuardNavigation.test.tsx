@@ -2,7 +2,7 @@ import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useW
 import {useWorkflowTestStream} from '@/shared/hooks/useWorkflowTestStream';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {clearWorkflowTestRunStops} from '@/shared/util/stopWorkflowTestRun';
-import {act, cleanup, render, screen, waitFor} from '@testing-library/react';
+import {act, cleanup, render, screen} from '@testing-library/react';
 import {RouterProvider, createMemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -25,6 +25,7 @@ describe('useWorkflowTestRunGuard with a router', () => {
         const router = createMemoryRouter([
             {element: <Page />, path: '/'},
             {element: 'next page', path: '/next'},
+            {element: 'other page', path: '/other'},
         ]);
 
         render(<RouterProvider router={router} />);
@@ -60,20 +61,59 @@ describe('useWorkflowTestRunGuard with a router', () => {
         vi.unstubAllGlobals();
     });
 
-    it('opens the next page once the leave is confirmed and the stop is answered', async () => {
+    it('opens the next page before the stop is answered, so that no run can start on the page that is left', async () => {
         const router = await renderBlockedPage();
 
         server.holdStops();
 
         await act(async () => void guard.confirmLeave());
 
+        expect(router.state.location.pathname).toBe('/next');
+        expect(screen.getByText('next page')).toBeInTheDocument();
+        expect(screen.queryByText('editor')).not.toBeInTheDocument();
         expect(useWorkflowEditorStore.getState().workflowIsRunning).toBe(false);
 
         await act(async () => server.releaseStops());
 
-        await waitFor(() => expect(router.state.location.pathname).toBe('/next'));
-        expect(screen.getByText('next page')).toBeInTheDocument();
         expect(server.stoppedUrls).toHaveLength(1);
+    });
+
+    it('allows another navigation while the stop is slow', async () => {
+        const router = await renderBlockedPage();
+
+        server.holdStops();
+
+        let leave: Promise<void> | void = undefined;
+
+        await act(async () => {
+            leave = guard.confirmLeave();
+        });
+        await act(async () => router.navigate('/other'));
+        await act(async () => {
+            server.releaseStops();
+
+            await expect(Promise.resolve(leave)).resolves.toBeUndefined();
+        });
+
+        expect(router.state.location.pathname).toBe('/other');
+    });
+
+    it('reloads before the stop is answered, with a request that outlives the page', async () => {
+        const reload = vi.fn();
+
+        await renderBlockedPage();
+        await act(async () => guard.cancelLeave());
+
+        server.holdStops();
+        vi.stubGlobal('location', {...window.location, reload});
+
+        act(() => void window.dispatchEvent(new KeyboardEvent('keydown', {key: 'F5'})));
+
+        await act(async () => void guard.confirmLeave());
+
+        expect(reload).toHaveBeenCalledOnce();
+        expect(server.stoppedUrls).toHaveLength(1);
+        expect(vi.mocked(fetch).mock.lastCall![1]).toMatchObject({keepalive: true});
     });
 
     it('stays on the page with the run when the leave is cancelled', async () => {
