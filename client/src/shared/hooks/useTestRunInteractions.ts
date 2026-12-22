@@ -40,6 +40,7 @@ export interface UseTestRunInteractionsResultI {
     };
     isQuestionPending: () => boolean;
     isTestRunActive: (resumeId: string) => boolean;
+    onConnectionLost: () => void;
     onRequestAbort: (request: SSERequestType) => void;
     onRequestError: (status: number | null, errorCode?: string) => boolean;
     onRequestSuccess: () => void;
@@ -249,43 +250,52 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
 
     const isTestRunActive = useCallback((resumeId: string) => jobIds.has(resumeId), [jobIds]);
 
-    const onRequestError = useCallback((status: number | null, errorCode?: string) => {
-        const pendingResume = pendingResumeRef.current;
-
-        if (!pendingResume) {
+    const onConnectionLost = useCallback(() => {
+        if (!activeRunRef.current?.runId) {
             activeRunRef.current = null;
-
-            return false;
         }
+    }, []);
 
-        pendingResumeRef.current = null;
+    const onRequestError = useCallback(
+        (status: number | null, errorCode?: string) => {
+            const pendingResume = pendingResumeRef.current;
 
-        if (status === 410) {
-            pausedJobIdRef.current = null;
-        }
+            if (!pendingResume) {
+                onConnectionLost();
 
-        const {approval, jobId} = pendingResume;
-        const {onPaused, removeLastAssistantMessage, setMessage} = propsRef.current;
+                return false;
+            }
 
-        removeLastAssistantMessage();
-        onPaused();
+            pendingResumeRef.current = null;
 
-        if (approval) {
-            approval.reject(getApprovalError(status, errorCode));
+            if (status === 410) {
+                pausedJobIdRef.current = null;
+            }
+
+            const {approval, jobId} = pendingResume;
+            const {onPaused, removeLastAssistantMessage, setMessage} = propsRef.current;
+
+            removeLastAssistantMessage();
+            onPaused();
+
+            if (approval) {
+                approval.reject(getApprovalError(status, errorCode));
+
+                return true;
+            }
+
+            const {message, retryable} = getAnswerFailure(status, errorCode);
+
+            if (retryable) {
+                pendingQuestionJobIdRef.current = jobId;
+            }
+
+            setMessage({content: message, role: 'assistant'});
 
             return true;
-        }
-
-        const {message, retryable} = getAnswerFailure(status, errorCode);
-
-        if (retryable) {
-            pendingQuestionJobIdRef.current = jobId;
-        }
-
-        setMessage({content: message, role: 'assistant'});
-
-        return true;
-    }, []);
+        },
+        [onConnectionLost]
+    );
 
     const onRequestAbort = useCallback(
         (request: SSERequestType) => {
@@ -416,6 +426,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
         eventHandlers,
         isQuestionPending,
         isTestRunActive,
+        onConnectionLost,
         onRequestAbort,
         onRequestError,
         onRequestSuccess,

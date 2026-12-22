@@ -102,6 +102,7 @@ export function WorkflowTestChatRuntimeProvider({
         answerQuestion,
         eventHandlers,
         isTestRunActive,
+        onConnectionLost,
         onRequestAbort,
         onRequestError,
         onRequestSuccess,
@@ -167,7 +168,7 @@ export function WorkflowTestChatRuntimeProvider({
         },
         onStart: (jobId) => onRunStarted({jobId}),
         onStreamEnd: () => {
-            onRunEnded();
+            onConnectionLost();
 
             if (
                 awaitingStreamEventRef.current &&
