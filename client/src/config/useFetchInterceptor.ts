@@ -7,6 +7,7 @@ import {isMissingDefinitionLookup} from '@/shared/util/missingDefinitionLookup';
 import {isAccessDeniedProblemDetail, readProblemDetail} from '@/shared/util/problem-detail-utils';
 import recordWorkflowNodeLookupResult from '@/shared/util/recordWorkflowNodeLookupResult';
 import {isInlineTestOutputGraphQlError, isInlineTestOutputUrl} from '@/shared/util/testOutputInlineErrors';
+import {isTestRunResumeUrl} from '@/shared/util/testRunResumeUrl';
 import fetchIntercept from 'fetch-intercept';
 import {useEffect, useRef} from 'react';
 import {useNavigate} from 'react-router-dom';
@@ -40,6 +41,7 @@ function handlesErrorInline(url: string): boolean {
         url.includes('/job/resume/') ||
         url.includes('/component-operations/') ||
         isInlineTestOutputUrl(url) ||
+        isTestRunResumeUrl(url) ||
         AI_HUB_CHAT_URL_PATTERN.test(url) ||
         url.includes('/ai/chat/ai_hub/status') ||
         url.includes('/internal/ai/transcribe') ||
@@ -328,6 +330,7 @@ export default function useFetchInterceptor() {
 
             if (
                 retriedResponse.status === 403 &&
+                !isTestRunResumeUrl(url) &&
                 !isAccessDeniedProblemDetail(await readProblemDetail(retriedResponse)) &&
                 !(await isAiHubAuthorizationRefusal(url, retriedResponse))
             ) {

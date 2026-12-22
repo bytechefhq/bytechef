@@ -6,6 +6,7 @@ import {isMissingDefinitionLookup} from '@/shared/util/missingDefinitionLookup';
 import {isAccessDeniedProblemDetail, readProblemDetail} from '@/shared/util/problem-detail-utils';
 import recordWorkflowNodeLookupResult from '@/shared/util/recordWorkflowNodeLookupResult';
 import {isInlineTestOutputGraphQlError, isInlineTestOutputUrl} from '@/shared/util/testOutputInlineErrors';
+import {isTestRunResumeUrl} from '@/shared/util/testRunResumeUrl';
 import fetchIntercept from 'fetch-intercept';
 import {useEffect, useRef} from 'react';
 import {toast} from 'sonner';
@@ -85,6 +86,10 @@ export default function useFetchInterceptor() {
                     clearCurrentEnvironmentId();
                     clearCurrentWorkspaceId();
 
+                    return response;
+                }
+
+                if ((response.status < 200 || response.status > 299) && isTestRunResumeUrl(String(response.url))) {
                     return response;
                 }
 
