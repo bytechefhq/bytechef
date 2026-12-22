@@ -27,6 +27,7 @@ import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
+import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.datastream.ClusterElementResolverFunction;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Option;
@@ -40,6 +41,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -197,9 +199,28 @@ public class RemoteClusterElementDefinitionServiceClient implements ClusterEleme
         return boolResponse.getValue();
     }
 
+    /**
+     * A cluster element is code that lives on a worker, so only a model can be used from here: its calls are sent to
+     * the worker that hosts the component.
+     */
     @Override
+    @SuppressWarnings("unchecked")
     public <T> T getClusterElement(String componentName, int componentVersion, String clusterElementName) {
-        throw new UnsupportedOperationException();
+        ClusterElementDefinition clusterElementDefinition = getClusterElementDefinition(
+            componentName, componentVersion, clusterElementName);
+
+        if (!Objects.equals(clusterElementDefinition.getType(), ModelFunction.MODEL)) {
+            throw new UnsupportedOperationException(
+                "Cluster element '%s' of component '%s' can only be used on a worker".formatted(
+                    clusterElementName, componentName));
+        }
+
+        ModelFunction modelFunction =
+            (inputParameters, connectionParameters, responseFormatRequired) -> new RemoteChatModel(
+                componentName, componentVersion, clusterElementName, inputParameters, connectionParameters,
+                responseFormatRequired, componentProtoMapper, () -> getStub(componentName));
+
+        return (T) modelFunction;
     }
 
     @Override

@@ -30,6 +30,7 @@ import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.filter.ComponentDefinitionFilter;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.tenant.TenantContext;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.protobuf.Empty;
@@ -168,7 +169,9 @@ public class RemoteComponentDefinitionServiceClient implements ComponentDefiniti
     @Override
     public List<ComponentDefinition> getComponentDefinitions() {
         return getMergedComponentDefinitions(
-            GetComponentDefinitionsRequest.getDefaultInstance(),
+            GetComponentDefinitionsRequest.newBuilder()
+                .setIncludeHidden(true)
+                .build(),
             ComponentDefinitionRemoteServiceBlockingStub::getComponentDefinitions);
     }
 
@@ -298,7 +301,7 @@ public class RemoteComponentDefinitionServiceClient implements ComponentDefiniti
         Set<ServiceInstance> serviceInstances = workerInstances.getInstances();
 
         MergedComponentDefinitionsKey mergedComponentDefinitionsKey = new MergedComponentDefinitionsKey(
-            request, toWorkerInstanceKeys(serviceInstances));
+            TenantContext.getCurrentTenantId(), request, toWorkerInstanceKeys(serviceInstances));
 
         List<ComponentDefinition> cachedComponentDefinitions = mergedComponentDefinitionsCache.getIfPresent(
             mergedComponentDefinitionsKey);
@@ -373,7 +376,8 @@ public class RemoteComponentDefinitionServiceClient implements ComponentDefiniti
             serviceInstance.getInstanceId(), metadata == null ? null : metadata.get(COMPONENTS_METADATA_KEY));
     }
 
-    private record MergedComponentDefinitionsKey(Message request, Set<WorkerInstanceKey> workerInstanceKeys) {
+    private record MergedComponentDefinitionsKey(
+        String tenantId, Message request, Set<WorkerInstanceKey> workerInstanceKeys) {
     }
 
     private record WorkerInstanceKey(String instanceId, @Nullable String components) {

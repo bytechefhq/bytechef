@@ -20,6 +20,7 @@ import com.bytechef.ee.atlas.execution.remote.grpc.TaskExecutionProtoMapper;
 import com.bytechef.ee.platform.workflow.worker.remote.grpc.TaskHandlerRemoteServiceGrpcServer;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.ee.remote.grpc.GrpcRemoteExceptionHandler;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
 import com.bytechef.platform.component.test.annotation.ComponentIntTest;
 import io.grpc.Channel;
 import io.grpc.ManagedChannel;
@@ -91,6 +92,7 @@ class RemoteTaskHandlerClientIntTest {
             .addService(
                 ServerInterceptors.intercept(
                     new TaskHandlerRemoteServiceGrpcServer(
+                        new ClusterElementCallRecorder(),
                         taskHandlerRegistry, new TaskExecutionProtoMapper(objectMapper), workerExecutor),
                     new GrpcExceptionHandlerInterceptor(new GrpcRemoteExceptionHandler())))
             .build()

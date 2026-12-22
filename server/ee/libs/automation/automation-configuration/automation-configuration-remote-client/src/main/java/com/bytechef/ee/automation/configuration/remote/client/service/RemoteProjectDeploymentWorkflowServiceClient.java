@@ -123,7 +123,11 @@ public class RemoteProjectDeploymentWorkflowServiceClient implements ProjectDepl
 
     @Override
     public ProjectDeploymentWorkflow getProjectDeploymentWorkflow(long projectDeploymentWorkflowId) {
-        throw new UnsupportedOperationException();
+        return automationConfigurationProtoMapper.toProjectDeploymentWorkflow(
+            getStub().getProjectDeploymentWorkflowById(
+                IdRequest.newBuilder()
+                    .setId(projectDeploymentWorkflowId)
+                    .build()));
     }
 
     @Override

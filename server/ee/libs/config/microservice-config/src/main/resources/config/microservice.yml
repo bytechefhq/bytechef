@@ -9,31 +9,58 @@ springdoc:
     enabled: false
 ---
 
+billing:
+  enabled: false
+  stripe:
+    customer-portal-url: https://billing.stripe.com/p/login/test_8x214mfs66RX9fP6BV3Je00
+    secret-key:
+    product-starter-id: prod_UQkzkfmlljRg3J
+    product-usage-id: prod_UQlAqLdV50vcMc
+    product-growth-id: prod_UQl6ZIubWx3VS4
+    meter-event-name: tenant_task_executions
+    webhook-secret:
+    success-url: ${bytechef.public-url}/settings/billing?checkout=success
+    cancel-url: ${bytechef.public-url}/settings/billing
+    product-job-executions-package-id: prod_VWDpTTcwJTsej8
+    job-executions-package-success-url: ${bytechef.public-url}/settings/billing?package=success
+
 docs:
   changelog-url: https://github.com/bytechefhq/bytechef/releases
   community-support-url: https://discord.gg/VKvNxHjpYx
   documentation-url: https://docs.bytechef.io
   report-bug-url: https://github.com/bytechefhq/bytechef/issues
 
+github-proxy:
+  baseUrl: https://github-proxy.bytechef.io/
+  oauth-apps:
+    api-key: ${GITHUB_PROXY_OAUTH_APPS_API_KEY:}
+
 info:
   ai:
     copilot:
       enabled: ${bytechef.ai.copilot.enabled}
+    hub:
+      enabled: ${bytechef.ai.hub.enabled}
     knowledgeBase:
       enabled: ${bytechef.ai.knowledge-base.enabled:false}
   analytics:
     enabled: ${bytechef.analytics.enabled:false}
     postHog:
-      apiKey: ${bytechef.analytics.postHog.apiKey:}
-      host: ${bytechef.analytics.postHog.host:}
-      uiHost: ${bytechef.analytics.postHog.uiHost:}
+      apiKey: ${post-hog.api-key:}
+      host: ${post-hog.host:}
+      uiHost: ${post-hog.ui-host:}
   application:
     edition: ${bytechef.edition:}
   assetFile:
     enabled: ${bytechef.asset-file.enabled:false}
+  audit:
+    enabled: ${bytechef.audit.enabled:false}
   billing:
     enabled: ${billing.enabled:false}
     customerPortalUrl: ${billing.stripe.customer-portal-url:}
+  component:
+    customComponent:
+      javaEnabled: ${bytechef.component.custom-component.java.enabled}
   docs:
     changelogUrl: ${docs.changelog-url:}
     communitySupportUrl: ${docs.community-support-url:}
@@ -41,19 +68,24 @@ info:
     reportBugUrl: ${docs.report-bug-url:}
   featureFlags: ${bytechef.feature-flags}
   helpHub:
-    enabled: ${bytechef.helpHub.enabled:false}
+    enabled: ${bytechef.help-hub.enabled:false}
     commandBar:
-      orgId: ${bytechef.helpHub.commandBar.orgId:}
+      orgId: ${command-bar.org-id:}
   mcpServerCatalog:
     enabled: ${bytechef.mcp-server-catalog.enabled:true}
+  script:
+    injectConnections: ${bytechef.script.inject-connections:false}
   signUp:
     activationRequired: ${bytechef.sign-up.activation-required}
     enabled: ${bytechef.sign-up.enabled}
   socialLogin:
     enabled: ${bytechef.security.social-login.enabled}
   userGuiding:
-    containerId: ${bytechef.userGuiding.containerId:}
-    enabled: ${bytechef.userGuiding.enabled:false}
+    containerId: ${bytechef.user-guiding.container-id:}
+    enabled: ${bytechef.user-guiding.enabled:false}
+  workflow:
+    codeWorkflow:
+      javaEnabled: ${bytechef.workflow.code-workflow.java.enabled:true}
   workflowTemplates:
     enabled: ${bytechef.workflow-templates.enabled:true}
 
@@ -128,6 +160,13 @@ openapi:
 
 spring:
   cloud:
+    aws:
+      s3:
+        enabled: false
+        vector:
+          enabled: false
+      sqs:
+        enabled: false
     redis:
       discovery:
         instanceId: ${spring.application.name}:${random.value}
@@ -141,6 +180,32 @@ spring:
       enabled: false
   jmx:
     enabled: false
+  mail:
+    host: ${bytechef.mail.host:localhost}
+    port: ${bytechef.mail.port}
+    username: ${bytechef.mail.username:}
+    password: ${bytechef.mail.password:}
+    properties:
+      mail:
+        debug: ${bytechef.mail.debug}
+        smtp:
+          auth: ${bytechef.mail.auth}
+          # Milliseconds; JavaMail waits forever by default and a test send runs on the request thread
+          connectiontimeout: 10000
+          starttls:
+            enable: ${bytechef.mail.starttls.enable}
+            required: ${bytechef.mail.starttls.required}
+          timeout: 30000
+          writetimeout: 30000
+        smtps:
+          connectiontimeout: 10000
+          timeout: 30000
+          writetimeout: 30000
+        transport:
+          protocol: ${bytechef.mail.protocol}
+    protocol: ${bytechef.mail.protocol}
+    ssl:
+      enabled: ${bytechef.mail.ssl.enabled}
   mvc:
     async:
       request-timeout: 10m
@@ -155,6 +220,10 @@ spring:
     listener:
       direct:
         prefetch: 1
+  servlet:
+    multipart:
+      max-file-size: 64MB
+      max-request-size: 80MB
   task:
     execution:
       simple:
@@ -162,6 +231,14 @@ spring:
   threads:
     virtual:
       enabled: true
+
+templates:
+  owner: bytechefhq
+  ref: master
+  repo: bytechef-workflows
+  submission-form:
+    projects: https://forms.gle/W6zsUuwd7qPtoE836
+    workflows: https://forms.gle/xA8yyUSzKkHYajHx5
 
 #####
 
@@ -195,25 +272,34 @@ bytechef:
         test-retention: 24h
         # Largest size of one agent workspace; 0 means no limit
         max-size: 1GB
+    auto-memory:
+      # Where AI agent Auto Memory entries are stored (AWS | FILESYSTEM | JDBC)
+      provider: JDBC
     brave:
       enabled: false
     copilot:
-      # The Copilot runs only in the monolith server-app; no distributed app hosts its endpoints
-      enabled: false
+      # Whether the Copilot, which configuration-app hosts, is enabled
+      enabled: true
       # Default LLM provider of the Copilot when the user has not selected one; empty uses the catalog default
       provider:
     firecrawl:
       base-url: https://api.firecrawl.dev/v2
       enabled: false
     hub:
-      # Whether the AI Hub is enabled
-      enabled: false
+      # Whether the AI Hub, which configuration-app hosts, is enabled
+      enabled: true
     knowledge-base:
       enabled: false
       # Number of concurrent consumers per knowledge base message route (used by AMQP | JMS brokers)
       subscriptions:
         document-chunk-update-events: 1
         document-process-events: 1
+    stt:
+      provider: openai
+      openai:
+        base-url: https://api.openai.com
+        options:
+          model: gpt-4o-mini-transcribe
     mcp:
       server:
         # Whether the management MCP server is enabled
@@ -223,6 +309,8 @@ bytechef:
         bucket-prefix: bytechef-chat-memory
         key-prefix: ""
         session-bucket-prefix: bytechef-session
+      # Chat memory provider (AWS | IN_MEMORY | JDBC | REDIS)
+      provider: JDBC
       redis:
         host: localhost
         port: 6379
@@ -290,8 +378,14 @@ bytechef:
       # Base64 signing secret (at least 32 bytes); derived from the encryption key when unset
       # secret:
   asset-file:
-    # Asset files run only in the monolith server-app; no distributed app hosts their service
-    enabled: false
+    # Whether Asset Files, which configuration-app hosts, are enabled
+    enabled: true
+    max-file-size-bytes: 26214400
+    max-text-edit-bytes: 1048576
+    max-versions-per-file: 10
+    per-workspace-total-bytes: 1073741824
+    sharing:
+      public-link-enabled: true
   async:
     # Upper bound on concurrent @Async tasks on the default executor. There is no queue: a submitter waits for a
     # permit. Workflow task and trigger execution are bounded separately by bytechef.worker.task.*.
@@ -308,8 +402,11 @@ bytechef:
     # Number of days audit events are kept; zero or a negative value disables the purge (EE)
     retention-days: 365
   cache:
-    # Cache provider (CAFFEINE) default: CAFFEINE
+    # Cache provider (CAFFEINE | REDIS(EE)) default: CAFFEINE
     provider: CAFFEINE
+  cloud:
+    # Cloud provider (AWS(EE) | NONE)
+    provider: NONE
   component:
     claude-code:
       # Register the Claude Code component, which runs a Claude agent with full tool permissions on the server
@@ -370,6 +467,7 @@ bytechef:
       max-concurrent-generations: 3
       # Workflow builds and changes a connected user may start per UTC day, failed ones included, 0 for no limit
       max-generations-per-user-per-day: 30
+    # The gateway serves the embedded pages, so the other apps keep them closed
     pages:
       enabled: false
     trigger-subscription:
@@ -400,10 +498,19 @@ bytechef:
   # Enabled feature flags, e.g. [ff-123, ff-456]
   feature-flags: []
   mail:
+    auth: false
     base-url: ${bytechef.public-url}
+    debug: false
     from: noreply@app.bytechef.io
     # SMTP host; empty disables the mail health check and logs that mail is not configured
     host:
+    port: 25
+    protocol: smtp
+    ssl:
+      enabled: false
+    starttls:
+      enable: false
+      required: false
   mcp-server-catalog:
     # Whether the MCP Client connection offers the catalog of known MCP servers, loaded from the GitHub proxy
     enabled: true
@@ -411,18 +518,30 @@ bytechef:
     aws:
       # Transport for CONTROL routes, which must reach every node (REDIS | SQS) default: SQS
       control-provider: SQS
-    # Messaging provider between Coordinator and Workers (AMQP | JMS | KAFKA | REDIS) default: REDIS
+    # Messaging provider between Coordinator and Workers (AMQP | AWS(EE) | JMS | KAFKA | REDIS) default: REDIS
     provider: REDIS
   oauth2:
     authorization-server:
-      enabled: false
+      # Built-in OAuth2 authorization server for MCP clients. It needs the self issuer below and a non-blank
+      # bytechef.public-url, which becomes the token issuer.
+      enabled: true
+    resource-server:
+      issuers:
+        - uri: ${bytechef.public-url}
+          # Tokens minted by the built-in authorization server
+          self: true
+          # JWT claim holding the ByteChef tenant id; the built-in authorization server mints it as tenant_id
+          tenant-claim: tenant_id
     #    predefinedApps:
     #      mailchimp:
     #        clientId: 123456789
     #        clientSecret: 123456789
     redirect-uri: ${bytechef.public-url}/callback
     client-metadata-document:
-      mode: disabled
+      # When MCP Client sign-in may use ByteChef's client metadata document (served at
+      # ${bytechef.public-url}/client-metadata.json) as its OAuth client id: auto when bytechef.public-url and the
+      # redirect URI are https and resolve to public addresses, enabled whenever both are https, disabled never.
+      mode: auto
     discovery:
       allowed-hosts: []
   observability:
@@ -456,8 +575,22 @@ bytechef:
   resources:
     web: file:///opt/bytechef/client/
   scheduler:
-    # Trigger scheduler provider (AWS(EE) | QUARTZ) default: QUARTZ
+    # Trigger scheduler provider (AWS(EE) | JOBRUNR | QUARTZ) default: QUARTZ
     provider: QUARTZ
+    jobrunr:
+      dashboard:
+        # Start the JobRunr dashboard in scheduler-app (provider JOBRUNR only). default: false
+        enabled: false
+        # Port of the JobRunr dashboard. default: 8000
+        port: 8000
+      # How often the JobRunr background job server looks for due jobs, in seconds (minimum 5). A scheduled run
+      # starts at most this long after its moment. default: 15
+      poll-interval-in-seconds: 15
+    quartz:
+      # Clustered mode: required when more than one scheduler-app runs. default: false
+      clustered: false
+      # How often a clustered scheduler checks in, in milliseconds. default: 15000
+      cluster-checkin-interval: 15000
   script:
     # Task runner allowlist. A runner absent from this map is disabled, which is the intended default for the
     # out-of-process runners but not for GraalVM, the in-process runner every script action falls back to.
@@ -477,7 +610,7 @@ bytechef:
       # Self-hosted default; set it to false on a multi-tenant deployment.
       enabled: true
   security:
-    content-security-policy: "default-src 'self'; frame-src 'self' data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://storage.googleapis.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data:; font-src 'self' data:; script-src: https://*.command.ai; frame-src: https://*.command.ai; img-src: https://*.command.ai; media-src: https://*.command.ai; connect-src: https://*.command.ai; style-src: https://*.command.ai;"
+    content-security-policy: "default-src 'self'; frame-src 'self' https://*.command.ai data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.command.ai https://*.commandbar.com https://t.bytechef.io https://*.i.posthog.com https://cdn.jsdelivr.net https://storage.googleapis.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://*.commandbar.com https://cdn.jsdelivr.net https://*.command.ai https://unpkg.com; img-src 'self' https://*.command.ai data:; font-src 'self' data:; media-src 'self' https://*.command.ai; connect-src 'self' https://*.command.ai https://t.bytechef.io https://*.i.posthog.com https://*.commandbar.com; worker-src blob: 'self';"
     login:
       enabled: false
     social-login:

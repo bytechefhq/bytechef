@@ -9,6 +9,8 @@ option java_package = "com.bytechef.ee.platform.external.invocation.log.remote.g
 
 service ExternalInvocationLogRemoteService {
   rpc FetchLastFailedExternalInvocationLog(ExternalInvocationLogRequest) returns (ExternalInvocationLogResult);
+  rpc GetExternalInvocationLogs(ExternalInvocationLogsRequest) returns (ExternalInvocationLogPage);
+  rpc GetWorkspaceExternalInvocationLogs(ExternalInvocationLogsRequest) returns (ExternalInvocationLogPage);
   rpc HasExternalInvocationLog(ExternalInvocationLogRequest) returns (BoolResponse);
   rpc RecordExternalInvocation(RecordExternalInvocationRequest) returns (google.protobuf.Empty);
 }
@@ -29,4 +31,31 @@ message ExternalInvocationLogResult {
 
 message BoolResponse {
   bool value = 1;
+}
+
+message ExternalInvocationLogsRequest {
+  string type = 1;
+  optional int64 workspace_id = 2;
+  optional int64 environment_id = 3;
+  optional string source = 4;
+  optional string status = 5;
+  optional int64 mcp_server_id = 6;
+  optional int64 a2a_server_id = 7;
+  optional int64 connected_user_id = 8;
+  optional int64 integration_instance_id = 9;
+  optional string start_date = 10;
+  optional string end_date = 11;
+  int32 page_number = 12;
+}
+
+message ExternalInvocationLogPage {
+  repeated ExternalInvocationLogEntry entries = 1;
+  int32 page_number = 2;
+  int32 page_size = 3;
+  int64 total_elements = 4;
+}
+
+message ExternalInvocationLogEntry {
+  bytes external_invocation_log = 1;
+  optional string workflow_name = 2;
 }

@@ -35,6 +35,7 @@ class TaskHandlerSseEmitter implements SseEmitter {
     private boolean ended;
     private final CountDownLatch endLatch = new CountDownLatch(1);
     private final Function<Object, HandleTaskResponse> eventMapper;
+    private boolean finished;
     private final Object lock = new Object();
     private @Nullable Object output;
     private final Consumer<HandleTaskResponse> responseConsumer;
@@ -133,6 +134,32 @@ class TaskHandlerSseEmitter implements SseEmitter {
             workerThread = Thread.currentThread();
 
             return true;
+        }
+    }
+
+    /**
+     * Ends the call, unless its caller cancelled it. No other response is sent after that.
+     */
+    void finish(Runnable responseRunnable) {
+        synchronized (lock) {
+            if (cancelled || finished) {
+                return;
+            }
+
+            finished = true;
+
+            responseRunnable.run();
+        }
+    }
+
+    /**
+     * Sends a response that is not an event of the action, unless the call has ended or its caller cancelled it.
+     */
+    void respond(HandleTaskResponse handleTaskResponse) {
+        synchronized (lock) {
+            if (!cancelled && !finished) {
+                responseConsumer.accept(handleTaskResponse);
+            }
         }
     }
 

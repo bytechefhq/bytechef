@@ -11,6 +11,7 @@ dependencies {
     implementation(project(":server:ee:libs:core:remote:remote-grpc"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-remote-grpc"))
     implementation(project(":server:ee:libs:core:discovery:discovery-util"))
+    implementation(project(":server:libs:core:tenant:tenant-api"))
 
     testImplementation("io.grpc:grpc-inprocess")
     testImplementation("io.micrometer:micrometer-tracing")

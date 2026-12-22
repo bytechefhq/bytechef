@@ -36,6 +36,12 @@ import tools.jackson.core.type.TypeReference;
  */
 public class WorkerDiscoveryUtils {
 
+    /**
+     * Set by a worker that also serves the components administrators create at run time (custom components and API
+     * connectors). Those have no name in the worker's metadata, because they can appear after the worker registered.
+     */
+    public static final String DYNAMIC_COMPONENTS_METADATA_KEY = "dynamicComponents";
+
     private static final Cache<String, List<String>> COMPONENT_NAMES_CACHE = Caffeine.newBuilder()
         .maximumSize(1_000)
         .build();
@@ -56,6 +62,14 @@ public class WorkerDiscoveryUtils {
         }
 
         return Optional.empty();
+    }
+
+    public static Optional<ServiceInstance> fetchDynamicComponentsServiceInstance(
+        List<ServiceInstance> serviceInstances) {
+
+        return serviceInstances.stream()
+            .filter(WorkerDiscoveryUtils::servesDynamicComponents)
+            .findFirst();
     }
 
     public static ServiceInstance filterServiceInstance(
@@ -95,6 +109,12 @@ public class WorkerDiscoveryUtils {
         List<Map<String, String>> components = JsonUtils.read(componentsString, new TypeReference<>() {});
 
         return CollectionUtils.map(components, componentMap -> MapUtils.getString(componentMap, "name"));
+    }
+
+    private static boolean servesDynamicComponents(ServiceInstance serviceInstance) {
+        Map<String, String> metadataMap = serviceInstance.getMetadata();
+
+        return metadataMap != null && Boolean.parseBoolean(metadataMap.get(DYNAMIC_COMPONENTS_METADATA_KEY));
     }
 
     private static Set<String> toUniqueInstanceIds(List<ServiceInstance> serviceInstances) {

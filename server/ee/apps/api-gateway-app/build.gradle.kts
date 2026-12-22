@@ -6,12 +6,16 @@ springBoot {
 }
 
 dependencies {
+    implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
     implementation("org.apache.commons:commons-lang3")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("org.springframework.boot:spring-boot-starter-amqp")
     implementation("org.springframework.boot:spring-boot-starter-cache")
     implementation("org.springframework.boot:spring-boot-starter-data-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
     implementation("org.springframework.boot:spring-boot-starter-graphql")
+    implementation("org.springframework.boot:spring-boot-starter-jms")
+    implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation("org.springframework.boot:spring-boot-starter-mail")
     implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
     implementation("org.springframework.boot:spring-boot-starter-security")
@@ -36,6 +40,10 @@ dependencies {
     implementation(project(":server:libs:core:encryption:encryption-impl"))
     implementation(project(":server:libs:core:encryption:encryption-property"))
     implementation(project(":server:libs:core:graphql:graphql-impl"))
+    implementation(project(":server:libs:core:message:message-broker:message-broker-amqp"))
+    implementation(project(":server:libs:core:message:message-broker:message-broker-jms"))
+    implementation(project(":server:libs:core:message:message-broker:message-broker-kafka"))
+    implementation(project(":server:libs:core:message:message-broker:message-broker-redis"))
     implementation(project(":server:libs:core:tenant:tenant-single-service"))
     implementation(project(":server:libs:platform:platform-mail"))
     implementation(project(":server:libs:platform:platform-security-web:platform-security-web-api"))
@@ -43,7 +51,11 @@ dependencies {
     implementation(project(":server:libs:platform:platform-user:platform-user-rest"))
     implementation(project(":server:libs:platform:platform-user:platform-user-service"))
 
+    implementation(project(":server:ee:libs:config:cache-invalidation-config"))
+    implementation(project(":server:ee:libs:config:cloud-config"))
     implementation(project(":server:ee:libs:config:microservice-config"))
+    implementation(project(":server:ee:libs:core:cloud:cloud-aws"))
+    implementation(project(":server:ee:libs:core:message:message-broker:message-broker-aws"))
     implementation(project(":server:ee:libs:platform:platform-audit:platform-audit-capture"))
     implementation(project(":server:ee:libs:platform:platform-audit:platform-audit-remote-client"))
     implementation(project(":server:ee:libs:config:observability-config"))
@@ -57,6 +69,7 @@ dependencies {
     implementation(project(":server:ee:libs:core:tenant:tenant-multi-service"))
     implementation(project(":server:ee:libs:platform:platform-user:platform-user-graphql"))
     implementation(project(":server:ee:libs:platform:platform-user:platform-user-remote-grpc"))
+    implementation(project(":server:ee:libs:platform:platform-user:platform-user-scim"))
     implementation(project(":server:ee:libs:platform:platform-user:platform-user-service"))
 
     runtimeOnly("org.postgresql:postgresql")

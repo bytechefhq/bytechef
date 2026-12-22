@@ -12,18 +12,30 @@ import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.component.definition.ActionDefinition.CallableResponse;
 import com.bytechef.component.definition.ActionDefinition.SseEmitterHandler;
 import com.bytechef.component.definition.ActionDefinition.SseEmitterHandler.SseEmitter;
+import com.bytechef.component.definition.ActionDefinition.WebSocketHandler;
+import com.bytechef.component.definition.ActionDefinition.WebSocketHandler.WebSocketEmitter;
 import com.bytechef.component.definition.ActionDefinition.WebhookResponse;
+import com.bytechef.ee.platform.workflow.worker.remote.grpc.proto.ClusterElementCallMessage;
+import com.bytechef.ee.platform.workflow.worker.remote.grpc.proto.ClusterElementCallsMessage;
 import com.bytechef.ee.platform.workflow.worker.remote.grpc.proto.HandleTaskRequest;
 import com.bytechef.ee.platform.workflow.worker.remote.grpc.proto.HandleTaskResponse;
 import com.bytechef.ee.platform.workflow.worker.remote.grpc.proto.StreamStarted;
 import com.bytechef.ee.platform.workflow.worker.remote.grpc.proto.TaskOutput;
 import com.bytechef.platform.component.definition.SuspendAwareSseEmitterHandler;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCall;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallDrain;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEvent;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
 import com.bytechef.tenant.TenantContext;
 import com.google.protobuf.ByteString;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.Status;
 import io.grpc.stub.ClientCallStreamObserver;
 import io.grpc.stub.ClientResponseObserver;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
@@ -44,6 +56,7 @@ class TaskResponseObserver implements ClientResponseObserver<HandleTaskRequest, 
 
     private volatile boolean cancelled;
     private @Nullable Consumer<SseEmitter> endConsumer;
+    private final @Nullable Long jobId;
     private final Object lock = new Object();
     private final ObjectMapper objectMapper;
     private final AtomicReference<@Nullable ClientCallStreamObserver<HandleTaskRequest>> requestObserverReference =
@@ -51,10 +64,13 @@ class TaskResponseObserver implements ClientResponseObserver<HandleTaskRequest, 
     private final CompletableFuture<@Nullable Object> resultFuture = new CompletableFuture<>();
     private @Nullable SseEmitter sseEmitter;
     private final AtomicReference<@Nullable Object> streamOutputReference = new AtomicReference<>();
+    private final @Nullable Long taskExecutionId;
     private final String tenantId = TenantContext.getCurrentTenantId();
 
-    TaskResponseObserver(ObjectMapper objectMapper) {
+    TaskResponseObserver(ObjectMapper objectMapper, @Nullable Long jobId, @Nullable Long taskExecutionId) {
+        this.jobId = jobId;
         this.objectMapper = objectMapper;
+        this.taskExecutionId = taskExecutionId;
     }
 
     @Override
@@ -67,6 +83,16 @@ class TaskResponseObserver implements ClientResponseObserver<HandleTaskRequest, 
     @Override
     public void onNext(HandleTaskResponse handleTaskResponse) {
         switch (handleTaskResponse.getResponseCase()) {
+            case CLUSTER_ELEMENT_CALL -> {
+                publishClusterElementCall(handleTaskResponse.getClusterElementCall());
+
+                requestNext();
+            }
+            case CLUSTER_ELEMENT_CALLS -> {
+                restoreClusterElementCalls(handleTaskResponse.getClusterElementCalls());
+
+                requestNext();
+            }
             case OUTPUT -> {
                 Object output = toOutput(handleTaskResponse.getOutput());
 
@@ -76,7 +102,7 @@ class TaskResponseObserver implements ClientResponseObserver<HandleTaskRequest, 
                     streamOutputReference.set(output);
                 }
             }
-            case STREAM_STARTED -> resultFuture.complete(toSseEmitterHandler(handleTaskResponse.getStreamStarted()));
+            case STREAM_STARTED -> resultFuture.complete(toStreamHandler(handleTaskResponse.getStreamStarted()));
             case STREAM_EVENT -> {
                 sendEvent(handleTaskResponse.getStreamEvent());
 
@@ -175,12 +201,53 @@ class TaskResponseObserver implements ClientResponseObserver<HandleTaskRequest, 
         }
     }
 
+    private void publishClusterElementCall(ClusterElementCallMessage clusterElementCallMessage) {
+        if (jobId == null || taskExecutionId == null) {
+            return;
+        }
+
+        ClusterElementCallEvent clusterElementCallEvent = new ClusterElementCallEvent(
+            jobId, taskExecutionId, ClusterElementCallEvent.Type.valueOf(clusterElementCallMessage.getType()),
+            ClusterElementCall.fromMap(readMap(clusterElementCallMessage.getCall())),
+            ClusterElementCallRecord.fromMap(readMap(clusterElementCallMessage.getRecord())));
+
+        ClusterElementCallRecorder clusterElementCallRecorder = ClusterElementCallRecorder.getInstance();
+
+        TenantContext.runWithTenantId(tenantId, () -> clusterElementCallRecorder.publish(clusterElementCallEvent));
+    }
+
     private void requestNext() {
         ClientCallStreamObserver<HandleTaskRequest> currentRequestObserver = requestObserverReference.get();
 
         if (currentRequestObserver != null) {
             currentRequestObserver.request(1);
         }
+    }
+
+    private void restoreClusterElementCalls(ClusterElementCallsMessage clusterElementCallsMessage) {
+        if (taskExecutionId == null) {
+            return;
+        }
+
+        Map<String, ClusterElementCall> calls = new LinkedHashMap<>();
+
+        for (ByteString callBytes : clusterElementCallsMessage.getCallsList()) {
+            ClusterElementCall call = ClusterElementCall.fromMap(readMap(callBytes));
+
+            calls.put(call.workflowNodeName(), call);
+        }
+
+        List<ClusterElementCallRecord> callRecords = clusterElementCallsMessage.getRecordsList()
+            .stream()
+            .map(recordBytes -> ClusterElementCallRecord.fromMap(readMap(recordBytes)))
+            .toList();
+
+        ClusterElementCallRecorder clusterElementCallRecorder = ClusterElementCallRecorder.getInstance();
+
+        TenantContext.runWithTenantId(
+            tenantId,
+            () -> clusterElementCallRecorder.restore(
+                taskExecutionId, new ClusterElementCallDrain(calls, callRecords)));
     }
 
     private void sendEvent(ByteString event) {
@@ -205,6 +272,11 @@ class TaskResponseObserver implements ClientResponseObserver<HandleTaskRequest, 
         });
     }
 
+    @SuppressWarnings("unchecked")
+    private Map<String, ?> readMap(ByteString value) {
+        return readValue(value, Map.class);
+    }
+
     private <T> T readValue(ByteString value, Class<T> valueType) {
         return objectMapper.readValue(value.toByteArray(), valueType);
     }
@@ -225,7 +297,11 @@ class TaskResponseObserver implements ClientResponseObserver<HandleTaskRequest, 
         return readValue(taskOutput.getValue(), valueType);
     }
 
-    private SseEmitterHandler toSseEmitterHandler(StreamStarted streamStarted) {
+    private Object toStreamHandler(StreamStarted streamStarted) {
+        if (streamStarted.getWebSocket()) {
+            return (WebSocketHandler) webSocketEmitter -> attach(new WebSocketSseEmitter(webSocketEmitter));
+        }
+
         SseEmitterHandler sseEmitterHandler = this::attach;
 
         if (!streamStarted.getSuspendAware()) {
@@ -251,5 +327,28 @@ class TaskResponseObserver implements ClientResponseObserver<HandleTaskRequest, 
         taskExecutionException.addSuppressed(throwable);
 
         return taskExecutionException;
+    }
+
+    private record WebSocketSseEmitter(WebSocketEmitter webSocketEmitter) implements SseEmitter {
+
+        @Override
+        public void addTimeoutListener(Runnable timeoutListener) {
+            webSocketEmitter.addTimeoutListener(timeoutListener);
+        }
+
+        @Override
+        public void complete() {
+            webSocketEmitter.complete();
+        }
+
+        @Override
+        public void error(Throwable throwable) {
+            webSocketEmitter.error(throwable);
+        }
+
+        @Override
+        public void send(Object data) {
+            webSocketEmitter.send(data);
+        }
     }
 }

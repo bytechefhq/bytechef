@@ -8,12 +8,13 @@
 package com.bytechef.ee.worker.config;
 
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.ee.discovery.metadata.ServiceMetadataRegistry;
-import com.bytechef.platform.component.domain.ComponentDefinition;
-import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.ee.discovery.util.WorkerDiscoveryUtils;
+import com.bytechef.platform.component.ComponentDefinitionRegistry;
+import com.bytechef.platform.component.handler.DynamicComponentHandlerRegistry;
 import java.util.List;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,29 +29,37 @@ import org.springframework.context.annotation.DependsOn;
 @DependsOn("taskWorkerConfiguration")
 public class ComponentMetadataRegistryConfiguration {
 
-    private final ComponentDefinitionService componentDefinitionService;
+    private final ComponentDefinitionRegistry componentDefinitionRegistry;
+    private final List<DynamicComponentHandlerRegistry> dynamicComponentHandlerRegistries;
     private final ServiceMetadataRegistry serviceMetadataRegistry;
 
     public ComponentMetadataRegistryConfiguration(
-        @Qualifier("componentDefinitionService") ComponentDefinitionService componentDefinitionService,
+        ComponentDefinitionRegistry componentDefinitionRegistry,
+        List<DynamicComponentHandlerRegistry> dynamicComponentHandlerRegistries,
         ServiceMetadataRegistry serviceMetadataRegistry) {
 
-        this.componentDefinitionService = componentDefinitionService;
+        this.componentDefinitionRegistry = componentDefinitionRegistry;
+        this.dynamicComponentHandlerRegistries = List.copyOf(dynamicComponentHandlerRegistries);
         this.serviceMetadataRegistry = serviceMetadataRegistry;
     }
 
     @Bean
     ApplicationRunner componentMetadataRegistryApplicationRunner() {
         return args -> {
-            List<ComponentDefinition> componentDefinitions = componentDefinitionService.getComponentDefinitions();
+            List<ComponentDefinition> componentDefinitions =
+                componentDefinitionRegistry.getStaticComponentDefinitions();
 
             serviceMetadataRegistry.registerMetadata(
                 Map.of(
                     "components",
                     JsonUtils.write(
                         componentDefinitions.stream()
-                            .map(componentDefinition -> Map.of("name", componentDefinition.getName()))
-                            .toList())));
+                            .map(ComponentDefinition::getName)
+                            .distinct()
+                            .map(name -> Map.of("name", name))
+                            .toList()),
+                    WorkerDiscoveryUtils.DYNAMIC_COMPONENTS_METADATA_KEY,
+                    String.valueOf(!dynamicComponentHandlerRegistries.isEmpty())));
         };
     }
 }

@@ -241,6 +241,28 @@ public final class ClusterElementCallRecorder {
         callsByTaskExecution.invalidate(key);
     }
 
+    /**
+     * Notifies the listeners of a call that was recorded in another process.
+     */
+    public void publish(ClusterElementCallEvent event) {
+        notifyListeners(event);
+    }
+
+    /**
+     * Stores the calls that another process recorded for a task execution, so that they are drained here.
+     */
+    public void restore(long taskExecutionId, ClusterElementCallDrain drain) {
+        TaskExecutionCalls taskExecutionCalls = getTaskExecutionCalls(taskExecutionId);
+
+        synchronized (taskExecutionCalls) {
+            taskExecutionCalls.calls.putAll(drain.calls());
+
+            for (ClusterElementCallRecord callRecord : drain.records()) {
+                taskExecutionCalls.records.put(callRecord.id(), callRecord);
+            }
+        }
+    }
+
     public ClusterElementCallDrain drain(long taskExecutionId) {
         Map<String, TaskExecutionCalls> taskExecutionCallsMap = callsByTaskExecution.asMap();
 

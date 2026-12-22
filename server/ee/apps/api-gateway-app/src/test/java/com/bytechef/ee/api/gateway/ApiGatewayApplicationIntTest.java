@@ -106,7 +106,7 @@ public class ApiGatewayApplicationIntTest {
 
     @Test
     void testApplicationInfoHasEveryKeyTheClientReads() {
-        assertThat(environment.getProperty("info.ai.copilot.enabled")).isEqualTo("false");
+        assertThat(environment.getProperty("info.ai.copilot.enabled")).isEqualTo("true");
         assertThat(environment.getProperty("info.ai.knowledgeBase.enabled")).isEqualTo("false");
         assertThat(environment.getProperty("info.billing.enabled")).isEqualTo("false");
         assertThat(environment.getProperty("info.signUp.activationRequired")).isEqualTo("false");
@@ -115,13 +115,13 @@ public class ApiGatewayApplicationIntTest {
     }
 
     @Test
-    void testAuthorizationServerIsOffByDefault() {
-        assertThat(environment.getProperty("bytechef.oauth2.authorization-server.enabled")).isEqualTo("false");
+    void testAuthorizationServerIsOnByDefault() {
+        assertThat(environment.getProperty("bytechef.oauth2.authorization-server.enabled")).isEqualTo("true");
         assertThat(infoEndpoint.info())
             .extractingByKey("oauth2")
             .isEqualTo(
                 Map.of(
-                    "authorizationServer", Map.of("enabled", "false"),
+                    "authorizationServer", Map.of("enabled", "true"),
                     "resourceServer", Map.of("externalIssuer", "false")));
     }
 

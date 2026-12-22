@@ -16,6 +16,7 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.external.invocation.log.domain.ExternalInvocationLog;
+import com.bytechef.ee.platform.external.invocation.log.facade.ExternalInvocationLogFacade;
 import com.bytechef.ee.platform.external.invocation.log.remote.grpc.ExternalInvocationEventProtoMapper;
 import com.bytechef.ee.platform.external.invocation.log.remote.grpc.ExternalInvocationLogRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.external.invocation.log.repository.ExternalInvocationLogRepository;
@@ -92,7 +93,7 @@ class RemoteExternalInvocationEventListenerIntTest {
                 ServerInterceptors.intercept(
                     new ExternalInvocationLogRemoteServiceGrpcServer(
                         applicationEventPublisher, new ExternalInvocationEventProtoMapper(objectMapper),
-                        externalInvocationLogService),
+                        mock(ExternalInvocationLogFacade.class), externalInvocationLogService),
                     new GrpcExceptionHandlerInterceptor(new GrpcRemoteExceptionHandler())))
             .build()
             .start();
@@ -169,7 +170,7 @@ class RemoteExternalInvocationEventListenerIntTest {
             @ComponentScan.Filter(type = FilterType.CUSTOM, classes = AutoConfigurationExcludeFilter.class),
             @ComponentScan.Filter(
                 type = FilterType.REGEX,
-                pattern = "com\\.bytechef\\.ee\\.platform\\.external\\.invocation\\.log\\.remote\\.client\\.service\\..*")
+                pattern = "com\\.bytechef\\.ee\\.platform\\.external\\.invocation\\.log\\.remote\\.client\\.(facade|service)\\..*")
         })
     @Import({
         LiquibaseConfiguration.class, PostgreSQLContainerConfiguration.class, SingleTenantService.class

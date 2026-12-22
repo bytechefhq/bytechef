@@ -1,0 +1,90 @@
+syntax = "proto3";
+
+package bytechef.automation.assetfile.remote.v1;
+
+import "google/protobuf/empty.proto";
+
+option java_multiple_files = true;
+option java_package = "com.bytechef.ee.automation.assetfile.remote.grpc.proto";
+
+service AssetFileRemoteService {
+  rpc CreateFromUpload(CreateAssetFileRequest) returns (RemoteAssetFile);
+  rpc DeleteInWorkspace(AssetFileRequest) returns (google.protobuf.Empty);
+  rpc DownloadContentInWorkspace(AssetFileRequest) returns (AssetFileContent);
+  rpc FindAllByWorkspaceIdAndEnvironment(FindAssetFilesRequest) returns (RemoteAssetFiles);
+  rpc FindByIdInWorkspace(AssetFileRequest) returns (RemoteAssetFile);
+  rpc GetAllTags(GetAssetFileTagsRequest) returns (RemoteAssetFileTags);
+  rpc RenameInWorkspace(RenameAssetFileRequest) returns (RemoteAssetFile);
+  rpc UpdateContentInWorkspace(UpdateAssetFileContentRequest) returns (RemoteAssetFile);
+}
+
+message AssetFileRequest {
+  int64 id = 1;
+  int64 workspace_id = 2;
+  int32 environment = 3;
+}
+
+message CreateAssetFileRequest {
+  int64 workspace_id = 1;
+  int32 environment = 2;
+  string filename = 3;
+  optional string content_type = 4;
+  bytes content = 5;
+}
+
+message FindAssetFilesRequest {
+  int64 workspace_id = 1;
+  int32 environment = 2;
+  repeated int64 tag_ids = 3;
+}
+
+message RenameAssetFileRequest {
+  AssetFileRequest asset_file = 1;
+  string new_name = 2;
+}
+
+message UpdateAssetFileContentRequest {
+  AssetFileRequest asset_file = 1;
+  optional string content_type = 2;
+  bytes content = 3;
+}
+
+message AssetFileContent {
+  bytes content = 1;
+}
+
+message RemoteAssetFile {
+  int64 id = 1;
+  string name = 2;
+  optional string description = 3;
+  optional string mime_type = 4;
+  int64 size_bytes = 5;
+  optional string file_entry = 6;
+  string source = 7;
+  int32 environment = 8;
+  int64 workspace_id = 9;
+  optional string public_link_token = 10;
+  repeated int64 tag_ids = 11;
+  optional string created_date = 12;
+  optional string created_by = 13;
+  optional string last_modified_date = 14;
+  optional string last_modified_by = 15;
+  int32 version = 16;
+}
+
+message RemoteAssetFiles {
+  repeated RemoteAssetFile asset_files = 1;
+}
+
+message GetAssetFileTagsRequest {
+  int64 workspace_id = 1;
+}
+
+message RemoteAssetFileTag {
+  int64 id = 1;
+  string name = 2;
+}
+
+message RemoteAssetFileTags {
+  repeated RemoteAssetFileTag tags = 1;
+}

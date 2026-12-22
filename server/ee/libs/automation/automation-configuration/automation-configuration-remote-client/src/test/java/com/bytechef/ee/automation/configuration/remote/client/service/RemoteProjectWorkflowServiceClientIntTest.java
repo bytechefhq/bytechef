@@ -167,6 +167,14 @@ class RemoteProjectWorkflowServiceClientIntTest {
     }
 
     @Test
+    void testGetProjectWorkflowUuidReturnsTheUuidOfTheDeployedWorkflow() {
+        assertThat(
+            remoteProjectWorkflowServiceClient.getProjectWorkflowUuid(
+                publishedProjectDeployment.getId(), publishedProjectWorkflow.getWorkflowId()))
+                    .isEqualTo(WORKFLOW_UUID.toString());
+    }
+
+    @Test
     void testGetLastWorkflowIdReturnsTheHighestProjectVersion() {
         assertThat(remoteProjectWorkflowServiceClient.getLastWorkflowId(WORKFLOW_UUID.toString()))
             .isEqualTo(draftProjectWorkflow.getWorkflowId());

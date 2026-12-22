@@ -11,6 +11,7 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.IdsRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.OptionalStringResponse;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectDeploymentWorkflowRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectWorkflowRemoteServiceGrpc;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectWorkflowUuidRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.RemoteProjectWorkflow;
@@ -64,6 +65,19 @@ public class ProjectWorkflowRemoteServiceGrpcServer
         responseObserver.onNext(
             StringResponse.newBuilder()
                 .setValue(projectWorkflowService.getLastWorkflowId(request.getWorkflowUuid()))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void getProjectWorkflowUuid(
+        ProjectDeploymentWorkflowRequest request, StreamObserver<StringResponse> responseObserver) {
+
+        responseObserver.onNext(
+            StringResponse.newBuilder()
+                .setValue(
+                    projectWorkflowService.getProjectWorkflowUuid(
+                        request.getProjectDeploymentId(), request.getWorkflowId()))
                 .build());
         responseObserver.onCompleted();
     }

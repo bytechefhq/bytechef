@@ -9,13 +9,16 @@ package com.bytechef.ee.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorService;
 import com.bytechef.ee.platform.component.rule.remote.client.service.RemoteComponentRuleSettingsServiceClient;
 import com.bytechef.ee.platform.component.rule.service.ComponentRuleSettingsService;
+import com.bytechef.ee.platform.customcomponent.configuration.service.CustomComponentService;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
 import io.grpc.BindableService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -25,6 +28,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * @version ee
@@ -32,8 +36,13 @@ import org.springframework.core.env.Environment;
  * @author Ivica Cardic
  */
 @SpringBootTest(classes = WorkerApplication.class)
-@Import(PostgreSQLContainerConfiguration.class)
+@Import({
+    PostgreSQLContainerConfiguration.class, RedisContainerConfiguration.class
+})
 public class WorkerApplicationIntTest {
+
+    @MockitoBean
+    private ApiConnectorService apiConnectorService;
 
     @Autowired
     private ApprovalTokens approvalTokens;
@@ -44,6 +53,9 @@ public class WorkerApplicationIntTest {
     @Autowired
     @Qualifier("componentDefinitionService")
     private ComponentDefinitionService componentDefinitionService;
+
+    @MockitoBean
+    private CustomComponentService customComponentService;
 
     @Autowired
     private Environment environment;
@@ -58,8 +70,13 @@ public class WorkerApplicationIntTest {
     }
 
     @Test
-    public void testAssetFileComponentIsNotRegistered() {
-        assertThat(applicationContext.containsBean("assetFile_v1_ComponentHandler")).isFalse();
+    void testAssetFileComponentIsOffered() {
+        List<String> componentNames = componentDefinitionService.getComponentDefinitions()
+            .stream()
+            .map(ComponentDefinition::getName)
+            .toList();
+
+        assertThat(componentNames).contains("assetFile");
     }
 
     @Test

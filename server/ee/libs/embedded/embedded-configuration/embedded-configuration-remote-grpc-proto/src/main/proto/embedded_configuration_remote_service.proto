@@ -110,6 +110,21 @@ service ConnectedUserWorkflowCopyResolverRemoteService {
   rpc GetWorkflowCopyUuids(WorkflowUuidRequest) returns (StringsResponse);
 }
 
+service TriggerSubscriptionEventRemoteService {
+  rpc DeliverTriggerSubscriptionEvent(TriggerSubscriptionDeliveryRequest) returns (google.protobuf.Empty);
+  rpc RecordConnectionCredentialsInvalidated(ConnectionCredentialsInvalidatedRequest) returns (google.protobuf.Empty);
+}
+
+service TriggerSubscriptionFacadeRemoteService {
+  rpc CreateTriggerSubscription(CreateTriggerSubscriptionRequest) returns (TriggerSubscriptionResult);
+  rpc DeleteTriggerSubscription(TriggerSubscriptionRequest) returns (TriggerSubscriptionResult);
+  rpc EnableTriggerSubscription(EnableTriggerSubscriptionRequest) returns (TriggerSubscriptionResult);
+  rpc GetComponentTriggers(ComponentTriggersRequest) returns (RemoteComponentTriggers);
+  rpc GetTriggerSubscription(TriggerSubscriptionRequest) returns (TriggerSubscriptionResult);
+  rpc GetTriggerSubscriptions(TriggerSubscriptionsRequest) returns (RemoteTriggerSubscriptions);
+  rpc UpdateTriggerSubscription(UpdateTriggerSubscriptionRequest) returns (TriggerSubscriptionResult);
+}
+
 message ConnectedUserIdsResponse {
   map<int64, int64> connected_user_ids = 1;
 }
@@ -485,4 +500,115 @@ message RemoteConnectedUserProjectWorkflow {
 
 message RemoteConnectedUserProjectWorkflows {
   repeated RemoteConnectedUserProjectWorkflow connected_user_project_workflows = 1;
+}
+
+message ComponentTriggersRequest {
+  string external_user_id = 1;
+  string component_name = 2;
+  int32 component_version = 3;
+}
+
+message CreateTriggerSubscriptionRequest {
+  string external_user_id = 1;
+  string component_name = 2;
+  int32 component_version = 3;
+  string trigger_name = 4;
+  bytes input = 5;
+  optional string name = 6;
+  optional string external_id = 7;
+  optional string webhook_url = 8;
+  optional int64 instance_id = 9;
+  int32 environment = 10;
+}
+
+message EnableTriggerSubscriptionRequest {
+  string external_user_id = 1;
+  int64 id = 2;
+  bool enable = 3;
+  int32 environment = 4;
+}
+
+message RemoteComponentTrigger {
+  string name = 1;
+  string title = 2;
+  optional string description = 3;
+  string type = 4;
+  string input_schema = 5;
+  optional string output_schema = 6;
+  bool has_dynamic_output = 7;
+}
+
+message RemoteComponentTriggers {
+  repeated RemoteComponentTrigger component_triggers = 1;
+  TriggerSubscriptionFailure failure = 2;
+}
+
+message RemoteTriggerSubscription {
+  int64 id = 1;
+  string component_name = 2;
+  int32 component_version = 3;
+  string trigger_name = 4;
+  optional string name = 5;
+  optional string external_id = 6;
+  bytes input = 7;
+  optional string webhook_url = 8;
+  string status = 9;
+  optional string error_code = 10;
+  optional string error_message = 11;
+  optional string static_webhook_url = 12;
+  google.protobuf.Timestamp last_event_date = 13;
+  optional string last_delivery_status = 14;
+  optional string last_delivery_error = 15;
+  google.protobuf.Timestamp created_date = 16;
+  google.protobuf.Timestamp last_modified_date = 17;
+}
+
+message RemoteTriggerSubscriptions {
+  repeated RemoteTriggerSubscription trigger_subscriptions = 1;
+}
+
+// error_key names a TriggerSubscriptionErrorType, error_code a TriggerSubscriptionErrorCode; exactly one is set
+message TriggerSubscriptionFailure {
+  string message = 1;
+  optional int32 error_key = 2;
+  optional string error_code = 3;
+  optional int64 trigger_subscription_id = 4;
+}
+
+message TriggerSubscriptionRequest {
+  string external_user_id = 1;
+  int64 id = 2;
+  int32 environment = 3;
+}
+
+// Neither field is set when an operation that returns nothing succeeds
+message TriggerSubscriptionResult {
+  oneof result {
+    RemoteTriggerSubscription trigger_subscription = 1;
+    TriggerSubscriptionFailure failure = 2;
+  }
+}
+
+message TriggerSubscriptionsRequest {
+  string external_user_id = 1;
+  int32 environment = 2;
+}
+
+message UpdateTriggerSubscriptionRequest {
+  string external_user_id = 1;
+  int64 id = 2;
+  bytes input = 3;
+  optional string name = 4;
+  optional string external_id = 5;
+  optional string webhook_url = 6;
+  int32 environment = 7;
+}
+
+message TriggerSubscriptionDeliveryRequest {
+  optional int64 job_id = 1;
+  bytes parameters = 2;
+}
+
+message ConnectionCredentialsInvalidatedRequest {
+  int64 connection_id = 1;
 }

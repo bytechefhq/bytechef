@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.platform.external.invocation.log.domain.ExternalInvocationLog;
+import com.bytechef.ee.platform.external.invocation.log.facade.ExternalInvocationLogFacade;
 import com.bytechef.ee.platform.external.invocation.log.remote.grpc.ExternalInvocationEventProtoMapper;
 import com.bytechef.ee.platform.external.invocation.log.remote.grpc.ExternalInvocationLogRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.external.invocation.log.service.ExternalInvocationLogService;
@@ -49,7 +50,7 @@ class RemoteExternalInvocationLogServiceClientTest {
         inProcessGrpc = new InProcessGrpc(
             new ExternalInvocationLogRemoteServiceGrpcServer(
                 mock(ApplicationEventPublisher.class), new ExternalInvocationEventProtoMapper(OBJECT_MAPPER),
-                externalInvocationLogService),
+                mock(ExternalInvocationLogFacade.class), externalInvocationLogService),
             List.of(), List.of());
 
         remoteExternalInvocationLogServiceClient = new RemoteExternalInvocationLogServiceClient(

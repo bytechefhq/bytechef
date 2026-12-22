@@ -17,12 +17,15 @@ message HandleTaskRequest {
 }
 
 // A task that does not stream answers with one output. A streaming task answers with stream_started, any number of
-// stream_event messages and the output.
+// stream_event messages and the output. While the task runs, cluster_element_call reports the calls of its cluster
+// elements, such as the tools of an AI agent, and cluster_element_calls carries all of them once the task has ended.
 message HandleTaskResponse {
   oneof response {
     TaskOutput output = 1;
     StreamStarted stream_started = 2;
     bytes stream_event = 3;
+    ClusterElementCallMessage cluster_element_call = 4;
+    ClusterElementCallsMessage cluster_element_calls = 5;
   }
 }
 
@@ -40,4 +43,16 @@ enum TaskOutputType {
 
 message StreamStarted {
   bool suspend_aware = 1;
+  bool web_socket = 2;
+}
+
+message ClusterElementCallMessage {
+  string type = 1;
+  bytes call = 2;
+  bytes record = 3;
+}
+
+message ClusterElementCallsMessage {
+  repeated bytes calls = 1;
+  repeated bytes records = 2;
 }

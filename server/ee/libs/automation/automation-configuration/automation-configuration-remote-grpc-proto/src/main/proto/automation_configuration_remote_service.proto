@@ -64,6 +64,7 @@ service ProjectDeploymentWorkflowRemoteService {
   rpc FetchProjectDeploymentWorkflowConnection(ProjectDeploymentWorkflowRequest)
       returns (ProjectDeploymentWorkflowConnectionResult);
   rpc GetProjectDeploymentWorkflow(ProjectDeploymentWorkflowRequest) returns (RemoteProjectDeploymentWorkflow);
+  rpc GetProjectDeploymentWorkflowById(IdRequest) returns (RemoteProjectDeploymentWorkflow);
   rpc GetProjectDeploymentWorkflowConnections(ProjectDeploymentWorkflowRequest)
       returns (RemoteProjectDeploymentWorkflowConnections);
   rpc IsConnectionUsed(IdRequest) returns (BoolResponse);
@@ -76,6 +77,7 @@ service ProjectWorkflowRemoteService {
   rpc GetProjectUuidProjectWorkflows(ProjectWorkflowUuidRequest) returns (RemoteProjectWorkflows);
   rpc GetProjectWorkflow(IdRequest) returns (RemoteProjectWorkflow);
   rpc GetProjectWorkflowIds(IdRequest) returns (StringsResponse);
+  rpc GetProjectWorkflowUuid(ProjectDeploymentWorkflowRequest) returns (StringResponse);
   rpc GetProjectWorkflowWorkflowId(WorkflowUuidRequest) returns (StringResponse);
   rpc GetProjectsProjectWorkflows(IdsRequest) returns (RemoteProjectWorkflows);
   rpc GetWorkflowProjectWorkflow(WorkflowIdRequest) returns (RemoteProjectWorkflow);

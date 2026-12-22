@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.workflow.worker.remote.grpc;
 
 import com.bytechef.atlas.worker.task.handler.TaskHandlerRegistry;
 import com.bytechef.ee.atlas.execution.remote.grpc.TaskExecutionProtoMapper;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
@@ -31,6 +32,7 @@ public class TaskHandlerGrpcServerConfiguration {
         @Qualifier("workerExecutor") TaskExecutor workerExecutor) {
 
         return new TaskHandlerRemoteServiceGrpcServer(
-            taskHandlerRegistry, new TaskExecutionProtoMapper(objectMapper), workerExecutor);
+            ClusterElementCallRecorder.getInstance(), taskHandlerRegistry, new TaskExecutionProtoMapper(objectMapper),
+            workerExecutor);
     }
 }

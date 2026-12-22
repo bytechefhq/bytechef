@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.component.remote.client;
 
 import com.bytechef.ee.discovery.util.WorkerDiscoveryUtils;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.cloud.client.ServiceInstance;
@@ -31,11 +32,15 @@ public class WorkerInstances {
     }
 
     public Optional<ServiceInstance> fetchInstance(String componentName) {
-        return WorkerDiscoveryUtils.fetchServiceInstance(discoveryClient.getInstances(WORKER_APP), componentName);
+        List<ServiceInstance> serviceInstances = discoveryClient.getInstances(WORKER_APP);
+
+        return WorkerDiscoveryUtils.fetchServiceInstance(serviceInstances, componentName)
+            .or(() -> WorkerDiscoveryUtils.fetchDynamicComponentsServiceInstance(serviceInstances));
     }
 
     public ServiceInstance getInstance(String componentName) {
-        return WorkerDiscoveryUtils.filterServiceInstance(discoveryClient.getInstances(WORKER_APP), componentName);
+        return fetchInstance(componentName).orElseThrow(
+            () -> new IllegalArgumentException("No worker instance offers component %s".formatted(componentName)));
     }
 
     public Set<ServiceInstance> getInstances() {

@@ -7,19 +7,3 @@ spring:
       - classpath:config/configuration-app.yml
   profiles:
     active: #spring.profiles.active#
-  servlet:
-    multipart:
-      max-file-size: 50MB
-      max-request-size: 50MB
-  mail:
-    properties:
-      mail:
-        smtp:
-          # Milliseconds; JavaMail waits forever by default and a test send runs on the request thread
-          connectiontimeout: 10000
-          timeout: 30000
-          writetimeout: 30000
-        smtps:
-          connectiontimeout: 10000
-          timeout: 30000
-          writetimeout: 30000

@@ -14,6 +14,7 @@ import com.bytechef.ee.automation.configuration.remote.grpc.AutomationConfigurat
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.IdsRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.OptionalStringResponse;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectDeploymentWorkflowRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectWorkflowRemoteServiceGrpc;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectWorkflowUuidRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.StringResponse;
@@ -152,7 +153,13 @@ public class RemoteProjectWorkflowServiceClient implements ProjectWorkflowServic
 
     @Override
     public String getProjectWorkflowUuid(long projectDeploymentId, String workflowId) {
-        throw new UnsupportedOperationException();
+        StringResponse stringResponse = getStub().getProjectWorkflowUuid(
+            ProjectDeploymentWorkflowRequest.newBuilder()
+                .setProjectDeploymentId(projectDeploymentId)
+                .setWorkflowId(workflowId)
+                .build());
+
+        return stringResponse.getValue();
     }
 
     @Override
