@@ -30,7 +30,7 @@ properties - the Process runner's `interpreter` override, or the Docker runner's
 ## Task runners
 
 Commands only offers runners that declare the **Commands** capability - that excludes GraalVM entirely, since
-GraalVM's in-process component bridge cannot run a list of shell commands. Four built-in runners declare it:
+GraalVM's in-process component bridge cannot run a list of shell commands. Seven built-in runners declare it:
 
 | Runner | Type | What it does |
 | --- | --- | --- |
@@ -38,8 +38,11 @@ GraalVM's in-process component bridge cannot run a list of shell commands. Four 
 | Docker | `docker` | Runs the commands in a single-use container, on the local daemon or on whichever daemon the operator's `host` names. |
 | Kubernetes | `kubernetes` | Enterprise. Runs the commands as a pod on the cluster the task's **Kubernetes** connection names. |
 | AWS Batch | `aws-batch` | Enterprise. Runs the commands as an AWS Batch job in the account the task's **AWS** connection names. |
+| Azure Batch | `azure-batch` | Enterprise. Runs the commands as an Azure Batch job in the account the task's **Azure** connection names. |
+| Google Batch | `google-batch` | Enterprise. Runs the commands as a Google Batch job in the project the task's **Google Cloud** connection names. |
+| Google Cloud Run | `google-cloud-run` | Enterprise. Runs the commands as a Cloud Run job in the project the task's **Google Cloud** connection names. |
 
-All four are **off** until an operator turns them on with `bytechef.script.runners.<type>.enabled=true` - the shipped
+The last four are the **cloud runners**. All seven are **off** until an operator turns them on with `bytechef.script.runners.<type>.enabled=true` - the shipped
 configuration enables only `graalvm`, which Commands never offers. So this list is what your installation *may* have,
 not what it has; it may also include a runner contributed by another module. If no runner declaring the Commands
 capability is enabled at all, running any of these actions fails with a message naming the configuration key to set.
@@ -64,6 +67,12 @@ bytechef:
           allow-volume-mounts: false
       aws-batch:
         enabled: false
+      azure-batch:
+        enabled: false
+      google-batch:
+        enabled: false
+      google-cloud-run:
+        enabled: false
       kubernetes:
         enabled: false
     inject-connections: true
@@ -75,7 +84,7 @@ bytechef:
       enabled: true
 ```
 
-Only `graalvm` and `trusted` are enabled by the shipped configuration; `process`, `docker`, `kubernetes` and `aws-batch` need their own `enabled: true` before
+Only `graalvm` and `trusted` are enabled by the shipped configuration; every other runner needs its own `enabled: true` before
 anything else under them takes effect. What each key costs to turn on:
 
 - `trusted.enabled`: lets a workflow's `script` task ask for `mode: trusted`, which drops GraalVM's guest
@@ -88,6 +97,8 @@ anything else under them takes effect. What each key costs to turn on:
   effectively root on the daemon's host. Turn it on only where workflow authors are trusted with that host.
 - `kubernetes.enabled`: any workflow author with a Kubernetes connection can run any image on that connection's cluster, within what the connection's credentials allow. Authors choose the pod's `namespace` and `serviceAccountName`, so the pod can run in any namespace the connection can create pods in, as any service account there. ByteChef adds no limits of its own beyond `runner-limits`; give the connection a dedicated namespace and enforce Pod Security Admission (for example the `restricted` level) on it.
 - `aws-batch.enabled`: any workflow author with an AWS connection can run any image on that account's Batch queues, as any job and task role the connection's identity may pass. Give the connection's identity a policy scoped to the queues, bucket and roles below.
+- `azure-batch.enabled`: any workflow author with an Azure connection can run any image as root on that Batch account's pools, beside other tasks on the same nodes. Give tasks a Batch account and a storage account of their own.
+- `google-batch.enabled`, `google-cloud-run.enabled`: any workflow author with a Google Cloud connection can run any image in that project, as any service account the connection's own may act as. Give tasks a project of their own.
 - `docker.host`: points the runner at a remote Docker daemon instead of the local socket. Whoever controls that
   daemon controls every container this runner starts, so this is only as safe as the daemon it names.
 - `docker.allow-task-host`: lets a workflow name its own Docker API through the runner's `host` property; whoever
@@ -103,13 +114,13 @@ anything else under them takes effect. What each key costs to turn on:
   `properties`.
 
 Every key can also be set as an environment variable, for example `BYTECHEF_SCRIPT_RUNNERS_PROCESS_ENABLED=true`. Drop
-the dash in the `aws-batch` type (`BYTECHEF_SCRIPT_RUNNERS_AWSBATCH_ENABLED`); a dash in a property name may be written
+the dashes in a runner's type (`BYTECHEF_SCRIPT_RUNNERS_AWSBATCH_ENABLED`, `BYTECHEF_SCRIPT_RUNNERS_GOOGLECLOUDRUN_ENABLED`); a dash in a property name may be written
 as an underscore (`BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_ALLOW_TASK_HOST`).
 
 **The property list in the Properties tables above is configuration-dependent, and this page's is not necessarily
 yours.** The `taskRunner` property's schema is assembled from whichever runners were enabled in the registry that
 generated this page, filtered to the ones declaring the Commands capability. That registry enabled `process` and
-`docker`, so the tables show those two runners' properties and nothing of Kubernetes or AWS Batch, which are
+`docker`, so the tables show those two runners' properties and nothing of Kubernetes or the cloud runners, which are
 documented by hand below. Your own deployment's editor shows the select and properties for the runners *you* enabled,
 which may add or omit entries this page shows.
 
@@ -407,9 +418,171 @@ itself. Check these by hand on a real account:
 - Confirm a missing output object reads as "no outputs". This relies on the role and bucket granting
   `s3:ListBucket`; without it S3 answers 403 instead of 404.
 
+### The Azure Batch runner (Enterprise)
+
+Available with `bytechef.edition=ee` and `bytechef.script.runners.azure-batch.enabled=true`. It takes the same `env`,
+`inputFiles`, `outputFiles` and `timeout`, and returns the same five-key result, as the other runners.
+
+The Azure Batch runner runs each task as an Azure Batch job with one container task, on an existing pool of the account
+the task's **Azure** connection names.
+
+**What it needs.**
+
+- A pool of **Linux** nodes that can run containers (its virtual machine configuration has a container configuration).
+  Give it at least one node, or autoscaling: ByteChef does not create or resize pools. The pool decides the CPU and
+  memory, and holds the credentials of a private registry.
+- A blob container for staging.
+- An image with `/bin/sh` and `tar`. Every default image has both.
+
+**How a run works.**
+
+1. ByteChef uploads the working directory and a start script to `bytechef/<job>/` in the staging container.
+2. It creates the job. Batch itself downloads both files to the node, runs the script in the task's image as root, and
+   uploads the output archive. The files travel through shared access signatures that are valid for the completion
+   budget plus 10 minutes; the one for the output can only create and write blobs, but in the whole staging container.
+3. ByteChef polls the task and reads its standard output and error while it runs.
+4. It downloads the output, then deletes the job and the staged blobs.
+
+A task that is still waiting for a node after `waitUntilRunning` fails.
+
+| Property | Default | What it does |
+| --- | --- | --- |
+| `image` | as Docker | The image the task runs in. |
+| `entrypoint` | | Replaces the interpreter; the source file is appended to it. |
+| `poolId` | | The pool the job runs on. Required. |
+| `container` | | The staging blob container. Required. |
+| `completionCheckInterval` | `PT5S` | How often the task's state and output are polled. |
+
+The `resume`, `delete`, `waitUntilRunning` and `waitUntilCompletion` properties work as on AWS Batch.
+
+Leftovers of a worker that died carry names that start with `bytechef-`. A lifecycle rule that deletes objects under
+`bytechef/` after a few days keeps the staging storage clean.
+
+**Security.** The files' signatures and the task's **Environment** values are part of the Batch task, readable by
+everyone with access to the Batch account until the job is deleted, so do not put secrets in **Environment** on this
+runner; deliver them as connections instead. The code runs as root in its container, and tasks of one pool share its
+nodes.
+
+**Verifying it.** The automated tests cover the job and its container (run with Docker) and the staging storage
+(against an emulator), but not Azure Batch itself. Check by hand on a real account: a Python script with an output
+file, a failing script, a timeout, a task that declares a connection, and that the job and the staged files are gone
+afterwards.
+
+### The Google Batch runner (Enterprise)
+
+Available with `bytechef.edition=ee` and `bytechef.script.runners.google-batch.enabled=true`. It takes the same `env`,
+`inputFiles`, `outputFiles` and `timeout`, and returns the same five-key result, as the other runners.
+
+The Google Batch runner runs each task as a Google Batch job, on a virtual machine that Batch creates for it in the
+project the task's **Google Cloud** connection names.
+
+**How a run works.**
+
+1. ByteChef uploads the working directory as `input.tar` under `gs://<bucket>/bytechef/<job>/`.
+2. It creates a job with three containers that run one after the other: a file sidecar that downloads and unpacks the
+   input, `main`, which runs the task, and a file sidecar that uploads `output/`, standard output and standard error,
+   also after a failure. The sidecars reach the bucket through signed URLs that are valid for the completion budget plus
+   10 minutes, so the job can run for at most 7 days less 10 minutes.
+3. ByteChef polls the job, downloads the output, then deletes the job and the staged objects.
+
+Standard output and error arrive **when the job ends**, not while it runs. When a run is cut off before it can upload
+them, ByteChef takes the last lines from Cloud Logging instead.
+
+| Property | Default | What it does |
+| --- | --- | --- |
+| `image` | as Docker | The image `main` runs. It must provide `/bin/sh`. |
+| `entrypoint` | | Replaces the interpreter; the source file is appended to it. |
+| `region` | | The region the job runs in, such as `europe-west1`. Required. |
+| `bucket` | | The staging bucket. Required. |
+| `machineType` | | The machine type, such as `e2-standard-4`. Batch picks one that fits when it is empty. |
+| `cpu` | `2` | The vCPUs the job needs, as a decimal. |
+| `memory` | `2048` | The memory the job needs, in MiB. |
+| `bootDiskSize` | | The size of the disk in GB, which holds the image and the working directory. |
+| `spot` | `false` | Uses a Spot virtual machine, which costs less but may be taken away; the task then fails. |
+| `serviceAccount` | | The service account the job runs as. Defaults to the project's Compute Engine one. |
+| `network`, `subnetwork` | | The VPC network and subnetwork of the virtual machine. |
+| `noExternalIp` | `false` | No public IP. The machine then needs Private Google Access, and Cloud NAT for images outside Google Cloud. |
+| `completionCheckInterval` | `PT5S` | How often the job's state is polled. |
+| `fileSidecarImage` | `curlimages/curl:8.11.1` | The image of the two file containers. It needs `sh`, `curl` and `tar`. |
+
+**IAM.** Enable the Batch, Compute Engine and Cloud Logging APIs. The connection's service account needs **Batch Job
+Editor** and **Logs Viewer** on the project, **Service Account User** on the job's service account, and **Storage Object
+User** on the bucket. The job's own service account needs **Batch Agent Reporter** and **Logs Writer** on the project; it
+does not need the bucket.
+
+The `resume`, `delete`, `waitUntilRunning` and `waitUntilCompletion` properties work as on AWS Batch.
+
+Leftovers of a worker that died carry names that start with `bytechef-`. A lifecycle rule that deletes objects under
+`bytechef/` after a few days keeps the staging storage clean.
+
+**Security.** The task's **Environment** values are part of the job, readable by everyone who may view jobs in the
+project until the job is deleted, so do not put secrets in **Environment** on this runner; deliver them as connections
+instead. The signed URLs are in the job as well.
+
+**Verifying it.** The automated tests cover the job and its container (run with Docker) and the staging storage
+(against an emulator), but not Google Batch itself. Check by hand on a real account: a Python script with an output
+file, a failing script, a timeout, a task that declares a connection, and that the job and the staged files are gone
+afterwards.
+
+### The Google Cloud Run runner (Enterprise)
+
+Available with `bytechef.edition=ee` and `bytechef.script.runners.google-cloud-run.enabled=true`. It takes the same
+`env`, `inputFiles`, `outputFiles` and `timeout`, and returns the same five-key result, as the other runners.
+
+The Google Cloud Run runner runs each task as a Cloud Run job, in the project the task's **Google Cloud** connection
+names. It starts faster than Google Batch, since there is no virtual machine to create, and offers up to 8 vCPUs and
+32 GiB of memory.
+
+**How a run works.**
+
+1. ByteChef uploads the working directory as `input.tar` under `gs://<bucket>/bytechef/<job>/`.
+2. It creates a job with one container, which mounts that folder of the bucket, unpacks the input, runs the task and
+   leaves the output archive in the folder, and starts it once.
+3. ByteChef polls the execution, downloads the output, then deletes the job and the staged objects.
+
+As on Google Batch, standard output and error arrive **when the job ends**, and come from Cloud Logging when a run is
+cut off.
+
+- The image needs `/bin/sh` and `tar`. Every default image has both.
+- Cloud Run pulls images from **Artifact Registry, Docker Hub and GitHub Container Registry** only. The default image
+  of C#, F# and PowerShell is in Microsoft's registry, so set `image` to a copy of it, for example in an Artifact
+  Registry remote repository.
+- Files the code writes count against `memory`.
+
+| Property | Default | What it does |
+| --- | --- | --- |
+| `image` | as Docker | The image the job runs. |
+| `entrypoint` | | Replaces the interpreter; the source file is appended to it. |
+| `region` | | The region the job runs in, such as `europe-west1`. Required. |
+| `bucket` | | The staging bucket. Required. |
+| `cpu` | `1` | `1`, `2`, `4`, `6` or `8` vCPUs. More than 2 need at least `2Gi` of memory. |
+| `memory` | `2Gi` | From `512Mi` to `32Gi`. |
+| `serviceAccount` | | The service account the job runs as. Defaults to the project's Compute Engine one. |
+| `network`, `subnetwork` | | The VPC network and subnetwork the job sends its traffic through. |
+| `completionCheckInterval` | `PT5S` | How often the execution's state is polled. |
+
+**IAM.** Enable the Cloud Run Admin and Cloud Logging APIs. The connection's service account needs **Cloud Run
+Developer** and **Logs Viewer** on the project, **Service Account User** on the job's service account, and **Storage
+Object User** on the bucket. The job's own service account needs **Storage Object User** on the bucket too, because the
+job mounts it.
+
+The `resume`, `delete`, `waitUntilRunning` and `waitUntilCompletion` properties work as on AWS Batch.
+
+Leftovers of a worker that died carry names that start with `bytechef-`. A lifecycle rule that deletes objects under
+`bytechef/` after a few days keeps the staging storage clean.
+
+**Security.** The task's **Environment** values are part of the job, readable by everyone who may view jobs in the
+project until the job is deleted, so do not put secrets in **Environment** on this runner; deliver them as connections
+instead.
+
+**Verifying it.** The automated tests cover the job and its container (run with Docker) and the staging storage
+(against an emulator), but not Cloud Run itself. Check by hand on a real account: a Python script with an output file,
+a failing script, a timeout, a task that declares a connection, and that the job and the staged files are gone
+afterwards.
+
 ### Connections in external runners
 
-The Process, Docker, Kubernetes and AWS Batch runners hand the connections the task declares to the execution in a
+The Process, Docker, Kubernetes and cloud runners hand the connections the task declares to the execution in a
 JSON file, so a script or command can authenticate without the credentials being written into its source.
 
 **What is delivered.** Every connection the task declares, except `taskRunner`, is written to `connections.json` in the
@@ -424,7 +597,7 @@ working directory, beside the input file, as one JSON object that maps each conn
 
 Names and parameters keep their exact spelling, and the parameters are the same ones a GraalVM script's
 `perform(input, connection, context)` receives. `BYTECHEF_CONNECTIONS_FILE` holds the file's path - on Docker,
-Kubernetes and AWS Batch the path inside the container - and, like `BYTECHEF_WORKING_DIR`, `BYTECHEF_INPUT_FILE` and
+Kubernetes and the cloud runners the path inside the container - and, like `BYTECHEF_WORKING_DIR`, `BYTECHEF_INPUT_FILE` and
 `BYTECHEF_OUTPUT_DIR`, the task's own `env` cannot override it. No parameter is ever exported as an environment
 variable. The file lies outside the output directory, so it is never collected into `outputFiles`. An input file
 named `connections.json` collides with it and fails the task.
@@ -454,9 +627,10 @@ appear in fragments in the server log.
 | Process | the server's OS user while the run lasts; the file is created owner-only (`rw-------`) where the file system supports it, and removed with the working directory |
 | Docker | anyone who can `docker exec` into or `docker cp` from the container while it exists |
 | Kubernetes | anyone who can `exec` into the pod while it runs; the file sits in the pod's `emptyDir`, not in the pod spec |
-| AWS Batch | anyone who can read the staged input archive under the bucket's `bytechef/` prefix until the run's cleanup removes it |
+| AWS Batch, Google Batch, Google Cloud Run | anyone who can read the staged input archive under the bucket's `bytechef/` prefix until the run's cleanup removes it |
+| Azure Batch | anyone who can read the staged input archive in the staging container, or who runs as administrator on the node, until the run's cleanup |
 
-The values no longer reach `docker inspect`, the Kubernetes pod spec or the AWS Batch job definition.
+The values no longer reach `docker inspect`, the Kubernetes pod spec or a cloud runner's job.
 
 **Snapshot.** Values are read when the run starts. An OAuth access token is not refreshed during the run, so it can
 expire in a long one.
@@ -511,7 +685,7 @@ is no bare-value variant.
 
 `stdout` and `stderr` are **truncated**: each stream keeps the first half and the last half of a byte budget, and
 anything between them is replaced by a `... N bytes elided ...` marker. The budget is 64 KiB per stream on the Process
-runner (32 KiB at each end), and the operator's `max-log-bytes` (1 MB by default) on Docker, Kubernetes and AWS Batch.
+runner (32 KiB at each end), and the operator's `max-log-bytes` (1 MB by default) on Docker, Kubernetes and the cloud runners.
 Both ends are kept because the head carries what the run started doing and the tail carries how it ended. An
 execution that writes less than that is stored whole.
 

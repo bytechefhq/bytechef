@@ -18,7 +18,7 @@ The action returns the script's output as a single string.
 | | Bash component | Script Bash action |
 | --- | --- | --- |
 | Task type | `bash/v1/execute` | `script/v1/bash` |
-| Runs on | The server, always | The Process, Docker, Kubernetes or AWS Batch runner the operator enabled |
+| Runs on | The server, always | The Process, Docker, Kubernetes or a cloud runner the operator enabled |
 | Environment | The server's | Cleared; **Input** values as `INPUT_<name>`, **Environment**, and the `BYTECHEF_*` variables |
 | Files | The server's working directory | A fresh working directory, with **Input Files** and **Output Files** |
 | Timeout | None | **Timeout**, 5 minutes by default on the Process runner |

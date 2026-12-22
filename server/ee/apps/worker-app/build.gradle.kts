@@ -79,6 +79,8 @@ dependencies {
     implementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-remote-rest"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-aws-batch"))
+    implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-azure-batch"))
+    implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-google-cloud"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-kubernetes"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-enforcer"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-remote-client"))

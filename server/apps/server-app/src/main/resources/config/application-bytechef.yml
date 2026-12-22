@@ -396,13 +396,24 @@ bytechef:
       aws-batch:
         # Enterprise. Runs script and commands tasks as AWS Batch jobs in the account the task's aws connection names.
         enabled: false
+      azure-batch:
+        # Enterprise. Runs script and commands tasks as Azure Batch jobs in the account the task's azure connection names.
+        enabled: false
+      google-batch:
+        # Enterprise. Runs script and commands tasks as Google Batch jobs in the project the task's googleCloud connection
+        # names.
+        enabled: false
+      google-cloud-run:
+        # Enterprise. Runs script and commands tasks as Cloud Run jobs in the project the task's googleCloud connection
+        # names.
+        enabled: false
       graalvm:
         enabled: true
       kubernetes:
         # Enterprise. Runs script and commands tasks as pods on the cluster the task's kubernetes connection names.
         enabled: false
-    # Gives script and commands tasks on the process, docker, kubernetes and aws-batch runners the parameters of the
-    # connections they declare, in the JSON file BYTECHEF_CONNECTIONS_FILE names, masked in the captured output.
+    # Gives script and commands tasks on every runner except graalvm the parameters of the connections they declare, in
+    # the JSON file BYTECHEF_CONNECTIONS_FILE names, masked in the captured output.
     inject-connections: true
     sandbox:
       enabled: true
