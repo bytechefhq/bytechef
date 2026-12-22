@@ -337,7 +337,9 @@ class SseStreamTaskExecutionPostOutputProcessorTest {
 
         try {
             assertThatThrownBy(() -> processor.process(taskExecution, suspendAwareSseEmitterHandler))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("The SSE stream was interrupted")
+                .hasCauseInstanceOf(InterruptedException.class);
         } finally {
             assertThat(Thread.interrupted()).isTrue();
         }
