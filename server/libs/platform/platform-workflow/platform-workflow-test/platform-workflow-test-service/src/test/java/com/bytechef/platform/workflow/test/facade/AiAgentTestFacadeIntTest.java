@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.test.facade;
 
 import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.AI_AGENT_RESPONSE;
 import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.COMPONENT_NAME;
+import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.EVALUATION_PROBE_EXPRESSION;
 import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.GATE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -42,6 +44,7 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.domain.StringProperty;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.repository.WorkflowNodeTestOutputRepository;
@@ -56,6 +59,7 @@ import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.AiAgentCalls;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.AiAgentCalls.AiAgentCall;
+import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.EvaluationProbe;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.TaskGate;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.TaskGates;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
@@ -85,10 +89,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * Runs {@link AiAgentTestFacadeImpl} over Postgres with the real {@code WorkflowService},
- * {@code WorkflowTestConfigurationService}, {@code WorkflowNodeOutputFacade} and SpEL {@code Evaluator}. Only
- * {@link ActionDefinitionFacade}, the boundary where the AI component calls the model, is mocked.
- *
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
@@ -100,7 +100,7 @@ class AiAgentTestFacadeIntTest {
 
     private static final String AI_AGENT_NODE_NAME = "aiAgent1";
     private static final String CONVERSATION_ID = "conv-123";
-    private static final long ENVIRONMENT_ID = 10L;
+    private static final long ENVIRONMENT_ID = Environment.STAGING.ordinal();
     private static final String MESSAGE = "Hello, AI agent!";
     private static final String OTHER_TENANT_ID = "other";
     private static final String PREVIOUS_NODE_NAME = "echo1";
@@ -114,6 +114,9 @@ class AiAgentTestFacadeIntTest {
 
     @Autowired
     private AiAgentTestFacade aiAgentTestFacade;
+
+    @Autowired
+    private EvaluationProbe evaluationProbe;
 
     @Autowired
     private TaskGates taskGates;
@@ -149,8 +152,15 @@ class AiAgentTestFacadeIntTest {
     void afterEach() {
         evictPausedTestRuns();
 
+        Map<?, ?> registrations = getRegistrations();
+
+        registrations.clear();
+
         aiAgentCalls.reset();
+        evaluationProbe.reset();
         taskGates.reset();
+
+        reset(tempFileStorage);
 
         workflowNodeTestOutputRepository.deleteAll();
         workflowTestConfigurationRepository.deleteAll();
@@ -380,6 +390,27 @@ class AiAgentTestFacadeIntTest {
         assertThat(getOnlyAiAgentCall().parameters())
             .containsEntry("model", "gpt-4")
             .containsEntry("systemPrompt", "Good morning");
+    }
+
+    @Test
+    void testParametersAreEvaluatedOnceBeforeTheAgentRuns() throws Exception {
+        String workflowId = createWorkflow(
+            getPlaygroundWorkflowDefinition("{\"systemPrompt\": \"%s\"}".formatted(EVALUATION_PROBE_EXPRESSION)));
+
+        aiAgentCalls.blockNextCall();
+
+        PlaygroundRun playgroundRun = startPlaygroundRun(workflowId, MESSAGE);
+
+        TaskGate taskGate = taskGates.get(GATE);
+
+        assertThat(taskGate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(evaluationProbe.getCalls()).isEqualTo(1);
+
+        taskGate.release();
+
+        getFinishedJob(playgroundRun);
+
+        assertThat(getOnlyAiAgentCall().parameters()).containsEntry("systemPrompt", EVALUATION_PROBE_EXPRESSION);
     }
 
     @Test
