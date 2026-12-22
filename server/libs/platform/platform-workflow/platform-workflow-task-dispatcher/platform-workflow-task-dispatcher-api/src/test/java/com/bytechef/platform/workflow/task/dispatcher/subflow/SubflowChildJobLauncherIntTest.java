@@ -36,6 +36,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.execution.service.TaskExecutionServiceImpl;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.EncodingUtils;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
 import com.bytechef.platform.workflow.task.dispatcher.test.annotation.TaskDispatcherIntTest;
@@ -132,6 +133,24 @@ class SubflowChildJobLauncherIntTest {
 
         assertThat(childMetadata)
             .doesNotContainKeys(SubflowRequestConstants.AGENT_LINK_KEYS.toArray(String[]::new));
+    }
+
+    @Test
+    void testLaunchLeavesThePausableTestRunFlagOffTheChildJob() {
+        Job parentJob = createParentJob(
+            Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true, MetadataConstants.PAUSABLE_TEST_RUN, true));
+
+        SubflowChildJobLauncher.launch(
+            childJobPrincipalFactory, parentJob, createTaskExecution(parentJob),
+            new Subflow(encodeWorkflowId(CHILD_WORKFLOW), TRIGGER_NAME), Map.of());
+
+        Job childJob = jobService.getJob(childJobIds.getFirst());
+
+        Map<String, Object> childMetadata = new HashMap<>(childJob.getMetadata());
+
+        assertThat(childMetadata)
+            .containsEntry(MetadataConstants.EDITOR_ENVIRONMENT, true)
+            .doesNotContainKey(MetadataConstants.PAUSABLE_TEST_RUN);
     }
 
     @Test

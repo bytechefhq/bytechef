@@ -19,7 +19,11 @@ package com.bytechef.platform.workflow.test.config;
 import static com.bytechef.task.dispatcher.condition.constant.ConditionTaskDispatcherConstants.CASE_FALSE;
 import static com.bytechef.task.dispatcher.condition.constant.ConditionTaskDispatcherConstants.CASE_TRUE;
 import static com.bytechef.task.dispatcher.condition.constant.ConditionTaskDispatcherConstants.CONDITION;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.converter.StringToWorkflowTaskConverter;
 import com.bytechef.atlas.configuration.converter.WorkflowTaskToStringConverter;
@@ -79,10 +83,15 @@ import com.bytechef.platform.workflow.task.dispatcher.TaskDispatcherDefinitionRe
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionServiceImpl;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource.ResolvedAiAgent;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
+import com.bytechef.task.dispatcher.callaiagent.CallAiAgentTaskDispatcherDefinitionFactory;
 import com.bytechef.task.dispatcher.condition.ConditionTaskDispatcherDefinitionFactory;
 import com.bytechef.task.dispatcher.loop.LoopTaskDispatcherDefinitionFactory;
 import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcherDefinitionFactory;
+import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcherDefinitionFactory;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -120,14 +129,17 @@ import tools.jackson.databind.ObjectMapper;
 @EnableCaching
 @EnableConfigurationProperties(ApplicationProperties.class)
 @Import({
-    ConditionTaskDispatcherDefinitionFactory.class, ExecutionServiceFactoryImpl.class, JobFacadeFactoryImpl.class,
+    CallAiAgentTaskDispatcherDefinitionFactory.class, ConditionTaskDispatcherDefinitionFactory.class,
+    ExecutionServiceFactoryImpl.class, JobFacadeFactoryImpl.class,
     LoopTaskDispatcherDefinitionFactory.class, JacksonConfiguration.class, LiquibaseConfiguration.class,
     ParallelTaskDispatcherDefinitionFactory.class, PostgreSQLContainerConfiguration.class,
+    SubflowTaskDispatcherDefinitionFactory.class,
     TestWorkflowExecutorIntTestConfiguration.TestWorkflowExecutorIntTestJdbcConfiguration.class,
     WorkflowTestConfiguration.class
 })
 public class TestWorkflowExecutorIntTestConfiguration {
 
+    public static final String APPROVAL_UNAVAILABLE_RESULT = "Approval is not available in this test run";
     public static final String COMPONENT_NAME = "testComponent";
     public static final String COMPONENT_TITLE = "Test Component";
     public static final String EVALUATION_PROBE = "evaluationProbe";
@@ -220,14 +232,22 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
     @Bean
     SubflowAiAgentDataSource subflowAiAgentDataSource() {
-        return mock(SubflowAiAgentDataSource.class);
+        SubflowAiAgentDataSource subflowAiAgentDataSource = mock(SubflowAiAgentDataSource.class);
+
+        when(subflowAiAgentDataSource.resolveAgent(anyString(), any(), anyBoolean())).thenAnswer(
+            invocation -> new ResolvedAiAgent(invocation.getArgument(0), "Agent", "Agent"));
+
+        return subflowAiAgentDataSource;
+    }
+
+    @Bean
+    SubflowDataSource subflowDataSource() {
+        return mock(SubflowDataSource.class);
     }
 
     @Bean
     SubflowResolver subflowResolver() {
-        return (workflowUuid, triggerName, editorEnvironment) -> {
-            throw new UnsupportedOperationException("Subflows are not part of these tests");
-        };
+        return (workflowUuid, triggerName, editorEnvironment) -> new Subflow(workflowUuid, triggerName);
     }
 
     @Bean
@@ -285,6 +305,16 @@ public class TestWorkflowExecutorIntTestConfiguration {
             COMPONENT_NAME + "/v1/stream", taskExecution -> (SseEmitterHandler) sseEmitter -> {
                 sseEmitter.send(Map.of("chunk", STREAMED_CHUNK));
                 sseEmitter.complete();
+            },
+            SUSPEND_TEST_COMPONENT_NAME + "/v1/requestApproval", taskExecution -> {
+                Map<String, ?> metadata = taskExecution.getMetadata();
+
+                if (!metadata.containsKey(MetadataConstants.PAUSABLE_TEST_RUN)) {
+                    return APPROVAL_UNAVAILABLE_RESULT;
+                }
+
+                return new Suspend(
+                    Map.of(MetadataConstants.TEST_RUN_INTERACTION, Map.of("type", "approval_request")), null);
             },
             SUSPEND_TEST_COMPONENT_NAME + "/v1/suspend", taskExecution -> {
                 suspendTestCalls.increment();
@@ -348,6 +378,8 @@ public class TestWorkflowExecutorIntTestConfiguration {
         return () -> ComponentDsl.component(SUSPEND_TEST_COMPONENT_NAME)
             .title("Suspend Test")
             .actions(
+                ComponentDsl.action("requestApproval")
+                    .title("Request Approval"),
                 ComponentDsl.action("suspend")
                     .title("Suspend"));
     }
