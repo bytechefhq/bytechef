@@ -12,6 +12,8 @@ interface NewLayoutStateI extends NewLayoutChoiceI {
     cardDismissed: boolean;
     setCardDismissed: (cardDismissed: boolean) => void;
     setEnabled: (enabled: boolean) => void;
+    setSwitchBackCardDismissed: (switchBackCardDismissed: boolean) => void;
+    switchBackCardDismissed: boolean;
 }
 
 export const applyNewLayoutChoice = (
@@ -36,6 +38,8 @@ export const useNewLayoutStore = create<NewLayoutStateI>()(
 
                 setCardDismissed: (cardDismissed) => set({cardDismissed}),
                 setEnabled: (enabled) => set({enabled, optedOut: !enabled}),
+                setSwitchBackCardDismissed: (switchBackCardDismissed) => set({switchBackCardDismissed}),
+                switchBackCardDismissed: false,
             }),
             {
                 name: 'bytechef.new-layout',

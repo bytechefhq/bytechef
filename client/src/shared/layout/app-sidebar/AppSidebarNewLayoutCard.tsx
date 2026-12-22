@@ -9,13 +9,39 @@ import useNewLayout from './hooks/useNewLayout';
 const AppSidebarNewLayoutCard = () => {
     const {isMobile, state, toggleSidebar} = useSidebar();
 
-    const {dismissCard, enable, showCard} = useNewLayout();
+    const {disable, dismissCard, dismissSwitchBackCard, enable, showCard, showSwitchBackCard} = useNewLayout();
+
+    const collapsed = state === 'collapsed' && !isMobile;
+
+    if (showSwitchBackCard && !collapsed) {
+        return (
+            <section
+                aria-label="Layout"
+                className="flex flex-col items-start gap-2 rounded-lg border border-sidebar-border bg-surface-neutral-primary p-3"
+            >
+                <div className="flex w-full items-center justify-between">
+                    <span className="text-sm font-medium">You&apos;re on the new layout</span>
+
+                    <Button
+                        aria-label="Dismiss"
+                        className="text-muted-foreground"
+                        icon={<XIcon />}
+                        onClick={dismissSwitchBackCard}
+                        size="iconXs"
+                        variant="ghost"
+                    />
+                </div>
+
+                <Button label="Switch back" onClick={disable} size="sm" variant="outline" />
+            </section>
+        );
+    }
 
     if (!showCard) {
         return null;
     }
 
-    if (state === 'collapsed' && !isMobile) {
+    if (collapsed) {
         return (
             <Tooltip>
                 <TooltipTrigger asChild>
