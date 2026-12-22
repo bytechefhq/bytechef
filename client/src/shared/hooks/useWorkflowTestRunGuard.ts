@@ -36,7 +36,7 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
 
     const blocker = useBlocker(workflowIsRunning);
 
-    const stopWorkingRun = useCallback(async () => {
+    const stopWorkingRun = useCallback(() => {
         const jobId = workflowTestJobIdRef.current ?? getPersistedJobId();
 
         if (!jobId) {
@@ -45,7 +45,7 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
 
         persistJobId(null);
 
-        await stopWorkflowTestRun(jobId).catch(reportFailedTestRunStop);
+        stopWorkflowTestRun(jobId).catch(reportFailedTestRunStop);
     }, [getPersistedJobId, persistJobId]);
 
     // Block SPA navigation when a workflow execution is active and show the same leave dialog
@@ -58,14 +58,11 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
         }
     }, [blocker]);
 
-    const confirmLeave = useCallback(async () => {
+    const confirmLeave = useCallback(() => {
         setShowLeaveDialog(false);
 
-        const stopRequest = stopWorkingRun();
-
+        stopWorkingRun();
         dropWorkflowTestRuns();
-
-        await stopRequest;
 
         if (pendingAction === 'reload') {
             latestRunningRef.current = false;
@@ -116,7 +113,7 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
         isUnloadingRef.current = true;
 
         if (latestRunningRef.current || hasWorkingWorkflowTestRun()) {
-            void stopWorkingRun();
+            stopWorkingRun();
         }
     }, [stopWorkingRun]);
 
@@ -147,7 +144,7 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
                 return;
             }
 
-            void stopWorkingRun();
+            stopWorkingRun();
         };
     }, [onBeforeUnload, onKeyDown, onPageHide, stopWorkingRun]);
 
