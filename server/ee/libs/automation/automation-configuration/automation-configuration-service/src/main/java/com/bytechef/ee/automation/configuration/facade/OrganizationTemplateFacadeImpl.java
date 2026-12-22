@@ -59,6 +59,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacade {
 
+    private static final String CODE_WORKFLOW_COMPONENT_NAME = "codeWorkflow";
     private static final int MAX_NAME_LENGTH = 256;
 
     private final OrganizationTemplateService organizationTemplateService;
@@ -188,7 +189,7 @@ public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacad
 
         replaceSnapshot(
             organizationTemplate, projectVersion,
-            createArchive(
+            createPublishableArchive(
                 organizationTemplate.getType(), project.getId(), projectVersion, sourceWorkflowUuid,
                 organizationTemplate.getDescription()));
     }
@@ -227,7 +228,44 @@ public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacad
         }
     }
 
+    private static Optional<PublishRefusal> checkCodeWorkflows(
+        TemplateType type, TemplateArchiveDTO templateArchiveDTO) {
+
+        List<String> componentNames = templateArchiveDTO.componentNames();
+
+        if (templateArchiveDTO.codeWorkflowSourceIncluded() || !componentNames.contains(CODE_WORKFLOW_COMPONENT_NAME)) {
+            return Optional.empty();
+        }
+
+        if (type == TemplateType.WORKFLOW) {
+            return Optional.of(
+                new PublishRefusal(
+                    "A code workflow can only be published together with its whole project",
+                    OrganizationTemplateErrorType.CODE_WORKFLOW_WITHOUT_PROJECT));
+        }
+
+        return Optional.of(
+            new PublishRefusal(
+                "This project contains code workflows whose source cannot be included in a template",
+                OrganizationTemplateErrorType.CODE_WORKFLOW_SOURCE_MISSING));
+    }
+
     private Optional<PublishRefusal> checkPublishable(
+        TemplateType type, long projectId, @Nullable String workflowUuid) {
+
+        Optional<PublishRefusal> sourceRefusal = checkSource(type, projectId, workflowUuid);
+
+        if (sourceRefusal.isPresent()) {
+            return sourceRefusal;
+        }
+
+        TemplateArchiveDTO templateArchiveDTO = createArchive(
+            type, projectId, getLastPublishedVersion(projectId), toUuid(workflowUuid).orElse(null), null);
+
+        return checkCodeWorkflows(type, templateArchiveDTO);
+    }
+
+    private Optional<PublishRefusal> checkSource(
         TemplateType type, long projectId, @Nullable String workflowUuid) {
 
         Project project = projectService.fetchProject(projectId)
@@ -318,6 +356,21 @@ public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacad
         }
     }
 
+    private TemplateArchiveDTO createPublishableArchive(
+        TemplateType type, long projectId, int projectVersion, @Nullable UUID workflowUuid,
+        @Nullable String description) {
+
+        TemplateArchiveDTO templateArchiveDTO = createArchive(
+            type, projectId, projectVersion, workflowUuid, description);
+
+        checkCodeWorkflows(type, templateArchiveDTO)
+            .ifPresent(publishRefusal -> {
+                throw toConfigurationException(publishRefusal);
+            });
+
+        return templateArchiveDTO;
+    }
+
     private static ConfigurationException createSourceNotFoundException() {
         return new ConfigurationException(
             "The source of this template no longer exists", OrganizationTemplateErrorType.SOURCE_NOT_FOUND);
@@ -337,6 +390,12 @@ public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacad
         return toUuid(uuid)
             .flatMap(organizationTemplateService::fetchOrganizationTemplate)
             .orElseThrow(() -> createNotFoundException(uuid));
+    }
+
+    private int getLastPublishedVersion(long projectId) {
+        return projectService.fetchProject(projectId)
+            .flatMap(OrganizationTemplateFacadeImpl::fetchLastPublishedVersion)
+            .orElseThrow();
     }
 
     private List<ProjectWorkflow> getProjectWorkflows(long projectId, @Nullable UUID workflowUuid) {
@@ -402,18 +461,16 @@ public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacad
 
         validateDetails(name, description);
 
-        checkPublishable(type, projectId, workflowUuid)
+        checkSource(type, projectId, workflowUuid)
             .ifPresent(publishRefusal -> {
                 throw toConfigurationException(publishRefusal);
             });
 
-        int projectVersion = projectService.fetchProject(projectId)
-            .flatMap(OrganizationTemplateFacadeImpl::fetchLastPublishedVersion)
-            .orElseThrow();
+        int projectVersion = getLastPublishedVersion(projectId);
 
         UUID sourceWorkflowUuid = toUuid(workflowUuid).orElse(null);
 
-        TemplateArchiveDTO templateArchiveDTO = createArchive(
+        TemplateArchiveDTO templateArchiveDTO = createPublishableArchive(
             type, projectId, projectVersion, sourceWorkflowUuid, description);
 
         OrganizationTemplate organizationTemplate = organizationTemplateService.fetchBySource(
