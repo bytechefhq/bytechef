@@ -37,7 +37,7 @@ export default function AiAgentTestingPanel({
         return (
             <div className="flex size-full flex-col gap-4">
                 <div className={headerClassName}>
-                    <h2 className="font-medium">Agent Playbook</h2>
+                    <h2 className="font-medium">Agent Playground</h2>
                 </div>
 
                 <div className="flex h-full flex-col items-center justify-center rounded-lg bg-muted/50">
@@ -67,7 +67,7 @@ export default function AiAgentTestingPanel({
     return (
         <div className="flex h-full flex-col gap-4">
             <div className={twMerge('flex items-center justify-between', headerClassName)}>
-                <h2 className="font-medium">Agent Playbook</h2>
+                <h2 className="font-medium">Agent Playground</h2>
 
                 <div className="flex items-center gap-2">
                     <Tooltip>
