@@ -130,7 +130,6 @@ import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -1596,7 +1595,7 @@ class AgentSubflowLauncherIntTest {
                 new NonPersistentHandledFlagTaskExecutionRepository();
 
             jobService = new JobServiceImpl(
-                new VersionedInMemoryJobRepository(
+                new HookedInMemoryJobRepository(
                     taskExecutionRepository, new JsonMapper(), beforeSaveReference, writtenSubflowBatches));
 
             taskExecutionService = new TaskExecutionServiceImpl(taskExecutionRepository);
@@ -2074,18 +2073,12 @@ class AgentSubflowLauncherIntTest {
         }
     }
 
-    /**
-     * Rejects a write made from an out-of-date copy of a job, as the versioned writes of the JDBC repository do, so
-     * concurrent writers of the agent job race here as they do in production.
-     */
-    private static final class VersionedInMemoryJobRepository extends InMemoryJobRepository {
-
-        private static final String VERSION = "version";
+    private static final class HookedInMemoryJobRepository extends InMemoryJobRepository {
 
         private final AtomicReference<Consumer<Job>> beforeSaveReference;
         private final List<SubflowBatch> writtenSubflowBatches;
 
-        private VersionedInMemoryJobRepository(
+        private HookedInMemoryJobRepository(
             InMemoryTaskExecutionRepository inMemoryTaskExecutionRepository, JsonMapper jsonMapper,
             AtomicReference<Consumer<Job>> beforeSaveReference, List<SubflowBatch> writtenSubflowBatches) {
 
@@ -2096,7 +2089,7 @@ class AgentSubflowLauncherIntTest {
         }
 
         /**
-         * Runs the rig's save hook, which may write the job concurrently or throw, then saves with a version check.
+         * Runs the rig's save hook, which may write the job concurrently or throw, then saves.
          */
         @Override
         public synchronized Job save(Job job) {
@@ -2106,48 +2099,12 @@ class AgentSubflowLauncherIntTest {
                 beforeSave.accept(job);
             }
 
-            if (!job.isNew()) {
-                Optional<Job> storedJob = findById(job.getId());
-
-                if (storedJob.isPresent() && storedJob.get()
-                    .getVersion() != job.getVersion()) {
-
-                    throw new OptimisticLockingFailureException(
-                        "Job %d was updated concurrently".formatted(job.getId()));
-                }
-            }
-
-            ReflectionTestUtils.setField(job, VERSION, job.getVersion() + 1);
-
             Job savedJob = super.save(job);
 
             SubflowBatch.fetch(savedJob)
                 .ifPresent(writtenSubflowBatches::add);
 
             return savedJob;
-        }
-
-        @Override
-        public synchronized int updateStatusAndClearEndDateIfCurrentStatus(
-            long id, int currentStatus, int newStatus) {
-
-            Optional<Job> storedJob = findById(id);
-
-            if (storedJob.isEmpty() || storedJob.get()
-                .getStatus()
-                .ordinal() != currentStatus) {
-
-                return 0;
-            }
-
-            Job job = storedJob.get();
-
-            job.setEndDate(null);
-            job.setStatus(Job.Status.values()[newStatus]);
-
-            save(job);
-
-            return 1;
         }
     }
 

@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import tools.jackson.databind.ObjectMapper;
@@ -159,14 +160,19 @@ public class InMemoryJobRepository implements JobRepository {
         cache.computeIfPresent(TenantCacheKeyUtils.getKey(id), (key, job) -> {
             Job.Status status = job.getStatus();
 
-            if (status.ordinal() == currentStatus) {
-                job.setEndDate(null);
-                job.setStatus(Job.Status.values()[newStatus]);
-
-                updatedCount[0] = 1;
+            if (status.ordinal() != currentStatus) {
+                return job;
             }
 
-            return job;
+            Job updatedJob = copy(job);
+
+            updatedJob.setEndDate(null);
+            updatedJob.setStatus(Job.Status.values()[newStatus]);
+            updatedJob.setVersion(job.getVersion() + 1);
+
+            updatedCount[0] = 1;
+
+            return updatedJob;
         });
 
         return updatedCount[0];
@@ -202,7 +208,20 @@ public class InMemoryJobRepository implements JobRepository {
 
         // Emulate identical behaviour when storing in db by serialization and deserialization
 
-        cache.put(TenantCacheKeyUtils.getKey(job.getId()), copy(job));
+        Job savedJob = cache.compute(TenantCacheKeyUtils.getKey(job.getId()), (key, storedJob) -> {
+            if (storedJob != null && storedJob.getVersion() != job.getVersion()) {
+                throw new OptimisticLockingFailureException(
+                    "Job id=%s was updated concurrently".formatted(job.getId()));
+            }
+
+            Job updatedJob = copy(job);
+
+            updatedJob.setVersion(job.getVersion() + 1);
+
+            return updatedJob;
+        });
+
+        job.setVersion(savedJob.getVersion());
 
         return job;
     }
