@@ -88,6 +88,7 @@ public class WorkflowNodeScriptFacadeImpl implements WorkflowNodeScriptFacade {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public Map<String, Object> getClusterElementScriptInput(
         String workflowId, String workflowNodeName, String clusterElementTypeName,
         String clusterElementWorkflowNodeName, long environmentId) {
@@ -108,10 +109,14 @@ public class WorkflowNodeScriptFacadeImpl implements WorkflowNodeScriptFacade {
 
         ClusterElement sourceClusterElement = sourceClusterElementOptional.get();
 
+        Map<String, ?> inputs = workflowEvaluationInputsFacade.getEvaluationInputs(workflowId, environmentId);
+
         Map<String, ?> outputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
             workflowId, workflowNodeName, environmentId);
 
-        Map<String, ?> sourceInputParameters = evaluator.evaluate(sourceClusterElement.getParameters(), outputs);
+        Map<String, ?> sourceInputParameters = evaluator.evaluate(
+            sourceClusterElement.getParameters(),
+            MapUtils.concat((Map<String, Object>) inputs, (Map<String, Object>) outputs));
 
         Long sourceConnectionId = getSourceConnectionId(
             workflowId, workflowNodeName, sourceClusterElement.getWorkflowNodeName(), environmentId);
