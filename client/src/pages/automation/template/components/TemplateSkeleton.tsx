@@ -7,8 +7,8 @@ interface TemplateSkeletonProps {
 
 const TemplateSkeleton = ({fromInternalFlow}: TemplateSkeletonProps) => (
     <TemplateLayoutContainer fromInternalFlow={fromInternalFlow}>
-        <div aria-busy="true" className="flex w-7/12 flex-col space-y-5 p-5" role="status">
-            <span className="sr-only">Loading template</span>
+        <div aria-busy="true" className="flex w-7/12 flex-col space-y-5 p-5">
+            <output className="sr-only">Loading template</output>
 
             <Skeleton className="h-6 w-1/2" />
 

@@ -27,7 +27,7 @@ const getCreatedLabel = (workflowCount: number, contents: TemplateContentI[]) =>
         return labels.length === 1 ? `created with ${labels[0]}` : 'created';
     }
 
-    return `created with ${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+    return `created with ${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`;
 };
 
 /**
