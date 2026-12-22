@@ -75,6 +75,9 @@ function createTextMessage(text: string) {
     return {content: [{text, type: 'text'}]} as unknown as AppendMessage;
 }
 
+const getPersistedRunKeys = () =>
+    Object.keys(localStorage).filter((key) => key.startsWith('bytechef.workflow-test-run.'));
+
 describe('WorkflowTestChatRuntimeProvider', () => {
     beforeEach(() => {
         hoisted.streamError.current = null;
@@ -858,14 +861,27 @@ describe('WorkflowTestChatRuntimeProvider', () => {
                 expect(stopWorkflowTestSpy).not.toHaveBeenCalled();
             });
 
-            it('ends in the chat when the environment is switched', async () => {
-                await startWorkingRun();
+            describe.each([
+                ['workflow', () => useWorkflowDataStore.setState({workflow: {id: 'workflow-2', nodeNames: []}})],
+                ['environment', () => environmentStore.setState({currentEnvironmentId: 2})],
+            ])('and the %s changes', (_, change) => {
+                it.each([
+                    ['a started run', () => undefined],
+                    ['a run whose connection was lost', () => server.breakStream()],
+                ])('stops %s once', async (_, prepareRun) => {
+                    const {unmount} = await startWorkingRun();
 
-                await act(async () => environmentStore.setState({currentEnvironmentId: 2}));
+                    await act(async () => prepareRun());
+                    await act(async () => change());
 
-                expect(server.streamRequests[0].disconnected).toBe(true);
-                expect(getRuntimeOptions().isRunning).toBe(false);
-                expect(server.stoppedUrls).toEqual([]);
+                    await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+                    expect(getRuntimeOptions().isRunning).toBe(false);
+                    expect(getPersistedRunKeys()).toEqual([]);
+
+                    unmount();
+
+                    expect(server.stoppedUrls).toHaveLength(1);
+                });
             });
 
             it('is not running after a reset', async () => {

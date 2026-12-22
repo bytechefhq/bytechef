@@ -12,7 +12,7 @@ import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {WorkflowDefinitionType} from '@/shared/types';
 import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
-import {getTestWorkflowAttachRequest, getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
+import {getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useShallow} from 'zustand/shallow';
@@ -102,6 +102,7 @@ const useWorkflowCodeEditorSheet = ({
 
     const {getPersistedJobId, persistJobId} = usePersistJobId(workflow.id, currentEnvironmentId);
     const {
+        attachToRun,
         close: closeWorkflowTestStream,
         setStreamRequest,
         startRun,
@@ -320,8 +321,8 @@ const useWorkflowCodeEditorSheet = ({
         setWorkflowIsRunning(true);
         setJobId(jobId);
 
-        setStreamRequest(getTestWorkflowAttachRequest({jobId}));
-    }, [workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning, setJobId, setStreamRequest]);
+        attachToRun(jobId);
+    }, [attachToRun, workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning, setJobId]);
 
     useEffect(
         () => () => {

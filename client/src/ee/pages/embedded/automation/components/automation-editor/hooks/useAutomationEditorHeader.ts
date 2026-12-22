@@ -10,7 +10,7 @@ import {
 } from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
-import {getTestWorkflowAttachRequest, getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
+import {getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {useIsMutating, useQueryClient} from '@tanstack/react-query';
 import {RefObject, useCallback, useEffect, useRef, useState} from 'react';
 import {PanelImperativeHandle} from 'react-resizable-panels';
@@ -62,6 +62,7 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
     const queryClient = useQueryClient();
 
     const {
+        attachToRun,
         close: closeWorkflowTestStream,
         error: workflowTestStreamError,
         getPersistedJobId,
@@ -250,8 +251,8 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
         setWorkflowIsRunning(true);
         setJobId(persistedJobId);
 
-        setStreamRequest(getTestWorkflowAttachRequest({jobId: persistedJobId}));
-    }, [workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning, setJobId, setStreamRequest]);
+        attachToRun(persistedJobId);
+    }, [attachToRun, workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning, setJobId]);
 
     useEffect(() => {
         if (workflowTestStreamError) {

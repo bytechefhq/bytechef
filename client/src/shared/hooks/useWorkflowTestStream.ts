@@ -15,9 +15,11 @@ import {
 import {WorkflowTestExecutionFromJSON} from '@/shared/middleware/platform/workflow/test/models/WorkflowTestExecution';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {AskUserQuestionEventI, formatAskUserQuestionMessage} from '@/shared/util/assistant-message-utils';
+import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
 import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {extractStreamChunk} from '@/shared/util/stream-utils';
 import {withStopOnAbandonedStart} from '@/shared/util/testRunRequest';
+import {getTestWorkflowAttachRequest} from '@/shared/util/testWorkflow-utils';
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -226,6 +228,7 @@ function parseTaskLifecyclePayload(data: unknown): TaskLifecyclePayloadI | undef
 }
 
 export interface UseWorkflowTestStreamResultI {
+    attachToRun: (jobId: string) => void;
     close: () => void;
     error: string | null;
     getPersistedJobId: () => string | null;
@@ -252,6 +255,7 @@ export function useWorkflowTestStream({
     const currentRunKeyRef = useRef<string>(undefined);
     const progressOwnedNodeNamesRef = useRef(new Set<string>());
     const questionShownRef = useRef(false);
+    const runJobIdRef = useRef<string | null>(null);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const {resetWorkflowTestNodeStates, setWorkflowIsRunning, setWorkflowTestExecution, setWorkflowTestNodeState} =
@@ -270,7 +274,16 @@ export function useWorkflowTestStream({
         }))
     );
 
-    const {getPersistedJobId, persistJobId} = usePersistJobId(workflowId, currentEnvironmentId);
+    const {getPersistedJobId, persistJobId: storeJobId} = usePersistJobId(workflowId, currentEnvironmentId);
+
+    const persistJobId = useCallback(
+        (jobId: string | null) => {
+            runJobIdRef.current = jobId;
+
+            storeJobId(jobId);
+        },
+        [storeJobId]
+    );
 
     const runKey = `${workflowId}:${currentEnvironmentId}`;
 
@@ -495,33 +508,57 @@ export function useWorkflowTestStream({
         clearProgressSnapshot();
     }, [closeSSE]);
 
+    const attachToRun = useCallback((jobId: string) => {
+        runJobIdRef.current = jobId;
+
+        setStreamRequest(getTestWorkflowAttachRequest({jobId}));
+    }, []);
+
+    const stopLostRun = useCallback(() => {
+        const jobId = runJobIdRef.current;
+
+        if (!jobId) {
+            return;
+        }
+
+        persistJobId(null);
+
+        stopWorkflowTestRun(jobId).catch(reportFailedTestRunStop);
+    }, [persistJobId]);
+
     const startRun = useCallback((request: NonNullable<SSERequestType>) => {
         setStreamRequest(withStopOnAbandonedStart(request, stopWorkflowTestRun));
     }, []);
+
+    const dropRun = useCallback(() => {
+        if (!streamRequest && !runJobIdRef.current) {
+            return;
+        }
+
+        close();
+        setStreamRequest(null);
+        setWorkflowIsRunning(false);
+
+        onRunDropped?.();
+
+        stopLostRun();
+    }, [close, onRunDropped, setWorkflowIsRunning, stopLostRun, streamRequest]);
 
     useLayoutEffect(() => {
         currentRunKeyRef.current = runKey;
     }, [runKey]);
 
-    useEffect(() => {
-        if (!streamRequest) {
-            return;
-        }
-
-        return () => {
-            if (currentRunKeyRef.current === runKey) {
-                return;
+    useEffect(
+        () => () => {
+            if (currentRunKeyRef.current !== runKey) {
+                dropRun();
             }
-
-            close();
-            setStreamRequest(null);
-            setWorkflowIsRunning(false);
-
-            onRunDropped?.();
-        };
-    }, [close, onRunDropped, runKey, setWorkflowIsRunning, streamRequest]);
+        },
+        [dropRun, runKey]
+    );
 
     return {
+        attachToRun,
         close,
         error: requestErrorConsumed ? null : error,
         getPersistedJobId,
