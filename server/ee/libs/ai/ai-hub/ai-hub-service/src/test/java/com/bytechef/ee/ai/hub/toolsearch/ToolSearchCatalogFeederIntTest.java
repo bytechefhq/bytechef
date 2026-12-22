@@ -8,6 +8,7 @@
 package com.bytechef.ee.ai.hub.toolsearch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -273,6 +274,62 @@ class ToolSearchCatalogFeederIntTest {
     }
 
     @Test
+    void testCatalogIsIndexedAgainAfterAnotherCatalogFailedToEmbed() {
+        List<ToolCallback> toolCallbacks = List.of(
+            toolCallback("listComponents", "List every component"), toolCallback("getTask", "Get a task"));
+
+        createFeeder().populateGlobalTools(ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID, toolCallbacks);
+
+        ToolSearchCatalogFeeder failingFeeder = createFeeder(
+            new VectorToolIndex(toolSearchVectorStore(new FailingEmbeddingModel())));
+        List<ToolCallback> otherToolCallbacks = List.of(toolCallback("listProjects", "List every project"));
+
+        assertThatThrownBy(
+            () -> failingFeeder.populateGlobalTools(ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID, otherToolCallbacks))
+                .hasMessageContaining("Embedding provider is down");
+
+        createFeeder().populateGlobalTools(ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID, toolCallbacks);
+
+        assertThat(toolNames(ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID))
+            .containsExactly("getTask", "listComponents");
+    }
+
+    @Test
+    void testCatalogIsIndexedAgainAfterAnotherCatalogFailedOnceItsRowsWereWritten() {
+        List<ToolCallback> toolCallbacks = List.of(toolCallback("listComponents", "List every component"));
+
+        createFeeder().populateGlobalTools(ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID, toolCallbacks);
+
+        ToolSearchCatalogFeeder failingFeeder = createFeeder(new FailingAfterWriteVectorToolIndex());
+        List<ToolCallback> otherToolCallbacks = List.of(toolCallback("listProjects", "List every project"));
+
+        assertThatThrownBy(
+            () -> failingFeeder.populateGlobalTools(ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID, otherToolCallbacks))
+                .hasMessageContaining("Connection lost");
+
+        createFeeder().populateGlobalTools(ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID, toolCallbacks);
+
+        assertThat(toolNames(ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID)).containsExactly("listComponents");
+    }
+
+    @Test
+    void testUnchangedCatalogWithMissingRowsIsIndexedAgain() {
+        List<ToolCallback> toolCallbacks = List.of(
+            toolCallback("listComponents", "List every component"), toolCallback("getTask", "Get a task"));
+
+        for (String deletedRows : List.of("TRUE", "metadata->>'toolName' = 'getTask'")) {
+            createFeeder().populateGlobalTools(ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID, toolCallbacks);
+
+            jdbcTemplate.execute("DELETE FROM " + qualifiedVectorTableName() + " WHERE " + deletedRows);
+
+            createFeeder().populateGlobalTools(ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID, toolCallbacks);
+
+            assertThat(toolNames(ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID)).as(deletedRows)
+                .containsExactly("getTask", "listComponents");
+        }
+    }
+
+    @Test
     void testATurnWritesNoRowsForItsConversation() {
         ToolSearchToolCallingAdvisor advisor = ToolSearchAdvisorConfiguration.buildModeAdvisor(
             Mode.BUILD, pgVectorStore, ObservationRegistry.NOOP,
@@ -350,6 +407,12 @@ class ToolSearchCatalogFeederIntTest {
             AiHubPgVectorConfiguration.vectorTableName(properties));
     }
 
+    private static ToolSearchCatalogFeeder createFeeder(VectorToolIndex vectorToolIndex) {
+        return new ToolSearchCatalogFeeder(
+            mock(ClusterElementDefinitionService.class), vectorToolIndex, "OPENAI:text-embedding-3-small:4",
+            jdbcTemplate, properties.getSchemaName(), AiHubPgVectorConfiguration.vectorTableName(properties));
+    }
+
     private static PgVectorStore toolSearchVectorStore(EmbeddingModel embeddingModel) {
         return AiHubPgVectorConfiguration.buildToolSearchVectorStore(
             jdbcTemplate, embeddingModel, properties, provider(ObservationRegistry.NOOP), provider(null), singleBatch(),
@@ -371,6 +434,13 @@ class ToolSearchCatalogFeederIntTest {
     private static List<String> rowIds(String sessionId) {
         return jdbcTemplate.queryForList(
             "SELECT id FROM " + qualifiedVectorTableName() + " WHERE metadata->>'sessionId' = ? ORDER BY id",
+            String.class, sessionId);
+    }
+
+    private static List<String> toolNames(String sessionId) {
+        return jdbcTemplate.queryForList(
+            "SELECT metadata->>'toolName' FROM " + qualifiedVectorTableName()
+                + " WHERE metadata->>'sessionId' = ? ORDER BY 1",
             String.class, sessionId);
     }
 
@@ -401,6 +471,38 @@ class ToolSearchCatalogFeederIntTest {
             .thenAnswer(invocation -> value);
 
         return objectProvider;
+    }
+
+    private static final class FailingAfterWriteVectorToolIndex extends VectorToolIndex {
+
+        private FailingAfterWriteVectorToolIndex() {
+            super(pgVectorStore);
+        }
+
+        @Override
+        public void indexTools(String sessionId, List<ToolReference> toolReferences) {
+            super.indexTools(sessionId, toolReferences);
+
+            throw new IllegalStateException("Connection lost");
+        }
+    }
+
+    private static final class FailingEmbeddingModel implements EmbeddingModel {
+
+        @Override
+        public EmbeddingResponse call(EmbeddingRequest request) {
+            throw new IllegalStateException("Embedding provider is down");
+        }
+
+        @Override
+        public float[] embed(Document document) {
+            throw new IllegalStateException("Embedding provider is down");
+        }
+
+        @Override
+        public int dimensions() {
+            return KEYWORDS.length;
+        }
     }
 
     private static final class KeywordEmbeddingModel implements EmbeddingModel {
