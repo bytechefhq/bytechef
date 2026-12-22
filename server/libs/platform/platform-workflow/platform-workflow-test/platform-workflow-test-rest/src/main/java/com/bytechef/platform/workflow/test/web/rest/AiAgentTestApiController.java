@@ -17,27 +17,24 @@
 package com.bytechef.platform.workflow.test.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.StringUtils;
-import com.bytechef.component.definition.ActionDefinition;
-import com.bytechef.platform.ai.constant.AiAgentSseEventType;
-import com.bytechef.platform.configuration.context.EnvironmentContext;
-import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.facade.AiAgentTestFacade;
+import com.bytechef.platform.workflow.test.facade.TestRunResumeOutcome;
+import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutor;
+import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.task.TaskExecutor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -57,17 +54,17 @@ class AiAgentTestApiController {
 
     private static final Logger log = LoggerFactory.getLogger(AiAgentTestApiController.class);
 
-    private final Cache<String, SseEmitter> activeTests = Caffeine.newBuilder()
+    private final Cache<String, AiAgentTestStreamBridge> activeStreamBridges = Caffeine.newBuilder()
         .expireAfterAccess(30, TimeUnit.MINUTES)
-        .maximumSize(100)
+        .maximumSize(1000)
         .build();
     private final AiAgentTestFacade aiAgentTestFacade;
-    private final Executor executor;
+    private final TestWorkflowExecutor testWorkflowExecutor;
 
     @SuppressFBWarnings("EI")
-    AiAgentTestApiController(AiAgentTestFacade aiAgentTestFacade, TaskExecutor taskExecutor) {
+    AiAgentTestApiController(AiAgentTestFacade aiAgentTestFacade, TestWorkflowExecutor testWorkflowExecutor) {
         this.aiAgentTestFacade = aiAgentTestFacade;
-        this.executor = taskExecutor;
+        this.testWorkflowExecutor = testWorkflowExecutor;
     }
 
     @PostMapping(
@@ -75,137 +72,95 @@ class AiAgentTestApiController {
         consumes = MediaType.APPLICATION_JSON_VALUE,
         produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter testAiAgent(@RequestBody AiAgentTestRequest aiAgentTestRequest) {
-        SseEmitter sseEmitter = new SseEmitter(TimeUnit.MINUTES.toMillis(30));
+        SseEmitter sseEmitter = createSseEmitter();
 
-        String testId = String.valueOf(UUID.randomUUID());
+        AiAgentTestStreamBridge streamBridge = new AiAgentTestStreamBridge(sseEmitter);
 
-        activeTests.put(testId, sseEmitter);
+        try {
+            aiAgentTestFacade.startAiAgentTest(
+                aiAgentTestRequest.workflowId(), aiAgentTestRequest.workflowNodeName(),
+                aiAgentTestRequest.environmentId(), aiAgentTestRequest.conversationId(),
+                aiAgentTestRequest.message(), aiAgentTestRequest.attachments(), key -> streamBridge,
+                (key, future) -> registerStream(key, streamBridge, future), key -> endStream(key, streamBridge));
+        } catch (Exception exception) {
+            log.warn(
+                "AI agent test failed for workflow '{}', node '{}': {}",
+                StringUtils.sanitize(aiAgentTestRequest.workflowId()),
+                StringUtils.sanitize(aiAgentTestRequest.workflowNodeName()),
+                StringUtils.sanitize(exception.getMessage()), exception);
 
-        sseEmitter.onCompletion(() -> activeTests.invalidate(testId));
-        sseEmitter.onTimeout(() -> activeTests.invalidate(testId));
-        sseEmitter.onError(throwable -> activeTests.invalidate(testId));
-
-        CompletableFuture.runAsync(() -> {
-            long environmentId = aiAgentTestRequest.environmentId();
-
-            Environment previousEnvironment = EnvironmentContext.fetchCurrentEnvironment();
-            boolean environmentBound = environmentId >= 0 && environmentId < Environment.values().length;
-
-            if (environmentBound) {
-                EnvironmentContext.set((int) environmentId);
-            }
-
-            try {
-                sendEvent(sseEmitter, "start", Map.of("testId", testId));
-
-                Object result = aiAgentTestFacade.executeAiAgentAction(
-                    aiAgentTestRequest.workflowId(), aiAgentTestRequest.workflowNodeName(),
-                    aiAgentTestRequest.environmentId(), aiAgentTestRequest.conversationId(),
-                    aiAgentTestRequest.message(), aiAgentTestRequest.attachments());
-
-                if (result instanceof ActionDefinition.SseEmitterHandler sseEmitterHandler) {
-                    AiAgentSseEmitterBridge bridge = new AiAgentSseEmitterBridge(sseEmitter, testId);
-
-                    sseEmitterHandler.handle(bridge);
-                } else if (result instanceof Map<?, ?> resultMap && resultMap.containsKey("toolExecutions")) {
-                    @SuppressWarnings("unchecked")
-                    List<Map<String, Object>> toolExecutions =
-                        (List<Map<String, Object>>) resultMap.get("toolExecutions");
-
-                    for (Map<String, Object> toolExecution : toolExecutions) {
-                        sendEvent(sseEmitter, "tool_execution", toolExecution);
-                    }
-
-                    sendEvent(
-                        sseEmitter, "result", resultMap.get("response") != null ? resultMap.get("response") : "");
-
-                    completeEmitter(sseEmitter, testId);
-                } else {
-                    sendEvent(sseEmitter, "result", result != null ? result : "");
-
-                    completeEmitter(sseEmitter, testId);
-                }
-            } catch (Exception exception) {
-                log.warn(
-                    "AI agent test failed for workflow '{}', node '{}': {}",
-                    StringUtils.sanitize(aiAgentTestRequest.workflowId()),
-                    StringUtils.sanitize(aiAgentTestRequest.workflowNodeName()),
-                    StringUtils.sanitize(exception.getMessage()), exception);
-
-                sendEvent(sseEmitter, "error", getRootCauseMessage(exception));
-
-                completeEmitter(sseEmitter, testId);
-            } finally {
-                if (environmentBound) {
-                    if (previousEnvironment == null) {
-                        EnvironmentContext.clear();
-                    } else {
-                        EnvironmentContext.set(previousEnvironment);
-                    }
-                }
-            }
-        }, executor);
+            streamBridge.fail(exception);
+        }
 
         return sseEmitter;
     }
 
+    @PostMapping(
+        value = "/ai-agent-tests/{testId}/resume",
+        consumes = MediaType.APPLICATION_JSON_VALUE,
+        produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<SseEmitter> resumeAiAgentTest(
+        @PathVariable String testId, @RequestBody Map<String, Object> resumeData) {
+
+        if (!isJobId(testId)) {
+            return ResponseEntity.badRequest()
+                .build();
+        }
+
+        SseEmitter sseEmitter = createSseEmitter();
+
+        AiAgentTestStreamBridge streamBridge = new AiAgentTestStreamBridge(sseEmitter);
+
+        TestRunResumeOutcome testRunResumeOutcome = testWorkflowExecutor.resumeAsync(
+            Long.parseLong(testId), resumeData, key -> streamBridge,
+            (key, future) -> registerStream(key, streamBridge, future), key -> endStream(key, streamBridge));
+
+        return switch (testRunResumeOutcome) {
+            case RESUMED -> ResponseEntity.ok(sseEmitter);
+            case GONE -> ResponseEntity.status(HttpStatus.GONE)
+                .build();
+            case FORBIDDEN -> ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .build();
+        };
+    }
+
     @PostMapping(value = "/ai-agent-tests/{testId}/stop")
     public ResponseEntity<Void> stopAiAgentTest(@PathVariable String testId) {
-        SseEmitter sseEmitter = activeTests.getIfPresent(testId);
+        if (isJobId(testId)) {
+            AiAgentTestStreamBridge streamBridge = activeStreamBridges.getIfPresent(
+                TenantCacheKeyUtils.getKey(testId));
 
-        if (sseEmitter != null) {
-            sendEvent(sseEmitter, "error", "Aborted");
-
-            completeEmitter(sseEmitter, testId);
+            if (streamBridge == null || !streamBridge.cancelRun()) {
+                testWorkflowExecutor.stop(Long.parseLong(testId));
+            }
         }
 
         return ResponseEntity.ok()
             .build();
     }
 
-    private static String getRootCauseMessage(Throwable throwable) {
-        Throwable rootCause = throwable;
-
-        while (rootCause.getCause() != null) {
-            rootCause = rootCause.getCause();
-        }
-
-        String message = rootCause.getMessage();
-
-        if (message != null) {
-            return message;
-        }
-
-        Class<? extends Throwable> rootCauseClass = rootCause.getClass();
-
-        return "An unexpected error occurred: " + rootCauseClass.getSimpleName();
+    private static SseEmitter createSseEmitter() {
+        return new SseEmitter(TimeUnit.MINUTES.toMillis(30));
     }
 
-    private void completeEmitter(SseEmitter sseEmitter, String testId) {
-        activeTests.invalidate(testId);
+    private void endStream(String key, AiAgentTestStreamBridge streamBridge) {
+        ConcurrentMap<String, AiAgentTestStreamBridge> activeStreamBridgeMap = activeStreamBridges.asMap();
 
-        try {
-            sseEmitter.complete();
-        } catch (Exception exception) {
-            if (log.isTraceEnabled()) {
-                log.trace(exception.getMessage(), exception);
-            }
-        }
+        activeStreamBridgeMap.remove(key, streamBridge);
+
+        streamBridge.completeEmitter();
     }
 
-    private void sendEvent(SseEmitter sseEmitter, String name, Object data) {
-        try {
-            sseEmitter.send(
-                SseEmitter.event()
-                    .name(name)
-                    .data(data instanceof String ? JsonUtils.write(data) : data));
-        } catch (Exception exception) {
-            if (AiAgentSseEventType.ASK_USER_QUESTION.equals(name)) {
-                log.warn("Failed to send SSE '{}' event", name, exception);
-            } else if (log.isTraceEnabled()) {
-                log.trace("Failed to send SSE '{}' event: {}", name, exception.getMessage(), exception);
-            }
-        }
+    private static boolean isJobId(String testId) {
+        return testId.matches("\\d+");
+    }
+
+    private void registerStream(
+        String key, AiAgentTestStreamBridge streamBridge, CompletableFuture<WorkflowTestExecutionDTO> future) {
+
+        streamBridge.setFuture(future);
+
+        activeStreamBridges.put(key, streamBridge);
     }
 
     @SuppressFBWarnings("EI")
@@ -221,90 +176,6 @@ class AiAgentTestApiController {
 
             if (attachments == null) {
                 attachments = List.of();
-            }
-        }
-    }
-
-    private class AiAgentSseEmitterBridge implements ActionDefinition.SseEmitterHandler.SseEmitter {
-
-        private final StringBuffer accumulatedContent = new StringBuffer();
-        private volatile boolean completed;
-        private final SseEmitter springSseEmitter;
-        private final String testId;
-
-        AiAgentSseEmitterBridge(SseEmitter springSseEmitter, String testId) {
-            this.springSseEmitter = springSseEmitter;
-            this.testId = testId;
-        }
-
-        @Override
-        public void addTimeoutListener(Runnable timeoutListener) {
-            springSseEmitter.onTimeout(() -> {
-                activeTests.invalidate(testId);
-
-                timeoutListener.run();
-            });
-        }
-
-        @Override
-        public void complete() {
-            if (completed) {
-                return;
-            }
-
-            completed = true;
-
-            sendEvent(springSseEmitter, "result", accumulatedContent.toString());
-
-            completeEmitter(springSseEmitter, testId);
-        }
-
-        @Override
-        public void error(Throwable throwable) {
-            if (completed) {
-                return;
-            }
-
-            completed = true;
-
-            sendEvent(springSseEmitter, "error", getRootCauseMessage(throwable));
-
-            completeEmitter(springSseEmitter, testId);
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public void send(Object data) {
-            if (!(data instanceof Map<?, ?> map)) {
-                if (data instanceof String stringData) {
-                    accumulatedContent.append(stringData);
-                }
-
-                sendEvent(springSseEmitter, "stream", data);
-
-                return;
-            }
-
-            Object eventType = map.get(AiAgentSseEventType.EVENT_TYPE);
-
-            if (AiAgentSseEventType.TOOL_EXECUTION.equals(eventType)) {
-                Map<String, Object> eventData = new LinkedHashMap<>((Map<String, Object>) map);
-
-                eventData.remove(AiAgentSseEventType.EVENT_TYPE);
-
-                if (log.isTraceEnabled()) {
-                    log.trace("Sending tool_execution SSE event: toolName={}", eventData.get("toolName"));
-                }
-
-                sendEvent(springSseEmitter, AiAgentSseEventType.TOOL_EXECUTION, eventData);
-            } else if (AiAgentSseEventType.ASK_USER_QUESTION.equals(eventType)) {
-                Map<String, Object> eventData = new LinkedHashMap<>((Map<String, Object>) map);
-
-                eventData.remove(AiAgentSseEventType.EVENT_TYPE);
-
-                sendEvent(springSseEmitter, AiAgentSseEventType.ASK_USER_QUESTION, eventData);
-            } else {
-                sendEvent(springSseEmitter, "stream", data);
             }
         }
     }

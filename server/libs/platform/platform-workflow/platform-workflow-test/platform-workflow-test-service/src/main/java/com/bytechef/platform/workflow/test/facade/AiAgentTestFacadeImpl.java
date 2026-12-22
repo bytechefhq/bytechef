@@ -85,15 +85,6 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
     @Override
     public Object executeAiAgentAction(
         String workflowId, String workflowNodeName, long environmentId, String conversationId, String message,
-        List<Object> attachments) {
-
-        return executeAiAgentAction(
-            workflowId, workflowNodeName, environmentId, conversationId, message, attachments, Map.of());
-    }
-
-    @Override
-    public Object executeAiAgentAction(
-        String workflowId, String workflowNodeName, long environmentId, String conversationId, String message,
         List<Object> attachments, Map<String, Map<String, String>> toolSimulations) {
 
         WorkflowTask workflowTask = getAiAgentWorkflowTask(workflowId, workflowNodeName);
