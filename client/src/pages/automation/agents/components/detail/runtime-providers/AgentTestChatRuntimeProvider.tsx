@@ -263,6 +263,12 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
         };
     }, [reset]);
 
+    useEffect(() => {
+        window.addEventListener('pagehide', reset);
+
+        return () => window.removeEventListener('pagehide', reset);
+    }, [reset]);
+
     return {conversationId, isRunning, isTestRunActive, messages, onNew, resolveApproval, runtime};
 }
 

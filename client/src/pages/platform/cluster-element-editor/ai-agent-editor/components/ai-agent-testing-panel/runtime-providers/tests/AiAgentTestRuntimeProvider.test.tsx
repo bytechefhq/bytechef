@@ -1016,6 +1016,18 @@ describe('AiAgentTestRuntimeProvider', () => {
             expect(server.stoppedUrls).toHaveLength(1);
         });
 
+        it('stops the paused run once when the page is left', async () => {
+            const {unmount} = await startPausedRun();
+
+            await act(async () => void window.dispatchEvent(new Event('pagehide')));
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+
+            unmount();
+
+            expect(server.stoppedUrls).toHaveLength(1);
+        });
+
         describe.each([
             ['a started run', undefined],
             ['an approved run', APPROVAL_EVENT],
@@ -1057,6 +1069,7 @@ describe('AiAgentTestRuntimeProvider', () => {
                     ['the chat is cancelled', () => cancel()],
                     ['the chat is closed', async (view: ReturnType<typeof render>) => view.unmount()],
                     ['the next message is sent', () => sendMessage('Next')],
+                    ['the page is left', async () => act(async () => void window.dispatchEvent(new Event('pagehide')))],
                 ])('stops it once when %s', async (_, endChat) => {
                     const view = await startWorkingRun();
 

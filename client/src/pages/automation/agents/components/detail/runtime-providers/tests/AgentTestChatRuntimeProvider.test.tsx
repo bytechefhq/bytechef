@@ -534,6 +534,7 @@ describe('AgentTestChatRuntimeProvider', () => {
                     ['the chat is cleared', clearChat],
                     ['the chat is closed', closeChat],
                     ['the next message is sent', () => sendMessage('Next')],
+                    ['the page is left', () => void window.dispatchEvent(new Event('pagehide'))],
                 ])('stops it once when %s', async (_, endChat) => {
                     const view = await startRun();
 
@@ -570,6 +571,18 @@ describe('AgentTestChatRuntimeProvider', () => {
 
             expect(server.stoppedUrls).toEqual([STOP_URL]);
             expect(server.streamRequests[1].disconnected).toBeUndefined();
+        });
+
+        it('stops the paused run once when the page is left', async () => {
+            const {unmount} = await startPausedRun();
+
+            await act(async () => void window.dispatchEvent(new Event('pagehide')));
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+
+            unmount();
+
+            expect(server.stoppedUrls).toHaveLength(1);
         });
 
         it('stops nothing when the connection is lost before the run started', async () => {
