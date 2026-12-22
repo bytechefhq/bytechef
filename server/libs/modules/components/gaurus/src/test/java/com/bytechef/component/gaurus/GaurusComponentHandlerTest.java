@@ -110,8 +110,8 @@ public class GaurusComponentHandlerTest extends AbstractGaurusComponentHandlerTe
     }
 
     @Test
-    public void testGetSignedUriStartsAtApiPath() {
-        assertThat(GaurusComponentHandler.getSignedUri("https://example.com/MyProject/api/client/", "/accounts"))
+    public void testGetSignableUriStartsAtApiPath() {
+        assertThat(GaurusComponentHandler.getSignableUri("https://example.com/MyProject/api/client/", "/accounts"))
             .isEqualTo("/api/client/accounts");
     }
 
