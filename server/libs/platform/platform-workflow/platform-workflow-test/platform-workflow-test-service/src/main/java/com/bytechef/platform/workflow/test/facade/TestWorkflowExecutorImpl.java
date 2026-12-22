@@ -673,7 +673,11 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         }
 
         future.whenComplete((result, throwable) -> {
-            activeTestRuns.remove(key, cancelled);
+            boolean futureCancelled = throwable instanceof CancellationException;
+
+            if (!futureCancelled) {
+                activeTestRuns.remove(key, cancelled);
+            }
 
             try {
                 jobProgressPublisher.close();
@@ -681,10 +685,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 List<Map<String, Object>> pauseEvents = pauseEventsReference.get();
 
                 if (throwable != null) {
-                    if (throwable instanceof CancellationException) {
+                    if (futureCancelled) {
                         cancelled.set(true);
 
-                        TenantContext.runWithTenantId(testRunOwner.tenantId(), () -> stopRun(jobId));
+                        TenantContext.runWithTenantId(testRunOwner.tenantId(), () -> stop(jobId));
                     }
 
                     sseStreamBridge.onEvent(Map.of("event", "error", "payload", getRootCauseMessage(throwable)));
@@ -698,6 +702,11 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                     sseStreamBridge.onEvent(Map.of("event", "result", "payload", result));
                 }
             } finally {
+                if (futureCancelled) {
+                    runFuture.whenComplete(
+                        (runResult, runThrowable) -> activeTestRuns.remove(key, cancelled));
+                }
+
                 whenCompleteCallback.accept(key);
 
                 unregisterListeners(handles);
