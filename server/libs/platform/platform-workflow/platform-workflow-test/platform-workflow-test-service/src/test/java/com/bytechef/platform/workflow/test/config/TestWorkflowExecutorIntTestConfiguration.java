@@ -81,6 +81,7 @@ import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputServiceImpl;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServiceImpl;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.workflow.task.dispatcher.TaskDispatcherDefinitionFactory;
 import com.bytechef.platform.workflow.task.dispatcher.TaskDispatcherDefinitionRegistry;
@@ -367,6 +368,11 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
             return taskHandler;
         };
+    }
+
+    @Bean
+    EditorTempFileStorage editorTempFileStorage() {
+        return mock(EditorTempFileStorage.class);
     }
 
     @Bean

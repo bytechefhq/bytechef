@@ -43,9 +43,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
-import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.constant.AiAgentSseEventType;
-import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.test.dto.ExecutionErrorEventDTO;
@@ -57,6 +58,7 @@ import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutor;
 import com.bytechef.platform.workflow.test.web.rest.model.WorkflowTestExecutionModel;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import com.github.benmanes.caffeine.cache.Cache;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -76,6 +78,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
@@ -89,11 +92,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 @WebMvcTest(value = WorkflowTestApiController.class)
 class WorkflowTestApiControllerIntTest {
 
@@ -103,7 +106,7 @@ class WorkflowTestApiControllerIntTest {
     private MockMvc mockMvc;
 
     @MockitoBean
-    private TempFileStorage tempFileStorage;
+    private EditorTempFileStorage editorTempFileStorage;
 
     @MockitoBean
     private TestWorkflowExecutor testWorkflowExecutor;
@@ -116,14 +119,40 @@ class WorkflowTestApiControllerIntTest {
 
     @BeforeEach
     public void beforeEach() {
-        JsonUtils.setObjectMapper(
-            JsonMapper.builder()
-                .build());
-
         Workflow workflow = mock(Workflow.class);
 
         when(workflow.getExtensions(anyString(), any(), any())).thenReturn(List.of());
         when(workflowService.getWorkflow(anyString())).thenReturn(workflow);
+    }
+
+    @Test
+    void testStartStoresTheAttachmentsWhereTheTestRunReadsThem() throws Exception {
+        FileEntry fileEntry = new FileEntry("note.txt", "base64://note");
+        Workflow workflow = mock(Workflow.class);
+
+        when(editorTempFileStorage.storeFileContent("note.txt", "Hello from a file")).thenReturn(fileEntry);
+        when(workflow.getExtensions(anyString(), any(), any()))
+            .thenReturn(List.of(new WorkflowTrigger(Map.of("name", "trigger_1", "type", "chat/v1/newChatRequest"))));
+        when(workflowService.getWorkflow("wf-attachments")).thenReturn(workflow);
+
+        mockMvc.perform(
+            post("/internal/workflows/{id}/tests", "wf-attachments")
+                .queryParam("environmentId", "1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .content(
+                    """
+                        {"inputs": {"trigger_1": {"attachments": [{
+                            "contentType": "text/plain", "name": "note.txt",
+                            "content": [{"text": "<attachment name=note.txt>Hello from a file</attachment>"}]
+                        }]}}}
+                        """))
+            .andExpect(status().isOk())
+            .andExpect(request().asyncStarted());
+
+        verify(testWorkflowExecutor).executeAsync(
+            eq("wf-attachments"), eq(Map.of("trigger_1", Map.of("attachments", List.of(fileEntry)))), any(), eq(1L),
+            any(), any(), any(), any(), eq(false));
     }
 
     @Test
@@ -695,10 +724,10 @@ class WorkflowTestApiControllerIntTest {
 
         @Bean
         WorkflowTestApiController workflowTestApiController(
-            TempFileStorage tempFileStorage, TestWorkflowExecutor testWorkflowExecutor,
+            EditorTempFileStorage editorTempFileStorage, TestWorkflowExecutor testWorkflowExecutor,
             WorkflowService workflowService) {
 
-            return new WorkflowTestApiController(tempFileStorage, testWorkflowExecutor, workflowService, 3);
+            return new WorkflowTestApiController(editorTempFileStorage, testWorkflowExecutor, workflowService, 3);
         }
     }
 

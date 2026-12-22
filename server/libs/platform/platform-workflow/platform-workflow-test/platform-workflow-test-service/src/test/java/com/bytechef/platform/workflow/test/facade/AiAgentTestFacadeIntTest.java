@@ -53,7 +53,7 @@ import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.domain.OutputResponse;
-import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration;
@@ -122,7 +122,7 @@ class AiAgentTestFacadeIntTest {
     private TaskGates taskGates;
 
     @Autowired
-    private TempFileStorage tempFileStorage;
+    private EditorTempFileStorage editorTempFileStorage;
 
     @Autowired
     private TestWorkflowExecutor testWorkflowExecutor;
@@ -160,7 +160,7 @@ class AiAgentTestFacadeIntTest {
         evaluationProbe.reset();
         taskGates.reset();
 
-        reset(tempFileStorage);
+        reset(editorTempFileStorage);
 
         workflowNodeTestOutputRepository.deleteAll();
         workflowTestConfigurationRepository.deleteAll();
@@ -445,7 +445,7 @@ class AiAgentTestFacadeIntTest {
     void testAttachmentsReachTheHandlerAsFileEntries() throws Exception {
         String workflowId = createWorkflow(getPlaygroundWorkflowDefinition("{}"));
 
-        when(tempFileStorage.storeFileContent("note.txt", "Hello from a file"))
+        when(editorTempFileStorage.storeFileContent("note.txt", "Hello from a file"))
             .thenReturn(new FileEntry("note.txt", "base64://note"));
 
         PlaygroundRun playgroundRun = startPlaygroundRun(
