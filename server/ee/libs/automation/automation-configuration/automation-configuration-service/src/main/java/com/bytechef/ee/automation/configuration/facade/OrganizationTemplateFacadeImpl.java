@@ -104,7 +104,7 @@ public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacad
     }
 
     @Override
-    @PreAuthorize("isAuthenticated() and !isApiKeyBound()")
+    @PreAuthorize("isAuthenticated() and isPlatformUser() and !isApiKeyBound()")
     @Transactional(readOnly = true)
     public OrganizationTemplateDTO getOrganizationTemplate(String uuid) {
         List<OrganizationTemplateDTO> organizationTemplateDTOs = toOrganizationTemplateDTOs(
@@ -114,7 +114,7 @@ public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacad
     }
 
     @Override
-    @PreAuthorize("isAuthenticated() and !isApiKeyBound()")
+    @PreAuthorize("isAuthenticated() and isPlatformUser() and !isApiKeyBound()")
     @Transactional(readOnly = true)
     public List<OrganizationTemplateDTO> getOrganizationTemplates(
         TemplateType type, @Nullable String query, @Nullable String category) {

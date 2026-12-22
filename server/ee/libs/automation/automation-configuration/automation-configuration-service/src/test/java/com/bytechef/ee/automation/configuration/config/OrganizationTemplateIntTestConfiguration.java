@@ -39,6 +39,7 @@ import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.configuration.facade.WorkflowFacade;
 import com.bytechef.platform.configuration.facade.WorkflowFacadeImpl;
 import com.bytechef.platform.file.storage.SharedTemplateFileStorage;
+import com.bytechef.platform.security.web.expression.PlatformUserSecurity;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.sql.BaseDataSource;
@@ -87,7 +88,8 @@ import tools.jackson.databind.ObjectMapper;
     AuditAspect.class, AuditCaptureAspect.class, AuditEventService.class, AuditMapperResolver.class,
     CacheConfiguration.class, EmbeddedOwnerContributorsTestConfiguration.class, LiquibaseConfiguration.class,
     OrganizationTemplateIntTestConfiguration.OrganizationTemplateJdbcConfiguration.class,
-    PermissionScopeRegistry.class, PermissionServiceImpl.class, PostgreSQLContainerConfiguration.class,
+    PermissionScopeRegistry.class, PermissionServiceImpl.class, PlatformUserSecurity.class,
+    PostgreSQLContainerConfiguration.class,
     WorkspaceScopeCache.class, WorkspaceServiceImpl.class
 })
 @SpringBootConfiguration

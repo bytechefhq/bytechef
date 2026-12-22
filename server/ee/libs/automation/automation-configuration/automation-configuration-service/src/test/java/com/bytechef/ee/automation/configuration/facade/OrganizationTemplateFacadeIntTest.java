@@ -29,6 +29,7 @@ import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
+import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
@@ -66,6 +67,7 @@ import com.bytechef.platform.githubproxy.client.WorkflowTemplateProxyClient;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.facade.ApiKeyFacade;
 import com.bytechef.platform.security.service.ApiKeyService;
+import com.bytechef.platform.security.web.authentication.TestNonPlatformUserAuthentication;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
@@ -98,6 +100,7 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import javax.sql.DataSource;
+import org.assertj.core.api.SoftAssertions;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -290,6 +293,61 @@ class OrganizationTemplateFacadeIntTest {
         assertThat(permissionService.isTenantAdmin()).isTrue();
 
         assertThat(organizationTemplateRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    void testCallsByConnectedUserRefused() throws Throwable {
+        Source source = createPublishedSource();
+
+        String uuid = publishWorkflow(source);
+
+        SecurityContextHolder.setContext(
+            new SecurityContextImpl(TestNonPlatformUserAuthentication.of("connected-user")));
+
+        assertAccessDenied(getAllCalls(source, uuid));
+
+        AutomationAuthorizationContext.callSkippingChecks(() -> {
+            assertThat(AutomationAuthorizationContext.isSkipChecks()).isTrue();
+
+            assertAccessDenied(getAllCalls(source, uuid));
+
+            return null;
+        });
+
+        assertThat(organizationTemplateRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    void testTemplateDetailAndImportByConnectedUserRefused() throws Throwable {
+        Source source = createPublishedSource();
+
+        String workflowTemplateUuid = publishWorkflow(source);
+        String projectTemplateUuid = publishProject(source.projectId());
+
+        long projectCount = projectRepository.count();
+        long projectWorkflowCount = projectWorkflowRepository.count();
+
+        SecurityContextHolder.setContext(
+            new SecurityContextImpl(TestNonPlatformUserAuthentication.of("connected-user")));
+
+        List<ThrowingCallable> calls = List.of(
+            () -> projectFacade.getProjectTemplate(projectTemplateUuid, TemplateSource.ORGANIZATION),
+            () -> projectFacade.importProjectTemplate(
+                projectTemplateUuid, workspace.getId(), TemplateSource.ORGANIZATION),
+            () -> projectWorkflowFacade.getWorkflowTemplate(workflowTemplateUuid, TemplateSource.ORGANIZATION),
+            () -> projectWorkflowFacade.importWorkflowTemplate(
+                source.projectId(), workflowTemplateUuid, TemplateSource.ORGANIZATION));
+
+        assertAccessDenied(calls);
+
+        AutomationAuthorizationContext.callSkippingChecks(() -> {
+            assertAccessDenied(calls);
+
+            return null;
+        });
+
+        assertThat(projectRepository.count()).isEqualTo(projectCount);
+        assertThat(projectWorkflowRepository.count()).isEqualTo(projectWorkflowCount);
     }
 
     @Test
@@ -943,6 +1001,16 @@ class OrganizationTemplateFacadeIntTest {
         ProjectWorkflow projectWorkflow = projectWorkflowFacade.addWorkflow(projectId, definition);
 
         return projectWorkflow.getUuidAsString();
+    }
+
+    private static void assertAccessDenied(List<ThrowingCallable> calls) {
+        SoftAssertions.assertSoftly(softAssertions -> {
+            for (int index = 0; index < calls.size(); index++) {
+                softAssertions.assertThatThrownBy(calls.get(index))
+                    .as("call %s, skip checks %s", index, AutomationAuthorizationContext.isSkipChecks())
+                    .isInstanceOf(AccessDeniedException.class);
+            }
+        });
     }
 
     private void assertAuditEvent(String eventType, String methodName, Map<String, String> expectedData) {
