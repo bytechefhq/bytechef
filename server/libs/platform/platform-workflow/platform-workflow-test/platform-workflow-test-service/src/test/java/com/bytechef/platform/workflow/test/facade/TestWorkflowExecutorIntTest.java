@@ -22,6 +22,7 @@ import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorInt
 import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.STREAMED_CHUNK;
 import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.createAwaitGatedJobSyncExecutor;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
@@ -62,6 +63,7 @@ import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
 import com.bytechef.platform.workflow.execution.dto.TriggerExecutionDTO;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.EvaluationProbe;
@@ -2045,6 +2047,76 @@ class TestWorkflowExecutorIntTest {
     }
 
     @Test
+    void testApprovalWithoutARequiredInputKeepsTheRunPaused() throws InterruptedException {
+        String workflowId = createWorkflow(getApprovalFormWorkflowDefinition());
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        RecordingSseStreamBridge refusedSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThatExceptionOfType(ApprovalInputException.class)
+            .isThrownBy(() -> resumeRun(jobId, Map.of("approved", true, "reason", " "), refusedSseStreamBridge))
+            .satisfies(exception -> assertThat(exception.getErrors()).containsExactly("'Reason' is required"));
+
+        assertThat(refusedSseStreamBridge.getPayloads()).isEmpty();
+        assertThat(getPausedTestRuns().peek(jobId)).isPresent();
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThat(resumeRun(jobId, Map.of("approved", true, "reason", "Budget"), resumeSseStreamBridge))
+            .isEqualTo(TestRunResumeOutcome.RESUMED);
+
+        JobDTO jobDTO = getResult(resumeSseStreamBridge).job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getTaskOutputs(jobDTO))
+            .containsEntry("approve", Map.of("approved", true, "reason", "Budget"));
+    }
+
+    @Test
+    void testDiscardNeedsNoRequiredInput() throws InterruptedException {
+        String workflowId = createWorkflow(getApprovalFormWorkflowDefinition());
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThat(resumeRun(jobId, Map.of("approved", false), resumeSseStreamBridge))
+            .isEqualTo(TestRunResumeOutcome.RESUMED);
+
+        JobDTO jobDTO = getResult(resumeSseStreamBridge).job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getTaskOutputs(jobDTO)).containsEntry("approve", Map.of("approved", false, "reason", ""));
+    }
+
+    @Test
+    void testApprovalWithoutARequiredInputInACalledWorkflowKeepsTheRunPaused() throws InterruptedException {
+        String childWorkflowId = createWorkflow(getApprovalFormWorkflowDefinition());
+        String workflowId = createWorkflow(getCallThenEchoWorkflowDefinition("subflow", childWorkflowId));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        assertThatExceptionOfType(ApprovalInputException.class)
+            .isThrownBy(() -> resumeRun(jobId, Map.of("approved", true), new RecordingSseStreamBridge()));
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThat(resumeRun(jobId, Map.of("approved", true, "reason", "Budget"), resumeSseStreamBridge))
+            .isEqualTo(TestRunResumeOutcome.RESUMED);
+
+        JobDTO jobDTO = getResult(resumeSseStreamBridge).job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+    }
+
+    @Test
     void testTwoSuspendsInSequencePauseTwice() throws InterruptedException {
         String workflowId = createWorkflow(
             """
@@ -2758,6 +2830,32 @@ class TestWorkflowExecutorIntTest {
     private static String getResumeId(RecordingSseStreamBridge sseStreamBridge) {
         return (String) getApprovalRequestPayloads(sseStreamBridge).getFirst()
             .get("resumeId");
+    }
+
+    private static String getApprovalFormWorkflowDefinition() {
+        return """
+            {
+                "tasks": [
+                    {
+                        "name": "approve",
+                        "type": "suspendTest/v1/suspend",
+                        "parameters": {
+                            "testRunInteraction": {
+                                "type": "approval_request",
+                                "inputs": [
+                                    {
+                                        "fieldLabel": "Reason",
+                                        "fieldName": "reason",
+                                        "fieldType": 6,
+                                        "required": true
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                ]
+            }
+            """;
     }
 
     private static String getSuspendThenEchoWorkflowDefinition(boolean withInteraction) {

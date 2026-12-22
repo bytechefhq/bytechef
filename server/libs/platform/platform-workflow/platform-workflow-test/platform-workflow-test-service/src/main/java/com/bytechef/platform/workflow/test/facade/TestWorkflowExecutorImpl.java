@@ -44,7 +44,9 @@ import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.ExpressionEvaluationException;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.definition.ApprovalFormInputs;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCall;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEvent;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
@@ -71,6 +73,7 @@ import com.bytechef.platform.workflow.execution.domain.TriggerExecution.Status;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
 import com.bytechef.platform.workflow.execution.dto.TriggerExecutionDTO;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.domain.TaskDispatcherDefinition;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
@@ -121,6 +124,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     private static final Logger log = LoggerFactory.getLogger(TestWorkflowExecutorImpl.class);
 
     private static final String ABORTED_MESSAGE = "Aborted";
+    private static final String APPROVED = "approved";
 
     private static final Duration PAUSED_TEST_RUN_EXPIRE_AFTER_ACCESS = Duration.ofMinutes(10);
     private static final int PAUSED_TEST_RUNS_MAXIMUM_SIZE = 100;
@@ -310,7 +314,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
         try {
             future = resumePausedTestRun(
-                pausedTestRun, resumeData, cancelled, sseStreamBridgeFactory, afterFutureCallback,
+                pausedTestRun, resolveResumeData(pausedTestRun, resumeData), cancelled, sseStreamBridgeFactory,
+                afterFutureCallback,
                 whenCompleteCallback);
         } finally {
             if (future == null) {
@@ -327,6 +332,31 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         }
 
         return future == null ? TestRunResumeOutcome.GONE : TestRunResumeOutcome.RESUMED;
+    }
+
+    private Map<String, Object> resolveResumeData(PausedTestRun pausedTestRun, Map<String, Object> resumeData) {
+        Optional<Map<?, ?>> interactionOptional = jobService.fetchJob(pausedTestRun.pausedJobId())
+            .filter(this::isWaitingForResume)
+            .flatMap(this::fetchInteraction);
+
+        if (interactionOptional.isEmpty()) {
+            return resumeData;
+        }
+
+        Map<?, ?> interaction = interactionOptional.get();
+
+        if (!AiAgentSseEventType.APPROVAL_REQUEST.equals(interaction.get(MetadataConstants.TYPE))) {
+            return resumeData;
+        }
+
+        ApprovalFormInputs.Resolution resolution = ApprovalFormInputs.resolve(
+            interaction.get(ApprovalFormInputs.INPUTS), resumeData, Boolean.TRUE.equals(resumeData.get(APPROVED)));
+
+        if (!resolution.isValid()) {
+            throw new ApprovalInputException(resolution.errors());
+        }
+
+        return resolution.data();
     }
 
     private @Nullable CompletableFuture<WorkflowTestExecutionDTO> resumePausedTestRun(
