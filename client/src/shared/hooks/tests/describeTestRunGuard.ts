@@ -24,6 +24,7 @@ type UseHeaderType = (bottomResizablePanelRef: RefObject<PanelImperativeHandle |
 
 const JOB_ID = '9007199254740997';
 const NEXT_JOB_ID = '9007199254740999';
+const PERSISTED_JOB_ID_KEY = 'bytechef.workflow-test-run.workflow-1:1';
 const NEXT_PERSISTED_JOB_ID_KEY = 'bytechef.workflow-test-run.workflow-2:1';
 const STOP_URL = `${BASE_PATH}/workflow-tests/${JOB_ID}/stop`;
 
@@ -239,10 +240,16 @@ export const describeTestRunGuard = (useHeader: UseHeaderType, blocker: BlockerI
             vi.useFakeTimers();
 
             await confirmLeave(page);
+
+            expectNothingShown();
+
+            page.unmount();
+
             await act(async () => vi.advanceTimersByTimeAsync(60000));
 
             expect(server.stoppedUrls).toEqual(Array(4).fill(STOP_URL));
             expect(useWorkflowEditorStore.getState().workflowIsRunning).toBe(false);
+            expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(JOB_ID);
         });
 
         it.each([

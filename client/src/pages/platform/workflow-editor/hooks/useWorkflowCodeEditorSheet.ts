@@ -11,7 +11,6 @@ import {WorkflowNodeOutputKeys} from '@/shared/queries/platform/workflowNodeOutp
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {WorkflowDefinitionType} from '@/shared/types';
-import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -74,7 +73,6 @@ const useWorkflowCodeEditorSheet = ({
     const [dirty, setDirty] = useState<boolean>(false);
     const [errorsAccordionOpen, setErrorsAccordionOpen] = useState(false);
     const [warningsAccordionOpen, setWarningsAccordionOpen] = useState(false);
-    const [jobId, setJobId] = useState<string | null>(null);
     const [showWorkflowTestConfigurationDialog, setShowWorkflowTestConfigurationDialog] = useState(false);
     const [unsavedChangesAlertDialogOpen, setUnsavedChangesAlertDialogOpen] = useState(false);
     const [workflowIsRunning, setWorkflowIsRunning] = useState(false);
@@ -100,29 +98,21 @@ const useWorkflowCodeEditorSheet = ({
 
     const copilotEnabled = ai.copilot.enabled;
 
-    const {getPersistedJobId, persistJobId} = usePersistJobId(workflow.id, currentEnvironmentId);
-    const {
-        attachToRun,
-        close: closeWorkflowTestStream,
-        setStreamRequest,
-        startRun,
-    } = useWorkflowTestStream({
+    const {getPersistedJobId} = usePersistJobId(workflow.id, currentEnvironmentId);
+    const {attachToRun, startRun, stopRun} = useWorkflowTestStream({
         onError: () => {
             setWorkflowTestExecution(undefined);
             setWorkflowIsRunning(false);
-            setJobId(null);
         },
         onResult: (execution) => {
             setWorkflowTestExecution(execution);
             setWorkflowIsRunning(false);
-            setJobId(null);
             setShowBottomPanelOpen(true);
         },
         onRunDropped: () => {
             setWorkflowIsRunning(false);
-            setJobId(null);
         },
-        onStart: (jobId) => setJobId(jobId),
+        onRunRestored: () => setWorkflowIsRunning(true),
         workflowId: workflow.id!,
     });
     const {updateWorkflowMutation} = useWorkflowEditor();
@@ -185,7 +175,6 @@ const useWorkflowCodeEditorSheet = ({
     const handleRunClick = () => {
         setWorkflowTestExecution(undefined);
         setWorkflowIsRunning(true);
-        setJobId(null);
 
         if (workflow?.id) {
             const request = getTestWorkflowStreamPostRequest({
@@ -231,16 +220,8 @@ const useWorkflowCodeEditorSheet = ({
 
     const handleStopClick = useCallback(() => {
         setWorkflowIsRunning(false);
-        setStreamRequest(null);
-        closeWorkflowTestStream();
-
-        if (jobId) {
-            persistJobId(null);
-            setJobId(null);
-
-            void stopWorkflowTestRun(jobId);
-        }
-    }, [closeWorkflowTestStream, jobId, persistJobId, setStreamRequest]);
+        stopRun();
+    }, [stopRun]);
 
     const handleDefinitionChange = useCallback(
         (value: string) => {
@@ -318,10 +299,9 @@ const useWorkflowCodeEditorSheet = ({
         }
 
         setWorkflowIsRunning(true);
-        setJobId(jobId);
 
         attachToRun(jobId);
-    }, [attachToRun, workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning, setJobId]);
+    }, [attachToRun, workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning]);
 
     useEffect(
         () => () => {

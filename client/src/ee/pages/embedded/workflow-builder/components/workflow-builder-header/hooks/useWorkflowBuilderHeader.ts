@@ -9,10 +9,9 @@ import startChatTestSession from '@/pages/platform/workflow-editor/utils/startCh
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {useWorkflowTestStream} from '@/shared/hooks/useWorkflowTestStream';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {useQueryClient} from '@tanstack/react-query';
-import {RefObject, useCallback, useEffect, useState} from 'react';
+import {RefObject, useCallback, useEffect} from 'react';
 import {PanelImperativeHandle} from 'react-resizable-panels';
 import {useNavigate, useParams, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
@@ -25,7 +24,6 @@ interface UseProjectHeaderProps {
 }
 
 export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, projectId}: UseProjectHeaderProps) => {
-    const [jobId, setJobId] = useState<string | null>(null);
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const workflow = useWorkflowDataStore((state) => state.workflow);
     const {setShowBottomPanelOpen, setWorkflowIsRunning, setWorkflowTestExecution, showBottomPanel, workflowIsRunning} =
@@ -89,26 +87,13 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
         );
     };
 
-    const {
-        attachToRun,
-        close: closeWorkflowTestStream,
-        error: workflowTestStreamError,
-        getPersistedJobId,
-        persistJobId,
-        setStreamRequest,
-        startRun,
-        stopLostRun,
-    } = useWorkflowTestStream({
-        onError: () => setJobId(null),
+    const {attachToRun, getPersistedJobId, startRun, stopLostRun, stopRun} = useWorkflowTestStream({
         onResult: () => {
             if (bottomResizablePanelRef.current && bottomResizablePanelRef.current.getSize().asPercentage === 0) {
                 bottomResizablePanelRef.current.resize(350);
             }
-
-            setJobId(null);
         },
-        onRunDropped: () => setJobId(null),
-        onStart: (jobId) => setJobId(jobId),
+        onRunRestored: () => setWorkflowIsRunning(true),
         workflowId: workflow.id!,
     });
 
@@ -128,7 +113,6 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
                 startChatTestSession();
             } else {
                 setWorkflowIsRunning(true);
-                setJobId(null);
 
                 const request = getTestWorkflowStreamPostRequest({
                     environmentId: currentEnvironmentId,
@@ -161,15 +145,7 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
 
     const handleStopClick = useCallback(() => {
         setWorkflowIsRunning(false);
-        closeWorkflowTestStream();
-        setStreamRequest(null);
-
-        if (jobId) {
-            persistJobId(null);
-            setJobId(null);
-
-            void stopWorkflowTestRun(jobId);
-        }
+        stopRun();
 
         if (endChatTestSession() && bottomResizablePanelRef.current) {
             bottomResizablePanelRef.current.resize(0);
@@ -182,15 +158,7 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
                 bottomResizablePanelRef.current.resize(0);
             }
         }
-    }, [
-        bottomResizablePanelRef,
-        closeWorkflowTestStream,
-        jobId,
-        persistJobId,
-        setShowBottomPanelOpen,
-        setStreamRequest,
-        setWorkflowIsRunning,
-    ]);
+    }, [bottomResizablePanelRef, setShowBottomPanelOpen, setWorkflowIsRunning, stopRun]);
 
     // On mount: try to restore an ongoing run using jobId persisted in localStorage.
     // Attach-first approach: immediately call attach with the exact jobId string.
@@ -206,10 +174,9 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
         }
 
         setWorkflowIsRunning(true);
-        setJobId(jobId);
 
         attachToRun(jobId);
-    }, [attachToRun, workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning, setJobId]);
+    }, [attachToRun, workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning]);
 
     // Stop the workflow execution when:
     // - A chat test session is active (`chatTriggerName`) and the chat panel is not open (`!workflowTestChatPanelOpen`)
@@ -224,12 +191,6 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
             endChatTestSession();
         }
     }, [chatTriggerName, handleStopClick, workflowIsRunning, workflowTestChatPanelOpen]);
-
-    useEffect(() => {
-        if (workflowTestStreamError) {
-            setJobId(null);
-        }
-    }, [workflowTestStreamError]);
 
     return {
         handleProjectWorkflowValueChange,

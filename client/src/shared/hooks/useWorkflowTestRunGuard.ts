@@ -45,7 +45,13 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
 
         persistJobId(null);
 
-        stopWorkflowTestRun(jobId).catch(reportFailedTestRunStop);
+        stopWorkflowTestRun(jobId).catch((error) => {
+            reportFailedTestRunStop(error);
+
+            if (!getPersistedJobId()) {
+                persistJobId(jobId);
+            }
+        });
     }, [getPersistedJobId, persistJobId]);
 
     // Block SPA navigation when a workflow execution is active and show the same leave dialog

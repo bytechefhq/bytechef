@@ -78,6 +78,13 @@ export const createTestRunServer = () => {
     };
 
     return {
+        breakNextStream: () => {
+            const networkError = Promise.reject(new TypeError('Failed to fetch'));
+
+            networkError.catch(() => undefined);
+
+            streamResponses.push(networkError);
+        },
         breakStream: (streamIndex = -1) =>
             streamRequests.at(streamIndex)!.controller!.error(new TypeError('Failed to fetch')),
         end: (streamIndex = -1) => streamRequests.at(streamIndex)!.controller!.close(),
