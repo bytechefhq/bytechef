@@ -209,4 +209,34 @@ class TenantAwareTaskRepositoryTest {
         assertThat(backgroundTask.waitForCompletion(5000L)).isTrue();
         assertThat(backgroundTask.getStatus()).contains("was stopped");
     }
+
+    @Test
+    void testATaskStartedOnTheInterruptedThreadOfARunningTurnIsStopped() throws Exception {
+        TenantAwareTaskRepository taskRepository = new TenantAwareTaskRepository(executorService);
+
+        try {
+            AgentStopSignal.callAgentTurn(() -> {
+                Thread thread = Thread.currentThread();
+
+                thread.interrupt();
+
+                BackgroundTask backgroundTask = taskRepository.putTask("task-1", () -> {
+                    try {
+                        new CountDownLatch(1).await();
+                    } catch (InterruptedException interruptedException) {
+                        throw new IllegalStateException(interruptedException);
+                    }
+
+                    return "done";
+                });
+
+                assertThat(backgroundTask.isCompleted()).isTrue();
+                assertThat(backgroundTask.getStatus()).contains("was stopped");
+
+                return backgroundTask;
+            });
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+    }
 }

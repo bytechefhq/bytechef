@@ -51,6 +51,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -135,8 +136,9 @@ class AiAgentStopTest {
 
     @ParameterizedTest
     @EnumSource(
-        value = InterruptedWork.class, names = "RETURNS_AND_CLEARS_THE_INTERRUPT", mode = EnumSource.Mode.EXCLUDE)
-    void testAForegroundSubagentCallsNoToolAfterItsRunIsStopped(InterruptedWork interruptedWork) throws Exception {
+        value = InterruptedWork.class, names = "HIDES_THE_INTERRUPT_ON_PURPOSE", mode = EnumSource.Mode.EXCLUDE)
+    void testAForegroundSubagentCallsNoToolAfterItsRunIsStoppedUnlessAToolHidesTheInterruptOnPurpose(
+        InterruptedWork interruptedWork) throws Exception {
         AgentRun agentRun = startRun("stopped", false, ParentTurn.WAITS, interruptedWork);
 
         agentRun.start(false);
@@ -154,6 +156,29 @@ class AiAgentStopTest {
         agentRun.start(true);
 
         assertStopEndsTheSubagent(agentRun);
+    }
+
+    @Test
+    void testABackgroundSubagentCallsNoToolWhileItsStoppedParentIsStillRunning() throws Exception {
+        AgentRun agentRun = startRun("running", true, ParentTurn.KEEPS_RUNNING, InterruptedWork.FAILS);
+
+        agentRun.start(false);
+
+        agentRun.awaitWorking();
+
+        agentRun.parentThread.interrupt();
+
+        agentRun.releaseWork.countDown();
+
+        await(agentRun.subagentEnded);
+
+        assertThat(agentRun.parentEnded.getCount()).isEqualTo(1);
+        assertThat(agentRun.workInterrupted).isFalse();
+        assertThat(agentRun.nextWorkCalls).hasValue(0);
+
+        agentRun.releaseParent.countDown();
+
+        await(agentRun.parentEnded);
     }
 
     @Test
@@ -212,6 +237,18 @@ class AiAgentStopTest {
 
         assertThat(agentRun.nextWorkCalls).hasValue(0);
         assertThat(agentRun.subagentModelCalls).hasValue(1);
+
+        if (agentRun.parentThread != null) {
+            await(agentRun.parentEnded);
+
+            assertThat(agentRun.parentInterrupted).isTrue();
+
+            if (agentRun.background) {
+                assertThat(agentRun.parentException).hasRootCauseInstanceOf(InterruptedException.class);
+            } else {
+                assertThat(agentRun.parentException).isInstanceOf(CancellationException.class);
+            }
+        }
     }
 
     private static void assertSubagentFinishes(AgentRun agentRun) throws Exception {
@@ -367,12 +404,12 @@ class AiAgentStopTest {
 
     private enum InterruptedWork {
 
-        FAILS, RETURNS_AND_KEEPS_THE_INTERRUPT, RETURNS_AND_CLEARS_THE_INTERRUPT
+        FAILS, HIDES_THE_INTERRUPT_ON_PURPOSE, RETURNS_AND_KEEPS_THE_INTERRUPT
     }
 
     private enum ParentTurn {
 
-        FINISHES, PAUSES, WAITS
+        FINISHES, KEEPS_RUNNING, PAUSES, WAITS
     }
 
     private final class AgentRun {
@@ -383,10 +420,13 @@ class AiAgentStopTest {
         private final String name;
         private final AtomicInteger nextWorkCalls = new AtomicInteger();
         private final CountDownLatch parentEnded = new CountDownLatch(1);
+        private volatile @Nullable Exception parentException;
+        private volatile boolean parentInterrupted;
         private final ParentTurn parentTurn;
         private final CountDownLatch parentWaiting = new CountDownLatch(1);
         private @Nullable Thread parentThread;
         private final AutoCloseable recorderListener;
+        private final CountDownLatch releaseParent = new CountDownLatch(1);
         private final CountDownLatch releaseWork = new CountDownLatch(1);
         private final CountDownLatch subagentEnded = new CountDownLatch(1);
         private final AtomicInteger subagentModelCalls = new AtomicInteger();
@@ -425,6 +465,7 @@ class AiAgentStopTest {
 
         private void close() throws Exception {
             recorderListener.close();
+            releaseParent.countDown();
             releaseWork.countDown();
 
             Thread thread = parentThread;
@@ -482,8 +523,12 @@ class AiAgentStopTest {
                     try {
                         performFunction.apply(inputParameters, componentConnections, createExtensions(), actionContext);
                     } catch (Exception exception) {
-                        assertThat(exception).isNotNull();
+                        parentException = exception;
                     } finally {
+                        Thread thread = Thread.currentThread();
+
+                        parentInterrupted = thread.isInterrupted();
+
                         parentEnded.countDown();
                     }
                 });
@@ -543,6 +588,14 @@ class AiAgentStopTest {
                     new CountDownLatch(1).await();
                 } catch (InterruptedException interruptedException) {
                     throw new IllegalStateException("The request was interrupted", interruptedException);
+                }
+            }
+
+            if (isAfterToolCalls(prompt) && agentRun.parentTurn == ParentTurn.KEEPS_RUNNING) {
+                agentRun.parentWaiting.countDown();
+
+                while (agentRun.releaseParent.getCount() > 0) {
+                    Thread.yield();
                 }
             }
 
