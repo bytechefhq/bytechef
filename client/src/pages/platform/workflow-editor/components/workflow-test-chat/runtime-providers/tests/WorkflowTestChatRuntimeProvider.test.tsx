@@ -656,6 +656,37 @@ describe('WorkflowTestChatRuntimeProvider', () => {
             expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
         });
 
+        it('does not send a message that was reset before its request was sent', async () => {
+            const {providerRef} = renderChat();
+
+            await act(async () => {
+                void getRuntimeOptions().onNew(createTextMessage('Send it'));
+
+                providerRef.current!.reset();
+            });
+
+            expect(server.streamRequests).toEqual([]);
+            expect(getRuntimeOptions().isRunning).toBe(false);
+            expect(hoisted.setWorkflowIsRunning).toHaveBeenLastCalledWith(false);
+        });
+
+        it.each([
+            ['closed', (chat: ReturnType<typeof renderChat>) => chat.unmount()],
+            ['reset again', (chat: ReturnType<typeof renderChat>) => chat.providerRef.current!.reset()],
+        ])('stops a run once whose chat was reset and then %s before it started', async (_, endChat) => {
+            const chat = renderChat();
+
+            await sendMessage('Send it');
+
+            await act(async () => chat.providerRef.current!.reset());
+            await act(async () => endChat(chat));
+            await act(async () => server.send('start', {jobId: JOB_ID}));
+
+            await waitFor(() => expect(server.stoppedUrls).toEqual([STOP_URL]));
+            await waitFor(() => expect(server.streamRequests[0].disconnected).toBe(true));
+            expect(stopWorkflowTestSpy).toHaveBeenCalledTimes(1);
+        });
+
         it('leaves a new run alone when the run that was reset before it starts late', async () => {
             const {providerRef} = renderChat();
 
