@@ -23,6 +23,10 @@ export interface DeployProjectRequest {
      * The file of a code-native project.
      */
     projectFile: Blob;
+    /**
+     * The keys of the content the publisher acknowledges: content that changed since it was accepted, which is published as last accepted, and content that needs a workflow the version does not have.
+     */
+    acknowledgedContentKeys?: Array<string>;
 }
 
 /**
@@ -49,6 +53,10 @@ export class ProjectCodeWorkflowApi extends runtime.BaseAPI {
         }
 
         const queryParameters: any = {};
+
+        if (requestParameters['acknowledgedContentKeys'] != null) {
+            queryParameters['acknowledgedContentKeys'] = requestParameters['acknowledgedContentKeys'];
+        }
 
         const headerParameters: runtime.HTTPHeaders = {};
 

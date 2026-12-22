@@ -24,6 +24,7 @@ Name | Type
 `codeWorkflowLanguage` | string
 `developmentDeploymentCount` | number
 `projectWorkflowIds` | Array&lt;number&gt;
+`publishable` | boolean
 `tags` | [Array&lt;Tag&gt;](Tag.md)
 `unpublishedChanges` | boolean
 `workspaceId` | number
@@ -53,6 +54,7 @@ const example = {
   "codeWorkflowLanguage": null,
   "developmentDeploymentCount": null,
   "projectWorkflowIds": null,
+  "publishable": null,
   "tags": null,
   "unpublishedChanges": null,
   "workspaceId": null,

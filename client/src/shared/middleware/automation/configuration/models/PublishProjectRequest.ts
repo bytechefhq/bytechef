@@ -20,6 +20,10 @@ import { mapValues } from '../runtime';
  */
 export interface PublishProjectRequest {
     /**
+     * The keys of the content the publisher acknowledges: content that changed since it was accepted, which is published as last accepted, and content that needs a workflow the version does not have.
+     */
+    acknowledgedContentKeys?: Array<string>;
+    /**
      * The description of a project version.
      */
     description?: string;
@@ -42,6 +46,7 @@ export function PublishProjectRequestFromJSONTyped(json: any, ignoreDiscriminato
     }
     return {
         
+        'acknowledgedContentKeys': json['acknowledgedContentKeys'] == null ? undefined : json['acknowledgedContentKeys'],
         'description': json['description'] == null ? undefined : json['description'],
     };
 }
@@ -57,6 +62,7 @@ export function PublishProjectRequestToJSONTyped(value?: PublishProjectRequest |
 
     return {
         
+        'acknowledgedContentKeys': value['acknowledgedContentKeys'],
         'description': value['description'],
     };
 }
