@@ -166,6 +166,39 @@ describe('useSettingsMenu', () => {
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgents']});
     });
 
+    it('reloads the apps after a version is restored so apps that left the draft are gone from the lists', async () => {
+        vi.spyOn(queryClient, 'query').mockResolvedValue({...project, projectWorkflowIds: [11, 13]});
+
+        queryClient.setQueryData(['appDraft', {appId: '5'}], {appDraft: {}});
+        queryClient.setQueryData(['projectApps', {projectId: '7'}], {projectApps: []});
+        queryClient.setQueryData(['workspaceApps', {workspaceId: '1'}], {apps: []});
+
+        renderSettingsMenu();
+
+        await act(async () => {
+            await hoisted.restoreProjectVersionOptions.onSuccess(undefined, {id: 7, projectVersion: 1});
+        });
+
+        expect(queryClient.getQueryData(['appDraft', {appId: '5'}])).toBeUndefined();
+        expect(queryClient.getQueryState(['projectApps', {projectId: '7'}])?.isInvalidated).toBe(true);
+        expect(queryClient.getQueryState(['workspaceApps', {workspaceId: '1'}])?.isInvalidated).toBe(true);
+    });
+
+    it.each([
+        ['deleted', () => hoisted.deleteProjectOptions.onSuccess(undefined, 7)],
+        ['duplicated', () => hoisted.duplicateProjectOptions.onSuccess({...project, id: 21}, 7)],
+    ])('reloads the apps of the workspace after the project is %s', async (_, succeed) => {
+        queryClient.setQueryData(['workspaceApps', {workspaceId: '1'}], {apps: []});
+
+        renderSettingsMenu();
+
+        await act(async () => {
+            await succeed();
+        });
+
+        expect(queryClient.getQueryState(['workspaceApps', {workspaceId: '1'}])?.isInvalidated).toBe(true);
+    });
+
     it('closes the node details panel after a version is restored', async () => {
         vi.spyOn(queryClient, 'query').mockResolvedValue({...project, projectWorkflowIds: [11, 13]});
 

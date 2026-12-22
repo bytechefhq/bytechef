@@ -4,7 +4,7 @@ import {ENVIRONMENT_CONFIGS} from '@/shared/constants/environmentConfigs';
 import useNavigateInEnvironment from '@/shared/hooks/useNavigateInEnvironment';
 import {PromotionResourceType} from '@/shared/middleware/graphql';
 import {RocketIcon} from 'lucide-react';
-import {ReactNode, useCallback, useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {toast} from 'sonner';
 
 import EnvironmentPromotionChangesStep from './EnvironmentPromotionChangesStep';
@@ -29,22 +29,13 @@ export interface EnvironmentPromotionDialogProps {
     sourceId: string;
     sourceName: string;
     targetListPath: string;
-    parameters?: Record<string, string>;
-    targetStepExtension?: (props: {
-        onParametersChange: (parameters: Record<string, string>) => void;
-        targetEnvironmentId: string | undefined;
-    }) => ReactNode;
 }
 
 interface EnvironmentPromotionStepContentProps {
     promotionDialog: ReturnType<typeof useEnvironmentPromotionDialog>;
-    targetStepExtension?: ReactNode;
 }
 
-const EnvironmentPromotionStepContent = ({
-    promotionDialog,
-    targetStepExtension,
-}: EnvironmentPromotionStepContentProps) => {
+const EnvironmentPromotionStepContent = ({promotionDialog}: EnvironmentPromotionStepContentProps) => {
     const {completedStepIds, currentStep, goToNextStep, isPending} = useDialogSteps();
 
     const {
@@ -98,7 +89,6 @@ const EnvironmentPromotionStepContent = ({
                 targetEnvironmentId={targetEnvironmentId}
                 targetEnvironmentLabel={targetEnvironmentLabel}
                 targetEnvironmentOptions={targetEnvironmentOptions}
-                targetStepExtension={targetStepExtension}
             />
         );
     }
@@ -138,29 +128,15 @@ const EnvironmentPromotionStepContent = ({
 const EnvironmentPromotionDialog = ({
     onClose,
     onPromoted,
-    parameters,
     resourceType,
     sourceEnvironmentId,
     sourceId,
     sourceName,
     targetListPath,
-    targetStepExtension,
 }: EnvironmentPromotionDialogProps) => {
-    const [extensionParameters, setExtensionParameters] = useState<Record<string, string> | undefined>();
     const [open, setOpen] = useState(true);
 
-    const mergedParameters = useMemo(
-        () => ({...parameters, ...extensionParameters}),
-        [extensionParameters, parameters]
-    );
-
-    const promotionDialog = useEnvironmentPromotionDialog({
-        isParametersReady: !targetStepExtension || extensionParameters !== undefined,
-        parameters: mergedParameters,
-        resourceType,
-        sourceEnvironmentId,
-        sourceId,
-    });
+    const promotionDialog = useEnvironmentPromotionDialog({resourceType, sourceEnvironmentId, sourceId});
 
     const navigateInEnvironment = useNavigateInEnvironment();
 
@@ -202,12 +178,6 @@ const EnvironmentPromotionDialog = ({
             preview,
         ]
     );
-
-    const handleExtensionParametersChange = useCallback((nextParameters: Record<string, string>) => {
-        setExtensionParameters((currentParameters) =>
-            JSON.stringify(currentParameters) === JSON.stringify(nextParameters) ? currentParameters : nextParameters
-        );
-    }, []);
 
     const closeDialog = () => {
         setOpen(false);
@@ -253,18 +223,12 @@ const EnvironmentPromotionDialog = ({
             action: {
                 label: `View in ${targetLabel}`,
                 onClick: () => {
-                    navigateInEnvironment(
-                        targetEnvironmentId,
-                        resourceType === PromotionResourceType.AppInstance
-                            ? `${targetListPath}/${targetId}`
-                            : targetListPath,
-                        {
-                            state:
-                                resourceType === PromotionResourceType.ProjectDeployment
-                                    ? {projectDeploymentId: +targetId}
-                                    : undefined,
-                        }
-                    );
+                    navigateInEnvironment(targetEnvironmentId, targetListPath, {
+                        state:
+                            resourceType === PromotionResourceType.ProjectDeployment
+                                ? {projectDeploymentId: +targetId}
+                                : undefined,
+                    });
                 },
             },
             description: [descriptionLines.join(' '), ...result.warnings].join('\n'),
@@ -295,13 +259,7 @@ const EnvironmentPromotionDialog = ({
                     title={`Promote "${sourceName}"`}
                     titleBadge={<BetaBadge />}
                 >
-                    <EnvironmentPromotionStepContent
-                        promotionDialog={promotionDialog}
-                        targetStepExtension={targetStepExtension?.({
-                            onParametersChange: handleExtensionParametersChange,
-                            targetEnvironmentId: targetEnvironmentId?.toString(),
-                        })}
-                    />
+                    <EnvironmentPromotionStepContent promotionDialog={promotionDialog} />
                 </DialogWizard>
             </DialogContent>
         </Dialog>

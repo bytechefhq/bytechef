@@ -5,14 +5,14 @@ import {describe, expect, it, vi} from 'vitest';
 
 import ProjectListItemPublishMenuItem from './ProjectListItemPublishMenuItem';
 
-const renderPublishMenuItem = (hasWorkflows: boolean, onClick = vi.fn()) => {
+const renderPublishMenuItem = (publishDisabledReason: string | undefined, onClick = vi.fn()) => {
     render(
         <TooltipProvider>
             <DropdownMenu open>
                 <DropdownMenuTrigger>More Project Actions</DropdownMenuTrigger>
 
                 <DropdownMenuContent>
-                    <ProjectListItemPublishMenuItem hasWorkflows={hasWorkflows} onClick={onClick} />
+                    <ProjectListItemPublishMenuItem onClick={onClick} publishDisabledReason={publishDisabledReason} />
                 </DropdownMenuContent>
             </DropdownMenu>
         </TooltipProvider>
@@ -22,8 +22,8 @@ const renderPublishMenuItem = (hasWorkflows: boolean, onClick = vi.fn()) => {
 };
 
 describe('ProjectListItemPublishMenuItem', () => {
-    it('should disable publishing and explain why when the project has no workflows', async () => {
-        const onClick = renderPublishMenuItem(false);
+    it('should disable publishing and explain why when there is a reason not to', async () => {
+        const onClick = renderPublishMenuItem('Add a workflow before publishing the project.');
 
         const publishMenuItem = screen.getByRole('menuitem', {name: 'Publish Project'});
 
@@ -38,8 +38,8 @@ describe('ProjectListItemPublishMenuItem', () => {
         expect(onClick).not.toHaveBeenCalled();
     });
 
-    it('should publish when the project has workflows', async () => {
-        const onClick = renderPublishMenuItem(true);
+    it('should publish when nothing stands in the way', async () => {
+        const onClick = renderPublishMenuItem(undefined);
 
         const publishMenuItem = screen.getByRole('menuitem', {name: 'Publish Project'});
 

@@ -11,6 +11,8 @@ import {
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import invalidateAgentQueries from '@/pages/automation/agents/utils/invalidateAgentQueries';
+import ProjectAppPublishReview from '@/pages/automation/apps/components/ProjectAppPublishReview';
+import useProjectAppPublishReview from '@/pages/automation/apps/hooks/useProjectAppPublishReview';
 import invalidateDataSyncQueries from '@/pages/automation/data-syncs/utils/invalidateDataSyncQueries';
 import {PUBLISH_DESCRIPTION_PLACEHOLDER} from '@/shared/constants';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
@@ -26,9 +28,13 @@ const ProjectPublishDialog = ({onClose, project}: {onClose: () => void; project:
 
     const {captureProjectPublished} = useAnalytics();
 
+    const {acknowledgedContentKeys, blocked, handlePublishError, reviewFailed, reviews, toggleContentKey} =
+        useProjectAppPublishReview(project.id);
+
     const queryClient = useQueryClient();
 
     const publishProjectMutation = usePublishProjectMutation({
+        onError: (error) => void handlePublishError(error),
         onSuccess: () => {
             captureProjectPublished();
 
@@ -38,6 +44,8 @@ const ProjectPublishDialog = ({onClose, project}: {onClose: () => void; project:
 
             invalidateAgentQueries(queryClient);
             invalidateDataSyncQueries(queryClient);
+
+            void queryClient.invalidateQueries({queryKey: ['projectApps']});
 
             toast('The project has been published.');
 
@@ -51,7 +59,7 @@ const ProjectPublishDialog = ({onClose, project}: {onClose: () => void; project:
                 <DialogMain>
                     <DialogHeader
                         description="Publish project to activate its workflows."
-                        title={`Publish Project ${project.name}`}
+                        title={project.name ? `Publish Project ${project.name}` : 'Publish Project'}
                     />
 
                     <DialogBody>
@@ -64,17 +72,26 @@ const ProjectPublishDialog = ({onClose, project}: {onClose: () => void; project:
                                 placeholder={PUBLISH_DESCRIPTION_PLACEHOLDER}
                             />
                         </div>
+
+                        <ProjectAppPublishReview
+                            acknowledgedContentKeys={acknowledgedContentKeys}
+                            onContentKeyChange={toggleContentKey}
+                            reviewFailed={reviewFailed}
+                            reviews={reviews}
+                        />
                     </DialogBody>
 
                     <DialogFooter>
                         <DialogCancelButton />
 
                         <Button
+                            disabled={blocked}
                             label="Publish"
                             onClick={() =>
                                 publishProjectMutation.mutate({
                                     id: project.id!,
                                     publishProjectRequest: {
+                                        ...(acknowledgedContentKeys.length > 0 ? {acknowledgedContentKeys} : {}),
                                         description,
                                     },
                                 })

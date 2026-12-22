@@ -1,5 +1,6 @@
 import {
     ProjectGitApi,
+    ProjectPullResult,
     PullProjectFromGitRequest,
     UpdateProjectGitConfigurationRequest,
 } from '@/ee/shared/middleware/automation/configuration';
@@ -7,11 +8,11 @@ import {useMutation} from '@tanstack/react-query';
 
 interface PullProjectFromGitMutationProps {
     onError?: (error: Error, variables: PullProjectFromGitRequest) => void;
-    onSuccess?: (result: void, variables: PullProjectFromGitRequest) => void;
+    onSuccess?: (result: ProjectPullResult, variables: PullProjectFromGitRequest) => void;
 }
 
 export const usePullProjectFromGitMutation = (mutationProps?: PullProjectFromGitMutationProps) =>
-    useMutation<void, Error, PullProjectFromGitRequest>({
+    useMutation<ProjectPullResult, Error, PullProjectFromGitRequest>({
         mutationFn: (requestParameters: PullProjectFromGitRequest) => {
             return new ProjectGitApi().pullProjectFromGit(requestParameters);
         },

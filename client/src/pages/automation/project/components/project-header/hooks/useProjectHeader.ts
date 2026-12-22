@@ -1,4 +1,6 @@
 import invalidateAgentQueries from '@/pages/automation/agents/utils/invalidateAgentQueries';
+import useWorkspaceApps from '@/pages/automation/apps/hooks/useWorkspaceApps';
+import getProjectAppSummaries from '@/pages/automation/apps/utils/getProjectAppSummaries';
 import invalidateDataSyncQueries from '@/pages/automation/data-syncs/utils/invalidateDataSyncQueries';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
@@ -67,6 +69,16 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
 
     const {data: workspaceProjects} = useGetWorkspaceProjectsQuery({id: currentWorkspaceId!}, !!currentWorkspaceId);
 
+    const {apps} = useWorkspaceApps();
+
+    const firstAppPaths = useMemo(
+        () =>
+            new Map(
+                [...getProjectAppSummaries(apps)].map(([appProjectId, {firstAppPath}]) => [appProjectId, firstAppPath])
+            ),
+        [apps]
+    );
+
     const lastPublishedProjectVersion = (project?.lastProjectVersion ?? 0) - 1;
 
     const {data: lastPublishedProjectWorkflows} = useGetProjectVersionWorkflowsQuery(
@@ -108,6 +120,9 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
 
             invalidateAgentQueries(queryClient);
             invalidateDataSyncQueries(queryClient);
+
+            void queryClient.invalidateQueries({queryKey: ['projectApps']});
+            void queryClient.invalidateQueries({queryKey: ['projectAppPublishReview']});
 
             toast('The project has been published.');
         },
@@ -197,27 +212,42 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
             );
             const firstProjectWorkflowId = selectedProject?.projectWorkflowIds?.[0];
 
-            if (firstProjectWorkflowId === undefined) {
+            if (firstProjectWorkflowId !== undefined) {
+                navigateToProjectWorkflow(selectedProjectId, firstProjectWorkflowId);
+
                 return;
             }
 
-            navigateToProjectWorkflow(selectedProjectId, firstProjectWorkflowId);
+            const firstAppPath = firstAppPaths.get(selectedProjectId);
+
+            if (firstAppPath) {
+                navigate(firstAppPath);
+            }
         },
-        [navigateToProjectWorkflow, projectId, workspaceProjects]
+        [firstAppPaths, navigate, navigateToProjectWorkflow, projectId, workspaceProjects]
     );
 
-    const handlePublishProjectSubmit = ({description, onSuccess}: {description?: string; onSuccess: () => void}) => {
+    const handlePublishProjectSubmit = ({
+        acknowledgedContentKeys = [],
+        description,
+        onError,
+        onSuccess,
+    }: {
+        acknowledgedContentKeys?: string[];
+        description?: string;
+        onError?: (error: unknown) => void;
+        onSuccess: () => void;
+    }) => {
         if (project) {
             publishProjectMutation.mutate(
                 {
                     id: project.id!,
                     publishProjectRequest: {
+                        ...(acknowledgedContentKeys.length > 0 ? {acknowledgedContentKeys} : {}),
                         description,
                     },
                 },
-                {
-                    onSuccess: onSuccess,
-                }
+                {onError, onSuccess}
             );
         }
     };
@@ -320,6 +350,7 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
     }, [project?.name, setProjectName]);
 
     return {
+        firstAppPaths,
         handleProjectValueChange,
         handleProjectWorkflowValueChange,
         handlePublishProjectSubmit,

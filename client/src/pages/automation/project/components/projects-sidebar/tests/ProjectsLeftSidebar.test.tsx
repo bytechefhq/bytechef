@@ -44,6 +44,25 @@ vi.mock('@/pages/automation/project/components/projects-sidebar/components/Proje
     ),
 }));
 
+const hoistedApps = vi.hoisted(() => ({
+    apps: [] as {id: string; kind: string; name: string; projectId: string}[],
+    appsEnabled: true,
+}));
+
+vi.mock('@/pages/automation/apps/hooks/useWorkspaceApps', () => ({
+    default: () => ({apps: hoistedApps.apps, appsEnabled: hoistedApps.appsEnabled}),
+}));
+
+vi.mock('@/pages/automation/apps/components/ProjectAppCreationActions', () => ({
+    default: () => <button type="button">New App</button>,
+}));
+
+vi.mock('@/pages/automation/project/components/projects-sidebar/components/ProjectAppsList', () => ({
+    default: ({currentAppId, projectId}: {currentAppId?: string; projectId: number}) => (
+        <div data-testid="apps-list">{`project:${projectId} current:${currentAppId ?? 'none'}`}</div>
+    ),
+}));
+
 // Mocks for UI components used inside dropdown/scroll
 vi.mock('@/components/Button/Button', () => ({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -156,6 +175,8 @@ vi.mock('@/shared/mutations/automation/projects.mutations', () => ({
     }),
 }));
 
+const mockInvalidateQueries = vi.hoisted(() => vi.fn());
+
 const mockToast = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({toast: mockToast}));
 
@@ -197,7 +218,7 @@ vi.mock('@tanstack/react-query', async () => {
     const actual = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
     return {
         ...actual,
-        useQueryClient: () => ({invalidateQueries: vi.fn()}),
+        useQueryClient: () => ({invalidateQueries: mockInvalidateQueries, resetQueries: vi.fn()}),
     };
 });
 
@@ -265,6 +286,8 @@ describe('ProjectsLeftSidebar', () => {
         vi.clearAllMocks();
         hoistedAgents.agents = [];
         hoistedDataSyncs.dataSyncs = [];
+        hoistedApps.apps = [];
+        hoistedApps.appsEnabled = true;
         queryClient = createTestQueryClient();
 
         setupImportProjectWorkflow();
@@ -373,6 +396,42 @@ describe('ProjectsLeftSidebar', () => {
 
         expect(screen.getByRole('tab', {name: 'Data Syncs (0) Beta'})).toHaveAttribute('data-state', 'active');
         expect(screen.getByTestId('data-syncs-list')).toHaveTextContent('current:d1');
+    });
+
+    it('shows only the apps of the project and the New App action on the Apps tab', () => {
+        hoistedApps.apps = [
+            {id: '5', kind: 'BYTECHEF', name: 'Invoice approvals', projectId: '7'},
+            {id: '6', kind: 'STANDALONE', name: 'Portal', projectId: '8'},
+        ];
+
+        setupQueries({projects: [{id: 7}], selectedProjectId: 7});
+
+        renderWithProviders(<ProjectsLeftSidebar {...baseProps} projectId={7} />);
+
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Apps (1)'}));
+
+        expect(screen.getByTestId('apps-list')).toHaveTextContent('project:7 current:none');
+        expect(screen.getByRole('button', {name: 'New App'})).toBeInTheDocument();
+        expect(screen.queryByText('New Workflow')).not.toBeInTheDocument();
+    });
+
+    it('opens on the Apps tab while an app is open', () => {
+        setupQueries({projects: [{id: 7}], selectedProjectId: 7});
+
+        renderWithProviders(<ProjectsLeftSidebar {...baseProps} currentAppId="5" projectId={7} />);
+
+        expect(screen.getByRole('tab', {name: 'Apps (0)'})).toHaveAttribute('data-state', 'active');
+        expect(screen.getByTestId('apps-list')).toHaveTextContent('current:5');
+    });
+
+    it('has no Apps tab in Community Edition', () => {
+        hoistedApps.appsEnabled = false;
+
+        setupQueries({projects: [{id: 7}], selectedProjectId: 7});
+
+        renderWithProviders(<ProjectsLeftSidebar {...baseProps} projectId={7} />);
+
+        expect(screen.queryByRole('tab', {name: /Apps/})).not.toBeInTheDocument();
     });
 
     it('renders WorkflowsListItem for each workflow when a specific project is selected', async () => {
@@ -485,6 +544,7 @@ describe('ProjectsLeftSidebar', () => {
         expect(mockImportProjectMutate).toHaveBeenCalledWith({file, workspaceId: 10});
         expect(mockCaptureProjectImported).toHaveBeenCalledTimes(1);
         expect(mockToast).toHaveBeenCalledWith('Project is imported.');
+        expect(mockInvalidateQueries).toHaveBeenCalledWith({queryKey: ['workspaceApps']});
     });
 
     it('disables the Import n8n Workflow item when no AI provider is enabled', async () => {

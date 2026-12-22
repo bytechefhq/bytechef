@@ -4,6 +4,7 @@ import {
     type AiHubTabType,
 } from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {ApiCollectionKeys} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import {APP_DEPLOYMENT_QUERY_KEYS} from '@/pages/automation/apps/utils/invalidateAppDeploymentQueries';
 import {AI_AGENT_EVALS_QUERY_KEYS} from '@/pages/platform/cluster-element-editor/ai-agent-evals/aiAgentEvalsQueryKeys';
 import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployments.queries';
 import {ProjectVersionKeys} from '@/shared/queries/automation/projectVersions.queries';
@@ -205,7 +206,12 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
         ],
         openToolName: 'openProjectDeploymentTab',
         pluralLabel: 'Deployments',
-        queryKeys: [ProjectDeploymentKeys.projectDeployments, ['aiAgentDeployments'], ['dataSyncDeployments']],
+        queryKeys: [
+            ProjectDeploymentKeys.projectDeployments,
+            ['aiAgentDeployments'],
+            ['dataSyncDeployments'],
+            ...APP_DEPLOYMENT_QUERY_KEYS,
+        ],
     },
     workflowExecution: {
         artifactTypes: ['WORKFLOW_EXECUTION'],

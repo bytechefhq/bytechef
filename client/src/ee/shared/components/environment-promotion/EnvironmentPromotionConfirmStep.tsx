@@ -1,8 +1,13 @@
 import {Checkbox} from '@/components/ui/checkbox';
-import {PromotionChangeKind, PromotionResourceType} from '@/shared/middleware/graphql';
+import {PromotionChangeKind} from '@/shared/middleware/graphql';
 import {useMemo} from 'react';
 
 import {EnvironmentPromotionPreviewType} from './hooks/useEnvironmentPromotionDialog';
+
+const APP_ASSET_TYPE = 'App';
+
+const isAppWarning = (warning: string) =>
+    warning.startsWith('App "') || warning.startsWith('The version or the one it replaces has apps');
 
 export interface EnvironmentPromotionConfirmStepProps {
     destructiveChangeCount: number;
@@ -11,8 +16,6 @@ export interface EnvironmentPromotionConfirmStepProps {
     preview: EnvironmentPromotionPreviewType;
     targetLabel: string;
 }
-
-const APP_INSTANCE_ACKNOWLEDGEMENT = 'These changes widen, narrow or redirect what the app may call';
 
 const EnvironmentPromotionConfirmStep = ({
     destructiveChangeCount,
@@ -32,6 +35,20 @@ const EnvironmentPromotionConfirmStep = ({
         ];
     }, [preview]);
 
+    const appChanges = useMemo(
+        () =>
+            preview.changes
+                .filter((change) => change.assetType === APP_ASSET_TYPE)
+                .map((change) => ({
+                    details: (change.detail || '').split('. ').filter(Boolean),
+                    key: change.key,
+                    name: change.name,
+                })),
+        [preview]
+    );
+
+    const appWarnings = useMemo(() => (preview.warnings ?? []).filter(isAppWarning), [preview]);
+
     const willCreateTarget = preview.existingTargetId == null;
 
     return (
@@ -48,6 +65,36 @@ const EnvironmentPromotionConfirmStep = ({
                 ))}
             </ul>
 
+            {(appChanges.length > 0 || appWarnings.length > 0) && (
+                <section aria-label="Apps" className="space-y-2">
+                    <h3 className="text-sm font-semibold">Apps</h3>
+
+                    {appChanges.length > 0 && (
+                        <ul className="space-y-2 text-sm">
+                            {appChanges.map((appChange) => (
+                                <li aria-label={appChange.name} key={appChange.key}>
+                                    <span className="font-medium">{appChange.name}</span>
+
+                                    {appChange.details.length > 0 && (
+                                        <ul className="list-inside list-disc text-content-neutral-secondary">
+                                            {appChange.details.map((detail) => (
+                                                <li key={detail}>{detail}</li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+
+                    {appWarnings.map((appWarning) => (
+                        <p className="text-sm text-content-warning-primary" key={appWarning}>
+                            {appWarning}
+                        </p>
+                    ))}
+                </section>
+            )}
+
             {destructiveChangeCount > 0 && (
                 <fieldset className="flex items-start gap-2 border-0">
                     <Checkbox
@@ -60,9 +107,7 @@ const EnvironmentPromotionConfirmStep = ({
                         className="text-sm text-content-destructive-primary"
                         htmlFor="environment-promotion-destructive-acknowledgement"
                     >
-                        {preview.resourceType === PromotionResourceType.AppInstance
-                            ? APP_INSTANCE_ACKNOWLEDGEMENT
-                            : `I understand ${destructiveChangeCount} change(s) delete or overwrite data in ${targetLabel}`}
+                        {`I understand ${destructiveChangeCount} change(s) delete or overwrite data in ${targetLabel}`}
                     </label>
                 </fieldset>
             )}

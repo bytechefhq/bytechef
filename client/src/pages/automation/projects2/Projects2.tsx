@@ -8,6 +8,8 @@ import AgentsFilterLeftSidebarNav, {
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
 import getProjectAgentSummaries from '@/pages/automation/agents/utils/getProjectAgentSummaries';
 import isScheduledAgent from '@/pages/automation/agents/utils/isScheduledAgent';
+import useWorkspaceApps from '@/pages/automation/apps/hooks/useWorkspaceApps';
+import getProjectAppSummaries from '@/pages/automation/apps/utils/getProjectAppSummaries';
 import DataSyncDialog from '@/pages/automation/data-syncs/components/DataSyncDialog';
 import DataSyncsFilterLeftSidebarNav, {
     getDataSyncsFilter,
@@ -138,6 +140,8 @@ const Projects2 = () => {
 
     const {dataSyncs, dataSyncsError, dataSyncsIsLoading} = useDataSyncs();
 
+    const {apps, appsEnabled} = useWorkspaceApps();
+
     const projects = useMemo(() => {
         if (agentsFilter) {
             const agentProjectIds = new Set(
@@ -233,9 +237,13 @@ const Projects2 = () => {
 
     const dataSyncSummariesByProjectId = useMemo(() => getProjectDataSyncSummaries(dataSyncs), [dataSyncs]);
 
+    const appSummariesByProjectId = useMemo(() => getProjectAppSummaries(apps), [apps]);
+
     const renderProjectRow = (project: Project) => (
         <ProjectListRow
             agentSummary={agentSummariesByProjectId.get(project.id!)}
+            appSummary={appSummariesByProjectId.get(project.id!)}
+            appsEnabled={appsEnabled}
             componentDefinitions={componentDefinitions}
             dataSyncSummary={dataSyncSummariesByProjectId.get(project.id!)}
             dateKind={sort.key === 'published' ? 'published' : 'modified'}

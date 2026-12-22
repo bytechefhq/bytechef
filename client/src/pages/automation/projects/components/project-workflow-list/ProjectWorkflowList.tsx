@@ -157,94 +157,100 @@ const ProjectWorkflowList = ({
                 <div className="flex justify-center py-8">
                     <EmptyList
                         button={
-                            <WorkflowDialog
-                                createWorkflowMutation={createProjectWorkflowMutation}
-                                parentId={project.id}
-                                triggerNode={
-                                    <ButtonGroup className="mx-auto" ref={buttonGroupRef}>
-                                        <Button
-                                            onClick={(event) => {
-                                                event.stopPropagation();
+                            project.codeWorkflow ? undefined : (
+                                <WorkflowDialog
+                                    createWorkflowMutation={createProjectWorkflowMutation}
+                                    parentId={project.id}
+                                    triggerNode={
+                                        <ButtonGroup className="mx-auto" ref={buttonGroupRef}>
+                                            <Button
+                                                onClick={(event) => {
+                                                    event.stopPropagation();
 
-                                                setShowWorkflowDialog(true);
-                                            }}
-                                        >
-                                            Create Workflow
-                                        </Button>
+                                                    setShowWorkflowDialog(true);
+                                                }}
+                                            >
+                                                Create Workflow
+                                            </Button>
 
-                                        <DropdownMenu onOpenChange={handleOpenChange}>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button
-                                                    aria-label="More Workflow Creation Actions"
-                                                    icon={
-                                                        isImportingN8nWorkflow ? (
-                                                            <LoaderCircleIcon className="animate-spin" />
-                                                        ) : (
-                                                            <ChevronDownIcon />
-                                                        )
-                                                    }
-                                                    ref={dropdownMenuTriggerRef}
-                                                ></Button>
-                                            </DropdownMenuTrigger>
+                                            <DropdownMenu onOpenChange={handleOpenChange}>
+                                                <DropdownMenuTrigger asChild>
+                                                    <Button
+                                                        aria-label="More Workflow Creation Actions"
+                                                        icon={
+                                                            isImportingN8nWorkflow ? (
+                                                                <LoaderCircleIcon className="animate-spin" />
+                                                            ) : (
+                                                                <ChevronDownIcon />
+                                                            )
+                                                        }
+                                                        ref={dropdownMenuTriggerRef}
+                                                    ></Button>
+                                                </DropdownMenuTrigger>
 
-                                            <DropdownMenuContent align="start" alignOffset={alignOffset}>
-                                                {workflowTemplatesEnabled && (
+                                                <DropdownMenuContent align="start" alignOffset={alignOffset}>
+                                                    {workflowTemplatesEnabled && (
+                                                        <DropdownMenuItem
+                                                            icon={<LayoutTemplateIcon />}
+                                                            label="From Template"
+                                                            onClick={(event) => {
+                                                                event.stopPropagation();
+
+                                                                void navigate(`./${project.id}/templates`);
+                                                            }}
+                                                        />
+                                                    )}
+
                                                     <DropdownMenuItem
-                                                        icon={<LayoutTemplateIcon />}
-                                                        label="From Template"
+                                                        icon={<UploadIcon />}
+                                                        label="Import Workflow"
                                                         onClick={(event) => {
                                                             event.stopPropagation();
 
-                                                            void navigate(`./${project.id}/templates`);
+                                                            if (hiddenFileInputRef.current) {
+                                                                hiddenFileInputRef.current.click();
+                                                            }
                                                         }}
                                                     />
-                                                )}
 
-                                                <DropdownMenuItem
-                                                    icon={<UploadIcon />}
-                                                    label="Import Workflow"
-                                                    onClick={(event) => {
-                                                        event.stopPropagation();
+                                                    <Tooltip>
+                                                        <TooltipTrigger asChild>
+                                                            <span className="block">
+                                                                <DropdownMenuItem
+                                                                    disabled={importN8nWorkflowDisabled}
+                                                                    icon={<UploadIcon />}
+                                                                    label="Import n8n Workflow"
+                                                                    onClick={(event) => {
+                                                                        event.stopPropagation();
 
-                                                        if (hiddenFileInputRef.current) {
-                                                            hiddenFileInputRef.current.click();
-                                                        }
-                                                    }}
-                                                />
+                                                                        if (converterHiddenFileInputRef.current) {
+                                                                            converterHiddenFileInputRef.current.click();
+                                                                        }
+                                                                    }}
+                                                                />
+                                                            </span>
+                                                        </TooltipTrigger>
 
-                                                <Tooltip>
-                                                    <TooltipTrigger asChild>
-                                                        <span className="block">
-                                                            <DropdownMenuItem
-                                                                disabled={importN8nWorkflowDisabled}
-                                                                icon={<UploadIcon />}
-                                                                label="Import n8n Workflow"
-                                                                onClick={(event) => {
-                                                                    event.stopPropagation();
-
-                                                                    if (converterHiddenFileInputRef.current) {
-                                                                        converterHiddenFileInputRef.current.click();
-                                                                    }
-                                                                }}
-                                                            />
-                                                        </span>
-                                                    </TooltipTrigger>
-
-                                                    {importN8nWorkflowDisabled && (
-                                                        <TooltipContent>
-                                                            Enable an AI provider to import n8n workflows.
-                                                        </TooltipContent>
-                                                    )}
-                                                </Tooltip>
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    </ButtonGroup>
-                                }
-                                useGetWorkflowQuery={useGetWorkflowQuery}
-                            />
+                                                        {importN8nWorkflowDisabled && (
+                                                            <TooltipContent>
+                                                                Enable an AI provider to import n8n workflows.
+                                                            </TooltipContent>
+                                                        )}
+                                                    </Tooltip>
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
+                                        </ButtonGroup>
+                                    }
+                                    useGetWorkflowQuery={useGetWorkflowQuery}
+                                />
+                            )
                         }
                         icon={<WorkflowIcon className="size-24 text-stroke-neutral-tertiary" />}
-                        message="Get started by creating a new workflow."
+                        message={
+                            project.codeWorkflow
+                                ? 'Add a workflow to the project source.'
+                                : 'Get started by creating a new workflow.'
+                        }
                         title="No Workflows"
                     />
                 </div>

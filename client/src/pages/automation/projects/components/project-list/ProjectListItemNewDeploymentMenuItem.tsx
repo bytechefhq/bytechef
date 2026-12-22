@@ -3,29 +3,18 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import {RocketIcon} from 'lucide-react';
 
 interface ProjectListItemNewDeploymentMenuItemProps {
-    hasWorkflows: boolean;
     isPublished: boolean;
     onClick: () => void;
+    publishDisabledReason?: string;
 }
 
-const getDisabledReason = (hasWorkflows: boolean, isPublished: boolean) => {
-    if (!hasWorkflows) {
-        return 'Add a workflow before publishing the project.';
-    }
-
-    if (!isPublished) {
-        return 'Publish the project before deploying it.';
-    }
-
-    return undefined;
-};
-
 const ProjectListItemNewDeploymentMenuItem = ({
-    hasWorkflows,
     isPublished,
     onClick,
+    publishDisabledReason,
 }: ProjectListItemNewDeploymentMenuItemProps) => {
-    const disabledReason = getDisabledReason(hasWorkflows, isPublished);
+    const disabledReason =
+        publishDisabledReason || (isPublished ? undefined : 'Publish the project before deploying it.');
 
     return (
         <Tooltip>

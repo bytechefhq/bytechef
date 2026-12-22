@@ -14,6 +14,9 @@ import {describeCadence, fromCadenceParameters} from '@/pages/automation/agents/
 import getAgentPath from '@/pages/automation/agents/utils/getAgentPath';
 import invalidateAgentQueries from '@/pages/automation/agents/utils/invalidateAgentQueries';
 import isScheduledAgent from '@/pages/automation/agents/utils/isScheduledAgent';
+import {isAppPublishRefusal} from '@/pages/automation/apps/utils/appErrors';
+import ProjectPublishDialog from '@/pages/automation/projects/components/ProjectPublishDialog';
+import {Project} from '@/shared/middleware/automation/configuration';
 import {AiAgent, useDeleteAiAgentMutation} from '@/shared/middleware/graphql';
 import {usePublishProjectMutation} from '@/shared/mutations/automation/projects.mutations';
 import {ProjectVersionKeys} from '@/shared/queries/automation/projectVersions.queries';
@@ -38,6 +41,7 @@ interface AgentListItemProps {
 
 const AgentListItem = ({agent}: AgentListItemProps) => {
     const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
+    const [showPublishDialog, setShowPublishDialog] = useState(false);
 
     const navigate = useNavigate();
     const queryClient = useQueryClient();
@@ -53,6 +57,11 @@ const AgentListItem = ({agent}: AgentListItemProps) => {
     });
 
     const publishProjectMutation = usePublishProjectMutation({
+        onError: async (error) => {
+            if (await isAppPublishRefusal(error)) {
+                setShowPublishDialog(true);
+            }
+        },
         onSuccess: () => {
             invalidateAgentQueries(queryClient);
 
@@ -179,6 +188,13 @@ const AgentListItem = ({agent}: AgentListItemProps) => {
                         </DropdownMenuContent>
                     </DropdownMenu>
                 </div>
+
+                {showPublishDialog && (
+                    <ProjectPublishDialog
+                        onClose={() => setShowPublishDialog(false)}
+                        project={{id: +agent.projectId} as Project}
+                    />
+                )}
 
                 {showDeleteConfirmDialog && (
                     <DeleteAgentAlertDialog

@@ -1,5 +1,7 @@
 import {ButtonGroup} from '@/components/ui/button-group';
 import invalidateAgentQueries from '@/pages/automation/agents/utils/invalidateAgentQueries';
+import ProjectAppPublishReview from '@/pages/automation/apps/components/ProjectAppPublishReview';
+import useProjectAppPublishReview from '@/pages/automation/apps/hooks/useProjectAppPublishReview';
 import invalidateDataSyncQueries from '@/pages/automation/data-syncs/utils/invalidateDataSyncQueries';
 import useOpenSavedProjectDeployment from '@/pages/automation/project-deployments/hooks/useOpenSavedProjectDeployment';
 import ProjectDeploymentsSheet, {
@@ -24,6 +26,10 @@ interface ProjectPublishDeployButtonsProps {
 const ProjectPublishDeployButtons = ({onBeforePublish, project}: ProjectPublishDeployButtonsProps) => {
     const [deploymentsSheetState, setDeploymentsSheetState] = useState<ProjectDeploymentsSheetStateI | undefined>();
     const [preparingPublish, setPreparingPublish] = useState(false);
+    const [publishPopoverOpen, setPublishPopoverOpen] = useState(false);
+
+    const {acknowledgedContentKeys, blocked, handlePublishError, reviewFailed, reviews, toggleContentKey} =
+        useProjectAppPublishReview(project.id, publishPopoverOpen);
 
     const queryClient = useQueryClient();
 
@@ -38,12 +44,15 @@ const ProjectPublishDeployButtons = ({onBeforePublish, project}: ProjectPublishD
     });
 
     const publishProjectMutation = usePublishProjectMutation({
+        onError: (error) => void handlePublishError(error),
         onSuccess: () => {
             invalidateAgentQueries(queryClient);
             invalidateDataSyncQueries(queryClient, {projects: true});
 
             void queryClient.invalidateQueries({queryKey: ProjectKeys.project(project.id!)});
             void queryClient.invalidateQueries({queryKey: ProjectVersionKeys.projectProjectVersions(project.id!)});
+            void queryClient.invalidateQueries({queryKey: ['projectApps']});
+            void queryClient.invalidateQueries({queryKey: ['projectAppPublishReview']});
 
             toast.success('The project has been published.');
         },
@@ -62,7 +71,16 @@ const ProjectPublishDeployButtons = ({onBeforePublish, project}: ProjectPublishD
             }
         }
 
-        publishProjectMutation.mutate({id: project.id!, publishProjectRequest: {description}}, {onSuccess});
+        publishProjectMutation.mutate(
+            {
+                id: project.id!,
+                publishProjectRequest: {
+                    ...(acknowledgedContentKeys.length > 0 ? {acknowledgedContentKeys} : {}),
+                    description,
+                },
+            },
+            {onSuccess}
+        );
     };
 
     return (
@@ -71,10 +89,19 @@ const ProjectPublishDeployButtons = ({onBeforePublish, project}: ProjectPublishD
                 <PublishPopover
                     disabled={project.unpublishedChanges === false}
                     isPending={preparingPublish || publishProjectMutation.isPending}
+                    onOpenChange={setPublishPopoverOpen}
                     onPublishSubmit={handlePublishSubmit}
+                    submitDisabled={blocked}
                     title="Publish Project"
-                    tooltip="Publishes every workflow, agent and data sync in this project."
-                />
+                    tooltip="Publishes every workflow, agent, data sync and accepted app in this project."
+                >
+                    <ProjectAppPublishReview
+                        acknowledgedContentKeys={acknowledgedContentKeys}
+                        onContentKeyChange={toggleContentKey}
+                        reviewFailed={reviewFailed}
+                        reviews={reviews}
+                    />
+                </PublishPopover>
 
                 <DeployButton onDeploymentSaved={openSavedProjectDeployment} project={project} />
 

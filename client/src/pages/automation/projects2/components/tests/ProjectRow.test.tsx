@@ -19,14 +19,23 @@ vi.mock('@/pages/automation/projects/components/project-list/useProjectListItemA
 const project = {id: 1, name: 'Billing sync', projectWorkflowIds: [11, 12], workspaceId: 1} as Project;
 
 const renderRow = (
-    activeTab?: 'agents' | 'dataSyncs' | 'workflows',
+    activeTab?: 'agents' | 'apps' | 'dataSyncs' | 'workflows',
     agentCount = 2,
     {
+        appCount,
         dataSyncCount = 0,
         firstAgentPath,
+        firstAppPath,
         firstDataSyncPath,
         rowProject = project,
-    }: {dataSyncCount?: number; firstAgentPath?: string; firstDataSyncPath?: string; rowProject?: Project} = {}
+    }: {
+        appCount?: number;
+        dataSyncCount?: number;
+        firstAgentPath?: string;
+        firstAppPath?: string;
+        firstDataSyncPath?: string;
+        rowProject?: Project;
+    } = {}
 ) =>
     render(
         <TooltipProvider>
@@ -37,12 +46,16 @@ const renderRow = (
                         agentCount={agentCount}
                         agentsActions={<button type="button">Agent actions</button>}
                         agentsContent={<div>Agent list</div>}
+                        appCount={appCount}
+                        appsActions={<button type="button">App actions</button>}
+                        appsContent={<div>App list</div>}
                         dataSyncCount={dataSyncCount}
                         dataSyncsActions={<button type="button">Data sync actions</button>}
                         dataSyncsContent={<div>Data sync list</div>}
                         dateKind="modified"
                         deploymentsContent={<div>Deployment list</div>}
                         firstAgentPath={firstAgentPath}
+                        firstAppPath={firstAppPath}
                         firstDataSyncPath={firstDataSyncPath}
                         onTabChange={vi.fn()}
                         project={rowProject}
@@ -116,6 +129,19 @@ describe('ProjectRow', () => {
         );
     });
 
+    it('links the name of a project that only has apps to its first app', () => {
+        renderRow(undefined, 0, {
+            appCount: 1,
+            firstAppPath: '/automation/projects/1/apps/5',
+            rowProject: {...project, projectWorkflowIds: []},
+        });
+
+        expect(screen.getByRole('link', {name: 'Billing sync'})).toHaveAttribute(
+            'href',
+            '/automation/projects/1/apps/5'
+        );
+    });
+
     it('lists the data syncs in the contents column only when the project has some', () => {
         const {unmount} = renderRow(undefined, 1, {dataSyncCount: 2});
 
@@ -170,5 +196,19 @@ describe('ProjectRow', () => {
         expect(screen.getByText('Workflow list')).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Workflow actions'})).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Agent actions'})).not.toBeInTheDocument();
+    });
+
+    it('lists the apps in the contents column', () => {
+        renderRow(undefined, 0, {appCount: 1});
+
+        expect(screen.getByText(/^2 workflows · 1 app/)).toBeInTheDocument();
+    });
+
+    it('shows the Apps tab with the app actions when it is open', () => {
+        renderRow('apps', 0, {appCount: 3});
+
+        expect(screen.getByRole('tab', {name: 'Apps (3)'})).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText('App list')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'App actions'})).toBeInTheDocument();
     });
 });

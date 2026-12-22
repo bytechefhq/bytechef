@@ -2,6 +2,8 @@ import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Collapsible} from '@/components/ui/collapsible';
+import ProjectDeploymentApps from '@/pages/automation/apps/components/ProjectDeploymentApps';
+import useProjectDeploymentApps from '@/pages/automation/apps/hooks/useProjectDeploymentApps';
 import ProjectDeploymentAgentList from '@/pages/automation/project-deployments/components/project-deployment-agent-list/ProjectDeploymentAgentList';
 import ProjectDeploymentDataSyncList from '@/pages/automation/project-deployments/components/project-deployment-data-sync-list/ProjectDeploymentDataSyncList';
 import {useProjectDeploymentListItemActions} from '@/pages/automation/project-deployments/components/project-deployment-list/useProjectDeploymentListItemActions';
@@ -98,14 +100,18 @@ const DeploymentRow = ({
     const {agentDeployments, agentWorkflows, dataSyncDeployments, dataSyncWorkflows, workflows} =
         useProjectDeploymentContents(projectDeployment);
 
+    const deploymentWorkflows = projectDeployment.projectDeploymentWorkflows ?? [];
+    const hasWorkflows = deploymentWorkflows.length > 0;
+
+    const {appInstances, error: appsError} = useProjectDeploymentApps(projectDeployment, !hasWorkflows);
+
     const queryClient = useQueryClient();
 
-    const deploymentWorkflows = projectDeployment.projectDeploymentWorkflows ?? [];
     const updateAvailable = isUpdateAvailable(projectDeployment, latestPublishedVersion);
     const hasAgents = agentWorkflows.length > 0;
     const hasDataSyncs = dataSyncWorkflows.length > 0;
     const showWorkflows = workflows.length > 0 || (!hasAgents && !hasDataSyncs);
-    const isExpandable = deploymentWorkflows.length > 0 && project?.id !== undefined;
+    const isExpandable = (hasWorkflows || appInstances.length > 0 || !!appsError) && project?.id !== undefined;
 
     const projectDeploymentEnabled = projectDeploymentMap.has(projectDeployment.id!)
         ? projectDeploymentMap.get(projectDeployment.id!)!
@@ -341,7 +347,7 @@ const DeploymentRow = ({
 
                     {isExpandable && (
                         <ListRowWorkflowsPanel className="[&_li>div:last-child]:gap-x-3" embedded={embedded}>
-                            {showWorkflows && (
+                            {hasWorkflows && showWorkflows && (
                                 <ProjectDeploymentWorkflowList
                                     componentDefinitions={componentDefinitions}
                                     environmentId={projectDeployment.environmentId!}
@@ -383,6 +389,13 @@ const DeploymentRow = ({
                                         />
                                     )}
                                 </section>
+                            )}
+
+                            {open && (
+                                <ProjectDeploymentApps
+                                    projectDeployment={{...projectDeployment, enabled: projectDeploymentEnabled}}
+                                    title="Apps"
+                                />
                             )}
                         </ListRowWorkflowsPanel>
                     )}
