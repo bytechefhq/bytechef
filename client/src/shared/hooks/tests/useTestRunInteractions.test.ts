@@ -135,6 +135,16 @@ describe('useTestRunInteractions', () => {
             expect(result.current.isTestRunActive('resume-2')).toBe(false);
         });
 
+        it('passes the name of the called workflow to the card', () => {
+            const {result} = renderInteractions();
+
+            act(() =>
+                result.current.eventHandlers.approval_request({...APPROVAL_EVENT, workflowLabel: 'Refund customer'})
+            );
+
+            expect(getCardData(messages[messages.length - 1]).workflowLabel).toBe('Refund customer');
+        });
+
         it('appends the card after text the agent already streamed', () => {
             messages = [
                 {content: 'Hi', role: 'user'},
@@ -447,6 +457,18 @@ describe('useTestRunInteractions', () => {
     });
 
     describe('ask_user_question', () => {
+        it('names the called workflow that asks', () => {
+            const {result} = renderInteractions();
+
+            act(() =>
+                result.current.eventHandlers.ask_user_question({...QUESTION_EVENT, workflowLabel: 'Refund customer'})
+            );
+
+            expect(JSON.stringify(messages[messages.length - 1].content)).toContain(
+                'Asked by the called workflow \u201cRefund customer\u201d.'
+            );
+        });
+
         it('shows the question and sends the typed answer', () => {
             const {result} = renderInteractions();
 

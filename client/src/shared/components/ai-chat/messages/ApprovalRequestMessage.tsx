@@ -8,7 +8,7 @@ import {
 } from '@/shared/components/ai-chat/approvalResolutionContext';
 import ApprovalForm from '@/shared/components/approval-form/ApprovalForm';
 import {useResumeJobMutation} from '@/shared/mutations/platform/resumeJobs.mutations';
-import {ApprovalChannelI} from '@/shared/util/assistant-message-utils';
+import {ApprovalChannelI, getCalledWorkflowMessage} from '@/shared/util/assistant-message-utils';
 import {DataMessagePartProps} from '@assistant-ui/react';
 import {ShieldCheckIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
@@ -25,6 +25,7 @@ export interface ApprovalRequestDataI {
     jobId?: string;
     kind: 'approval-request';
     resumeId: string;
+    workflowLabel?: string;
 }
 
 const TEST_RUN_INPUTS_MESSAGE =
@@ -160,6 +161,12 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
 
                     {testRun && !!data.inputs?.length && (
                         <div className="text-xs text-muted-foreground">{TEST_RUN_INPUTS_MESSAGE}</div>
+                    )}
+
+                    {testRun && data.workflowLabel && (
+                        <div className="text-xs text-muted-foreground">
+                            {getCalledWorkflowMessage(data.workflowLabel)}
+                        </div>
                     )}
 
                     {deployedChannelsMessage && (

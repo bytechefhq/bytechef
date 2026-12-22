@@ -6,6 +6,7 @@ import {
     AskUserQuestionI,
     ResumeFailureI,
     formatAskUserQuestionMessage,
+    getCalledWorkflowMessage,
     getResumeFailure,
 } from '@/shared/util/assistant-message-utils';
 import {TEST_RUN_OWNER_REQUIRED_ERROR_CODE} from '@/shared/util/problem-detail-utils';
@@ -172,7 +173,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
                     return;
                 }
 
-                const {channels, expiresAt, formDescription, formTitle, inputs, jobId, resumeId} = data;
+                const {channels, expiresAt, formDescription, formTitle, inputs, jobId, resumeId, workflowLabel} = data;
 
                 pausedJobIdRef.current = jobId;
 
@@ -190,6 +191,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
                             jobId,
                             kind: 'approval-request',
                             resumeId,
+                            workflowLabel,
                         },
                         type: 'data-approval-request',
                     },
@@ -205,7 +207,13 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
                 pausedJobIdRef.current = data.jobId;
                 pendingQuestionJobIdRef.current = data.jobId;
 
-                propsRef.current.placeAssistantContent(formatAskUserQuestionMessage(data));
+                const questionMessage = formatAskUserQuestionMessage(data);
+
+                propsRef.current.placeAssistantContent(
+                    data.workflowLabel
+                        ? `${getCalledWorkflowMessage(data.workflowLabel)}\n\n${questionMessage}`
+                        : questionMessage
+                );
             },
             suspended: (data: unknown) => {
                 if (isSuspendedEvent(data)) {
