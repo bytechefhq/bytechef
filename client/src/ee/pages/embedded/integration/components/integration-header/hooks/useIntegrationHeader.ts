@@ -246,7 +246,6 @@ export const useIntegrationHeader = ({bottomResizablePanelRef, integrationId}: U
 
             setWorkflowIsRunning(true);
             setJobId(null);
-            persistJobId(null);
 
             const request = getTestWorkflowStreamPostRequest({
                 environmentId: currentEnvironmentId,
@@ -258,7 +257,6 @@ export const useIntegrationHeader = ({bottomResizablePanelRef, integrationId}: U
         captureIntegrationWorkflowTested,
         currentEnvironmentId,
         bottomResizablePanelRef,
-        persistJobId,
         setShowBottomPanelOpen,
         setWorkflowIsRunning,
         setWorkflowTestExecution,
@@ -326,12 +324,9 @@ export const useIntegrationHeader = ({bottomResizablePanelRef, integrationId}: U
 
     useEffect(() => {
         if (workflowTestStreamError) {
-            setWorkflowIsRunning(false);
-            setStreamRequest(null);
-            persistJobId(null);
             setJobId(null);
         }
-    }, [workflowTestStreamError, persistJobId, setWorkflowIsRunning, setStreamRequest]);
+    }, [workflowTestStreamError]);
 
     return {
         handleIntegrationValueChange,

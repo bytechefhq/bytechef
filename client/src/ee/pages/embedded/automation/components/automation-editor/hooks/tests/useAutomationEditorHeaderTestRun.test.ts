@@ -1,3 +1,4 @@
+import {describeLostTestRun} from '@/shared/hooks/tests/describeLostTestRun';
 import {describeTestRunControls} from '@/shared/hooks/tests/describeTestRunControls';
 import {createTestQueryClientWrapper} from '@/shared/util/test-utils';
 import {renderHook} from '@testing-library/react';
@@ -22,6 +23,12 @@ vi.mock('react-router-dom', () => ({
 
 describe('useAutomationEditorHeader', () => {
     describeTestRunControls(() =>
+        renderHook(
+            () => useAutomationEditorHeader({bottomResizablePanelRef: {current: null}, projectId: 'project-1'}),
+            {wrapper: createTestQueryClientWrapper()}
+        )
+    );
+    describeLostTestRun(() =>
         renderHook(
             () => useAutomationEditorHeader({bottomResizablePanelRef: {current: null}, projectId: 'project-1'}),
             {wrapper: createTestQueryClientWrapper()}

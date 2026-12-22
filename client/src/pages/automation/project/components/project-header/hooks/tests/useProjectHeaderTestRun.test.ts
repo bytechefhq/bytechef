@@ -1,6 +1,7 @@
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import {createTestRunServer} from '@/shared/hooks/tests/createTestRunServer';
+import {describeLostTestRun} from '@/shared/hooks/tests/describeLostTestRun';
 import {describeTestRunControls} from '@/shared/hooks/tests/describeTestRunControls';
 import {useWorkflowTestRunGuard} from '@/shared/hooks/useWorkflowTestRunGuard';
 import {BASE_PATH} from '@/shared/middleware/platform/workflow/test';
@@ -43,6 +44,7 @@ const useHeader = () => useProjectHeader({bottomResizablePanelRef: {current: nul
 
 describe('useProjectHeader', () => {
     describeTestRunControls(() => renderHook(useHeader, {wrapper: createTestQueryClientWrapper()}));
+    describeLostTestRun(() => renderHook(useHeader, {wrapper: createTestQueryClientWrapper()}));
 
     describe('on a page that guards the running test run', () => {
         const JOB_ID = '9007199254740997';

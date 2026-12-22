@@ -175,7 +175,6 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
 
             setWorkflowIsRunning(true);
             setJobId(null);
-            persistJobId(null);
 
             const request = getTestWorkflowStreamPostRequest({
                 environmentId: currentEnvironmentId,
@@ -188,7 +187,6 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
         bottomResizablePanelRef,
         captureProjectWorkflowTested,
         currentEnvironmentId,
-        persistJobId,
         setShowBottomPanelOpen,
         setWorkflowIsRunning,
         setWorkflowTestExecution,
@@ -256,12 +254,9 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
 
     useEffect(() => {
         if (workflowTestStreamError) {
-            setWorkflowIsRunning(false);
-            setStreamRequest(null);
-            persistJobId(null);
             setJobId(null);
         }
-    }, [workflowTestStreamError, persistJobId, setWorkflowIsRunning, setStreamRequest]);
+    }, [workflowTestStreamError]);
 
     useEffect(() => {
         if (previousMutatingCountRef.current > 0 && mutatingCount === 0 && project?.published) {

@@ -9,7 +9,7 @@ import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {clearWorkflowTestRunStops} from '@/shared/util/stopWorkflowTestRun';
 import {createTestQueryClientWrapper} from '@/shared/util/test-utils';
 import {AppendMessage, useExternalStoreRuntime} from '@assistant-ui/react';
-import {act, render, waitFor} from '@testing-library/react';
+import {act, cleanup, render, waitFor} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -130,7 +130,9 @@ describe('useProjectHeader with a test chat', () => {
         vi.stubGlobal('fetch', vi.fn(server.fetch));
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+        await act(async () => cleanup());
+
         vi.unstubAllGlobals();
         vi.clearAllMocks();
     });
@@ -184,5 +186,19 @@ describe('useProjectHeader with a test chat', () => {
         await act(async () => useWorkflowDataStore.setState({workflow: {id: 'workflow-2', nodeNames: []}}));
 
         await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+    });
+
+    it('stops a lost run that the header attached to before the chat starts the next one', async () => {
+        localStorage.setItem(PERSISTED_JOB_ID_KEY, '42');
+
+        const page = renderPage();
+
+        await waitFor(() => expect(server.streamRequests).toHaveLength(1));
+        await act(async () => server.breakStream());
+        await waitFor(() => expect(useWorkflowEditorStore.getState().workflowIsRunning).toBe(false));
+
+        await startChatRun(page);
+
+        expect(server.stoppedUrls).toEqual([`${BASE_PATH}/workflow-tests/42/stop`]);
     });
 });
