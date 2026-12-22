@@ -58,6 +58,7 @@ public final class SubflowChildJobLauncher {
         SubflowRequestConstants.AGENT_LINK_KEYS.forEach(childMetadata::remove);
 
         childMetadata.remove(MetadataConstants.PAUSABLE_TEST_RUN);
+        childMetadata.remove(MetadataConstants.TEST_RUN_WORKFLOW_ID);
 
         JobParametersDTO jobParametersDTO = new JobParametersDTO(
             workflowId, taskExecution.getId(), inputs, null, null, List.of(), childMetadata);
