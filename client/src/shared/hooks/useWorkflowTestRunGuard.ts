@@ -1,9 +1,9 @@
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import {usePersistJobId} from '@/shared/hooks/usePersistJobId';
 import {JobStatusEnum, WorkflowTestExecution} from '@/shared/middleware/platform/workflow/test';
+import {dropWorkflowTestRuns, hasWorkingWorkflowTestRun} from '@/shared/util/mountedWorkflowTestRuns';
 import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
 import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
-import {dropWorkflowTestRuns} from '@/shared/util/workflowTestRunDrops';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useBlocker} from 'react-router-dom';
 import {useShallow} from 'zustand/react/shallow';
@@ -115,7 +115,7 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
     const onPageHide = useCallback(() => {
         isUnloadingRef.current = true;
 
-        if (latestRunningRef.current) {
+        if (latestRunningRef.current || hasWorkingWorkflowTestRun()) {
             void stopWorkingRun();
         }
     }, [stopWorkingRun]);
