@@ -48,6 +48,12 @@ export default function saveClusterElements(props: SaveClusterElementsProps): vo
 
     const clusterElements = updateClusterElements(clusterRootTask.clusterElements);
 
+    if (clusterElements === clusterRootTask.clusterElements) {
+        onSuccess?.();
+
+        return;
+    }
+
     void saveWorkflowDefinition({
         decorative: true,
         nodeData: {

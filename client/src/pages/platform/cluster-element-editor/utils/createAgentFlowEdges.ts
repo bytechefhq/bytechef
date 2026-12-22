@@ -2,12 +2,20 @@ import {GRAPH_TRANSITION_EDGE_COLOR} from '@/shared/constants';
 import {ClusterElementItemType, ClusterElementsType, GraphTransitionType} from '@/shared/types';
 import {Edge, MarkerType} from '@xyflow/react';
 
+import {SPRING_AGENT_COMPONENT_NAME} from './agentGraph';
 import {toClusterElementItems} from './clusterElementsUtils';
 
 export const AGENT_FLOW_EDGE_TYPE = 'agentFlow';
 
 const AGENT_FLOW_EDGE_Z_INDEX = 5;
-const SPRING_AGENT_COMPONENT_NAME = 'springAgent';
+
+export interface AgentTransitionI {
+    clusterRootId: string;
+    graphName: string;
+    /** The position in the list of transitions of the graph. */
+    index: number;
+    transition: GraphTransitionType;
+}
 
 export interface AgentFlowEdgeDataI {
     /** The edge has no line of its own, only a label on its target. */
@@ -15,10 +23,13 @@ export interface AgentFlowEdgeDataI {
     label?: string;
     /** How far the edge reaches: 1 leads to the next agent, 0 or less leads back. */
     span: number;
+    /** Only the lines of a graph have one: they can be selected, changed and deleted. */
+    transition?: AgentTransitionI;
 }
 
 interface CreateAgentFlowEdgesProps {
     clusterElements: ClusterElementsType | undefined;
+    clusterRootId?: string;
     groupName: string;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     parameters?: {[key: string]: any};
@@ -27,17 +38,18 @@ interface CreateAgentFlowEdgesProps {
 
 interface CreateEdgeProps extends AgentFlowEdgeDataI {
     groupName: string;
+    id?: string;
     index: number;
     source: string;
     target: string;
 }
 
-function createEdge({groupName, index, label, labelOnly, source, span, target}: CreateEdgeProps): Edge {
+function createEdge({groupName, id, index, label, labelOnly, source, span, target, transition}: CreateEdgeProps): Edge {
     return {
-        data: {label, labelOnly, span},
-        id: `${groupName}-agent-flow-${index}`,
+        data: {label, labelOnly, span, transition},
+        id: id ?? `${groupName}-agent-flow-${index}`,
         markerEnd: labelOnly ? undefined : {color: GRAPH_TRANSITION_EDGE_COLOR, type: MarkerType.ArrowClosed},
-        selectable: false,
+        selectable: !!transition,
         source,
         target,
         type: AGENT_FLOW_EDGE_TYPE,
@@ -45,7 +57,7 @@ function createEdge({groupName, index, label, labelOnly, source, span, target}: 
     };
 }
 
-function toConditionLabel(condition: string | undefined): string {
+export function toConditionLabel(condition: string | undefined): string {
     return (condition ?? '').trim().replace(/^=/, '').trim();
 }
 
@@ -54,6 +66,7 @@ function toList<T>(value: unknown): T[] {
 }
 
 function createGroupEdges(
+    clusterRootId: string,
     groupName: string,
     groupType: string,
     members: ClusterElementItemType[],
@@ -84,22 +97,36 @@ function createGroupEdges(
     }
 
     if (groupType === 'graph') {
-        return toList<GraphTransitionType>(parameters?.transitions).flatMap((transition, index) => {
-            const sourceIndex = memberIndexes.get(transition.from);
-            const targetIndex = memberIndexes.get(transition.to);
+        const transitions: unknown[] = Array.isArray(parameters?.transitions) ? parameters.transitions : [];
+        const transitionCounts = new Map<string, number>();
 
-            if (sourceIndex === undefined || targetIndex === undefined) {
+        return transitions.flatMap((item, index) => {
+            const transition = item as GraphTransitionType | null;
+            const sourceIndex = memberIndexes.get(transition?.from ?? '');
+            const targetIndex = memberIndexes.get(transition?.to ?? '');
+
+            if (!transition || sourceIndex === undefined || targetIndex === undefined) {
                 return [];
             }
+
+            const {from, to} = transition;
+
+            // Deleting a transition moves the ones after it, so the position can't identify the selected line
+            const baseId = `${groupName}-agent-transition-${from}-${to}`;
+            const transitionCount = transitionCounts.get(baseId) ?? 0;
+
+            transitionCounts.set(baseId, transitionCount + 1);
 
             return [
                 createEdge({
                     groupName,
+                    id: `${baseId}-${transitionCount}`,
                     index,
                     label: toConditionLabel(transition.condition),
-                    source: transition.from,
+                    source: from,
                     span: targetIndex - sourceIndex,
-                    target: transition.to,
+                    target: to,
+                    transition: {clusterRootId, graphName: groupName, index, transition},
                 }),
             ];
         });
@@ -140,6 +167,7 @@ function createGroupEdges(
 export default function createAgentFlowEdges({
     clusterElements,
     groupName,
+    clusterRootId = groupName,
     parameters,
     type,
 }: CreateAgentFlowEdgesProps): Edge[] {
@@ -152,10 +180,11 @@ export default function createAgentFlowEdges({
     const members = toClusterElementItems(clusterElements?.agents);
 
     return [
-        ...createGroupEdges(groupName, groupType, members, parameters),
+        ...createGroupEdges(clusterRootId, groupName, groupType, members, parameters),
         ...members.flatMap((member) =>
             createAgentFlowEdges({
                 clusterElements: member.clusterElements,
+                clusterRootId,
                 groupName: member.name,
                 parameters: member.parameters,
                 type: member.type,

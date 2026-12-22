@@ -21,6 +21,7 @@ import {CSSProperties, KeyboardEvent, ReactNode, forwardRef, memo, useCallback, 
 import {twMerge} from 'tailwind-merge';
 import {useShallow} from 'zustand/react/shallow';
 
+import AgentTransitionHandles from '../../cluster-element-editor/nodes/AgentTransitionHandles';
 import {
     calculateNodeWidth,
     convertNameToCamelCase,
@@ -563,6 +564,8 @@ const WorkflowNodeContent = forwardRef<HTMLDivElement, WorkflowNodeContentProps>
                     )}
                 </>
             )}
+
+            {data.agentGraphName && <AgentTransitionHandles nodeId={id} />}
 
             {data.componentName === 'condition' && effectiveDirection === 'TB' && (
                 <div className="absolute bottom-0 left-0 font-bold text-muted-foreground">

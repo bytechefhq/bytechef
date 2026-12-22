@@ -195,6 +195,7 @@ export type ClusterElementsType = {
 };
 
 export type NodeDataType = {
+    agentGraphName?: string;
     branchData?: BranchDataType;
     branchId?: string;
     branchIndex?: number;
