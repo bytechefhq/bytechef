@@ -337,8 +337,8 @@ class WorkflowNodeTestOutputFacadeIntTest {
         workflowNodeTestOutputFacade.saveClusterElementTestOutput(
             workflow.getId(), "dataStream_1", "PROCESSOR", "script_1", ENVIRONMENT_ID);
 
-        ArgumentCaptor<Map<String, ?>> inputParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
-        ArgumentCaptor<Map<String, ?>> sourceInputParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<String, Object>> inputParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<String, Object>> sourceInputParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
 
         verify(actionDefinitionFacade).executePerform(
             eq("script"), eq(1), eq("javascript"), any(), any(), any(), any(), any(),
@@ -347,10 +347,8 @@ class WorkflowNodeTestOutputFacadeIntTest {
         verify(scriptCodeEditorInputProvider).getScriptInputParameters(
             eq(1), eq("postgresql"), eq(1), eq("read"), sourceInputParametersArgumentCaptor.capture(), any());
 
-        assertThat(inputParametersArgumentCaptor.getValue()
-            .get("region")).isEqualTo("eu-west-1");
-        assertThat(sourceInputParametersArgumentCaptor.getValue()
-            .get("schema")).isEqualTo("sales");
+        assertThat(inputParametersArgumentCaptor.getValue()).containsEntry("region", "eu-west-1");
+        assertThat(sourceInputParametersArgumentCaptor.getValue()).containsEntry("schema", "sales");
     }
 
     @Test

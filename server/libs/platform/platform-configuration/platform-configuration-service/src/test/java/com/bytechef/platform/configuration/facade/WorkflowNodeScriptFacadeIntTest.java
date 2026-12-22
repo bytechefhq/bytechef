@@ -430,13 +430,12 @@ class WorkflowNodeScriptFacadeIntTest {
         workflowNodeScriptFacade.getClusterElementScriptInput(
             workflow.getId(), "dataStream_1", "processor", "script_1", ENVIRONMENT_ID);
 
-        ArgumentCaptor<Map<String, ?>> sourceInputParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<String, Object>> sourceInputParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
 
         verify(scriptCodeEditorInputProvider).getScriptInputParameters(
             eq(1), eq("postgresql"), eq(1), eq("read"), sourceInputParametersArgumentCaptor.capture(), any());
 
-        assertThat(sourceInputParametersArgumentCaptor.getValue()
-            .get("schema")).isEqualTo("sales");
+        assertThat(sourceInputParametersArgumentCaptor.getValue()).containsEntry("schema", "sales");
     }
 
     @SuppressWarnings("unchecked")
