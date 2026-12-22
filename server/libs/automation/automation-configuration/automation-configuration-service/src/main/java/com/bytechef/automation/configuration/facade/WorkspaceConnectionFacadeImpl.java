@@ -42,7 +42,6 @@ import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.connection.security.ConnectionSecrets;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
-import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade;
@@ -143,7 +142,7 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     @Audited(event = WorkspaceConnectionAuditEvents.CONNECTION_DISCONNECTED, data = {
         @AuditData(key = "connectionId", value = "#connectionId")
     })
-    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_DELETE')")
     public void disconnectConnection(long connectionId) {
         requireAutomationConnection(connectionId);
 
@@ -157,7 +156,7 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
         @AuditData(key = "usage", value = "#usage"),
         @AuditData(key = "id", value = "#id")
     })
-    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_DELETE')")
     public void disconnectConnection(long connectionId, ConnectionWorkflowDTO.Usage usage, long id) {
         requireAutomationConnection(connectionId);
 
@@ -268,7 +267,7 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_VIEW')")
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'WORKFLOW_VIEW')")
     public List<ConnectionWorkflowDTO> getConnectionWorkflows(long connectionId) {
         requireAutomationConnection(connectionId);
 

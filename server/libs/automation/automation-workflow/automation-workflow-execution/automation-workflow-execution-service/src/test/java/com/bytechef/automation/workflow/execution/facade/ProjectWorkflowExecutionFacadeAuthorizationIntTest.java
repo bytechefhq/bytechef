@@ -104,7 +104,8 @@ class ProjectWorkflowExecutionFacadeAuthorizationIntTest {
 
     @Test
     void testNonMemberIsDeniedEveryWorkspaceScopedReadBeforeAnyLookup() {
-        when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", "WORKFLOW_VIEW")).thenReturn(false);
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "EXECUTION_VIEW", Environment.DEVELOPMENT))
+            .thenReturn(false);
 
         assertThatThrownBy(
             () -> projectWorkflowExecutionFacade.getWorkspaceWorkflowExecution(
@@ -120,7 +121,8 @@ class ProjectWorkflowExecutionFacadeAuthorizationIntTest {
 
     @Test
     void testMemberPassesTheGate() {
-        when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", "WORKFLOW_VIEW")).thenReturn(true);
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "EXECUTION_VIEW", Environment.DEVELOPMENT))
+            .thenReturn(true);
 
         assertThatThrownBy(
             () -> projectWorkflowExecutionFacade.getWorkspaceWorkflowExecution(

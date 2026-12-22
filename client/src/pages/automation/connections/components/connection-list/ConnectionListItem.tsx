@@ -171,7 +171,7 @@ const ConnectionListItem = memo((props: ConnectionListItemProps) => {
     const canReplaceCredentials =
         isTenantAdmin || (!!connection.createdBy && connection.createdBy === currentUserLogin);
 
-    const canDisconnect = isTenantAdmin && connection.active === true;
+    const canDisconnect = canDelete && connection.active === true;
 
     const hasSecondaryActions = canDisconnect || canDelete;
 
@@ -217,7 +217,7 @@ const ConnectionListItem = memo((props: ConnectionListItemProps) => {
                 <ConnectionWorkflowList
                     connectionWorkflows={connectionWorkflows}
                     isLoading={connectionWorkflowsLoading}
-                    onDisconnectClick={isTenantAdmin ? setConnectionWorkflowToDisconnect : undefined}
+                    onDisconnectClick={canDelete ? setConnectionWorkflowToDisconnect : undefined}
                 />
             }
             icon={componentDefinition?.icon}

@@ -1021,8 +1021,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             oldProjectDeploymentWorkflow.getProjectDeploymentId());
 
         checkProjectDeploymentWorkflowConnectionUsage(
-            projectDeploymentWorkflow.getConnections(), oldProjectDeploymentWorkflow.getWorkflowId(),
-            projectDeployment.getEnvironment());
+            projectDeploymentWorkflow.getConnections(), oldProjectDeploymentWorkflow.getConnections(),
+            oldProjectDeploymentWorkflow.getWorkflowId(), projectDeployment.getEnvironment());
         checkConnectionAccess(
             Validate.notNull(projectDeployment.getProjectId(), "projectId"), List.of(projectDeploymentWorkflow),
             projectDeployment.getEnvironmentId(), List.of(oldProjectDeploymentWorkflow));
@@ -1285,8 +1285,9 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             }
 
             checkProjectDeploymentWorkflowConnectionUsage(
-                projectDeploymentWorkflow.getConnections(), projectDeploymentWorkflow.getWorkflowId(),
-                projectDeployment.getEnvironment());
+                projectDeploymentWorkflow.getConnections(),
+                oldProjectDeploymentWorkflow == null ? List.of() : oldProjectDeploymentWorkflow.getConnections(),
+                projectDeploymentWorkflow.getWorkflowId(), projectDeployment.getEnvironment());
             validateProjectDeploymentWorkflow(projectDeployment, projectDeploymentWorkflow);
 
             if (oldProjectDeploymentWorkflow == null) {
@@ -2413,10 +2414,19 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     }
 
     private void checkProjectDeploymentWorkflowConnectionUsage(
-        List<ProjectDeploymentWorkflowConnection> projectDeploymentWorkflowConnections, String workflowId,
+        List<ProjectDeploymentWorkflowConnection> projectDeploymentWorkflowConnections,
+        List<ProjectDeploymentWorkflowConnection> storedProjectDeploymentWorkflowConnections, String workflowId,
         Environment environment) {
 
+        Set<ConnectionSlot> storedConnectionSlots = storedProjectDeploymentWorkflowConnections.stream()
+            .map(storedConnection -> ConnectionSlot.of(workflowId, storedConnection))
+            .collect(Collectors.toSet());
+
         for (ProjectDeploymentWorkflowConnection projectDeploymentWorkflowConnection : projectDeploymentWorkflowConnections) {
+            if (storedConnectionSlots.contains(ConnectionSlot.of(workflowId, projectDeploymentWorkflowConnection))) {
+                continue;
+            }
+
             long connectionId = projectDeploymentWorkflowConnection.getConnectionId();
 
             if (!permissionService.canUseConnectionInWorkflow(connectionId, workflowId, environment)) {

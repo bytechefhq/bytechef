@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
     } as {data: {environments: {id: string; name: string}[]} | undefined},
     invalidateQueries: vi.fn(),
     promotionDialogProps: [] as Record<string, unknown>[],
+    tenantAdmin: true,
 }));
 
 vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
@@ -41,6 +42,10 @@ vi.mock('@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog
 
         return <div data-testid="environment-promotion-dialog" />;
     },
+}));
+
+vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({
+    useIsTenantAdmin: () => mocks.tenantAdmin,
 }));
 
 vi.mock('@/shared/hooks/useHasEmbeddedScope', async (importOriginal) => ({
@@ -180,6 +185,7 @@ describe('AutomationProjectConfigurationListItem', () => {
         mocks.deletePending = false;
         mocks.edition = 'EE';
         mocks.promotionDialogProps = [];
+        mocks.tenantAdmin = true;
         mocks.environmentsResult = {
             data: {
                 environments: [
@@ -568,6 +574,19 @@ describe('AutomationProjectConfigurationListItem', () => {
 
         expect(await screen.findByRole('menuitem', {name: 'Edit Configuration'})).toBeInTheDocument();
         expect(screen.queryByRole('menuitem', {name: 'Move Users'})).not.toBeInTheDocument();
+    });
+
+    it('hides Promote to environment from a member who is not a tenant admin', async () => {
+        const user = userEvent.setup();
+
+        mocks.tenantAdmin = false;
+
+        renderItem();
+
+        await user.click(screen.getByRole('button', {name: 'Configuration Actions'}));
+
+        expect(screen.getByRole('menuitem', {name: 'Edit Configuration'})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: /Promote to environment/})).not.toBeInTheDocument();
     });
 
     it('shows Promote to environment when there are two or more environments', async () => {

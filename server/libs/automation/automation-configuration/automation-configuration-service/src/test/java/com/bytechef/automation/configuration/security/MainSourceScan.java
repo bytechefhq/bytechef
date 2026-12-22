@@ -56,7 +56,7 @@ final class MainSourceScan {
         Set.of(".git", ".gradle", "bin", "build", "node_modules");
 
     private static final Pattern STRING_CONSTANT_DECLARATION =
-        Pattern.compile("String\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*\"([^\"]*)\"\\s*;");
+        Pattern.compile("String\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*(?=\")");
 
     private MainSourceScan() {
     }
@@ -206,8 +206,8 @@ final class MainSourceScan {
     }
 
     /**
-     * Every {@code String NAME = "literal"} declaration in the given stripped source, keyed by name. A name declared
-     * twice with different values is dropped rather than guessed at.
+     * Every {@code String NAME = "literal" + "literal"} declaration in the given stripped source, keyed by name. A name
+     * declared twice with different values is dropped rather than guessed at.
      */
     private static Map<String, String> collectStringConstants(String strippedSource) {
         Map<String, String> constants = new LinkedHashMap<>();
@@ -217,7 +217,11 @@ final class MainSourceScan {
 
         while (declarationMatcher.find()) {
             String name = declarationMatcher.group(1);
-            String value = declarationMatcher.group(2);
+            String value = readConcatenatedLiterals(strippedSource, declarationMatcher.end());
+
+            if (value == null) {
+                continue;
+            }
 
             String previousValue = constants.putIfAbsent(name, value);
 
@@ -231,6 +235,50 @@ final class MainSourceScan {
         }
 
         return constants;
+    }
+
+    private static String readConcatenatedLiterals(String strippedSource, int startIndex) {
+        StringBuilder value = new StringBuilder();
+
+        int index = startIndex;
+
+        while (index < strippedSource.length() && strippedSource.charAt(index) == '"') {
+            index++;
+
+            while (index < strippedSource.length() && strippedSource.charAt(index) != '"') {
+                if (strippedSource.charAt(index) == '\\') {
+                    index++;
+                }
+
+                value.append(strippedSource.charAt(index));
+
+                index++;
+            }
+
+            index = skipWhitespace(strippedSource, index + 1);
+
+            if (index < strippedSource.length() && strippedSource.charAt(index) == ';') {
+                return value.toString();
+            }
+
+            if (index >= strippedSource.length() || strippedSource.charAt(index) != '+') {
+                return null;
+            }
+
+            index = skipWhitespace(strippedSource, index + 1);
+        }
+
+        return null;
+    }
+
+    private static int skipWhitespace(String source, int startIndex) {
+        int index = startIndex;
+
+        while (index < source.length() && Character.isWhitespace(source.charAt(index))) {
+            index++;
+        }
+
+        return index;
     }
 
     private static String fragmentMarker(String fragment) {

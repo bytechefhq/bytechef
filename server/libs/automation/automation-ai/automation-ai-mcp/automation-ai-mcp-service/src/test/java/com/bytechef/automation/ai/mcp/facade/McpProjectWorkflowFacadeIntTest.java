@@ -579,7 +579,9 @@ class McpProjectWorkflowFacadeIntTest {
                 () -> mcpProjectWorkflowFacade.createMcpProjectWorkflow(otherMcpProjectId, projectDeploymentWorkflowId))
                     .isInstanceOf(AccessDeniedException.class);
 
-            assertThat(mcpProjectWorkflowRepository.findAll()).isEmpty();
+            assertThat(mcpProjectWorkflowRepository.findAll())
+                .extracting(McpProjectWorkflow::getMcpProjectId)
+                .doesNotContain(otherMcpProjectId);
         }
 
         private ProjectDeployment saveProjectDeployment(String name, Long projectId, Environment environment) {

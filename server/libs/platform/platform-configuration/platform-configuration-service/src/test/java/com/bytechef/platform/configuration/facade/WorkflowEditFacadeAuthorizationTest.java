@@ -89,6 +89,14 @@ class WorkflowEditFacadeAuthorizationTest {
     static Stream<Arguments> guardedFacades() {
         return Stream.of(
             Arguments.of(
+                McpClientToolFacadeImpl.class,
+                Map.of(
+                    "getMcpServerMcpClientTools",
+                    "hasPermission(#mcpServerId, 'McpServer', 'MCP_EDIT') "
+                        + "and hasPermission(#connectionId, 'Connection', 'WORKFLOW_VIEW') "
+                        + "and @mcpComponentConnectionAccess.isMcpServerConnection(#mcpServerId, #connectionId)",
+                    "getWorkflowNodeMcpClientTools", IN_REQUESTED_ENVIRONMENT)),
+            Arguments.of(
                 WorkflowNodeParameterFacadeImpl.class,
                 Map.of(
                     "deleteClusterElementParameter", IN_DEVELOPMENT,
@@ -113,6 +121,7 @@ class WorkflowEditFacadeAuthorizationTest {
                     "saveClusterElementTestOutput", IN_REQUESTED_ENVIRONMENT,
                     "saveWorkflowNodeSampleFile", IN_REQUESTED_ENVIRONMENT,
                     "saveWorkflowNodeSampleOutput", IN_REQUESTED_ENVIRONMENT,
+                    "saveWorkflowNodeSampleOutputIfSupported", IN_REQUESTED_ENVIRONMENT,
                     "saveWorkflowNodeTestOutput", IN_REQUESTED_ENVIRONMENT)),
             Arguments.of(
                 WorkflowTestConfigurationFacadeImpl.class,

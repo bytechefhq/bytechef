@@ -8,18 +8,11 @@
 package com.bytechef.ee.platform.ai.agent.eval.security;
 
 import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentEvalRun;
-import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentEvalScenario;
-import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentEvalTest;
-import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentJudge;
-import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentScenarioJudge;
-import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentScenarioToolSimulation;
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalRunService;
-import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalScenarioService;
-import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalTestService;
-import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentJudgeService;
-import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentScenarioJudgeService;
-import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentScenarioToolSimulationService;
+import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalWorkflowService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -30,74 +23,42 @@ import org.springframework.stereotype.Component;
 @Component("aiAgentEvalWorkflowResolver")
 public class AiAgentEvalWorkflowResolver {
 
-    private final AiAgentEvalRunService agentEvalRunService;
-    private final AiAgentEvalScenarioService agentEvalScenarioService;
-    private final AiAgentEvalTestService agentEvalTestService;
-    private final AiAgentJudgeService agentJudgeService;
-    private final AiAgentScenarioJudgeService agentScenarioJudgeService;
-    private final AiAgentScenarioToolSimulationService agentScenarioToolSimulationService;
+    static final String UNKNOWN_WORKFLOW_ID = "";
+
+    private final AiAgentEvalRunService aiAgentEvalRunService;
+    private final AiAgentEvalWorkflowService aiAgentEvalWorkflowService;
 
     @SuppressFBWarnings("EI")
     public AiAgentEvalWorkflowResolver(
-        AiAgentEvalRunService agentEvalRunService, AiAgentEvalScenarioService agentEvalScenarioService,
-        AiAgentEvalTestService agentEvalTestService, AiAgentJudgeService agentJudgeService,
-        AiAgentScenarioJudgeService agentScenarioJudgeService,
-        AiAgentScenarioToolSimulationService agentScenarioToolSimulationService) {
+        AiAgentEvalRunService aiAgentEvalRunService, AiAgentEvalWorkflowService aiAgentEvalWorkflowService) {
 
-        this.agentEvalRunService = agentEvalRunService;
-        this.agentEvalScenarioService = agentEvalScenarioService;
-        this.agentEvalTestService = agentEvalTestService;
-        this.agentJudgeService = agentJudgeService;
-        this.agentScenarioJudgeService = agentScenarioJudgeService;
-        this.agentScenarioToolSimulationService = agentScenarioToolSimulationService;
+        this.aiAgentEvalRunService = aiAgentEvalRunService;
+        this.aiAgentEvalWorkflowService = aiAgentEvalWorkflowService;
     }
 
     public String getWorkflowId(String resourceType, long id) {
-        return switch (resourceType) {
-            case "AiAgentEvalRun" -> getAgentEvalRun(id).getWorkflowId();
-            case "AiAgentEvalScenario" -> getAgentEvalScenarioWorkflowId(id);
-            case "AiAgentEvalTest" -> getAgentEvalTestWorkflowId(id);
-            case "AiAgentJudge" -> {
-                AiAgentJudge agentJudge = agentJudgeService.getAgentJudge(id);
-
-                yield agentJudge.getWorkflowId();
-            }
-            case "AiAgentScenarioJudge" -> {
-                AiAgentScenarioJudge agentScenarioJudge = agentScenarioJudgeService.getAgentScenarioJudge(id);
-
-                yield getAgentEvalScenarioWorkflowId(agentScenarioJudge.getAgentEvalScenarioId());
-            }
-            case "AiAgentScenarioToolSimulation" -> {
-                AiAgentScenarioToolSimulation toolSimulation =
-                    agentScenarioToolSimulationService.getAgentScenarioToolSimulation(id);
-
-                yield getAgentEvalScenarioWorkflowId(toolSimulation.getAgentEvalScenarioId());
-            }
+        Optional<String> workflowId = switch (resourceType) {
+            case "AiAgentEvalResult" -> aiAgentEvalWorkflowService.fetchEvalResultWorkflowId(id);
+            case "AiAgentEvalRun" -> aiAgentEvalWorkflowService.fetchEvalRunWorkflowId(id);
+            case "AiAgentEvalScenario" -> aiAgentEvalWorkflowService.fetchEvalScenarioWorkflowId(id);
+            case "AiAgentEvalTest" -> aiAgentEvalWorkflowService.fetchEvalTestWorkflowId(id);
+            case "AiAgentJudge" -> aiAgentEvalWorkflowService.fetchJudgeWorkflowId(id);
+            case "AiAgentScenarioJudge" -> aiAgentEvalWorkflowService.fetchScenarioJudgeWorkflowId(id);
+            case "AiAgentScenarioToolSimulation" ->
+                aiAgentEvalWorkflowService.fetchScenarioToolSimulationWorkflowId(id);
             default -> throw new IllegalArgumentException("Unsupported resource type: " + resourceType);
         };
+
+        return workflowId.orElse(UNKNOWN_WORKFLOW_ID);
     }
 
-    public Long getEnvironmentId(String resourceType, long id) {
+    public @Nullable Long getEnvironmentId(String resourceType, long id) {
         if (!"AiAgentEvalRun".equals(resourceType)) {
             throw new IllegalArgumentException("Unsupported resource type: " + resourceType);
         }
 
-        return getAgentEvalRun(id).getEnvironmentId();
-    }
-
-    private AiAgentEvalRun getAgentEvalRun(long id) {
-        return agentEvalRunService.getAgentEvalRun(id);
-    }
-
-    private String getAgentEvalScenarioWorkflowId(long agentEvalScenarioId) {
-        AiAgentEvalScenario agentEvalScenario = agentEvalScenarioService.getAgentEvalScenario(agentEvalScenarioId);
-
-        return getAgentEvalTestWorkflowId(agentEvalScenario.getAgentEvalTestId());
-    }
-
-    private String getAgentEvalTestWorkflowId(long agentEvalTestId) {
-        AiAgentEvalTest agentEvalTest = agentEvalTestService.getAgentEvalTest(agentEvalTestId);
-
-        return agentEvalTest.getWorkflowId();
+        return aiAgentEvalRunService.fetchAgentEvalRun(id)
+            .map(AiAgentEvalRun::getEnvironmentId)
+            .orElse(null);
     }
 }

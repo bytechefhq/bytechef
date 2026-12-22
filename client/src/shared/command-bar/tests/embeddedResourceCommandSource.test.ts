@@ -23,6 +23,7 @@ const context: CommandContextI = {
     knowledgeBaseEnabled: true,
     pathname: '/embedded/integrations',
     platformMode: PlatformType.EMBEDDED,
+    tenantAdmin: true,
     workspaceId: 1049,
 };
 
@@ -49,6 +50,10 @@ describe('embeddedResourceCommandSource', () => {
             collectCommands([embeddedResourceCommandSource], {...context, platformMode: PlatformType.AUTOMATION})
         ).toEqual([]);
         expect(collectCommands([embeddedResourceCommandSource], {...context, edition: EditionType.CE})).toEqual([]);
+    });
+
+    it('hides the open commands from a member who is not a tenant admin', () => {
+        expect(collectCommands([embeddedResourceCommandSource], {...context, tenantAdmin: false})).toEqual([]);
     });
 
     it('asks the server for the browsed type in the current environment, with no workspace', async () => {

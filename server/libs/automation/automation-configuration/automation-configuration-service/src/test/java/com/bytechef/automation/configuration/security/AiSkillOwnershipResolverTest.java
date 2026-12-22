@@ -25,8 +25,11 @@ import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.service.AiSkillService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 /**
  * @author Ivica Cardic
@@ -37,7 +40,17 @@ class AiSkillOwnershipResolverTest {
     private final UserService userService = mock(UserService.class);
 
     private final AiSkillOwnershipResolver aiSkillOwnershipResolver =
-        new AiSkillOwnershipResolver(aiSkillService, userService);
+        new AiSkillOwnershipResolver(aiSkillServiceProvider(aiSkillService), userService);
+
+    @Test
+    void testUnknownWithoutASkillService() {
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+
+        AiSkillOwnershipResolver resolver = new AiSkillOwnershipResolver(
+            beanFactory.getBeanProvider(AiSkillService.class), userService);
+
+        assertThat(resolver.resolveOwner(1L)).isEqualTo(ResourceOwner.unknown());
+    }
 
     @Test
     void testResourceType() {
@@ -84,5 +97,12 @@ class AiSkillOwnershipResolverTest {
         aiSkill.setCreatedBy(createdBy);
 
         return aiSkill;
+    }
+
+    private static ObjectProvider<AiSkillService> aiSkillServiceProvider(AiSkillService aiSkillService) {
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory(
+            Map.of("aiSkillService", aiSkillService));
+
+        return beanFactory.getBeanProvider(AiSkillService.class);
     }
 }

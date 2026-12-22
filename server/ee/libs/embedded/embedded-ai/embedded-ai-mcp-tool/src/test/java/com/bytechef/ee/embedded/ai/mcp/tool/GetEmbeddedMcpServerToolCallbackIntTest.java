@@ -78,16 +78,31 @@ class GetEmbeddedMcpServerToolCallbackIntTest extends AbstractEmbeddedMcpServerT
     }
 
     @Test
-    void testReportsANonAdminAsDenied() {
+    void testReportsAMemberWithoutTheScopeAsDenied() {
         McpServer mcpServer = createMcpServer(Environment.DEVELOPMENT);
 
         when(permissionService.isTenantAdmin()).thenReturn(false);
+        when(permissionService.hasEmbeddedScope("MCP_VIEW")).thenReturn(false);
 
         String result = getEmbeddedMcpServerToolCallback.call(
             "{\"mcpServerId\": " + mcpServer.getId() + "}", toolContext(Environment.DEVELOPMENT));
 
         assertThat(readResult(result).path("error")
-            .asString()).contains("only by a tenant admin");
+            .asString()).contains("do not have permission");
+    }
+
+    @Test
+    void testAllowsANonAdminWithTheEmbeddedScope() {
+        McpServer mcpServer = createMcpServer(Environment.DEVELOPMENT);
+
+        when(permissionService.isTenantAdmin()).thenReturn(false);
+        when(permissionService.hasEmbeddedScope("MCP_VIEW")).thenReturn(true);
+
+        String result = getEmbeddedMcpServerToolCallback.call(
+            "{\"mcpServerId\": " + mcpServer.getId() + "}", toolContext(Environment.DEVELOPMENT));
+
+        assertThat(readResult(result).has("error")).isFalse();
+        assertThat(readResult(result).has("components")).isTrue();
     }
 
     @Test

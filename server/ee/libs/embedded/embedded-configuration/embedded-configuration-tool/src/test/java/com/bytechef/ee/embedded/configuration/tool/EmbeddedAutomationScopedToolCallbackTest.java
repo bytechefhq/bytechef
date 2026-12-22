@@ -125,7 +125,7 @@ class EmbeddedAutomationScopedToolCallbackTest {
         when(automationProjectFacade.getProject(12L)).thenThrow(new AccessDeniedException("Access Denied"));
 
         assertThat(scopedToolCallback().call("{\"projectId\":12}", null))
-            .contains("only by a tenant admin");
+            .contains("do not have permission");
         assertThat(delegatedInput.get()).isNull();
     }
 

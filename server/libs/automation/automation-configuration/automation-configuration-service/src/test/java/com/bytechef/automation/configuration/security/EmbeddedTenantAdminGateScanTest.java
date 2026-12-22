@@ -38,10 +38,47 @@ class EmbeddedTenantAdminGateScanTest {
 
     private static final String PRE_AUTHORIZE_MARKER = "@PreAuthorize(";
 
-    private static final Map<String, String> TENANT_LEVEL_OPERATIONS = Map.of(
-        "EmbeddedMcpServerFacadeImpl#updateEmbeddedMcpServerSecretKey",
-        "automation's rotateSecretKey is tenant-only, so the embedded rotation of the same server secret keeps the same "
-            + "tenant-level rule");
+    private static final String PROMOTION_REASON =
+        "copies a configuration into another environment, and no embedded scope is defined for promotion yet";
+    private static final String TRIGGER_SUBSCRIPTION_REASON =
+        "manages the tenant's trigger subscriptions and webhook settings, and no embedded scope is defined for them yet";
+
+    private static final Map<String, String> TENANT_LEVEL_OPERATIONS = Map.ofEntries(
+        Map.entry(
+            "AutomationConfigurationPromotionContributor#preview", PROMOTION_REASON),
+        Map.entry(
+            "AutomationConfigurationPromotionContributor#promote", PROMOTION_REASON),
+        Map.entry(
+            "EmbeddedMcpServerFacadeImpl#updateEmbeddedMcpServerSecretKey",
+            "automation's rotateSecretKey is tenant-only, so the embedded rotation of the same server secret keeps the "
+                + "same tenant-level rule"),
+        Map.entry(
+            "EmbeddedSearchFacadeImpl#search",
+            "searches every embedded resource type at once, and no single embedded scope covers them all"),
+        Map.entry(
+            "IntegrationInstanceConfigurationPromotionContributor#preview", PROMOTION_REASON),
+        Map.entry(
+            "IntegrationInstanceConfigurationPromotionContributor#promote", PROMOTION_REASON),
+        Map.entry(
+            "TriggerSubscriptionFacadeImpl#deleteTriggerSubscription", TRIGGER_SUBSCRIPTION_REASON),
+        Map.entry(
+            "TriggerSubscriptionFacadeImpl#enableTriggerSubscription", TRIGGER_SUBSCRIPTION_REASON),
+        Map.entry(
+            "TriggerSubscriptionFacadeImpl#getConnectedUserTriggerSubscriptions",
+            TRIGGER_SUBSCRIPTION_REASON),
+        Map.entry(
+            "TriggerSubscriptionFacadeImpl#getTriggerSubscriptionComponentNames",
+            TRIGGER_SUBSCRIPTION_REASON),
+        Map.entry(
+            "TriggerSubscriptionFacadeImpl#getTriggerSubscriptions", TRIGGER_SUBSCRIPTION_REASON),
+        Map.entry(
+            "TriggerSubscriptionFacadeImpl#getWebhookSettings", TRIGGER_SUBSCRIPTION_REASON),
+        Map.entry(
+            "TriggerSubscriptionFacadeImpl#rotateSigningSecret", TRIGGER_SUBSCRIPTION_REASON),
+        Map.entry(
+            "TriggerSubscriptionFacadeImpl#sendTestEvent", TRIGGER_SUBSCRIPTION_REASON),
+        Map.entry(
+            "TriggerSubscriptionFacadeImpl#updateWebhookUrl", TRIGGER_SUBSCRIPTION_REASON));
 
     private static Map<String, String> tenantAdminOnlyGates;
     private static int embeddedGuardCount;

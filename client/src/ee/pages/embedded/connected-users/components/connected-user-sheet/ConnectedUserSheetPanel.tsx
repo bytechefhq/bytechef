@@ -9,6 +9,7 @@ import ConnectedUserSheetPanelWorkflowExecutionList from '@/ee/pages/embedded/co
 import ConnectedUserSheetPanelWorkflowList from '@/ee/pages/embedded/connected-users/components/connected-user-sheet/ConnectedUserSheetPanelWorkflowList';
 import {ConnectedUser} from '@/ee/shared/middleware/embedded/connected-user';
 import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 
 interface ConnectedUserSheetPanelProps {
     connectedUser: ConnectedUser;
@@ -16,6 +17,7 @@ interface ConnectedUserSheetPanelProps {
 
 const ConnectedUserSheetPanel = ({connectedUser}: ConnectedUserSheetPanelProps) => {
     const canViewMcpServers = useHasEmbeddedScope('MCP_VIEW');
+    const tenantAdmin = useIsTenantAdmin();
 
     return (
         <div className="flex min-h-full w-full shrink-0 flex-col space-y-10 rounded-lg bg-background p-3">
@@ -37,7 +39,7 @@ const ConnectedUserSheetPanel = ({connectedUser}: ConnectedUserSheetPanelProps) 
 
                     <TabsTrigger value="workflow-executions">Workflow Executions</TabsTrigger>
 
-                    <TabsTrigger value="triggers">Triggers</TabsTrigger>
+                    {tenantAdmin && <TabsTrigger value="triggers">Triggers</TabsTrigger>}
 
                     <TabsTrigger value="external-invocations">External Invocations</TabsTrigger>
                 </TabsList>
@@ -88,11 +90,13 @@ const ConnectedUserSheetPanel = ({connectedUser}: ConnectedUserSheetPanelProps) 
                     )}
                 </TabsContent>
 
-                <TabsContent value="triggers">
-                    {connectedUser.id != null && (
-                        <ConnectedUserSheetPanelTriggerSubscriptionList connectedUserId={connectedUser.id} />
-                    )}
-                </TabsContent>
+                {tenantAdmin && (
+                    <TabsContent value="triggers">
+                        {connectedUser.id != null && (
+                            <ConnectedUserSheetPanelTriggerSubscriptionList connectedUserId={connectedUser.id} />
+                        )}
+                    </TabsContent>
+                )}
 
                 <TabsContent value="external-invocations">
                     {connectedUser.id != null && (

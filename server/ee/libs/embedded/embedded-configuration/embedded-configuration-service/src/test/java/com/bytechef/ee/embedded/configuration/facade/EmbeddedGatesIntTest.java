@@ -31,6 +31,7 @@ import com.bytechef.automation.ai.mcp.security.McpServerEnvironmentResolver;
 import com.bytechef.automation.ai.mcp.security.McpServerOwnershipResolver;
 import com.bytechef.automation.ai.mcp.security.McpToolEnvironmentResolver;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
+import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
@@ -47,6 +48,7 @@ import com.bytechef.automation.configuration.security.ProjectOwnershipResolver;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver.ResourceOwner;
 import com.bytechef.automation.configuration.service.CurrentUserResolver;
+import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -328,6 +330,9 @@ class EmbeddedGatesIntTest {
     private McpToolRepository mcpToolRepository;
 
     @Autowired
+    private ProjectService projectService;
+
+    @Autowired
     private PermissionService permissionService;
 
     @Autowired
@@ -421,6 +426,15 @@ class EmbeddedGatesIntTest {
         plainProjectId = createProject("plain");
         hubProjectId = createProject("hub");
         connectedUserProjectId = createProject("connected-user");
+
+        for (long projectId : List.of(plainProjectId, hubProjectId, connectedUserProjectId)) {
+            Project project = new Project();
+
+            project.setId(projectId);
+            project.setWorkspaceId(Workspace.DEFAULT_WORKSPACE_ID);
+
+            when(projectService.fetchProject(projectId)).thenReturn(Optional.of(project));
+        }
 
         jdbcTemplate.update("INSERT INTO automation_project (project_id) VALUES (?)", hubProjectId);
         jdbcTemplate.update(
@@ -786,10 +800,10 @@ class EmbeddedGatesIntTest {
 
             when(automationServer.getType()).thenReturn(PlatformType.AUTOMATION);
 
-            McpServerRepository mcpServerRepository = applicationContext.getBean(McpServerRepository.class);
+            McpServerService chainedMcpServerService = applicationContext.getBean(McpServerService.class);
 
-            when(mcpServerRepository.findById(1L)).thenReturn(Optional.of(embeddedServer));
-            when(mcpServerRepository.findById(2L)).thenReturn(Optional.of(automationServer));
+            when(chainedMcpServerService.fetchMcpServer(1L)).thenReturn(Optional.of(embeddedServer));
+            when(chainedMcpServerService.fetchMcpServer(2L)).thenReturn(Optional.of(automationServer));
 
             WorkspaceMcpServerService workspaceMcpServerService = applicationContext.getBean(
                 WorkspaceMcpServerService.class);
@@ -975,6 +989,11 @@ class EmbeddedGatesIntTest {
         }
 
         @Bean
+        McpServerService mcpServerService() {
+            return mock(McpServerService.class);
+        }
+
+        @Bean
         PermissionScopeRegistry permissionScopeRegistry() {
             return mock(PermissionScopeRegistry.class);
         }
@@ -1069,7 +1088,7 @@ class EmbeddedGatesIntTest {
         ApiKeyOwnershipResolver.class, ApiKeyPermissionScopeProvider.class, ApiKeyServiceImpl.class,
         ApiPlatformPermissionScopeProvider.class, AppEventPermissionScopeProvider.class,
         ConnectedUserPermissionScopeProvider.class, ConnectionPermissionScopeProvider.class,
-        CurrentUserResolver.class, CustomRoleScopeResolverImpl.class, DataTablePermissionScopeProvider.class,
+        CurrentUserResolverImpl.class, CustomRoleScopeResolverImpl.class, DataTablePermissionScopeProvider.class,
         DeploymentPermissionScopeProvider.class, EmbeddedApiKeyFacadeImpl.class,
         EmbeddedApiKeyOwnershipResolver.class, EmbeddedJobEnvironmentResolver.class, EmbeddedJobOwnershipResolver.class,
         EmbeddedPermissionScopeProvider.class, EmbeddedPrincipalEnvironmentResolver.class,

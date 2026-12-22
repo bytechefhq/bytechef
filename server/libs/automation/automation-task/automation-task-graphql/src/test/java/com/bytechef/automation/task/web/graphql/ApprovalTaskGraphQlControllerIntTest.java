@@ -42,12 +42,15 @@ import com.bytechef.automation.task.domain.PendingApproval;
 import com.bytechef.automation.task.facade.ApprovalTaskFacade;
 import com.bytechef.automation.task.facade.ApprovalTaskFacadeImpl;
 import com.bytechef.automation.task.security.ApprovalTaskJobResolver;
+import com.bytechef.automation.task.security.ApprovalTaskRuleApprovalResolver;
 import com.bytechef.automation.task.service.ApprovalTaskService;
 import com.bytechef.automation.task.web.graphql.ApprovalTaskGraphQlController.ApprovalTaskInput;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.web.expression.MethodSecurityExpressionContributor;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokensImpl;
@@ -99,8 +102,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
         "spring.graphql.schema.locations=classpath*:/graphql/"
     })
 @MockitoBean(types = {
-    ApprovalTaskService.class, ApprovalTokens.class, JobService.class, PermissionService.class,
-    PrincipalJobService.class, ProjectDeploymentService.class, TaskExecutionService.class, WorkflowService.class
+    ApprovalTaskRuleApprovalResolver.class, ApprovalTaskService.class, ApprovalTokens.class,
+    JobPrincipalAccessorRegistry.class, JobResumeFacade.class, JobService.class, PermissionService.class,
+    PrincipalJobService.class,
+    ProjectDeploymentService.class, TaskExecutionService.class, WorkflowService.class
 })
 class ApprovalTaskGraphQlControllerIntTest {
 

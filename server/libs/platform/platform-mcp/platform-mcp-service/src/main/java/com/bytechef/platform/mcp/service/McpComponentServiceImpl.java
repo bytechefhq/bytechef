@@ -100,6 +100,7 @@ public class McpComponentServiceImpl implements McpComponentService {
         checkConnectionAccess(mcpComponent.getMcpServerId(), mcpComponent.getConnectionId());
 
         validateNotOnServer(mcpComponent);
+        checkConnectionUsage(mcpComponent.getMcpServerId(), mcpComponent.getConnectionId());
 
         McpComponent savedMcpComponent = saveNew(mcpComponent);
 

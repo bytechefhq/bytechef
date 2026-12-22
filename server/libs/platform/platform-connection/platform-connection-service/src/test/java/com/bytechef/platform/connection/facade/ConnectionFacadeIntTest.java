@@ -146,6 +146,7 @@ class ConnectionFacadeIntTest {
     @Autowired
     private TestConnectionOwnershipExemption testConnectionOwnershipExemption;
 
+    @Autowired
     private WorkflowTestConfigurationService workflowTestConfigurationService;
 
     @AfterEach

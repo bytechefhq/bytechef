@@ -29,6 +29,7 @@ interface ServerRowProps {
     arrived?: boolean;
     description?: string | null;
     enabled: boolean;
+    enabledChangeDisabled?: boolean;
     enablePending?: boolean;
     id: string;
     lastModifiedDate?: Date | string | null;
@@ -49,6 +50,7 @@ const ServerRow = ({
     description,
     enablePending = false,
     enabled,
+    enabledChangeDisabled = false,
     id,
     lastModifiedDate,
     menu,
@@ -163,7 +165,7 @@ const ServerRow = ({
                     <Switch
                         aria-label={`Enable ${name}`}
                         checked={enabled}
-                        disabled={enablePending}
+                        disabled={enablePending || enabledChangeDisabled}
                         onCheckedChange={onEnabledChange}
                     />
                 </div>

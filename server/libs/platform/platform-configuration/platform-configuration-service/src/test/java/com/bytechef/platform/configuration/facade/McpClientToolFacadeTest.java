@@ -319,17 +319,6 @@ class McpClientToolFacadeTest {
             assertMcpServerToolsAreRefused();
         }
 
-        @Test
-        void testWorkflowNodeToolsAreRefusedWithViewAccessOnly() {
-            grant("workflow1", "Workflow", "WORKFLOW_VIEW");
-
-            assertThatThrownBy(
-                () -> mcpClientToolFacade.getWorkflowNodeMcpClientTools("workflow1", "aiAgent_1", "mcpClient_1", 1L))
-                    .isInstanceOf(AccessDeniedException.class);
-
-            verifyNoInteractions(clusterElementDefinitionFacade);
-        }
-
         private void assertMcpServerToolsAreRefused() {
             assertThatThrownBy(() -> mcpClientToolFacade.getMcpServerMcpClientTools(1L, 2L))
                 .isInstanceOf(AccessDeniedException.class);

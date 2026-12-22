@@ -7,7 +7,7 @@ description: Expose component actions and integration workflows as MCP tools for
 
 An embedded MCP server exposes component actions and integration workflows as tools over the [Model Context Protocol](https://modelcontextprotocol.io), so an AI agent in your product can act in your connected users' accounts. Each request to the server is made on behalf of one connected user, identified by a JWT signed with your [Signing Key](/platform/embedded/administration/signing-keys), and tools run with that user's connections.
 
-MCP servers are managed under **Embedded → MCP Servers**. Creating, editing and deleting servers, their components, tools and workflows, and switching tools on or off, require a tenant admin. Editing checks the `MCP_EDIT` permission, which only a tenant admin holds for embedded servers. Connected users can only switch tools and workflows on or off, and set workflow inputs, for their own integration instances (see [Which tools a user's agent sees](#which-tools-a-users-agent-sees)).
+MCP servers are managed under **Embedded → MCP Servers**. Creating, editing and deleting servers, their components, tools and workflows, and switching tools on or off, need the matching permission (`MCP_CREATE`, `MCP_EDIT` or `MCP_DELETE`) in the server's environment; see [Users and Roles](/platform/embedded/administration/users-and-roles). Linking workflows also needs the instance configuration permissions. Connected users can only switch tools and workflows on or off, and set workflow inputs, for their own integration instances (see [Which tools a user's agent sees](#which-tools-a-users-agent-sees)).
 
 Servers are scoped to an environment. The list shows the servers of the environment selected in the application sidebar.
 
@@ -120,7 +120,7 @@ The switch applies to the whole server, for every connected user. When you edit 
 
 ## Copilot
 
-When [AI Copilot](/platform/automation/build/ai-copilot) is turned on, the panel that opens when you click a server has a Copilot button in its header. Copilot works on that server and needs a tenant admin:
+When [AI Copilot](/platform/automation/build/ai-copilot) is turned on, the panel that opens when you click a server has a Copilot button in its header. Copilot works on that server with your own permissions:
 
 - **Ask** mode lists the server's components, tools and linked configurations, and the automation and integration instance configurations of its environment that you could link.
 - **Build** mode changes the server's name and its enabled, authentication and tool authorization settings, switches a tool on or off, links a configuration or changes which of its workflows are tools, and unlinks a configuration.

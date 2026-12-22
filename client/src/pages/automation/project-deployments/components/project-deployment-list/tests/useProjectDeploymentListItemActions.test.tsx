@@ -5,6 +5,10 @@ import {describe, expect, it, vi} from 'vitest';
 
 import {useProjectDeploymentListItemActions} from '../useProjectDeploymentListItemActions';
 
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => true,
+}));
+
 vi.mock('../../project-deployment-dialog/ProjectDeploymentDialog', () => ({
     default: ({initialProjectVersion, onClose}: {initialProjectVersion?: number; onClose: () => void}) => (
         <div role="dialog">
@@ -48,7 +52,7 @@ describe('useProjectDeploymentListItemActions', () => {
         expect(screen.getByText('Initial version: 2')).toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('button', {name: 'Close'}));
-        await userEvent.click(screen.getByRole('button', {expanded: false}));
+        await userEvent.click(screen.getByRole('button', {name: 'More Deployment Actions'}));
         await userEvent.click(await screen.findByRole('menuitem', {name: 'Change Project Version'}));
 
         expect(screen.getByText('Initial version: none')).toBeInTheDocument();

@@ -38,6 +38,7 @@ const McpServerListItem = ({
 
     const canDeleteMcpServer = useHasWorkspaceScope(currentWorkspaceId, 'MCP_DELETE');
     const canEditMcpServer = useHasWorkspaceScope(currentWorkspaceId, 'MCP_EDIT');
+    const canPromoteMcpServer = useHasWorkspaceScope(currentWorkspaceId, 'MCP_CREATE');
 
     const {
         handleDeleteClick,
@@ -144,6 +145,7 @@ const McpServerListItem = ({
                         <McpServerListItemDropdownMenu
                             canDelete={canDeleteMcpServer}
                             canEdit={canEditMcpServer}
+                            canPromote={canPromoteMcpServer}
                             mcpServer={mcpServer}
                             onDeleteClick={() => setShowDeleteDialog(true)}
                             onEditClick={() => setShowEditDialog(true)}

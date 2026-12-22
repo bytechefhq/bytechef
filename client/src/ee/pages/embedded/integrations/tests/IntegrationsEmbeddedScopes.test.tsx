@@ -163,21 +163,16 @@ const renderPage = () =>
         </MemoryRouter>
     );
 
-const openMenu = async (index = 0) => {
-    const menuTriggers = screen
-        .getAllByRole('button')
-        .filter(
-            (button) =>
-                button.getAttribute('aria-haspopup') === 'menu' &&
-                !button.getAttribute('aria-label') &&
-                !button.closest('[data-slot="button-group"]')
-        );
-
-    await userEvent.click(menuTriggers[index]);
+const openMenu = async () => {
+    await userEvent.click(screen.getByRole('button', {name: 'More actions for Mailchimp'}));
 };
 
 const expandWorkflows = async () => {
-    await userEvent.click(screen.getByText('1 workflow'));
+    const workflowsToggle = screen.getByText('1 workflow').closest('button')!;
+
+    if (workflowsToggle.getAttribute('aria-expanded') !== 'true') {
+        await userEvent.click(workflowsToggle);
+    }
 };
 
 const openWorkflowEditDialog = async () => {

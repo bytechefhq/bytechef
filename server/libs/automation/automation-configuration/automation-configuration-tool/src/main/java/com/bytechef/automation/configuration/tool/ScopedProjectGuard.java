@@ -50,6 +50,9 @@ public class ScopedProjectGuard {
         "workflows.";
     static final String PROJECT_CHANGE_MESSAGE = "This chat cannot create, change, delete or publish projects.";
 
+    static final String UNSCOPED_MESSAGE = "This chat is not bound to a project, so it cannot work with projects or " +
+        "workflows.";
+
     public static final String WORKFLOW_CREATE = "WORKFLOW_CREATE";
     public static final String WORKFLOW_DELETE = "WORKFLOW_DELETE";
     public static final String WORKFLOW_EDIT = "WORKFLOW_EDIT";
@@ -89,7 +92,7 @@ public class ScopedProjectGuard {
     public void checkWorkflow(
         String workflowId, String scope, @Nullable ToolContext toolContext, ErrorType errorType) {
 
-        Long scopedProjectId = ScopedProjectToolContext.fetchScopedProjectId(toolContext);
+        Long scopedProjectId = fetchScopedProjectId(toolContext, errorType);
 
         if (scopedProjectId == null) {
             if (!AutomationAuthorizationContext.isSkipChecks() &&
@@ -135,7 +138,7 @@ public class ScopedProjectGuard {
     }
 
     public void checkProject(long projectId, String scope, @Nullable ToolContext toolContext, ErrorType errorType) {
-        Long scopedProjectId = ScopedProjectToolContext.fetchScopedProjectId(toolContext);
+        Long scopedProjectId = fetchScopedProjectId(toolContext, errorType);
 
         if (scopedProjectId == null) {
             if (!AutomationAuthorizationContext.isSkipChecks() &&
@@ -182,8 +185,16 @@ public class ScopedProjectGuard {
         }
     }
 
-    public @Nullable Long fetchScopedProjectId(@Nullable ToolContext toolContext) {
-        return ScopedProjectToolContext.fetchScopedProjectId(toolContext);
+    public @Nullable Long fetchScopedProjectId(@Nullable ToolContext toolContext, ErrorType errorType) {
+        Long scopedProjectId = ScopedProjectToolContext.fetchScopedProjectId(toolContext);
+
+        if (scopedProjectId == null && ScopedProjectToolContext.isConfined(toolContext)) {
+            log.warn("Rejected a tool call: the connected user's run carries no scoped project");
+
+            throw new ExecutionException(UNSCOPED_MESSAGE, errorType);
+        }
+
+        return scopedProjectId;
     }
 
     private long getWorkflowProjectId(String workflowId, ErrorType errorType) {

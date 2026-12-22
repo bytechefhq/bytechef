@@ -22,6 +22,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.dto.ConnectionWorkflowDTO;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacadeImpl;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -131,15 +132,26 @@ class WorkspaceConnectionFacadeAuthorizationTest {
     }
 
     @Test
-    void testDisconnectConnectionIsTenantAdminOnly() throws Exception {
-        // Disconnecting removes the connection from every workflow that uses it, across workspaces, so it stays with
-        // the tenant administrator rather than any connection scope.
-        Method method = WorkspaceConnectionFacadeImpl.class.getMethod("disconnectConnection", long.class);
+    void testDisconnectDeniesWhenTheConnectionDeleteScopeIsRefused() throws Exception {
+        assertDisconnectGuards(false);
+    }
 
-        PreAuthorize preAuthorize = method.getAnnotation(PreAuthorize.class);
+    @Test
+    void testDisconnectAllowsWhenTheConnectionDeleteScopeIsGranted() throws Exception {
+        assertDisconnectGuards(true);
+    }
 
-        assertThat(preAuthorize).isNotNull();
-        assertThat(preAuthorize.value()).isEqualTo("hasAuthority(\"ROLE_ADMIN\")");
+    private void assertDisconnectGuards(boolean granted) throws Exception {
+        assertResourceGuard(
+            WorkspaceConnectionFacadeImpl.class.getMethod("disconnectConnection", long.class), new Object[] {
+                CONNECTION_ID
+            }, "CONNECTION_DELETE", granted);
+        assertResourceGuard(
+            WorkspaceConnectionFacadeImpl.class.getMethod(
+                "disconnectConnection", long.class, ConnectionWorkflowDTO.Usage.class, long.class),
+            new Object[] {
+                CONNECTION_ID, ConnectionWorkflowDTO.Usage.DEPLOYMENT, 5L
+            }, "CONNECTION_DELETE", granted);
     }
 
     private void assertResourceGuard(Method method, Object[] arguments, String expectedScope, boolean granted) {

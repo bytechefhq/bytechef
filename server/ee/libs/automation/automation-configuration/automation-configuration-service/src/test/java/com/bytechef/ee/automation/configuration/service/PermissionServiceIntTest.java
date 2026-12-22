@@ -81,6 +81,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -1903,7 +1904,7 @@ class PermissionServiceIntTest {
         when(aiSkillService.fetchAiSkill(DEPLOYMENT_OWNER_SKILL_ID)).thenReturn(Optional.of(aiSkill(LOGIN)));
 
         PermissionService aiSkillPermissionService = createPermissionService(
-            new AiSkillOwnershipResolver(aiSkillService, userService));
+            new AiSkillOwnershipResolver(aiSkillServiceProvider(aiSkillService), userService));
 
         PreAuthorizeAuthorizationManager preAuthorizeAuthorizationManager = new PreAuthorizeAuthorizationManager();
 
@@ -2083,5 +2084,12 @@ class PermissionServiceIntTest {
 
             return (ProjectDeploymentFacade) constructor.newInstance(arguments);
         }
+    }
+
+    private static ObjectProvider<AiSkillService> aiSkillServiceProvider(AiSkillService aiSkillService) {
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory(
+            Map.of("aiSkillService", aiSkillService));
+
+        return beanFactory.getBeanProvider(AiSkillService.class);
     }
 }

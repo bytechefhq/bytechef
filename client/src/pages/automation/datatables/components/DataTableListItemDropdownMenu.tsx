@@ -63,9 +63,7 @@ const DataTableListItemDropdownMenu = ({
 
                     <DropdownMenuItem icon={<DownloadIcon />} label="Export CSV" onClick={handleExportCsvClick} />
 
-                    {canCreateDataTable && (
-                        <PromoteToEnvironmentMenuItem onClick={() => setShowPromotionDialog(true)} />
-                    )}
+                    {canEditDataTable && <PromoteToEnvironmentMenuItem onClick={() => setShowPromotionDialog(true)} />}
 
                     {canDeleteDataTable && (
                         <>

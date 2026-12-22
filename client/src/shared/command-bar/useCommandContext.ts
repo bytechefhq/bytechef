@@ -1,6 +1,7 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
 import {type CommandContextI} from '@/shared/command-bar/types';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import {resolvePlatformMode} from '@/shared/navigation/platformMode';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -26,6 +27,7 @@ export function useCommandContext(): CommandContextI {
     const environmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const featureFlags = useFeatureFlagsStore();
+    const tenantAdmin = useIsTenantAdmin();
 
     const {pathname} = useLocation();
 
@@ -54,6 +56,7 @@ export function useCommandContext(): CommandContextI {
             knowledgeBaseEnabled,
             pathname,
             platformMode,
+            tenantAdmin,
             workspaceId,
         }),
         [
@@ -64,6 +67,7 @@ export function useCommandContext(): CommandContextI {
             knowledgeBaseEnabled,
             pathname,
             platformMode,
+            tenantAdmin,
             workspaceId,
         ]
     );

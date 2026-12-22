@@ -53,7 +53,12 @@ vi.mock('@/shared/layout/SettingsNavGroup', () => ({
 
 vi.mock('@/shared/stores/useApplicationInfoStore', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/stores/useApplicationInfoStore')>()),
-    useApplicationInfoStore: () => true,
+    useApplicationInfoStore: (selector: (state: Record<string, unknown>) => unknown) =>
+        selector({
+            ai: {hub: {enabled: true}},
+            application: {edition: 'EE'},
+            billing: {enabled: true},
+        }),
 }));
 
 vi.mock('@/shared/stores/useFeatureFlagsStore', async (importOriginal) => ({
@@ -80,6 +85,8 @@ interface SettingsRouteObjectI {
     fullPath: string;
     route: RouteObject;
 }
+
+const HIDDEN_FROM_MEMBERS_NAV_HREFS = ['/settings/components'];
 
 const isSettingsElement = (element: ReactElement | undefined) =>
     element?.type === Settings || element?.type === SettingsLayout;
@@ -156,7 +163,11 @@ const getSettingsRoutes = (): SettingsRouteI[] => {
 
                 expect(navItemRoute, `route for settings entry ${navItem.href}`).toBeDefined();
 
-                return {href: navItem.href!, tenantAdminOnly: isTenantAdminOnly(navItemRoute!)};
+                return {
+                    href: navItem.href!,
+                    tenantAdminOnly:
+                        HIDDEN_FROM_MEMBERS_NAV_HREFS.includes(navItem.href!) || isTenantAdminOnly(navItemRoute!),
+                };
             });
 
         return {element, navEntries, path: settingsRoute.route.path!};
@@ -229,13 +240,11 @@ const getRouteAuthorities = (path: string) => {
     return routes.map((route) => (route.element as PrivateRouteElementType).props.hasAnyAuthorities);
 };
 
-const getChildRouteAuthorities = (path: string) => {
+const getComponentsChildRouteAuthorities = (path: string) => {
     const router = getRouter(new QueryClient());
 
-    const routes = findRoutesByPath(router.routes as RouteObject[], path);
-
-    return routes
-        .flatMap((route) => route.children ?? [])
+    return findRoutesByPath(router.routes as RouteObject[], 'components')
+        .flatMap((route) => findRoutesByPath(route.children ?? [], path))
         .map((route) => (route.element as PrivateRouteElementType).props.hasAnyAuthorities);
 };
 
@@ -347,10 +356,9 @@ describe('settings route authorities', () => {
     });
 
     it('lets only a tenant admin open the API Connectors settings pages', () => {
-        const authorities = getChildRouteAuthorities('api-connectors');
-
-        expect(authorities.length).toBe(4);
-        authorities.forEach((routeAuthorities) => expect(routeAuthorities).toEqual([AUTHORITIES.ADMIN]));
+        ['api-connectors', 'api-connectors/new/manual', 'api-connectors/new/import', 'api-connectors/new/ai'].forEach(
+            (path) => expect(getComponentsChildRouteAuthorities(path), path).toEqual([[AUTHORITIES.ADMIN]])
+        );
     });
 
     it.each([
@@ -399,6 +407,12 @@ describe('settings route authorities', () => {
         const [embeddedRoute] = findRoutesByPath(router.routes as RouteObject[], 'embedded');
 
         expect((embeddedRoute.element as ReactElement).type).toBe(EmbeddedEnvironmentAccessGuard);
+    });
+
+    it('lets only a tenant admin open the Trigger Subscriptions pages', () => {
+        ['trigger-subscriptions', 'trigger-subscriptions2'].forEach((path) =>
+            expect(getRouteAuthorities(path), path).toEqual([[AUTHORITIES.ADMIN]])
+        );
     });
 
     it('lets only a tenant admin open the API Clients page', () => {

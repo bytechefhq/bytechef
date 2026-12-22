@@ -7,6 +7,8 @@
 
 package com.bytechef.ee.embedded.workflow.execution.tool.config;
 
+import static org.mockito.Mockito.mock;
+
 import com.bytechef.atlas.configuration.converter.StringToWorkflowTaskConverter;
 import com.bytechef.atlas.configuration.converter.WorkflowTaskToStringConverter;
 import com.bytechef.atlas.configuration.repository.WorkflowCrudRepository;
@@ -22,6 +24,7 @@ import com.bytechef.atlas.execution.service.JobServiceImpl;
 import com.bytechef.atlas.execution.service.TaskExecutionServiceImpl;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.atlas.file.storage.TaskFileStorageImpl;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.commons.data.jdbc.converter.EncryptedMapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.EncryptedStringToMapWrapperConverter;
 import com.bytechef.commons.data.jdbc.converter.ExecutionErrorToStringConverter;
@@ -123,6 +126,11 @@ public class EmbeddedWorkflowExecutionToolIntTestConfiguration {
     @Bean
     JobService jobService(JobRepository jobRepository) {
         return new JobServiceImpl(jobRepository);
+    }
+
+    @Bean
+    PermissionService permissionService() {
+        return mock(PermissionService.class);
     }
 
     @Bean

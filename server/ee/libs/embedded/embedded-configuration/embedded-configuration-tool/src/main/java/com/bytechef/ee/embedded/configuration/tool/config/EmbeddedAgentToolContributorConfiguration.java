@@ -103,6 +103,7 @@ class EmbeddedAgentToolContributorConfiguration {
                         AUTOMATION_AGENT_TYPE),
                     automationProjectFacade))
                         .forEmbedded()
+                        .withAdminRequired()
                         .withInstructions(toolNames -> toolNames.contains("updateEmbeddedAutomationWorkflow")
                             ? BUILD_EMBEDDED_AUTOMATION_WORKFLOW_INSTRUCTIONS : null));
 

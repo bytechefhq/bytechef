@@ -33,6 +33,7 @@ const ApiCollectionListItemDropDownMenu = ({
 
     const canEdit = useHasWorkspaceScope(currentWorkspaceId, 'API_PLATFORM_EDIT');
     const canChangeProjectVersion = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_CREATE');
+    const canPromote = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_PUSH');
     // Delete is ADMIN-tier on the server (ApiCollectionFacadeImpl.deleteApiCollection), so offering it to a member without API_PLATFORM_DELETE means a confirm dialog
     // that ends in a 403.
     const canDelete = useHasWorkspaceScope(currentWorkspaceId, 'API_PLATFORM_DELETE');
@@ -61,7 +62,7 @@ const ApiCollectionListItemDropDownMenu = ({
                     </DropdownMenuItem>
                 )}
 
-                <PromoteToEnvironmentMenuItem className="dropdown-menu-item" onClick={onPromoteClick} />
+                {canPromote && <PromoteToEnvironmentMenuItem className="dropdown-menu-item" onClick={onPromoteClick} />}
 
                 <DropdownMenuItem
                     className="dropdown-menu-item"

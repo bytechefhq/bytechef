@@ -279,6 +279,8 @@ public class ProjectDeploymentFacadeIntTest {
 
     @BeforeEach
     void beforeEach() {
+        authenticate(AuthorityConstants.USER);
+
         workspace = workspaceRepository.save(new Workspace("test"));
 
         projectDeploymentFacadeHelper = new ProjectDeploymentFacadeHelper(
@@ -1227,7 +1229,7 @@ public class ProjectDeploymentFacadeIntTest {
 
         long projectDeploymentId = createCronInputProjectDeployment("0/5 15 * * ?", scheduleConnections(1110L));
 
-        SecurityContextHolder.clearContext();
+        authenticate(AuthorityConstants.USER);
 
         ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowRepository
             .findAllByProjectDeploymentId(projectDeploymentId)
@@ -1336,7 +1338,7 @@ public class ProjectDeploymentFacadeIntTest {
 
         long projectDeploymentId = createCronInputProjectDeployment("0/5 15 * * ?", scheduleConnections(1116L));
 
-        SecurityContextHolder.clearContext();
+        authenticate(AuthorityConstants.USER);
 
         ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowRepository
             .findAllByProjectDeploymentId(projectDeploymentId)
@@ -2505,6 +2507,7 @@ public class ProjectDeploymentFacadeIntTest {
         connection.setComponentName(componentName);
         connection.setEnvironmentId(environment.ordinal());
         connection.setId(connectionId);
+        connection.setType(PlatformType.AUTOMATION);
 
         when(connectionService.fetchConnection(connectionId)).thenReturn(Optional.of(connection));
         when(connectionService.getConnection(connectionId)).thenReturn(connection);
@@ -4316,6 +4319,7 @@ public class ProjectDeploymentFacadeIntTest {
 
             projectDeploymentWorkflow.setConnections(
                 List.of(new ProjectDeploymentWorkflowConnection(9L, "connection", "node_1")));
+            projectDeploymentWorkflow.setWorkflowId(WORKFLOW_ID);
 
             doReturn(storedProjectDeploymentWorkflow).when(projectDeploymentWorkflowService)
                 .getProjectDeploymentWorkflow(PROJECT_DEPLOYMENT_WORKFLOW_ID);

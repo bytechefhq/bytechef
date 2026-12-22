@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +26,7 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfiguration;
@@ -122,6 +124,9 @@ class IntegrationWorkflowExecutionToolsIntTest {
     private JobService jobService;
 
     @Autowired
+    private PermissionService permissionService;
+
+    @Autowired
     private PrincipalJobService principalJobService;
 
     @MockitoBean
@@ -146,6 +151,8 @@ class IntegrationWorkflowExecutionToolsIntTest {
             .thenReturn(true);
         when(componentDefinitionService.getComponentDefinition(anyString(), any()))
             .thenReturn(componentDefinition);
+        when(permissionService.hasResourceScope(any(), eq("Job"), eq("EXECUTION_DETAILS_VIEW")))
+            .thenReturn(true);
     }
 
     @AfterEach

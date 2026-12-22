@@ -260,6 +260,10 @@ class PermissionServiceIntTest {
         authenticateApiKeyBoundTo(workspaceId);
 
         assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW")).isTrue();
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW", Environment.DEVELOPMENT))
+            .isTrue();
+        assertThat(permissionService.hasWorkspaceScopeInEveryEnvironment(workspaceId, "WORKFLOW_VIEW"))
+            .isTrue();
         assertThat(permissionService.hasWorkspaceRole(workspaceId, "EDITOR")).isTrue();
         assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isEqualTo("ADMIN");
         assertThat(permissionService.hasResourceScope(workspaceId, "Workspace", "WORKSPACE_VIEW")).isTrue();
@@ -271,6 +275,13 @@ class PermissionServiceIntTest {
         authenticateApiKeyBoundTo(workspaceId + 1);
 
         assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW")).isFalse();
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW", Environment.DEVELOPMENT))
+            .isFalse();
+        assertThat(permissionService.hasWorkspaceScopeInEveryEnvironment(workspaceId, "WORKFLOW_VIEW"))
+            .isFalse();
+        assertThat(permissionService.hasResourceScopeInEnvironment(workspaceId, "Workspace", "WORKSPACE_VIEW",
+            Environment.DEVELOPMENT))
+                .isFalse();
         assertThat(permissionService.hasWorkspaceRole(workspaceId, "VIEWER")).isFalse();
         assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isNull();
         assertThat(permissionService.hasResourceScope(workspaceId, "Workspace", "WORKSPACE_VIEW")).isFalse();
@@ -285,6 +296,13 @@ class PermissionServiceIntTest {
         assertThat(permissionService.hasResourceScope(apiKeyId, "ApiKey", "API_KEY_DELETE")).isFalse();
         assertThat(permissionService.hasWorkspaceScopeForProject(1L, "WORKFLOW_VIEW")).isFalse();
         assertThat(permissionService.hasWorkflowScope("wf-uuid", "WORKFLOW_VIEW")).isFalse();
+        assertThat(permissionService.hasWorkspaceScopeForProject(1L, "WORKFLOW_VIEW", Environment.DEVELOPMENT))
+            .isFalse();
+        assertThat(permissionService.hasWorkflowScope("wf-uuid", "WORKFLOW_VIEW", Environment.DEVELOPMENT))
+            .isFalse();
+        assertThat(
+            permissionService.hasWorkflowScopeIfProjectWorkflow("wf-uuid", "WORKFLOW_VIEW", Environment.DEVELOPMENT))
+                .isFalse();
     }
 
     private static void authenticateApiKeyBoundTo(long boundWorkspaceId) {

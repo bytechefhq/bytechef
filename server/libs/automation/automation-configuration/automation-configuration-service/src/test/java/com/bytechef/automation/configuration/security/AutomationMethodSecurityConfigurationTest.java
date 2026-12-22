@@ -49,6 +49,9 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
         + "optional (?), which cannot backtrack catastrophically.")
 class AutomationMethodSecurityConfigurationTest {
 
+    private static final String AUTOMATION_PUBLIC_KEY_PREFIX = "automation-v1:";
+    private static final String AUTOMATION_PUBLIC_REST_ROOT =
+        "ee/libs/automation/automation-configuration/automation-configuration-public-rest";
     private static final String EMBEDDED_INTERNAL_KEY_PREFIX = "embedded:";
 
     private static final String EMBEDDED_PATH_SCOPED =
@@ -65,32 +68,29 @@ class AutomationMethodSecurityConfigurationTest {
         "ee/libs/platform");
 
     private static final Map<String, String> GATED_DELEGATES = Map.ofEntries(
-        Map.entry("AiAgentEvalGraphQlController#cancelAiAgentEvalRun", "AiAgentEvalRunFacadeImpl#cancelEvalRun"),
-        Map.entry("AiAgentEvalGraphQlController#createAiAgentEvalScenario",
-            "AiAgentEvalFacadeImpl#createAiAgentEvalScenario"),
-        Map.entry("AiAgentEvalGraphQlController#createAiAgentEvalTest", "AiAgentEvalFacadeImpl#createAiAgentEvalTest"),
-        Map.entry("AiAgentEvalGraphQlController#createAiAgentJudge", "AiAgentEvalFacadeImpl#createAiAgentJudge"),
+        Map.entry("AiAgentEvalGraphQlController#cancelAiAgentEvalRun", "AiAgentEvalFacadeImpl#cancelRun"),
+        Map.entry("AiAgentEvalGraphQlController#createAiAgentEvalScenario", "AiAgentEvalFacadeImpl#createScenarios"),
+        Map.entry("AiAgentEvalGraphQlController#createAiAgentEvalTest", "AiAgentEvalFacadeImpl#createTest"),
+        Map.entry("AiAgentEvalGraphQlController#createAiAgentJudge", "AiAgentEvalFacadeImpl#createAgentJudge"),
         Map.entry("AiAgentEvalGraphQlController#createAiAgentScenarioJudge",
-            "AiAgentEvalFacadeImpl#createAiAgentScenarioJudge"),
+            "AiAgentEvalFacadeImpl#createScenarioJudge"),
         Map.entry("AiAgentEvalGraphQlController#createAiAgentScenarioToolSimulation",
-            "AiAgentEvalFacadeImpl#createAiAgentScenarioToolSimulation"),
-        Map.entry("AiAgentEvalGraphQlController#deleteAiAgentEvalScenario",
-            "AiAgentEvalFacadeImpl#deleteAiAgentEvalScenario"),
-        Map.entry("AiAgentEvalGraphQlController#deleteAiAgentEvalTest", "AiAgentEvalFacadeImpl#deleteAiAgentEvalTest"),
-        Map.entry("AiAgentEvalGraphQlController#deleteAiAgentJudge", "AiAgentEvalFacadeImpl#deleteAiAgentJudge"),
+            "AiAgentEvalFacadeImpl#saveToolSimulation"),
+        Map.entry("AiAgentEvalGraphQlController#deleteAiAgentEvalScenario", "AiAgentEvalFacadeImpl#deleteScenario"),
+        Map.entry("AiAgentEvalGraphQlController#deleteAiAgentEvalTest", "AiAgentEvalFacadeImpl#deleteTest"),
+        Map.entry("AiAgentEvalGraphQlController#deleteAiAgentJudge", "AiAgentEvalFacadeImpl#deleteAgentJudge"),
         Map.entry("AiAgentEvalGraphQlController#deleteAiAgentScenarioJudge",
-            "AiAgentEvalFacadeImpl#deleteAiAgentScenarioJudge"),
+            "AiAgentEvalFacadeImpl#deleteScenarioJudge"),
         Map.entry("AiAgentEvalGraphQlController#deleteAiAgentScenarioToolSimulation",
-            "AiAgentEvalFacadeImpl#deleteAiAgentScenarioToolSimulation"),
-        Map.entry("AiAgentEvalGraphQlController#startAiAgentEvalRun", "AiAgentEvalRunFacadeImpl#startEvalRun"),
-        Map.entry("AiAgentEvalGraphQlController#updateAiAgentEvalScenario",
-            "AiAgentEvalFacadeImpl#updateAiAgentEvalScenario"),
-        Map.entry("AiAgentEvalGraphQlController#updateAiAgentEvalTest", "AiAgentEvalFacadeImpl#updateAiAgentEvalTest"),
-        Map.entry("AiAgentEvalGraphQlController#updateAiAgentJudge", "AiAgentEvalFacadeImpl#updateAiAgentJudge"),
+            "AiAgentEvalFacadeImpl#deleteToolSimulation"),
+        Map.entry("AiAgentEvalGraphQlController#startAiAgentEvalRun", "AiAgentEvalFacadeImpl#startRun"),
+        Map.entry("AiAgentEvalGraphQlController#updateAiAgentEvalScenario", "AiAgentEvalFacadeImpl#updateScenario"),
+        Map.entry("AiAgentEvalGraphQlController#updateAiAgentEvalTest", "AiAgentEvalFacadeImpl#updateTest"),
+        Map.entry("AiAgentEvalGraphQlController#updateAiAgentJudge", "AiAgentEvalFacadeImpl#updateAgentJudge"),
         Map.entry("AiAgentEvalGraphQlController#updateAiAgentScenarioJudge",
-            "AiAgentEvalFacadeImpl#updateAiAgentScenarioJudge"),
+            "AiAgentEvalFacadeImpl#updateScenarioJudge"),
         Map.entry("AiAgentEvalGraphQlController#updateAiAgentScenarioToolSimulation",
-            "AiAgentEvalFacadeImpl#updateAiAgentScenarioToolSimulation"),
+            "AiAgentEvalFacadeImpl#updateToolSimulation"),
         Map.entry("AiProviderApiController#deleteAiProvider", "AiProviderFacadeImpl#deleteAiProvider"),
         Map.entry("AiProviderApiController#enableAiProvider", "AiProviderFacadeImpl#updateAiProvider"),
         Map.entry("AiProviderApiController#updateAiProvider", "AiProviderFacadeImpl#updateAiProvider"),
@@ -279,6 +279,14 @@ class AutomationMethodSecurityConfigurationTest {
             "permit-all, shortens an approval token the caller already holds and reads no stored resource"),
         Map.entry("BillingWebhookApiController#handleWebhook", "Stripe webhook, verified by its signature"),
         Map.entry("CopilotApiController#chat", "checks the workflow scope in its body"),
+        Map.entry(
+            "EnvironmentPromotionGraphQlController#linkEnvironmentPromotionTarget",
+            "EnvironmentPromotionFacadeImpl dispatches to the contributor of the resource type, and the only one that "
+                + "supports linking carries its own gate"),
+        Map.entry(
+            "EnvironmentPromotionGraphQlController#promoteToEnvironment",
+            "EnvironmentPromotionFacadeImpl dispatches to the contributor of the resource type, and each contributor "
+                + "carries its own gate"),
         Map.entry("JobResumeController#resume", "permit-all inbound callback addressed by a resume id"),
         Map.entry(
             "JobResumeController#resumeStreaming",
@@ -319,6 +327,14 @@ class AutomationMethodSecurityConfigurationTest {
             "computes a schema from the request body only"),
         Map.entry("WorkspaceApiKeyGraphQlController#updateWorkspaceApiKey",
             "ApiKeyFacadeImpl checks the caller owns the key"),
+        Map.entry(
+            "automation-v1:ProjectDeploymentApiController#disableProjectDeployment",
+            "EnvironmentProjectDeploymentFacadeImpl.enableProjectDeployment gates DEPLOYMENT_PUSH, called through a "
+                + "private method"),
+        Map.entry(
+            "automation-v1:ProjectDeploymentApiController#enableProjectDeployment",
+            "EnvironmentProjectDeploymentFacadeImpl.enableProjectDeployment gates DEPLOYMENT_PUSH, called through a "
+                + "private method"),
         Map.entry("embedded-v1:AccountingAccountApiController#createAccount", EMBEDDED_PRINCIPAL_SCOPED),
         Map.entry("embedded-v1:AccountingAccountApiController#getAccount", EMBEDDED_PRINCIPAL_SCOPED),
         Map.entry("embedded-v1:AccountingAccountApiController#listAccounts", EMBEDDED_PRINCIPAL_SCOPED),
@@ -884,6 +900,10 @@ class AutomationMethodSecurityConfigurationTest {
 
         String relativePathString = relativePath.toString()
             .replace(File.separatorChar, '/');
+
+        if (relativePathString.startsWith(AUTOMATION_PUBLIC_REST_ROOT + "/")) {
+            return AUTOMATION_PUBLIC_KEY_PREFIX + typeName;
+        }
 
         if (!relativePathString.startsWith(EMBEDDED_ROOT + "/")) {
             return typeName;

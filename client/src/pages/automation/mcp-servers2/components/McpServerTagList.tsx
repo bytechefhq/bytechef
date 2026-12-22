@@ -4,11 +4,12 @@ import {type ComponentProps} from 'react';
 
 interface McpServerTagListProps {
     mcpServer: McpServer;
+    readOnly?: boolean;
     tags?: Tag[];
     updateTagsMutation: ComponentProps<typeof TagList>['updateTagsMutation'];
 }
 
-const McpServerTagList = ({mcpServer, tags, updateTagsMutation}: McpServerTagListProps) => {
+const McpServerTagList = ({mcpServer, readOnly = false, tags, updateTagsMutation}: McpServerTagListProps) => {
     const mcpServerTagIds = mcpServer.tags?.map((tag) => tag?.id);
 
     return (
@@ -18,6 +19,7 @@ const McpServerTagList = ({mcpServer, tags, updateTagsMutation}: McpServerTagLis
                 tags: tagList || [],
             })}
             id={Number.parseInt(mcpServer.id)}
+            readOnly={readOnly}
             remainingTags={tags
                 ?.filter((tag) => !mcpServerTagIds?.includes(tag.id))
                 .map((tag) => ({id: Number.parseInt(tag.id), name: tag.name}))}

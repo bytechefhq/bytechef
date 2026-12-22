@@ -45,7 +45,7 @@ class EmbeddedWorkflowExecutionMcpContributorConfigurationTest {
     private static final Instant END_DATE = Instant.parse("2026-12-01T10:00:04Z");
 
     @Test
-    void testManagementMcpGetsEnvironmentScopedToolsForEmbeddedAdminsOnly() {
+    void testManagementMcpGetsEnvironmentScopedToolsForEmbeddedMembers() {
         McpServerToolCallbackContributor mcpServerToolCallbackContributor = createContributor(
             new IntegrationWorkflowExecutionTools(mock(IntegrationWorkflowExecutionFacade.class)));
 
@@ -58,7 +58,7 @@ class EmbeddedWorkflowExecutionMcpContributorConfigurationTest {
             .containsExactlyInAnyOrder("getIntegrationWorkflowExecution", "listIntegrationWorkflowExecutions");
         assertThat(mcpServerToolCallbackContributor.getPlatformTypes("getIntegrationWorkflowExecution"))
             .containsExactly(PlatformType.EMBEDDED);
-        assertThat(mcpServerToolCallbackContributor.isAdminRequired("getIntegrationWorkflowExecution")).isTrue();
+        assertThat(mcpServerToolCallbackContributor.isAdminRequired("getIntegrationWorkflowExecution")).isFalse();
         assertThat(mcpServerToolCallbackContributor.getInstructions(Set.of("getIntegrationWorkflowExecution")))
             .hasSize(1);
         assertThat(mcpServerToolCallbackContributor.getInstructions(Set.of("listProjects"))).isEmpty();

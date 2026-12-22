@@ -41,7 +41,8 @@ class WorkflowDescriptionCopilotFacadeImpl implements WorkflowDescriptionCopilot
     }
 
     @Override
-    @PreAuthorize("hasPermission(#request.workflowId, 'Workflow', 'WORKFLOW_VIEW')")
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId("
+        + "#request.workflowId, 'WORKFLOW_VIEW', #request.environmentId)")
     public WorkflowDescriptionCopilotResult generateWorkflowDescription(WorkflowDescriptionCopilotRequest request) {
         if (workflowDescriptionCopilotGenerator == null) {
             throw new IllegalStateException("Workflow Description Copilot is not enabled");

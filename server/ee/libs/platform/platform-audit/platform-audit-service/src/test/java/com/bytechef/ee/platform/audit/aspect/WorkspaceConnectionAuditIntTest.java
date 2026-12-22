@@ -18,6 +18,7 @@ import com.bytechef.automation.configuration.audit.WorkspaceConnectionAuditEvent
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacadeImpl;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
+import com.bytechef.automation.configuration.security.AutomationPermissionEvaluator;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -105,6 +106,8 @@ class WorkspaceConnectionAuditIntTest {
     void testDisconnectRecordsTheConnectionOnTheAutomationPlatform() {
         authenticate(AuthorityConstants.ADMIN);
 
+        when(permissionService.hasResourceScope(CONNECTION_ID, "Connection", "CONNECTION_DELETE")).thenReturn(true);
+
         workspaceConnectionFacade.disconnectConnection(CONNECTION_ID);
 
         PersistentAuditEvent persistentAuditEvent = findSingle();
@@ -121,6 +124,8 @@ class WorkspaceConnectionAuditIntTest {
     @Test
     void testFailedDisconnectIsRecordedAsAnError() {
         authenticate(AuthorityConstants.ADMIN);
+
+        when(permissionService.hasResourceScope(CONNECTION_ID, "Connection", "CONNECTION_DELETE")).thenReturn(true);
 
         doThrow(new IllegalStateException("boom")).when(projectDeploymentWorkflowService)
             .deleteProjectDeploymentWorkflowConnection(CONNECTION_ID);
@@ -208,8 +213,13 @@ class WorkspaceConnectionAuditIntTest {
             PermissionService permissionService,
             ObjectProvider<MethodSecurityExpressionContributor> methodSecurityExpressionContributorProvider) {
 
-            return new AutomationMethodSecurityExpressionHandler(
-                permissionService, methodSecurityExpressionContributorProvider);
+            AutomationMethodSecurityExpressionHandler expressionHandler =
+                new AutomationMethodSecurityExpressionHandler(
+                    permissionService, methodSecurityExpressionContributorProvider);
+
+            expressionHandler.setPermissionEvaluator(new AutomationPermissionEvaluator(permissionService));
+
+            return expressionHandler;
         }
 
         @Bean

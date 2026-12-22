@@ -35,7 +35,7 @@ import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacadeImpl;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.automation.configuration.security.ConnectionEnvironmentResolver;
-import com.bytechef.automation.configuration.service.CurrentUserResolver;
+import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -451,6 +451,9 @@ class EmbeddedConnectedUserGatesIntTest {
     @Test
     void testOnlyAnAdminDeletesAConnectedUser() {
         long instanceId = createInstance(productionConnectedUser.getId());
+
+        when(connectionService.fetchConnection(INSTANCE_CONNECTION_ID))
+            .thenReturn(Optional.of(connection(INSTANCE_CONNECTION_ID, PlatformType.EMBEDDED, Environment.PRODUCTION)));
 
         authenticate(EDITOR_IN_PRODUCTION, false);
 
@@ -1039,7 +1042,7 @@ class EmbeddedConnectedUserGatesIntTest {
         ApiKeyPermissionScopeProvider.class, ApiPlatformPermissionScopeProvider.class,
         ConnectionEnvironmentResolver.class,
         AppEventPermissionScopeProvider.class, ConnectedUserPermissionScopeProvider.class,
-        ConnectionPermissionScopeProvider.class, CurrentUserResolver.class, CustomRoleScopeResolverImpl.class,
+        ConnectionPermissionScopeProvider.class, CurrentUserResolverImpl.class, CustomRoleScopeResolverImpl.class,
         DataTablePermissionScopeProvider.class, DeploymentPermissionScopeProvider.class,
         EmbeddedPermissionScopeProvider.class, EmbeddedScopeCacheService.class,
         EmbeddedSharedPermissionScopeProvider.class, ExecutionPermissionScopeProvider.class,

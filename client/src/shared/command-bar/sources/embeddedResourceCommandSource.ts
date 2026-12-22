@@ -113,7 +113,7 @@ export const embeddedResourceCommandSource: CommandSourceI = {
             icon: descriptor.icon,
             id: `embedded-resource.open.${descriptor.type}`,
             title: descriptor.title,
-            when: whenInEmbedded(),
+            when: (commandContext) => whenInEmbedded()(commandContext) && !!commandContext.tenantAdmin,
         })),
     id: 'embedded-resource',
     search: async (query, signal, context) =>

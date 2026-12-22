@@ -7214,6 +7214,11 @@ export type QueryWorkspaceProjectDeploymentsArgs = {
   workspaceId: Scalars['ID']['input'];
 };
 
+
+export type QueryWorkspaceUsersArgs = {
+  workspaceId: Scalars['ID']['input'];
+};
+
 export enum ReasoningEffort {
   Extra = 'EXTRA',
   High = 'HIGH',
@@ -7222,11 +7227,6 @@ export enum ReasoningEffort {
   Medium = 'MEDIUM',
   Off = 'OFF'
 }
-
-
-export type QueryWorkspaceUsersArgs = {
-  workspaceId: Scalars['ID']['input'];
-};
 
 export type RecordReferencedAiHubChatArtifactInput = {
   artifactId: Scalars['String']['input'];

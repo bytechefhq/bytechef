@@ -88,6 +88,12 @@ class EmbeddedMcpContributorConfiguration {
         "saveEmbeddedAutomationWorkflowNodeSampleOutput", "saveIntegrationWorkflowNodeSampleOutput",
         "updateEmbeddedAutomationWorkflow", "updateIntegrationWorkflow");
 
+    static final Set<String> ADMIN_TOOL_NAMES = Set.of(
+        "createEmbeddedAutomationCodeWorkflow", "createEmbeddedAutomationWorkflow", "createIntegrationCodeWorkflow",
+        "getEmbeddedAutomationCodeWorkflowSource", "getIntegrationCodeWorkflowSource",
+        "listEmbeddedAutomationCodeWorkflows", "listEmbeddedAutomationWorkflows", "listIntegrationCodeWorkflows",
+        "updateEmbeddedAutomationCodeWorkflowSource", "updateIntegrationCodeWorkflowSource");
+
     private static final Pattern TOOL_NAME_PATTERN = toolNamePattern(MCP_TOOL_NAMES);
 
     private static final Pattern AUTOMATION_TOOL_NAME_PATTERN = toolNamePattern(AUTOMATION_MCP_TOOL_NAMES);
@@ -184,7 +190,7 @@ class EmbeddedMcpContributorConfiguration {
 
             @Override
             public boolean isAdminRequired(String toolName) {
-                return true;
+                return ADMIN_TOOL_NAMES.contains(toolName);
             }
 
             @Override
