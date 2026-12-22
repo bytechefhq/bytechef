@@ -55,6 +55,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
@@ -563,7 +564,7 @@ class AiAgentTestApiControllerIntTest {
         doAnswer(invocation -> {
             SecurityContext securityContext = SecurityContextHolder.getContext();
 
-            Authentication authentication = securityContext.getAuthentication();
+            Authentication authentication = Objects.requireNonNull(securityContext.getAuthentication());
 
             userNameReference.set(authentication.getName());
 
