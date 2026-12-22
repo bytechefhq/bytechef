@@ -2,6 +2,7 @@ import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
 import {RESOURCE_RESULT_LIMIT, resourceCommandSource} from '@/shared/command-bar/sources/resourceCommandSource';
 import {type CommandContextI} from '@/shared/command-bar/types';
 import {collectCommands} from '@/shared/command-bar/useCommandSourceRegistry';
+import {ROOT_SEARCH_RESULT_LIMIT} from '@/shared/command-bar/useRootSearch';
 import {AutomationSearchDocument, SearchAssetType} from '@/shared/middleware/graphql';
 import {EditionType} from '@/shared/stores/useApplicationInfoStore';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -13,6 +14,7 @@ vi.mock('@/shared/middleware/graphqlFetcher', () => ({
 }));
 
 const context: CommandContextI = {
+    assetFileEnabled: true,
     edition: EditionType.EE,
     isFeatureEnabled: () => false,
     knowledgeBaseEnabled: true,
@@ -22,6 +24,7 @@ const context: CommandContextI = {
 
 interface ResourceCommandFixtureI {
     id: string;
+    knowledgeBaseId?: string;
     name: string;
     projectId?: string;
     type: SearchAssetType;
@@ -78,6 +81,26 @@ const RESOURCE_COMMAND_CASES: ResourceCommandCaseI[] = [
         fixture: {id: '18', name: 'My workflow', projectId: '5', type: SearchAssetType.Workflow},
         route: '/automation/projects/5/project-workflows/18',
         type: SearchAssetType.Workflow,
+    },
+    {
+        fixture: {id: '20', name: 'Support agent', projectId: '5', type: SearchAssetType.AiAgent},
+        route: '/automation/projects/5/agents/20',
+        type: SearchAssetType.AiAgent,
+    },
+    {
+        fixture: {id: '21', name: 'Contacts sync', projectId: '5', type: SearchAssetType.DataSync},
+        route: '/automation/projects/5/data-syncs/21',
+        type: SearchAssetType.DataSync,
+    },
+    {
+        fixture: {id: '22', knowledgeBaseId: '16', name: 'Handbook', type: SearchAssetType.KnowledgeBaseDocument},
+        route: '/automation/knowledge-bases/16',
+        type: SearchAssetType.KnowledgeBaseDocument,
+    },
+    {
+        fixture: {id: '23', name: 'logo.png', type: SearchAssetType.AssetFile},
+        route: '/automation/asset-files/23',
+        type: SearchAssetType.AssetFile,
     },
 ];
 
@@ -221,6 +244,69 @@ describe('resourceCommandSource', () => {
         const children = await openCommand.children!.resolve('query', new AbortController().signal);
 
         expect(children[0].actions).toEqual([{to: route, type: 'navigate'}]);
+    });
+
+    it('searches every available resource type in one request', async () => {
+        fetcherMock.mockReturnValue(async () => ({automationSearch: []}));
+
+        await resourceCommandSource.search!('acme', new AbortController().signal, context);
+
+        expect(fetcherMock).toHaveBeenCalledTimes(1);
+
+        const {limit, types} = fetcherMock.mock.calls[0][1];
+
+        expect(limit).toBe(ROOT_SEARCH_RESULT_LIMIT);
+        expect([...types].sort()).toEqual(RESOURCE_COMMAND_CASES.map(({type}) => type).sort());
+    });
+
+    it('leaves unavailable resource types out of the search', async () => {
+        fetcherMock.mockReturnValue(async () => ({automationSearch: []}));
+
+        await resourceCommandSource.search!('acme', new AbortController().signal, {
+            ...context,
+            assetFileEnabled: false,
+            edition: EditionType.CE,
+            environmentId: 0,
+            knowledgeBaseEnabled: false,
+        });
+
+        const {types} = fetcherMock.mock.calls[0][1];
+
+        expect(types).toContain(SearchAssetType.Workflow);
+        expect(types).not.toContain(SearchAssetType.ApiCollection);
+        expect(types).not.toContain(SearchAssetType.AssetFile);
+        expect(types).not.toContain(SearchAssetType.Deployment);
+        expect(types).not.toContain(SearchAssetType.KnowledgeBase);
+        expect(types).not.toContain(SearchAssetType.KnowledgeBaseDocument);
+    });
+
+    it('sends no search request in Embedded mode', async () => {
+        const results = await resourceCommandSource.search!('acme', new AbortController().signal, {
+            ...context,
+            platformMode: PlatformType.EMBEDDED,
+        });
+
+        expect(results).toEqual([]);
+        expect(fetcherMock).not.toHaveBeenCalled();
+    });
+
+    it('groups a workflow result and names its project', async () => {
+        fetcherMock.mockReturnValue(async () => ({
+            automationSearch: [
+                {
+                    description: 'Daily',
+                    id: '18',
+                    name: 'Send invoice',
+                    projectId: '5',
+                    projectName: 'Acme',
+                    type: SearchAssetType.Workflow,
+                },
+            ],
+        }));
+
+        const [result] = await resourceCommandSource.search!('acme', new AbortController().signal, context);
+
+        expect(result).toMatchObject({group: 'Workflows', subtitle: 'Acme · Daily', title: 'Send invoice'});
     });
 
     it('hides every open command in Embedded mode', () => {
