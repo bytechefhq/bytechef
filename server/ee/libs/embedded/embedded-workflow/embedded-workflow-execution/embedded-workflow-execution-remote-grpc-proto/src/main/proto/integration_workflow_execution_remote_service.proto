@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+package bytechef.embedded.workflow.execution.remote.v1;
+
+import "embedded_configuration_remote_service.proto";
+import "google/protobuf/timestamp.proto";
+import "platform_configuration_remote_service.proto";
+
+option java_multiple_files = true;
+option java_package = "com.bytechef.ee.embedded.workflow.execution.remote.grpc.proto";
+
+service IntegrationWorkflowExecutionRemoteService {
+  rpc GetWorkflowExecution(WorkflowExecutionIdRequest) returns (RemoteIntegrationWorkflowExecution);
+  rpc GetWorkflowExecutionEnvironment(WorkflowExecutionIdRequest) returns (WorkflowExecutionEnvironmentResponse);
+  rpc GetWorkflowExecutionTaskExecution(GetIntegrationWorkflowExecutionTaskExecutionRequest)
+      returns (IntegrationTaskExecutionResponse);
+  rpc GetWorkflowExecutions(GetIntegrationWorkflowExecutionsRequest) returns (RemoteIntegrationWorkflowExecutionPage);
+}
+
+message WorkflowExecutionIdRequest {
+  int64 id = 1;
+}
+
+message WorkflowExecutionEnvironmentResponse {
+  optional int32 environment = 1;
+}
+
+message GetIntegrationWorkflowExecutionTaskExecutionRequest {
+  int64 id = 1;
+  int64 task_execution_id = 2;
+}
+
+message IntegrationTaskExecutionResponse {
+  bytes task_execution = 1;
+}
+
+message GetIntegrationWorkflowExecutionsRequest {
+  optional int64 environment_id = 1;
+  optional string job_status = 2;
+  optional google.protobuf.Timestamp job_start_date = 3;
+  optional google.protobuf.Timestamp job_end_date = 4;
+  optional int64 integration_id = 5;
+  optional int64 integration_instance_configuration_id = 6;
+  optional int64 connected_user_id = 7;
+  optional string workflow_id = 8;
+  int32 page_number = 9;
+}
+
+message RemoteIntegrationWorkflowExecution {
+  int64 id = 1;
+  bytechef.embedded.configuration.remote.v1.RemoteIntegration integration = 2;
+  bytechef.embedded.configuration.remote.v1.RemoteIntegrationInstanceConfiguration
+      integration_instance_configuration = 3;
+  bytechef.embedded.configuration.remote.v1.RemoteIntegrationInstance integration_instance = 4;
+  bytes job = 5;
+  bytechef.platform.configuration.remote.v1.RemoteWorkflow workflow = 6;
+  bytes trigger_execution = 7;
+  bytes focus_path = 8;
+  optional int64 task_execution_count = 9;
+}
+
+message RemoteIntegrationWorkflowExecutionPage {
+  repeated RemoteIntegrationWorkflowExecution content = 1;
+  int32 page_number = 2;
+  int32 page_size = 3;
+  int64 total_elements = 4;
+}

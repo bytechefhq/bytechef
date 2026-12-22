@@ -69,7 +69,8 @@ public class RemoteTaskHandlerClient {
             .setTaskExecution(taskExecutionProtoMapper.toProto(taskExecution))
             .build();
 
-        TaskResponseObserver taskResponseObserver = new TaskResponseObserver(objectMapper);
+        TaskResponseObserver taskResponseObserver = new TaskResponseObserver(
+            objectMapper, taskExecution.getJobId(), taskExecution.getId());
 
         TaskHandlerRemoteServiceStub stub = getStub(type);
 

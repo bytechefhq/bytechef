@@ -78,10 +78,7 @@ public class ComponentDefinitionRemoteServiceGrpcServer
 
         List<ComponentDefinition> componentDefinitions;
 
-        if (!request.hasActionDefinitions() && !request.hasClusterElementDefinitions() &&
-            !request.hasConnectionDefinitions() && !request.hasTriggerDefinitions() &&
-            request.getIncludeCount() == 0) {
-
+        if (request.getIncludeHidden()) {
             componentDefinitions = componentDefinitionService.getComponentDefinitions();
         } else {
             componentDefinitions = componentDefinitionService.getComponentDefinitions(

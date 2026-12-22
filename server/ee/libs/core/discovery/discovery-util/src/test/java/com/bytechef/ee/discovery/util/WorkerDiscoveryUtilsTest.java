@@ -71,6 +71,23 @@ class WorkerDiscoveryUtilsTest {
         }
     }
 
+    @Test
+    void testFetchDynamicComponentsServiceInstancePicksOnlyAWorkerServingDynamicComponents() {
+        ServiceInstance staticServiceInstance = serviceInstance("worker-1", "[{\"name\":\"airtable\"}]");
+        ServiceInstance dynamicServiceInstance = new DefaultServiceInstance(
+            "worker-2", "worker-app", "localhost", 8080, false,
+            Map.of("components", "[]", WorkerDiscoveryUtils.DYNAMIC_COMPONENTS_METADATA_KEY, "true"));
+
+        assertThat(
+            WorkerDiscoveryUtils.fetchDynamicComponentsServiceInstance(
+                List.of(staticServiceInstance, dynamicServiceInstance))).contains(dynamicServiceInstance);
+        assertThat(WorkerDiscoveryUtils.fetchDynamicComponentsServiceInstance(List.of(staticServiceInstance)))
+            .isEmpty();
+        assertThat(
+            WorkerDiscoveryUtils.fetchServiceInstance(
+                List.of(staticServiceInstance, dynamicServiceInstance), "acmeTasks")).isEmpty();
+    }
+
     private static ServiceInstance serviceInstance(String instanceId, String componentsMetadata) {
         return new DefaultServiceInstance(
             instanceId, "worker-app", "localhost", 8080, false, Map.of("components", componentsMetadata));

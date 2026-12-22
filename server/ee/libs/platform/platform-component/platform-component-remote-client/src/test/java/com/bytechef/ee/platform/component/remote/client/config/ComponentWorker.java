@@ -19,6 +19,7 @@ import com.bytechef.ee.platform.component.remote.grpc.ConnectionDefinitionRemote
 import com.bytechef.ee.platform.component.remote.grpc.TriggerDefinitionFacadeRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.component.remote.grpc.TriggerDefinitionRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.component.remote.grpc.UnifiedApiDefinitionRemoteServiceGrpcServer;
+import com.bytechef.ee.platform.component.remote.grpc.UnifiedApiProtoMapper;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.ee.remote.grpc.GrpcRemoteExceptionHandler;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
@@ -104,7 +105,8 @@ public final class ComponentWorker implements AutoCloseable {
             new TriggerDefinitionRemoteServiceGrpcServer(
                 componentWorkerServices.triggerDefinitionService(), componentProtoMapper),
             new UnifiedApiDefinitionRemoteServiceGrpcServer(
-                componentWorkerServices.unifiedApiDefinitionService(), componentProtoMapper));
+                componentWorkerServices.unifiedApiDefinitionService(), componentProtoMapper,
+                new UnifiedApiProtoMapper(objectMapper)));
 
         InProcessServerBuilder inProcessServerBuilder = InProcessServerBuilder.forName(name)
             .directExecutor();

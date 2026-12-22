@@ -241,6 +241,22 @@ public final class ClusterElementCallRecorder {
         callsByTaskExecution.invalidate(key);
     }
 
+    public void publish(ClusterElementCallEvent event) {
+        notifyListeners(event);
+    }
+
+    public void restore(long taskExecutionId, ClusterElementCallDrain drain) {
+        TaskExecutionCalls taskExecutionCalls = getTaskExecutionCalls(taskExecutionId);
+
+        synchronized (taskExecutionCalls) {
+            taskExecutionCalls.calls.putAll(drain.calls());
+
+            for (ClusterElementCallRecord callRecord : drain.records()) {
+                taskExecutionCalls.records.put(callRecord.id(), callRecord);
+            }
+        }
+    }
+
     public ClusterElementCallDrain drain(long taskExecutionId) {
         Map<String, TaskExecutionCalls> taskExecutionCallsMap = callsByTaskExecution.asMap();
 

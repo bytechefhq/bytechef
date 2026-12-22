@@ -112,8 +112,10 @@ public class ComponentGrpcServerConfiguration {
 
     @Bean
     UnifiedApiDefinitionRemoteServiceGrpcServer unifiedApiDefinitionRemoteServiceGrpcServer(
-        UnifiedApiDefinitionService unifiedApiDefinitionService, ComponentProtoMapper componentProtoMapper) {
+        UnifiedApiDefinitionService unifiedApiDefinitionService, ComponentProtoMapper componentProtoMapper,
+        ObjectMapper objectMapper) {
 
-        return new UnifiedApiDefinitionRemoteServiceGrpcServer(unifiedApiDefinitionService, componentProtoMapper);
+        return new UnifiedApiDefinitionRemoteServiceGrpcServer(
+            unifiedApiDefinitionService, componentProtoMapper, new UnifiedApiProtoMapper(objectMapper));
     }
 }

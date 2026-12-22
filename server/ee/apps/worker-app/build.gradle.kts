@@ -6,8 +6,11 @@ springBoot {
 }
 
 dependencies {
+    implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
     implementation("org.apache.commons:commons-lang3")
     implementation("org.springframework.ai:spring-ai-autoconfigure-model-tool")
+    implementation("org.springframework.ai:spring-ai-starter-model-chat-memory-repository-jdbc")
+    implementation("org.springframework.ai:spring-ai-starter-model-chat-memory-repository-redis")
     implementation("org.springframework.boot:spring-boot-starter-amqp")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-aspectj")
@@ -19,10 +22,15 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.cloud:spring-cloud-starter-loadbalancer")
+    implementation(project(":server:libs:core:message:message-broker:message-broker-jms"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-api"))
     implementation(project(":server:libs:atlas:atlas-execution:atlas-execution-service"))
     implementation(project(":server:libs:atlas:atlas-file-storage:atlas-file-storage-impl"))
     implementation(project(":server:libs:atlas:atlas-worker:atlas-worker-config"))
+    implementation(project(":server:libs:config:ai-chat-memory-config:ai-chat-memory-aws-config"))
+    implementation(project(":server:libs:config:ai-chat-memory-config:ai-chat-memory-in-memory-config"))
+    implementation(project(":server:libs:config:ai-chat-memory-config:ai-chat-memory-jdbc-config"))
+    implementation(project(":server:libs:config:ai-chat-memory-config:ai-chat-memory-redis-config"))
     implementation(project(":server:libs:config:app-config"))
     implementation(project(":server:libs:config:async-config"))
     implementation(project(":server:libs:config:cache-config"))
@@ -60,7 +68,6 @@ dependencies {
             .asSequence()
             .filter { it.path.startsWith(":server:libs:modules:components") }
             .filterNot { it.path in setOf(
-                ":server:libs:modules:components:ai:agent:chat-memory:chat-memory-builtin",
                 ":server:libs:modules:components:deepgram",
                 ":server:libs:modules:components:example") }
             .sortedBy { it.path }
@@ -68,9 +75,13 @@ dependencies {
     }
 
     implementation(project(":server:ee:libs:atlas:atlas-execution:atlas-execution-remote-client"))
+    implementation(project(":server:ee:libs:config:cache-invalidation-config"))
     implementation(project(":server:ee:libs:config:microservice-config"))
+    implementation(project(":server:ee:libs:core:cloud:cloud-aws"))
+    implementation(project(":server:ee:libs:core:message:message-broker:message-broker-aws"))
     implementation(project(":server:ee:libs:core:remote:remote-grpc"))
     implementation(project(":server:ee:libs:embedded:embedded-connected-user:embedded-connected-user-remote-security"))
+    implementation(project(":server:ee:libs:automation:automation-asset-file:automation-asset-file-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-auto-memory:platform-ai-auto-memory-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-usage:platform-ai-usage-recorder"))
@@ -83,6 +94,15 @@ dependencies {
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-remote-client"))
     implementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-remote-grpc"))
+    implementation(project(":server:ee:libs:platform:platform-api-connector:platform-api-connector-configuration:platform-api-connector-configuration-remote-client"))
+    implementation(project(":server:ee:libs:platform:platform-api-connector:platform-api-connector-file-storage:platform-api-connector-file-storage-impl"))
+    implementation(project(":server:ee:libs:platform:platform-api-connector:platform-api-connector-handler"))
+    implementation(project(":server:ee:libs:platform:platform-component-policy:platform-component-policy-remote-client"))
+    implementation(project(":server:ee:libs:platform:platform-component-policy:platform-component-policy-visibility"))
+    implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-configuration:platform-custom-component-configuration-remote-client"))
+    implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-file-storage:platform-custom-component-file-storage-impl"))
+    implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-handler"))
+    implementation(project(":server:ee:libs:core:discovery:discovery-util"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-aws-batch"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-kubernetes"))
     implementation(project(":server:ee:libs:platform:platform-code-workflow:platform-code-workflow-configuration:platform-code-workflow-configuration-remote-client"))
@@ -100,9 +120,11 @@ dependencies {
 
     implementation(project(":server:ee:libs:modules:components:api-platform"))
     implementation(project(":server:ee:libs:modules:components:app-event"))
+    implementation(project(":server:ee:libs:modules:components:aws"))
     implementation(project(":server:ee:libs:modules:components:code-workflow"))
     implementation(project(":server:ee:libs:modules:components:connected-user-workflow"))
     implementation(project(":server:ee:libs:modules:components:field-mapping"))
+    implementation(project(":server:ee:libs:modules:components:kubernetes"))
     implementation(project(":server:ee:libs:modules:components:request"))
 
     runtimeOnly("org.postgresql:postgresql")
@@ -111,4 +133,6 @@ dependencies {
     testImplementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-api"))
     testImplementation(project(":server:libs:core:message:message-broker:message-broker-memory"))
     testImplementation(project(":server:libs:test:test-int-support"))
+    testImplementation(project(":server:ee:libs:platform:platform-api-connector:platform-api-connector-configuration:platform-api-connector-configuration-api"))
+    testImplementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-configuration:platform-custom-component-configuration-api"))
 }
