@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
@@ -62,6 +63,8 @@ class AppLoopMcpContributorConfigurationTest {
         assertThat(contributor.getToolCallbacks())
             .allSatisfy(toolCallback -> assertThat(toolCallback.getToolDefinition()
                 .inputSchema()).contains("workspaceId"));
+        assertThat(contributor.getToolArea("createAppApiCollection")).isEqualTo(ManagementMcpToolArea.API_PLATFORM);
+        assertThat(contributor.getToolArea("deployProject")).isEqualTo(ManagementMcpToolArea.API_PLATFORM);
     }
 
     @Test
