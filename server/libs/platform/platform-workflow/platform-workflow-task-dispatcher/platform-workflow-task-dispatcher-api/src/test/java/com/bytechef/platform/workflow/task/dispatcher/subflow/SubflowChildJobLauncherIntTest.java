@@ -154,6 +154,23 @@ class SubflowChildJobLauncherIntTest {
     }
 
     @Test
+    void testLaunchLeavesTheTestRunWorkflowIdOffTheChildJob() {
+        Job parentJob = createParentJob(
+            Map.of(MetadataConstants.TEST_RUN_WORKFLOW_ID, "workflow1", MetadataConstants.TEST_RUN_ENVIRONMENT_ID, 1L));
+
+        SubflowChildJobLauncher.launch(
+            childJobPrincipalFactory, parentJob, createTaskExecution(parentJob),
+            new Subflow(encodeWorkflowId(CHILD_WORKFLOW), TRIGGER_NAME), Map.of());
+
+        Job childJob = jobService.getJob(childJobIds.getFirst());
+
+        assertThat(childJob.getMetadata(MetadataConstants.TEST_RUN_WORKFLOW_ID)).isNull();
+        assertThat(childJob.getMetadata(MetadataConstants.TEST_RUN_ENVIRONMENT_ID))
+            .isInstanceOfSatisfying(
+                Number.class, environmentId -> assertThat(environmentId.longValue()).isEqualTo(1L));
+    }
+
+    @Test
     void testLaunchThrowsWithoutCreatingAJobWhenTheSubflowWorkflowIdIsEmpty() {
         Job parentJob = createParentJob(Map.of());
         TaskExecution taskExecution = createTaskExecution(parentJob);
