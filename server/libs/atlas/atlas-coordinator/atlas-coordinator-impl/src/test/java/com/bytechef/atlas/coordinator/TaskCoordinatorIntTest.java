@@ -19,6 +19,7 @@
 package com.bytechef.atlas.coordinator;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doAnswer;
@@ -37,6 +38,7 @@ import com.bytechef.atlas.configuration.repository.WorkflowRepository;
 import com.bytechef.atlas.configuration.repository.resource.ClassPathResourceWorkflowRepository;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.configuration.service.WorkflowServiceImpl;
+import com.bytechef.atlas.coordinator.constant.MetadataConstants;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.ResumeJobEvent;
 import com.bytechef.atlas.coordinator.event.StartJobEvent;
@@ -97,8 +99,11 @@ import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntPredicate;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.AdditionalAnswers;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -111,6 +116,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.core.task.TaskExecutor;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
 import tools.jackson.databind.ObjectMapper;
 
@@ -515,6 +521,102 @@ public class TaskCoordinatorIntTest {
     }
 
     @Test
+    public void testResumeKeepsASuspendQueuedJustBeforeTheResumeDataIsSaved() {
+        TaskExecution suspendedTaskExecution = saveClaimedSuspendedJob("resume-queued");
+
+        long jobId = Objects.requireNonNull(suspendedTaskExecution.getJobId());
+
+        List<Map<String, Object>> queuedSuspends = List.of(Map.of(SuspendedJobs.JOB_RESUME_ID, "queued-resume-id"));
+
+        TaskDispatcher<? super Task> taskDispatcher = newTaskDispatcher();
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            racingJobService(
+                updateCall -> updateCall == 1,
+                () -> putJobMetadata(jobId, SuspendedJobs.QUEUED_SUSPENDS, queuedSuspends)),
+            taskDispatcher);
+
+        taskCoordinator.onResumeJobEvent(ResumeJobEvent.ofStartedJob(jobId, null, Map.of("approved", true)));
+
+        verify(taskDispatcher).dispatch(any());
+
+        Job job = getJob(jobId);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(job.getMetadata(MetadataConstants.RESUME_DATA)).isEqualTo(Map.of("approved", true));
+        assertThat(job.getMetadata(SuspendedJobs.QUEUED_SUSPENDS)).isEqualTo(queuedSuspends);
+    }
+
+    @Test
+    public void testResumeOfAJobStoppedJustBeforeTheResumeDataIsSavedDispatchesNothing() {
+        TaskExecution suspendedTaskExecution = saveClaimedSuspendedJob("resume-stopped");
+
+        long jobId = Objects.requireNonNull(suspendedTaskExecution.getJobId());
+
+        TaskDispatcher<? super Task> taskDispatcher = newTaskDispatcher();
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            racingJobService(updateCall -> updateCall == 1, () -> jobService.setStatusToStopped(jobId)),
+            taskDispatcher);
+
+        taskCoordinator.onResumeJobEvent(ResumeJobEvent.ofStartedJob(jobId, null, Map.of("approved", true)));
+
+        verify(taskDispatcher, never()).dispatch(any());
+
+        Job job = getJob(jobId);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getMetadata()).doesNotContainKey(MetadataConstants.RESUME_DATA);
+    }
+
+    @Test
+    public void testResumeConsumedJustBeforeTheResumeDataIsSavedDispatchesNothing() {
+        TaskExecution suspendedTaskExecution = saveClaimedSuspendedJob("resume-consumed");
+
+        long jobId = Objects.requireNonNull(suspendedTaskExecution.getJobId());
+
+        TaskDispatcher<? super Task> taskDispatcher = newTaskDispatcher();
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            racingJobService(
+                updateCall -> updateCall == 1, () -> putJobMetadata(jobId, SuspendedJobs.JOB_RESUME_ID, null)),
+            taskDispatcher);
+
+        taskCoordinator.onResumeJobEvent(ResumeJobEvent.ofStartedJob(jobId, null, Map.of("approved", true)));
+
+        verify(taskDispatcher, never()).dispatch(any());
+
+        Job job = getJob(jobId);
+
+        assertThat(job.getMetadata()).doesNotContainKey(MetadataConstants.RESUME_DATA);
+    }
+
+    @Test
+    public void testResumeGivesUpAfterFiveConflicts() {
+        TaskExecution suspendedTaskExecution = saveClaimedSuspendedJob("resume-conflicts");
+
+        long jobId = Objects.requireNonNull(suspendedTaskExecution.getJobId());
+
+        AtomicInteger concurrentWrites = new AtomicInteger();
+        TaskDispatcher<? super Task> taskDispatcher = newTaskDispatcher();
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            racingJobService(
+                updateCall -> true,
+                () -> putJobMetadata(jobId, "concurrentWrite", concurrentWrites.incrementAndGet())),
+            taskDispatcher);
+
+        ResumeJobEvent resumeJobEvent = ResumeJobEvent.ofStartedJob(jobId, null, Map.of("approved", true));
+
+        assertThatThrownBy(() -> taskCoordinator.onResumeJobEvent(resumeJobEvent))
+            .isInstanceOf(OptimisticLockingFailureException.class);
+
+        assertThat(concurrentWrites.get()).isEqualTo(5);
+
+        verify(taskDispatcher, never()).dispatch(any());
+    }
+
+    @Test
     public void testRestartOfAJobThatFailedOnASuspendRunsItsCurrentTaskAgain() {
         long jobId = saveJob(Job.Status.FAILED, EncodingUtils.base64EncodeToString("restart-failed-suspend"), 0);
 
@@ -595,6 +697,14 @@ public class TaskCoordinatorIntTest {
     }
 
     private TaskCoordinator createTaskCoordinator(
+        JobService jobService, TaskDispatcher<? super Task> taskDispatcher) {
+
+        return new TaskCoordinator(
+            List.of(), List.of(), mock(ApplicationEventPublisher.class), mock(JobExecutor.class), jobService,
+            mock(TaskCompletionHandler.class), taskDispatcher, taskExecutionService);
+    }
+
+    private TaskCoordinator createTaskCoordinator(
         List<ApplicationEventListener> applicationEventListeners, List<ErrorEventListener> errorEventListeners,
         ApplicationEventPublisher eventPublisher, JobExecutor jobExecutor, TaskCompletionHandler taskCompletionHandler,
         TaskDispatcher<? super Task> taskDispatcher) {
@@ -626,6 +736,49 @@ public class TaskCoordinatorIntTest {
     @SuppressWarnings("unchecked")
     private static TaskDispatcher<? super Task> newTaskDispatcher() {
         return (TaskDispatcher<? super Task>) mock(TaskDispatcher.class);
+    }
+
+    private void putJobMetadata(long jobId, String key, Object value) {
+        Job job = getJob(jobId);
+
+        Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+
+        if (value == null) {
+            jobMetadata.remove(key);
+        } else {
+            jobMetadata.put(key, value);
+        }
+
+        job.setMetadata(jobMetadata);
+
+        jobService.update(job);
+    }
+
+    private JobService racingJobService(IntPredicate raceOnUpdateCall, Runnable concurrentWrite) {
+        JobService racingJobService = mock(JobService.class, AdditionalAnswers.delegatesTo(jobService));
+        AtomicInteger updateCalls = new AtomicInteger();
+
+        doAnswer(invocation -> {
+            if (raceOnUpdateCall.test(updateCalls.incrementAndGet())) {
+                concurrentWrite.run();
+            }
+
+            return jobService.update(invocation.getArgument(0));
+        }).when(racingJobService)
+            .update(any(Job.class));
+
+        return racingJobService;
+    }
+
+    private TaskExecution saveClaimedSuspendedJob(String workflowName) {
+        long jobId = saveJob(Job.Status.STARTED, EncodingUtils.base64EncodeToString(workflowName), 0);
+
+        TaskExecution suspendedTaskExecution = saveTaskExecution(jobId, null, TaskExecution.Status.STARTED);
+
+        putJobMetadata(jobId, SuspendedJobs.JOB_RESUME_ID, "resume-id");
+        putJobMetadata(jobId, SuspendedJobs.TASK_EXECUTION_RESUME_ID, suspendedTaskExecution.getId());
+
+        return suspendedTaskExecution;
     }
 
     private long saveJob(Job.Status status, String workflowId, int currentTask) {

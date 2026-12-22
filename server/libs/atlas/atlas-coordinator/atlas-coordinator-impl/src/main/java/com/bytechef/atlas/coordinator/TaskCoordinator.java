@@ -46,12 +46,14 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.apache.commons.lang3.Validate;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
  * The central class responsible for coordinating and executing jobs.
@@ -63,6 +65,8 @@ import org.springframework.context.ApplicationEventPublisher;
 public class TaskCoordinator {
 
     private static final Logger log = LoggerFactory.getLogger(TaskCoordinator.class);
+
+    private static final int MAX_RESUME_DATA_SAVE_ATTEMPTS = 5;
 
     private final List<ApplicationEventListener> applicationEventListeners;
     private final List<ErrorEventListener> errorEventListeners;
@@ -172,14 +176,12 @@ public class TaskCoordinator {
         } else {
             TaskExecution taskExecution = taskExecutionService.getTaskExecution(taskExecutionId);
 
-            if (data != null) {
-                Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+            if (data != null && !saveResumeDataIfStillWaiting(job, data)) {
+                log.debug(
+                    "Job id={} no longer waits for this resume, not dispatching task id={}", resumeJobEvent.getJobId(),
+                    taskExecutionId);
 
-                jobMetadata.put(MetadataConstants.RESUME_DATA, data);
-
-                job.setMetadata(jobMetadata);
-
-                jobService.update(job);
+                return;
             }
 
             taskDispatcher.dispatch(taskExecution);
@@ -362,6 +364,41 @@ public class TaskCoordinator {
         log.info("Job id={} was not started: payment required", jobId);
 
         eventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, Job.Status.PAYMENT_REQUIRED));
+    }
+
+    private boolean saveResumeDataIfStillWaiting(Job job, Map<String, ?> data) {
+        long jobId = Validate.notNull(job.getId(), "id");
+        Object jobResumeId = job.getMetadata(SuspendedJobs.JOB_RESUME_ID);
+
+        Job currentJob = job;
+
+        for (int attempt = 1;; attempt++) {
+            if (currentJob.getStatus() != Job.Status.STARTED ||
+                !Objects.equals(jobResumeId, currentJob.getMetadata(SuspendedJobs.JOB_RESUME_ID))) {
+
+                return false;
+            }
+
+            Map<String, Object> jobMetadata = new HashMap<>(currentJob.getMetadata());
+
+            jobMetadata.put(MetadataConstants.RESUME_DATA, data);
+
+            currentJob.setMetadata(jobMetadata);
+
+            try {
+                jobService.update(currentJob);
+
+                return true;
+            } catch (OptimisticLockingFailureException exception) {
+                if (attempt == MAX_RESUME_DATA_SAVE_ATTEMPTS) {
+                    throw exception;
+                }
+
+                log.debug("Job id={} was updated concurrently, saving its resume data again", jobId);
+            }
+
+            currentJob = jobService.getJob(jobId);
+        }
     }
 
     private static String resolveErrorMessage(Exception exception) {

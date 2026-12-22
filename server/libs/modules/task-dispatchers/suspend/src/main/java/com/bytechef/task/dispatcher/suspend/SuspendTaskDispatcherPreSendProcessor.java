@@ -26,6 +26,7 @@ import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -82,7 +83,9 @@ public class SuspendTaskDispatcherPreSendProcessor implements TaskDispatcherPreS
 
     @Override
     public TaskExecution process(TaskExecution taskExecution) {
-        Job job = jobService.getJob(Validate.notNull(taskExecution.getJobId(), "jobId"));
+        long jobId = Validate.notNull(taskExecution.getJobId(), "jobId");
+
+        Job job = jobService.getJob(jobId);
 
         String jobResumeIdString = (String) job.getMetadata(MetadataConstants.JOB_RESUME_ID);
 
@@ -90,27 +93,55 @@ public class SuspendTaskDispatcherPreSendProcessor implements TaskDispatcherPreS
 
         Optional<Suspend> suspendOptional = taskStateFacade.fetchValue(jobResumeId);
 
+        ConsumedResume consumedResume = jobSuspender.writeWithRetries(
+            jobId, currentJob -> consumeResumeIfStillWaiting(currentJob, jobResumeIdString));
+
+        if (consumedResume == null) {
+            log.debug(
+                "Job id={} no longer waits for jobResumeId={}, cancelling task id={}", jobId, jobResumeId,
+                taskExecution.getId());
+
+            taskExecution.setEndDate(Instant.now());
+            taskExecution.setStatus(TaskExecution.Status.CANCELLED);
+
+            return taskExecution;
+        }
+
         if (suspendOptional.isPresent()) {
             Suspend suspend = suspendOptional.get();
 
             taskExecution.putMetadata(MetadataConstants.SUSPEND, suspend);
 
             if (suspend.expiresAt() != null) {
-                cancelTimeoutTask(Validate.notNull(job.getId(), "id"));
+                cancelTimeoutTask(jobId);
             }
         } else {
             log.warn("No suspend state found for jobResumeId={}", jobResumeId);
 
-            cancelTimeoutTask(Validate.notNull(job.getId(), "id"));
+            cancelTimeoutTask(jobId);
+        }
+
+        if (consumedResume.data() != null) {
+            taskExecution.putMetadata(MetadataConstants.RESUME_DATA, consumedResume.data());
+        }
+
+        taskStateFacade.delete(jobResumeId);
+
+        jobSuspender.suspendOnNextQueuedSuspend(jobId);
+
+        return taskExecution;
+    }
+
+    private @Nullable ConsumedResume consumeResumeIfStillWaiting(Job job, String jobResumeIdString) {
+        if (job.getStatus() != Job.Status.STARTED ||
+            !Objects.equals(jobResumeIdString, job.getMetadata(MetadataConstants.JOB_RESUME_ID))) {
+
+            return null;
         }
 
         Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
 
         Object resumeData = jobMetadata.remove(MetadataConstants.RESUME_DATA);
-
-        if (resumeData != null) {
-            taskExecution.putMetadata(MetadataConstants.RESUME_DATA, resumeData);
-        }
 
         jobMetadata.remove(MetadataConstants.JOB_RESUME_ID);
 
@@ -118,11 +149,7 @@ public class SuspendTaskDispatcherPreSendProcessor implements TaskDispatcherPreS
 
         jobService.update(job);
 
-        taskStateFacade.delete(jobResumeId);
-
-        jobSuspender.suspendOnNextQueuedSuspend(Validate.notNull(job.getId(), "id"));
-
-        return taskExecution;
+        return new ConsumedResume(resumeData);
     }
 
     private void cancelTimeoutTask(long jobId) {
@@ -141,5 +168,8 @@ public class SuspendTaskDispatcherPreSendProcessor implements TaskDispatcherPreS
         } catch (Exception exception) {
             log.warn("Failed to cancel the suspend timeout task of job {}", jobId, exception);
         }
+    }
+
+    private record ConsumedResume(@Nullable Object data) {
     }
 }

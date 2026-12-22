@@ -246,7 +246,7 @@ public class JobSuspender {
      * Reloads and decides again when the versioned write loses; rethrows the last failure when the attempts run out or
      * the thread is interrupted. Side effects belong after this call.
      */
-    private <T> @Nullable T writeWithRetries(long jobId, Function<Job, @Nullable T> write) {
+    <T> @Nullable T writeWithRetries(long jobId, Function<Job, @Nullable T> write) {
         AtomicReference<@Nullable T> result = new AtomicReference<>();
         AtomicReference<@Nullable OptimisticLockingFailureException> lastFailure = new AtomicReference<>();
 
