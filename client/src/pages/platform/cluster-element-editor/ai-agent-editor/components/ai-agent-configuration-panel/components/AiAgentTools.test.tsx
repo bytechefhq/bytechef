@@ -63,7 +63,10 @@ const renderTools = (readOnly = false) =>
         </WorkflowEditorReadOnlyContext.Provider>
     );
 
-const mockTools = (tools: Array<{label: string; name: string}>, toolGroups: Array<typeof approvalToolGateToolGroup> = []) =>
+const mockTools = (
+    tools: Array<{label: string; name: string}>,
+    toolGroups: Array<typeof approvalToolGateToolGroup> = []
+) =>
     useAiAgentToolsMock.mockReturnValue({
         configuredConnectionKeys: new Set(),
         rootWorkflowNodeName: 'aiAgent_1',
