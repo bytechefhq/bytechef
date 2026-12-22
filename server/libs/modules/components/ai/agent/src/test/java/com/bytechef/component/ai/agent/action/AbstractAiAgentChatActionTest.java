@@ -54,6 +54,7 @@ import com.bytechef.component.ai.llm.advisor.JsonSchemaValidationAdvisor;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.ai.llm.util.ModelUtils;
+import com.bytechef.component.approval.cluster.tool.RequestApprovalApprovalTool;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.Context;
@@ -69,6 +70,7 @@ import com.bytechef.platform.ai.util.ToolCallHolder;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.AgentSubflowMessages;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
@@ -101,6 +103,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.assertj.core.groups.Tuple;
 import org.jspecify.annotations.Nullable;
@@ -108,6 +111,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -142,6 +147,7 @@ import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.function.FunctionToolCallback;
 
 /**
  * @author Ivica Cardic
@@ -2743,6 +2749,7 @@ class AbstractAiAgentChatActionTest {
               ]
             }
             """;
+        private static final String REQUEST_APPROVAL_TOOL_NAME = "APPROVAL_REQUEST_APPROVAL";
         private static final String SECOND_GATED_TOOL_NAME = "EMAIL_SEND";
 
         private static final Map<String, ComponentConnection> TEST_RUN_CONNECTIONS = Map.of(
@@ -3627,6 +3634,90 @@ class AbstractAiAgentChatActionTest {
             assertThat(getText(chatResponse)).isEqualTo("done");
             assertThat(suspendReference.get()).isNull();
             assertThat(getLastToolResult(chatModel)).isEqualTo("{\"answer\":\"Alpha\"}");
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "true, ship it", "false, not now"
+        })
+        void testDecisionAndCommentResumeTheRequestApprovalTool(boolean approved, String comment) throws Exception {
+            stubRequestApprovalTool();
+
+            ScriptedToolCallChatModel chatModel = stubTestRunModel(
+                new AssistantMessage.ToolCall(
+                    "call-1", "function", REQUEST_APPROVAL_TOOL_NAME, "{\"formTitle\":\"Refund order 42\"}"));
+
+            ActionContext.Suspend suspend = pauseTestRun(createRequestApprovalExtensions());
+
+            assertThat(getInteraction(suspend))
+                .containsEntry("type", "approval_request")
+                .containsEntry("formTitle", "Refund order 42")
+                .doesNotContainKey("toolName");
+
+            AtomicReference<ActionContext.@Nullable Suspend> suspendReference = new AtomicReference<>();
+
+            ChatResponse chatResponse = resumeTestRun(
+                createRequestApprovalExtensions(), suspend, Map.of("approved", approved, "comment", comment),
+                suspendReference);
+
+            Map<String, ?> toolResult = JsonUtils.readMap(getLastToolResult(chatModel));
+
+            assertThat(getText(chatResponse)).isEqualTo("done");
+            assertThat(suspendReference.get()).isNull();
+            assertThat(toolResult).isEqualTo(Map.of("approved", approved, "comment", comment));
+        }
+
+        private void stubRequestApprovalTool() throws Exception {
+            ClusterElementDefinition<MultipleConnectionsToolFunction> requestApprovalToolDefinition =
+                RequestApprovalApprovalTool.of(clusterElementDefinitionService);
+
+            MultipleConnectionsToolFunction requestApprovalToolFunction = requestApprovalToolDefinition.getElement();
+
+            when(clusterElementDefinitionService.getClusterElement("approval", 1, "requestApproval"))
+                .thenReturn(requestApprovalToolFunction);
+            when(aiAgentToolFacade.getFunctionToolCallback(any(), anyMap(), isNull(), any())).thenAnswer(
+                invocation -> createRequestApprovalToolCallback(
+                    requestApprovalToolFunction, invocation.getArgument(3)));
+        }
+
+        private static ToolCallback createRequestApprovalToolCallback(
+            MultipleConnectionsToolFunction requestApprovalToolFunction, ActionContext actionContext) {
+
+            ClusterElementContextAware clusterElementContext = mock(ClusterElementContextAware.class);
+
+            lenient().when(clusterElementContext.isEditorEnvironment())
+                .thenReturn(true);
+            lenient().when(clusterElementContext.toActionContext("approval", 1, "requestApproval", null))
+                .thenReturn(actionContext);
+
+            Function<Map<String, Object>, Object> toolFunction = request -> {
+                try {
+                    return requestApprovalToolFunction.apply(
+                        ParametersFactory.create(request), ParametersFactory.create(Map.of()),
+                        ParametersFactory.create(Map.of()), Map.of(), clusterElementContext);
+                } catch (Exception exception) {
+                    throw new IllegalStateException(exception);
+                }
+            };
+
+            return FunctionToolCallback.builder(REQUEST_APPROVAL_TOOL_NAME, toolFunction)
+                .description("Request an approval")
+                .inputType(Map.class)
+                .build();
+        }
+
+        private static Parameters createRequestApprovalExtensions() {
+            return ParametersFactory.create(
+                Map.of(
+                    "clusterElements",
+                    Map.of(
+                        "model", buildModelClusterElement(),
+                        "tools",
+                        List.of(
+                            Map.of(
+                                "name", "requestApproval_1",
+                                "type", "approval/v1/requestApproval",
+                                "parameters", Map.of())))));
         }
 
         private ScriptedToolCallChatModel stubTestRunModel(AssistantMessage.ToolCall... toolCalls) throws Exception {
