@@ -34,6 +34,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.function.Function;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
@@ -209,12 +210,16 @@ public class AiAgentToolFacade extends AbstractToolFacade {
         Function<Map<String, Object>, Object> toolFunction) {
 
         return request -> {
+            Thread thread = Thread.currentThread();
+
+            if (thread.isInterrupted()) {
+                throw new CancellationException("The tool was not run, because the agent was stopped.");
+            }
+
             try {
                 return toolFunction.apply(request);
             } catch (RuntimeException exception) {
                 if (ExceptionUtils.indexOfType(exception, InterruptedException.class) != -1) {
-                    Thread thread = Thread.currentThread();
-
                     thread.interrupt();
                 }
 

@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -45,6 +46,7 @@ import com.bytechef.platform.configuration.domain.ClusterElement;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -231,6 +233,25 @@ class AiAgentToolFacadeTest {
 
         assertThatThrownBy(() -> toolCallback.call("{}")).isInstanceOf(ToolExecutionException.class);
         assertThat(Thread.interrupted()).isTrue();
+    }
+
+    @Test
+    void testAToolDoesNotRunOnAnInterruptedThread() {
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            createClusterElement(Map.of()), mock(ComponentConnection.class), mock(ActionContext.class));
+
+        Thread thread = Thread.currentThread();
+
+        thread.interrupt();
+
+        try {
+            assertThatThrownBy(() -> toolCallback.call("{}")).hasRootCauseInstanceOf(CancellationException.class);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        verify(clusterElementDefinitionService, never()).executeTool(
+            any(), anyInt(), any(), anyMap(), any(ComponentConnection.class), any(), any(), anyBoolean());
     }
 
     @Test
