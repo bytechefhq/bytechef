@@ -62,10 +62,10 @@ const WorkflowTemplate = ({fromInternalFlow, source}: WorkflowTemplateProps) => 
     const {data: project} = useGetProjectQuery(projectId ? +projectId : 0, undefined, !!projectId);
 
     const importWorkflowTemplateMutation = useImportWorkflowTemplateMutation({
-        onSuccess: ({importWorkflowTemplate}) => {
+        onSuccess: ({importWorkflowTemplate}, {projectId: importedProjectId}) => {
             captureProjectWorkflowCreatedFromTemplate();
 
-            void navigate(`/automation/projects/${selectedProjectId}/project-workflows/${importWorkflowTemplate}`);
+            void navigate(`/automation/projects/${importedProjectId}/project-workflows/${importWorkflowTemplate}`);
         },
     });
 
@@ -150,6 +150,7 @@ const WorkflowTemplate = ({fromInternalFlow, source}: WorkflowTemplateProps) => 
                         <div className="flex items-center gap-2">
                             <div className="flex-1">
                                 <ProjectsComboBox
+                                    disabled={importPending}
                                     onChange={handleOnChange}
                                     value={selectedProjectId ? +selectedProjectId : undefined}
                                 />
@@ -161,6 +162,7 @@ const WorkflowTemplate = ({fromInternalFlow, source}: WorkflowTemplateProps) => 
                                 triggerNode={
                                     <Button
                                         aria-label="Create Project"
+                                        disabled={importPending}
                                         icon={<PlusIcon />}
                                         size="icon"
                                         title="Create project"
