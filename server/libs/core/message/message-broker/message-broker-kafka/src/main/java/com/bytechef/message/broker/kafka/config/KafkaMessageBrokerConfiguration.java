@@ -26,6 +26,7 @@ import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.kafka.autoconfigure.KafkaConfigBuilder;
 import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -81,7 +82,9 @@ public class KafkaMessageBrokerConfiguration {
 
     @Bean
     Map<String, Object> producerConfigs(KafkaProperties kafkaProperties) {
-        Map<String, Object> props = kafkaProperties.buildProducerProperties();
+        Map<String, Object> props = KafkaConfigBuilder.of(kafkaProperties)
+            .producer()
+            .build();
 
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, JsonValueSerializer.class);
@@ -91,9 +94,9 @@ public class KafkaMessageBrokerConfiguration {
 
     @Bean
     Map<String, Object> consumerConfigs(KafkaProperties kafkaProperties) {
-        Map<String, Object> props = kafkaProperties.buildConsumerProperties();
-
-        return props;
+        return KafkaConfigBuilder.of(kafkaProperties)
+            .consumer()
+            .build();
     }
 
     @Bean
