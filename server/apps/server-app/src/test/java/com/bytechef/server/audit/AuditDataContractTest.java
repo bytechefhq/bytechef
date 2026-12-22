@@ -142,6 +142,7 @@ class AuditDataContractTest {
         Map.entry("AiAgentFacadeImpl.restoreProjectAgent", RECORDED_BY_CALLER),
         Map.entry("AiAgentFacadeImpl.restoreProjectAgents", RECORDED_BY_CALLER),
         Map.entry("AiAgentTestFacadeImpl.executeAiAgentAction", EDITOR_TEST),
+        Map.entry("AiAgentTestFacadeImpl.startAiAgentTest", EDITOR_TEST),
         Map.entry("AiHubChatArtifactFacadeImpl.deleteArtifact", CHAT_ARTIFACT),
         Map.entry("AiHubChatArtifactFacadeImpl.recordReferencedArtifact", CHAT_ARTIFACT),
         Map.entry("AiHubChatFacadeImpl.attachTurn", CHAT_TURN),
