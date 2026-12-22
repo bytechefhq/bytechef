@@ -47,7 +47,13 @@ vi.mock('@/shared/queries/platform/oauth2.queries', () => ({
 }));
 
 vi.mock('@/pages/platform/workflow-editor/components/properties/Properties', () => ({
-    default: ({control, properties}: {control: Control; properties?: Array<{name: string; required?: boolean}>}) => (
+    default: ({
+        control,
+        properties,
+    }: {
+        control: Control;
+        properties?: Array<{name: string; required?: boolean; type?: string}>;
+    }) => (
         <div data-testid="connection-properties">
             {properties?.map((property) => (
                 <span data-testid={`connection-property-${property.name}`} key={`marker-${property.name}`} />
@@ -62,6 +68,17 @@ vi.mock('@/pages/platform/workflow-editor/components/properties/Properties', () 
                         name={`parameters.${property.name}`}
                         render={() => <></>}
                         rules={{required: true}}
+                    />
+                ))}
+
+            {properties
+                ?.filter((property) => property.type === 'STRING')
+                .map((property) => (
+                    <Controller
+                        control={control}
+                        key={`input-${property.name}`}
+                        name={`parameters.${property.name}`}
+                        render={({field}) => <input aria-label={property.name} {...field} value={field.value ?? ''} />}
                     />
                 ))}
         </div>
@@ -603,6 +620,8 @@ describe('ConnectionDialog', () => {
         it('saves only the connection property values with the name and tags', async () => {
             const {updateConnectionMutate} = renderPropertiesDialog({connectionPropertiesEditable: true});
 
+            fireEvent.change(screen.getByLabelText('baseUri'), {target: {value: 'https://new.example.com'}});
+
             await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
             await waitFor(() => {
@@ -610,11 +629,39 @@ describe('ConnectionDialog', () => {
                     expect.objectContaining({
                         id: 9,
                         name: 'HTTP',
-                        parameters: {baseUri: 'https://old.example.com'},
+                        parameters: {baseUri: 'https://new.example.com'},
                         version: 3,
                     })
                 );
             });
+        });
+
+        it('saves a cleared connection property', async () => {
+            const {updateConnectionMutate} = renderPropertiesDialog({connectionPropertiesEditable: true});
+
+            fireEvent.change(screen.getByLabelText('baseUri'), {target: {value: ''}});
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+            await waitFor(() => {
+                expect(updateConnectionMutate).toHaveBeenCalledWith(
+                    expect.objectContaining({parameters: {baseUri: ''}})
+                );
+            });
+        });
+
+        it('saves no parameters when only the name changes', async () => {
+            const {updateConnectionMutate} = renderPropertiesDialog({connectionPropertiesEditable: true});
+
+            fireEvent.change(screen.getByLabelText(/^Name/), {target: {value: 'Renamed'}});
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+            await waitFor(() => {
+                expect(updateConnectionMutate).toHaveBeenCalledWith(expect.objectContaining({name: 'Renamed'}));
+            });
+
+            expect(updateConnectionMutate.mock.calls[0][0]).not.toHaveProperty('parameters');
         });
 
         it('saves no parameters while the connection definition is still loading', async () => {
@@ -1811,6 +1858,89 @@ describe('ConnectionDialog', () => {
             });
 
             expect(screen.getByDisplayValue('AWS Secrets Manager')).toBeDisabled();
+        });
+
+        describe('updating the credentials of a connection in a read-only store', () => {
+            const renderCredentialsDialog = (readOnly: boolean) => {
+                const credentialsMutateAsync = vi.fn().mockResolvedValue(undefined);
+
+                mockCredentialStores({
+                    data: {
+                        connectionCredentialStores: [
+                            {readOnly: false, type: 'DATABASE'},
+                            {readOnly, type: 'HASHICORP_VAULT'},
+                        ],
+                    },
+                    isLoading: false,
+                });
+
+                vi.mocked(useGetConnectionDefinitionQuery).mockReturnValue({
+                    data: {
+                        authorizations: [
+                            {
+                                properties: [{name: 'token', required: true, type: 'STRING'}],
+                                type: 'BEARER_TOKEN',
+                            },
+                        ],
+                    },
+                    error: null,
+                    isLoading: false,
+                } as never);
+
+                renderDialog({
+                    connection: {
+                        authorizationType: 'BEARER_TOKEN',
+                        componentName: 'acme',
+                        connectionVersion: 1,
+                        credentialStatus: 'INVALID',
+                        credentialStoreType: 'HASHICORP_VAULT',
+                        environmentId: 0,
+                        id: 42,
+                        name: 'Acme',
+                        tags: [],
+                        version: 5,
+                    } as never,
+                    useCreateConnectionMutation: undefined,
+                    useUpdateConnectionCredentialsMutation: (() => ({
+                        isPending: false,
+                        mutateAsync: credentialsMutateAsync,
+                        reset: vi.fn(),
+                    })) as never,
+                    useUpdateConnectionMutation: (() => ({
+                        isPending: false,
+                        mutate: vi.fn(),
+                        reset: vi.fn(),
+                    })) as never,
+                });
+
+                return {credentialsMutateAsync};
+            };
+
+            it.each([PlatformType.AUTOMATION, PlatformType.EMBEDDED])(
+                'reads the credentials from the store again on platform type %s',
+                async (platformType) => {
+                    usePlatformTypeStore.setState({currentType: platformType});
+
+                    const {credentialsMutateAsync} = renderCredentialsDialog(true);
+
+                    expect(await screen.findByText(/Change the secret in HashiCorp Vault/)).toBeInTheDocument();
+                    expect(screen.queryByLabelText('token')).not.toBeInTheDocument();
+
+                    await userEvent.click(screen.getByRole('button', {name: 'Reload credentials'}));
+
+                    await waitFor(() => {
+                        expect(credentialsMutateAsync).toHaveBeenCalledWith({id: 42, parameters: {}, version: 5});
+                    });
+                }
+            );
+
+            it('asks for new credentials when the store is writable', async () => {
+                renderCredentialsDialog(false);
+
+                expect(await screen.findByLabelText('token')).toBeInTheDocument();
+                expect(screen.getByRole('button', {name: 'Update credentials'})).toBeInTheDocument();
+                expect(screen.queryByText(/Change the secret in HashiCorp Vault/)).not.toBeInTheDocument();
+            });
         });
 
         it('shows why registering an existing credential failed', () => {
