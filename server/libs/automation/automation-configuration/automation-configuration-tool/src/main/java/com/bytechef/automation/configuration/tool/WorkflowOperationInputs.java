@@ -21,15 +21,21 @@ import com.bytechef.platform.configuration.facade.WorkflowEditFacade.DeleteParam
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.SetParameters;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.WorkflowOperation;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
  */
 final class WorkflowOperationInputs {
+
+    private static final Pattern ARRAY_INDEX_PATTERN = Pattern.compile("\\[\\d+]");
 
     private WorkflowOperationInputs() {
     }
@@ -42,6 +48,31 @@ final class WorkflowOperationInputs {
         }
 
         return workflowOperations;
+    }
+
+    static List<String> getNodesWithArrayIndex(List<WorkflowOperationInput> workflowOperationInputs) {
+        return workflowOperationInputs.stream()
+            .filter(Objects::nonNull)
+            .filter(WorkflowOperationInputs::hasArrayIndex)
+            .map(WorkflowOperationInput::node)
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
+    }
+
+    private static boolean hasArrayIndex(WorkflowOperationInput workflowOperationInput) {
+        Map<String, Object> values = workflowOperationInput.values();
+        List<String> paths = workflowOperationInput.paths();
+
+        return hasArrayIndex(values == null ? Set.of() : values.keySet()) ||
+            hasArrayIndex(paths == null ? List.of() : paths);
+    }
+
+    private static boolean hasArrayIndex(Collection<String> paths) {
+        return paths.stream()
+            .filter(Objects::nonNull)
+            .map(ARRAY_INDEX_PATTERN::matcher)
+            .anyMatch(Matcher::find);
     }
 
     private static WorkflowOperation toOperation(int index, @Nullable WorkflowOperationInput workflowOperationInput) {

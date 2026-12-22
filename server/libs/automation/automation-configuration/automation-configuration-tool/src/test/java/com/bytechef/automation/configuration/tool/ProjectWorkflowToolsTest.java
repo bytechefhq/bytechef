@@ -1774,6 +1774,27 @@ class ProjectWorkflowToolsTest {
         }
 
         @Test
+        void testUpdateWorkflowAsksToReadTheNodesAgainWhenAStalePathHasAnIndex() {
+            List<WorkflowOperationInput> workflowOperationInputs = List.of(
+                new WorkflowOperationInput(WorkflowOperationType.SET_PARAMETERS, "gmail_1", Map.of("to", "x"), null),
+                new WorkflowOperationInput(
+                    WorkflowOperationType.SET_PARAMETERS, "http_1", Map.of("rows[1].id", 7), null),
+                new WorkflowOperationInput(
+                    WorkflowOperationType.DELETE_PARAMETERS, "slack_1", null, List.of("attachments[0]")));
+
+            assertThatCode(
+                () -> tools().updateWorkflow("wf-uuid-2", null, 2, workflowOperationInputs, toolContext))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasMessage(
+                        "Workflow wf-uuid-2 was modified after version 2 was read (current version 3), so nothing " +
+                            "was written. Read http_1, slack_1 again with getWorkflow and nodeNames before you send " +
+                            "the operations with version 3: an index in a path, such as [0], may now mean another " +
+                            "item.");
+
+            verifyNothingSaved();
+        }
+
+        @Test
         void testUpdateWorkflowRefusesAStaleVersionOfOperations() {
             assertThatCode(() -> tools().updateWorkflow("wf-uuid-2", null, 2, OPERATIONS, toolContext))
                 .isInstanceOf(ExecutionException.class)
