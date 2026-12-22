@@ -141,6 +141,15 @@ class WorkflowEditorAgentConfigurationTest {
     }
 
     @Test
+    void testWorkflowEditorAskPromptReadsNodesInsteadOfTheWholeDefinition() throws IOException {
+        Resource resource = new ClassPathResource("prompt_workflow_editor_ask.txt");
+
+        assertThat(resource.getContentAsString(StandardCharsets.UTF_8))
+            .contains("The outline in your context", "getWorkflow(workflowId, nodeNames=[...])")
+            .doesNotContain("Mandatory Tools");
+    }
+
+    @Test
     void testBuildWorkflowSubAgentPromptChangesParametersWithOperations() {
         String prompt = newPromptConfiguration().buildWorkflowSubAgentSystemPrompt(true);
 
