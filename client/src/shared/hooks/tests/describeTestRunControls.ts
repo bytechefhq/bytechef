@@ -23,6 +23,19 @@ const FIRST_JOB_ID = '9007199254740993';
 const PERSISTED_JOB_ID_KEY = 'bytechef.workflow-test-run.workflow-1:1';
 const SECOND_JOB_ID = '9007199254740995';
 
+const SWITCHES: [string, string, () => void][] = [
+    [
+        'workflow',
+        'bytechef.workflow-test-run.workflow-2:1',
+        () => useWorkflowDataStore.setState({workflow: {id: 'workflow-2', nodeNames: []}}),
+    ],
+    [
+        'environment',
+        'bytechef.workflow-test-run.workflow-1:2',
+        () => environmentStore.setState({currentEnvironmentId: 2}),
+    ],
+];
+
 const getStopUrl = (jobId: string) => `${BASE_PATH}/workflow-tests/${jobId}/stop`;
 
 export const describeTestRunControls = (renderRunControls: () => RenderedRunControlsI) =>
@@ -137,6 +150,87 @@ export const describeTestRunControls = (renderRunControls: () => RenderedRunCont
 
             expect(server.stoppedUrls).toEqual([getStopUrl(FIRST_JOB_ID), getStopUrl(SECOND_JOB_ID)]);
             expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
+        });
+
+        it.each(SWITCHES)(
+            'switching the %s before the start stops the run once its id is known',
+            async (_, nextJobIdKey, switchTo) => {
+                const runControls = renderRunControls();
+
+                await clickRun(runControls);
+                await act(async () => switchTo());
+
+                expect(isRunning(runControls)).toBe(false);
+
+                await act(async () => {
+                    server.send('start', {jobId: FIRST_JOB_ID});
+                    server.send('result', {job: {status: 'COMPLETED'}});
+                });
+
+                await waitFor(() => expect(server.stoppedUrls).toEqual([getStopUrl(FIRST_JOB_ID)]));
+                expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
+                expect(localStorage.getItem(nextJobIdKey)).toBeNull();
+                expect(useWorkflowEditorStore.getState()).toMatchObject({
+                    workflowTestExecution: undefined,
+                    workflowTestNodeStates: {},
+                });
+            }
+        );
+
+        it.each(SWITCHES)(
+            'switching the %s attaches to the run that works there',
+            async (_, nextJobIdKey, switchTo) => {
+                localStorage.setItem(nextJobIdKey, SECOND_JOB_ID);
+
+                const runControls = renderRunControls();
+
+                await clickRun(runControls);
+                await act(async () => switchTo());
+
+                expect(server.streamRequests).toHaveLength(2);
+                expect(server.streamRequests[1].url).toBe(`${BASE_PATH}/workflow-tests/${SECOND_JOB_ID}/attach`);
+                expect(isRunning(runControls)).toBe(true);
+
+                await act(async () => server.send('start', {jobId: FIRST_JOB_ID}, 0));
+
+                await waitFor(() => expect(server.stoppedUrls).toEqual([getStopUrl(FIRST_JOB_ID)]));
+                expect(server.streamRequests[1].disconnected).toBeUndefined();
+                expect(localStorage.getItem(nextJobIdKey)).toBe(SECOND_JOB_ID);
+                expect(isRunning(runControls)).toBe(true);
+            }
+        );
+
+        it.each(SWITCHES)(
+            'switching the %s drops a run that has started and keeps its id',
+            async (_, key, switchTo) => {
+                const runControls = renderRunControls();
+
+                await clickRun(runControls);
+                await act(async () => server.send('start', {jobId: FIRST_JOB_ID}));
+                await waitFor(() => expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID));
+
+                await act(async () => switchTo());
+
+                expect(server.streamRequests[0].disconnected).toBe(true);
+                expect(server.stoppedUrls).toEqual([]);
+                expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID);
+                expect(localStorage.getItem(key)).toBeNull();
+                expect(isRunning(runControls)).toBe(false);
+            }
+        );
+
+        it.each(SWITCHES)('switching the %s drops a run that the page attached to', async (_, key, switchTo) => {
+            localStorage.setItem(PERSISTED_JOB_ID_KEY, FIRST_JOB_ID);
+
+            const runControls = renderRunControls();
+
+            await waitFor(() => expect(server.streamRequests).toHaveLength(1));
+            await act(async () => switchTo());
+
+            expect(server.streamRequests[0].disconnected).toBe(true);
+            expect(server.stoppedUrls).toEqual([]);
+            expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID);
+            expect(isRunning(runControls)).toBe(false);
         });
 
         it('leaving before the start stops the run once its id is known', async () => {

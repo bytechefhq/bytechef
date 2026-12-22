@@ -105,6 +105,7 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
 
             setJobId(null);
         },
+        onRunDropped: () => setJobId(null),
         onStart: (jobId) => setJobId(jobId),
         workflowId: workflow.id!,
     });

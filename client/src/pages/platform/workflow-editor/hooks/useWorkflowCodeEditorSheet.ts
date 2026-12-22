@@ -117,6 +117,10 @@ const useWorkflowCodeEditorSheet = ({
             setJobId(null);
             setShowBottomPanelOpen(true);
         },
+        onRunDropped: () => {
+            setWorkflowIsRunning(false);
+            setJobId(null);
+        },
         onStart: (jobId) => setJobId(jobId),
         workflowId: workflow.id!,
     });

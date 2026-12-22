@@ -83,6 +83,7 @@ export const useIntegrationHeader = ({bottomResizablePanelRef, integrationId}: U
 
             setJobId(null);
         },
+        onRunDropped: () => setJobId(null),
         onStart: (jobId) => setJobId(jobId),
         workflowId: workflow.id!,
     });

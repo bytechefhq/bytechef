@@ -794,6 +794,16 @@ describe('WorkflowTestChatRuntimeProvider', () => {
                 expect(server.stoppedUrls).toHaveLength(1);
             });
 
+            it('ends in the chat when the environment is switched', async () => {
+                await startWorkingRun();
+
+                await act(async () => environmentStore.setState({currentEnvironmentId: 2}));
+
+                expect(server.streamRequests[0].disconnected).toBe(true);
+                expect(getRuntimeOptions().isRunning).toBe(false);
+                expect(server.stoppedUrls).toEqual([]);
+            });
+
             it('is not running after a reset', async () => {
                 const {providerRef} = await startWorkingRun();
 
