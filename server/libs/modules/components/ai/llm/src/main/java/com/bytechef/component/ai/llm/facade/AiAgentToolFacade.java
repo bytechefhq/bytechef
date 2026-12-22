@@ -34,10 +34,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CancellationException;
 import java.util.function.Function;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.function.FunctionToolCallback;
@@ -159,7 +157,7 @@ public class AiAgentToolFacade extends AbstractToolFacade {
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> parameters,
         @Nullable ComponentConnection componentConnection, ActionContext context) {
 
-        return restoringInterrupt(request -> {
+        return request -> {
             Map<String, Object> toolParameters = resolveToolParameters(parameters, request);
 
             if (context instanceof ActionContextAware actionContextAware) {
@@ -171,7 +169,7 @@ public class AiAgentToolFacade extends AbstractToolFacade {
             return clusterElementDefinitionService.executeTool(
                 componentName, componentVersion, clusterElementName, toolParameters, componentConnection, null, null,
                 context.isEditorEnvironment());
-        });
+        };
     }
 
     private Function<Map<String, Object>, Object> getMultipleConnectionsToolCallbackFunction(
@@ -179,7 +177,7 @@ public class AiAgentToolFacade extends AbstractToolFacade {
         Map<String, ?> extensions, Map<String, ComponentConnection> componentConnections,
         @Nullable String subagentConversationId, ActionContext context) {
 
-        return restoringInterrupt(request -> {
+        return request -> {
             Map<String, Object> toolParameters = new HashMap<>(resolveToolParameters(parameters, request));
 
             if (subagentConversationId != null) {
@@ -195,7 +193,7 @@ public class AiAgentToolFacade extends AbstractToolFacade {
             return clusterElementDefinitionService.executeTool(
                 componentName, componentVersion, clusterElementName, toolParameters, extensions, componentConnections,
                 null, null, context.isEditorEnvironment());
-        });
+        };
     }
 
     private static Map<String, Object> removeSubagentConversationId(Map<String, Object> request) {
@@ -204,27 +202,5 @@ public class AiAgentToolFacade extends AbstractToolFacade {
         modelRequest.remove(SUBAGENT_CONVERSATION_ID);
 
         return modelRequest;
-    }
-
-    private static Function<Map<String, Object>, Object> restoringInterrupt(
-        Function<Map<String, Object>, Object> toolFunction) {
-
-        return request -> {
-            Thread thread = Thread.currentThread();
-
-            if (thread.isInterrupted()) {
-                throw new CancellationException("The tool was not run, because the agent was stopped.");
-            }
-
-            try {
-                return toolFunction.apply(request);
-            } catch (RuntimeException exception) {
-                if (ExceptionUtils.indexOfType(exception, InterruptedException.class) != -1) {
-                    thread.interrupt();
-                }
-
-                throw exception;
-            }
-        };
     }
 }

@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -45,9 +46,13 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -84,7 +89,7 @@ class ClusterElementToolCallbacksTest {
         List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
             clusterElement("aiAgentUtils/v1/grepTool", "grepTool_1"), Map.of(), mock(ActionContext.class));
 
-        assertThat(toolCallbacks).containsExactly(providerToolCallback);
+        assertDelegatesTo(toolCallbacks, providerToolCallback);
 
         verifyNoInteractions(aiAgentToolFacade);
     }
@@ -104,7 +109,7 @@ class ClusterElementToolCallbacksTest {
         List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
             clusterElement("aiAgentUtils/v1/taskTool", "taskTool_1"), Map.of(), mock(ActionContext.class));
 
-        assertThat(toolCallbacks).containsExactly(providerToolCallback);
+        assertDelegatesTo(toolCallbacks, providerToolCallback);
 
         verifyNoInteractions(aiAgentToolFacade);
     }
@@ -124,7 +129,7 @@ class ClusterElementToolCallbacksTest {
             clusterElement("aiAgentUtils/v1/createAiSkill", "createAiSkill_1"),
             Map.of("createAiSkill_1", mock(ComponentConnection.class)), mock(ActionContext.class));
 
-        assertThat(toolCallbacks).containsExactly(facadeToolCallback);
+        assertDelegatesTo(toolCallbacks, facadeToolCallback);
     }
 
     @Test
@@ -377,6 +382,106 @@ class ClusterElementToolCallbacksTest {
         assertThat(toolCallback.call("{}")).isEqualTo("search result for {}");
     }
 
+    @Test
+    void testAProviderToolDoesNotRunOnAnInterruptedThread() {
+        for (ClusterElementToolCallbacks currentToolCallbacks : createWithAndWithoutEnforcers()) {
+            CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider("search");
+
+            mockProvider(closeableToolCallbackProvider);
+
+            ToolCallback toolCallback = currentToolCallbacks
+                .buildNonSuspending(
+                    clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContextAware.class))
+                .getFirst();
+
+            Thread thread = Thread.currentThread();
+
+            thread.interrupt();
+
+            try {
+                assertThatThrownBy(() -> toolCallback.call("{}")).isInstanceOf(CancellationException.class);
+            } finally {
+                assertThat(Thread.interrupted()).isTrue();
+            }
+
+            assertThat(closeableToolCallbackProvider.callCount).hasValue(0);
+        }
+    }
+
+    @Test
+    void testAnInterruptedToolEndsTheCallAndKeepsTheInterrupt() {
+        for (ClusterElementToolCallbacks currentToolCallbacks : createWithAndWithoutEnforcers()) {
+            ToolCallback toolCallback = buildFacadeTool(currentToolCallbacks, toolInput -> {
+                throw new IllegalStateException("Unable to execute HTTP request", new InterruptedException());
+            });
+
+            try {
+                assertThatThrownBy(() -> toolCallback.call("{}")).isInstanceOf(CancellationException.class);
+            } finally {
+                assertThat(Thread.interrupted()).isTrue();
+            }
+        }
+    }
+
+    @Test
+    void testAToolThatReturnsAfterAnInterruptEndsTheCall() {
+        for (ClusterElementToolCallbacks currentToolCallbacks : createWithAndWithoutEnforcers()) {
+            ToolCallback toolCallback = buildFacadeTool(currentToolCallbacks, toolInput -> {
+                Thread thread = Thread.currentThread();
+
+                thread.interrupt();
+
+                return "cut short";
+            });
+
+            try {
+                assertThatThrownBy(() -> toolCallback.call("{}")).isInstanceOf(CancellationException.class);
+            } finally {
+                assertThat(Thread.interrupted()).isTrue();
+            }
+        }
+    }
+
+    @Test
+    void testAFailedToolDoesNotInterruptTheThread() {
+        for (ClusterElementToolCallbacks currentToolCallbacks : createWithAndWithoutEnforcers()) {
+            ToolCallback toolCallback = buildFacadeTool(currentToolCallbacks, toolInput -> {
+                throw new IllegalStateException("Unable to execute HTTP request", new IOException());
+            });
+
+            assertThatThrownBy(() -> toolCallback.call("{}")).isInstanceOf(IllegalStateException.class);
+            assertThat(Thread.interrupted()).isFalse();
+        }
+    }
+
+    @Test
+    void testAToolOfAStoppedAgentDoesNotRun() throws Exception {
+        for (ClusterElementToolCallbacks currentToolCallbacks : createWithAndWithoutEnforcers()) {
+            AtomicInteger callCount = new AtomicInteger();
+            AtomicReference<AgentStopSignal> agentStopSignalReference = new AtomicReference<>();
+
+            ToolCallback toolCallback = AgentStopSignal.callAgentTurn(() -> {
+                agentStopSignalReference.set(AgentStopSignal.fetchCurrent());
+
+                return buildFacadeTool(currentToolCallbacks, toolInput -> "result" + callCount.incrementAndGet());
+            });
+
+            assertThat(toolCallback.call("{}")).isEqualTo("result1");
+
+            AgentStopSignal agentStopSignal = agentStopSignalReference.get();
+
+            agentStopSignal.stop();
+
+            try {
+                assertThatThrownBy(() -> toolCallback.call("{}")).isInstanceOf(CancellationException.class);
+            } finally {
+                assertThat(Thread.interrupted()).isTrue();
+            }
+
+            assertThat(callCount).hasValue(1);
+        }
+    }
+
     private List<ClusterElementToolCallbacks> createWithAndWithoutEnforcers() {
         return List.of(
             clusterElementToolCallbacks,
@@ -625,6 +730,54 @@ class ClusterElementToolCallbacksTest {
         assertThat(toolCall.jobId()).isEqualTo(11L);
         assertThat(toolCall.taskExecutionId()).isEqualTo(7L);
         assertThat(toolCall.approvedBy()).isEqualTo("@jane");
+    }
+
+    private static void assertDelegatesTo(List<ToolCallback> toolCallbacks, ToolCallback expectedToolCallback) {
+        when(expectedToolCallback.call("{}")).thenReturn("result");
+
+        assertThat(toolCallbacks).hasSize(1);
+
+        ToolCallback toolCallback = toolCallbacks.getFirst();
+
+        assertThat(toolCallback.call("{}")).isEqualTo("result");
+    }
+
+    private static ToolCallback createToolCallback(UnaryOperator<String> toolFunction) {
+        ToolDefinition toolDefinition = ToolDefinition.builder()
+            .name("search")
+            .description("search")
+            .inputSchema("{}")
+            .build();
+
+        return new ToolCallback() {
+
+            @Override
+            public ToolDefinition getToolDefinition() {
+                return toolDefinition;
+            }
+
+            @Override
+            public String call(String toolInput) {
+                return toolFunction.apply(toolInput);
+            }
+        };
+    }
+
+    private ToolCallback buildFacadeTool(
+        ClusterElementToolCallbacks currentToolCallbacks, UnaryOperator<String> toolFunction) {
+
+        ToolCallback facadeToolCallback = createToolCallback(toolFunction);
+
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(new Object());
+        when(aiAgentToolFacade.getFunctionToolCallback(
+            any(ClusterElement.class), nullable(ComponentConnection.class), any(ActionContext.class)))
+                .thenReturn(facadeToolCallback);
+
+        return currentToolCallbacks
+            .buildNonSuspending(
+                clusterElement("slack/v1/sendMessage", "slack_1"), Map.of(), mock(ActionContextAware.class))
+            .getFirst();
     }
 
     private static ClusterElement clusterElement(String type, String workflowNodeName) {

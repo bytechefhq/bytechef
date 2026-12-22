@@ -102,6 +102,10 @@ public class ClusterElementToolCallbacks {
                 .toList();
         }
 
+        toolCallbacks = toolCallbacks.stream()
+            .map(ClusterElementToolCallbacks::toStopAwareToolCallback)
+            .toList();
+
         if (componentRuleEnforcers.isEmpty()) {
             return toolCallbacks;
         }
@@ -223,6 +227,16 @@ public class ClusterElementToolCallbacks {
         } finally {
             closeQuietly(autoCloseable, context);
         }
+    }
+
+    private static ToolCallback toStopAwareToolCallback(ToolCallback toolCallback) {
+        ToolCallback unwrapped = DelegatingToolCallback.unwrap(toolCallback);
+
+        if (unwrapped instanceof StopAwareToolCallback || unwrapped instanceof RuleEnforcingToolCallback) {
+            return toolCallback;
+        }
+
+        return new StopAwareToolCallback(toolCallback);
     }
 
     private static void closeQuietly(AutoCloseable autoCloseable, ActionContext context) {
