@@ -6,7 +6,11 @@ import {act, renderHook} from '@testing-library/react';
 import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {UseTestRunInteractionsPropsI, useTestRunInteractions} from '../useTestRunInteractions';
+import {
+    UseTestRunInteractionsPropsI,
+    UseTestRunInteractionsResultI,
+    useTestRunInteractions,
+} from '../useTestRunInteractions';
 
 const hoisted = vi.hoisted(() => ({
     stopWorkflowTest: vi.fn(),
@@ -740,6 +744,71 @@ describe('useTestRunInteractions', () => {
 
             expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
             expect(toast.error).toHaveBeenCalledOnce();
+        });
+
+        describe('after a stop request failed', () => {
+            beforeEach(() => {
+                vi.spyOn(console, 'error').mockImplementation(() => {});
+
+                stopRun.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+            });
+
+            it.each([
+                [
+                    'a paused run',
+                    (interactions: UseTestRunInteractionsResultI) => {
+                        interactions.eventHandlers.approval_request(APPROVAL_EVENT);
+                    },
+                ],
+                [
+                    'a working run',
+                    (interactions: UseTestRunInteractionsResultI) => {
+                        interactions.onRunStarted({jobId: JOB_ID});
+                    },
+                ],
+            ])('stops %s again with the next reset, until the stop succeeds', async (_, startRun) => {
+                const {result} = renderInteractions();
+
+                act(() => startRun(result.current));
+
+                await act(async () => result.current.reset());
+
+                expect(stopRun.mock.calls).toEqual([[JOB_ID]]);
+
+                await act(async () => result.current.reset());
+                await act(async () => result.current.reset());
+
+                expect(stopRun.mock.calls).toEqual([[JOB_ID], [JOB_ID]]);
+            });
+
+            it('stops a run that started after its chat was reset again with the next reset', async () => {
+                const {result} = renderInteractions();
+
+                act(() => result.current.startRun({url: '/run'}));
+
+                const {onAbandonedStart} = setStreamRequest.mock.lastCall![0];
+
+                act(() => result.current.reset());
+
+                await act(async () => onAbandonedStart({jobId: JOB_ID}));
+                await act(async () => result.current.reset());
+
+                expect(stopRun.mock.calls).toEqual([[JOB_ID], [JOB_ID]]);
+            });
+
+            it('stops the failed run and the next one', async () => {
+                const {result} = renderInteractions();
+
+                act(() => result.current.onRunStarted({jobId: JOB_ID}));
+
+                await act(async () => result.current.reset());
+
+                act(() => result.current.onRunStarted({jobId: 'job-2'}));
+
+                await act(async () => result.current.reset());
+
+                expect(stopRun.mock.calls).toEqual([[JOB_ID], [JOB_ID], ['job-2']]);
+            });
         });
     });
 });

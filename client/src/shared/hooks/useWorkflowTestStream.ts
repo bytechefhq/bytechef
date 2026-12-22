@@ -548,7 +548,11 @@ export function useWorkflowTestStream({
         (request: NonNullable<SSERequestType>) => {
             stopLostRun();
             persistJobId(null);
-            setStreamRequest(withStopOnAbandonedStart(request, stopWorkflowTestRun));
+            setStreamRequest(
+                withStopOnAbandonedStart(request, (jobId) => {
+                    stopWorkflowTestRun(jobId).catch(reportFailedTestRunStop);
+                })
+            );
         },
         [persistJobId, stopLostRun]
     );
