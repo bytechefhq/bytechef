@@ -10,6 +10,7 @@ const hoisted = vi.hoisted(() => ({
     captureProjectWorkflowCreatedFromTemplate: vi.fn(),
     importPending: false,
     importSucceeded: false,
+    isTenantAdmin: true,
     mutate: vi.fn(),
     navigate: vi.fn(),
     params: {} as Record<string, string | undefined>,
@@ -25,6 +26,10 @@ vi.mock('react-router-dom', async () => {
         useParams: () => hoisted.params,
     };
 });
+
+vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({
+    useIsTenantAdmin: () => hoisted.isTenantAdmin,
+}));
 
 vi.mock('@/shared/hooks/useAnalytics', () => ({
     useAnalytics: () => ({
@@ -63,6 +68,7 @@ describe('WorkflowTemplate', () => {
 
         hoisted.importPending = false;
         hoisted.importSucceeded = false;
+        hoisted.isTenantAdmin = true;
         hoisted.params = {id: 'workflow-uuid', projectId: '3'};
 
         hoisted.useWorkflowTemplateQuery.mockReturnValue({
@@ -207,6 +213,15 @@ describe('WorkflowTemplate', () => {
         renderWorkflowTemplate();
 
         expect(screen.getByRole('button', {name: 'Importing…'})).toBeDisabled();
+    });
+
+    it('should ask for an organization admin when another user opens the template', () => {
+        hoisted.isTenantAdmin = false;
+
+        renderWorkflowTemplate();
+
+        expect(screen.getByRole('button', {name: 'Import now'})).toBeDisabled();
+        expect(screen.getByText('Importing this template currently needs an organization admin.')).toBeInTheDocument();
     });
 
     it('should not retry a missing organization template and retry other errors three times', () => {

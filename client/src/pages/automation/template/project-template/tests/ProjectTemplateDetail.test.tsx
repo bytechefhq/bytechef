@@ -16,6 +16,7 @@ const hoisted = vi.hoisted(() => ({
     importSucceeded: false,
     isFetching: false,
     isLoading: false,
+    isTenantAdmin: true,
     projectTemplate: null as unknown,
     projects: [] as Array<{name: string}>,
     refetch: vi.fn(),
@@ -41,6 +42,10 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
             refetch: hoisted.refetch,
         };
     },
+}));
+
+vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({
+    useIsTenantAdmin: () => hoisted.isTenantAdmin,
 }));
 
 vi.mock('@/shared/hooks/useAnalytics', () => ({
@@ -181,6 +186,7 @@ describe('ProjectTemplateDetail', () => {
         hoisted.importSucceeded = false;
         hoisted.isFetching = false;
         hoisted.isLoading = false;
+        hoisted.isTenantAdmin = true;
         hoisted.projectTemplate = makeProjectTemplate();
         hoisted.projects = [];
     });
@@ -232,6 +238,37 @@ describe('ProjectTemplateDetail', () => {
         renderOrganizationProjectTemplateDetail();
 
         expect(screen.getByRole('button', {name: 'Importing…'})).toBeDisabled();
+    });
+
+    it('asks for an organization admin when another user opens a template with workflows', () => {
+        hoisted.isTenantAdmin = false;
+
+        renderProjectTemplateDetail();
+
+        expect(screen.getByRole('button', {name: 'Import now'})).toBeDisabled();
+        expect(screen.getByText('Importing this template currently needs an organization admin.')).toBeInTheDocument();
+    });
+
+    it.each([
+        {directory: 'agents', disabled: false},
+        {directory: 'data-syncs', disabled: true},
+    ])('disables the import of a template with only $directory for other users: $disabled', ({directory, disabled}) => {
+        hoisted.isTenantAdmin = false;
+        hoisted.projectTemplate = {...makeProjectTemplate(), contents: [{count: 1, directory}], workflows: []};
+
+        renderOrganizationProjectTemplateDetail();
+
+        expect(screen.getByRole('button', {name: 'Import now'}).hasAttribute('disabled')).toBe(disabled);
+        expect(screen.queryAllByText('Importing this template currently needs an organization admin.')).toHaveLength(
+            disabled ? 1 : 0
+        );
+    });
+
+    it('asks an organization admin for nothing', () => {
+        renderProjectTemplateDetail();
+
+        expect(screen.getByRole('button', {name: 'Import now'})).toBeEnabled();
+        expect(screen.queryByText(/organization admin/)).not.toBeInTheDocument();
     });
 
     it('previews the first workflow and labels its trigger and step count', () => {

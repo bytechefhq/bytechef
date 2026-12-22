@@ -1,4 +1,5 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {useTemplateImportRefusal} from '@/pages/automation/template/hooks/useTemplateImportRefusal';
 import {TemplateContentI, getContentLabel} from '@/pages/automation/template/utils/templateContents';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {TemplateSource, useImportProjectTemplateMutation} from '@/shared/middleware/graphql';
@@ -46,6 +47,8 @@ export const useProjectTemplateImport = ({
     const {captureProjectCreatedFromTemplate, captureProjectWorkflowCreatedFromTemplate} = useAnalytics();
     const navigate = useNavigate();
 
+    const importRefusal = useTemplateImportRefusal({contents, workflowCount});
+
     const {data: workspaces} = useGetUserWorkspacesQuery(account?.id ?? 0, !!account);
 
     const importProjectTemplateMutation = useImportProjectTemplateMutation({
@@ -77,5 +80,6 @@ export const useProjectTemplateImport = ({
         currentWorkspaceName,
         importPending: importProjectTemplateMutation.isPending || importProjectTemplateMutation.isSuccess,
         importProjectTemplate,
+        importRefusal,
     };
 };
