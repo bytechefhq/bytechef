@@ -69,12 +69,19 @@ class DataSyncSearchAssetProvider implements SearchAssetProvider {
             .stream()
             .collect(Collectors.toMap(Project::getId, Project::getName));
 
+        Comparator<DataSync> dataSyncComparator = Comparator
+            .comparing((DataSync dataSync) -> !matches(dataSync, queryLower))
+            .thenComparing(DataSync::getTitle, String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(
+                dataSync -> projectNames.get(projectIds.get(dataSync.getId())), String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(DataSync::getId);
+
         return dataSyncs.stream()
             .filter(dataSync -> projectNames.containsKey(projectIds.get(dataSync.getId())))
             .filter(
                 dataSync -> matches(dataSync, queryLower) ||
                     containsIgnoreCase(projectNames.get(projectIds.get(dataSync.getId())), queryLower))
-            .sorted(Comparator.comparing(dataSync -> !matches(dataSync, queryLower)))
+            .sorted(dataSyncComparator)
             .limit(limit)
             .map(dataSync -> {
                 Long projectId = projectIds.get(dataSync.getId());

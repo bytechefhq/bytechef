@@ -74,6 +74,26 @@ class AiAgentSearchAssetProviderTest {
         assertThat(searchAssetProvider.search("order", 10, Set.of(20L))).isEmpty();
     }
 
+    @Test
+    void testSearchSortsSameNamedResultsByProjectNameBeforeLimit() {
+        List<AiAgent> aiAgents = List.of(
+            createAiAgent(1L, "Daily"), createAiAgent(2L, "Daily report"), createAiAgent(3L, "Daily"),
+            createAiAgent(4L, "daily"));
+        List<Project> projects = List.of(
+            createProject(100L, "Webhook"), createProject(200L, "array error bug"), createProject(300L, "Slack"));
+
+        when(aiAgentService.getAgents(10L)).thenReturn(aiAgents);
+        when(aiAgentService.getProjectIds(anyCollection())).thenReturn(Map.of(1L, 100L, 2L, 200L, 3L, 300L, 4L, 200L));
+        when(projectService.getProjects(anyList())).thenReturn(projects);
+
+        assertThat(searchAssetProvider.search("daily", 10, Set.of(10L)))
+            .extracting(AiAgentSearchResult::id)
+            .containsExactly(4L, 3L, 1L, 2L);
+        assertThat(searchAssetProvider.search("daily", 2, Set.of(10L)))
+            .extracting(AiAgentSearchResult::id)
+            .containsExactly(4L, 3L);
+    }
+
     private static AiAgent createAiAgent(long id, String title) {
         AiAgent aiAgent = mock(AiAgent.class);
 
