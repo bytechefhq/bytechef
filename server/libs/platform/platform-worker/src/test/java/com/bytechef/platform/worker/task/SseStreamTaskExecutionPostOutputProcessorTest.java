@@ -53,11 +53,15 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(OutputCaptureExtension.class)
 class SseStreamTaskExecutionPostOutputProcessorTest {
 
     private static final String TENANT_ID = "public";
@@ -377,7 +381,9 @@ class SseStreamTaskExecutionPostOutputProcessorTest {
     }
 
     @Test
-    void testInterruptCancelsTheStreamAndKeepsTheInterruptFlagWhenATimeoutListenerFails() throws Exception {
+    void testInterruptCancelsTheStreamAndKeepsTheInterruptFlagWhenATimeoutListenerFails(CapturedOutput capturedOutput)
+        throws Exception {
+
         AtomicInteger cancelCount = new AtomicInteger();
 
         ActionDefinition.SseEmitterHandler sseEmitterHandler = emitter -> {
@@ -392,6 +398,9 @@ class SseStreamTaskExecutionPostOutputProcessorTest {
 
         assertThat(processOutcome).isEqualTo(new ProcessOutcome(null, null, true));
         assertThat(cancelCount).hasValue(1);
+        assertThat(capturedOutput.getAll())
+            .containsPattern("WARN .*A timeout listener of the SSE stream failed")
+            .contains("listener failed");
     }
 
     @Test

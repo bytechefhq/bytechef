@@ -291,7 +291,11 @@ public class WebSocketStreamTaskExecutionPostOutputProcessor implements TaskExec
         private void runTimeoutListeners() {
             for (Runnable listener : timeoutListeners) {
                 if (timeoutListeners.remove(listener)) {
-                    run(listener);
+                    try {
+                        listener.run();
+                    } catch (Exception exception) {
+                        log.warn("A timeout listener of the WebSocket stream failed", exception);
+                    }
                 }
             }
         }

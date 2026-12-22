@@ -45,11 +45,15 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(OutputCaptureExtension.class)
 class WebSocketStreamTaskExecutionPostOutputProcessorTest {
 
     private static final long JOB_ID = 100L;
@@ -322,6 +326,29 @@ class WebSocketStreamTaskExecutionPostOutputProcessorTest {
 
             await().until(() -> !publisher.hasSubscribers());
         }
+    }
+
+    @Test
+    void testInterruptCancelsTheStreamAndLogsATimeoutListenerThatFails(CapturedOutput capturedOutput)
+        throws Exception {
+
+        AtomicInteger cancelCount = new AtomicInteger();
+
+        WebSocketHandler webSocketHandler = emitter -> {
+            emitter.addTimeoutListener(() -> {
+                throw new IllegalStateException("listener failed");
+            });
+            emitter.addTimeoutListener(cancelCount::incrementAndGet);
+        };
+
+        ProcessOutcome processOutcome = interruptDuringTheWait(
+            () -> processor.process(createTaskExecution(), webSocketHandler));
+
+        assertThat(processOutcome).isEqualTo(new ProcessOutcome(null, null, true));
+        assertThat(cancelCount).hasValue(1);
+        assertThat(capturedOutput.getAll())
+            .containsPattern("WARN .*A timeout listener of the WebSocket stream failed")
+            .contains("listener failed");
     }
 
     @Test
