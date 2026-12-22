@@ -33,6 +33,7 @@ import {
     MessagesSquareIcon,
     RocketIcon,
     SettingsIcon,
+    SparklesIcon,
     Undo2Icon,
     User2Icon,
     UserRoundCogIcon,
@@ -76,7 +77,12 @@ export function AppSidebarFooter() {
 
     const canCreateProject = useHasWorkspaceScope(currentWorkspaceId, 'PROJECT_CREATE');
 
-    const {canDisable: canDisableNewLayout, disable: disableNewLayout} = useNewLayout();
+    const {
+        canDisable: canDisableNewLayout,
+        canEnable: canEnableNewLayout,
+        disable: disableNewLayout,
+        enable: enableNewLayout,
+    } = useNewLayout();
 
     const {pathname} = useLocation();
 
@@ -210,6 +216,16 @@ export function AppSidebarFooter() {
                                 <Undo2Icon className="size-5" />
 
                                 <span>Switch to the old layout</span>
+                            </div>
+                        </DropdownMenuItem>
+                    )}
+
+                    {canEnableNewLayout && (
+                        <DropdownMenuItem className="cursor-pointer font-semibold" onClick={enableNewLayout}>
+                            <div className="flex items-center space-x-1">
+                                <SparklesIcon className="size-5" />
+
+                                <span>Switch to the new layout</span>
                             </div>
                         </DropdownMenuItem>
                     )}

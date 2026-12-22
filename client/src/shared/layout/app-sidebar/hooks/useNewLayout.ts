@@ -1,16 +1,17 @@
 import {toOriginalPath} from '@/shared/navigation/originalPath';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {featureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
-import {NEW_LAYOUT_FEATURE_FLAG, useNewLayoutStore} from '@/shared/stores/useNewLayoutStore';
+import {NEW_LAYOUT_FEATURE_FLAG, applyNewLayoutChoice, useNewLayoutStore} from '@/shared/stores/useNewLayoutStore';
 import {useLocation, useNavigate} from 'react-router-dom';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
 const useNewLayout = () => {
-    const {cardDismissed, enabled, setCardDismissed, setEnabled} = useNewLayoutStore(
+    const {cardDismissed, enabled, optedOut, setCardDismissed, setEnabled} = useNewLayoutStore(
         useShallow((state) => ({
             cardDismissed: state.cardDismissed,
             enabled: state.enabled,
+            optedOut: state.optedOut,
             setCardDismissed: state.setCardDismissed,
             setEnabled: state.setEnabled,
         }))
@@ -22,7 +23,11 @@ const useNewLayout = () => {
 
     const navigate = useNavigate();
 
-    const offByDefault = (localFeatureFlag ?? resolvedFeatureFlag) === false;
+    const enabledByDefault = localFeatureFlag ?? resolvedFeatureFlag;
+
+    const active = applyNewLayoutChoice(NEW_LAYOUT_FEATURE_FLAG, !!enabledByDefault, {enabled, optedOut});
+
+    const inactive = !active && enabledByDefault !== undefined;
 
     const disable = () => {
         setEnabled(false);
@@ -35,11 +40,12 @@ const useNewLayout = () => {
     };
 
     return {
-        canDisable: offByDefault && enabled,
+        canDisable: active,
+        canEnable: inactive,
         disable,
         dismissCard: () => setCardDismissed(true),
         enable: () => setEnabled(true),
-        showCard: offByDefault && !enabled && !cardDismissed,
+        showCard: inactive && !cardDismissed,
     };
 };
 

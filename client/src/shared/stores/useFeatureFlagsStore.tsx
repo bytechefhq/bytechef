@@ -1,5 +1,5 @@
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {NEW_LAYOUT_FEATURE_FLAG, useNewLayoutStore} from '@/shared/stores/useNewLayoutStore';
+import {applyNewLayoutChoice, useNewLayoutStore} from '@/shared/stores/useNewLayoutStore';
 import {createStore, useStore} from 'zustand';
 import {devtools} from 'zustand/middleware';
 import {useShallow} from 'zustand/react/shallow';
@@ -74,7 +74,9 @@ export const useFeatureFlagsStore = (): ((featureFlag: string) => boolean) => {
         }))
     );
 
-    const newLayoutEnabled = useNewLayoutStore((state) => state.enabled);
+    const newLayoutChoice = useNewLayoutStore(
+        useShallow((state) => ({enabled: state.enabled, optedOut: state.optedOut}))
+    );
 
     const resolveFeatureFlag = (featureFlag: string): boolean => {
         // First check local feature flags from server
@@ -136,5 +138,5 @@ export const useFeatureFlagsStore = (): ((featureFlag: string) => boolean) => {
     };
 
     return (featureFlag: string): boolean =>
-        resolveFeatureFlag(featureFlag) || (newLayoutEnabled && featureFlag === NEW_LAYOUT_FEATURE_FLAG);
+        applyNewLayoutChoice(featureFlag, resolveFeatureFlag(featureFlag), newLayoutChoice);
 };
