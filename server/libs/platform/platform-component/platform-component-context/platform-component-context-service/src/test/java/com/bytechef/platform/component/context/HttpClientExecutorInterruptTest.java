@@ -147,7 +147,7 @@ class HttpClientExecutorInterruptTest {
     void testARequestIsNotSentOnAnInterruptedThread() {
         Thread thread = Thread.currentThread();
 
-        for (int i = 0; i < 50; i++) {
+        for (int requestCount = 0; requestCount < 50; requestCount++) {
             thread.interrupt();
 
             try {
@@ -229,6 +229,8 @@ class HttpClientExecutorInterruptTest {
         reached.await();
 
         while (thread.getState() != Thread.State.WAITING) {
+            assertTrue(thread.isAlive(), "The thread ended before it was interrupted");
+
             Thread.onSpinWait();
         }
 
