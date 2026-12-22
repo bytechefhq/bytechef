@@ -23,6 +23,8 @@ const ProjectTemplateDetailHeader = ({
 }: ProjectTemplateDetailHeaderProps) => {
     const workflowsLabel = workflowCount === 1 ? '1 workflow' : `${workflowCount} workflows`;
 
+    const importingLabel = workflowCount > 0 ? `Importing ${workflowsLabel}…` : 'Importing…';
+
     return (
         <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-stroke-neutral-secondary bg-surface-neutral-primary px-4 py-3 md:px-6">
             <div className="flex min-w-0 flex-col gap-0.5">
@@ -61,7 +63,7 @@ const ProjectTemplateDetailHeader = ({
                     className="h-11 sm:h-9"
                     disabled={importPending}
                     icon={importPending ? <Loader2Icon className="animate-spin" /> : undefined}
-                    label={importPending ? `Importing ${workflowsLabel}…` : 'Import now'}
+                    label={importPending ? importingLabel : 'Import now'}
                     onClick={onImport}
                 />
             </div>

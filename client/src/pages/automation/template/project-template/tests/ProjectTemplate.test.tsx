@@ -8,11 +8,13 @@ import ProjectTemplate from '../ProjectTemplate';
 const hoisted = vi.hoisted(() => ({
     captureProjectCreatedFromTemplate: vi.fn(),
     captureProjectWorkflowCreatedFromTemplate: vi.fn(),
+    contents: [] as Array<{count: number; directory: string}>,
     isPending: false,
     mutate: vi.fn(),
     navigate: vi.fn(),
     toast: vi.fn(),
     useProjectTemplateQuery: vi.fn(),
+    workflowCount: 2,
     workspaces: [{id: 7, name: 'Marketing Ops'}] as Array<{id: number; name: string}> | undefined,
 }));
 
@@ -69,6 +71,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
                     {key: 'workflow-1', value: []},
                     {key: 'workflow-2', value: []},
                 ],
+                contents: hoisted.contents,
                 description: 'Template description',
                 project: {name: 'Template Project'},
                 workflows: [
@@ -95,7 +98,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
                         label: 'Second Workflow',
                         workflow: {description: null, label: 'Second Workflow', tasks: [], triggers: []},
                     },
-                ],
+                ].slice(0, hoisted.workflowCount),
             },
         },
     })),
@@ -112,7 +115,9 @@ describe('ProjectTemplate', () => {
     beforeEach(() => {
         vi.clearAllMocks();
 
+        hoisted.contents = [];
         hoisted.isPending = false;
+        hoisted.workflowCount = 2;
         hoisted.workspaces = [{id: 7, name: 'Marketing Ops'}];
     });
 
@@ -145,6 +150,38 @@ describe('ProjectTemplate', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Import now'}));
 
         expect(hoisted.toast).toHaveBeenCalledWith('Project "Template Project" created with 2 workflows.');
+    });
+
+    it.each([
+        {contents: [{count: 2, directory: 'agents'}], message: 'with 2 agents', workflowCount: 0},
+        {contents: [{count: 1, directory: 'data-syncs'}], message: 'with 1 data sync', workflowCount: 0},
+        {
+            contents: [
+                {count: 1, directory: 'agents'},
+                {count: 3, directory: 'data-syncs'},
+            ],
+            message: 'with 1 workflow, 1 agent and 3 data syncs',
+            workflowCount: 1,
+        },
+    ])('should confirm a project created $message', async ({contents, message, workflowCount}) => {
+        hoisted.contents = contents;
+        hoisted.workflowCount = workflowCount;
+
+        renderProjectTemplate();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Import now'}));
+
+        expect(hoisted.toast).toHaveBeenCalledWith(`Project "Template Project" created ${message}.`);
+    });
+
+    it('should not list any content of an empty template', async () => {
+        hoisted.workflowCount = 0;
+
+        renderProjectTemplate();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Import now'}));
+
+        expect(hoisted.toast).toHaveBeenCalledWith('Project "Template Project" created.');
     });
 
     it('should name the workspace the project will be created in', () => {

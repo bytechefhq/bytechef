@@ -28,6 +28,7 @@ const ProjectTemplate = ({source}: ProjectTemplateProps) => {
     const projectName = projectTemplate?.project?.name;
 
     const {currentWorkspaceName, importPending, importProjectTemplate} = useProjectTemplateImport({
+        contents: projectTemplate?.contents,
         projectName,
         source,
         templateId: id!,
