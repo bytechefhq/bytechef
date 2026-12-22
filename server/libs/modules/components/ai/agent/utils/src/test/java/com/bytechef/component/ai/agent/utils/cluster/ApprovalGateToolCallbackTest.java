@@ -187,7 +187,11 @@ class ApprovalGateToolCallbackTest {
         String result = gate.call("{}", null);
 
         assertThat(result)
-            .isEqualTo(ApprovalGateToolCallback.EDITOR_ENVIRONMENT_RESULT.formatted("SLACK_SEND_MESSAGE"));
+            .isEqualTo(
+                "The tool 'SLACK_SEND_MESSAGE' needs human approval, and approval requests cannot be sent in this test "
+                    +
+                    "run, so the tool was not run. Do not perform the action; tell the user that it needs approval, " +
+                    "which is possible after the workflow or agent is deployed.");
 
         verify(clusterElementDefinitionService, never()).executeApprovalChannel(
             any(), anyInt(), any(), any(), any(), any(), any());

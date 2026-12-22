@@ -42,9 +42,9 @@ import java.util.Map;
 public class RequestApprovalApprovalTool {
 
     static final String EDITOR_ENVIRONMENT_RESULT =
-        "Approval requests cannot be sent in a workflow editor test run, so nothing was approved. Do not perform the " +
-            "action that needed approval; tell the user that it needs approval, which is only possible when the " +
-            "workflow runs outside the editor.";
+        "Approval requests cannot be sent in this test run, so nothing was approved. Do not perform the action " +
+            "that needed approval; tell the user that it needs approval, which is possible after the workflow or " +
+            "agent is deployed.";
 
     public static ModifiableClusterElementDefinition<MultipleConnectionsToolFunction> of(
         ClusterElementDefinitionService clusterElementDefinitionService) {
