@@ -85,6 +85,7 @@ final class ServerClasses {
 
         private static final JavaClasses JAVA_CLASSES = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .withImportOption(location -> !location.contains("/grpc/proto/"))
             .importPackages("com.bytechef");
         private static final ViolationStore VIOLATION_STORE = new TextFileBasedViolationStore(
             ServerClasses::createRuleFileName);

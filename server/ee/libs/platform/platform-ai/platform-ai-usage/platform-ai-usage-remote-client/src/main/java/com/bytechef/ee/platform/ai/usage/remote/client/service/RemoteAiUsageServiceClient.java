@@ -7,12 +7,16 @@
 
 package com.bytechef.ee.platform.ai.usage.remote.client.service;
 
+import com.bytechef.ee.platform.ai.usage.remote.grpc.AiUsageProtoMapper;
+import com.bytechef.ee.platform.ai.usage.remote.grpc.proto.AiUsageRemoteServiceGrpc;
+import com.bytechef.ee.platform.ai.usage.remote.grpc.proto.AiUsageRemoteServiceGrpc.AiUsageRemoteServiceBlockingStub;
+import com.bytechef.ee.platform.ai.usage.remote.grpc.proto.SaveAiUsageRequest;
 import com.bytechef.ee.platform.ai.usage.service.AiUsageService;
-import com.bytechef.ee.remote.client.LoadBalancedRestClient;
+import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.ai.usage.AiUsageEvent;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * @version ee
@@ -23,23 +27,25 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class RemoteAiUsageServiceClient implements AiUsageService {
 
-    private static final String AI_USAGE_SERVICE = "/remote/ai-usage-service";
     private static final String CONFIGURATION_APP = "configuration-app";
 
-    private final LoadBalancedRestClient loadBalancedRestClient;
+    private final AiUsageProtoMapper aiUsageProtoMapper;
+    private final GrpcChannels grpcChannels;
 
-    @SuppressFBWarnings("EI")
-    public RemoteAiUsageServiceClient(LoadBalancedRestClient loadBalancedRestClient) {
-        this.loadBalancedRestClient = loadBalancedRestClient;
+    public RemoteAiUsageServiceClient(GrpcChannels grpcChannels, ObjectMapper objectMapper) {
+        this.aiUsageProtoMapper = new AiUsageProtoMapper(objectMapper);
+        this.grpcChannels = grpcChannels;
     }
 
     @Override
     public void save(AiUsageEvent aiUsageEvent) {
-        loadBalancedRestClient.post(
-            uriBuilder -> uriBuilder
-                .host(CONFIGURATION_APP)
-                .path(AI_USAGE_SERVICE + "/save")
-                .build(),
-            aiUsageEvent);
+        AiUsageRemoteServiceBlockingStub stub = AiUsageRemoteServiceGrpc.newBlockingStub(
+            grpcChannels.getChannel(CONFIGURATION_APP));
+
+        SaveAiUsageRequest saveAiUsageRequest = SaveAiUsageRequest.newBuilder()
+            .setAiUsageEvent(aiUsageProtoMapper.toBytes(aiUsageEvent))
+            .build();
+
+        stub.save(saveAiUsageRequest);
     }
 }
