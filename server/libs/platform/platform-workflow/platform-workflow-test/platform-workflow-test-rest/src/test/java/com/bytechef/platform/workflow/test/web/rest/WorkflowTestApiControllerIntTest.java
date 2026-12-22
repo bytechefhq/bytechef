@@ -37,6 +37,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -91,6 +92,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
@@ -918,12 +920,16 @@ class WorkflowTestApiControllerIntTest {
 
     @Test
     void testResumeAnswersGone() throws Exception {
-        testResumeRefused(1002L, TestRunResumeOutcome.GONE, 410);
+        testResumeRefused(1002L, TestRunResumeOutcome.GONE, 410, content().string(""));
     }
 
     @Test
-    void testResumeAnswersForbidden() throws Exception {
-        testResumeRefused(1003L, TestRunResumeOutcome.FORBIDDEN, 403);
+    void testResumeNamesTheOwnershipRefusal() throws Exception {
+        testResumeRefused(
+            1003L, TestRunResumeOutcome.FORBIDDEN, 403, content().contentType(MediaType.APPLICATION_PROBLEM_JSON),
+            jsonPath("$.errorCode").value("TEST_RUN_OWNER_REQUIRED"),
+            jsonPath("$.title").value("Test run owner required"),
+            jsonPath("$.detail").value("Only the person who started this test run can answer it."));
     }
 
     @Test
@@ -1108,7 +1114,8 @@ class WorkflowTestApiControllerIntTest {
         resumeStream.complete();
     }
 
-    private void testResumeRefused(long jobId, TestRunResumeOutcome testRunResumeOutcome, int status)
+    private void testResumeRefused(
+        long jobId, TestRunResumeOutcome testRunResumeOutcome, int status, ResultMatcher... resultMatchers)
         throws Exception {
 
         TestStream firstStream = startRun(jobId);
@@ -1118,7 +1125,7 @@ class WorkflowTestApiControllerIntTest {
 
         performResume(jobId)
             .andExpect(status().is(status))
-            .andExpect(content().string(""));
+            .andExpectAll(resultMatchers);
 
         assertOnlyFirstStreamRegistered(firstStream);
     }

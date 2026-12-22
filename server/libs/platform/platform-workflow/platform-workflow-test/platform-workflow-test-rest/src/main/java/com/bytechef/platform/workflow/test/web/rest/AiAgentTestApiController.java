@@ -99,7 +99,7 @@ class AiAgentTestApiController {
         value = "/ai-agent-tests/{testId}/resume",
         consumes = MediaType.APPLICATION_JSON_VALUE,
         produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public ResponseEntity<SseEmitter> resumeAiAgentTest(
+    public ResponseEntity<?> resumeAiAgentTest(
         @PathVariable String testId, @RequestBody Map<String, Object> resumeData) {
 
         if (!JobIds.isJobId(testId)) {
@@ -119,8 +119,7 @@ class AiAgentTestApiController {
             case RESUMED -> ResponseEntity.ok(sseEmitter);
             case GONE -> ResponseEntity.status(HttpStatus.GONE)
                 .build();
-            case FORBIDDEN -> ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .build();
+            case FORBIDDEN -> TestRunResumeResponses.ownerRequired();
         };
     }
 
