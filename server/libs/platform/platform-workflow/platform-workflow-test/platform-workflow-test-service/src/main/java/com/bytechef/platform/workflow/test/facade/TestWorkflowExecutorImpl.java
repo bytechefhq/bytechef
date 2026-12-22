@@ -1401,6 +1401,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         }
 
         private void requestSnapshot() {
+            if (!sseStreamBridge.receivesProgress()) {
+                return;
+            }
+
             pending.set(true);
 
             scheduleSnapshot();
