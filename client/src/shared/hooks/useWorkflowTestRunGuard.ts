@@ -1,9 +1,16 @@
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import {usePersistJobId} from '@/shared/hooks/usePersistJobId';
+import {JobStatusEnum, WorkflowTestExecution} from '@/shared/middleware/platform/workflow/test';
 import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useBlocker} from 'react-router-dom';
 import {useShallow} from 'zustand/react/shallow';
+
+const getWorkingJobId = (workflowTestExecution?: WorkflowTestExecution) => {
+    const {id, status} = workflowTestExecution?.job ?? {};
+
+    return status === JobStatusEnum.Created || status === JobStatusEnum.Started ? id : undefined;
+};
 
 export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentId?: number) {
     const [showLeaveDialog, setShowLeaveDialog] = useState(false);
@@ -18,13 +25,26 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
 
     const {getPersistedJobId, persistJobId} = usePersistJobId(workflowId, currentEnvironmentId);
 
+    const workingJobId = getWorkingJobId(workflowTestExecution);
+
     const isUnloadingRef = useRef(false);
     const latestRunningRef = useRef<boolean>(workflowIsRunning);
-    const navConfirmedRef = useRef(false);
     const suppressBeforeUnloadPromptRef = useRef(false);
-    const workflowTestJobIdRef = useRef<string | undefined>(workflowTestExecution?.job?.id);
+    const workflowTestJobIdRef = useRef<string | undefined>(workingJobId);
 
     const blocker = useBlocker(workflowIsRunning);
+
+    const stopWorkingRun = useCallback(async () => {
+        const jobId = workflowTestJobIdRef.current ?? getPersistedJobId();
+
+        if (!jobId) {
+            return;
+        }
+
+        persistJobId(null);
+
+        await stopWorkflowTestRun(jobId);
+    }, [getPersistedJobId, persistJobId]);
 
     // Block SPA navigation when a workflow execution is active and show the same leave dialog
     const cancelLeave = useCallback(() => {
@@ -37,13 +57,9 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
     }, [blocker]);
 
     const confirmLeave = useCallback(async () => {
-        const jobId = workflowTestJobIdRef.current ?? getPersistedJobId();
-
         setShowLeaveDialog(false);
 
-        if (jobId) {
-            await stopWorkflowTestRun(jobId, {keepalive: true}).finally(() => persistJobId(null));
-        }
+        await stopWorkingRun();
 
         if (pendingAction === 'reload') {
             latestRunningRef.current = false;
@@ -52,16 +68,13 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
 
             window.location.reload();
         } else if (pendingAction === 'nav') {
-            latestRunningRef.current = false;
-            navConfirmedRef.current = true;
-
             if (blocker && typeof blocker.proceed === 'function') {
                 blocker.proceed();
             }
         }
 
         setPendingAction(null);
-    }, [blocker, getPersistedJobId, pendingAction, persistJobId]);
+    }, [blocker, pendingAction, stopWorkingRun]);
 
     const onBeforeUnload = useCallback((event: BeforeUnloadEvent) => {
         if (!latestRunningRef.current) {
@@ -93,29 +106,19 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
         }
     }, []);
 
-    const stopBestEffort = useCallback(() => {
-        const jobId = workflowTestJobIdRef.current ?? getPersistedJobId();
-
-        if (!jobId) {
-            return;
-        }
-
-        void stopWorkflowTestRun(jobId, {keepalive: true}).finally(() => persistJobId(null));
-    }, [getPersistedJobId, persistJobId]);
-
     const onPageHide = useCallback(() => {
         isUnloadingRef.current = true;
 
-        stopBestEffort();
-    }, [stopBestEffort]);
+        void stopWorkingRun();
+    }, [stopWorkingRun]);
 
     useEffect(() => {
         latestRunningRef.current = workflowIsRunning;
     }, [workflowIsRunning]);
 
     useEffect(() => {
-        workflowTestJobIdRef.current = workflowTestExecution?.job?.id;
-    }, [workflowTestExecution?.job?.id]);
+        workflowTestJobIdRef.current = workingJobId;
+    }, [workingJobId]);
 
     // Intercept keyboard reload to show the custom dialog
     useEffect(() => {
@@ -132,22 +135,13 @@ export function useWorkflowTestRunGuard(workflowId?: string, currentEnvironmentI
                 return;
             }
 
-            // If we already confirmed a navigation and stopped explicitly, skip here to avoid double-stop
-            if (navConfirmedRef.current) {
-                return;
-            }
-
             if (!latestRunningRef.current) {
                 return;
             }
 
-            const jobId = workflowTestJobIdRef.current ?? getPersistedJobId();
-
-            if (jobId) {
-                void stopWorkflowTestRun(jobId, {keepalive: true}).finally(() => persistJobId(null));
-            }
+            void stopWorkingRun();
         };
-    }, [onBeforeUnload, onKeyDown, onPageHide, getPersistedJobId, persistJobId]);
+    }, [onBeforeUnload, onKeyDown, onPageHide, stopWorkingRun]);
 
     useEffect(() => {
         if (blocker && blocker.state === 'blocked' && latestRunningRef.current) {

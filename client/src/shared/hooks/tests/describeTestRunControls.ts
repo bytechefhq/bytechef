@@ -25,8 +25,8 @@ const SECOND_JOB_ID = '9007199254740995';
 
 const getStopUrl = (jobId: string) => `${BASE_PATH}/workflow-tests/${jobId}/stop`;
 
-export const describeStopBeforeStart = (renderRunControls: () => RenderedRunControlsI) =>
-    describe('before a test run has started', () => {
+export const describeTestRunControls = (renderRunControls: () => RenderedRunControlsI) =>
+    describe('test run controls', () => {
         let server: ReturnType<typeof createTestRunServer>;
 
         const clickRun = ({result}: RenderedRunControlsI) => act(async () => result.current.handleRunClick());
@@ -60,7 +60,7 @@ export const describeStopBeforeStart = (renderRunControls: () => RenderedRunCont
         it.each([
             ['result', {job: {status: 'COMPLETED'}}],
             ['error', 'Aborted'],
-        ])('Stop stops it once its id is known and shows no %s', async (event, data) => {
+        ])('Stop before the start stops the run once its id is known and shows no %s', async (event, data) => {
             const runControls = renderRunControls();
 
             await clickRun(runControls);
@@ -87,7 +87,7 @@ export const describeStopBeforeStart = (renderRunControls: () => RenderedRunCont
             });
         });
 
-        it('Stop leaves the next run alone', async () => {
+        it('Stop before the start leaves the next run alone', async () => {
             const runControls = renderRunControls();
 
             await clickRun(runControls);
@@ -114,7 +114,32 @@ export const describeStopBeforeStart = (renderRunControls: () => RenderedRunCont
             expect(isRunning(runControls)).toBe(false);
         });
 
-        it('leaving stops it once its id is known', async () => {
+        it('a late answer to Stop leaves the id of the next run alone', async () => {
+            const runControls = renderRunControls();
+
+            await clickRun(runControls);
+            await act(async () => server.send('start', {jobId: FIRST_JOB_ID}));
+            await waitFor(() => expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID));
+
+            server.holdStops();
+
+            await clickStop(runControls);
+            await clickRun(runControls);
+            await act(async () => server.send('start', {jobId: SECOND_JOB_ID}));
+            await waitFor(() => expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(SECOND_JOB_ID));
+
+            await act(async () => server.releaseStops());
+
+            expect(server.stoppedUrls).toEqual([getStopUrl(FIRST_JOB_ID)]);
+            expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(SECOND_JOB_ID);
+
+            await clickStop(runControls);
+
+            expect(server.stoppedUrls).toEqual([getStopUrl(FIRST_JOB_ID), getStopUrl(SECOND_JOB_ID)]);
+            expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
+        });
+
+        it('leaving before the start stops the run once its id is known', async () => {
             const runControls = renderRunControls();
 
             await clickRun(runControls);

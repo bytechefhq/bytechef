@@ -289,10 +289,10 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
         const currentJobId = jobId || getPersistedJobId();
 
         if (currentJobId) {
-            void stopWorkflowTestRun(currentJobId, {keepalive: true}).finally(() => {
-                persistJobId(null);
-                setJobId(null);
-            });
+            persistJobId(null);
+            setJobId(null);
+
+            void stopWorkflowTestRun(currentJobId);
         }
 
         if (endChatTestSession() && bottomResizablePanelRef.current) {

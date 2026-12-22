@@ -11,11 +11,15 @@ export const createTestRunServer = () => {
     const streamRequests: StreamRequestI[] = [];
     const streamResponses: (Promise<never> | Response)[] = [];
 
+    let releaseHeldStops: (() => void) | undefined;
     let stopFailure: Error | number | undefined;
+    let stopsHeld: Promise<void> | undefined;
 
     const fetch = async (url: string, init: RequestInit = {}) => {
         if (url.endsWith('/stop')) {
             stoppedUrls.push(url);
+
+            await stopsHeld;
 
             if (stopFailure instanceof Error) {
                 throw stopFailure;
@@ -71,14 +75,26 @@ export const createTestRunServer = () => {
     };
 
     return {
+        breakStream: (streamIndex = -1) =>
+            streamRequests.at(streamIndex)!.controller!.error(new TypeError('Failed to fetch')),
         end: (streamIndex = -1) => streamRequests.at(streamIndex)!.controller!.close(),
         failStops: (failure: Error | number) => {
             stopFailure = failure;
         },
         fetch,
         holdNextStream: () => streamResponses.push(new Promise<never>(() => undefined)),
+        holdStops: () => {
+            stopsHeld = new Promise((resolve) => {
+                releaseHeldStops = resolve;
+            });
+        },
         refuseNextStream: (status: number, problemDetail?: Record<string, unknown>) =>
             streamResponses.push(new Response(problemDetail ? JSON.stringify(problemDetail) : null, {status})),
+        releaseStops: () => {
+            stopsHeld = undefined;
+
+            releaseHeldStops?.();
+        },
         send: (event: string, data: unknown, streamIndex = -1) => {
             const {controller, disconnected} = streamRequests.at(streamIndex)!;
 

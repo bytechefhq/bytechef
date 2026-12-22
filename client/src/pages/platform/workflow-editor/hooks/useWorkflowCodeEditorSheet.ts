@@ -231,10 +231,10 @@ const useWorkflowCodeEditorSheet = ({
         closeWorkflowTestStream();
 
         if (jobId) {
-            void stopWorkflowTestRun(jobId, {keepalive: true}).finally(() => {
-                persistJobId(null);
-                setJobId(null);
-            });
+            persistJobId(null);
+            setJobId(null);
+
+            void stopWorkflowTestRun(jobId);
         }
     }, [closeWorkflowTestStream, jobId, persistJobId, setStreamRequest]);
 

@@ -8,14 +8,14 @@ export function clearWorkflowTestRunStops() {
     stopRequests.clear();
 }
 
-export function stopWorkflowTestRun(jobId: string, init?: RequestInit): Promise<void> {
+export function stopWorkflowTestRun(jobId: string): Promise<void> {
     const sentStopRequest = stopRequests.get(jobId);
 
     if (sentStopRequest) {
         return sentStopRequest;
     }
 
-    const stopRequest = workflowTestApi.stopWorkflowTest({jobId}, init);
+    const stopRequest = workflowTestApi.stopWorkflowTest({jobId}, {keepalive: true});
 
     stopRequests.set(jobId, stopRequest);
 

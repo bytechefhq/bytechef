@@ -1,4 +1,4 @@
-import {describeStopBeforeStart} from '@/shared/hooks/tests/describeStopBeforeStart';
+import {describeTestRunControls} from '@/shared/hooks/tests/describeTestRunControls';
 import {createTestQueryClientWrapper} from '@/shared/util/test-utils';
 import {renderHook} from '@testing-library/react';
 import {describe, vi} from 'vitest';
@@ -20,7 +20,7 @@ vi.mock('react-router-dom', () => ({
 }));
 
 describe('useWorkflowBuilderHeader', () => {
-    describeStopBeforeStart(() =>
+    describeTestRunControls(() =>
         renderHook(() => useWorkflowBuilderHeader({bottomResizablePanelRef: {current: null}, projectId: 42}), {
             wrapper: createTestQueryClientWrapper(),
         })

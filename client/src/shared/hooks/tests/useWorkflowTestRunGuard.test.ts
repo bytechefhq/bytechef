@@ -11,16 +11,23 @@ import {useWorkflowTestRunGuard} from '../useWorkflowTestRunGuard';
 vi.mock('@/pages/platform/workflow-editor/stores/useWorkflowEditorStore');
 vi.mock('@/shared/hooks/usePersistJobId');
 vi.mock('react-router-dom');
-vi.mock('@/shared/middleware/platform/workflow/test', () => {
+vi.mock('@/shared/middleware/platform/workflow/test', async (importOriginal) => {
     const mockWorkflowTestApi = {
         stopWorkflowTest: vi.fn().mockReturnValue(Promise.resolve({})),
     };
+
     return {
+        ...(await importOriginal<typeof import('@/shared/middleware/platform/workflow/test')>()),
         WorkflowTestApi: vi.fn().mockImplementation(function () {
             return mockWorkflowTestApi;
         }),
     };
 });
+
+interface RenderedGuardI {
+    result: {current: ReturnType<typeof useWorkflowTestRunGuard>};
+    unmount: () => void;
+}
 
 describe('useWorkflowTestRunGuard', () => {
     const workflowId = 'workflow-1';
@@ -357,6 +364,66 @@ describe('useWorkflowTestRunGuard', () => {
 
             const workflowTestApiInstance = new WorkflowTestApi();
             expect(workflowTestApiInstance.stopWorkflowTest).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('with the result of an ended run still shown', () => {
+        const endedExecution = {job: {id: 'job-0', status: 'COMPLETED'}};
+
+        beforeEach(() => {
+            vi.mocked(useWorkflowEditorStore).mockImplementation((selector: (state: WorkflowEditorI) => unknown) =>
+                selector({workflowIsRunning: true, workflowTestExecution: endedExecution} as WorkflowEditorI)
+            );
+        });
+
+        it.each([
+            ['the leave is confirmed', ({result}: RenderedGuardI) => result.current.confirmLeave()],
+            ['the page is hidden', async () => window.dispatchEvent(new Event('pagehide'))],
+            ['the page is left', async ({unmount}: RenderedGuardI) => unmount()],
+        ])('stops the working run when %s', async (_, leave) => {
+            const guard = renderHook(() => useWorkflowTestRunGuard(workflowId, environmentId));
+
+            await act(async () => {
+                await leave(guard);
+            });
+
+            expect(new WorkflowTestApi().stopWorkflowTest).toHaveBeenCalledExactlyOnceWith({jobId}, {keepalive: true});
+        });
+
+        it('stops the run that reports its progress when no id is persisted', async () => {
+            mockGetPersistedJobId.mockReturnValue(null);
+            vi.mocked(useWorkflowEditorStore).mockImplementation((selector: (state: WorkflowEditorI) => unknown) =>
+                selector({
+                    workflowIsRunning: true,
+                    workflowTestExecution: {job: {id: jobId, status: 'STARTED'}},
+                } as WorkflowEditorI)
+            );
+
+            const {result} = renderHook(() => useWorkflowTestRunGuard(workflowId, environmentId));
+
+            await act(async () => result.current.confirmLeave());
+
+            expect(new WorkflowTestApi().stopWorkflowTest).toHaveBeenCalledExactlyOnceWith({jobId}, {keepalive: true});
+        });
+
+        it('stops nothing before the working run has an id', async () => {
+            mockGetPersistedJobId.mockReturnValue(null);
+
+            const {result} = renderHook(() => useWorkflowTestRunGuard(workflowId, environmentId));
+
+            await act(async () => result.current.confirmLeave());
+
+            expect(new WorkflowTestApi().stopWorkflowTest).not.toHaveBeenCalled();
+        });
+
+        it('clears the persisted id before the stop request is answered', async () => {
+            vi.mocked(new WorkflowTestApi().stopWorkflowTest).mockReturnValueOnce(new Promise(() => undefined));
+
+            const {result} = renderHook(() => useWorkflowTestRunGuard(workflowId, environmentId));
+
+            act(() => void result.current.confirmLeave());
+
+            expect(mockPersistJobId).toHaveBeenCalledExactlyOnceWith(null);
         });
     });
 });

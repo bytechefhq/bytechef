@@ -1,4 +1,4 @@
-import {describeStopBeforeStart} from '@/shared/hooks/tests/describeStopBeforeStart';
+import {describeTestRunControls} from '@/shared/hooks/tests/describeTestRunControls';
 import {createTestQueryClientWrapper} from '@/shared/util/test-utils';
 import {renderHook} from '@testing-library/react';
 import {describe, vi} from 'vitest';
@@ -21,7 +21,7 @@ vi.mock('react-router-dom', () => ({
 }));
 
 describe('useAutomationEditorHeader', () => {
-    describeStopBeforeStart(() =>
+    describeTestRunControls(() =>
         renderHook(
             () => useAutomationEditorHeader({bottomResizablePanelRef: {current: null}, projectId: 'project-1'}),
             {wrapper: createTestQueryClientWrapper()}
