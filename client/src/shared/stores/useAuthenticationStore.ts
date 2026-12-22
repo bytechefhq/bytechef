@@ -4,6 +4,7 @@ import {getCookie} from '@/shared/util/cookie-utils';
 
 /* eslint-disable sort-keys */
 
+import {toast} from 'sonner';
 import {createStore, useStore} from 'zustand';
 import {devtools} from 'zustand/middleware';
 
@@ -254,8 +255,19 @@ export const authenticationStore = createStore<AuthenticationI>()(
                         } else {
                             invalidateAccountRequest();
 
+                            if (response.status === 401) {
+                                setAuthenticationState({
+                                    mfaLocked: false,
+                                    mfaRequired: false,
+                                });
+
+                                toast.error('Your sign-in has expired. Please sign in again.');
+
+                                return undefined;
+                            }
+
                             setAuthenticationState({
-                                loginError: true,
+                                loginError: response.status !== 400 && response.status !== 429,
                                 mfaLocked: response.status === 429,
                             });
 
