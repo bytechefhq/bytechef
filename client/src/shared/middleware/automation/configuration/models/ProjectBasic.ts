@@ -73,8 +73,6 @@ export interface ProjectBasic {
     uuid?: string;
     /**
      * The visibility scope of the project: WORKSPACE (default, shared with every member of the owning workspace) or PRIVATE (owner plus named grantees, EE). Accepted on create; changed afterwards via the setProjectVisibility GraphQL mutation. CE always persists WORKSPACE.
-     * @type {ProjectBasicVisibilityEnum}
-     * @memberof ProjectBasic
      */
     visibility?: ProjectBasicVisibilityEnum;
 }
@@ -85,7 +83,7 @@ export interface ProjectBasic {
  */
 export const ProjectBasicVisibilityEnum = {
     Private: 'PRIVATE',
-    Workspace: 'WORKSPACE'
+    Workspace: 'WORKSPACE',
 } as const;
 export type ProjectBasicVisibilityEnum = typeof ProjectBasicVisibilityEnum[keyof typeof ProjectBasicVisibilityEnum];
 
