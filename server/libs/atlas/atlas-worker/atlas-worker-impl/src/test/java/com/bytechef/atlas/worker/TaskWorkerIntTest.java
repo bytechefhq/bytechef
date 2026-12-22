@@ -431,6 +431,25 @@ class TaskWorkerIntTest {
     }
 
     @Test
+    void testNotifiesPostOutputProcessorsOfTheTaskCancelledByItsTimeLimit() {
+        TaskExecution taskExecution = createTaskExecution(Map.of(NAME, "name", TYPE, "sleep", "timeout", "0.2S"));
+
+        sendTaskExecutionEvent(taskExecution);
+
+        TaskExecution failedTaskExecution = awaitFailedTaskExecution(taskExecution);
+
+        Set<Long> cancelledTaskExecutionIds = handlerObservations.cancelledTaskExecutionIds();
+
+        await().atMost(EVENT_TIMEOUT)
+            .until(() -> cancelledTaskExecutionIds.contains(taskExecution.getId()));
+
+        awaitTaskExecutionUnregistered(taskExecution);
+
+        assertThat(failedTaskExecution.getStatus()).isEqualTo(TaskExecution.Status.FAILED);
+        assertThat(findCompletedTaskExecution(taskExecution)).isEmpty();
+    }
+
+    @Test
     void testCancelControlTaskEventCancelsOnlyTheTasksOfTheCancelledJob() {
         TaskExecution firstTaskExecution = createTaskExecution(Map.of(NAME, "name", TYPE, "sleep"));
         TaskExecution secondTaskExecution = createTaskExecution(Map.of(NAME, "name", TYPE, "sleep"));

@@ -58,6 +58,7 @@ import com.bytechef.platform.workflow.execution.constant.TaskExecutionMetadataCo
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -420,13 +421,62 @@ class ClusterElementCallsTaskExecutionPostOutputProcessorIntTest {
                 .isEmpty());
     }
 
+    @Test
+    void testStreamCancelledByTheTimeLimitKeepsOnlyTheCallsRecordedBeforeIt() {
+        TaskExecution taskExecution = createTaskExecution("streamUntilTheTimeLimit/v1", Map.of("timeout", "2S"));
+
+        long jobId = Objects.requireNonNull(taskExecution.getJobId());
+        long taskExecutionId = Objects.requireNonNull(taskExecution.getId());
+
+        AtomicReference<ClusterElementCallRef> refReference = new AtomicReference<>();
+        CountDownLatch streamCancelledLatch = new CountDownLatch(1);
+
+        testTaskHandlerRegistry.register(
+            "streamUntilTheTimeLimit/v1", clonedTaskExecution -> new SuspendAwareSseEmitterHandler(
+                emitter -> {
+                    emitter.addTimeoutListener(streamCancelledLatch::countDown);
+
+                    refReference.set(start(jobId, taskExecutionId, "httpClient_1"));
+                },
+                mock(ActionContextAware.class)));
+
+        taskWorker.onTaskExecutionEvent(new TaskExecutionEvent(taskExecution));
+
+        assertEquals(0, streamCancelledLatch.getCount());
+        assertEquals(TaskExecution.Status.FAILED, taskExecution.getStatus());
+
+        recorder.callFailed(jobId, taskExecutionId, refReference.get(), "The tool was interrupted");
+
+        ClusterElementCall call = getCalls(taskExecution).get("httpClient_1");
+
+        assertEquals(Status.STARTED, call.status());
+
+        ClusterElementCallDrain drain = recorder.drain(taskExecutionId);
+
+        assertTrue(
+            drain.calls()
+                .isEmpty());
+        assertTrue(
+            drain.records()
+                .isEmpty());
+    }
+
     private ClusterElementCallRef start(long jobId, long taskExecutionId, String workflowNodeName) {
         return recorder.callStarted(jobId, taskExecutionId, workflowNodeName, "component", "tool", null, "input");
     }
 
     private static TaskExecution createTaskExecution(String type) {
+        return createTaskExecution(type, Map.of());
+    }
+
+    private static TaskExecution createTaskExecution(String type, Map<String, ?> workflowTaskSettings) {
+        Map<String, Object> workflowTaskDefinition = new HashMap<>(workflowTaskSettings);
+
+        workflowTaskDefinition.put(NAME, "agent_1");
+        workflowTaskDefinition.put(TYPE, type);
+
         TaskExecution taskExecution = TaskExecution.builder()
-            .workflowTask(new WorkflowTask(Map.of(NAME, "agent_1", TYPE, type)))
+            .workflowTask(new WorkflowTask(workflowTaskDefinition))
             .build();
 
         taskExecution.setId(TASK_EXECUTION_ID_SEQUENCE.incrementAndGet());
