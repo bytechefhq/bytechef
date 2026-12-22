@@ -60,7 +60,7 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
 
     const {data: components = []} = useGetComponentDefinitionsQuery({actionDefinitions: true}, open);
 
-    const {data: agentTools = []} = useGetRootComponentClusterElementDefinitions(
+    const {data: agentTools = [], isLoading: agentToolsLoading} = useGetRootComponentClusterElementDefinitions(
         {clusterElementType: 'tools', rootComponentName: 'aiAgent', rootComponentVersion: 1},
         open || configuredElement != null
     );
@@ -396,7 +396,7 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
                         clusterElementName: String(configuredElement.parameters?.actionName ?? ''),
                         componentName: String(configuredElement.parameters?.componentName ?? ''),
                         componentVersion: Number(configuredElement.parameters?.componentVersion ?? 1),
-                        title: editedTool?.title,
+                        title: agentToolsLoading ? 'tool' : editedTool?.title,
                     }}
                     workspaceId={Number(currentWorkspaceId)}
                 />
