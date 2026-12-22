@@ -1,0 +1,40 @@
+enum OrganizationTemplateType {
+    PROJECT
+    WORKFLOW
+}
+
+type OrganizationTemplate {
+    uuid: String!
+    type: OrganizationTemplateType!
+    name: String!
+    description: String!
+    categories: [String!]!
+    componentNames: [String!]!
+    workflowCount: Int!
+    sourceProjectId: ID
+    sourceProjectName: String
+    sourceWorkspaceId: ID
+    sourceWorkspaceName: String
+    sourceWorkflowUuid: String
+    sourceProjectVersion: Int!
+    sourceLastPublishedVersion: Int
+    republishable: Boolean!
+    snapshotDate: Long!
+    createdBy: String
+    lastModifiedDate: Long!
+}
+
+extend type Query {
+    organizationTemplates(type: OrganizationTemplateType!, query: String, category: String): [OrganizationTemplate!]!
+    organizationTemplate(uuid: String!): OrganizationTemplate
+    organizationTemplateBySource(type: OrganizationTemplateType!, projectId: ID!, workflowUuid: String): OrganizationTemplate
+    organizationTemplatePublishRefusal(type: OrganizationTemplateType!, projectId: ID!, workflowUuid: String): String
+}
+
+extend type Mutation {
+    publishProjectOrganizationTemplate(projectId: ID!, name: String!, description: String!, categories: [String!]!): String!
+    publishWorkflowOrganizationTemplate(projectId: ID!, workflowUuid: String!, name: String!, description: String!, categories: [String!]!): String!
+    updateOrganizationTemplate(uuid: String!, name: String!, description: String!, categories: [String!]!): Boolean!
+    republishOrganizationTemplate(uuid: String!): Boolean!
+    unpublishOrganizationTemplate(uuid: String!): Boolean!
+}
