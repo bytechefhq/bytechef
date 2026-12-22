@@ -302,9 +302,7 @@ public class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionP
                     try {
                         listener.run();
                     } catch (Exception exception) {
-                        if (log.isTraceEnabled()) {
-                            log.trace(exception.getMessage(), exception);
-                        }
+                        log.warn("A timeout listener of the SSE stream failed", exception);
                     }
                 }
             }
