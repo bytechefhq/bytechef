@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.test.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -27,6 +28,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -74,8 +76,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.LongConsumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -92,6 +99,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 })
 class TestWorkflowExecutorTest {
 
+    private static final long CLEAN_UP_TIMEOUT_MILLIS = 10_000;
     private static final long ENVIRONMENT_ID = 10L;
     private static final long JOB_ID = 7L;
     private static final JobResumeId JOB_RESUME_ID = JobResumeId.of(JOB_ID);
@@ -460,6 +468,90 @@ class TestWorkflowExecutorTest {
         assertThat(transientTestWorkflows.fetch(transientWorkflowId)).isEmpty();
     }
 
+    @Test
+    void testRunCancelledBeforeItIsAwaitedIsStillCleanedUp() throws Exception {
+        String transientWorkflowId = mockStartedTransientRun();
+        AtomicReference<CompletableFuture<WorkflowTestExecutionDTO>> futureReference = new AtomicReference<>();
+        List<Object> payloads = new CopyOnWriteArrayList<>();
+
+        runWithBusyCommonPool(() -> {
+            testWorkflowExecutor.executeTransientAsync(
+                transientWorkflowId, Map.of(), WORKFLOW_ID, ENVIRONMENT_ID, key -> {}, key -> payloads::add,
+                (key, future) -> futureReference.set(future), key -> {});
+
+            CompletableFuture<WorkflowTestExecutionDTO> future = futureReference.get();
+
+            future.cancel(true);
+        });
+
+        verify(jobSyncExecutor).stopJob(JOB_ID);
+
+        assertRunIsCleanedUp(transientWorkflowId);
+
+        assertThat(payloads)
+            .singleElement()
+            .satisfies(payload -> assertThat(((Map<?, ?>) payload).get("event")).isEqualTo("error"));
+    }
+
+    @Test
+    void testRunWhoseFutureCallbackThrowsIsStoppedAndCleanedUp() {
+        String transientWorkflowId = mockStartedTransientRun();
+
+        assertThatThrownBy(
+            () -> testWorkflowExecutor.executeTransientAsync(
+                transientWorkflowId, Map.of(), WORKFLOW_ID, ENVIRONMENT_ID, key -> {}, key -> payload -> {},
+                (key, future) -> {
+                    throw new IllegalStateException("No registration");
+                }, key -> {}))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("No registration");
+
+        verify(jobSyncExecutor).stopJob(JOB_ID);
+
+        assertRunIsCleanedUp(transientWorkflowId);
+    }
+
+    @Test
+    void testSavedWorkflowRunWhoseFutureCallbackThrowsIsStoppedAndCleanedUp() {
+        mockStartedRun(WORKFLOW_ID);
+
+        assertThatThrownBy(
+            () -> testWorkflowExecutor.executeAsync(
+                WORKFLOW_ID, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> payload -> {},
+                (key, future) -> {
+                    throw new IllegalStateException("No registration");
+                }, key -> {}))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("No registration");
+
+        verify(jobSyncExecutor).stopJob(JOB_ID);
+        verify(jobSyncExecutor, timeout(CLEAN_UP_TIMEOUT_MILLIS)).deleteJob(JOB_ID);
+    }
+
+    @Test
+    void testRunWhoseStreamCannotBeOpenedDeletesTheCreatedJob() {
+        when(workflowService.getWorkflow(WORKFLOW_ID)).thenReturn(
+            new Workflow(WORKFLOW_ID, TRANSIENT_WORKFLOW_DEFINITION, Workflow.Format.JSON));
+        mockJobCreated();
+
+        assertThatThrownBy(
+            () -> testWorkflowExecutor.executeAsync(
+                WORKFLOW_ID, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> {
+                    throw new IllegalStateException("No stream");
+                }, (key, future) -> {}, key -> {}))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("No stream");
+
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
+    }
+
+    private void assertRunIsCleanedUp(String transientWorkflowId) {
+        verify(jobSyncExecutor, timeout(CLEAN_UP_TIMEOUT_MILLIS)).deleteJob(JOB_ID);
+
+        await().atMost(Duration.ofMillis(CLEAN_UP_TIMEOUT_MILLIS))
+            .untilAsserted(() -> assertThat(transientTestWorkflows.fetch(transientWorkflowId)).isEmpty());
+    }
+
     private Job createSuspendedJob() {
         Job job = new Job();
 
@@ -473,6 +565,37 @@ class TestWorkflowExecutorTest {
     private PausedTestRuns getPausedTestRuns() {
         return (PausedTestRuns) Objects.requireNonNull(
             ReflectionTestUtils.getField(testWorkflowExecutor, "pausedTestRuns"));
+    }
+
+    private void mockJobCreated() {
+        when(jobSyncExecutor.startJobWithJobCreatedCallback(any(), any())).thenAnswer(invocation -> {
+            LongConsumer jobCreatedCallback = invocation.getArgument(1);
+
+            jobCreatedCallback.accept(JOB_ID);
+
+            return JOB_ID;
+        });
+    }
+
+    private void mockStartedRun(String workflowId) {
+        Job stoppedJob = new Job();
+
+        stoppedJob.setId(JOB_ID);
+        stoppedJob.setStatus(Job.Status.STOPPED);
+
+        when(workflowService.getWorkflow(workflowId)).thenReturn(
+            new Workflow(workflowId, TRANSIENT_WORKFLOW_DEFINITION, Workflow.Format.JSON));
+        when(jobSyncExecutor.awaitJob(eq(JOB_ID), eq(false), any())).thenReturn(stoppedJob);
+
+        mockJobCreated();
+    }
+
+    private String mockStartedTransientRun() {
+        String transientWorkflowId = transientTestWorkflows.register(TRANSIENT_WORKFLOW_DEFINITION);
+
+        mockStartedRun(transientWorkflowId);
+
+        return transientWorkflowId;
     }
 
     private PausedTestRun putPausedTestRun() {
@@ -512,5 +635,34 @@ class TestWorkflowExecutorTest {
     private TestRunResumeOutcome resume(Function<String, SseStreamBridge> sseStreamBridgeFactory) {
         return testWorkflowExecutor.resumeAsync(
             JOB_ID, Map.of("approved", true), sseStreamBridgeFactory, (key, future) -> {}, key -> {});
+    }
+
+    private static void runWithBusyCommonPool(Runnable runnable) throws InterruptedException {
+        int parallelism = Math.max(1, ForkJoinPool.getCommonPoolParallelism());
+
+        CountDownLatch enteredLatch = new CountDownLatch(parallelism);
+        CountDownLatch releaseLatch = new CountDownLatch(1);
+
+        for (int i = 0; i < parallelism; i++) {
+            CompletableFuture.runAsync(() -> {
+                enteredLatch.countDown();
+
+                try {
+                    releaseLatch.await();
+                } catch (InterruptedException interruptedException) {
+                    Thread thread = Thread.currentThread();
+
+                    thread.interrupt();
+                }
+            });
+        }
+
+        try {
+            assertThat(enteredLatch.await(CLEAN_UP_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)).isTrue();
+
+            runnable.run();
+        } finally {
+            releaseLatch.countDown();
+        }
     }
 }

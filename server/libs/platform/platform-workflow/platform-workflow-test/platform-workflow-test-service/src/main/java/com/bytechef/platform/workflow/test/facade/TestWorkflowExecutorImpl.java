@@ -224,6 +224,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             currentTenantId, jobParametersDTO.getWorkflowId(), SecurityUtils.fetchCurrentUserLogin()
                 .orElse(null));
 
+        AtomicReference<Long> createdJobIdReference = new AtomicReference<>();
         AtomicReference<JobStream> jobStreamReference = new AtomicReference<>();
 
         long jobId;
@@ -231,13 +232,22 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         try {
             jobId = jobSyncExecutor.startJobWithJobCreatedCallback(
                 jobParametersDTO,
-                createdJobId -> jobStreamReference.set(
-                    openJobStream(createdJobId, currentTenantId, afterStartCallback, sseStreamBridgeFactory)));
+                createdJobId -> {
+                    createdJobIdReference.set(createdJobId);
+                    jobStreamReference.set(
+                        openJobStream(createdJobId, currentTenantId, afterStartCallback, sseStreamBridgeFactory));
+                });
         } catch (RuntimeException runtimeException) {
             JobStream jobStream = jobStreamReference.get();
 
             if (jobStream != null) {
                 closeJobStream(jobStream);
+            }
+
+            Long createdJobId = createdJobIdReference.get();
+
+            if (createdJobId != null) {
+                deleteUnstartedJob(createdJobId, runtimeException);
             }
 
             throw runtimeException;
@@ -516,9 +526,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         AtomicBoolean cancelled = new AtomicBoolean();
         AtomicReference<List<Map<String, Object>>> pauseEventsReference = new AtomicReference<>();
 
-        CompletableFuture<WorkflowTestExecutionDTO> future = CompletableFuture.supplyAsync(
+        CompletableFuture<WorkflowTestExecutionDTO> runFuture = CompletableFuture.supplyAsync(
             () -> TenantContext.callWithTenantId(testRunOwner.tenantId(), () -> {
-                RunEnd runEnd = awaitStreamedRun(jobId, testRunOwner, sseStreamBridge, startPayload);
+                RunEnd runEnd = awaitStreamedRun(
+                    jobId, testRunOwner, sseStreamBridge, cancelled.get() ? null : startPayload);
 
                 if (runEnd.pauseEvents() != null) {
                     pauseEventsReference.set(runEnd.pauseEvents());
@@ -533,7 +544,19 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 return new WorkflowTestExecutionDTO(Objects.requireNonNull(runEnd.jobDTO(), "jobDTO"), null);
             }));
 
-        afterFutureCallback.accept(key, future);
+        CompletableFuture<WorkflowTestExecutionDTO> future = runFuture.copy();
+
+        try {
+            afterFutureCallback.accept(key, future);
+        } catch (RuntimeException runtimeException) {
+            cancelled.set(true);
+
+            closeJobStream(jobStream);
+
+            stop(jobId);
+
+            throw runtimeException;
+        }
 
         future.whenComplete((result, throwable) -> {
             try {
@@ -573,6 +596,14 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         jobProgressPublisher.close();
 
         unregisterListeners(jobStream.handles());
+    }
+
+    private void deleteUnstartedJob(long jobId, RuntimeException startException) {
+        try {
+            jobSyncExecutor.deleteJob(jobId);
+        } catch (RuntimeException runtimeException) {
+            startException.addSuppressed(runtimeException);
+        }
     }
 
     private static void deletePausedTestRun(

@@ -616,7 +616,8 @@ class AiAgentTestFacadeIntTest {
                     throw new IllegalStateException("No stream");
                 }, (key, future) -> {}, key -> {}))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("No stream");
+                    .hasMessage("No stream")
+                    .hasNoSuppressedExceptions();
 
         assertThat(getRegistrations()).isEmpty();
         assertThat(aiAgentCalls.get()).isEmpty();
