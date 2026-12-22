@@ -96,20 +96,25 @@ call `getWorkflow` with it to read the current definition and `version`.
 
 Save with `updateWorkflow`, in one of two ways, always with the `version` the change is based on:
 
-- **Parameters of existing nodes**: pass `operations`, not the definition. Read the outline for the node
-  names and the version, or the nodes themselves (`nodeNames`) when you need their current values or
-  parameter names. Put all changes into one call; if one fails, for example because the action has no
+- **Parameters of existing nodes, and removing nodes**: pass `operations`, not the definition. Read the
+  outline for the node names and the version, or the nodes themselves (`nodeNames`) when you need their
+  current values or parameter names. Put all changes into one call; if one fails, for example because the action has no
   parameter with that name, nothing is saved:
 
   ```json
   [
     {"op": "SET_PARAMETERS", "node": "httpClient_1", "values": {"uri": "https://example.com", "body.id": 7}},
-    {"op": "DELETE_PARAMETERS", "node": "slack_1", "paths": ["attachments[0]"]}
+    {"op": "DELETE_PARAMETERS", "node": "slack_1", "paths": ["attachments[0]"]},
+    {"op": "REMOVE_NODE", "node": "logger_1"}
   ]
   ```
 
-  Quote a key that contains a dot: `headers['X.Y']`. If `changed` comes back empty, the parameters already
-  had these values and no new version was saved.
+  `REMOVE_NODE` removes a task or cluster element with everything nested in it, and `removed` in the result
+  names what is gone. If other nodes use its output, change or delete those parameters in the same call;
+  otherwise the save is refused. Removing a trigger needs the definition.
+
+  Quote a key that contains a dot: `headers['X.Y']`. If the version comes back unchanged, the
+  parameters already had these values and nothing was saved.
 
 - **Every other change**: pass `definition`, the whole definition and never a fragment. Read it with
   `getWorkflow` (no `view` or `nodeNames`), edit it and send it back.
