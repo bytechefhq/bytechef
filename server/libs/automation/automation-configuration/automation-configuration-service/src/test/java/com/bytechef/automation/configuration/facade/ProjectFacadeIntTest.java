@@ -2050,8 +2050,10 @@ public class ProjectFacadeIntTest {
 
             assertThatThrownBy(
                 () -> projectFacade.importProjectTemplate("any-id", workspace.getId(), TemplateSource.PREBUILT))
-                    .isInstanceOf(AccessDeniedException.class)
-                    .hasMessage("Importing this template needs the " + scope + " permission in the target workspace");
+                    .isInstanceOfSatisfying(
+                        ConfigurationException.class, exception -> assertThat(exception.getErrorKey())
+                            .isEqualTo(ProjectErrorType.IMPORT_PERMISSION_MISSING.getErrorKey()))
+                    .hasMessage("This import needs the " + scope + " permission in the target workspace");
 
             assertThat(projectRepository.count()).isEqualTo(projectCount);
 

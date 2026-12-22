@@ -99,7 +99,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -1064,8 +1063,9 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
     private void checkImportScope(long workspaceId, String scope) {
         if (!permissionService.hasWorkspaceScope(workspaceId, scope)) {
-            throw new AccessDeniedException(
-                "Importing this template needs the " + scope + " permission in the target workspace");
+            throw new ConfigurationException(
+                "This import needs the " + scope + " permission in the target workspace",
+                ProjectErrorType.IMPORT_PERMISSION_MISSING);
         }
     }
 
