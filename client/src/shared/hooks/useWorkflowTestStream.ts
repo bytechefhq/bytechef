@@ -15,7 +15,7 @@ import {
 import {WorkflowTestExecutionFromJSON} from '@/shared/middleware/platform/workflow/test/models/WorkflowTestExecution';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {AskUserQuestionEventI, formatAskUserQuestionMessage} from '@/shared/util/assistant-message-utils';
-import {registerWorkflowTestRun} from '@/shared/util/mountedWorkflowTestRuns';
+import {hasWorkingWorkflowTestRun, registerWorkflowTestRun} from '@/shared/util/mountedWorkflowTestRuns';
 import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
 import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {extractStreamChunk} from '@/shared/util/stream-utils';
@@ -265,6 +265,7 @@ export function useWorkflowTestStream({
     const restoredJobIdRef = useRef<string | null>(null);
     const runCountRef = useRef(0);
     const runJobIdRef = useRef<string | null>(null);
+    const streamRequestRef = useRef<SSERequestType>(null);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const {resetWorkflowTestNodeStates, setWorkflowIsRunning, setWorkflowTestExecution, setWorkflowTestNodeState} =
@@ -300,6 +301,8 @@ export function useWorkflowTestStream({
         () => restoredJobIdRef.current !== null && restoredJobIdRef.current === runJobIdRef.current,
         []
     );
+
+    const isWorking = useCallback(() => streamRequestRef.current !== null || isRestoredRun(), [isRestoredRun]);
 
     const releaseProgressOwnership = (name: string | undefined) => {
         if (name) {
@@ -649,7 +652,8 @@ export function useWorkflowTestStream({
     useLayoutEffect(() => {
         currentRunKeyRef.current = runKey;
         onRunRestoredRef.current = onRunRestored;
-    }, [onRunRestored, runKey]);
+        streamRequestRef.current = streamRequest;
+    }, [onRunRestored, runKey, streamRequest]);
 
     useLayoutEffect(() => {
         mountedRunKeyRef.current = runKey;
@@ -668,9 +672,17 @@ export function useWorkflowTestStream({
         [dropRun, runKey]
     );
 
+    useEffect(() => registerWorkflowTestRun({drop: dropRun, isWorking}), [dropRun, isWorking]);
+
     useEffect(
-        () => registerWorkflowTestRun({drop: dropRun, isWorking: () => streamRequest !== null || isRestoredRun()}),
-        [dropRun, isRestoredRun, streamRequest]
+        () => () => {
+            if (isWorking() && !hasWorkingWorkflowTestRun()) {
+                clearRunningNodeStates();
+                clearProgressSnapshot();
+                setWorkflowIsRunning(false);
+            }
+        },
+        [isWorking, setWorkflowIsRunning]
     );
 
     return {
