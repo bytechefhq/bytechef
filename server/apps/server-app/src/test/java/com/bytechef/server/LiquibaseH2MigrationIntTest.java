@@ -182,6 +182,46 @@ class LiquibaseH2MigrationIntTest {
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @Test
+    void testOrganizationTemplateSourceStaysUniqueUntilTheProjectIsDeleted() throws Exception {
+        liquibase.update(CONTEXTS, LABEL_EXPRESSION);
+
+        insertRow("project", Map.of("id", 1, "name", "first"));
+        insertRow("project", Map.of("id", 2, "name", "second"));
+
+        UUID workflowUuid = UUID.randomUUID();
+
+        insertRow("organization_template", Map.of("type", "PROJECT", "source_project_id", 1));
+        insertRow("organization_template", Map.of("type", "PROJECT", "source_project_id", 2));
+        insertRow(
+            "organization_template",
+            Map.of("type", "WORKFLOW", "source_project_id", 1, "source_workflow_uuid", workflowUuid));
+        insertRow(
+            "organization_template",
+            Map.of("type", "WORKFLOW", "source_project_id", 1, "source_workflow_uuid", UUID.randomUUID()));
+        insertRow(
+            "organization_template",
+            Map.of("type", "WORKFLOW", "source_project_id", 2, "source_workflow_uuid", workflowUuid));
+
+        assertThatThrownBy(
+            () -> insertRow("organization_template", Map.of("type", "PROJECT", "source_project_id", 1)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(
+            () -> insertRow(
+                "organization_template",
+                Map.of("type", "WORKFLOW", "source_project_id", 1, "source_workflow_uuid", workflowUuid)))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+
+        jdbcTemplate.execute("SET REFERENTIAL_INTEGRITY TRUE");
+        jdbcTemplate.update("DELETE FROM project WHERE id IN (1, 2)");
+
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM organization_template WHERE source_project_id IS NULL AND source_key IS NULL",
+                Integer.class))
+                    .isEqualTo(5);
+    }
+
     private void insertRow(String tableName, Map<String, Object> values) throws SQLException {
         Map<String, Object> columnValues = new LinkedHashMap<>(values);
 
