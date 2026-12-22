@@ -75,7 +75,7 @@ export const useProjectTemplateImport = ({
 
     return {
         currentWorkspaceName,
-        importPending: importProjectTemplateMutation.isPending,
+        importPending: importProjectTemplateMutation.isPending || importProjectTemplateMutation.isSuccess,
         importProjectTemplate,
     };
 };

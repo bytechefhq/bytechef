@@ -8,6 +8,8 @@ import WorkflowTemplate from '../WorkflowTemplate';
 
 const hoisted = vi.hoisted(() => ({
     captureProjectWorkflowCreatedFromTemplate: vi.fn(),
+    importPending: false,
+    importSucceeded: false,
     mutate: vi.fn(),
     navigate: vi.fn(),
     params: {} as Record<string, string | undefined>,
@@ -33,6 +35,8 @@ vi.mock('@/shared/hooks/useAnalytics', () => ({
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
     useImportWorkflowTemplateMutation: (options: {onSuccess: (data: {importWorkflowTemplate: string}) => void}) => ({
+        isPending: hoisted.importPending,
+        isSuccess: hoisted.importSucceeded,
         mutate: hoisted.mutate.mockImplementation(() => options.onSuccess({importWorkflowTemplate: 'workflow-9'})),
     }),
     useWorkflowTemplateQuery: hoisted.useWorkflowTemplateQuery,
@@ -57,6 +61,8 @@ describe('WorkflowTemplate', () => {
     beforeEach(() => {
         vi.clearAllMocks();
 
+        hoisted.importPending = false;
+        hoisted.importSucceeded = false;
         hoisted.params = {id: 'workflow-uuid', projectId: '3'};
 
         hoisted.useWorkflowTemplateQuery.mockReturnValue({
@@ -117,16 +123,90 @@ describe('WorkflowTemplate', () => {
         );
     });
 
-    it('should keep the page of a shared template as it is when the template is not found', () => {
+    it.each([
+        {params: {id: 'workflow-uuid', projectId: '3'}, source: TemplateSource.Prebuilt},
+        {params: {id: 'workflow-uuid'}, source: TemplateSource.Shared},
+        {params: {projectId: '3', uuid: 'workflow-uuid'}, source: TemplateSource.Organization},
+    ])('should offer a retry when a $source template fails to load', async ({params, source}) => {
+        const refetch = vi.fn();
+
+        hoisted.params = params;
         hoisted.useWorkflowTemplateQuery.mockReturnValue({
             data: undefined,
-            error: new GraphQLResponseError('Not found', {classification: 'NOT_FOUND'}),
+            error: new Error('Failed to fetch'),
+            isError: true,
+            refetch,
         });
 
-        renderWorkflowTemplate(TemplateSource.Shared);
+        renderWorkflowTemplate(source);
 
-        expect(screen.queryByText('Template not found')).not.toBeInTheDocument();
-        expect(screen.getByRole('button', {name: 'Import now'})).toBeInTheDocument();
+        expect(screen.getByText("Couldn't load this template")).toBeInTheDocument();
+        expect(screen.getByText('Failed to fetch. Check your connection and try again.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Import now'})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
+
+        expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should show the retry in progress while the template reloads', () => {
+        hoisted.useWorkflowTemplateQuery.mockReturnValue({
+            data: undefined,
+            error: new Error('Failed to fetch'),
+            isError: true,
+            isFetching: true,
+        });
+
+        renderWorkflowTemplate();
+
+        expect(screen.getByRole('button', {name: 'Trying again…'})).toBeDisabled();
+    });
+
+    it.each([
+        {href: '/automation/projects/3/templates', label: 'Back to workflow templates', projectId: '3'},
+        {href: '/automation/projects', label: 'Back to Projects', projectId: undefined},
+    ])('should link to $href when the server returns no template', ({href, label, projectId}) => {
+        hoisted.params = {id: 'workflow-uuid', projectId};
+        hoisted.useWorkflowTemplateQuery.mockReturnValue({data: {workflowTemplate: null}});
+
+        renderWorkflowTemplate();
+
+        expect(screen.getByText('Template not found')).toBeInTheDocument();
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        expect(screen.getByRole('link', {name: label})).toHaveAttribute('href', href);
+    });
+
+    it('should announce that the template is loading and offer no import', () => {
+        hoisted.useWorkflowTemplateQuery.mockReturnValue({data: undefined, isLoading: true});
+
+        renderWorkflowTemplate();
+
+        expect(screen.getByRole('status')).toHaveTextContent('Loading template');
+        expect(screen.queryByRole('button', {name: 'Import now'})).not.toBeInTheDocument();
+    });
+
+    it('should keep the loaded template when a background refetch fails', () => {
+        hoisted.useWorkflowTemplateQuery.mockReturnValue({
+            data: {workflowTemplate: {components: [], description: 'Template description', workflow: null}},
+            error: new Error('Failed to fetch'),
+            isError: true,
+        });
+
+        renderWorkflowTemplate();
+
+        expect(screen.getByText('Template description')).toBeInTheDocument();
+        expect(screen.queryByText("Couldn't load this template")).not.toBeInTheDocument();
+    });
+
+    it.each([
+        {importPending: true, importSucceeded: false},
+        {importPending: false, importSucceeded: true},
+    ])('should not import twice: $importPending, $importSucceeded', (importState) => {
+        Object.assign(hoisted, importState);
+
+        renderWorkflowTemplate();
+
+        expect(screen.getByRole('button', {name: 'Importing…'})).toBeDisabled();
     });
 
     it('should not retry a missing organization template and retry other errors three times', () => {
