@@ -58,6 +58,7 @@ import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.domain.OutputResponse;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
@@ -91,6 +92,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -1031,6 +1033,51 @@ class TestWorkflowExecutorIntTest {
         secondTaskGate.release();
 
         assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
+    void testRunKeepsTheTenantAndTheUserOfItsCaller() throws InterruptedException {
+        setCurrentUser("caller");
+
+        String workflowId = createWorkflow(getEchoWorkflowDefinition());
+        AtomicReference<RunContext> runContextReference = new AtomicReference<>();
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        Predicate<Object> startEventPredicate = isEvent("start");
+
+        SseStreamBridge contextRecordingSseStreamBridge = payload -> {
+            if (startEventPredicate.test(payload)) {
+                Thread thread = Thread.currentThread();
+
+                runContextReference.set(
+                    new RunContext(
+                        thread.getName(), TenantContext.getCurrentTenantId(), SecurityUtils.fetchCurrentUserLogin()
+                            .orElse(null)));
+            }
+
+            sseStreamBridge.onEvent(payload);
+        };
+
+        TenantContext.runWithTenantId(
+            "callerTenant",
+            () -> testWorkflowExecutor.executeAsync(
+                workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> contextRecordingSseStreamBridge,
+                (key, future) -> {}, key -> whenCompleteLatch.countDown()));
+
+        assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+        RunContext runContext = runContextReference.get();
+
+        assertThat(runContext.threadName()).startsWith("test-run-");
+        assertThat(runContext.tenantId()).isEqualTo("callerTenant");
+        assertThat(runContext.userLogin()).isEqualTo("caller");
+
+        WorkflowTestExecutionDTO result = getResult(sseStreamBridge);
+
+        JobDTO jobDTO = result.job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
     }
 
     @Test
@@ -2310,6 +2357,9 @@ class TestWorkflowExecutorIntTest {
         }
 
         return condition.getAsBoolean();
+    }
+
+    private record RunContext(String threadName, String tenantId, @Nullable String userLogin) {
     }
 
     private static final class RecordingSseStreamBridge implements SseStreamBridge {
