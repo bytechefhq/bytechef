@@ -96,7 +96,7 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @ActiveProfiles("testint")
 @SpringBootTest(classes = AppAuthorizationTestConfiguration.class, properties = "bytechef.edition=ee")
-class AppInstanceFacadeAuthorizationTest {
+class AppInstanceFacadeAuthorizationIntTest {
 
     @Autowired
     private AppConnectionService appConnectionService;

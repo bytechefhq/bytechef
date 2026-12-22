@@ -48,7 +48,7 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @ActiveProfiles("testint")
 @SpringBootTest(classes = AppAuthorizationTestConfiguration.class, properties = "bytechef.edition=ee")
-class AppInstanceInvocationLogAccessTest {
+class AppInstanceInvocationLogAccessIntTest {
 
     private static final long DELETED_APP_INSTANCE = 999L;
 
