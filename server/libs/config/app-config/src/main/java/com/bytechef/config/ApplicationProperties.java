@@ -5368,6 +5368,12 @@ public class ApplicationProperties implements InitializingBean {
         private boolean debug;
 
         /**
+         * Minimum time between two job failed emails of the same notification and workflow. Zero sends an email for
+         * every failure.
+         */
+        private Duration failureNotificationThrottleWindow;
+
+        /**
          * Email address to use as sender
          */
         private String from;
@@ -5434,6 +5440,14 @@ public class ApplicationProperties implements InitializingBean {
 
         public void setDebug(boolean debug) {
             this.debug = debug;
+        }
+
+        public Duration getFailureNotificationThrottleWindow() {
+            return failureNotificationThrottleWindow;
+        }
+
+        public void setFailureNotificationThrottleWindow(Duration failureNotificationThrottleWindow) {
+            this.failureNotificationThrottleWindow = failureNotificationThrottleWindow;
         }
 
         public String getFrom() {
