@@ -6,10 +6,12 @@ springBoot {
 }
 
 dependencies {
+    implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
     implementation("org.apache.commons:commons-lang3")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-amqp")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
+    implementation("org.springframework.boot:spring-boot-starter-jms")
     implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation("org.springframework.boot:spring-boot-starter-aspectj")
     implementation("org.springframework.boot:spring-boot-starter-cache")
@@ -35,6 +37,7 @@ dependencies {
     implementation(project(":server:libs:core:file-storage:file-storage-base64-impl"))
     implementation(project(":server:libs:core:file-storage:file-storage-filesystem-impl"))
     implementation(project(":server:libs:core:message:message-broker:message-broker-amqp"))
+    implementation(project(":server:libs:core:message:message-broker:message-broker-jms"))
     implementation(project(":server:libs:core:message:message-broker:message-broker-kafka"))
     implementation(project(":server:libs:core:message:message-broker:message-broker-redis"))
     implementation(project(":server:libs:core:message:message-event:message-event-impl"))
@@ -52,7 +55,12 @@ dependencies {
 
     implementation(project(":server:ee:libs:atlas:atlas-execution:atlas-execution-remote-client"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-remote-client"))
+    implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-remote-client"))
+    implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-handler:automation-api-platform-handler-rest"))
+    implementation(project(":server:ee:libs:config:cache-invalidation-config"))
     implementation(project(":server:ee:libs:config:microservice-config"))
+    implementation(project(":server:ee:libs:core:cloud:cloud-aws"))
+    implementation(project(":server:ee:libs:core:message:message-broker:message-broker-aws"))
     implementation(project(":server:ee:libs:platform:platform-audit:platform-audit-capture"))
     implementation(project(":server:ee:libs:platform:platform-audit:platform-audit-remote-client"))
     implementation(project(":server:ee:libs:config:observability-config"))

@@ -8,6 +8,7 @@
 package com.bytechef.ee.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -23,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
@@ -46,6 +48,9 @@ import org.springframework.test.web.servlet.MockMvc;
 })
 @SpringBootTest(classes = ConfigurationApplication.class)
 class ConfigurationSessionIntTest {
+
+    private static final String COPILOT_CHAT_REQUEST =
+        "{\"threadId\":\"thread-1\",\"state\":{\"mode\":\"BUILD\",\"workflowId\":\"missing\"}}";
 
     @Autowired
     private MockMvc mockMvc;
@@ -88,6 +93,27 @@ class ConfigurationSessionIntTest {
     }
 
     @Test
+    void testCopilotChatRejectsARequestWithoutASession() throws Exception {
+        mockMvc.perform(
+            post("/api/platform/internal/ai/chat/workflow_editor")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(COPILOT_CHAT_REQUEST))
+            .andExpect(result -> assertThat(result.getResponse()
+                .getStatus()).isEqualTo(401));
+    }
+
+    @Test
+    void testCopilotChatAuthorizesTheWorkflowOfTheRun() throws Exception {
+        assertThat(performCopilotChat("workflow_editor")).isEqualTo(403);
+    }
+
+    @Test
+    void testCopilotChatDoesNotKnowAnUnregisteredAgent() throws Exception {
+        assertThat(performCopilotChat("unknown")).isEqualTo(404);
+    }
+
+    @Test
     void testWebhookTestTriggerReachesItsController() throws Exception {
         MockHttpServletResponse response;
 
@@ -101,6 +127,21 @@ class ConfigurationSessionIntTest {
 
         assertThat(response.getForwardedUrl()).isNull();
         assertThat(response.getStatus()).isNotIn(401, 403);
+    }
+
+    private int performCopilotChat(String agentId) throws Exception {
+        String sessionId = saveSession(sessionRepository, formLoginSecurityContext());
+
+        MockHttpServletResponse response = mockMvc.perform(
+            post("/api/platform/internal/ai/chat/" + agentId)
+                .cookie(new Cookie("SESSION", EncodingUtils.base64EncodeToString(sessionId)))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(COPILOT_CHAT_REQUEST))
+            .andReturn()
+            .getResponse();
+
+        return response.getStatus();
     }
 
     private static SecurityContext formLoginSecurityContext() {

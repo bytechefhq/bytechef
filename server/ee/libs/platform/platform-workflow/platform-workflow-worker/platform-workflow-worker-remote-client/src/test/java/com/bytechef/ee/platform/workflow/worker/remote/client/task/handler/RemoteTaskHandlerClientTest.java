@@ -10,6 +10,8 @@ package com.bytechef.ee.platform.workflow.worker.remote.client.task.handler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -21,12 +23,20 @@ import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.component.definition.ActionDefinition.CallableResponse;
 import com.bytechef.component.definition.ActionDefinition.SseEmitterHandler;
 import com.bytechef.component.definition.ActionDefinition.SseEmitterHandler.SseEmitter;
+import com.bytechef.component.definition.ActionDefinition.WebSocketHandler;
+import com.bytechef.component.definition.ActionDefinition.WebSocketHandler.WebSocketEmitter;
 import com.bytechef.component.definition.ActionDefinition.WebhookResponse;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.atlas.execution.remote.grpc.TaskExecutionProtoMapper;
 import com.bytechef.ee.platform.workflow.worker.remote.grpc.TaskHandlerRemoteServiceGrpcServer;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.component.definition.SuspendAwareSseEmitterHandler;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCall;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallDrain;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEvent;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -48,6 +58,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import tools.jackson.databind.ObjectMapper;
@@ -68,6 +79,7 @@ class RemoteTaskHandlerClientTest {
     private RemoteTaskHandlerClient remoteTaskHandlerClient;
     private Server server;
     private volatile TaskHandler<?> taskHandler;
+    private final ClusterElementCallRecorder workerClusterElementCallRecorder = new ClusterElementCallRecorder();
 
     @BeforeEach
     void beforeEach() throws IOException {
@@ -78,7 +90,7 @@ class RemoteTaskHandlerClientTest {
         server = InProcessServerBuilder.forName(name)
             .addService(
                 new TaskHandlerRemoteServiceGrpcServer(
-                    type -> taskHandler, new TaskExecutionProtoMapper(objectMapper),
+                    workerClusterElementCallRecorder, type -> taskHandler, new TaskExecutionProtoMapper(objectMapper),
                     new SimpleAsyncTaskExecutor("grpc-worker-")))
             .build()
             .start();
@@ -179,6 +191,104 @@ class RemoteTaskHandlerClientTest {
         recordingSseEmitter.awaitEnd();
 
         assertThat(tenantIdReference.get()).isEqualTo("000001");
+    }
+
+    @Test
+    void testHandleReportsTheClusterElementCalls() throws Exception {
+        taskHandler = taskExecution -> {
+            ClusterElementCallRef clusterElementCallRef = workerClusterElementCallRecorder.callStarted(
+                2L, 1L, "search_1", "search", "search", null, "{\"query\":\"a\"}");
+
+            workerClusterElementCallRecorder.callCompleted(2L, 1L, clusterElementCallRef, "found");
+
+            return "answer";
+        };
+
+        ClusterElementCallRecorder clusterElementCallRecorder = ClusterElementCallRecorder.getInstance();
+        List<ClusterElementCallEvent> clusterElementCallEvents = new CopyOnWriteArrayList<>();
+
+        try (AutoCloseable ignored = clusterElementCallRecorder.addListener(2L, clusterElementCallEvents::add)) {
+            assertThat(remoteTaskHandlerClient.handle(TYPE, taskExecution())).isEqualTo("answer");
+        }
+
+        assertThat(clusterElementCallEvents).extracting(ClusterElementCallEvent::type)
+            .containsExactly(ClusterElementCallEvent.Type.STARTED, ClusterElementCallEvent.Type.COMPLETED);
+
+        ClusterElementCallEvent completedClusterElementCallEvent = clusterElementCallEvents.getLast();
+
+        ClusterElementCallRecord clusterElementCallRecord = completedClusterElementCallEvent.record();
+
+        assertThat(clusterElementCallRecord.input()).isEqualTo("{\"query\":\"a\"}");
+        assertThat(clusterElementCallRecord.output()).isEqualTo("found");
+
+        ClusterElementCallDrain clusterElementCallDrain = clusterElementCallRecorder.drain(1L);
+
+        assertThat(clusterElementCallDrain.records()).containsExactly(clusterElementCallRecord);
+        assertThat(clusterElementCallDrain.calls()).containsOnlyKeys("search_1");
+        assertThat(workerClusterElementCallRecorder.drain(1L)
+            .records()).isEmpty();
+    }
+
+    @Test
+    void testHandleReportsTheClusterElementCallsOfAFailedTask() {
+        taskHandler = taskExecution -> {
+            workerClusterElementCallRecorder.callFailed(
+                2L, 1L,
+                workerClusterElementCallRecorder.callStarted(2L, 1L, "search_1", "search", null, null, null), "boom");
+
+            throw new IllegalStateException("boom");
+        };
+
+        assertThatThrownBy(() -> remoteTaskHandlerClient.handle(TYPE, taskExecution()))
+            .isInstanceOf(TaskExecutionException.class);
+
+        ClusterElementCallRecorder clusterElementCallRecorder = ClusterElementCallRecorder.getInstance();
+
+        ClusterElementCallDrain clusterElementCallDrain = clusterElementCallRecorder.drain(1L);
+
+        assertThat(clusterElementCallDrain.calls()).hasEntrySatisfying(
+            "search_1",
+            clusterElementCall -> assertThat(clusterElementCall.status()).isEqualTo(ClusterElementCall.Status.FAILED));
+    }
+
+    @Test
+    void testHandleStreamsTheEventsOfAWebSocketAction() throws Exception {
+        CountDownLatch closedLatch = new CountDownLatch(1);
+
+        taskHandler = taskExecution -> (WebSocketHandler) webSocketEmitter -> {
+            webSocketEmitter.addCloseListener(closedLatch::countDown);
+            webSocketEmitter.send(Map.of("text", "one"));
+            webSocketEmitter.send(Map.of("text", "two"));
+            webSocketEmitter.complete();
+        };
+
+        Object output = remoteTaskHandlerClient.handle(TYPE, taskExecution());
+
+        assertThat(output).isInstanceOf(WebSocketHandler.class);
+
+        CountDownLatch completedLatch = new CountDownLatch(1);
+        WebSocketEmitter webSocketEmitter = mock(WebSocketEmitter.class);
+
+        doAnswer(invocation -> {
+            completedLatch.countDown();
+
+            return null;
+        }).when(webSocketEmitter)
+            .complete();
+
+        ((WebSocketHandler) output).handle(webSocketEmitter);
+
+        assertThat(await(completedLatch)).isTrue();
+        assertThat(await(closedLatch)).isTrue();
+
+        InOrder inOrder = inOrder(webSocketEmitter);
+
+        inOrder.verify(webSocketEmitter)
+            .send(Map.of("text", "one"));
+        inOrder.verify(webSocketEmitter)
+            .send(Map.of("text", "two"));
+        inOrder.verify(webSocketEmitter)
+            .complete();
     }
 
     @Test

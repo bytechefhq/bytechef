@@ -124,6 +124,6 @@ public class ComponentWorkerFactory {
             new ComponentDefinitionFacadeImpl(componentDefinitionService, connectionService),
             componentDefinitionService, registryConnectionDefinitionService,
             new TriggerDefinitionFacadeImpl(connectionService, triggerDefinitionService), triggerDefinitionService,
-            new UnifiedApiDefinitionServiceImpl(registry), componentNames);
+            new UnifiedApiDefinitionServiceImpl(registry, contextFactory), componentNames);
     }
 }

@@ -28,6 +28,7 @@ import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.validator.web.graphql.WorkflowValidatorGraphQlController;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import com.bytechef.test.config.testcontainers.RabbitMqContainerConfiguration;
 import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
 import io.grpc.BindableService;
 import io.grpc.Server;
@@ -177,6 +178,17 @@ public class ConfigurationApplicationIntTest {
 
         assertThat(auditEventRepositoryClass.getName()).isEqualTo(
             "com.bytechef.ee.platform.audit.remote.client.RemoteAuditEventRepositoryClient");
+    }
+
+    @Test
+    void testCopilotIsServed() {
+        assertThat(applicationContext.containsBean("copilotApiController")).isTrue();
+        assertThat(applicationContext.containsBean("connectedUserCopilotApiController")).isTrue();
+        assertThat(applicationContext.containsBean("propertyCopilotGraphQlController")).isTrue();
+        assertThat(applicationContext.containsBean("workflowDescriptionCopilotGraphQlController")).isTrue();
+        assertThat(applicationContext.containsBean("automationProjectCopilotWorkflowAccessAuthorizer")).isTrue();
+        assertThat(applicationContext.containsBean("integrationCopilotWorkflowAccessAuthorizer")).isTrue();
+        assertThat(applicationContext.containsBean("projectCopilotWorkflowAccessAuthorizer")).isTrue();
     }
 
     @Test
@@ -370,6 +382,7 @@ public class ConfigurationApplicationIntTest {
     }
 
     @Nested
+    @Import(RabbitMqContainerConfiguration.class)
     @TestPropertySource(properties = "bytechef.message-broker.provider=amqp")
     class AmqpMessageBrokerProvider {
 

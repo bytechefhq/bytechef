@@ -36,6 +36,8 @@ import tools.jackson.core.type.TypeReference;
  */
 public class WorkerDiscoveryUtils {
 
+    public static final String DYNAMIC_COMPONENTS_METADATA_KEY = "dynamicComponents";
+
     private static final Cache<String, List<String>> COMPONENT_NAMES_CACHE = Caffeine.newBuilder()
         .maximumSize(1_000)
         .build();
@@ -56,6 +58,14 @@ public class WorkerDiscoveryUtils {
         }
 
         return Optional.empty();
+    }
+
+    public static Optional<ServiceInstance> fetchDynamicComponentsServiceInstance(
+        List<ServiceInstance> serviceInstances) {
+
+        return serviceInstances.stream()
+            .filter(WorkerDiscoveryUtils::servesDynamicComponents)
+            .findFirst();
     }
 
     public static ServiceInstance filterServiceInstance(
@@ -95,6 +105,12 @@ public class WorkerDiscoveryUtils {
         List<Map<String, String>> components = JsonUtils.read(componentsString, new TypeReference<>() {});
 
         return CollectionUtils.map(components, componentMap -> MapUtils.getString(componentMap, "name"));
+    }
+
+    private static boolean servesDynamicComponents(ServiceInstance serviceInstance) {
+        Map<String, String> metadataMap = serviceInstance.getMetadata();
+
+        return metadataMap != null && Boolean.parseBoolean(metadataMap.get(DYNAMIC_COMPONENTS_METADATA_KEY));
     }
 
     private static Set<String> toUniqueInstanceIds(List<ServiceInstance> serviceInstances) {

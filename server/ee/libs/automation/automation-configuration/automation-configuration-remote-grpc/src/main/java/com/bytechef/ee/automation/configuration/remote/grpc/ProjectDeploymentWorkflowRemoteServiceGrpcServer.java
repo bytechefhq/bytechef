@@ -84,6 +84,16 @@ public class ProjectDeploymentWorkflowRemoteServiceGrpcServer
     }
 
     @Override
+    public void getProjectDeploymentWorkflowById(
+        IdRequest request, StreamObserver<RemoteProjectDeploymentWorkflow> responseObserver) {
+
+        responseObserver.onNext(
+            automationConfigurationProtoMapper.toProto(
+                projectDeploymentWorkflowService.getProjectDeploymentWorkflow(request.getId())));
+        responseObserver.onCompleted();
+    }
+
+    @Override
     public void getProjectDeploymentWorkflowConnections(
         ProjectDeploymentWorkflowRequest request,
         StreamObserver<RemoteProjectDeploymentWorkflowConnections> responseObserver) {

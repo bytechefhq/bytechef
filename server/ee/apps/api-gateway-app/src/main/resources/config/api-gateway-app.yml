@@ -13,11 +13,6 @@ spring:
       locations: classpath*:graphql/**/
   liquibase:
     contexts: user
-  mail:
-    host: ${bytechef.mail.host:localhost}
-    port: ${bytechef.mail.port:25}
-    username: ${bytechef.mail.username:}
-    password: ${bytechef.mail.password:}
   cloud:
     gateway:
       server:
@@ -39,11 +34,11 @@ spring:
             - id: execution-app
               uri: lb://execution-app
               predicates:
-                - Path=/api/automation/internal/workflow-executions/**,/api/automation/internal/workspaces/*/workflow-executions/**,/api/automation/internal/trigger-form/**,/api/platform/internal/jobs/**,/api/platform/internal/trigger-executions/**,/api/platform/internal/approval-form/**,/api/embedded/internal/workflow-executions/**,/api/embedded/v1/*/tools/**,/api/embedded/v1/*/workflow-executions/**,/api/embedded/v1/*/components/*/versions/*/actions/**
+                - Path=/api/automation/internal/workflow-executions/**,/api/automation/internal/workspaces/*/workflow-executions/**,/api/automation/internal/trigger-form/**,/api/platform/internal/jobs/**,/api/platform/internal/trigger-executions/**,/api/platform/internal/approval-form/**,/api/embedded/internal/workflow-executions/**,/api/embedded/v1/*/tools/**,/api/embedded/v1/*/trigger-subscriptions/**,/api/embedded/v1/*/workflow-executions/**,/api/embedded/v1/*/components/*/versions/*/actions/**,/api/embedded/v1/*/components/*/versions/*/triggers/**,/api/embedded/v1/*/external-invocations/**
             - id: webhook-app
               uri: lb://webhook-app
               predicates:
-                - Path=/webhooks/**,/approvals/**,/callback/**,/job/resume/**,/file-entries/**,/api/embedded/v1/app-events/**,/api/embedded/v1/workflows/**,/api/embedded/v1/*/app-events/**,/api/embedded/v1/*/workflows/**
+                - Path=/api/o/**,/webhooks/**,/approvals/**,/callback/**,/job/resume/**,/file-entries/**,/client-metadata.json,/approval/short-token,/discord/interactivity,/mattermost/interactivity,/slack/interactivity,/telegram/interactivity,/whatsapp/interactivity,/api/embedded/v1/app-events/**,/api/embedded/v1/workflows/**,/api/embedded/v1/*/app-events/**,/api/embedded/v1/*/workflows/**
             - id: configuration-oauth2
               uri: lb://configuration-app
               predicates:
