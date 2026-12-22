@@ -89,24 +89,31 @@ class WorkflowSearchAssetProvider implements SearchAssetProvider {
             .stream()
             .collect(Collectors.toMap(Project::getId, Project::getName));
 
+        Comparator<ProjectWorkflow> projectWorkflowComparator = Comparator
+            .comparing(
+                (ProjectWorkflow projectWorkflow) -> !matches(
+                    workflowIdToWorkflow.get(projectWorkflow.getWorkflowId()), queryLower))
+            .thenComparing(
+                projectWorkflow -> getName(workflowIdToWorkflow.get(projectWorkflow.getWorkflowId())),
+                String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(
+                projectWorkflow -> projectNames.get(projectWorkflow.getProjectId()), String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(ProjectWorkflow::getId);
+
         return projectWorkflows.stream()
             .filter(projectWorkflow -> workflowIdToWorkflow.containsKey(projectWorkflow.getWorkflowId()))
             .filter(projectWorkflow -> projectNames.containsKey(projectWorkflow.getProjectId()))
             .filter(
                 projectWorkflow -> matches(workflowIdToWorkflow.get(projectWorkflow.getWorkflowId()), queryLower) ||
                     containsIgnoreCase(projectNames.get(projectWorkflow.getProjectId()), queryLower))
-            .sorted(
-                Comparator.comparing(
-                    projectWorkflow -> !matches(
-                        workflowIdToWorkflow.get(projectWorkflow.getWorkflowId()), queryLower)))
+            .sorted(projectWorkflowComparator)
             .limit(limit)
             .map(projectWorkflow -> {
                 Workflow workflow = workflowIdToWorkflow.get(projectWorkflow.getWorkflowId());
 
                 return new WorkflowSearchResult(
                     projectWorkflow.getId(), projectWorkflow.getProjectId(),
-                    projectNames.get(projectWorkflow.getProjectId()),
-                    workflow.getLabel() != null ? workflow.getLabel() : workflow.getId(), workflow.getDescription());
+                    projectNames.get(projectWorkflow.getProjectId()), getName(workflow), workflow.getDescription());
             })
             .toList();
     }
@@ -123,6 +130,10 @@ class WorkflowSearchAssetProvider implements SearchAssetProvider {
 
         return text.toLowerCase(Locale.ROOT)
             .contains(query);
+    }
+
+    private String getName(Workflow workflow) {
+        return workflow.getLabel() != null ? workflow.getLabel() : workflow.getId();
     }
 
     private boolean matches(Workflow workflow, String query) {
