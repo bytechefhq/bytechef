@@ -42,6 +42,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.DeprecatedConfigurationProperty;
 import org.springframework.boot.convert.DurationUnit;
@@ -55,7 +58,9 @@ import org.springframework.util.unit.DataSize;
  */
 @ConfigurationProperties(prefix = "bytechef", ignoreUnknownFields = false)
 @SuppressFBWarnings("EI")
-public class ApplicationProperties {
+public class ApplicationProperties implements InitializingBean {
+
+    private static final Logger log = LoggerFactory.getLogger(ApplicationProperties.class);
 
     /**
      * Application edition type.
@@ -291,6 +296,23 @@ public class ApplicationProperties {
      * Workflow templates configuration
      */
     private WorkflowTemplates workflowTemplates = new WorkflowTemplates();
+
+    @Override
+    public void afterPropertiesSet() {
+        if (!automation.isEnabled() && !(embedded.isEnabled() && edition == Edition.EE)) {
+            throw new IllegalStateException(
+                "At least one of Automation and Embedded must be available. Set bytechef.automation.enabled to true, " +
+                    "or use the Enterprise Edition with bytechef.embedded.enabled set to true.");
+        }
+
+        if (!automation.isEnabled()) {
+            log.info("Automation is disabled by bytechef.automation.enabled, its triggers do not start workflows");
+        }
+
+        if (!embedded.isEnabled()) {
+            log.info("Embedded is disabled by bytechef.embedded.enabled, its triggers do not start workflows");
+        }
+    }
 
     public Ai getAi() {
         return ai;
@@ -3919,10 +3941,19 @@ public class ApplicationProperties {
 
         private ApprovalTask approvalTask = new ApprovalTask();
 
+        /**
+         * Whether Automation is available. Not set means enabled.
+         */
+        private Boolean enabled;
+
         private ProjectImport projectImport = new ProjectImport();
 
         public ApprovalTask getApprovalTask() {
             return approvalTask;
+        }
+
+        public boolean isEnabled() {
+            return !Boolean.FALSE.equals(enabled);
         }
 
         public ProjectImport getProjectImport() {
@@ -3931,6 +3962,10 @@ public class ApplicationProperties {
 
         public void setApprovalTask(ApprovalTask approvalTask) {
             this.approvalTask = approvalTask;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
         }
 
         public void setProjectImport(ProjectImport projectImport) {
@@ -4850,6 +4885,11 @@ public class ApplicationProperties {
         private ConnectedUserWorkflow connectedUserWorkflow = new ConnectedUserWorkflow();
 
         /**
+         * Whether Embedded is available. Not set means enabled.
+         */
+        private Boolean enabled;
+
+        /**
          * Delivery of connected user trigger subscription events to the developer's webhook endpoint
          */
         private TriggerSubscription triggerSubscription = new TriggerSubscription();
@@ -4870,12 +4910,20 @@ public class ApplicationProperties {
             return triggerSubscription;
         }
 
+        public boolean isEnabled() {
+            return !Boolean.FALSE.equals(enabled);
+        }
+
         public void setAllowedParentOrigins(List<String> allowedParentOrigins) {
             this.allowedParentOrigins = allowedParentOrigins;
         }
 
         public void setConnectedUserWorkflow(ConnectedUserWorkflow connectedUserWorkflow) {
             this.connectedUserWorkflow = connectedUserWorkflow;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
         }
 
         public void setPages(Pages pages) {
