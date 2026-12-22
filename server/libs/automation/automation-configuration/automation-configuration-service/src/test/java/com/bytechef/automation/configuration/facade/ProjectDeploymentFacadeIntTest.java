@@ -3920,6 +3920,7 @@ public class ProjectDeploymentFacadeIntTest {
         private static final long PROJECT_DEPLOYMENT_ID = 21L;
         private static final long PROJECT_ID = 11L;
         private static final String WORKFLOW_ID = "workflow-41";
+        private static final long WORKSPACE_ID = 31L;
 
         @MockitoBean
         private PermissionService permissionService;
@@ -3978,7 +3979,14 @@ public class ProjectDeploymentFacadeIntTest {
                 PROJECT_ID, "Project", "DEPLOYMENT_PUSH",
                 () -> projectDeploymentFacade.updateProjectDeployment(projectDeployment, List.of(), List.of()));
 
+            assertRequiresScope(
+                PROJECT_ID, "Project", "DEPLOYMENT_PUSH",
+                () -> projectDeploymentFacade.enableProjectDeploymentWorkflow(
+                    PROJECT_ID, WORKFLOW_ID, true, Environment.DEVELOPMENT));
+
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "createProjectDeployment")).isEqualTo(3);
+            assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "enableProjectDeploymentWorkflow"))
+                .isEqualTo(2);
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "updateProjectDeployment")).isEqualTo(3);
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "deployProject")).isEqualTo(2);
         }
@@ -4002,6 +4010,26 @@ public class ProjectDeploymentFacadeIntTest {
             assertRequiresScope(
                 PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
                 () -> projectDeploymentFacade.saveProjectDeploymentWorkflow(projectDeploymentWorkflow));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
+                () -> projectDeploymentFacade.enableProjectDeploymentWorkflow(
+                    PROJECT_DEPLOYMENT_ID, WORKFLOW_ID, true));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
+                () -> projectDeploymentFacade.updateProjectDeploymentTags(PROJECT_DEPLOYMENT_ID, List.of()));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
+                () -> projectDeploymentFacade.updateProjectDeploymentWorkflow(projectDeploymentWorkflow));
+        }
+
+        @Test
+        void testReadingDeploymentsChecksWorkflowView() {
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "WORKFLOW_VIEW",
+                () -> projectDeploymentFacade.getProjectDeployment(PROJECT_DEPLOYMENT_ID));
+            assertRequiresScope(
+                WORKSPACE_ID, "Workspace", "WORKFLOW_VIEW",
+                () -> projectDeploymentFacade.getWorkspaceProjectDeployments(WORKSPACE_ID, null, null, null, false));
         }
 
         @Test
