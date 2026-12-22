@@ -17,6 +17,7 @@
 package com.bytechef.atlas.execution.repository.memory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.atlas.execution.domain.Job;
@@ -26,6 +27,7 @@ import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.OptimisticLockingFailureException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -110,9 +112,61 @@ class InMemoryJobRepositoryTest {
         assertEquals(Job.Status.STARTED, getStoredStatus(jobId));
     }
 
-    private Job.Status getStoredStatus(long jobId) {
-        Job storedJob = inMemoryJobRepository.findById(jobId)
+    @Test
+    void testSaveRejectsAStaleCopy() {
+        long jobId = saveJob(101L);
+
+        Job staleJob = getStoredJob(jobId);
+        Job currentJob = getStoredJob(jobId);
+
+        currentJob.setStatus(Job.Status.COMPLETED);
+
+        inMemoryJobRepository.save(currentJob);
+
+        staleJob.setStatus(Job.Status.STOPPED);
+
+        assertThrows(OptimisticLockingFailureException.class, () -> inMemoryJobRepository.save(staleJob));
+        assertEquals(Job.Status.COMPLETED, getStoredStatus(jobId));
+    }
+
+    @Test
+    void testSaveAcceptsRepeatedSavesOfTheSameJob() {
+        long jobId = saveJob(101L);
+
+        Job job = getStoredJob(jobId);
+
+        job.setStatus(Job.Status.STOPPED);
+
+        inMemoryJobRepository.save(job);
+
+        job.setStatus(Job.Status.COMPLETED);
+
+        inMemoryJobRepository.save(job);
+
+        assertEquals(Job.Status.COMPLETED, getStoredStatus(jobId));
+    }
+
+    @Test
+    void testUpdateStatusAndClearEndDateIfCurrentStatusMakesEarlierCopiesStale() {
+        long jobId = saveJob(101L);
+
+        Job staleJob = getStoredJob(jobId);
+
+        int updatedCount = inMemoryJobRepository.updateStatusAndClearEndDateIfCurrentStatus(
+            jobId, Job.Status.STARTED.ordinal(), Job.Status.STOPPED.ordinal());
+
+        assertEquals(1, updatedCount);
+        assertThrows(OptimisticLockingFailureException.class, () -> inMemoryJobRepository.save(staleJob));
+        assertEquals(Job.Status.STOPPED, getStoredStatus(jobId));
+    }
+
+    private Job getStoredJob(long jobId) {
+        return inMemoryJobRepository.findById(jobId)
             .orElseThrow();
+    }
+
+    private Job.Status getStoredStatus(long jobId) {
+        Job storedJob = getStoredJob(jobId);
 
         return storedJob.getStatus();
     }

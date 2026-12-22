@@ -345,6 +345,10 @@ public final class Job implements Errorable, Persistable<Long>, Prioritizable {
         this.status = status.ordinal();
     }
 
+    public void setVersion(int version) {
+        this.version = version;
+    }
+
     public void setWebhooks(List<Webhook> webhooks) {
         this.webhooks = new Webhooks(webhooks);
     }
