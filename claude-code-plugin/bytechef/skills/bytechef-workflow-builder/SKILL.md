@@ -96,18 +96,35 @@ call `getWorkflow` with it to read the current definition and `version`.
 
 Save with `updateWorkflow`, in one of two ways, always with the `version` the change is based on:
 
-- **Parameters of existing nodes, and removing nodes**: pass `operations`, not the definition. Read the
-  outline for the node names and the version, or the nodes themselves (`nodeNames`) when you need their
-  current values or parameter names. Put all changes into one call; if one fails, for example because the action has no
-  parameter with that name, nothing is saved:
+- **Parameters of existing nodes, and adding, replacing, moving or removing tasks**: pass
+  `operations`, not the definition. Read the outline for the node names and the version, or the
+  nodes themselves (`nodeNames`) when you need their current values or parameter names. Put all
+  changes into one call; if one fails, for example because the action has no parameter with that
+  name, nothing is saved:
 
   ```json
   [
     {"op": "SET_PARAMETERS", "node": "httpClient_1", "values": {"uri": "https://example.com", "body.id": 7}},
     {"op": "DELETE_PARAMETERS", "node": "slack_1", "paths": ["attachments[0]"]},
-    {"op": "REMOVE_NODE", "node": "logger_1"}
+    {"op": "REMOVE_NODE", "node": "logger_1"},
+    {
+      "op": "PUT_TASK",
+      "task": {"label": "Log the answer", "type": "logger/v1/info", "parameters": {"text": "=httpClient_1.body"}},
+      "position": {"parent": "condition_1", "slot": "caseTrue"}
+    }
   ]
   ```
+
+  `PUT_TASK` without the name of an existing task adds a task: at the end, or at `position`, which is
+  `after` or `before` a node, or `parent` with its `slot` (`caseTrue`, `caseFalse`, `iteratee`, `tasks`,
+  `nodes`, ...). Add `index` for a place inside the slot, `caseKey` for the slot `cases` and `branchIndex`
+  for `branches`. Without a `name` the task gets one; `created` in the result lists the new names. Give it
+  a name yourself when another operation of the same call uses it. In a `graph`, also set `transitions` so
+  that one leads to the new node.
+
+  `PUT_TASK` with the name of an existing task replaces that task in its place. The `parameters` you send
+  replace all its old ones; nested tasks, cluster elements and other fields you leave out stay. To move a
+  task, remove it and put it at the new position in the same call.
 
   `REMOVE_NODE` removes a task or cluster element with everything nested in it, and `removed` in the result
   names what is gone. If other nodes use its output, change or delete those parameters in the same call;
