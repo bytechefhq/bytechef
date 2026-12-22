@@ -21,6 +21,7 @@ import static com.bytechef.component.definition.Authorization.CLIENT_SECRET;
 import static com.bytechef.component.definition.ComponentDsl.authorization;
 import static com.bytechef.component.definition.ComponentDsl.bool;
 import static com.bytechef.component.definition.ComponentDsl.string;
+import static com.bytechef.component.definition.ConnectionDefinition.BASE_URI;
 
 import com.bytechef.component.OpenApiComponentHandler;
 import com.bytechef.component.definition.ActionContext;
@@ -47,10 +48,12 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.apache.commons.lang3.StringUtils;
@@ -65,6 +68,8 @@ import org.jspecify.annotations.NonNull;
 public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
 
     private static final String ALLOW_SELF_SIGNED_CERT = "allowSelfSignedCert";
+    private static final String API_PATH = "/api/client";
+    private static final String DEFAULT_BASE_URI = "https://bankconnect.gaurus.hr/api/client";
     private static final String EMPTY_BODY = "";
     private static final String TYPE = "type";
 
@@ -109,28 +114,44 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
             String timestamp = DateTimeFormatter.ISO_INSTANT.format(Instant.now()
                 .truncatedTo(ChronoUnit.MILLIS));
 
-            String body = EMPTY_BODY;
-            String signature = getSignature(
-                clientId, clientSecret, requestId, timestamp, getRelativeUrl(normalizedPath), body, context);
+            // The signature covers the query string and the body, so both are rendered here, once, and the same
+            // strings are signed and sent: the HTTP client must not serialize them a second time.
 
-            String finalNormalizedPath = normalizedPath;
+            String queryString = getQueryString(getValuesMap(inputParameters, properties, PropertyType.QUERY));
+
+            String relativeUrl = queryString.isEmpty() ? normalizedPath : normalizedPath + "?" + queryString;
+
+            Http.Body body = getBody(
+                (BodyContentType) metadataMap.get("bodyContentType"), (String) metadataMap.get("mimeType"),
+                inputParameters, properties);
+
+            String signedBody = EMPTY_BODY;
+
+            if (body != null && body.getContentType() == BodyContentType.JSON) {
+                Object content = body.getContent();
+
+                signedBody = context.json(json -> json.write(content));
+
+                body = Http.Body.of(signedBody, "application/json");
+            }
+
+            String signedUri = getSignedUri(getBaseUri(connectionParameters), relativeUrl);
+
+            String signature = getSignature(
+                clientId, clientSecret, requestId, timestamp, signedUri, signedBody, context);
+
             context.log(log -> log.debug(
-                "Executing endpoint: {} with clientId: {}, requestId: {}, timestamp: {}, uri: {}, body: {}, signature {}",
-                finalNormalizedPath, clientId, requestId, timestamp, path, body, signature));
+                "Executing endpoint: {} with clientId: {}, requestId: {}, timestamp: {}, signed uri: {}, signature {}",
+                relativeUrl, clientId, requestId, timestamp, signedUri, signature));
 
             Response response = context
                 .http(
-                    http -> http.exchange(finalNormalizedPath,
-                        Http.RequestMethod.valueOf((String) metadataMap.get("method"))))
+                    http -> http.exchange(relativeUrl, Http.RequestMethod.valueOf((String) metadataMap.get("method"))))
                 .configuration(
                     Http.allowUnauthorizedCerts(connectionParameters.getBoolean(ALLOW_SELF_SIGNED_CERT, false))
                         .responseType(responseType))
                 .headers(getHeaders(inputParameters, properties, clientId, requestId, timestamp, signature))
-                .queryParameters(getValuesMap(inputParameters, properties, PropertyType.QUERY))
-                .body(
-                    getBody(
-                        (BodyContentType) metadataMap.get("bodyContentType"),
-                        (String) metadataMap.get("mimeType"), inputParameters, properties))
+                .body(body)
                 .execute();
 
             return response.getBody();
@@ -144,6 +165,15 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
         ModifiableConnectionDefinition modifiableConnectionDefinition) {
 
         return modifiableConnectionDefinition
+            .baseUri((connectionParameters, context) -> getBaseUri(connectionParameters))
+            .properties(
+                string(BASE_URI)
+                    .label("Base URI")
+                    .description(
+                        "The base URI of the BankConnect API, up to and including /api/client. Change it to use " +
+                            "an environment other than production.")
+                    .defaultValue(DEFAULT_BASE_URI)
+                    .required(false))
             .authorizations(
                 authorization(AuthorizationType.CUSTOM)
                     .title("Gaurus HmacSHA256 Authorization")
@@ -169,8 +199,6 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
 
         String forSigning = String.format("%s;%s;%s;%s;%s", clientId, requestId, timestamp, uri, body);
 
-        context.log(log -> log.debug("Signing {} with {}", forSigning, clientSecret));
-
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
 
@@ -191,14 +219,49 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
         return rawUuid.replaceFirst("(\\w{8})(\\w{4})(\\w{4})(\\w{4})(\\w{12})", "$1-$2-$3-$4-$5");
     }
 
-    private static String getRelativeUrl(String uriString) {
-        try {
-            URI uri = new URI(uriString);
+    private static String getBaseUri(Parameters connectionParameters) {
+        String baseUri = connectionParameters.getString(BASE_URI);
 
-            return uri.getPath();
-        } catch (Exception exception) {
-            throw new RuntimeException("Failed to compute HmacSHA256 signature", exception);
+        if (StringUtils.isBlank(baseUri)) {
+            return DEFAULT_BASE_URI;
         }
+
+        baseUri = baseUri.trim();
+
+        return baseUri.endsWith("/") ? baseUri.substring(0, baseUri.length() - 1) : baseUri;
+    }
+
+    private static String getQueryString(Map<String, List<String>> queryParameters) {
+        return queryParameters.entrySet()
+            .stream()
+            .flatMap(entry -> entry.getValue()
+                .stream()
+                .map(value -> URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8) + "=" +
+                    URLEncoder.encode(value, StandardCharsets.UTF_8)))
+            .collect(Collectors.joining("&"));
+    }
+
+    /**
+     * Returns the {uri} part of the signing payload: the request URI as BankConnect sees it, from /api/client on, with
+     * the query string. The path prefix comes from the base URI because the action paths are relative to it, and
+     * anything the deployment puts in front of /api/client (a context path) is not signed.
+     */
+    static String getSignedUri(String baseUri, String relativeUrl) {
+        URI uri = URI.create(baseUri);
+
+        String basePath = StringUtils.defaultString(uri.getRawPath());
+
+        if (basePath.endsWith("/")) {
+            basePath = basePath.substring(0, basePath.length() - 1);
+        }
+
+        int apiPathIndex = basePath.indexOf(API_PATH);
+
+        if (apiPathIndex > 0) {
+            basePath = basePath.substring(apiPathIndex);
+        }
+
+        return basePath + relativeUrl;
     }
 
     private static @NonNull Map<String, List<String>> getHeaders(
@@ -292,7 +355,7 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
     private static Map<String, List<String>> getValuesMap(
         Parameters inputParameters, List<? extends Property> properties, PropertyType propertyType) {
 
-        Map<String, List<String>> valuesMap = new HashMap<>();
+        Map<String, List<String>> valuesMap = new LinkedHashMap<>();
 
         if (properties != null) {
             for (Property property : properties) {
