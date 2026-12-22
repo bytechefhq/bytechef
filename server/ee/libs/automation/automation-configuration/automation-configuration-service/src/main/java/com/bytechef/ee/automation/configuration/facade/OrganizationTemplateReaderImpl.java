@@ -36,7 +36,7 @@ public class OrganizationTemplateReaderImpl implements OrganizationTemplateReade
     }
 
     @Override
-    @PreAuthorize("isAuthenticated() and !isApiKeyBound()")
+    @PreAuthorize("isAuthenticated() and isPlatformUser() and !isApiKeyBound()")
     public Optional<OrganizationTemplateContentDTO> fetchOrganizationTemplateContent(UUID uuid, TemplateType type) {
         return organizationTemplateService.fetchOrganizationTemplate(uuid)
             .filter(organizationTemplate -> organizationTemplate.getType() == type)
