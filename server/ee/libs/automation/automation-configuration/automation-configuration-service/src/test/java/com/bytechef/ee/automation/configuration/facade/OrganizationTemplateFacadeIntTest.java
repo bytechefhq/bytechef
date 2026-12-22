@@ -9,6 +9,8 @@ package com.bytechef.ee.automation.configuration.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.repository.WorkflowCrudRepository;
@@ -33,6 +35,7 @@ import com.bytechef.automation.configuration.security.AutomationAuthorizationCon
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.project.definition.ProjectDefinition;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.configuration.audit.OrganizationTemplateAuditEvents;
 import com.bytechef.ee.automation.configuration.audit.OrganizationTemplateAuditMapper;
@@ -42,12 +45,21 @@ import com.bytechef.ee.automation.configuration.dto.OrganizationTemplateDTO;
 import com.bytechef.ee.automation.configuration.file.storage.OrganizationTemplateFileStorage;
 import com.bytechef.ee.automation.configuration.file.storage.OrganizationTemplateFileStorageImpl;
 import com.bytechef.ee.automation.configuration.repository.OrganizationTemplateRepository;
+import com.bytechef.ee.automation.configuration.repository.ProjectCodeWorkflowRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.service.OrganizationTemplateServiceImpl;
+import com.bytechef.ee.automation.configuration.service.ProjectCodeWorkflowInfoSupplierImpl;
+import com.bytechef.ee.automation.configuration.service.ProjectCodeWorkflowServiceImpl;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
+import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
+import com.bytechef.ee.platform.codeworkflow.configuration.facade.CodeWorkflowContainerFacadeImpl;
+import com.bytechef.ee.platform.codeworkflow.configuration.repository.CodeWorkflowContainerRepository;
+import com.bytechef.ee.platform.codeworkflow.configuration.service.CodeWorkflowContainerServiceImpl;
+import com.bytechef.ee.platform.codeworkflow.file.storage.CodeWorkflowFileStorage;
+import com.bytechef.ee.platform.codeworkflow.file.storage.CodeWorkflowFileStorageImpl;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.file.storage.filesystem.service.FilesystemFileStorageService;
@@ -145,7 +157,8 @@ import org.springframework.transaction.support.TransactionTemplate;
     ApiKeyFacade.class, ApiKeyService.class, AuthorityService.class, ComponentConnectionFacade.class,
     ComponentDefinitionService.class, ConnectionFacade.class, ConnectionLifecycleFacade.class, ConnectionService.class,
     EnvironmentService.class, GitHubProxyClient.class, JobFacade.class, JobService.class, PrincipalJobFacade.class,
-    PrincipalJobService.class, SubflowAiAgentDataSource.class, TaskExecutionService.class,
+    PrincipalJobService.class, ProjectCodeWorkflowFacade.class, SubflowAiAgentDataSource.class,
+    TaskExecutionService.class,
     TriggerDefinitionService.class, TriggerExecutionService.class, TriggerLifecycleFacade.class, UserService.class,
     WorkflowCacheManager.class, WorkflowNodeParameterFacade.class, WorkflowNodeTestOutputService.class,
     WorkflowTemplateProxyClient.class
@@ -156,6 +169,7 @@ class OrganizationTemplateFacadeIntTest {
     private static final List<String> CATEGORIES = List.of("sales", "ai");
     private static final String CHANGED_MEANWHILE =
         "Someone else has just changed or unpublished this template. Reload the page and try again";
+    private static final String CODE_WORKFLOW_ENTRY_NAME = "code-workflow.JAVASCRIPT";
     private static final String DESCRIPTION = "Routes new leads";
     private static final String NAME = "Lead routing template";
     private static final String NOT_IN_LAST_PUBLISHED_VERSION =
@@ -167,6 +181,9 @@ class OrganizationTemplateFacadeIntTest {
 
     @TempDir
     private static Path tempDirPath;
+
+    @Autowired
+    private CodeWorkflowContainerRepository codeWorkflowContainerRepository;
 
     @Autowired
     private DataSource dataSource;
@@ -188,6 +205,12 @@ class OrganizationTemplateFacadeIntTest {
 
     @Autowired
     private PlatformTransactionManager platformTransactionManager;
+
+    @Autowired
+    private ProjectCodeWorkflowDraftFacade projectCodeWorkflowDraftFacade;
+
+    @Autowired
+    private ProjectCodeWorkflowRepository projectCodeWorkflowRepository;
 
     @Autowired
     private ProjectFacade projectFacade;
@@ -666,6 +689,87 @@ class OrganizationTemplateFacadeIntTest {
     }
 
     @Test
+    void testProjectTemplateHasTheCodeOfTheLastPublishedVersion() {
+        Source source = createSource("Code project");
+
+        long projectId = source.projectId();
+
+        saveCodeWorkflowDraft(projectId, "v1 source");
+
+        projectFacade.publishProject(projectId, "first", false);
+
+        saveCodeWorkflowDraft(projectId, "v2 draft source");
+
+        String uuid = publishProject(projectId);
+
+        assertThat(getCodeWorkflowSource(uuid)).isEqualTo("v1 source");
+
+        organizationTemplateFacade.republishOrganizationTemplate(uuid);
+
+        assertThat(getCodeWorkflowSource(uuid)).isEqualTo("v1 source");
+
+        saveCodeWorkflowDraft(projectId, "v2 source");
+
+        projectFacade.publishProject(projectId, "second", false);
+
+        assertThat(getCodeWorkflowSource(uuid)).isEqualTo("v1 source");
+
+        organizationTemplateFacade.republishOrganizationTemplate(uuid);
+
+        assertThat(getCodeWorkflowSource(uuid)).isEqualTo("v2 source");
+        assertThat(organizationTemplateFacade.getOrganizationTemplate(uuid)
+            .sourceProjectVersion()).isEqualTo(2);
+    }
+
+    @Test
+    void testProjectTemplateKeepsTheCodeOfAnEarlierVersionThatWasNotChanged() {
+        Source source = createSource("Code project");
+
+        long projectId = source.projectId();
+
+        saveCodeWorkflowDraft(projectId, "v1 source");
+
+        projectFacade.publishProject(projectId, "first", false);
+        projectFacade.publishProject(projectId, "second", false);
+
+        saveCodeWorkflowDraft(projectId, "v3 draft source");
+
+        assertThat(getCodeWorkflowSource(publishProject(projectId))).isEqualTo("v1 source");
+    }
+
+    @Test
+    void testProjectTemplateOfAVersionBeforeTheCodeIsAnOrdinaryProject() {
+        Source source = createPublishedSource();
+
+        saveCodeWorkflowDraft(source.projectId(), "v2 draft source");
+
+        String uuid = publishProject(source.projectId());
+
+        assertThat(getProjectTemplateEntries(uuid)).containsOnlyKeys(
+            "template.json", "project.json", "workflow-" + source.workflowUuid() + ".json");
+    }
+
+    @Test
+    void testExportProjectHasTheCodeOfTheExportedVersion() {
+        Source source = createSource("Code project");
+
+        long projectId = source.projectId();
+
+        saveCodeWorkflowDraft(projectId, "v1 source");
+
+        projectFacade.publishProject(projectId, "first", false);
+
+        saveCodeWorkflowDraft(projectId, "v2 draft source");
+
+        assertThat(readEntries(projectFacade.exportProject(projectId, 1)))
+            .containsEntry(CODE_WORKFLOW_ENTRY_NAME, "v1 source");
+        assertThat(readEntries(projectFacade.exportProject(projectId, 2)))
+            .containsEntry(CODE_WORKFLOW_ENTRY_NAME, "v2 draft source");
+        assertThat(readEntries(projectFacade.exportProject(projectId, null)))
+            .containsEntry(CODE_WORKFLOW_ENTRY_NAME, "v2 draft source");
+    }
+
+    @Test
     void testRepublishAfterSourceProjectDeletedRefused() {
         Source source = createPublishedSource();
 
@@ -1104,6 +1208,8 @@ class OrganizationTemplateFacadeIntTest {
 
     private void deleteAll() {
         organizationTemplateRepository.deleteAll();
+        projectCodeWorkflowRepository.deleteAll();
+        codeWorkflowContainerRepository.deleteAll();
         projectWorkflowRepository.deleteAll();
         projectRepository.deleteAll();
 
@@ -1200,8 +1306,19 @@ class OrganizationTemplateFacadeIntTest {
         }
     }
 
+    private String getCodeWorkflowSource(String uuid) {
+        return getProjectTemplateEntries(uuid).get(CODE_WORKFLOW_ENTRY_NAME);
+    }
+
     private ProjectWorkflow getDraftProjectWorkflow(Source source) {
         return projectWorkflowService.getLastProjectWorkflow(source.projectId(), source.workflowUuid());
+    }
+
+    private Map<String, String> getProjectTemplateEntries(String uuid) {
+        OrganizationTemplateContentDTO organizationTemplateContentDTO = fetchContent(uuid, TemplateType.PROJECT)
+            .orElseThrow();
+
+        return readEntries(organizationTemplateContentDTO.data());
     }
 
     private OrganizationTemplate getSingleOrganizationTemplate() {
@@ -1223,21 +1340,7 @@ class OrganizationTemplateFacadeIntTest {
         OrganizationTemplateContentDTO organizationTemplateContentDTO = fetchContent(uuid, TemplateType.WORKFLOW)
             .orElseThrow();
 
-        Map<String, String> entries = new HashMap<>();
-
-        try (ZipInputStream zipInputStream = new ZipInputStream(
-            new ByteArrayInputStream(organizationTemplateContentDTO.data()))) {
-
-            ZipEntry zipEntry = zipInputStream.getNextEntry();
-
-            while (zipEntry != null) {
-                entries.put(zipEntry.getName(), new String(zipInputStream.readAllBytes(), StandardCharsets.UTF_8));
-
-                zipEntry = zipInputStream.getNextEntry();
-            }
-        } catch (IOException ioException) {
-            throw new UncheckedIOException(ioException);
-        }
+        Map<String, String> entries = readEntries(organizationTemplateContentDTO.data());
 
         assertThat(entries).containsOnlyKeys("template.json", "workflow-" + workflowUuid + ".json");
 
@@ -1251,6 +1354,36 @@ class OrganizationTemplateFacadeIntTest {
     private String publishWorkflow(Source source) {
         return organizationTemplateFacade.publishWorkflow(
             source.projectId(), source.workflowUuid(), NAME, DESCRIPTION, CATEGORIES);
+    }
+
+    private static Map<String, String> readEntries(byte[] data) {
+        Map<String, String> entries = new HashMap<>();
+
+        try (ZipInputStream zipInputStream = new ZipInputStream(new ByteArrayInputStream(data))) {
+            ZipEntry zipEntry = zipInputStream.getNextEntry();
+
+            while (zipEntry != null) {
+                entries.put(zipEntry.getName(), new String(zipInputStream.readAllBytes(), StandardCharsets.UTF_8));
+
+                zipEntry = zipInputStream.getNextEntry();
+            }
+        } catch (IOException ioException) {
+            throw new UncheckedIOException(ioException);
+        }
+
+        return entries;
+    }
+
+    private void saveCodeWorkflowDraft(long projectId, String source) {
+        ProjectDefinition projectDefinition = mock(ProjectDefinition.class);
+
+        when(projectDefinition.getName()).thenReturn("Code project");
+        when(projectDefinition.getVersion()).thenReturn("1");
+        when(projectDefinition.getWorkflows()).thenReturn(List.of());
+
+        projectCodeWorkflowDraftFacade.saveDraft(
+            projectService.getProject(projectId), projectDefinition, source.getBytes(StandardCharsets.UTF_8),
+            Language.JAVASCRIPT);
     }
 
     private void updateDraftWorkflow(Source source, String definition) {
@@ -1288,11 +1421,19 @@ class OrganizationTemplateFacadeIntTest {
     }
 
     @Import({
+        CodeWorkflowContainerFacadeImpl.class, CodeWorkflowContainerServiceImpl.class,
         OrganizationTemplateAuditMapper.class, OrganizationTemplateFacadeImpl.class,
-        OrganizationTemplateReaderImpl.class, OrganizationTemplateServiceImpl.class
+        OrganizationTemplateReaderImpl.class, OrganizationTemplateServiceImpl.class,
+        ProjectCodeWorkflowDraftFacadeImpl.class, ProjectCodeWorkflowInfoSupplierImpl.class,
+        ProjectCodeWorkflowServiceImpl.class
     })
     @TestConfiguration
     static class Config {
+
+        @Bean
+        CodeWorkflowFileStorage codeWorkflowFileStorage() {
+            return new CodeWorkflowFileStorageImpl(new FilesystemFileStorageService(tempDirPath.toString()));
+        }
 
         @Bean
         OrganizationTemplateFileStorage organizationTemplateFileStorage() {

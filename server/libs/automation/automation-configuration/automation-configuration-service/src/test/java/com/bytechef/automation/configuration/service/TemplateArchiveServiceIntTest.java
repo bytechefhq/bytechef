@@ -18,6 +18,7 @@ package com.bytechef.automation.configuration.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.repository.WorkflowCrudRepository;
@@ -33,6 +34,7 @@ import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier.CodeWorkflowSource;
 import com.bytechef.automation.configuration.util.ProjectDeploymentFacadeHelper;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.exception.ConfigurationException;
@@ -45,6 +47,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -92,6 +95,9 @@ public class TemplateArchiveServiceIntTest {
 
     @MockitoBean
     private PreBuiltTemplateService preBuiltTemplateService;
+
+    @MockitoBean
+    private ProjectCodeWorkflowInfoSupplier projectCodeWorkflowInfoSupplier;
 
     @Autowired
     private ProjectDeploymentFacadeHelper projectDeploymentFacadeHelper;
@@ -292,6 +298,25 @@ public class TemplateArchiveServiceIntTest {
             .formatted(parameters));
 
         return templateArchiveService.createProjectArchive(projectId, 1, null);
+    }
+
+    @Test
+    void testCreateProjectArchiveUsesTheCodeWorkflowSourceOfTheGivenVersion() throws IOException {
+        projectFacade.publishProject(projectId, "v1", false);
+
+        when(projectCodeWorkflowInfoSupplier.fetchCodeWorkflowSource(projectId))
+            .thenReturn(Optional.of(new CodeWorkflowSource("JAVASCRIPT", "newest")));
+        when(projectCodeWorkflowInfoSupplier.fetchCodeWorkflowSource(projectId, 1))
+            .thenReturn(Optional.of(new CodeWorkflowSource("JAVASCRIPT", "first")));
+        when(projectCodeWorkflowInfoSupplier.fetchCodeWorkflowSource(projectId, 2))
+            .thenReturn(Optional.of(new CodeWorkflowSource("JAVASCRIPT", "second")));
+
+        assertThat(readEntries(templateArchiveService.createProjectArchive(projectId, 1, null)))
+            .containsEntry("code-workflow.JAVASCRIPT", "first");
+        assertThat(readEntries(templateArchiveService.createProjectArchive(projectId, 2, null)))
+            .containsEntry("code-workflow.JAVASCRIPT", "second");
+        assertThat(readEntries(templateArchiveService.createSharedProjectArchive(projectId, 2, null)))
+            .containsEntry("code-workflow.JAVASCRIPT", "second");
     }
 
     @Test

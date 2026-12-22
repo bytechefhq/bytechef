@@ -138,7 +138,7 @@ public class TemplateArchiveServiceImpl implements TemplateArchiveService {
             projectCodeWorkflowInfoSupplierProvider.getIfAvailable();
 
         if (projectCodeWorkflowInfoSupplier != null) {
-            projectCodeWorkflowInfoSupplier.fetchCodeWorkflowSource(projectId)
+            projectCodeWorkflowInfoSupplier.fetchCodeWorkflowSource(projectId, projectVersion)
                 .ifPresent(source -> putCodeWorkflowEntry(entries, source));
         }
 
