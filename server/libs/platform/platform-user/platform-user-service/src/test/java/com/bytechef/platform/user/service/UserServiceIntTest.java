@@ -893,6 +893,27 @@ class UserServiceIntTest {
         }
     }
 
+    @Test
+    void testEnableTotpRevokesTheVerificationOfPersistentLogins() {
+        User savedUser = userRepository.save(user);
+
+        generateUserToken(savedUser, "1111-1111", LocalDate.now());
+
+        PersistentToken persistentToken = persistentTokenRepository.findById("1111-1111")
+            .orElseThrow();
+
+        persistentToken.setTwoFactorVerified(true);
+
+        persistentTokenRepository.save(persistentToken);
+
+        userService.enableTotp(DEFAULT_LOGIN);
+
+        PersistentToken revokedPersistentToken = persistentTokenRepository.findById("1111-1111")
+            .orElseThrow();
+
+        assertThat(revokedPersistentToken.isTwoFactorVerified()).isFalse();
+    }
+
     private static String generateValidTotpCode() throws CodeGenerationException {
         SystemTimeProvider systemTimeProvider = new SystemTimeProvider();
         DefaultCodeGenerator defaultCodeGenerator = new DefaultCodeGenerator();
