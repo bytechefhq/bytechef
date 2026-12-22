@@ -18,6 +18,11 @@ import {
     ProjectGitConfigurationFromJSON,
     ProjectGitConfigurationToJSON,
 } from '../models/ProjectGitConfiguration';
+import {
+    type ProjectPullResult,
+    ProjectPullResultFromJSON,
+    ProjectPullResultToJSON,
+} from '../models/ProjectPullResult';
 
 export interface GetProjectGitConfigurationRequest {
     /**
@@ -235,19 +240,20 @@ export class ProjectGitApi extends runtime.BaseAPI {
      * Pulls project from git repository.
      * Pulls project from git repository.
      */
-    async pullProjectFromGitRaw(requestParameters: PullProjectFromGitRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+    async pullProjectFromGitRaw(requestParameters: PullProjectFromGitRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ProjectPullResult>> {
         const requestOptions = await this.pullProjectFromGitRequestOpts(requestParameters);
         const response = await this.request(requestOptions, initOverrides);
 
-        return new runtime.VoidApiResponse(response);
+        return new runtime.JSONApiResponse(response, (jsonValue) => ProjectPullResultFromJSON(jsonValue));
     }
 
     /**
      * Pulls project from git repository.
      * Pulls project from git repository.
      */
-    async pullProjectFromGit(requestParameters: PullProjectFromGitRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
-        await this.pullProjectFromGitRaw(requestParameters, initOverrides);
+    async pullProjectFromGit(requestParameters: PullProjectFromGitRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ProjectPullResult> {
+        const response = await this.pullProjectFromGitRaw(requestParameters, initOverrides);
+        return await response.value();
     }
 
     /**
