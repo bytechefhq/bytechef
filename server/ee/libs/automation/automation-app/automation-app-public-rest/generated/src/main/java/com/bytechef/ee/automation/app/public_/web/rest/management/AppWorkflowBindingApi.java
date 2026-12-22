@@ -6,7 +6,6 @@
 package com.bytechef.ee.automation.app.public_.web.rest.management;
 
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppBindableWorkflowModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppWorkflowBindingInputModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppWorkflowBindingModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.EnvironmentModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.ErrorModel;
@@ -38,128 +37,23 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T10:32:24.407292+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T11:13:50.670168+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
-@Tag(name = "app-workflow-binding", description = "The Automation App Workflow Binding Management Public API")
+@Tag(name = "app-workflow-binding", description = "The workflows a deployed app uses and can use")
 public interface AppWorkflowBindingApi {
 
     default Optional<NativeWebRequest> getRequest() {
         return Optional.empty();
     }
 
-    String PATH_BIND_APP_INSTANCE_WORKFLOW = "/app-instances/{id}/workflows/{workflowKey}";
-    /**
-     * PUT /app-instances/{id}/workflows/{workflowKey} : Bind a workflow to an app instance
-     * Bind a deployed workflow to an app instance under a workflow key, replacing any binding that already uses the key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-     *
-     * @param id The id of an app instance. (required)
-     * @param workflowKey The workflow key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-     * @param appWorkflowBindingInputModel  (required)
-     * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The workflow binding. (status code 200)
-     *         or Bad request (status code 400)
-     *         or Unauthorized (status code 401)
-     *         or Forbidden (status code 403)
-     *         or Not found (status code 404)
-     *         or Conflict (status code 409)
-     *         or Internal server error (status code 500)
-     */
-    @Operation(
-        operationId = "bindAppInstanceWorkflow",
-        summary = "Bind a workflow to an app instance",
-        description = "Bind a deployed workflow to an app instance under a workflow key, replacing any binding that already uses the key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
-        tags = { "app-workflow-binding" },
-        responses = {
-            @ApiResponse(responseCode = "200", description = "The workflow binding.", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = AppWorkflowBindingModel.class))
-            }),
-            @ApiResponse(responseCode = "400", description = "Bad request", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "404", description = "Not found", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "409", description = "Conflict", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            })
-        },
-        security = {
-            @SecurityRequirement(name = "bearerAuth")
-        }
-    )
-    @RequestMapping(
-        method = RequestMethod.PUT,
-        value = AppWorkflowBindingApi.PATH_BIND_APP_INSTANCE_WORKFLOW,
-        produces = { "application/json" },
-        consumes = { "application/json" }
-    )
-    default ResponseEntity<AppWorkflowBindingModel> bindAppInstanceWorkflow(
-        @Parameter(name = "id", description = "The id of an app instance.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id,
-        @Parameter(name = "workflowKey", description = "The workflow key, matching ^[a-z][a-z0-9_-]{0,63}$.", required = true, in = ParameterIn.PATH) @PathVariable("workflowKey") String workflowKey,
-        @Parameter(name = "AppWorkflowBindingInputModel", description = "", required = true) @Valid @RequestBody AppWorkflowBindingInputModel appWorkflowBindingInputModel,
-        @Parameter(name = "X-Environment", description = "The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
-    ) {
-        getRequest().ifPresent(request -> {
-            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : 0, \"appInstanceId\" : 6, \"workflowKey\" : \"workflowKey\", \"projectDeploymentId\" : 1, \"projectDeploymentName\" : \"projectDeploymentName\", \"workflowUuid\" : \"workflowUuid\", \"workflowName\" : \"workflowName\", \"available\" : true }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-            }
-        });
-        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
-
-    }
-
-
     String PATH_GET_APP_INSTANCE_BINDABLE_WORKFLOWS = "/app-instances/{id}/bindable-workflows";
     /**
-     * GET /app-instances/{id}/bindable-workflows : Get the bindable workflows of an app instance
-     * Get the deployed app-callable workflows that can be bound to an app instance.
+     * GET /app-instances/{id}/bindable-workflows : Get the workflows an app instance can use
+     * Get the deployed app-callable workflows that can fill a workflow need of an app instance.
      *
      * @param id The id of an app instance. (required)
      * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The bindable workflows. (status code 200)
+     * @return The workflows that can fill a need. (status code 200)
      *         or Bad request (status code 400)
      *         or Unauthorized (status code 401)
      *         or Forbidden (status code 403)
@@ -169,11 +63,11 @@ public interface AppWorkflowBindingApi {
      */
     @Operation(
         operationId = "getAppInstanceBindableWorkflows",
-        summary = "Get the bindable workflows of an app instance",
-        description = "Get the deployed app-callable workflows that can be bound to an app instance.",
+        summary = "Get the workflows an app instance can use",
+        description = "Get the deployed app-callable workflows that can fill a workflow need of an app instance.",
         tags = { "app-workflow-binding" },
         responses = {
-            @ApiResponse(responseCode = "200", description = "The bindable workflows.", content = {
+            @ApiResponse(responseCode = "200", description = "The workflows that can fill a need.", content = {
                 @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = AppBindableWorkflowModel.class)))
             }),
             @ApiResponse(responseCode = "400", description = "Bad request", content = {
@@ -254,12 +148,12 @@ public interface AppWorkflowBindingApi {
 
     String PATH_GET_APP_INSTANCE_WORKFLOW_BINDINGS = "/app-instances/{id}/workflows";
     /**
-     * GET /app-instances/{id}/workflows : Get the workflow bindings of an app instance
-     * Get the workflow bindings of an app instance.
+     * GET /app-instances/{id}/workflows : Get the workflows of an app instance
+     * Get the workflows that fill the needs of an app instance.
      *
      * @param id The id of an app instance. (required)
      * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The workflow bindings. (status code 200)
+     * @return The workflows. (status code 200)
      *         or Bad request (status code 400)
      *         or Unauthorized (status code 401)
      *         or Forbidden (status code 403)
@@ -269,11 +163,11 @@ public interface AppWorkflowBindingApi {
      */
     @Operation(
         operationId = "getAppInstanceWorkflowBindings",
-        summary = "Get the workflow bindings of an app instance",
-        description = "Get the workflow bindings of an app instance.",
+        summary = "Get the workflows of an app instance",
+        description = "Get the workflows that fill the needs of an app instance.",
         tags = { "app-workflow-binding" },
         responses = {
-            @ApiResponse(responseCode = "200", description = "The workflow bindings.", content = {
+            @ApiResponse(responseCode = "200", description = "The workflows.", content = {
                 @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = AppWorkflowBindingModel.class)))
             }),
             @ApiResponse(responseCode = "400", description = "Bad request", content = {
@@ -315,101 +209,6 @@ public interface AppWorkflowBindingApi {
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-            }
-        });
-        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
-
-    }
-
-
-    String PATH_UNBIND_APP_INSTANCE_WORKFLOW = "/app-instances/{id}/workflows/{workflowKey}";
-    /**
-     * DELETE /app-instances/{id}/workflows/{workflowKey} : Unbind a workflow from an app instance
-     * Remove the workflow binding of an app instance under a workflow key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-     *
-     * @param id The id of an app instance. (required)
-     * @param workflowKey The workflow key, matching ^[a-z][a-z0-9_-]{0,63}$. (required)
-     * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The workflow binding was removed. (status code 204)
-     *         or Bad request (status code 400)
-     *         or Unauthorized (status code 401)
-     *         or Forbidden (status code 403)
-     *         or Not found (status code 404)
-     *         or Conflict (status code 409)
-     *         or Internal server error (status code 500)
-     */
-    @Operation(
-        operationId = "unbindAppInstanceWorkflow",
-        summary = "Unbind a workflow from an app instance",
-        description = "Remove the workflow binding of an app instance under a workflow key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
-        tags = { "app-workflow-binding" },
-        responses = {
-            @ApiResponse(responseCode = "204", description = "The workflow binding was removed."),
-            @ApiResponse(responseCode = "400", description = "Bad request", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "404", description = "Not found", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "409", description = "Conflict", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            })
-        },
-        security = {
-            @SecurityRequirement(name = "bearerAuth")
-        }
-    )
-    @RequestMapping(
-        method = RequestMethod.DELETE,
-        value = AppWorkflowBindingApi.PATH_UNBIND_APP_INSTANCE_WORKFLOW,
-        produces = { "application/json" }
-    )
-    default ResponseEntity<Void> unbindAppInstanceWorkflow(
-        @Parameter(name = "id", description = "The id of an app instance.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id,
-        @Parameter(name = "workflowKey", description = "The workflow key, matching ^[a-z][a-z0-9_-]{0,63}$.", required = true, in = ParameterIn.PATH) @PathVariable("workflowKey") String workflowKey,
-        @Parameter(name = "X-Environment", description = "The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
-    ) {
-        getRequest().ifPresent(request -> {
-            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
                     String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);

@@ -24,7 +24,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppInstanceDeploymentSettingsUpdate", description = "The deployment connection and settings of an app instance. Both absent clears them.")
 @JsonTypeName("AppInstanceDeploymentSettingsUpdate")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T22:08:52.163262+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppInstanceDeploymentSettingsUpdateModel {
 
   private @Nullable Long connectionId;

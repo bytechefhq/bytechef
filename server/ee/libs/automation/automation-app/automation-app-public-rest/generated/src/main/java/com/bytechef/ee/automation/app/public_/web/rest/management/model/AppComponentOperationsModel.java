@@ -25,7 +25,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppComponentOperations", description = "The names of the actions and agent tools of a component version.")
 @JsonTypeName("AppComponentOperations")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T10:32:24.407292+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppComponentOperationsModel {
 
   private List<String> actionNames = new ArrayList<>();

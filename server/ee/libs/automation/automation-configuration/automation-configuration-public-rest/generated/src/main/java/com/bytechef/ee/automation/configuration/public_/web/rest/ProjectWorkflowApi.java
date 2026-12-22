@@ -45,7 +45,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-14T19:07:56.006852+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-17T02:46:57.055335+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "project-workflow", description = "The Automation Project Workflow Public API: create projects and visual workflows, apply and export their definitions, and publish projects.")
 public interface ProjectWorkflowApi {
@@ -353,6 +353,7 @@ public interface ProjectWorkflowApi {
      * @return The published version and the new DRAFT workflows. (status code 200)
      *         or No API key, or a key that is not an AUTOMATION key of the request&#39;s environment. (status code 401)
      *         or The key&#39;s owner lacks the permission the operation needs. (status code 403)
+     *         or Content of the project changed since it was accepted, or needs a workflow that is missing, and its key is not acknowledged. (status code 409)
      */
     @Operation(
         operationId = "publishProject",
@@ -364,7 +365,8 @@ public interface ProjectWorkflowApi {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = PublishProjectResponseModel.class))
             }),
             @ApiResponse(responseCode = "401", description = "No API key, or a key that is not an AUTOMATION key of the request's environment."),
-            @ApiResponse(responseCode = "403", description = "The key's owner lacks the permission the operation needs.")
+            @ApiResponse(responseCode = "403", description = "The key's owner lacks the permission the operation needs."),
+            @ApiResponse(responseCode = "409", description = "Content of the project changed since it was accepted, or needs a workflow that is missing, and its key is not acknowledged.")
         }
     )
     @RequestMapping(

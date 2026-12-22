@@ -17,55 +17,21 @@ import java.util.*;
 import jakarta.annotation.Generated;
 
 /**
- * The values to create an app version with.
+ * The commit of an app&#39;s draft.
  */
 
-@Schema(name = "AppVersionInput", description = "The values to create an app version with.")
-@JsonTypeName("AppVersionInput")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T20:04:03.032204+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
-public class AppVersionInputModel {
-
-  private String name;
+@Schema(name = "AppCommit", description = "The commit of an app's draft.")
+@JsonTypeName("AppCommit")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+public class AppCommitModel {
 
   private @Nullable String gitRef;
 
   private @Nullable String gitCommitSha;
 
-  private @Nullable String description;
+  private @Nullable Boolean needsAccepted;
 
-  public AppVersionInputModel() {
-    super();
-  }
-
-  /**
-   * Constructor with only required parameters
-   */
-  public AppVersionInputModel(String name) {
-    this.name = name;
-  }
-
-  public AppVersionInputModel name(String name) {
-    this.name = name;
-    return this;
-  }
-
-  /**
-   * Get name
-   * @return name
-   */
-  @NotNull @Size(max = 256) 
-  @Schema(name = "name", requiredMode = Schema.RequiredMode.REQUIRED)
-  @JsonProperty("name")
-  public String getName() {
-    return name;
-  }
-
-  @JsonProperty("name")
-  public void setName(String name) {
-    this.name = name;
-  }
-
-  public AppVersionInputModel gitRef(@Nullable String gitRef) {
+  public AppCommitModel gitRef(@Nullable String gitRef) {
     this.gitRef = gitRef;
     return this;
   }
@@ -74,7 +40,7 @@ public class AppVersionInputModel {
    * Get gitRef
    * @return gitRef
    */
-  @Size(max = 256) 
+  
   @Schema(name = "gitRef", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
   @JsonProperty("gitRef")
   public @Nullable String getGitRef() {
@@ -86,7 +52,7 @@ public class AppVersionInputModel {
     this.gitRef = gitRef;
   }
 
-  public AppVersionInputModel gitCommitSha(@Nullable String gitCommitSha) {
+  public AppCommitModel gitCommitSha(@Nullable String gitCommitSha) {
     this.gitCommitSha = gitCommitSha;
     return this;
   }
@@ -95,7 +61,7 @@ public class AppVersionInputModel {
    * Get gitCommitSha
    * @return gitCommitSha
    */
-  @Size(max = 64) 
+  
   @Schema(name = "gitCommitSha", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
   @JsonProperty("gitCommitSha")
   public @Nullable String getGitCommitSha() {
@@ -107,25 +73,25 @@ public class AppVersionInputModel {
     this.gitCommitSha = gitCommitSha;
   }
 
-  public AppVersionInputModel description(@Nullable String description) {
-    this.description = description;
+  public AppCommitModel needsAccepted(@Nullable Boolean needsAccepted) {
+    this.needsAccepted = needsAccepted;
     return this;
   }
 
   /**
-   * Get description
-   * @return description
+   * Get needsAccepted
+   * @return needsAccepted
    */
-  @Size(max = 4096) 
-  @Schema(name = "description", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-  @JsonProperty("description")
-  public @Nullable String getDescription() {
-    return description;
+  
+  @Schema(name = "needsAccepted", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("needsAccepted")
+  public @Nullable Boolean getNeedsAccepted() {
+    return needsAccepted;
   }
 
-  @JsonProperty("description")
-  public void setDescription(@Nullable String description) {
-    this.description = description;
+  @JsonProperty("needsAccepted")
+  public void setNeedsAccepted(@Nullable Boolean needsAccepted) {
+    this.needsAccepted = needsAccepted;
   }
 
   @Override
@@ -136,26 +102,24 @@ public class AppVersionInputModel {
     if (o == null || getClass() != o.getClass()) {
       return false;
     }
-    AppVersionInputModel appVersionInput = (AppVersionInputModel) o;
-    return Objects.equals(this.name, appVersionInput.name) &&
-        Objects.equals(this.gitRef, appVersionInput.gitRef) &&
-        Objects.equals(this.gitCommitSha, appVersionInput.gitCommitSha) &&
-        Objects.equals(this.description, appVersionInput.description);
+    AppCommitModel appCommit = (AppCommitModel) o;
+    return Objects.equals(this.gitRef, appCommit.gitRef) &&
+        Objects.equals(this.gitCommitSha, appCommit.gitCommitSha) &&
+        Objects.equals(this.needsAccepted, appCommit.needsAccepted);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(name, gitRef, gitCommitSha, description);
+    return Objects.hash(gitRef, gitCommitSha, needsAccepted);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
-    sb.append("class AppVersionInputModel {\n");
-    sb.append("    name: ").append(toIndentedString(name)).append("\n");
+    sb.append("class AppCommitModel {\n");
     sb.append("    gitRef: ").append(toIndentedString(gitRef)).append("\n");
     sb.append("    gitCommitSha: ").append(toIndentedString(gitCommitSha)).append("\n");
-    sb.append("    description: ").append(toIndentedString(description)).append("\n");
+    sb.append("    needsAccepted: ").append(toIndentedString(needsAccepted)).append("\n");
     sb.append("}");
     return sb.toString();
   }

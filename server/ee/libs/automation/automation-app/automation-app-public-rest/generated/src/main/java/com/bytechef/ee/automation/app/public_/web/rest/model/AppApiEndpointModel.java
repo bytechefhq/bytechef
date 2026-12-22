@@ -28,7 +28,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppApiEndpoint", description = "An endpoint of an API collection bound to the calling app, called at /api/v{collectionVersion}/{contextPath}/{path}.")
 @JsonTypeName("AppApiEndpoint")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T10:32:25.095692+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.719905+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppApiEndpointModel {
 
   private String name;

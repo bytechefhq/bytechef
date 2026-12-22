@@ -17,21 +17,23 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * The status of an app instance. A suspended or terminated instance rejects every call made with its secret key; TERMINATED is final.
+ * Gets or Sets AppNeedKind
  */
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T10:32:24.407292+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
-public enum AppInstanceStatusModel {
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+public enum AppNeedKindModel {
   
-  ACTIVE("ACTIVE"),
+  API_COLLECTION("API_COLLECTION"),
   
-  SUSPENDED("SUSPENDED"),
+  CONNECTION("CONNECTION"),
   
-  TERMINATED("TERMINATED");
+  TABLE("TABLE"),
+  
+  WORKFLOW("WORKFLOW");
 
   private final String value;
 
-  AppInstanceStatusModel(String value) {
+  AppNeedKindModel(String value) {
     this.value = value;
   }
 
@@ -46,8 +48,8 @@ public enum AppInstanceStatusModel {
   }
 
   @JsonCreator
-  public static AppInstanceStatusModel fromValue(String value) {
-    for (AppInstanceStatusModel b : AppInstanceStatusModel.values()) {
+  public static AppNeedKindModel fromValue(String value) {
+    for (AppNeedKindModel b : AppNeedKindModel.values()) {
       if (b.value.equals(value)) {
         return b;
       }

@@ -20,7 +20,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
  * Who deployed the app instance. EXTERNAL is a deployment recorded by someone other than ByteChef; DEPLOY_HOOK is a deployment ByteChef started through the deploy hook of a self-hosted instance.
  */
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-15T23:52:56.415781+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public enum AppDeploymentProviderModel {
   
   VERCEL("VERCEL"),

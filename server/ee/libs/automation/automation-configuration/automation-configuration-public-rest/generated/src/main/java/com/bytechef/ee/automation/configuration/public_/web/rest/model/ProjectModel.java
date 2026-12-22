@@ -29,7 +29,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "Project", description = "A project with its versions and draft workflows.")
 @JsonTypeName("Project")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-14T19:07:56.006852+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T05:02:52.839929+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class ProjectModel {
 
   private Long id;
@@ -37,6 +37,8 @@ public class ProjectModel {
   private @Nullable String name;
 
   private @Nullable String description;
+
+  private @Nullable Boolean codeWorkflow;
 
   private @Nullable Integer lastVersion;
 
@@ -49,6 +51,8 @@ public class ProjectModel {
   private @Nullable OffsetDateTime lastModifiedDate;
 
   private List<@Valid ProjectVersionModel> versions = new ArrayList<>();
+
+  private @Nullable String uuid;
 
   private List<@Valid ProjectWorkflowBasicModel> workflows = new ArrayList<>();
 
@@ -124,6 +128,27 @@ public class ProjectModel {
   @JsonProperty("description")
   public void setDescription(@Nullable String description) {
     this.description = description;
+  }
+
+  public ProjectModel codeWorkflow(@Nullable Boolean codeWorkflow) {
+    this.codeWorkflow = codeWorkflow;
+    return this;
+  }
+
+  /**
+   * Whether the project is deployed from a file of code workflows.
+   * @return codeWorkflow
+   */
+  
+  @Schema(name = "codeWorkflow", description = "Whether the project is deployed from a file of code workflows.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("codeWorkflow")
+  public @Nullable Boolean getCodeWorkflow() {
+    return codeWorkflow;
+  }
+
+  @JsonProperty("codeWorkflow")
+  public void setCodeWorkflow(@Nullable Boolean codeWorkflow) {
+    this.codeWorkflow = codeWorkflow;
   }
 
   public ProjectModel lastVersion(@Nullable Integer lastVersion) {
@@ -239,6 +264,27 @@ public class ProjectModel {
     this.versions = versions;
   }
 
+  public ProjectModel uuid(@Nullable String uuid) {
+    this.uuid = uuid;
+    return this;
+  }
+
+  /**
+   * The uuid of a project, which a workflow need of an app names.
+   * @return uuid
+   */
+  
+  @Schema(name = "uuid", description = "The uuid of a project, which a workflow need of an app names.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("uuid")
+  public @Nullable String getUuid() {
+    return uuid;
+  }
+
+  @JsonProperty("uuid")
+  public void setUuid(@Nullable String uuid) {
+    this.uuid = uuid;
+  }
+
   public ProjectModel workflows(List<@Valid ProjectWorkflowBasicModel> workflows) {
     this.workflows = workflows;
     return this;
@@ -280,17 +326,19 @@ public class ProjectModel {
     return Objects.equals(this.id, project.id) &&
         Objects.equals(this.name, project.name) &&
         Objects.equals(this.description, project.description) &&
+        Objects.equals(this.codeWorkflow, project.codeWorkflow) &&
         Objects.equals(this.lastVersion, project.lastVersion) &&
         Objects.equals(this.lastPublishedVersion, project.lastPublishedVersion) &&
         Objects.equals(this.lastPublishedDate, project.lastPublishedDate) &&
         Objects.equals(this.lastModifiedDate, project.lastModifiedDate) &&
         Objects.equals(this.versions, project.versions) &&
+        Objects.equals(this.uuid, project.uuid) &&
         Objects.equals(this.workflows, project.workflows);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, name, description, lastVersion, lastPublishedVersion, lastPublishedDate, lastModifiedDate, versions, workflows);
+    return Objects.hash(id, name, description, codeWorkflow, lastVersion, lastPublishedVersion, lastPublishedDate, lastModifiedDate, versions, uuid, workflows);
   }
 
   @Override
@@ -300,11 +348,13 @@ public class ProjectModel {
     sb.append("    id: ").append(toIndentedString(id)).append("\n");
     sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    description: ").append(toIndentedString(description)).append("\n");
+    sb.append("    codeWorkflow: ").append(toIndentedString(codeWorkflow)).append("\n");
     sb.append("    lastVersion: ").append(toIndentedString(lastVersion)).append("\n");
     sb.append("    lastPublishedVersion: ").append(toIndentedString(lastPublishedVersion)).append("\n");
     sb.append("    lastPublishedDate: ").append(toIndentedString(lastPublishedDate)).append("\n");
     sb.append("    lastModifiedDate: ").append(toIndentedString(lastModifiedDate)).append("\n");
     sb.append("    versions: ").append(toIndentedString(versions)).append("\n");
+    sb.append("    uuid: ").append(toIndentedString(uuid)).append("\n");
     sb.append("    workflows: ").append(toIndentedString(workflows)).append("\n");
     sb.append("}");
     return sb.toString();

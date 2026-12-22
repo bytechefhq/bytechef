@@ -23,12 +23,12 @@ import java.util.*;
 import jakarta.annotation.Generated;
 
 /**
- * A deployment of a version of the app to an app instance. A deployment is never changed once it is final.
+ * A release of a version of the app to an app instance. A release is never changed once it is final.
  */
 
-@Schema(name = "AppDeployment", description = "A deployment of a version of the app to an app instance. A deployment is never changed once it is final.")
+@Schema(name = "AppDeployment", description = "A release of a version of the app to an app instance. A release is never changed once it is final.")
 @JsonTypeName("AppDeployment")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T19:32:54.592205+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppDeploymentModel {
 
   private @Nullable Long id;
@@ -48,6 +48,8 @@ public class AppDeploymentModel {
   private @Nullable String errorMessage;
 
   private @Nullable Boolean current;
+
+  private @Nullable String gitCommitSha;
 
   private @Nullable String createdBy;
 
@@ -231,11 +233,11 @@ public class AppDeploymentModel {
   }
 
   /**
-   * Whether this is the instance's current deployment.
+   * Whether this is the instance's current release.
    * @return current
    */
   
-  @Schema(name = "current", description = "Whether this is the instance's current deployment.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @Schema(name = "current", description = "Whether this is the instance's current release.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
   @JsonProperty("current")
   public @Nullable Boolean getCurrent() {
     return current;
@@ -244,6 +246,27 @@ public class AppDeploymentModel {
   @JsonProperty("current")
   public void setCurrent(@Nullable Boolean current) {
     this.current = current;
+  }
+
+  public AppDeploymentModel gitCommitSha(@Nullable String gitCommitSha) {
+    this.gitCommitSha = gitCommitSha;
+    return this;
+  }
+
+  /**
+   * The commit of the release. A recorded release shows the commit it reported, which may differ from the version's.
+   * @return gitCommitSha
+   */
+  
+  @Schema(name = "gitCommitSha", description = "The commit of the release. A recorded release shows the commit it reported, which may differ from the version's.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("gitCommitSha")
+  public @Nullable String getGitCommitSha() {
+    return gitCommitSha;
+  }
+
+  @JsonProperty("gitCommitSha")
+  public void setGitCommitSha(@Nullable String gitCommitSha) {
+    this.gitCommitSha = gitCommitSha;
   }
 
   public AppDeploymentModel createdBy(@Nullable String createdBy) {
@@ -327,6 +350,7 @@ public class AppDeploymentModel {
         Objects.equals(this.status, appDeployment.status) &&
         Objects.equals(this.errorMessage, appDeployment.errorMessage) &&
         Objects.equals(this.current, appDeployment.current) &&
+        Objects.equals(this.gitCommitSha, appDeployment.gitCommitSha) &&
         Objects.equals(this.createdBy, appDeployment.createdBy) &&
         Objects.equals(this.createdDate, appDeployment.createdDate) &&
         Objects.equals(this.finishedDate, appDeployment.finishedDate);
@@ -334,7 +358,7 @@ public class AppDeploymentModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, appInstanceId, appVersion, provider, providerDeploymentId, url, status, errorMessage, current, createdBy, createdDate, finishedDate);
+    return Objects.hash(id, appInstanceId, appVersion, provider, providerDeploymentId, url, status, errorMessage, current, gitCommitSha, createdBy, createdDate, finishedDate);
   }
 
   @Override
@@ -350,6 +374,7 @@ public class AppDeploymentModel {
     sb.append("    status: ").append(toIndentedString(status)).append("\n");
     sb.append("    errorMessage: ").append(toIndentedString(errorMessage)).append("\n");
     sb.append("    current: ").append(toIndentedString(current)).append("\n");
+    sb.append("    gitCommitSha: ").append(toIndentedString(gitCommitSha)).append("\n");
     sb.append("    createdBy: ").append(toIndentedString(createdBy)).append("\n");
     sb.append("    createdDate: ").append(toIndentedString(createdDate)).append("\n");
     sb.append("    finishedDate: ").append(toIndentedString(finishedDate)).append("\n");

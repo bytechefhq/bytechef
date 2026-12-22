@@ -20,15 +20,17 @@ import java.util.*;
 import jakarta.annotation.Generated;
 
 /**
- * The connection to bind and what the app instance may do with it.
+ * A connection the app uses, with the actions, tools and proxy methods it calls.
  */
 
-@Schema(name = "AppBindingInput", description = "The connection to bind and what the app instance may do with it.")
-@JsonTypeName("AppBindingInput")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T10:32:24.407292+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
-public class AppBindingInputModel {
+@Schema(name = "AppConnectionNeed", description = "A connection the app uses, with the actions, tools and proxy methods it calls.")
+@JsonTypeName("AppConnectionNeed")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+public class AppConnectionNeedModel {
 
-  private Long connectionId;
+  private String componentName;
+
+  private Integer connectionVersion;
 
   private List<String> actionNames = new ArrayList<>();
 
@@ -38,44 +40,66 @@ public class AppBindingInputModel {
 
   private List<String> proxyAllowedMethods = new ArrayList<>();
 
-  public AppBindingInputModel() {
+  public AppConnectionNeedModel() {
     super();
   }
 
   /**
    * Constructor with only required parameters
    */
-  public AppBindingInputModel(Long connectionId) {
-    this.connectionId = connectionId;
+  public AppConnectionNeedModel(String componentName, Integer connectionVersion) {
+    this.componentName = componentName;
+    this.connectionVersion = connectionVersion;
   }
 
-  public AppBindingInputModel connectionId(Long connectionId) {
-    this.connectionId = connectionId;
+  public AppConnectionNeedModel componentName(String componentName) {
+    this.componentName = componentName;
     return this;
   }
 
   /**
-   * Get connectionId
-   * @return connectionId
+   * Get componentName
+   * @return componentName
    */
   @NotNull 
-  @Schema(name = "connectionId", requiredMode = Schema.RequiredMode.REQUIRED)
-  @JsonProperty("connectionId")
-  public Long getConnectionId() {
-    return connectionId;
+  @Schema(name = "componentName", requiredMode = Schema.RequiredMode.REQUIRED)
+  @JsonProperty("componentName")
+  public String getComponentName() {
+    return componentName;
   }
 
-  @JsonProperty("connectionId")
-  public void setConnectionId(Long connectionId) {
-    this.connectionId = connectionId;
+  @JsonProperty("componentName")
+  public void setComponentName(String componentName) {
+    this.componentName = componentName;
   }
 
-  public AppBindingInputModel actionNames(List<String> actionNames) {
+  public AppConnectionNeedModel connectionVersion(Integer connectionVersion) {
+    this.connectionVersion = connectionVersion;
+    return this;
+  }
+
+  /**
+   * Get connectionVersion
+   * @return connectionVersion
+   */
+  @NotNull 
+  @Schema(name = "connectionVersion", requiredMode = Schema.RequiredMode.REQUIRED)
+  @JsonProperty("connectionVersion")
+  public Integer getConnectionVersion() {
+    return connectionVersion;
+  }
+
+  @JsonProperty("connectionVersion")
+  public void setConnectionVersion(Integer connectionVersion) {
+    this.connectionVersion = connectionVersion;
+  }
+
+  public AppConnectionNeedModel actionNames(List<String> actionNames) {
     this.actionNames = actionNames;
     return this;
   }
 
-  public AppBindingInputModel addActionNamesItem(String actionNamesItem) {
+  public AppConnectionNeedModel addActionNamesItem(String actionNamesItem) {
     if (this.actionNames == null) {
       this.actionNames = new ArrayList<>();
     }
@@ -84,11 +108,11 @@ public class AppBindingInputModel {
   }
 
   /**
-   * The names of the actions the app may run. Defaults to none.
+   * Get actionNames
    * @return actionNames
    */
   
-  @Schema(name = "actionNames", description = "The names of the actions the app may run. Defaults to none.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @Schema(name = "actionNames", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
   @JsonProperty("actionNames")
   public List<String> getActionNames() {
     return actionNames;
@@ -99,12 +123,12 @@ public class AppBindingInputModel {
     this.actionNames = actionNames;
   }
 
-  public AppBindingInputModel toolNames(List<String> toolNames) {
+  public AppConnectionNeedModel toolNames(List<String> toolNames) {
     this.toolNames = toolNames;
     return this;
   }
 
-  public AppBindingInputModel addToolNamesItem(String toolNamesItem) {
+  public AppConnectionNeedModel addToolNamesItem(String toolNamesItem) {
     if (this.toolNames == null) {
       this.toolNames = new ArrayList<>();
     }
@@ -113,11 +137,11 @@ public class AppBindingInputModel {
   }
 
   /**
-   * The names of the agent tools the app may run. Defaults to none.
+   * Get toolNames
    * @return toolNames
    */
   
-  @Schema(name = "toolNames", description = "The names of the agent tools the app may run. Defaults to none.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @Schema(name = "toolNames", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
   @JsonProperty("toolNames")
   public List<String> getToolNames() {
     return toolNames;
@@ -128,17 +152,17 @@ public class AppBindingInputModel {
     this.toolNames = toolNames;
   }
 
-  public AppBindingInputModel proxyEnabled(@Nullable Boolean proxyEnabled) {
+  public AppConnectionNeedModel proxyEnabled(@Nullable Boolean proxyEnabled) {
     this.proxyEnabled = proxyEnabled;
     return this;
   }
 
   /**
-   * Whether the app may proxy HTTP requests through the connection. Defaults to false.
+   * Get proxyEnabled
    * @return proxyEnabled
    */
   
-  @Schema(name = "proxyEnabled", description = "Whether the app may proxy HTTP requests through the connection. Defaults to false.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @Schema(name = "proxyEnabled", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
   @JsonProperty("proxyEnabled")
   public @Nullable Boolean getProxyEnabled() {
     return proxyEnabled;
@@ -149,12 +173,12 @@ public class AppBindingInputModel {
     this.proxyEnabled = proxyEnabled;
   }
 
-  public AppBindingInputModel proxyAllowedMethods(List<String> proxyAllowedMethods) {
+  public AppConnectionNeedModel proxyAllowedMethods(List<String> proxyAllowedMethods) {
     this.proxyAllowedMethods = proxyAllowedMethods;
     return this;
   }
 
-  public AppBindingInputModel addProxyAllowedMethodsItem(String proxyAllowedMethodsItem) {
+  public AppConnectionNeedModel addProxyAllowedMethodsItem(String proxyAllowedMethodsItem) {
     if (this.proxyAllowedMethods == null) {
       this.proxyAllowedMethods = new ArrayList<>();
     }
@@ -163,11 +187,11 @@ public class AppBindingInputModel {
   }
 
   /**
-   * The HTTP methods the proxy accepts. Defaults to none.
+   * Get proxyAllowedMethods
    * @return proxyAllowedMethods
    */
   
-  @Schema(name = "proxyAllowedMethods", description = "The HTTP methods the proxy accepts. Defaults to none.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @Schema(name = "proxyAllowedMethods", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
   @JsonProperty("proxyAllowedMethods")
   public List<String> getProxyAllowedMethods() {
     return proxyAllowedMethods;
@@ -186,24 +210,26 @@ public class AppBindingInputModel {
     if (o == null || getClass() != o.getClass()) {
       return false;
     }
-    AppBindingInputModel appBindingInput = (AppBindingInputModel) o;
-    return Objects.equals(this.connectionId, appBindingInput.connectionId) &&
-        Objects.equals(this.actionNames, appBindingInput.actionNames) &&
-        Objects.equals(this.toolNames, appBindingInput.toolNames) &&
-        Objects.equals(this.proxyEnabled, appBindingInput.proxyEnabled) &&
-        Objects.equals(this.proxyAllowedMethods, appBindingInput.proxyAllowedMethods);
+    AppConnectionNeedModel appConnectionNeed = (AppConnectionNeedModel) o;
+    return Objects.equals(this.componentName, appConnectionNeed.componentName) &&
+        Objects.equals(this.connectionVersion, appConnectionNeed.connectionVersion) &&
+        Objects.equals(this.actionNames, appConnectionNeed.actionNames) &&
+        Objects.equals(this.toolNames, appConnectionNeed.toolNames) &&
+        Objects.equals(this.proxyEnabled, appConnectionNeed.proxyEnabled) &&
+        Objects.equals(this.proxyAllowedMethods, appConnectionNeed.proxyAllowedMethods);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(connectionId, actionNames, toolNames, proxyEnabled, proxyAllowedMethods);
+    return Objects.hash(componentName, connectionVersion, actionNames, toolNames, proxyEnabled, proxyAllowedMethods);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
-    sb.append("class AppBindingInputModel {\n");
-    sb.append("    connectionId: ").append(toIndentedString(connectionId)).append("\n");
+    sb.append("class AppConnectionNeedModel {\n");
+    sb.append("    componentName: ").append(toIndentedString(componentName)).append("\n");
+    sb.append("    connectionVersion: ").append(toIndentedString(connectionVersion)).append("\n");
     sb.append("    actionNames: ").append(toIndentedString(actionNames)).append("\n");
     sb.append("    toolNames: ").append(toIndentedString(toolNames)).append("\n");
     sb.append("    proxyEnabled: ").append(toIndentedString(proxyEnabled)).append("\n");
