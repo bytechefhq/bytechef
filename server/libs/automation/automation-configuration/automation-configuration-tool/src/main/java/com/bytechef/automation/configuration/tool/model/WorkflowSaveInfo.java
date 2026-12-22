@@ -16,10 +16,12 @@
 
 package com.bytechef.automation.configuration.tool.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -30,7 +32,9 @@ public record WorkflowSaveInfo(
     @JsonProperty("project_workflow_id") @JsonPropertyDescription("The unique identifier of the project workflow") Long projectWorkflowId,
     @JsonProperty("name") @JsonPropertyDescription("The name of the workflow") String name,
     @JsonProperty("version") @JsonPropertyDescription("The version of the saved workflow, to pass to the next updateWorkflow") int version,
-    @JsonProperty("warnings") @JsonPropertyDescription(WARNINGS_DESCRIPTION) List<String> warnings) {
+    @JsonProperty("warnings") @JsonPropertyDescription(WARNINGS_DESCRIPTION) List<String> warnings,
+    @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("changed") @JsonPropertyDescription("The names of the nodes the operations changed. Empty when the parameters already had these values; no new version is saved then") @Nullable List<String> changed,
+    @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("other_warnings") @JsonPropertyDescription("The number of warnings about other nodes that were there before the operations") @Nullable Integer otherWarnings) {
 
     public static final String WARNINGS_DESCRIPTION =
         "Problems in the saved definition that did not block the save. Fix every one with updateWorkflow before " +
@@ -39,4 +43,8 @@ public record WorkflowSaveInfo(
             "reference into a node whose output is only known after it runs, such as a webhook trigger or a script " +
             "task: save a sample output with saveWorkflowNodeSampleOutput if you have that tool, otherwise tell the " +
             "user a test run will confirm it.";
+
+    public WorkflowSaveInfo(String id, Long projectWorkflowId, String name, int version, List<String> warnings) {
+        this(id, projectWorkflowId, name, version, warnings, null, null);
+    }
 }

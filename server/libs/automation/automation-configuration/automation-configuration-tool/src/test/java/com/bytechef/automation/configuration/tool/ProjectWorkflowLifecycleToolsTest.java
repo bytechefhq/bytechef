@@ -22,6 +22,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.tool.model.WorkflowOperationInput;
+import com.bytechef.automation.configuration.tool.model.WorkflowOperationType;
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowView;
 import com.bytechef.commons.util.JsonUtils;
@@ -165,17 +167,19 @@ class ProjectWorkflowLifecycleToolsTest {
     @Test
     void testUpdateWorkflowDelegates() {
         ProjectWorkflowTools projectWorkflowTools = mock(ProjectWorkflowTools.class);
+        List<WorkflowOperationInput> operations = List.of(
+            new WorkflowOperationInput(WorkflowOperationType.DELETE_PARAMETERS, "slack_1", null, List.of("text")));
         ToolContext toolContext = new ToolContext(Map.of());
         WorkflowSaveInfo workflowSaveInfo = new WorkflowSaveInfo("wf", 5L, "name", 3, List.of());
 
-        when(projectWorkflowTools.updateWorkflow("wf", "{}", 2, toolContext)).thenReturn(workflowSaveInfo);
+        when(projectWorkflowTools.updateWorkflow("wf", null, 2, operations, toolContext)).thenReturn(workflowSaveInfo);
 
         WorkflowSaveInfo result = new ProjectWorkflowLifecycleTools(projectWorkflowTools)
-            .updateWorkflow("wf", "{}", 2, toolContext);
+            .updateWorkflow("wf", null, 2, operations, toolContext);
 
         assertThat(result).isSameAs(workflowSaveInfo);
 
-        verify(projectWorkflowTools).updateWorkflow("wf", "{}", 2, toolContext);
+        verify(projectWorkflowTools).updateWorkflow("wf", null, 2, operations, toolContext);
     }
 
     @Test

@@ -1,0 +1,82 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.bytechef.automation.configuration.tool;
+
+import com.bytechef.automation.configuration.tool.model.WorkflowOperationInput;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade.DeleteParameters;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade.SetParameters;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade.WorkflowOperation;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * @author Ivica Cardic
+ */
+final class WorkflowOperationInputs {
+
+    private WorkflowOperationInputs() {
+    }
+
+    static List<WorkflowOperation> toOperations(List<WorkflowOperationInput> workflowOperationInputs) {
+        List<WorkflowOperation> workflowOperations = new ArrayList<>();
+
+        for (int index = 0; index < workflowOperationInputs.size(); index++) {
+            workflowOperations.add(toOperation(index, workflowOperationInputs.get(index)));
+        }
+
+        return workflowOperations;
+    }
+
+    private static WorkflowOperation toOperation(int index, @Nullable WorkflowOperationInput workflowOperationInput) {
+        if (workflowOperationInput == null || workflowOperationInput.op() == null) {
+            throw missingFieldException(index, "needs op");
+        }
+
+        String node = workflowOperationInput.node();
+
+        if (node == null || node.isBlank()) {
+            throw missingFieldException(index, "needs node");
+        }
+
+        return switch (workflowOperationInput.op()) {
+            case SET_PARAMETERS -> {
+                Map<String, Object> values = workflowOperationInput.values();
+
+                if (values == null || values.isEmpty()) {
+                    throw missingFieldException(index, "SET_PARAMETERS needs values");
+                }
+
+                yield new SetParameters(node, values);
+            }
+            case DELETE_PARAMETERS -> {
+                List<String> paths = workflowOperationInput.paths();
+
+                if (paths == null || paths.isEmpty()) {
+                    throw missingFieldException(index, "DELETE_PARAMETERS needs paths");
+                }
+
+                yield new DeleteParameters(node, paths);
+            }
+        };
+    }
+
+    private static IllegalArgumentException missingFieldException(int index, String message) {
+        return new IllegalArgumentException("operations[" + index + "]: " + message);
+    }
+}

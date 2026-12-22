@@ -59,6 +59,8 @@ import com.bytechef.automation.configuration.tool.PersistedWorkflowChecker.Issue
 import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowOperationInput;
+import com.bytechef.automation.configuration.tool.model.WorkflowOperationType;
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSummaryInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowView;
@@ -70,6 +72,9 @@ import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade.SetParameters;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade.WorkflowEditResult;
 import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
 import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveStatus;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
@@ -91,6 +96,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.quality.Strictness;
@@ -98,9 +105,11 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.execution.DefaultToolCallResultConverter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.JsonNode;
 
 /**
  * @author Marko Kriskovic
@@ -145,6 +154,9 @@ class ProjectWorkflowToolsTest {
 
     @Mock
     private ToolContext toolContext;
+
+    @Mock
+    private ObjectProvider<WorkflowEditFacade> workflowEditFacadeProvider;
 
     @Mock
     private WorkspaceConnectionFacade workspaceConnectionFacade;
@@ -200,7 +212,7 @@ class ProjectWorkflowToolsTest {
 
             ProjectWorkflowTools tools = newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade);
 
-            assertThatCode(() -> tools.updateWorkflow("wf-uuid-2", DEFINITION, 3, toolContext))
+            assertThatCode(() -> tools.updateWorkflow("wf-uuid-2", DEFINITION, 3, null, toolContext))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("Nothing was saved")
                 .hasMessageContaining("[slack_1] Field 'channel' is required");
@@ -224,7 +236,7 @@ class ProjectWorkflowToolsTest {
                             WorkflowValidatorFacade.WorkflowIssueSeverity.ERROR, missingConnection))));
 
             WorkflowSaveInfo workflowSaveInfo = newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
-                .updateWorkflow("wf-uuid-2", DEFINITION, 3, toolContext);
+                .updateWorkflow("wf-uuid-2", DEFINITION, 3, null, toolContext);
 
             assertThat(workflowSaveInfo.version()).isEqualTo(4);
             assertThat(workflowSaveInfo.warnings()).containsExactly("[slack_1] " + missingConnection);
@@ -246,7 +258,7 @@ class ProjectWorkflowToolsTest {
                             WorkflowValidatorFacade.WorkflowIssueSeverity.ERROR, invalidConnection))));
 
             WorkflowSaveInfo workflowSaveInfo = newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
-                .updateWorkflow("wf-uuid-2", DEFINITION, 3, toolContext);
+                .updateWorkflow("wf-uuid-2", DEFINITION, 3, null, toolContext);
 
             assertThat(workflowSaveInfo.version()).isEqualTo(4);
         }
@@ -297,7 +309,7 @@ class ProjectWorkflowToolsTest {
                     List.of(), List.of("[slack_1] Property 'text' is empty")));
 
             WorkflowSaveInfo workflowSaveInfo = newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
-                .updateWorkflow("wf-uuid-2", DEFINITION, 3, toolContext);
+                .updateWorkflow("wf-uuid-2", DEFINITION, 3, null, toolContext);
 
             assertThat(workflowSaveInfo.version()).isEqualTo(4);
             assertThat(workflowSaveInfo.warnings()).containsExactly("[slack_1] Property 'text' is empty");
@@ -315,7 +327,7 @@ class ProjectWorkflowToolsTest {
                 Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 2L));
 
             newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
-                .updateWorkflow("wf-uuid-2", DEFINITION, 3, environmentToolContext);
+                .updateWorkflow("wf-uuid-2", DEFINITION, 3, null, environmentToolContext);
 
             verify(workflowValidatorFacade).validateWorkflow(DEFINITION, "wf-uuid-2", 2);
         }
@@ -329,7 +341,7 @@ class ProjectWorkflowToolsTest {
                 new WorkflowValidatorFacade.WorkflowValidationResult(List.of(), List.of()));
 
             newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
-                .updateWorkflow("wf-uuid-2", DEFINITION, 3, new ToolContext(Map.of()));
+                .updateWorkflow("wf-uuid-2", DEFINITION, 3, null, new ToolContext(Map.of()));
 
             verify(workflowValidatorFacade).validateWorkflow(DEFINITION, "wf-uuid-2", 0);
         }
@@ -399,7 +411,7 @@ class ProjectWorkflowToolsTest {
 
             ProjectWorkflowTools tools = newTools();
 
-            tools.updateWorkflow("wf-uuid-2", DEFINITION, 3, toolContext);
+            tools.updateWorkflow("wf-uuid-2", DEFINITION, 3, null, toolContext);
 
             assertThat(captures).hasSize(1);
             assertThat(captures.get(0))
@@ -421,7 +433,7 @@ class ProjectWorkflowToolsTest {
 
             ProjectWorkflowTools tools = newTools();
 
-            assertThatCode(() -> tools.updateWorkflow("wf-uuid-2", DEFINITION, 3, toolContext))
+            assertThatCode(() -> tools.updateWorkflow("wf-uuid-2", DEFINITION, 3, null, toolContext))
                 .doesNotThrowAnyException();
         }
 
@@ -503,7 +515,7 @@ class ProjectWorkflowToolsTest {
 
             stubUpdate();
 
-            newTools(toolArtifactRecorder).updateWorkflow("wf-1", DEFINITION, 3, toolContext);
+            newTools(toolArtifactRecorder).updateWorkflow("wf-1", DEFINITION, 3, null, toolContext);
 
             verify(toolArtifactRecorder).recordWorkflowArtifact(toolContext, false, "wf-1", 5L, 11L, "My Flow");
         }
@@ -518,7 +530,7 @@ class ProjectWorkflowToolsTest {
             stubUpdate();
 
             WorkflowSaveInfo workflowSaveInfo = newTools(toolArtifactRecorder)
-                .updateWorkflow("wf-1", DEFINITION, 3, toolContext);
+                .updateWorkflow("wf-1", DEFINITION, 3, null, toolContext);
 
             assertThat(workflowSaveInfo).isNotNull();
 
@@ -549,7 +561,7 @@ class ProjectWorkflowToolsTest {
 
             ProjectWorkflowTools tools = newTools(mock(ToolArtifactRecorder.class));
 
-            assertThatCode(() -> tools.updateWorkflow("wf-1", DEFINITION, 3, toolContext))
+            assertThatCode(() -> tools.updateWorkflow("wf-1", DEFINITION, 3, null, toolContext))
                 .doesNotThrowAnyException();
         }
 
@@ -570,9 +582,25 @@ class ProjectWorkflowToolsTest {
             when(projectWorkflowFacade.updateWorkflow("wf-uuid-2", DEFINITION, 3))
                 .thenReturn(buildDto("wf-uuid-2", 88L, 4));
 
-            WorkflowSaveInfo workflowSaveInfo = newTools().updateWorkflow("wf-uuid-2", DEFINITION, 3, toolContext);
+            WorkflowSaveInfo workflowSaveInfo =
+                newTools().updateWorkflow("wf-uuid-2", DEFINITION, 3, null, toolContext);
 
             assertThat(workflowSaveInfo.version()).isEqualTo(4);
+        }
+
+        @Test
+        void testUpdateWorkflowWithADefinitionReturnsTheSameJsonAsBefore() {
+            when(projectWorkflowFacade.getProjectWorkflow("wf-uuid-2")).thenReturn(buildDto("wf-uuid-2", 88L, 3));
+            when(projectWorkflowFacade.updateWorkflow("wf-uuid-2", DEFINITION, 3))
+                .thenReturn(buildDto("wf-uuid-2", 88L, 4));
+
+            WorkflowSaveInfo workflowSaveInfo =
+                newTools().updateWorkflow("wf-uuid-2", DEFINITION, 3, null, toolContext);
+
+            assertThat(new DefaultToolCallResultConverter().convert(workflowSaveInfo, WorkflowSaveInfo.class))
+                .isEqualTo(
+                    """
+                        {"id":"wf-uuid-2","project_workflow_id":88,"name":"My Flow","version":4,"warnings":[]}""");
         }
 
         @Test
@@ -581,7 +609,7 @@ class ProjectWorkflowToolsTest {
 
             ProjectWorkflowTools tools = newTools();
 
-            assertThatCode(() -> tools.updateWorkflow("wf-uuid-2", DEFINITION, 3, toolContext))
+            assertThatCode(() -> tools.updateWorkflow("wf-uuid-2", DEFINITION, 3, null, toolContext))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("getWorkflow");
 
@@ -690,7 +718,7 @@ class ProjectWorkflowToolsTest {
 
             ProjectWorkflowTools tools = newTools();
 
-            assertThatCode(() -> tools.updateWorkflow(VENDOR_WORKFLOW_ID, DEFINITION, 1, scopedToolContext()))
+            assertThatCode(() -> tools.updateWorkflow(VENDOR_WORKFLOW_ID, DEFINITION, 1, null, scopedToolContext()))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("was not found in this chat's project");
 
@@ -708,7 +736,7 @@ class ProjectWorkflowToolsTest {
                 .thenReturn(buildDto(OWN_WORKFLOW_ID, 1L, 2));
 
             WorkflowSaveInfo workflowSaveInfo =
-                newTools().updateWorkflow(OWN_WORKFLOW_ID, DEFINITION, 1, scopedToolContext());
+                newTools().updateWorkflow(OWN_WORKFLOW_ID, DEFINITION, 1, null, scopedToolContext());
 
             assertThat(workflowSaveInfo.version()).isEqualTo(2);
         }
@@ -774,7 +802,7 @@ class ProjectWorkflowToolsTest {
 
             ProjectWorkflowTools tools = newTools();
 
-            assertThatCode(() -> tools.updateWorkflow("missing", DEFINITION, 1, scopedToolContext()))
+            assertThatCode(() -> tools.updateWorkflow("missing", DEFINITION, 1, null, scopedToolContext()))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("was not found in this chat's project");
         }
@@ -891,7 +919,7 @@ class ProjectWorkflowToolsTest {
             when(projectWorkflowFacade.updateWorkflow(VENDOR_WORKFLOW_ID, DEFINITION, 1))
                 .thenReturn(buildDto(VENDOR_WORKFLOW_ID, 501L, 2));
 
-            newTools().updateWorkflow(VENDOR_WORKFLOW_ID, DEFINITION, 1, new ToolContext(Map.of()));
+            newTools().updateWorkflow(VENDOR_WORKFLOW_ID, DEFINITION, 1, null, new ToolContext(Map.of()));
 
             verify(projectWorkflowFacade).updateWorkflow(VENDOR_WORKFLOW_ID, DEFINITION, 1);
             verify(projectOwnershipService).getOwnedProjectIds(any(), any());
@@ -940,7 +968,7 @@ class ProjectWorkflowToolsTest {
 
             ProjectWorkflowTools tools = newTools();
 
-            assertThatCode(() -> tools.updateWorkflow(OWN_WORKFLOW_ID, definition, 1, allowListToolContext()))
+            assertThatCode(() -> tools.updateWorkflow(OWN_WORKFLOW_ID, definition, 1, null, allowListToolContext()))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessage("This chat can't use salesforce: it isn't one of the integrations available to this user.");
 
@@ -979,7 +1007,7 @@ class ProjectWorkflowToolsTest {
 
             ProjectWorkflowTools tools = newTools();
 
-            assertThatCode(() -> tools.updateWorkflow(OWN_WORKFLOW_ID, definition, 1, allowListToolContext()))
+            assertThatCode(() -> tools.updateWorkflow(OWN_WORKFLOW_ID, definition, 1, null, allowListToolContext()))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("This chat can't use salesforce");
 
@@ -1008,7 +1036,7 @@ class ProjectWorkflowToolsTest {
 
             ProjectWorkflowTools tools = newTools();
 
-            assertThatCode(() -> tools.updateWorkflow(OWN_WORKFLOW_ID, definition, 1, allowListToolContext()))
+            assertThatCode(() -> tools.updateWorkflow(OWN_WORKFLOW_ID, definition, 1, null, allowListToolContext()))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessage(
                     "This chat can't use openAi, hubspot: they aren't among the integrations available to this user.");
@@ -1044,7 +1072,7 @@ class ProjectWorkflowToolsTest {
             when(projectWorkflowFacade.updateWorkflow(OWN_WORKFLOW_ID, definition, 1))
                 .thenReturn(buildDto(OWN_WORKFLOW_ID, 1L, 2));
 
-            newTools().updateWorkflow(OWN_WORKFLOW_ID, definition, 1, allowListToolContext());
+            newTools().updateWorkflow(OWN_WORKFLOW_ID, definition, 1, null, allowListToolContext());
 
             verify(projectWorkflowFacade).updateWorkflow(OWN_WORKFLOW_ID, definition, 1);
         }
@@ -1061,7 +1089,7 @@ class ProjectWorkflowToolsTest {
             when(projectWorkflowFacade.updateWorkflow(OWN_WORKFLOW_ID, definition, 1))
                 .thenReturn(buildDto(OWN_WORKFLOW_ID, 1L, 2));
 
-            newTools().updateWorkflow(OWN_WORKFLOW_ID, definition, 1, scopedToolContext(null));
+            newTools().updateWorkflow(OWN_WORKFLOW_ID, definition, 1, null, scopedToolContext(null));
 
             verify(projectWorkflowFacade).updateWorkflow(OWN_WORKFLOW_ID, definition, 1);
             verifyNoInteractions(componentDefinitionFacade);
@@ -1081,6 +1109,34 @@ class ProjectWorkflowToolsTest {
                 .hasMessageContaining("This chat can't use salesforce");
 
             verify(projectWorkflowFacade, never()).addWorkflow(anyLong(), anyString());
+        }
+
+        @Test
+        void testUpdateWorkflowRejectsAnOperationThatLeavesADisallowedComponent() {
+            stubOwnWorkflowProject();
+            stubComponentDefinitions(Map.of("salesforce", true));
+
+            String edited = """
+                {"label": "Flow", "tasks": [{"name": "salesforce_1", "type": "salesforce/v1/createRecord"}]}""";
+            ProjectWorkflowDTO projectWorkflowDTO = buildDtoWithDefinition(OWN_WORKFLOW_ID, DEFINITION, 1);
+            WorkflowEditFacade workflowEditFacade = mock(WorkflowEditFacade.class);
+            List<WorkflowOperationInput> operations = List.of(
+                new WorkflowOperationInput(
+                    WorkflowOperationType.SET_PARAMETERS, "salesforce_1", Map.of("name", "Ann"), null));
+
+            when(projectWorkflowFacade.getProjectWorkflow(OWN_WORKFLOW_ID)).thenReturn(projectWorkflowDTO);
+            when(workflowEditFacadeProvider.getIfAvailable()).thenReturn(workflowEditFacade);
+            when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
+                .thenReturn(new WorkflowEditResult(edited, List.of("salesforce_1"), List.of()));
+
+            ProjectWorkflowTools tools = newTools();
+
+            assertThatCode(
+                () -> tools.updateWorkflow(OWN_WORKFLOW_ID, null, 1, operations, allowListToolContext()))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasMessageContaining("This chat can't use salesforce");
+
+            verify(projectWorkflowFacade, never()).updateWorkflow(any(), any(), anyInt());
         }
 
         private ToolContext allowListToolContext() {
@@ -1609,6 +1665,287 @@ class ProjectWorkflowToolsTest {
         }
     }
 
+    @Nested
+    class UpdateWorkflowWithOperationsTest {
+
+        private static final String EDITED = """
+            {"label": "My Flow", "triggers": [], "tasks": [{"name": "slack_1"}]}""";
+
+        private static final List<WorkflowOperationInput> OPERATIONS = List.of(
+            new WorkflowOperationInput(
+                WorkflowOperationType.SET_PARAMETERS, "slack_1", Map.of("text", "Hi"), null));
+
+        @Mock
+        private ToolArtifactRecorder toolArtifactRecorder;
+
+        @Mock
+        private WorkflowEditFacade workflowEditFacade;
+
+        @Mock
+        private WorkflowValidatorFacade workflowValidatorFacade;
+
+        @BeforeEach
+        void beforeEach() {
+            EnvironmentContext.set(Environment.DEVELOPMENT);
+
+            ProjectWorkflowDTO projectWorkflowDTO = buildDtoWithDefinition("wf-uuid-2", DEFINITION, 3);
+
+            lenient().when(workflowEditFacadeProvider.getIfAvailable())
+                .thenReturn(workflowEditFacade);
+            lenient().when(projectWorkflowFacade.getProjectWorkflow("wf-uuid-2"))
+                .thenReturn(projectWorkflowDTO);
+            lenient().when(projectWorkflowFacade.updateWorkflow("wf-uuid-2", EDITED, 3))
+                .thenReturn(buildDto("wf-uuid-2", 88L, 4));
+            lenient().when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
+                .thenReturn(
+                    new WorkflowEditResult(EDITED, List.of("slack_1"), List.of("slack_1: 'text' changed")));
+            lenient().when(workflowValidatorFacade.validateWorkflow(anyString(), any(), anyLong()))
+                .thenReturn(new WorkflowValidatorFacade.WorkflowValidationResult(List.of(), List.of()));
+        }
+
+        @AfterEach
+        void afterEach() {
+            EnvironmentContext.clear();
+        }
+
+        @Test
+        void testUpdateWorkflowSavesTheResultOfTheOperations() {
+            WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, toolContext);
+
+            assertThat(workflowSaveInfo.version()).isEqualTo(4);
+            assertThat(workflowSaveInfo.changed()).containsExactly("slack_1");
+            assertThat(workflowSaveInfo.warnings()).containsExactly("slack_1: 'text' changed");
+
+            verify(workflowEditFacade).applyOperations(
+                DEFINITION, List.of(new SetParameters("slack_1", Map.of("text", "Hi"))));
+            verify(workflowValidatorFacade).validateWorkflow(eq(EDITED), eq("wf-uuid-2"), anyLong());
+            verify(projectWorkflowFacade).updateWorkflow("wf-uuid-2", EDITED, 3);
+            verify(toolArtifactRecorder).recordWorkflowArtifact(
+                eq(toolContext), eq(false), eq("wf-uuid-2"), anyLong(), any(), eq("My Flow"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "", "  "
+        })
+        void testUpdateWorkflowRefusesNeitherDefinitionNorOperations(String definition) {
+            assertRefused("Pass definition or operations", definition, List.of());
+            assertRefused("Pass definition or operations", null, null);
+
+            verify(projectWorkflowFacade, never()).getProjectWorkflow(anyString());
+        }
+
+        @Test
+        void testUpdateWorkflowRefusesBothDefinitionAndOperations() {
+            assertRefused("Pass either definition or operations, not both", DEFINITION, OPERATIONS);
+
+            verify(projectWorkflowFacade, never()).getProjectWorkflow(anyString());
+        }
+
+        @Test
+        void testUpdateWorkflowTreatsABlankDefinitionAsAbsent() {
+            assertThat(tools().updateWorkflow("wf-uuid-2", "", 3, OPERATIONS, toolContext)
+                .version()).isEqualTo(4);
+        }
+
+        @Test
+        void testUpdateWorkflowChecksAccessBeforeTheArguments() {
+            assertThatCode(
+                () -> newToolsCheckedBy(mock(PermissionService.class))
+                    .updateWorkflow("wf-uuid-2", DEFINITION, 3, OPERATIONS, toolContext))
+                        .hasMessageNotContaining("not both");
+        }
+
+        @Test
+        void testUpdateWorkflowReportsAFailedOperation() {
+            when(workflowEditFacade.applyOperations(eq(DEFINITION), any())).thenThrow(
+                new IllegalArgumentException("operations[1]: node 'slak_1' not found; did you mean 'slack_1'?"));
+
+            assertRefused(
+                "Nothing was saved: operations[1]: node 'slak_1' not found; did you mean 'slack_1'?", null,
+                OPERATIONS);
+        }
+
+        @Test
+        void testUpdateWorkflowReportsAnIncompleteOperation() {
+            assertRefused(
+                "Nothing was saved: operations[0]: SET_PARAMETERS needs values", null,
+                List.of(new WorkflowOperationInput(WorkflowOperationType.SET_PARAMETERS, "slack_1", null, null)));
+        }
+
+        @Test
+        void testUpdateWorkflowRefusesAStaleVersionOfOperations() {
+            assertThatCode(() -> tools().updateWorkflow("wf-uuid-2", null, 2, OPERATIONS, toolContext))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessage(
+                    "Workflow wf-uuid-2 was modified after version 2 was read (current version 3), so nothing was " +
+                        "written. Send the same operations again with version 3. If they depend on what changed, " +
+                        "read those nodes first with getWorkflow and nodeNames.");
+
+            verify(workflowEditFacade, never()).applyOperations(anyString(), any());
+            verifyNothingSaved();
+        }
+
+        @Test
+        void testUpdateWorkflowReportsValidationErrorsOfOperations() {
+            when(workflowValidatorFacade.validateWorkflow(eq(EDITED), any(), anyLong())).thenReturn(
+                new WorkflowValidatorFacade.WorkflowValidationResult(
+                    List.of("[gmail_1] Field 'to' is required"), List.of()));
+
+            assertThatCode(() -> tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, toolContext))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Nothing was saved")
+                .hasMessageContaining(
+                    "Fix every one of them and send the operations again, together with operations that fix the " +
+                        "other nodes. If an error is not about a parameter, send the complete definition instead.")
+                .hasMessageContaining("[gmail_1] Field 'to' is required");
+
+            verifyNothingSaved();
+        }
+
+        @Test
+        void testUpdateWorkflowReportsOnlyTheWarningsOfChangedNodes() {
+            String missingConnection = "Missing connection for slack";
+
+            when(workflowValidatorFacade.validateWorkflow(eq(DEFINITION), any(), anyLong())).thenReturn(
+                new WorkflowValidatorFacade.WorkflowValidationResult(
+                    List.of("[slack_2] " + missingConnection), List.of(),
+                    List.of(missingConnectionIssue("slack_2"))));
+            when(workflowValidatorFacade.validateWorkflow(eq(EDITED), any(), anyLong())).thenReturn(
+                new WorkflowValidatorFacade.WorkflowValidationResult(
+                    List.of("[slack_1] " + missingConnection, "[slack_2] " + missingConnection),
+                    List.of("The workflow has no label"),
+                    List.of(missingConnectionIssue("slack_1"), missingConnectionIssue("slack_2"))));
+
+            WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, toolContext);
+
+            assertThat(workflowSaveInfo.warnings()).containsExactly(
+                "slack_1: 'text' changed", "The workflow has no label", "[slack_1] " + missingConnection);
+            assertThat(workflowSaveInfo.otherWarnings()).isEqualTo(1);
+        }
+
+        @Test
+        void testUpdateWorkflowReportsTheWarningsTheOperationsCauseInOtherNodes() {
+            String missingConnection = "Missing connection for slack";
+
+            when(workflowValidatorFacade.validateWorkflow(eq(DEFINITION), any(), anyLong())).thenReturn(
+                new WorkflowValidatorFacade.WorkflowValidationResult(
+                    List.of("[slack_2] " + missingConnection), List.of(),
+                    List.of(missingConnectionIssue("slack_2"))));
+            when(workflowValidatorFacade.validateWorkflow(eq(EDITED), any(), anyLong())).thenReturn(
+                new WorkflowValidatorFacade.WorkflowValidationResult(
+                    List.of("[slack_2] " + missingConnection, "[slack_3] " + missingConnection), List.of(),
+                    List.of(missingConnectionIssue("slack_2"), missingConnectionIssue("slack_3"))));
+
+            WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, toolContext);
+
+            assertThat(workflowSaveInfo.warnings()).containsExactly(
+                "slack_1: 'text' changed", "[slack_3] " + missingConnection);
+            assertThat(workflowSaveInfo.otherWarnings()).isEqualTo(1);
+        }
+
+        @Test
+        void testUpdateWorkflowSavesNothingWhenTheOperationsChangeNothing() {
+            when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
+                .thenReturn(new WorkflowEditResult(EDITED, List.of(), List.of()));
+
+            WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, toolContext);
+
+            assertThat(workflowSaveInfo.version()).isEqualTo(3);
+            assertThat(workflowSaveInfo.changed()).isEmpty();
+
+            verifyNothingSaved();
+        }
+
+        @Test
+        void testUpdateWorkflowReportsTheWarningsOfAChangedClusterElement() {
+            String missingConnection = "Missing connection for slack";
+            String edited = """
+                {"label": "My Flow", "tasks": [{"name": "aiAgent_1", "type": "aiAgent/v1/chat", "clusterElements": {
+                    "tools": [{"name": "slack_1", "type": "slack/v1/sendMessage"}]}}]}""";
+
+            when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
+                .thenReturn(new WorkflowEditResult(edited, List.of("slack_1"), List.of()));
+            when(projectWorkflowFacade.updateWorkflow("wf-uuid-2", edited, 3))
+                .thenReturn(buildDto("wf-uuid-2", 88L, 4));
+            when(workflowValidatorFacade.validateWorkflow(eq(edited), any(), anyLong())).thenReturn(
+                new WorkflowValidatorFacade.WorkflowValidationResult(
+                    List.of("[aiAgent_1] " + missingConnection, "[slack_1] " + missingConnection), List.of(),
+                    List.of(missingConnectionIssue("aiAgent_1"), missingConnectionIssue("slack_1"))));
+
+            WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, toolContext);
+
+            assertThat(workflowSaveInfo.warnings()).containsExactly(
+                "[aiAgent_1] " + missingConnection, "[slack_1] " + missingConnection);
+            assertThat(workflowSaveInfo.otherWarnings()).isZero();
+            assertThat(workflowSaveInfo.changed()).containsExactly("slack_1");
+        }
+
+        @Test
+        void testUpdateWorkflowWithoutTheEngineAsksForTheDefinition() {
+            when(workflowEditFacadeProvider.getIfAvailable()).thenReturn(null);
+
+            assertRefused("Operations are not available here; send the whole definition", null, OPERATIONS);
+        }
+
+        @Test
+        void testOperationsSchemaIsOneFlatObject() {
+            JsonNode schemaJsonNode = updateWorkflowSchema(tools());
+
+            assertThat(textValues(schemaJsonNode.get("required"))).containsExactlyInAnyOrder("workflowId", "version");
+
+            JsonNode operationJsonNode = schemaJsonNode.at("/properties/operations/items");
+
+            assertThat(textValues(operationJsonNode.get("required"))).containsExactlyInAnyOrder("op", "node");
+            assertThat(textValues(operationJsonNode.at("/properties/op/enum")))
+                .containsExactlyInAnyOrder("SET_PARAMETERS", "DELETE_PARAMETERS");
+            assertThat(operationJsonNode.at("/properties/values/type")
+                .asString()).isEqualTo("object");
+            assertThat(operationJsonNode.at("/properties/values/additionalProperties")
+                .isBoolean()).isFalse();
+            assertThat(schemaJsonNode.toString()).doesNotContain("anyOf", "$ref");
+        }
+
+        private void assertRefused(
+            String message, @Nullable String definition, @Nullable List<WorkflowOperationInput> operations) {
+
+            assertThatCode(() -> tools().updateWorkflow("wf-uuid-2", definition, 3, operations, toolContext))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessage(message);
+
+            verifyNothingSaved();
+        }
+
+        private WorkflowValidatorFacade.NodeValidationIssue missingConnectionIssue(String nodeName) {
+            return new WorkflowValidatorFacade.NodeValidationIssue(
+                nodeName, null, WorkflowValidatorFacade.WorkflowIssueKind.MISSING_CONNECTION,
+                WorkflowValidatorFacade.WorkflowIssueSeverity.ERROR, "Missing connection for slack");
+        }
+
+        private ProjectWorkflowTools tools() {
+            return newTools(toolArtifactRecorder, workflowValidatorFacade);
+        }
+
+        private static JsonNode updateWorkflowSchema(Object tools) {
+            return Arrays.stream(ToolCallbacks.from(tools))
+                .map(ToolCallback::getToolDefinition)
+                .filter(toolDefinition -> "updateWorkflow".equals(toolDefinition.name()))
+                .map(toolDefinition -> JsonUtils.readTree(toolDefinition.inputSchema()))
+                .findFirst()
+                .orElseThrow();
+        }
+
+        private static List<String> textValues(JsonNode arrayJsonNode) {
+            return arrayJsonNode.valueStream()
+                .map(JsonNode::asString)
+                .toList();
+        }
+
+        private void verifyNothingSaved() {
+            verify(projectWorkflowFacade, never()).updateWorkflow(anyString(), anyString(), anyInt());
+        }
+    }
+
     private void mockConnections(long workspaceId, long environmentId, long connectionId) {
         ConnectionDTO connectionDTO = ConnectionDTO.builder()
             .id(connectionId)
@@ -1638,6 +1975,7 @@ class ProjectWorkflowToolsTest {
             new ScopedProjectGuard(permissionService, projectOwnershipService, projectWorkflowService,
                 scopedConnectionGuard),
             mock(ObjectProvider.class), mock(ToolArtifactRecorder.class), mock(ObjectProvider.class),
+            mock(ObjectProvider.class),
             workspaceConnectionFacade,
             workspaceFacade);
     }
@@ -1653,14 +1991,16 @@ class ProjectWorkflowToolsTest {
         ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider = mock(ObjectProvider.class);
 
         if (workflowValidatorFacade != null) {
-            when(workflowValidatorFacadeProvider.getIfAvailable()).thenReturn(workflowValidatorFacade);
+            lenient().when(workflowValidatorFacadeProvider.getIfAvailable())
+                .thenReturn(workflowValidatorFacade);
         }
 
         return new ProjectWorkflowTools(
             componentDefinitionFacade, projectFacade, projectWorkflowFacade,
             new ScopedProjectGuard(new GrantingPermissionService(), projectOwnershipService, projectWorkflowService,
                 scopedConnectionGuard),
-            persistedWorkflowCheckerProvider, toolArtifactRecorder, workflowValidatorFacadeProvider,
+            persistedWorkflowCheckerProvider, toolArtifactRecorder, workflowEditFacadeProvider,
+            workflowValidatorFacadeProvider,
             workspaceConnectionFacade, workspaceFacade);
     }
 
