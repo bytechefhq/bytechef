@@ -92,6 +92,7 @@ import com.bytechef.task.dispatcher.condition.ConditionTaskDispatcherDefinitionF
 import com.bytechef.task.dispatcher.loop.LoopTaskDispatcherDefinitionFactory;
 import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcherDefinitionFactory;
 import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcherDefinitionFactory;
+import com.bytechef.tenant.concurrent.TenantTaskDecorator;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -100,10 +101,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -139,6 +142,7 @@ import tools.jackson.databind.ObjectMapper;
 })
 public class TestWorkflowExecutorIntTestConfiguration {
 
+    public static final String AI_AGENT_RESPONSE = "AI agent response";
     public static final String APPROVAL_UNAVAILABLE_RESULT = "Approval is not available in this test run";
     public static final String COMPONENT_NAME = "testComponent";
     public static final String COMPONENT_TITLE = "Test Component";
@@ -179,6 +183,11 @@ public class TestWorkflowExecutorIntTestConfiguration {
         ComponentDefinitionRegistry componentDefinitionRegistry, ContextFactory contextFactory) {
 
         return new ActionDefinitionServiceImpl(componentDefinitionRegistry, contextFactory, List.of());
+    }
+
+    @Bean
+    AiAgentCalls aiAgentCalls() {
+        return new AiAgentCalls();
     }
 
     @Bean
@@ -227,7 +236,11 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
     @Bean(name = "syncWorkerExecutor")
     TaskExecutor syncWorkerExecutor() {
-        return new SimpleAsyncTaskExecutor("sync-worker-");
+        SimpleAsyncTaskExecutor syncWorkerExecutor = new SimpleAsyncTaskExecutor("sync-worker-");
+
+        syncWorkerExecutor.setTaskDecorator(new TenantTaskDecorator());
+
+        return syncWorkerExecutor;
     }
 
     @Bean
@@ -277,9 +290,12 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
     @Bean
     TaskHandlerRegistry taskHandlerRegistry(
-        SuspendTestCalls suspendTestCalls, TaskGates taskGates, WorkflowScopeDataStorage workflowScopeDataStorage) {
+        AiAgentCalls aiAgentCalls, SuspendTestCalls suspendTestCalls, TaskGates taskGates,
+        WorkflowScopeDataStorage workflowScopeDataStorage) {
 
-        Map<String, TaskHandler<?>> taskHandlers = Map.of(
+        Map<String, TaskHandler<?>> taskHandlers = new HashMap<>(getAiAgentTaskHandlers(aiAgentCalls, taskGates));
+
+        taskHandlers.putAll(Map.of(
             "approval/v1/requestApproval", TestWorkflowExecutorIntTestConfiguration::getParameters,
             "dataStorage/v1/appendValueToList", taskExecution -> {
                 workflowScopeDataStorage.append(
@@ -326,7 +342,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
                 }
 
                 return new Suspend(new HashMap<>(taskExecution.getParameters()), null);
-            });
+            }));
 
         return type -> {
             TaskHandler<?> taskHandler = taskHandlers.get(type);
@@ -342,6 +358,15 @@ public class TestWorkflowExecutorIntTestConfiguration {
     @Bean
     TempFileStorage tempFileStorage() {
         return mock(TempFileStorage.class);
+    }
+
+    @Bean
+    ComponentHandler aiAgentComponentHandler() {
+        return () -> ComponentDsl.component("aiAgent")
+            .title("AI Agent")
+            .actions(
+                ComponentDsl.action("chat")
+                    .title("Chat"));
     }
 
     @Bean
@@ -450,8 +475,73 @@ public class TestWorkflowExecutorIntTestConfiguration {
             workflowTestConfigurationRepository, workflowTestConfigurationConnectionRepository);
     }
 
+    private static Map<String, TaskHandler<?>> getAiAgentTaskHandlers(AiAgentCalls aiAgentCalls, TaskGates taskGates) {
+        return Map.of(
+            "aiAgent/v1/chat", taskExecution -> {
+                Map<String, ?> metadata = taskExecution.getMetadata();
+
+                AiAgentCalls.Behavior behavior = aiAgentCalls.recordCall(getParameters(taskExecution), metadata);
+
+                return switch (behavior) {
+                    case BLOCK -> {
+                        TaskGate taskGate = taskGates.get(GATE);
+
+                        taskGate.pass();
+
+                        yield AI_AGENT_RESPONSE;
+                    }
+                    case FAIL -> throw new IllegalStateException(FAILED_TASK_MESSAGE);
+                    case RESPOND -> metadata.containsKey(MetadataConstants.RESUME_DATA)
+                        ? metadata.get(MetadataConstants.RESUME_DATA) : AI_AGENT_RESPONSE;
+                    case SUSPEND -> new Suspend(
+                        Map.of(MetadataConstants.TEST_RUN_INTERACTION, Map.of("type", "approval_request")), null);
+                };
+            });
+    }
+
     private static Map<String, ?> getParameters(TaskExecution taskExecution) {
         return new HashMap<>(taskExecution.getParameters());
+    }
+
+    public static final class AiAgentCalls {
+
+        private final List<AiAgentCall> calls = new CopyOnWriteArrayList<>();
+        private final AtomicReference<Behavior> nextBehavior = new AtomicReference<>(Behavior.RESPOND);
+
+        public List<AiAgentCall> get() {
+            return List.copyOf(calls);
+        }
+
+        public void blockNextCall() {
+            nextBehavior.set(Behavior.BLOCK);
+        }
+
+        public void failNextCall() {
+            nextBehavior.set(Behavior.FAIL);
+        }
+
+        public void suspendNextCall() {
+            nextBehavior.set(Behavior.SUSPEND);
+        }
+
+        public void reset() {
+            calls.clear();
+            nextBehavior.set(Behavior.RESPOND);
+        }
+
+        private Behavior recordCall(Map<String, ?> parameters, Map<String, ?> metadata) {
+            calls.add(new AiAgentCall(new HashMap<>(parameters), new HashMap<>(metadata)));
+
+            return nextBehavior.getAndSet(Behavior.RESPOND);
+        }
+
+        @SuppressFBWarnings("EI")
+        public record AiAgentCall(Map<String, Object> parameters, Map<String, Object> metadata) {
+        }
+
+        private enum Behavior {
+            BLOCK, FAIL, RESPOND, SUSPEND
+        }
     }
 
     public static final class EvaluationProbe implements MethodExecutor {

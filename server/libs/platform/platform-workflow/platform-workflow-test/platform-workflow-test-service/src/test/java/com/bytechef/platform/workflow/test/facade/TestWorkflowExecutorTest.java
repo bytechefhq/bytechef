@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -95,6 +96,8 @@ class TestWorkflowExecutorTest {
     private static final long JOB_ID = 7L;
     private static final JobResumeId JOB_RESUME_ID = JobResumeId.of(JOB_ID);
     private static final long TASK_EXECUTION_ID = 11L;
+    private static final String TRANSIENT_WORKFLOW_DEFINITION =
+        "{\"tasks\": [{\"name\": \"agent\", \"type\": \"aiAgent/v1/chat\", \"parameters\": {}}]}";
     private static final String WORKFLOW_ID = "workflow1";
 
     @Mock
@@ -131,6 +134,7 @@ class TestWorkflowExecutorTest {
     private WorkflowTestConfigurationService workflowTestConfigurationService;
 
     private final TaskStateFacade taskStateFacade = new InMemoryTaskStateFacade();
+    private final TransientTestWorkflows transientTestWorkflows = new TransientTestWorkflows();
 
     private TestWorkflowExecutor testWorkflowExecutor;
 
@@ -140,7 +144,7 @@ class TestWorkflowExecutorTest {
             componentDefinitionService, contextService, evaluator, jobService, jobSyncExecutor,
             taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
             workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade,
-            new TransientTestWorkflows());
+            transientTestWorkflows);
     }
 
     @Test
@@ -401,6 +405,61 @@ class TestWorkflowExecutorTest {
             .containsEntry(MetadataConstants.TEST_RUN_ENVIRONMENT_ID, ENVIRONMENT_ID);
     }
 
+    @Test
+    void testRegistrationIsRemovedWhenTheRunCannotBeAwaited() {
+        String transientWorkflowId = putPausedTransientTestRun();
+
+        when(jobSyncExecutor.awaitJob(eq(JOB_ID), eq(false), any()))
+            .thenThrow(new IllegalStateException("The job could not be read"));
+
+        assertThat(resumeToTheEnd())
+            .failsWithin(Duration.ofSeconds(10))
+            .withThrowableThat()
+            .havingRootCause()
+            .withMessage("The job could not be read");
+
+        assertThat(transientTestWorkflows.fetch(transientWorkflowId)).isEmpty();
+    }
+
+    @Test
+    void testRegistrationIsRemovedWhenTheFinishedJobCannotBeDeleted() {
+        String transientWorkflowId = putPausedTransientTestRun();
+
+        Job completedJob = createSuspendedJob();
+
+        completedJob.setMetadata(Map.of());
+        completedJob.setStatus(Job.Status.COMPLETED);
+
+        when(jobSyncExecutor.awaitJob(eq(JOB_ID), eq(false), any())).thenReturn(completedJob);
+        doThrow(new IllegalStateException("The job could not be deleted"))
+            .when(jobSyncExecutor)
+            .deleteJob(JOB_ID);
+
+        assertThat(resumeToTheEnd())
+            .failsWithin(Duration.ofSeconds(10))
+            .withThrowableThat()
+            .havingRootCause()
+            .withMessage("The job could not be deleted");
+
+        assertThat(transientTestWorkflows.fetch(transientWorkflowId)).isEmpty();
+    }
+
+    @Test
+    void testRegistrationIsRemovedWhenThePausedJobCannotBeDeleted() {
+        String transientWorkflowId = transientTestWorkflows.register(TRANSIENT_WORKFLOW_DEFINITION);
+
+        putPausedTestRun(transientWorkflowId);
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()));
+        doThrow(new IllegalStateException("The job could not be deleted"))
+            .when(jobSyncExecutor)
+            .deleteJob(JOB_ID);
+
+        testWorkflowExecutor.stop(JOB_ID);
+
+        assertThat(transientTestWorkflows.fetch(transientWorkflowId)).isEmpty();
+    }
+
     private Job createSuspendedJob() {
         Job job = new Job();
 
@@ -417,12 +476,37 @@ class TestWorkflowExecutorTest {
     }
 
     private PausedTestRun putPausedTestRun() {
+        return putPausedTestRun(WORKFLOW_ID);
+    }
+
+    private PausedTestRun putPausedTestRun(String workflowId) {
         PausedTestRun pausedTestRun = new PausedTestRun(
-            JOB_ID, TenantContext.getCurrentTenantId(), WORKFLOW_ID, null, Instant.parse("2026-12-21T10:00:00Z"));
+            JOB_ID, TenantContext.getCurrentTenantId(), workflowId, null, Instant.parse("2026-12-21T10:00:00Z"));
 
         getPausedTestRuns().put(pausedTestRun);
 
         return pausedTestRun;
+    }
+
+    private String putPausedTransientTestRun() {
+        String transientWorkflowId = transientTestWorkflows.register(TRANSIENT_WORKFLOW_DEFINITION);
+
+        putPausedTestRun(transientWorkflowId);
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()));
+        when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenReturn(true);
+
+        return transientWorkflowId;
+    }
+
+    private CompletableFuture<WorkflowTestExecutionDTO> resumeToTheEnd() {
+        AtomicReference<CompletableFuture<WorkflowTestExecutionDTO>> futureReference = new AtomicReference<>();
+
+        testWorkflowExecutor.resumeAsync(
+            JOB_ID, Map.of("approved", true), key -> payload -> {}, (key, future) -> futureReference.set(future),
+            key -> {});
+
+        return futureReference.get();
     }
 
     private TestRunResumeOutcome resume(Function<String, SseStreamBridge> sseStreamBridgeFactory) {

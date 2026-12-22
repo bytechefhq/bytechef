@@ -16,11 +16,14 @@
 
 package com.bytechef.platform.workflow.test.facade;
 
+import com.bytechef.atlas.configuration.constant.WorkflowConstants;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.constant.AiAgentSimulationConstants;
 import com.bytechef.platform.ai.util.TokenUsageHolder;
 import com.bytechef.platform.ai.util.TokenUsageHolder.TokenUsage;
@@ -32,21 +35,32 @@ import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.job.sync.SseStreamBridge;
+import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
+import com.bytechef.platform.workflow.test.registry.TransientTestWorkflows;
 import com.bytechef.platform.workflow.test.util.TestAttachmentUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * @author Ivica Cardic
  */
 public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
 
+    private static final String ATTACHMENTS = "attachments";
+
     private final ActionDefinitionFacade actionDefinitionFacade;
     private final Evaluator evaluator;
     private final TempFileStorage tempFileStorage;
+    private final TestWorkflowExecutor testWorkflowExecutor;
+    private final TransientTestWorkflows transientTestWorkflows;
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
@@ -54,12 +68,15 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
     @SuppressFBWarnings("EI")
     public AiAgentTestFacadeImpl(
         ActionDefinitionFacade actionDefinitionFacade, Evaluator evaluator, TempFileStorage tempFileStorage,
+        TestWorkflowExecutor testWorkflowExecutor, TransientTestWorkflows transientTestWorkflows,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         this.actionDefinitionFacade = actionDefinitionFacade;
         this.evaluator = evaluator;
         this.tempFileStorage = tempFileStorage;
+        this.testWorkflowExecutor = testWorkflowExecutor;
+        this.transientTestWorkflows = transientTestWorkflows;
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
         this.workflowService = workflowService;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
@@ -75,44 +92,27 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public Object executeAiAgentAction(
         String workflowId, String workflowNodeName, long environmentId, String conversationId, String message,
         List<Object> attachments, Map<String, Map<String, String>> toolSimulations) {
 
-        Workflow workflow = workflowService.getWorkflow(workflowId);
-
-        WorkflowTask workflowTask = workflow.getTasks(true)
-            .stream()
-            .filter(task -> Objects.equals(task.getName(), workflowNodeName))
-            .findFirst()
-            .orElseThrow(
-                () -> new IllegalArgumentException("Workflow task not found: %s".formatted(workflowNodeName)));
+        WorkflowTask workflowTask = getAiAgentWorkflowTask(workflowId, workflowNodeName);
 
         WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTask.getType());
 
-        Map<String, Object> taskParameters = new HashMap<>(workflowTask.getParameters());
-
-        taskParameters.put("conversationId", conversationId);
-        taskParameters.put("userPrompt", message);
-        taskParameters.put("attachments", attachments);
+        Map<String, Object> taskParameters = getTaskParameters(workflowTask, conversationId, message, attachments);
 
         if (toolSimulations != null && !toolSimulations.isEmpty()) {
             taskParameters.put(AiAgentSimulationConstants.TOOL_SIMULATIONS, toolSimulations);
         }
 
-        Map<String, ?> inputs = workflowTestConfigurationService.getWorkflowTestConfigurationInputs(
-            workflowId, environmentId);
+        Map<String, Object> context = getContext(workflowId, workflowNodeName, environmentId);
 
-        Map<String, ?> outputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
-            workflowId, workflowNodeName, environmentId);
+        Map<String, Object> evaluatedParameters = evaluator.evaluate(taskParameters, context);
 
-        Map<String, Object> evaluatedParameters = evaluator.evaluate(
-            taskParameters, MapUtils.concat((Map<String, Object>) inputs, (Map<String, Object>) outputs));
-
-        if (evaluatedParameters.containsKey("attachments")) {
+        if (evaluatedParameters.containsKey(ATTACHMENTS)) {
             evaluatedParameters.put(
-                "attachments", TestAttachmentUtils.getFileEntries(tempFileStorage, evaluatedParameters));
+                ATTACHMENTS, TestAttachmentUtils.getFileEntries(tempFileStorage, evaluatedParameters));
         }
 
         List<WorkflowTestConfigurationConnection> workflowTestConfigurationConnections =
@@ -123,10 +123,7 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
             workflowTestConfigurationConnections, WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
             WorkflowTestConfigurationConnection::getConnectionId);
 
-        Map<String, ?> extensions = workflowTask.getExtensions();
-
-        Map<String, Object> evaluatedExtensions = evaluator.evaluate(
-            extensions, MapUtils.concat((Map<String, Object>) inputs, (Map<String, Object>) outputs));
+        Map<String, Object> evaluatedExtensions = evaluator.evaluate(workflowTask.getExtensions(), context);
 
         return actionDefinitionFacade.executePerform(
             workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation(), null, null, null,
@@ -159,5 +156,74 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
             TokenUsageHolder.getAndClear();
             ToolCallHolder.getAndClear();
         }
+    }
+
+    @Override
+    public void startAiAgentTest(
+        String workflowId, String workflowNodeName, long environmentId, String conversationId, String message,
+        List<Object> attachments, Function<String, SseStreamBridge> sseStreamBridgeFactory,
+        BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
+        Consumer<String> whenCompleteCallback) {
+
+        WorkflowTask workflowTask = getAiAgentWorkflowTask(workflowId, workflowNodeName);
+        Map<String, Object> inputs = getContext(workflowId, workflowNodeName, environmentId);
+        List<FileEntry> fileEntries = TestAttachmentUtils.getFileEntries(
+            tempFileStorage, Map.of(ATTACHMENTS, attachments));
+
+        String transientWorkflowId = transientTestWorkflows.register(
+            getDefinition(workflowTask, getTaskParameters(workflowTask, conversationId, message, fileEntries)));
+
+        try {
+            testWorkflowExecutor.executeTransientAsync(
+                transientWorkflowId, inputs, workflowId, environmentId, key -> {}, sseStreamBridgeFactory,
+                afterFutureCallback, whenCompleteCallback);
+        } catch (RuntimeException runtimeException) {
+            transientTestWorkflows.remove(transientWorkflowId);
+
+            throw runtimeException;
+        }
+    }
+
+    private WorkflowTask getAiAgentWorkflowTask(String workflowId, String workflowNodeName) {
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        return workflow.getTasks(true)
+            .stream()
+            .filter(task -> Objects.equals(task.getName(), workflowNodeName))
+            .findFirst()
+            .orElseThrow(
+                () -> new IllegalArgumentException("Workflow task not found: %s".formatted(workflowNodeName)));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> getContext(String workflowId, String workflowNodeName, long environmentId) {
+        Map<String, ?> inputs = workflowTestConfigurationService.getWorkflowTestConfigurationInputs(
+            workflowId, environmentId);
+
+        Map<String, ?> outputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
+            workflowId, workflowNodeName, environmentId);
+
+        return MapUtils.concat((Map<String, Object>) inputs, (Map<String, Object>) outputs);
+    }
+
+    private static String getDefinition(WorkflowTask workflowTask, Map<String, Object> taskParameters) {
+        Map<String, Object> taskMap = new HashMap<>(workflowTask.toMap());
+
+        taskMap.remove(WorkflowConstants.DISABLED);
+        taskMap.put(WorkflowConstants.PARAMETERS, taskParameters);
+
+        return JsonUtils.write(Map.of(WorkflowConstants.TASKS, List.of(taskMap)));
+    }
+
+    private static Map<String, Object> getTaskParameters(
+        WorkflowTask workflowTask, String conversationId, String message, List<?> attachments) {
+
+        Map<String, Object> taskParameters = new HashMap<>(workflowTask.getParameters());
+
+        taskParameters.put(ATTACHMENTS, attachments);
+        taskParameters.put("conversationId", conversationId);
+        taskParameters.put("userPrompt", message);
+
+        return taskParameters;
     }
 }
