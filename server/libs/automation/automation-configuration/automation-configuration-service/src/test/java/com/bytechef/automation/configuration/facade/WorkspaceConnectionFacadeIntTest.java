@@ -531,6 +531,11 @@ public class WorkspaceConnectionFacadeIntTest {
         when(connectionService.getConnections(null, null, null, 1L, PlatformType.AUTOMATION))
             .thenReturn(List.of(connection, otherWorkspaceConnection));
 
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                    "user", "n/a", List.of(new SimpleGrantedAuthority(AuthorityConstants.USER))));
+
         assertThat(workspaceConnectionFacade.getConnectionIds(workspace.getId(), 1L)).containsExactly(10L);
     }
 
@@ -785,13 +790,13 @@ public class WorkspaceConnectionFacadeIntTest {
         }
 
         @Test
-        void testDisconnectRequiresTheConnectionDeleteScope() {
-            assertRequiresConnectionDeleteScope(() -> workspaceConnectionFacade.disconnectConnection(1L));
+        void testDisconnectRequiresTheConnectionDeleteScopeAndOwnership() {
+            assertRequiresConnectionDeleteScopeAndOwnership(() -> workspaceConnectionFacade.disconnectConnection(1L));
         }
 
         @Test
-        void testDisconnectFromOneWorkflowRequiresTheConnectionDeleteScope() {
-            assertRequiresConnectionDeleteScope(
+        void testDisconnectFromOneWorkflowRequiresTheConnectionDeleteScopeAndOwnership() {
+            assertRequiresConnectionDeleteScopeAndOwnership(
                 () -> workspaceConnectionFacade.disconnectConnection(1L, ConnectionWorkflowDTO.Usage.EDITOR, 1L));
         }
 
@@ -835,10 +840,14 @@ public class WorkspaceConnectionFacadeIntTest {
             assertNotDenied(() -> workspaceConnectionFacade.updateConnectionCredentials(1L, Map.of(), 0));
         }
 
-        private void assertRequiresConnectionDeleteScope(ThrowingCallable call) {
+        private void assertRequiresConnectionDeleteScopeAndOwnership(ThrowingCallable call) {
             assertDenied(call);
 
             when(permissionService.hasResourceScope(1L, "Connection", "CONNECTION_DELETE")).thenReturn(true);
+
+            assertDenied(call);
+
+            when(permissionService.isResourceOwner("Connection", 1L)).thenReturn(true);
 
             assertNotDenied(call);
         }

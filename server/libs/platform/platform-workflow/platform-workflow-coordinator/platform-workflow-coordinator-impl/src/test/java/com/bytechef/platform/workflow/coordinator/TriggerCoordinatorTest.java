@@ -175,6 +175,8 @@ class TriggerCoordinatorTest {
             .thenReturn("workflow-id");
         when(jobPrincipalAccessor.getInputMap(1L, "workflow-uuid"))
             .thenReturn(Map.of());
+        when(jobPrincipalAccessor.isWorkflowEnabled(1L, "workflow-uuid"))
+            .thenReturn(true);
         when(workflowService.getWorkflow("workflow-id"))
             .thenReturn(workflow);
         when(workflow.getExtensions(eq(WorkflowExtConstants.TRIGGERS), eq(WorkflowTrigger.class), any()))

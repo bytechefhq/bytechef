@@ -1106,11 +1106,24 @@ class ProjectWorkflowFacadeIntTest {
 
                 when(permissionService.hasWorkflowScopeIfProjectWorkflow(
                     WORKFLOW_ID, "WORKFLOW_EDIT", Environment.DEVELOPMENT)).thenReturn(true);
+                when(permissionService.hasResourceScopeIfProjectWorkflow(
+                    WORKFLOW_ID, 1L, "Connection", "CONNECTION_VIEW")).thenReturn(true);
             }
 
             assertGuardedReadOnly(
                 () -> projectWorkflowFacade.saveWorkflowTestConnection(WORKFLOW_ID, "slack_1", "slack", 1L, 0L),
                 granted);
+        }
+
+        @Test
+        void testSaveWorkflowTestConnectionDeniesAConnectionTheCallerCannotSee() {
+            grantWorkflowScope("WORKFLOW_EDIT", Environment.DEVELOPMENT);
+
+            when(permissionService.hasWorkflowScopeIfProjectWorkflow(
+                WORKFLOW_ID, "WORKFLOW_EDIT", Environment.DEVELOPMENT)).thenReturn(true);
+
+            assertDenied(
+                () -> projectWorkflowFacade.saveWorkflowTestConnection(WORKFLOW_ID, "slack_1", "slack", 1L, 0L));
         }
 
         @Test

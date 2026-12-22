@@ -136,7 +136,8 @@ class ResourceOwnershipResolverTest {
      * give it; the approval list applies the same owner-or-scope rule through {@code isResourceOwner}.</li>
      * </ul>
      */
-    private static final Set<String> OWNER_ISOLATED_BY_DESIGN = Set.of("AiSkill", "ApiKey", "ApprovalTask");
+    private static final Set<String> OWNER_ISOLATED_BY_DESIGN = Set.of(
+        "AiHubChat", "AiSkill", "ApiKey", "ApprovalTask");
 
     private static Map<String, String> ownerPopulatingResolverTypes;
     private static Map<String, String> visibilityProviderTypes;

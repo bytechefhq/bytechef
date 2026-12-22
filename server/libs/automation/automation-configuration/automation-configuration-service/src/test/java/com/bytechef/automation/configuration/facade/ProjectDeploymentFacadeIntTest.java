@@ -96,6 +96,8 @@ import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
+import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver;
+import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver.ConnectionAccess;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.exception.ConnectionErrorType;
@@ -4258,6 +4260,12 @@ public class ProjectDeploymentFacadeIntTest {
         @MockitoBean
         private ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
 
+        @MockitoBean
+        private ProjectWorkflowService projectWorkflowService;
+
+        @MockitoBean
+        private WorkflowConnectionAccessResolver workflowConnectionAccessResolver;
+
         @BeforeEach
         void authenticateAsNonAdmin() {
             SecurityContextHolder.getContext()
@@ -4585,10 +4593,15 @@ public class ProjectDeploymentFacadeIntTest {
             ProjectDeployment projectDeployment = new ProjectDeployment();
 
             projectDeployment.setEnvironment(Environment.PRODUCTION);
+            projectDeployment.setProjectId(PROJECT_ID);
 
             doReturn(projectDeployment).when(projectDeploymentService)
                 .getProjectDeployment(PROJECT_DEPLOYMENT_ID);
 
+            when(projectWorkflowService.getProjectWorkflows(PROJECT_ID))
+                .thenReturn(List.of(new ProjectWorkflow(PROJECT_ID, 1, WORKFLOW_ID, UUID.randomUUID())));
+            when(workflowConnectionAccessResolver.resolveConnectionAccess(eq(WORKFLOW_ID), anyLong(), anyLong()))
+                .thenReturn(ConnectionAccess.GRANTED);
             when(permissionService.canUseConnectionInWorkflow(anyLong(), eq(WORKFLOW_ID), eq(Environment.PRODUCTION)))
                 .thenReturn(true);
         }
@@ -4619,6 +4632,7 @@ public class ProjectDeploymentFacadeIntTest {
 
             projectDeploymentWorkflow.setId(PROJECT_DEPLOYMENT_WORKFLOW_ID);
             projectDeploymentWorkflow.setProjectDeploymentId(PROJECT_DEPLOYMENT_ID);
+            projectDeploymentWorkflow.setWorkflowId(WORKFLOW_ID);
 
             return projectDeploymentWorkflow;
         }

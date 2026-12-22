@@ -62,7 +62,6 @@ class WorkflowSearchAssetProviderTest {
 
         when(projectWorkflowService.getLatestProjectWorkflows()).thenReturn(projectWorkflows);
         when(workflowService.getWorkflows(anyList())).thenReturn(workflows);
-        when(projectService.getProjects(List.of(200L))).thenReturn(List.of(createProject(200L)));
 
         WorkflowSearchAssetProvider workflowSearchAssetProvider = new WorkflowSearchAssetProvider(
             projectService, permissiveProjectVisibilityFilter(), projectWorkflowService, workflowService);
@@ -174,13 +173,5 @@ class WorkflowSearchAssetProviderTest {
         when(resourceVisibilityResolverProvider.getIfAvailable()).thenReturn(resourceVisibilityResolver);
 
         return new ProjectVisibilityFilter(resourceVisibilityResolverProvider);
-    }
-
-    private static Project createProject(long id) {
-        Project project = new Project();
-
-        project.setId(id);
-
-        return project;
     }
 }
