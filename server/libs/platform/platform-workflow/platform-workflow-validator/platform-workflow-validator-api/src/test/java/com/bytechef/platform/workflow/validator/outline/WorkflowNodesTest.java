@@ -19,18 +19,36 @@ package com.bytechef.platform.workflow.validator.outline;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
 class WorkflowNodesTest {
+
+    private static final String NESTED = """
+        {
+            "triggers": [{"name": "trigger_1", "type": "manual/v1/manual"}],
+            "tasks": [
+                {"name": "loop_1", "type": "loop/v1", "parameters": {"iteratee": [
+                    {"name": "condition_1", "type": "condition/v1", "parameters": {"caseTrue": [
+                        {"name": "slack_1", "type": "slack/v1/sendChannelMessage"}
+                    ]}},
+                    {"name": "aiAgent_1", "type": "aiAgent/v1/chat", "clusterElements": {
+                        "model": {"name": "model_1", "type": "openAi/v1/model"}
+                    }}
+                ]}}
+            ]
+        }
+        """;
 
     @Test
     void testFindsNestedTaskAndClusterElement() {
@@ -79,5 +97,52 @@ class WorkflowNodesTest {
     void testNamesDepthFirst() {
         assertThat(WorkflowNodes.names(OutlineFixtures.SPEC_EXAMPLE)).containsExactly(
             "trigger_1", "condition_1", "slack_1", "gmail_1", "aiAgent_1", "openAiModel_1", "slack_2");
+    }
+
+    @Test
+    void testLocateReturnsTheNodeOfTheGivenTree() {
+        JsonNode definitionJsonNode = JsonUtils.readTree(NESTED);
+
+        ObjectNode slackJsonNode = (ObjectNode) WorkflowNodes.locate(definitionJsonNode, "slack_1")
+            .jsonNode();
+
+        slackJsonNode.put("label", "Changed in place");
+
+        assertThat(definitionJsonNode.toString()).contains("Changed in place");
+    }
+
+    @Test
+    void testLocateTellsTheKindOfANode() {
+        JsonNode definitionJsonNode = JsonUtils.readTree(NESTED);
+
+        assertThat(WorkflowNodes.locate(definitionJsonNode, "trigger_1")
+            .kind()).isEqualTo(WorkflowNodeKind.TRIGGER);
+        assertThat(WorkflowNodes.locate(definitionJsonNode, "slack_1")
+            .kind()).isEqualTo(WorkflowNodeKind.TASK);
+        assertThat(WorkflowNodes.locate(definitionJsonNode, "model_1")
+            .kind()).isEqualTo(WorkflowNodeKind.CLUSTER_ELEMENT);
+    }
+
+    @Test
+    void testLocateTellsTheTaskThatHoldsAClusterElement() {
+        JsonNode definitionJsonNode = JsonUtils.readTree("""
+            {"tasks": [{"name": "loop_1", "type": "loop/v1", "parameters": {"iteratee": [
+                {"name": "aiAgent_1", "type": "aiAgent/v1/chat", "clusterElements": {
+                    "rag": {"name": "rag_1", "type": "rag/v1/rag", "clusterElements": {
+                        "store": {"name": "store_1", "type": "store/v1/store"}}}}}]}}]}""");
+
+        assertThat(WorkflowNodes.locate(definitionJsonNode, "store_1")
+            .taskName()).isEqualTo("aiAgent_1");
+        assertThat(WorkflowNodes.locate(definitionJsonNode, "aiAgent_1")
+            .taskName()).isEqualTo("aiAgent_1");
+    }
+
+    @Test
+    void testLocateSuggestsTheClosestName() {
+        JsonNode definitionJsonNode = JsonUtils.readTree(NESTED);
+
+        assertThatThrownBy(() -> WorkflowNodes.locate(definitionJsonNode, "slak_1"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("node 'slak_1' not found; did you mean 'slack_1'?");
     }
 }
