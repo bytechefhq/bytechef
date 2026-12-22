@@ -25,6 +25,7 @@ import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.service.AiSkillService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 /**
  * @author Ivica Cardic
  */
+@SuppressFBWarnings("CT_CONSTRUCTOR_THROW")
 class AiSkillOwnershipResolverTest {
 
     private final AiSkillService aiSkillService = mock(AiSkillService.class);
