@@ -104,6 +104,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -3391,6 +3392,21 @@ class AbstractAiAgentChatActionTest {
                     data(true, null), Map.of(), EXTENSIONS, context, null))
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessageContaining("REMOVED_TOOL");
+        }
+
+        @Test
+        void testAnInterruptedApprovedToolEndsTheTurn() {
+            when(toolCallback.call(eq(GATED_TOOL_INPUT), any(ToolContext.class)))
+                .thenThrow(new RuntimeException("Request failed", new InterruptedException()));
+
+            try {
+                assertThatThrownBy(() -> action.resolveGatedToolResumeData(
+                    NO_SIMULATION_INPUT, NO_RULE_CONTINUE_PARAMETERS, continueParameters(GATED_TOOL_NAME),
+                    data(true, null), Map.of(), EXTENSIONS, context, null))
+                        .isInstanceOf(CancellationException.class);
+            } finally {
+                assertThat(Thread.interrupted()).isTrue();
+            }
         }
 
         @Test

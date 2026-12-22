@@ -86,6 +86,7 @@ import io.micrometer.context.ContextRegistry;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -316,6 +317,40 @@ class AiAgentStreamChatActionTest {
         verify(emitter, never()).complete();
 
         assertThat(throwableCaptor.getValue()).isSameAs(upstreamFailure);
+    }
+
+    @Test
+    void testErrorAfterTheTimeoutIsNotReported() {
+        SseTransport sseTransport = new SseTransport();
+        ActionContext context = mock(ActionContext.class);
+        SseEmitter emitter = mock(SseEmitter.class);
+
+        Flux<Object> upstream = Flux.from(subscriber -> subscriber.onSubscribe(new Subscription() {
+
+            @Override
+            public void request(long count) {
+                subscriber.onNext("before-timeout");
+            }
+
+            @Override
+            public void cancel() {
+                subscriber.onError(new CancellationException());
+            }
+        }));
+
+        ArgumentCaptor<Runnable> timeoutListenerCaptor = ArgumentCaptor.forClass(Runnable.class);
+
+        AiAgentStreamChatAction
+            .createSseHandler(upstream, sseTransport, context)
+            .handle(emitter);
+
+        verify(emitter).addTimeoutListener(timeoutListenerCaptor.capture());
+
+        Runnable timeoutListener = timeoutListenerCaptor.getValue();
+
+        timeoutListener.run();
+
+        verify(emitter, never()).error(any());
     }
 
     @Test
