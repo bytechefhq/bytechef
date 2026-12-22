@@ -62,6 +62,19 @@ class SigningKeyServiceIntTest {
     }
 
     @Test
+    void testDeleteUserSigningKeysDeletesOnlyTheKeysOfThatUser() {
+        SigningKey signingKey = saveSigningKey(Environment.PRODUCTION);
+
+        signingKeyService.deleteUserSigningKeys(signingKey.getUserId() + 1);
+
+        assertThat(signingKeyRepository.findById(signingKey.getId())).isPresent();
+
+        signingKeyService.deleteUserSigningKeys(signingKey.getUserId());
+
+        assertThat(signingKeyRepository.findById(signingKey.getId())).isEmpty();
+    }
+
+    @Test
     void testUpdateLastUsedDateSetsTheDateOnFirstUse() {
         SigningKey signingKey = saveSigningKey(Environment.PRODUCTION);
 

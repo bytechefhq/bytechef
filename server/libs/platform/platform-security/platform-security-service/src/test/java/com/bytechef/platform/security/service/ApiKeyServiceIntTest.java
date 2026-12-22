@@ -88,6 +88,19 @@ class ApiKeyServiceIntTest {
     }
 
     @Test
+    void testDeleteUserApiKeysDeletesOnlyTheKeysOfThatUser() {
+        ApiKey apiKey = apiKeyService.create(newApiKey("owned key"));
+
+        apiKeyService.deleteUserApiKeys(user.getId() + 1);
+
+        assertThat(apiKeyRepository.findById(apiKey.getId())).isPresent();
+
+        apiKeyService.deleteUserApiKeys(user.getId());
+
+        assertThat(apiKeyRepository.findById(apiKey.getId())).isEmpty();
+    }
+
+    @Test
     void testUpdateLastUsedDateSetsTheDateOnFirstUse() {
         ApiKey apiKey = apiKeyService.create(newApiKey("first use key"));
 

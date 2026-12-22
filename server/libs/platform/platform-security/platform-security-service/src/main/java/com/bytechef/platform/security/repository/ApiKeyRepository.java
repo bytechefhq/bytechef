@@ -32,6 +32,10 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface ApiKeyRepository extends ListCrudRepository<ApiKey, Long> {
 
+    @Modifying
+    @Query("DELETE FROM api_key WHERE user_id = :userId")
+    void deleteAllByUserId(@Param("userId") long userId);
+
     boolean existsBySecretKeyAndEnvironment(String secretKey, int environment);
 
     Optional<ApiKey> findBySecretKey(String secretKey);

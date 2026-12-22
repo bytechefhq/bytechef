@@ -60,6 +60,15 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
     }
 
     @Override
+    public List<WorkspaceUser> deleteUserWorkspaceUsers(long userId) {
+        List<WorkspaceUser> workspaceUsers = workspaceUserRepository.findAllByUserId(userId);
+
+        workspaceUserRepository.deleteAll(workspaceUsers);
+
+        return workspaceUsers;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<WorkspaceUser> fetchWorkspaceUser(long userId, long workspaceId) {
         return workspaceUserRepository.findByUserIdAndWorkspaceId(userId, workspaceId);
