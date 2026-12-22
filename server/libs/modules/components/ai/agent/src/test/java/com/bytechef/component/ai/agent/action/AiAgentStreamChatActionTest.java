@@ -76,6 +76,9 @@ import com.bytechef.platform.component.definition.MultipleConnectionsResumePerfo
 import com.bytechef.platform.component.definition.MultipleConnectionsStreamPerformFunction;
 import com.bytechef.platform.component.definition.SuspendAwareSseEmitterHandler;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
+import com.bytechef.platform.configuration.context.EnvironmentContextThreadLocalAccessor;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.TenantContextThreadLocalAccessor;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -141,6 +144,34 @@ class AiAgentStreamChatActionTest {
 
             ContextRegistry.getInstance()
                 .removeThreadLocalAccessor(TenantContextThreadLocalAccessor.KEY);
+        }
+    }
+
+    @Test
+    void testExecutionContextCarriesEnvironmentToSchedulerThreads() {
+        ContextRegistry contextRegistry = ContextRegistry.getInstance();
+
+        contextRegistry.registerThreadLocalAccessor(new EnvironmentContextThreadLocalAccessor());
+
+        Hooks.enableAutomaticContextPropagation();
+
+        try {
+            EnvironmentContext.set(Environment.STAGING);
+
+            Flux<Object> environmentFlux = AiAgentStreamChatAction.withExecutionContext(
+                Flux.<Object>just("event")
+                    .publishOn(Schedulers.boundedElastic())
+                    .map(event -> EnvironmentContext.getCurrentEnvironment()));
+
+            EnvironmentContext.clear();
+
+            assertThat(environmentFlux.blockLast()).isEqualTo(Environment.STAGING);
+        } finally {
+            EnvironmentContext.clear();
+
+            Hooks.disableAutomaticContextPropagation();
+
+            contextRegistry.removeThreadLocalAccessor(EnvironmentContextThreadLocalAccessor.KEY);
         }
     }
 

@@ -55,6 +55,10 @@ import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.component.ComponentDefinitionRegistry;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.context.ContextFactory;
+import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.SuspendAwareSseEmitterHandler;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
@@ -100,6 +104,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -150,8 +155,12 @@ public class TestWorkflowExecutorIntTestConfiguration {
     public static final String EVALUATION_PROBE_EXPRESSION = "=" + EVALUATION_PROBE + "()";
     public static final String FAILED_TASK_MESSAGE = "Task failed on purpose";
     public static final String GATE = "gate";
+    public static final String PROVIDER_ERROR_MESSAGE = "The model is overloaded";
     public static final String STREAMED_CHUNK = "streamed";
     public static final String SUSPEND_TEST_COMPONENT_NAME = "suspendTest";
+    public static final String TOOL_INPUT = "{\"query\": \"weather\"}";
+    public static final String TOOL_NAME = "search";
+    public static final String TOOL_OUTPUT = "Sunny";
 
     static {
         DeferredEvaluationParameterKeys.register(CONDITION + "/", CASE_TRUE, CASE_FALSE);
@@ -366,7 +375,9 @@ public class TestWorkflowExecutorIntTestConfiguration {
             .title("AI Agent")
             .actions(
                 ComponentDsl.action("chat")
-                    .title("Chat"));
+                    .title("Chat"),
+                ComponentDsl.action("streamChat")
+                    .title("Chat (stream)"));
     }
 
     @Bean
@@ -496,7 +507,68 @@ public class TestWorkflowExecutorIntTestConfiguration {
                     case SUSPEND -> new Suspend(
                         Map.of(MetadataConstants.TEST_RUN_INTERACTION, Map.of("type", "approval_request")), null);
                 };
+            },
+            "aiAgent/v1/streamChat", taskExecution -> {
+                AiAgentCalls.Behavior behavior = aiAgentCalls.recordCall(
+                    getParameters(taskExecution), taskExecution.getMetadata());
+
+                ActionContextAware actionContext = mock(ActionContextAware.class);
+
+                if (behavior == AiAgentCalls.Behavior.SUSPEND) {
+                    when(actionContext.getSuspend()).thenReturn(
+                        new Suspend(
+                            Map.of(MetadataConstants.TEST_RUN_INTERACTION, Map.of("type", "approval_request")), null));
+                }
+
+                return new SuspendAwareSseEmitterHandler(
+                    sseEmitter -> streamAiAgentResponse(sseEmitter, taskExecution, behavior, aiAgentCalls),
+                    actionContext);
             });
+    }
+
+    private static void streamAiAgentResponse(
+        SseEmitterHandler.SseEmitter sseEmitter, TaskExecution taskExecution, AiAgentCalls.Behavior behavior,
+        AiAgentCalls aiAgentCalls) {
+
+        ClusterElementCallRecorder clusterElementCallRecorder = ClusterElementCallRecorder.getInstance();
+        long jobId = Objects.requireNonNull(taskExecution.getJobId());
+        long taskExecutionId = Objects.requireNonNull(taskExecution.getId());
+
+        ClusterElementCallRef suspendedCallRef = aiAgentCalls.suspendedCallRef.getAndSet(null);
+
+        if (suspendedCallRef != null) {
+            clusterElementCallRecorder.callCompleted(jobId, taskExecutionId, suspendedCallRef, TOOL_OUTPUT);
+
+            sseEmitter.send(AI_AGENT_RESPONSE);
+            sseEmitter.complete();
+
+            return;
+        }
+
+        sseEmitter.send(STREAMED_CHUNK);
+
+        if (behavior == AiAgentCalls.Behavior.BLOCK) {
+            return;
+        }
+
+        if (behavior == AiAgentCalls.Behavior.FAIL) {
+            sseEmitter.error(new IllegalStateException(PROVIDER_ERROR_MESSAGE));
+
+            return;
+        }
+
+        ClusterElementCallRef clusterElementCallRef = clusterElementCallRecorder.callStarted(
+            jobId, taskExecutionId, "search1", COMPONENT_NAME, TOOL_NAME, null, TOOL_INPUT);
+
+        if (behavior == AiAgentCalls.Behavior.SUSPEND) {
+            clusterElementCallRecorder.callSuspended(jobId, taskExecutionId, "suspended", clusterElementCallRef);
+
+            aiAgentCalls.suspendedCallRef.set(clusterElementCallRef);
+        } else {
+            clusterElementCallRecorder.callCompleted(jobId, taskExecutionId, clusterElementCallRef, TOOL_OUTPUT);
+        }
+
+        sseEmitter.complete();
     }
 
     private static Map<String, ?> getParameters(TaskExecution taskExecution) {
@@ -507,6 +579,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
         private final List<AiAgentCall> calls = new CopyOnWriteArrayList<>();
         private final AtomicReference<Behavior> nextBehavior = new AtomicReference<>(Behavior.RESPOND);
+        private final AtomicReference<ClusterElementCallRef> suspendedCallRef = new AtomicReference<>();
 
         public List<AiAgentCall> get() {
             return List.copyOf(calls);
@@ -527,6 +600,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
         public void reset() {
             calls.clear();
             nextBehavior.set(Behavior.RESPOND);
+            suspendedCallRef.set(null);
         }
 
         private Behavior recordCall(Map<String, ?> parameters, Map<String, ?> metadata) {
@@ -548,6 +622,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
         private final AtomicInteger activeCalls = new AtomicInteger();
         private final AtomicInteger armedCalls = new AtomicInteger();
+        private final AtomicInteger calls = new AtomicInteger();
 
         private volatile CountDownLatch firstCallEnteredLatch = new CountDownLatch(1);
         private volatile CountDownLatch firstCallReleaseLatch = new CountDownLatch(0);
@@ -556,6 +631,8 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
         @Override
         public TypedValue execute(EvaluationContext context, Object target, Object... arguments) {
+            calls.incrementAndGet();
+
             Mode currentMode = mode;
 
             if (currentMode == Mode.BLOCK_FIRST_CALL) {
@@ -577,6 +654,10 @@ public class TestWorkflowExecutorIntTestConfiguration {
             return armedCalls.get();
         }
 
+        public int getCalls() {
+            return calls.get();
+        }
+
         public void armBlockingFirstCall() {
             firstCallEnteredLatch = new CountDownLatch(1);
             firstCallReleaseLatch = new CountDownLatch(1);
@@ -593,6 +674,8 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
         public void reset() {
             mode = Mode.PASS;
+
+            calls.set(0);
 
             firstCallReleaseLatch.countDown();
         }
