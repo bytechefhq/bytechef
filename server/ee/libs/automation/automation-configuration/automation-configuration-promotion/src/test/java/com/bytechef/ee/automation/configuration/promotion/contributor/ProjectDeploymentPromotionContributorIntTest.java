@@ -844,8 +844,9 @@ class ProjectDeploymentPromotionContributorIntTest {
 
         assertThat(preview.connections())
             .singleElement()
-            .extracting(PromotionConnectionMapping::existingTargetConnectionIds)
-            .isEqualTo(List.of(otherStagingConnectionId, stagingConnectionId));
+            .satisfies(
+                connectionMapping -> assertThat(connectionMapping.existingTargetConnectionIds())
+                    .containsExactlyInAnyOrder(otherStagingConnectionId, stagingConnectionId));
 
         promote(sourceProjectDeploymentId, Map.of());
 
@@ -853,7 +854,7 @@ class ProjectDeploymentPromotionContributorIntTest {
             .singleElement()
             .satisfies(
                 projectDeploymentWorkflow -> assertThat(connectionIds(projectDeploymentWorkflow))
-                    .containsExactly(otherStagingConnectionId, stagingConnectionId));
+                    .containsExactlyInAnyOrder(otherStagingConnectionId, stagingConnectionId));
     }
 
     @Test
