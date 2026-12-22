@@ -125,7 +125,7 @@ These events are recorded under the login of the user who acted. Every entry als
 
 | Event | Recorded when | Data |
 |---|---|---|
-| `CONNECTION_CREATED` | A workspace or organization connection is created. | `connectionId`, `workspaceId` (workspace connections only), `visibility` as stored |
+| `CONNECTION_CREATED` | A workspace or organization connection is created. | `connectionId`, `visibility` as stored; for a workspace connection also `workspaceId`, `name`, `componentName` and `environmentId` |
 | `CONNECTION_DELETED` | A workspace or organization connection is deleted. | `connectionId` |
 | `CONNECTION_VISIBILITY_CHANGED` | A connection's visibility is changed. | `connectionId`, `workspaceId`, `fromVisibility`, `toVisibility` |
 | `CONNECTION_ACCESS_GRANTED` | A member is named on a private connection. | `connectionId`, `workspaceId`, `targetUserId` |
