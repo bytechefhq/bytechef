@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -88,6 +89,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -307,6 +309,87 @@ class TestWorkflowExecutorTest {
         assertThat(resume(key -> payload -> {})).isEqualTo(TestRunResumeOutcome.GONE);
 
         verify(jobSyncExecutor, never()).deleteJob(anyLong());
+    }
+
+    @Test
+    void testStopBeforeTheJobIsResumedDeletesTheRun() {
+        putPausedTestRun();
+
+        taskStateFacade.save(JOB_RESUME_ID, "state");
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()));
+
+        assertThat(resume(key -> payload -> testWorkflowExecutor.stop(JOB_ID))).isEqualTo(TestRunResumeOutcome.GONE);
+
+        assertThat(getPausedTestRuns().peek(JOB_ID)).isEmpty();
+        assertThat(taskStateFacade.fetchValue(JOB_RESUME_ID)).isEmpty();
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
+        verify(jobSyncExecutor, never()).resumeJob(anyLong(), any());
+        verify(jobSyncExecutor, never()).stopJob(anyLong());
+    }
+
+    @Test
+    void testStopWhileTheJobIsBeingResumedStopsTheResumedRun() {
+        String transientWorkflowId = transientTestWorkflows.register(TRANSIENT_WORKFLOW_DEFINITION);
+
+        putPausedTestRun(transientWorkflowId);
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()));
+
+        AtomicBoolean resumed = new AtomicBoolean();
+        CountDownLatch stoppedLatch = new CountDownLatch(1);
+
+        when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenAnswer(invocation -> {
+            testWorkflowExecutor.stop(JOB_ID);
+
+            resumed.set(true);
+
+            return true;
+        });
+        doAnswer(invocation -> {
+            if (resumed.get()) {
+                stoppedLatch.countDown();
+            }
+
+            return null;
+        }).when(jobSyncExecutor)
+            .stopJob(JOB_ID);
+
+        Job stoppedJob = createCompletedJob();
+
+        stoppedJob.setStatus(Job.Status.STOPPED);
+
+        when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull())).thenAnswer(invocation -> {
+            assertThat(stoppedLatch.await(CLEAN_UP_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)).isTrue();
+
+            return new AwaitedJob(stoppedJob, false, TIME_LIMIT);
+        });
+
+        CompletableFuture<WorkflowTestExecutionDTO> future = resumeToTheEnd();
+
+        assertThat(future).isCancelled();
+        verify(jobSyncExecutor).stopJob(JOB_ID);
+
+        assertRunIsCleanedUp(transientWorkflowId);
+    }
+
+    @Test
+    void testStopWhileTheResumeFailsDeletesTheRun() {
+        putPausedTestRun();
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()));
+        when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenAnswer(invocation -> {
+            testWorkflowExecutor.stop(JOB_ID);
+
+            throw new IllegalStateException("Resume failed");
+        });
+
+        assertThatThrownBy(() -> resume(key -> payload -> {}))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Resume failed");
+
+        assertThat(getPausedTestRuns().peek(JOB_ID)).isEmpty();
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
     }
 
     @Test
