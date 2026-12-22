@@ -17,6 +17,7 @@ import DeleteWorkflowAlertDialog from '@/shared/components/DeleteWorkflowAlertDi
 import WorkflowDialog from '@/shared/components/workflow/WorkflowDialog';
 import EEVersion from '@/shared/edition/EEVersion';
 import {Project, Workflow} from '@/shared/middleware/automation/configuration';
+import {OrganizationTemplateType} from '@/shared/middleware/graphql';
 import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
 import {useGetWorkflowQuery} from '@/shared/queries/automation/workflows.queries';
 import {UpdateWorkflowMutationType} from '@/shared/types';
@@ -42,6 +43,10 @@ interface ProjectHeaderSettingsMenuProps {
     workflow?: Workflow;
 }
 
+const OrganizationTemplatePublishDialog = lazy(
+    () => import('@/ee/pages/automation/project/components/OrganizationTemplatePublishDialog')
+);
+
 const ProjectGitConfigurationDialog = lazy(
     () => import('@/ee/pages/automation/project/components/ProjectGitConfigurationDialog')
 );
@@ -59,8 +64,10 @@ const SettingsMenu = ({
     const [showDeleteWorkflowAlertDialog, setShowDeleteWorkflowAlertDialog] = useState(false);
     const [showEditProjectDialog, setShowEditProjectDialog] = useState(false);
     const [showProjectGitConfigurationDialog, setShowProjectGitConfigurationDialog] = useState(false);
+    const [showProjectOrganizationTemplateDialog, setShowProjectOrganizationTemplateDialog] = useState(false);
     const [showProjectShareDialog, setShowProjectShareDialog] = useState(false);
     const [showProjectVersionHistorySheet, setShowProjectVersionHistorySheet] = useState(false);
+    const [showWorkflowOrganizationTemplateDialog, setShowWorkflowOrganizationTemplateDialog] = useState(false);
     const [showWorkflowShareDialog, setShowWorkflowShareDialog] = useState(false);
 
     const {setShowEditWorkflowDialog, showEditWorkflowDialog} = useWorkflowEditorStore(
@@ -109,6 +116,7 @@ const SettingsMenu = ({
             onImportWorkflowClick={() => workflowFileInputRef.current?.click()}
             onNewWorkflowClick={() => setShowCreateWorkflowDialog(true)}
             onNewWorkflowFromTemplateClick={() => navigate(`/automation/projects/${project.id}/templates`)}
+            onPublishToOrganizationClick={() => setShowProjectOrganizationTemplateDialog(true)}
             onPullProjectFromGitClick={handlePullProjectFromGitClick}
             onShareProject={() => setShowProjectShareDialog(true)}
             onShowEditProjectDialogClick={() => setShowEditProjectDialog(true)}
@@ -127,6 +135,7 @@ const SettingsMenu = ({
                   content: () => (
                       <WorkflowTabButtons
                           onDuplicateWorkflow={handleDuplicateWorkflowClick}
+                          onPublishToOrganizationClick={() => setShowWorkflowOrganizationTemplateDialog(true)}
                           onShareWorkflow={() => setShowWorkflowShareDialog(true)}
                           onShowDeleteWorkflowAlertDialog={() => setShowDeleteWorkflowAlertDialog(true)}
                           onShowEditWorkflowDialog={() => setShowEditWorkflowDialog(true)}
@@ -278,6 +287,19 @@ const SettingsMenu = ({
                 </EEVersion>
             )}
 
+            {showProjectOrganizationTemplateDialog && (
+                <EEVersion hidden={true}>
+                    <Suspense fallback={null}>
+                        <OrganizationTemplatePublishDialog
+                            defaultName={project.name}
+                            onClose={() => setShowProjectOrganizationTemplateDialog(false)}
+                            projectId={project.id!}
+                            type={OrganizationTemplateType.Project}
+                        />
+                    </Suspense>
+                </EEVersion>
+            )}
+
             {showProjectShareDialog && (
                 <ProjectShareDialog
                     onOpenChange={() => setShowProjectShareDialog(false)}
@@ -300,6 +322,20 @@ const SettingsMenu = ({
                     sheetOpen={showProjectVersionHistorySheet}
                     unpublishedChanges={project.unpublishedChanges}
                 />
+            )}
+
+            {showWorkflowOrganizationTemplateDialog && workflow && (
+                <EEVersion hidden={true}>
+                    <Suspense fallback={null}>
+                        <OrganizationTemplatePublishDialog
+                            defaultName={workflow.label ?? ''}
+                            onClose={() => setShowWorkflowOrganizationTemplateDialog(false)}
+                            projectId={project.id!}
+                            type={OrganizationTemplateType.Workflow}
+                            workflowUuid={workflow.workflowUuid!}
+                        />
+                    </Suspense>
+                </EEVersion>
             )}
 
             {showWorkflowShareDialog && workflow && (
