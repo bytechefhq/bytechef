@@ -215,25 +215,37 @@ class WorkspaceConnectionFacadeAuthorizationTest {
 
     @Test
     void testDisconnectDeniesWhenTheConnectionDeleteScopeIsRefused() throws Exception {
-        assertDisconnectGuards(false);
+        assertDisconnectGuards(false, true, true, false);
     }
 
     @Test
-    void testDisconnectAllowsWhenTheConnectionDeleteScopeIsGranted() throws Exception {
-        assertDisconnectGuards(true);
+    void testDisconnectDeniesACallerWhoNeitherOwnsTheConnectionNorAdministersTheTenant() throws Exception {
+        assertDisconnectGuards(true, false, false, false);
     }
 
-    private void assertDisconnectGuards(boolean granted) throws Exception {
-        assertResourceGuard(
+    @Test
+    void testDisconnectAllowsTheOwnerWithTheConnectionDeleteScope() throws Exception {
+        assertDisconnectGuards(true, true, false, true);
+    }
+
+    @Test
+    void testDisconnectAllowsATenantAdminWithTheConnectionDeleteScope() throws Exception {
+        assertDisconnectGuards(true, false, true, true);
+    }
+
+    private void assertDisconnectGuards(boolean scopeGranted, boolean owner, boolean admin, boolean expected)
+        throws Exception {
+
+        assertScopeAndOwnerGuard(
             WorkspaceConnectionFacadeImpl.class.getMethod("disconnectConnection", long.class), new Object[] {
                 CONNECTION_ID
-            }, "CONNECTION_DELETE", granted);
-        assertResourceGuard(
+            }, "CONNECTION_DELETE", scopeGranted, owner, admin, expected);
+        assertScopeAndOwnerGuard(
             WorkspaceConnectionFacadeImpl.class.getMethod(
                 "disconnectConnection", long.class, ConnectionWorkflowDTO.Usage.class, long.class),
             new Object[] {
                 CONNECTION_ID, ConnectionWorkflowDTO.Usage.DEPLOYMENT, 5L
-            }, "CONNECTION_DELETE", granted);
+            }, "CONNECTION_DELETE", scopeGranted, owner, admin, expected);
     }
 
     private void assertResourceGuard(Method method, Object[] arguments, String expectedScope, boolean granted) {

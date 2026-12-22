@@ -538,7 +538,7 @@ class WorkspaceConnectionFacadeTest {
     void testDeleteLeavesRefreshCancellationToTheBeforeDeleteListener() {
         givenAutomationConnection(10L);
 
-        org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(workspaceConnectionService, connectionFacade);
+        InOrder inOrder = inOrder(workspaceConnectionService, connectionFacade);
 
         workspaceConnectionFacade.delete(10L);
 

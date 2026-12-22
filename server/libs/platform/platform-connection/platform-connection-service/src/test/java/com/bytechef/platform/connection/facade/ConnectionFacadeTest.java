@@ -65,11 +65,11 @@ class ConnectionFacadeTest {
 
     @SuppressWarnings("unchecked")
     private final ObjectProvider<ConnectionOwnershipExemption> connectionOwnershipExemptionProvider =
-        (ObjectProvider<ConnectionOwnershipExemption>) org.mockito.Mockito.mock(ObjectProvider.class);
+        (ObjectProvider<ConnectionOwnershipExemption>) mock(ObjectProvider.class);
 
     @SuppressWarnings("unchecked")
     private final ObjectProvider<MeterRegistry> meterRegistryProvider =
-        (ObjectProvider<MeterRegistry>) org.mockito.Mockito.mock(ObjectProvider.class);
+        (ObjectProvider<MeterRegistry>) mock(ObjectProvider.class);
 
     @Test
     void testEmbeddedCreateForcesPrivateVisibility() {
