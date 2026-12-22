@@ -34,21 +34,6 @@ import java.util.function.Function;
 public interface AiAgentTestFacade {
 
     /**
-     * Executes an AI agent action for testing purposes.
-     *
-     * @param workflowId       the workflow identifier
-     * @param workflowNodeName the name of the workflow node (task) to execute
-     * @param environmentId    the environment identifier
-     * @param conversationId   the conversation identifier for the AI agent
-     * @param message          the user prompt message
-     * @param attachments      the list of attachments
-     * @return the result of the action execution
-     */
-    Object executeAiAgentAction(
-        String workflowId, String workflowNodeName, long environmentId, String conversationId, String message,
-        List<Object> attachments);
-
-    /**
      * Executes an AI agent action for testing purposes with tool simulations.
      *
      * @param workflowId       the workflow identifier

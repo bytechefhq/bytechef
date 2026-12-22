@@ -190,7 +190,7 @@ class AiAgentTestFacadeIntTest {
                     .thenReturn("AI response");
 
         Object result = aiAgentTestFacade.executeAiAgentAction(
-            workflowId, AI_AGENT_NODE_NAME, ENVIRONMENT_ID, CONVERSATION_ID, MESSAGE, List.of());
+            workflowId, AI_AGENT_NODE_NAME, ENVIRONMENT_ID, CONVERSATION_ID, MESSAGE, List.of(), Map.of());
 
         assertThat(result).isEqualTo("AI response");
 
@@ -212,7 +212,7 @@ class AiAgentTestFacadeIntTest {
                 any(), anyBoolean(), any(), any(), any())).thenReturn("result");
 
         aiAgentTestFacade.executeAiAgentAction(
-            workflowId, AI_AGENT_NODE_NAME, ENVIRONMENT_ID, CONVERSATION_ID, MESSAGE, List.of());
+            workflowId, AI_AGENT_NODE_NAME, ENVIRONMENT_ID, CONVERSATION_ID, MESSAGE, List.of(), Map.of());
 
         ExecutePerformArguments executePerformArguments = captureExecutePerform(workflowId);
 
@@ -235,7 +235,7 @@ class AiAgentTestFacadeIntTest {
 
         assertThatThrownBy(
             () -> aiAgentTestFacade.executeAiAgentAction(
-                workflowId, AI_AGENT_NODE_NAME, ENVIRONMENT_ID, CONVERSATION_ID, MESSAGE, List.of()))
+                workflowId, AI_AGENT_NODE_NAME, ENVIRONMENT_ID, CONVERSATION_ID, MESSAGE, List.of(), Map.of()))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining(AI_AGENT_NODE_NAME);
 
@@ -257,7 +257,7 @@ class AiAgentTestFacadeIntTest {
                 any(), anyBoolean(), any(), any(), any())).thenReturn("result");
 
         aiAgentTestFacade.executeAiAgentAction(
-            workflowId, AI_AGENT_NODE_NAME, ENVIRONMENT_ID, CONVERSATION_ID, MESSAGE, List.of());
+            workflowId, AI_AGENT_NODE_NAME, ENVIRONMENT_ID, CONVERSATION_ID, MESSAGE, List.of(), Map.of());
 
         ExecutePerformArguments executePerformArguments = captureExecutePerform(workflowId);
 
@@ -283,7 +283,7 @@ class AiAgentTestFacadeIntTest {
                 any(), anyBoolean(), any(), any(), any())).thenReturn("result");
 
         aiAgentTestFacade.executeAiAgentAction(
-            workflowId, AI_AGENT_NODE_NAME, ENVIRONMENT_ID, CONVERSATION_ID, MESSAGE, List.of());
+            workflowId, AI_AGENT_NODE_NAME, ENVIRONMENT_ID, CONVERSATION_ID, MESSAGE, List.of(), Map.of());
 
         ExecutePerformArguments executePerformArguments = captureExecutePerform(workflowId);
 
