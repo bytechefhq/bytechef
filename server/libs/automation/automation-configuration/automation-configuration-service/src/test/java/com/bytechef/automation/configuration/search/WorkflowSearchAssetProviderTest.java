@@ -96,6 +96,37 @@ class WorkflowSearchAssetProviderTest {
             new WorkflowSearchResult(1L, 100L, "Orders", "Send invoice", null));
     }
 
+    @Test
+    void testSearchSortsSameNamedWorkflowsByProjectNameBeforeLimit() {
+        ProjectService projectService = mock(ProjectService.class);
+        ProjectWorkflowService projectWorkflowService = mock(ProjectWorkflowService.class);
+        WorkflowService workflowService = mock(WorkflowService.class);
+
+        List<Project> projects = List.of(
+            createProject(100L, "Webhook"), createProject(200L, "array error bug"), createProject(300L, "Slack"));
+        List<ProjectWorkflow> projectWorkflows = List.of(
+            createProjectWorkflow(1L, 100L, "w1"), createProjectWorkflow(2L, 200L, "w2"),
+            createProjectWorkflow(3L, 300L, "w3"), createProjectWorkflow(4L, 200L, "w4"));
+        List<Workflow> workflows = List.of(
+            createWorkflow("w1", "workflow1"), createWorkflow("w2", "workflow1 (2)"),
+            createWorkflow("w3", "workflow1"), createWorkflow("w4", "workflow1"));
+
+        when(projectService.getWorkspaceProjectIds(10L)).thenReturn(List.of(100L, 200L, 300L));
+        when(projectService.getProjects(anyList())).thenReturn(projects);
+        when(projectWorkflowService.getLatestProjectWorkflows()).thenReturn(projectWorkflows);
+        when(workflowService.getWorkflows(anyList())).thenReturn(workflows);
+
+        WorkflowSearchAssetProvider workflowSearchAssetProvider = new WorkflowSearchAssetProvider(
+            projectService, projectWorkflowService, workflowService);
+
+        assertThat(workflowSearchAssetProvider.search("workflow1", 10, Set.of(10L)))
+            .extracting(WorkflowSearchResult::id)
+            .containsExactly(4L, 3L, 1L, 2L);
+        assertThat(workflowSearchAssetProvider.search("workflow1", 2, Set.of(10L)))
+            .extracting(WorkflowSearchResult::id)
+            .containsExactly(4L, 3L);
+    }
+
     private static Project createProject(long id, String name) {
         Project project = mock(Project.class);
 
