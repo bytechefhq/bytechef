@@ -142,7 +142,7 @@ class WorkflowEditFacadeTest {
                             {"label": "Team chat", "name": "slack_1", "type": "slack/v1/sendMessage",
                                 "metadata": {"ui": {"nodePosition": {"x": 1}}},
                                 "parameters": {"channel": "A", "text": "t"}},
-                            {"name": "gate_1", "type": "aiAgentUtils/v1/approvalGate", "clusterElements": {
+                            {"name": "gate_1", "type": "aiAgentUtils/v1/approvalToolGate", "clusterElements": {
                                 "tools": [{"name": "jira_1", "type": "jira/v1/createIssue"}]}}
                         ]}}
                 ]}}
@@ -1767,7 +1767,7 @@ class WorkflowEditFacadeTest {
             AGENT_DEFINITION,
             putElement(
                 "aiAgent_1", "tools",
-                "{'name': 'gate_1', 'type': 'aiAgentUtils/v1/approvalGate', 'parameters': {'note': 1}}"));
+                "{'name': 'gate_1', 'type': 'aiAgentUtils/v1/approvalToolGate', 'parameters': {'note': 1}}"));
 
         assertThat(names(slot(workflowEditResult, "gate_1", "tools"))).containsExactly("jira_1");
         assertThat(workflowEditResult.changed()).containsExactly("gate_1");
@@ -1967,12 +1967,12 @@ class WorkflowEditFacadeTest {
             "operations[0]: a node nested in the element needs type",
             putElement(
                 "aiAgent_1", "tools",
-                "{'type': 'aiAgentUtils/v1/approvalGate', 'clusterElements': {'tools': [{'label': 'x'}]}}"));
+                "{'type': 'aiAgentUtils/v1/approvalToolGate', 'clusterElements': {'tools': [{'label': 'x'}]}}"));
         assertEditRefused(
             "operations[0]: the name 'slack_2' is already used",
             putElement(
                 "aiAgent_1", "tools",
-                "{'type': 'aiAgentUtils/v1/approvalGate', 'clusterElements': {'tools': [{'name': 'slack_2', " +
+                "{'type': 'aiAgentUtils/v1/approvalToolGate', 'clusterElements': {'tools': [{'name': 'slack_2', " +
                     "'type': 'slack/v1/sendMessage'}]}}"));
         assertEditRefused(
             "operations[0]: node 'aiAgent_2' not found; did you mean 'aiAgent_1'?",
@@ -1988,7 +1988,7 @@ class WorkflowEditFacadeTest {
             AGENT_DEFINITION,
             putElement(
                 "aiAgent_1", "tools",
-                "{'type': 'aiAgentUtils/v1/approvalGate', 'clusterElements': {'tools': [{'type': " +
+                "{'type': 'aiAgentUtils/v1/approvalToolGate', 'clusterElements': {'tools': [{'type': " +
                     "'slack/v1/sendMessage'}]}}"),
             putElement("aiAgent_1", "tools", "{'type': 'slack/v1/sendMessage'}"));
 
@@ -2015,7 +2015,7 @@ class WorkflowEditFacadeTest {
 
         WorkflowEditResult workflowEditResult = edit(
             AGENT_DEFINITION, new RemoveNode("slack_1"),
-            putElement("aiAgent_1", "tools", "{'name': 'gate_2', 'type': 'aiAgentUtils/v1/approvalGate'}"),
+            putElement("aiAgent_1", "tools", "{'name': 'gate_2', 'type': 'aiAgentUtils/v1/approvalToolGate'}"),
             putElement(
                 "gate_2", "tools",
                 "{'name': 'slack_1', 'type': 'slack/v1/sendMessage', 'parameters': {'channel': 'A'}}"));
@@ -2085,7 +2085,7 @@ class WorkflowEditFacadeTest {
         stubClusterRoot("aiAgent", List.of(modelType, toolsType), Map.of(), Map.of("jailbreak", List.of("model")));
         stubClusterRoot(
             "aiAgentUtils", List.of(modelType, channelsType, toolsType), Map.of(),
-            Map.of("approvalGate", List.of("APPROVAL_CHANNELS", "tools"), "todoWriteTool", List.of()));
+            Map.of("approvalToolGate", List.of("APPROVAL_CHANNELS", "tools"), "todoWriteTool", List.of()));
         stubClusterRoot(
             "pgVector", List.of(readerType, embeddingType),
             Map.of("search", List.of("EMBEDDING"), "load", List.of("DOCUMENT_READER", "EMBEDDING")), Map.of());
