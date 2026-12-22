@@ -17,9 +17,13 @@
 package com.bytechef.automation.configuration.tool;
 
 import com.bytechef.automation.configuration.tool.model.WorkflowOperationInput;
+import com.bytechef.automation.configuration.tool.model.WorkflowOperationType;
+import com.bytechef.automation.configuration.tool.model.WorkflowTaskPositionInput;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.DeleteParameters;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade.PutTask;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.RemoveNode;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.SetParameters;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade.TaskPosition;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.WorkflowOperation;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -37,6 +41,8 @@ import org.jspecify.annotations.Nullable;
 final class WorkflowOperationInputs {
 
     private static final Pattern ARRAY_INDEX_PATTERN = Pattern.compile("\\[\\d+]");
+    private static final TaskPosition EMPTY_TASK_POSITION = new TaskPosition(
+        null, null, null, null, null, null, null);
 
     private WorkflowOperationInputs() {
     }
@@ -54,11 +60,22 @@ final class WorkflowOperationInputs {
     static List<String> getNodesWithArrayIndex(List<WorkflowOperationInput> workflowOperationInputs) {
         return workflowOperationInputs.stream()
             .filter(Objects::nonNull)
-            .filter(WorkflowOperationInputs::hasArrayIndex)
-            .map(WorkflowOperationInput::node)
+            .map(WorkflowOperationInputs::getNodeWithArrayIndex)
             .filter(Objects::nonNull)
             .distinct()
             .toList();
+    }
+
+    private static @Nullable String getNodeWithArrayIndex(WorkflowOperationInput workflowOperationInput) {
+        WorkflowTaskPositionInput workflowTaskPositionInput = workflowOperationInput.position();
+
+        if (workflowTaskPositionInput != null &&
+            (workflowTaskPositionInput.index() != null || workflowTaskPositionInput.branchIndex() != null)) {
+
+            return workflowTaskPositionInput.parent();
+        }
+
+        return hasArrayIndex(workflowOperationInput) ? workflowOperationInput.node() : null;
     }
 
     private static boolean hasArrayIndex(WorkflowOperationInput workflowOperationInput) {
@@ -85,8 +102,17 @@ final class WorkflowOperationInputs {
         Map<String, Object> values = workflowOperationInput.values();
         List<String> paths = workflowOperationInput.paths();
 
+        if (workflowOperationInput.op() == WorkflowOperationType.PUT_TASK) {
+            return toPutTask(index, workflowOperationInput);
+        }
+
         if (node == null || node.isBlank()) {
             throw invalidOperationException(index, "needs node");
+        }
+
+        if (!isEmpty(workflowOperationInput.task()) || toTaskPosition(workflowOperationInput.position()) != null) {
+            throw invalidOperationException(
+                index, workflowOperationInput.op() + " takes no task or position; use PUT_TASK");
         }
 
         return switch (workflowOperationInput.op()) {
@@ -132,7 +158,55 @@ final class WorkflowOperationInputs {
 
                 yield new RemoveNode(node);
             }
+            case PUT_TASK -> toPutTask(index, workflowOperationInput);
         };
+    }
+
+    private static PutTask toPutTask(int index, WorkflowOperationInput workflowOperationInput) {
+        Map<String, Object> task = workflowOperationInput.task();
+        String node = workflowOperationInput.node();
+        List<String> paths = workflowOperationInput.paths();
+
+        if (!isEmpty(workflowOperationInput.values()) || (paths != null && !paths.isEmpty())) {
+            throw invalidOperationException(
+                index, "PUT_TASK takes task and position, not values or paths; parameters go in task");
+        }
+
+        if (task == null || task.isEmpty()) {
+            throw invalidOperationException(index, "PUT_TASK needs task");
+        }
+
+        if (node != null && !node.isBlank() && !node.equals(task.get("name"))) {
+            throw invalidOperationException(
+                index,
+                "PUT_TASK takes no node; the name goes in task, and the place of a new task in position");
+        }
+
+        return new PutTask(task, toTaskPosition(workflowOperationInput.position()));
+    }
+
+    private static @Nullable TaskPosition toTaskPosition(
+        @Nullable WorkflowTaskPositionInput workflowTaskPositionInput) {
+
+        if (workflowTaskPositionInput == null) {
+            return null;
+        }
+
+        TaskPosition taskPosition = new TaskPosition(
+            blankToNull(workflowTaskPositionInput.after()), blankToNull(workflowTaskPositionInput.before()),
+            blankToNull(workflowTaskPositionInput.parent()), blankToNull(workflowTaskPositionInput.slot()),
+            workflowTaskPositionInput.index(), blankToNull(workflowTaskPositionInput.caseKey()),
+            workflowTaskPositionInput.branchIndex());
+
+        return taskPosition.equals(EMPTY_TASK_POSITION) ? null : taskPosition;
+    }
+
+    private static @Nullable String blankToNull(@Nullable String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+
+    private static boolean isEmpty(@Nullable Map<String, Object> map) {
+        return map == null || map.isEmpty();
     }
 
     private static IllegalArgumentException invalidOperationException(int index, String message) {

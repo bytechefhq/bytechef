@@ -127,15 +127,17 @@ public class ProjectWorkflowTools {
             "with its name, type, label in quotes and validation errors, nested by slot.";
 
     static final String UPDATE_WORKFLOW_OPERATIONS_DESCRIPTION =
-        " To change parameters of existing nodes or remove a node, pass operations instead of definition: each names " +
-            "a node and sets parameters (SET_PARAMETERS with values, keyed by path such as \"text\", \"body.id\" or " +
-            "\"items[0].name\"), deletes them (DELETE_PARAMETERS with paths) or removes the task or cluster element " +
-            "with everything nested in it (REMOVE_NODE). Change or remove the references to a removed node in the " +
-            "same call. You do not need the definition for that, only the node names and the version, which " +
-            "getWorkflow returns with view OUTLINE. Pass definition for every other change. If one operation fails, " +
-            "nothing is saved.";
+        " To change parameters, or add, replace or remove a task, pass operations instead of definition. Each sets " +
+            "parameters of a node (SET_PARAMETERS with values, keyed by path such as \"text\", \"body.id\" or " +
+            "\"items[0].name\"), deletes them (DELETE_PARAMETERS with paths), removes a task or cluster element with " +
+            "everything nested in it (REMOVE_NODE), or adds or replaces a task (PUT_TASK with task). A new task goes " +
+            "to the end or to position, and gets a name when it has none; created returns the names. A replaced " +
+            "task keeps its place and the nested tasks and cluster elements you leave out. To move a task, remove it " +
+            "and put it again. Change or remove the references to a removed node in the same call. You do not need " +
+            "the definition for that, only the node names and the version, which getWorkflow returns with view " +
+            "OUTLINE. Pass definition for every other change. If one operation fails, nothing is saved.";
     static final String OPERATIONS_DESCRIPTION =
-        "The parameter changes and removals to apply, in order, instead of definition";
+        "The changes to apply, in order, instead of definition";
 
     private static final String FIX_DEFINITION = "Fix every one of them and save the complete definition again.";
     private static final String FIX_OPERATIONS =
@@ -629,10 +631,13 @@ public class ProjectWorkflowTools {
         WorkflowValidationResult workflowValidationResult = validateBeforeSave(
             definition, workflowId, FIX_OPERATIONS, ProjectWorkflowErrorType.UPDATE_WORKFLOW, toolContext);
 
-        List<String> changed = workflowEditResult.changed();
+        List<String> created = workflowEditResult.created();
+        List<String> editedNames = new ArrayList<>(workflowEditResult.changed());
+
+        editedNames.addAll(created);
 
         Set<String> otherNodeWarnings = getOtherNodeWarnings(
-            workflowValidationResult, getNamesWithTasks(definition, changed));
+            workflowValidationResult, getNamesWithTasks(definition, editedNames));
 
         if (workflowEditResult.modified() && !otherNodeWarnings.isEmpty()) {
             otherNodeWarnings.retainAll(
@@ -657,7 +662,8 @@ public class ProjectWorkflowTools {
         return new WorkflowSaveInfo(
             updatedProjectWorkflowDTO.getId(), updatedProjectWorkflowDTO.getProjectWorkflowId(),
             updatedProjectWorkflowDTO.getLabel(), updatedProjectWorkflowDTO.getVersion(), warnings,
-            changed, removed.isEmpty() ? null : removed, otherWarnings);
+            created.isEmpty() ? null : created, workflowEditResult.changed(), removed.isEmpty() ? null : removed,
+            otherWarnings);
     }
 
     private static String getStaleVersionMessage(
@@ -669,7 +675,7 @@ public class ProjectWorkflowTools {
             ? ("Send the same operations again with version %d. If they depend on what changed, read those nodes " +
                 "first with getWorkflow and nodeNames.").formatted(currentVersion)
             : ("Read %s again with getWorkflow and nodeNames before you send the operations with version %d: an " +
-                "index in a path, such as [0], may now mean another item.").formatted(
+                "index may now mean another item.").formatted(
                     String.join(", ", nodeNames), currentVersion);
 
         return "Workflow %s was modified after version %d was read (current version %d), so nothing was written. %s"

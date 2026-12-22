@@ -63,6 +63,7 @@ import com.bytechef.automation.configuration.tool.model.WorkflowOperationInput;
 import com.bytechef.automation.configuration.tool.model.WorkflowOperationType;
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSummaryInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowTaskPositionInput;
 import com.bytechef.automation.configuration.tool.model.WorkflowView;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.exception.ExecutionException;
@@ -73,6 +74,7 @@ import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade;
+import com.bytechef.platform.configuration.facade.WorkflowEditFacade.PutTask;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.RemoveNode;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.SetParameters;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade.WorkflowEditResult;
@@ -85,6 +87,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -1123,12 +1126,13 @@ class ProjectWorkflowToolsTest {
             WorkflowEditFacade workflowEditFacade = mock(WorkflowEditFacade.class);
             List<WorkflowOperationInput> operations = List.of(
                 new WorkflowOperationInput(
-                    WorkflowOperationType.SET_PARAMETERS, "salesforce_1", Map.of("name", "Ann"), null));
+                    WorkflowOperationType.SET_PARAMETERS, "salesforce_1", Map.of("name", "Ann"), null, null, null));
 
             when(projectWorkflowFacade.getProjectWorkflow(OWN_WORKFLOW_ID)).thenReturn(projectWorkflowDTO);
             when(workflowEditFacadeProvider.getIfAvailable()).thenReturn(workflowEditFacade);
             when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
-                .thenReturn(new WorkflowEditResult(edited, true, List.of("salesforce_1"), List.of(), List.of()));
+                .thenReturn(
+                    new WorkflowEditResult(edited, true, List.of(), List.of("salesforce_1"), List.of(), List.of()));
 
             ProjectWorkflowTools tools = newTools();
 
@@ -1674,7 +1678,7 @@ class ProjectWorkflowToolsTest {
 
         private static final List<WorkflowOperationInput> OPERATIONS = List.of(
             new WorkflowOperationInput(
-                WorkflowOperationType.SET_PARAMETERS, "slack_1", Map.of("text", "Hi"), null));
+                WorkflowOperationType.SET_PARAMETERS, "slack_1", Map.of("text", "Hi"), null, null, null));
 
         @Mock
         private ToolArtifactRecorder toolArtifactRecorder;
@@ -1700,7 +1704,7 @@ class ProjectWorkflowToolsTest {
             lenient().when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
                 .thenReturn(
                     new WorkflowEditResult(
-                        EDITED, true, List.of("slack_1"), List.of(), List.of("slack_1: 'text' changed")));
+                        EDITED, true, List.of(), List.of("slack_1"), List.of(), List.of("slack_1: 'text' changed")));
             lenient().when(workflowValidatorFacade.validateWorkflow(anyString(), any(), anyLong()))
                 .thenReturn(new WorkflowValidatorFacade.WorkflowValidationResult(List.of(), List.of()));
         }
@@ -1772,25 +1776,31 @@ class ProjectWorkflowToolsTest {
         void testUpdateWorkflowReportsAnIncompleteOperation() {
             assertRefused(
                 "Nothing was saved: operations[0]: SET_PARAMETERS needs values", null,
-                List.of(new WorkflowOperationInput(WorkflowOperationType.SET_PARAMETERS, "slack_1", null, null)));
+                List.of(new WorkflowOperationInput(WorkflowOperationType.SET_PARAMETERS, "slack_1", null, null, null,
+                    null)));
         }
 
         @Test
         void testUpdateWorkflowAsksToReadTheNodesAgainWhenAStalePathHasAnIndex() {
             List<WorkflowOperationInput> workflowOperationInputs = List.of(
-                new WorkflowOperationInput(WorkflowOperationType.SET_PARAMETERS, "gmail_1", Map.of("to", "x"), null),
+                new WorkflowOperationInput(WorkflowOperationType.SET_PARAMETERS, "gmail_1", Map.of("to", "x"), null,
+                    null, null),
                 new WorkflowOperationInput(
-                    WorkflowOperationType.SET_PARAMETERS, "http_1", Map.of("rows[1].id", 7), null),
+                    WorkflowOperationType.SET_PARAMETERS, "http_1", Map.of("rows[1].id", 7), null, null, null),
                 new WorkflowOperationInput(
-                    WorkflowOperationType.DELETE_PARAMETERS, "slack_1", null, List.of("attachments[0]")));
+                    WorkflowOperationType.DELETE_PARAMETERS, "slack_1", null, List.of("attachments[0]"), null, null),
+                new WorkflowOperationInput(
+                    WorkflowOperationType.PUT_TASK, null, null, null, new LinkedHashMap<>(Map.of("type", "a/v1/b")),
+                    new WorkflowTaskPositionInput(null, null, "condition_1", "caseTrue", 0, null, null)));
 
             assertThatCode(
                 () -> tools().updateWorkflow("wf-uuid-2", null, 2, workflowOperationInputs, toolContext))
                     .isInstanceOf(ExecutionException.class)
                     .hasMessage(
                         "Workflow wf-uuid-2 was modified after version 2 was read (current version 3), so nothing " +
-                            "was written. Read http_1, slack_1 again with getWorkflow and nodeNames before you send " +
-                            "the operations with version 3: an index in a path, such as [0], may now mean another " +
+                            "was written. Read http_1, slack_1, condition_1 again with getWorkflow and nodeNames before you send "
+                            +
+                            "the operations with version 3: an index may now mean another " +
                             "item.");
 
             verifyNothingSaved();
@@ -1885,7 +1895,7 @@ class ProjectWorkflowToolsTest {
         @Test
         void testUpdateWorkflowSavesNothingWhenTheOperationsChangeNothing() {
             when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
-                .thenReturn(new WorkflowEditResult(EDITED, false, List.of(), List.of(), List.of()));
+                .thenReturn(new WorkflowEditResult(EDITED, false, List.of(), List.of(), List.of(), List.of()));
 
             WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, toolContext);
 
@@ -1902,7 +1912,8 @@ class ProjectWorkflowToolsTest {
             when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
                 .thenReturn(
                     new WorkflowEditResult(
-                        EDITED, true, List.of(), List.of("gmail_1"), List.of("outputs: 'result' uses 'gmail_1'")));
+                        EDITED, true, List.of(), List.of(), List.of("gmail_1"),
+                        List.of("outputs: 'result' uses 'gmail_1'")));
             when(workflowValidatorFacade.validateWorkflow(eq(DEFINITION), any(), anyLong()))
                 .thenReturn(new WorkflowValidatorFacade.WorkflowValidationResult(List.of(), List.of()));
             when(workflowValidatorFacade.validateWorkflow(eq(EDITED), any(), anyLong())).thenReturn(
@@ -1911,7 +1922,8 @@ class ProjectWorkflowToolsTest {
 
             WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow(
                 "wf-uuid-2", null, 3,
-                List.of(new WorkflowOperationInput(WorkflowOperationType.REMOVE_NODE, "gmail_1", null, null)),
+                List.of(
+                    new WorkflowOperationInput(WorkflowOperationType.REMOVE_NODE, "gmail_1", null, null, null, null)),
                 toolContext);
 
             assertThat(workflowSaveInfo.version()).isEqualTo(4);
@@ -1925,9 +1937,37 @@ class ProjectWorkflowToolsTest {
         }
 
         @Test
+        void testUpdateWorkflowReportsACreatedNodeWithItsWarnings() {
+            String missingConnection = "Missing connection for slack";
+
+            when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
+                .thenReturn(
+                    new WorkflowEditResult(EDITED, true, List.of("slack_1"), List.of(), List.of(), List.of()));
+            when(workflowValidatorFacade.validateWorkflow(eq(EDITED), any(), anyLong())).thenReturn(
+                new WorkflowValidatorFacade.WorkflowValidationResult(
+                    List.of("[slack_1] " + missingConnection), List.of(), List.of(missingConnectionIssue("slack_1"))));
+
+            Map<String, Object> task = Map.of("type", "slack/v1/send");
+
+            WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow(
+                "wf-uuid-2", null, 3,
+                List.of(new WorkflowOperationInput(
+                    WorkflowOperationType.PUT_TASK, null, null, null, new LinkedHashMap<>(task), null)),
+                toolContext);
+
+            assertThat(workflowSaveInfo.created()).containsExactly("slack_1");
+            assertThat(workflowSaveInfo.changed()).isEmpty();
+            assertThat(workflowSaveInfo.removed()).isNull();
+            assertThat(workflowSaveInfo.warnings()).containsExactly("[slack_1] " + missingConnection);
+            assertThat(workflowSaveInfo.otherWarnings()).isZero();
+
+            verify(workflowEditFacade).applyOperations(DEFINITION, List.of(new PutTask(task, null)));
+        }
+
+        @Test
         void testUpdateWorkflowSavesWhenModified() {
             when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
-                .thenReturn(new WorkflowEditResult(EDITED, true, List.of(), List.of(), List.of()));
+                .thenReturn(new WorkflowEditResult(EDITED, true, List.of(), List.of(), List.of(), List.of()));
 
             assertThat(tools().updateWorkflow("wf-uuid-2", null, 3, OPERATIONS, toolContext)
                 .version()).isEqualTo(4);
@@ -1951,7 +1991,7 @@ class ProjectWorkflowToolsTest {
                     "tools": [{"name": "slack_1", "type": "slack/v1/sendMessage"}]}}]}""";
 
             when(workflowEditFacade.applyOperations(eq(DEFINITION), any()))
-                .thenReturn(new WorkflowEditResult(edited, true, List.of("slack_1"), List.of(), List.of()));
+                .thenReturn(new WorkflowEditResult(edited, true, List.of(), List.of("slack_1"), List.of(), List.of()));
             when(projectWorkflowFacade.updateWorkflow("wf-uuid-2", edited, 3))
                 .thenReturn(buildDto("wf-uuid-2", 88L, 4));
             when(workflowValidatorFacade.validateWorkflow(eq(edited), any(), anyLong())).thenReturn(
@@ -1980,16 +2020,27 @@ class ProjectWorkflowToolsTest {
 
             assertThat(textValues(schemaJsonNode.get("required"))).containsExactlyInAnyOrder("workflowId", "version");
 
+            assertThat(schemaJsonNode.toString()).doesNotContain("anyOf", "$ref");
+
             JsonNode operationJsonNode = schemaJsonNode.at("/properties/operations/items");
 
-            assertThat(textValues(operationJsonNode.get("required"))).containsExactlyInAnyOrder("op", "node");
+            assertThat(textValues(operationJsonNode.get("required"))).containsExactly("op");
             assertThat(textValues(operationJsonNode.at("/properties/op/enum")))
-                .containsExactlyInAnyOrder("SET_PARAMETERS", "DELETE_PARAMETERS", "REMOVE_NODE");
+                .containsExactlyInAnyOrder("SET_PARAMETERS", "DELETE_PARAMETERS", "REMOVE_NODE", "PUT_TASK");
+            assertThat(operationJsonNode.at("/properties/task/type")
+                .asString()).isEqualTo("object");
+            assertThat(operationJsonNode.at("/properties/task/additionalProperties")
+                .isBoolean()).isFalse();
+            assertThat(
+                operationJsonNode.at("/properties/position/properties")
+                    .propertyNames()).containsExactlyInAnyOrder(
+                        "after", "before", "parent", "slot", "index", "caseKey", "branchIndex");
+            assertThat(operationJsonNode.at("/properties/position")
+                .has("required")).isFalse();
             assertThat(operationJsonNode.at("/properties/values/type")
                 .asString()).isEqualTo("object");
             assertThat(operationJsonNode.at("/properties/values/additionalProperties")
                 .isBoolean()).isFalse();
-            assertThat(schemaJsonNode.toString()).doesNotContain("anyOf", "$ref");
         }
 
         private void assertRefused(

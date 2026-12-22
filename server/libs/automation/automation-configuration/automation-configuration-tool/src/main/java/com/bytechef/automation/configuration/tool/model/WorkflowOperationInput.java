@@ -17,6 +17,7 @@
 package com.bytechef.automation.configuration.tool.model;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -27,13 +28,20 @@ import org.springframework.ai.tool.annotation.ToolParam;
  */
 @SuppressFBWarnings("EI")
 public record WorkflowOperationInput(
-    @ToolParam(description = "SET_PARAMETERS, DELETE_PARAMETERS or REMOVE_NODE") WorkflowOperationType op,
+    @ToolParam(description = "SET_PARAMETERS, DELETE_PARAMETERS, REMOVE_NODE or PUT_TASK") WorkflowOperationType op,
     @ToolParam(
-        description = "The name of the trigger, task or cluster element to change, or of the task or cluster element to remove") String node,
+        required = false,
+        description = "The name of the trigger, task or cluster element to change, or of the task or cluster element to remove. Not for PUT_TASK") @Nullable String node,
     @ToolParam(
         required = false,
         description = "SET_PARAMETERS: the new values by parameter path. Quote a key that contains a dot: headers['X.Y']") @Nullable Map<String, Object> values,
     @ToolParam(
         required = false,
-        description = "DELETE_PARAMETERS: the parameter paths to delete") @Nullable List<String> paths) {
+        description = "DELETE_PARAMETERS: the parameter paths to delete") @Nullable List<String> paths,
+    @ToolParam(
+        required = false,
+        description = "PUT_TASK: the task with type and parameters. With the name of an existing task it replaces that task; otherwise it is added") @Nullable LinkedHashMap<String, Object> task,
+    @ToolParam(
+        required = false,
+        description = "PUT_TASK: where a new task goes: after, before, or parent with slot. Omit it to add at the end") @Nullable WorkflowTaskPositionInput position) {
 }

@@ -52,6 +52,23 @@ class WorkflowNodesTest {
         """;
 
     @Test
+    void testReturnsEveryNodeOfATaskNamelessAndRepeatedOnesToo() {
+        JsonNode taskJsonNode = JsonUtils.readTree("""
+            {"type": "loop/v1", "parameters": {"iteratee": [{"name": "a_1", "type": "a/v1/b"},
+                {"name": "a_1", "type": "aiAgent/v1/chat", "clusterElements": {"model": {"type": "m/v1/model"}}}]}}""");
+
+        List<WorkflowNode> workflowNodes = WorkflowNodes.nodesOf(taskJsonNode);
+
+        assertThat(workflowNodes).extracting(WorkflowNode::name)
+            .containsExactly("", "a_1", "a_1", "");
+        assertThat(workflowNodes).extracting(WorkflowNode::kind)
+            .containsExactly(
+                WorkflowNodeKind.TASK, WorkflowNodeKind.TASK, WorkflowNodeKind.TASK, WorkflowNodeKind.CLUSTER_ELEMENT);
+        assertThat(workflowNodes.getFirst()
+            .jsonNode()).isSameAs(taskJsonNode);
+    }
+
+    @Test
     void testFindsNestedTaskAndClusterElement() {
         Map<String, JsonNode> nodes = WorkflowNodes.find(OutlineFixtures.SPEC_EXAMPLE, List.of("slack_1", "slack_2"));
 
