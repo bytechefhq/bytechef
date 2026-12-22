@@ -188,10 +188,9 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     }
 
     @Override
-    public void executeAsync(
-        String workflowId, Map<String, Object> inputs, long environmentId, String testRunWorkflowId,
-        long testRunEnvironmentId, Consumer<String> afterStartCallback,
-        Function<String, SseStreamBridge> sseStreamBridgeFactory,
+    public void executeTransientAsync(
+        String workflowId, Map<String, Object> inputs, String testRunWorkflowId, long testRunEnvironmentId,
+        Consumer<String> afterStartCallback, Function<String, SseStreamBridge> sseStreamBridgeFactory,
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
         Consumer<String> whenCompleteCallback) {
 
