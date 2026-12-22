@@ -4,7 +4,11 @@ import {BILLING_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {getCookie} from '@/shared/util/cookie-utils';
 import {isMissingDefinitionLookup} from '@/shared/util/missingDefinitionLookup';
-import {isAccessDeniedProblemDetail, readProblemDetail} from '@/shared/util/problem-detail-utils';
+import {
+    isAccessDeniedProblemDetail,
+    isTestRunOwnerRequiredProblemDetail,
+    readProblemDetail,
+} from '@/shared/util/problem-detail-utils';
 import recordWorkflowNodeLookupResult from '@/shared/util/recordWorkflowNodeLookupResult';
 import {isInlineTestOutputGraphQlError, isInlineTestOutputUrl} from '@/shared/util/testOutputInlineErrors';
 import {isTestRunResumeUrl} from '@/shared/util/testRunResumeUrl';
@@ -318,7 +322,9 @@ export default function useFetchInterceptor() {
                 return response;
             }
 
-            if (isAccessDeniedProblemDetail(await readProblemDetail(response))) {
+            const problemDetail = await readProblemDetail(response);
+
+            if (isAccessDeniedProblemDetail(problemDetail) || isTestRunOwnerRequiredProblemDetail(problemDetail)) {
                 return response;
             }
 
