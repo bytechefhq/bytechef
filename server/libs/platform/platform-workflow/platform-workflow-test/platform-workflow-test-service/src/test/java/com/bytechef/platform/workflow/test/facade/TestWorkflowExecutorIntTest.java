@@ -37,6 +37,7 @@ import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.component.definition.ComponentDsl;
+import com.bytechef.error.ExecutionError;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
@@ -54,6 +55,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.domain.OutputResponse;
 import com.bytechef.platform.job.sync.SseStreamBridge;
+import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
@@ -1067,6 +1069,54 @@ class TestWorkflowExecutorIntTest {
     }
 
     @Test
+    void testRunReachingTheTimeLimitIsInterrupted() throws InterruptedException {
+        String workflowId = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {"name": "echo", "type": "testComponent/v1/echo", "parameters": {"value": "echoed"}},
+                        {"name": "first", "type": "testComponent/v1/block", "parameters": {"gate": "first"}}
+                    ]
+                }
+                """);
+
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+        TaskGate taskGate = taskGates.get("first");
+
+        JobSyncExecutor jobSyncExecutor = getJobSyncExecutor();
+
+        Object timeLimitSeconds = ReflectionTestUtils.getField(jobSyncExecutor, "timeout");
+
+        ReflectionTestUtils.setField(jobSyncExecutor, "timeout", 1L);
+
+        try {
+            testWorkflowExecutor.executeAsync(
+                workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> sseStreamBridge, (key, future) -> {},
+                key -> whenCompleteLatch.countDown());
+
+            assertThat(taskGate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+            assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            ReflectionTestUtils.setField(jobSyncExecutor, "timeout", timeLimitSeconds);
+        }
+
+        assertThat(waitUntil(taskGate::isInterrupted)).isTrue();
+
+        WorkflowTestExecutionDTO result = getResult(sseStreamBridge);
+
+        JobDTO jobDTO = result.job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.FAILED);
+
+        ExecutionError executionError = jobDTO.error();
+
+        assertThat(executionError.getMessage()).startsWith("The test run was stopped after");
+        assertThat(jobDTO.taskExecutions()).hasSize(2);
+        assertThat(getJobService().fetchJob(getStartedJobId(sseStreamBridge))).isEmpty();
+    }
+
+    @Test
     void executeAsyncCancelledFutureStopsJob() throws InterruptedException {
         String workflowId = createWorkflow(
             """
@@ -1930,6 +1980,11 @@ class TestWorkflowExecutorIntTest {
 
     private JobService getJobService() {
         return (JobService) Objects.requireNonNull(ReflectionTestUtils.getField(testWorkflowExecutor, "jobService"));
+    }
+
+    private JobSyncExecutor getJobSyncExecutor() {
+        return (JobSyncExecutor) Objects.requireNonNull(
+            ReflectionTestUtils.getField(testWorkflowExecutor, "jobSyncExecutor"));
     }
 
     private PausedTestRuns getPausedTestRuns() {

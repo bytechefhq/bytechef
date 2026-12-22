@@ -36,6 +36,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
@@ -43,8 +44,10 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
@@ -81,6 +84,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.LongConsumer;
 import org.junit.jupiter.api.BeforeEach;
@@ -89,13 +93,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * @author Ivica Cardic
  */
 @ExtendWith({
-    MockitoExtension.class, ObjectMapperSetupExtension.class
+    MockitoExtension.class, ObjectMapperSetupExtension.class, OutputCaptureExtension.class
 })
 class TestWorkflowExecutorTest {
 
@@ -104,8 +110,11 @@ class TestWorkflowExecutorTest {
     private static final long JOB_ID = 7L;
     private static final JobResumeId JOB_RESUME_ID = JobResumeId.of(JOB_ID);
     private static final long TASK_EXECUTION_ID = 11L;
+    private static final Duration TIME_LIMIT = Duration.ofSeconds(300);
     private static final String TRANSIENT_WORKFLOW_DEFINITION =
         "{\"tasks\": [{\"name\": \"agent\", \"type\": \"aiAgent/v1/chat\", \"parameters\": {}}]}";
+    private static final FileEntry WEBHOOK_RESPONSE_FILE_ENTRY = new FileEntry(
+        "response.json", "json", "application/json", "base64://e30=");
     private static final String WORKFLOW_ID = "workflow1";
 
     @Mock
@@ -255,7 +264,8 @@ class TestWorkflowExecutorTest {
 
         when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(pausedJob));
         when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenReturn(true);
-        when(jobSyncExecutor.awaitJob(eq(JOB_ID), eq(false), any())).thenReturn(pausedJob);
+        when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
+            .thenReturn(new AwaitedJob(pausedJob, false, TIME_LIMIT));
         when(taskExecutionService.getTaskExecution(TASK_EXECUTION_ID))
             .thenThrow(new IllegalStateException("The suspended task execution was removed"));
 
@@ -324,7 +334,7 @@ class TestWorkflowExecutorTest {
 
         when(jobSyncExecutor.startJob(any())).thenReturn(JOB_ID);
         when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
-            .thenReturn(new AwaitedJob(stoppedJob, true, Duration.ofSeconds(300)));
+            .thenReturn(new AwaitedJob(stoppedJob, true, TIME_LIMIT));
         when(jobService.getJob(JOB_ID)).thenReturn(stoppedJob);
         when(taskExecutionService.getJobTaskExecutions(JOB_ID)).thenReturn(List.of(completedTaskExecution));
         when(componentDefinitionService.hasComponentDefinition(anyString(), any())).thenReturn(true);
@@ -417,7 +427,7 @@ class TestWorkflowExecutorTest {
     void testRegistrationIsRemovedWhenTheRunCannotBeAwaited() {
         String transientWorkflowId = putPausedTransientTestRun();
 
-        when(jobSyncExecutor.awaitJob(eq(JOB_ID), eq(false), any()))
+        when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
             .thenThrow(new IllegalStateException("The job could not be read"));
 
         assertThat(resumeToTheEnd())
@@ -425,6 +435,8 @@ class TestWorkflowExecutorTest {
             .withThrowableThat()
             .havingRootCause()
             .withMessage("The job could not be read");
+
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
 
         assertThat(transientTestWorkflows.fetch(transientWorkflowId)).isEmpty();
     }
@@ -438,7 +450,8 @@ class TestWorkflowExecutorTest {
         completedJob.setMetadata(Map.of());
         completedJob.setStatus(Job.Status.COMPLETED);
 
-        when(jobSyncExecutor.awaitJob(eq(JOB_ID), eq(false), any())).thenReturn(completedJob);
+        when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
+            .thenReturn(new AwaitedJob(completedJob, false, TIME_LIMIT));
         doThrow(new IllegalStateException("The job could not be deleted"))
             .when(jobSyncExecutor)
             .deleteJob(JOB_ID);
@@ -545,11 +558,216 @@ class TestWorkflowExecutorTest {
         verify(jobSyncExecutor).deleteJob(JOB_ID);
     }
 
+    @Test
+    void testFailedDeleteOfARunThatCannotBeAwaitedIsSuppressed() {
+        putPausedTransientTestRun();
+
+        IllegalStateException deleteException = new IllegalStateException("The job could not be deleted");
+
+        when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
+            .thenThrow(new IllegalStateException("The job could not be read"));
+        doThrow(deleteException)
+            .when(jobSyncExecutor)
+            .deleteJob(JOB_ID);
+
+        assertThat(resumeToTheEnd())
+            .failsWithin(Duration.ofSeconds(10))
+            .withThrowableThat()
+            .havingRootCause()
+            .withMessage("The job could not be read")
+            .satisfies(throwable -> assertThat(throwable.getSuppressed()).containsExactly(deleteException));
+    }
+
+    @Test
+    void testRunWhoseWebhookResponseCannotBeStoredIsDeleted() {
+        putPausedTransientTestRun();
+        mockWebhookResponse();
+
+        when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull())).thenAnswer(invocation -> {
+            completeTaskWithWebhookResponse(invocation.getArgument(1));
+
+            return new AwaitedJob(createCompletedJob(), false, TIME_LIMIT);
+        });
+
+        assertThat(resumeToTheEnd())
+            .failsWithin(Duration.ofSeconds(10))
+            .withThrowableThat()
+            .havingRootCause()
+            .withMessage("The webhook response could not be stored");
+
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
+    }
+
+    @Test
+    void testSynchronousRunThatCannotBeAwaitedIsDeleted() {
+        when(workflowService.getWorkflow(WORKFLOW_ID)).thenReturn(
+            new Workflow(WORKFLOW_ID, TRANSIENT_WORKFLOW_DEFINITION, Workflow.Format.JSON));
+        when(jobSyncExecutor.startJob(any())).thenReturn(JOB_ID);
+        when(jobSyncExecutor.awaitJob(eq(JOB_ID), eq(false), any()))
+            .thenThrow(new IllegalStateException("The job could not be read"));
+
+        assertThatThrownBy(() -> testWorkflowExecutor.executeSync(WORKFLOW_ID, Map.of(), null, ENVIRONMENT_ID))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("The job could not be read");
+
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
+    }
+
+    @Test
+    void testTimedOutRunReportsTheTimeLimit(CapturedOutput capturedOutput) {
+        putPausedTransientTestRun();
+
+        Job stoppedJob = createCompletedJob();
+
+        stoppedJob.setStatus(Job.Status.STOPPED);
+
+        when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
+            .thenReturn(new AwaitedJob(stoppedJob, true, TIME_LIMIT));
+
+        assertThat(resumeToTheEnd())
+            .succeedsWithin(Duration.ofSeconds(10))
+            .satisfies(workflowTestExecutionDTO -> {
+                JobDTO jobDTO = workflowTestExecutionDTO.job();
+
+                assertThat(jobDTO.status()).isEqualTo(Job.Status.FAILED);
+
+                ExecutionError executionError = jobDTO.error();
+
+                assertThat(executionError.getMessage()).isEqualTo("The test run was stopped after 5 minutes.");
+            });
+
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
+
+        assertThat(capturedOutput.getAll()).containsOnlyOnce("WARN")
+            .contains("job " + JOB_ID);
+    }
+
+    @Test
+    void testRunPausedAtTheTimeLimitStaysPaused() {
+        putPausedTransientTestRun();
+
+        Job pausedJob = createSuspendedJob();
+
+        pausedJob.setMetadata(
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, JOB_RESUME_ID.toString(), MetadataConstants.PAUSABLE_TEST_RUN, true));
+
+        when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
+            .thenReturn(new AwaitedJob(pausedJob, true, TIME_LIMIT));
+
+        List<Object> payloads = new CopyOnWriteArrayList<>();
+
+        assertThat(resumeToTheEnd(payloads)).succeedsWithin(Duration.ofSeconds(10));
+
+        await().atMost(Duration.ofSeconds(10))
+            .untilAsserted(() -> assertThat(getEventNames(payloads)).containsExactly("start", "suspended"));
+
+        assertThat(getPausedTestRuns().peek(JOB_ID)).isPresent();
+        verify(jobSyncExecutor, never()).deleteJob(anyLong());
+    }
+
+    @Test
+    void testFailedRunSendsTheRootCauseMessageAndIsLogged(CapturedOutput capturedOutput) {
+        putPausedTransientTestRun();
+
+        when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
+            .thenThrow(new IllegalStateException("Wrapper", new IllegalArgumentException("The real reason")));
+
+        List<Object> payloads = new CopyOnWriteArrayList<>();
+
+        assertThat(resumeToTheEnd(payloads)).failsWithin(Duration.ofSeconds(10));
+
+        await().atMost(Duration.ofSeconds(10))
+            .untilAsserted(
+                () -> assertThat(payloads).contains(Map.of("event", "error", "payload", "The real reason")));
+        await().atMost(Duration.ofSeconds(10))
+            .untilAsserted(
+                () -> assertThat(capturedOutput.getAll()).contains("WARN")
+                    .contains("job " + JOB_ID)
+                    .contains("Caused by: java.lang.IllegalArgumentException: The real reason"));
+    }
+
+    @Test
+    void testFailureOfACancelledRunIsLogged(CapturedOutput capturedOutput) {
+        putPausedTransientTestRun();
+
+        CountDownLatch releaseLatch = new CountDownLatch(1);
+
+        when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull())).thenAnswer(invocation -> {
+            assertThat(releaseLatch.await(CLEAN_UP_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)).isTrue();
+
+            throw new IllegalStateException("The job could not be read");
+        });
+
+        CompletableFuture<WorkflowTestExecutionDTO> future = resumeToTheEnd();
+
+        future.cancel(true);
+
+        releaseLatch.countDown();
+
+        await().atMost(Duration.ofSeconds(10))
+            .untilAsserted(
+                () -> assertThat(capturedOutput.getAll()).contains("WARN")
+                    .contains("job " + JOB_ID)
+                    .contains("The job could not be read"));
+    }
+
+    @Test
+    void testCancelledRunLogsNoWarning(CapturedOutput capturedOutput) {
+        putPausedTransientTestRun();
+
+        CountDownLatch releaseLatch = new CountDownLatch(1);
+
+        Job stoppedJob = createCompletedJob();
+
+        stoppedJob.setStatus(Job.Status.STOPPED);
+
+        when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull())).thenAnswer(invocation -> {
+            assertThat(releaseLatch.await(CLEAN_UP_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)).isTrue();
+
+            return new AwaitedJob(stoppedJob, false, TIME_LIMIT);
+        });
+
+        CompletableFuture<WorkflowTestExecutionDTO> future = resumeToTheEnd();
+
+        future.cancel(true);
+
+        releaseLatch.countDown();
+
+        verify(jobSyncExecutor, timeout(CLEAN_UP_TIMEOUT_MILLIS)).deleteJob(JOB_ID);
+
+        assertThat(capturedOutput.getAll()).doesNotContain("WARN");
+    }
+
     private void assertRunIsCleanedUp(String transientWorkflowId) {
         verify(jobSyncExecutor, timeout(CLEAN_UP_TIMEOUT_MILLIS)).deleteJob(JOB_ID);
 
         await().atMost(Duration.ofMillis(CLEAN_UP_TIMEOUT_MILLIS))
             .untilAsserted(() -> assertThat(transientTestWorkflows.fetch(transientWorkflowId)).isEmpty());
+    }
+
+    @SuppressWarnings("unchecked")
+    private void completeTaskWithWebhookResponse(Object taskExecutionCompleteCallback) {
+        TaskExecution taskExecution = TaskExecution.builder()
+            .id(TASK_EXECUTION_ID)
+            .jobId(JOB_ID)
+            .workflowTask(new WorkflowTask(Map.of("name", "echo", "type", "testComponent/v1/echo")))
+            .build();
+
+        taskExecution.setMetadata(Map.of(MetadataConstants.WEBHOOK_RESPONSE, true));
+        taskExecution.setOutput(WEBHOOK_RESPONSE_FILE_ENTRY);
+
+        ((Consumer<TaskExecutionCompleteEvent>) taskExecutionCompleteCallback).accept(
+            new TaskExecutionCompleteEvent(taskExecution));
+    }
+
+    private Job createCompletedJob() {
+        Job job = new Job();
+
+        job.setId(JOB_ID);
+        job.setStatus(Job.Status.COMPLETED);
+
+        return job;
     }
 
     private Job createSuspendedJob() {
@@ -565,6 +783,16 @@ class TestWorkflowExecutorTest {
     private PausedTestRuns getPausedTestRuns() {
         return (PausedTestRuns) Objects.requireNonNull(
             ReflectionTestUtils.getField(testWorkflowExecutor, "pausedTestRuns"));
+    }
+
+    private static List<Object> getEventNames(List<Object> payloads) {
+        List<Object> eventNames = new ArrayList<>();
+
+        for (Object payload : payloads) {
+            eventNames.add(((Map<?, ?>) payload).get("event"));
+        }
+
+        return eventNames;
     }
 
     private void mockJobCreated() {
@@ -585,7 +813,8 @@ class TestWorkflowExecutorTest {
 
         when(workflowService.getWorkflow(workflowId)).thenReturn(
             new Workflow(workflowId, TRANSIENT_WORKFLOW_DEFINITION, Workflow.Format.JSON));
-        when(jobSyncExecutor.awaitJob(eq(JOB_ID), eq(false), any())).thenReturn(stoppedJob);
+        when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
+            .thenReturn(new AwaitedJob(stoppedJob, false, TIME_LIMIT));
 
         mockJobCreated();
     }
@@ -596,6 +825,12 @@ class TestWorkflowExecutorTest {
         mockStartedRun(transientWorkflowId);
 
         return transientWorkflowId;
+    }
+
+    private void mockWebhookResponse() {
+        when(taskFileStorage.readTaskExecutionOutput(WEBHOOK_RESPONSE_FILE_ENTRY)).thenReturn("response");
+        when(taskFileStorage.storeJobOutputs(eq(JOB_ID), any()))
+            .thenThrow(new IllegalStateException("The webhook response could not be stored"));
     }
 
     private PausedTestRun putPausedTestRun() {
@@ -623,10 +858,14 @@ class TestWorkflowExecutorTest {
     }
 
     private CompletableFuture<WorkflowTestExecutionDTO> resumeToTheEnd() {
+        return resumeToTheEnd(new CopyOnWriteArrayList<>());
+    }
+
+    private CompletableFuture<WorkflowTestExecutionDTO> resumeToTheEnd(List<Object> payloads) {
         AtomicReference<CompletableFuture<WorkflowTestExecutionDTO>> futureReference = new AtomicReference<>();
 
         testWorkflowExecutor.resumeAsync(
-            JOB_ID, Map.of("approved", true), key -> payload -> {}, (key, future) -> futureReference.set(future),
+            JOB_ID, Map.of("approved", true), key -> payloads::add, (key, future) -> futureReference.set(future),
             key -> {});
 
         return futureReference.get();
