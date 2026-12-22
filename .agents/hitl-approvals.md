@@ -20,8 +20,9 @@ Tasks inbox section). Load-bearing pieces:
   `approvalRaisedAt` and `APPROVAL_RESUME=true`. The tool also stores its own inputs under
   `APPROVAL_FORM_PARAMETERS`, because otherwise the form would be built from the agent's parameters. In editor runs that
   are not pausable the action suspends but skips delivery, and the tool neither delivers nor suspends: it returns a
-  "cannot be approved in the editor" result. See "Pausable editor test runs" for the others. `resumePerform` always outputs `comment` and `approvedBy` as strings (`""` when absent or the
-  approver is unknown), so later steps can reference them.
+  "cannot be approved in the editor" result. See "Pausable editor test runs" for the others. `resumePerform` always
+  outputs `comment` and `approvedBy` as strings (`""` when absent or the approver is unknown), so later steps can
+  reference them.
   An action with no channels delivers nothing, so the run can be reached only through the inbox or the hosted form.
   The older `approval-link` component and `waitForApproval` dispatcher take a separate path (`ApprovalId`,
   `JobResumeFacade.resumeApproval`).
@@ -37,7 +38,8 @@ Tasks inbox section). Load-bearing pieces:
     `fallback` are left out unless every channel is one.
   - Rule-raised approvals never pause a test run. A tool behind both a gate and an Agent Rule pauses at the gate and,
     after Approve, gets the rule's `EDITOR_ENVIRONMENT_RESULT` (`RuleEnforcingToolCallback`).
-  - The tools of a subagent or of an agent called as a tool do not pause.
+  - The tools of a subagent or of an agent called as a tool do not pause. Neither do the steps and tools of a workflow
+    or agent that a `subflow` or `callAiAgent` step calls: `SubflowChildJobLauncher` leaves the flag off the child job.
   - `askUserQuestion` also asks when the test runs the non-streaming `aiAgent/v1/chat`. A deployed run of that action
     has no event transport, so there the tool tells the model that nobody can answer.
 - **The suspend is recorded when it happens.** `SuspendTaskCompletionHandler` writes the whole `Suspend`
