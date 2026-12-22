@@ -2,6 +2,9 @@ import {
     ToolExecutionEventI,
     addToolExecutionToLastAssistantMessage as addToolExecutionHelper,
     appendToLastAssistantMessage as appendHelper,
+    placeAssistantContent as placeContentHelper,
+    removeLastAssistantMessage as removeMessageHelper,
+    setApprovalRequestDecision as setDecisionHelper,
     setLastAssistantMessageContent as setContentHelper,
     setLastAssistantMessageError as setErrorHelper,
 } from '@/shared/util/assistant-message-utils';
@@ -20,7 +23,10 @@ interface AiAgentTestingChatStateI {
     setMessage: (message: ThreadMessageLike) => void;
     addToolExecution: (toolExecution: ToolExecutionEventI) => void;
     appendToLastAssistantMessage: (delta: string) => void;
-    setLastAssistantMessageContent: (content: string) => void;
+    placeAssistantContent: (content: ThreadMessageLike['content']) => void;
+    removeLastAssistantMessage: () => void;
+    setApprovalRequestDecision: (resumeId: string, approved: boolean) => void;
+    setLastAssistantMessageContent: (content: ThreadMessageLike['content']) => void;
     setLastAssistantMessageError: (errorMessage: string) => void;
     resetMessages: () => void;
     truncateMessagesFrom: (index: number) => void;
@@ -47,7 +53,19 @@ const useAiAgentTestingChatStore = create<AiAgentTestingChatStateI>()(
                 set((state) => ({
                     messages: appendHelper(state.messages, delta),
                 })),
-            setLastAssistantMessageContent: (content: string) =>
+            placeAssistantContent: (content) =>
+                set((state) => ({
+                    messages: placeContentHelper(state.messages, content),
+                })),
+            removeLastAssistantMessage: () =>
+                set((state) => ({
+                    messages: removeMessageHelper(state.messages),
+                })),
+            setApprovalRequestDecision: (resumeId, approved) =>
+                set((state) => ({
+                    messages: setDecisionHelper(state.messages, resumeId, approved),
+                })),
+            setLastAssistantMessageContent: (content) =>
                 set((state) => ({
                     messages: setContentHelper(state.messages, content),
                 })),
