@@ -24,6 +24,8 @@ import org.jspecify.annotations.Nullable;
  */
 public interface AppCallableWorkflowResolver {
 
+    Optional<CallableWorkflow> fetchCallableWorkflow(String workflowId);
+
     List<BindableWorkflow> getBindableWorkflows(long workspaceId, Environment environment);
 
     CallableWorkflow getCallableWorkflow(long workspaceId, Environment environment, WorkflowReach workflowReach);

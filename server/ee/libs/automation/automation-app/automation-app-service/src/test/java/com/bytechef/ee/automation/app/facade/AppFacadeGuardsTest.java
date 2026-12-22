@@ -59,7 +59,8 @@ class AppFacadeGuardsTest {
             AppApiCollectionFacadeImpl.class, AppDataTableFacadeImpl.class, AppDeploymentFacadeImpl.class,
             AppDraftFacadeImpl.class, AppFacadeImpl.class, AppInstanceFacadeImpl.class, AppPortalFacadeImpl.class,
             AppSharingFacadeImpl.class,
-            AppWorkflowFacadeImpl.class, ByteChefAppPublishFacadeImpl.class, ByteChefAppSourceFacadeImpl.class);
+            AppWorkflowFacadeImpl.class, ByteChefAppBuilderFacadeImpl.class, ByteChefAppPublishFacadeImpl.class,
+            ByteChefAppSourceFacadeImpl.class);
 
         Set<String> exceptions = new TreeSet<>(USES_OF_THE_APP);
 

@@ -33,7 +33,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(79);
+        assertThat(constantCount).isEqualTo(80);
     }
 
     @Test
@@ -190,6 +190,13 @@ class AppErrorTypeTest {
         assertThat(AppErrorStatuses.toHttpStatus(186)).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(AppErrorStatuses.toHttpStatus(187)).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(AppErrorStatuses.toHttpStatus(188)).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void testPlanErrorContinuesTheNumbering() {
+        assertThat(AppErrorType.APP_PLAN_INVALID.getErrorKey()).isEqualTo(190);
+        assertThat(AppErrorType.nameOf(190)).isEqualTo("APP_PLAN_INVALID");
+        assertThat(AppErrorStatuses.toHttpStatus(190)).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test
