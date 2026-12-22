@@ -162,10 +162,10 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
         setStreamRequest(null);
 
         if (jobId) {
-            void stopWorkflowTestRun(jobId, {keepalive: true}).finally(() => {
-                persistJobId(null);
-                setJobId(null);
-            });
+            persistJobId(null);
+            setJobId(null);
+
+            void stopWorkflowTestRun(jobId);
         }
 
         if (endChatTestSession() && bottomResizablePanelRef.current) {

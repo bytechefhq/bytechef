@@ -29,6 +29,12 @@ describe('stopWorkflowTestRun', () => {
         expect(server.stoppedUrls).toEqual([getStopUrl('1'), getStopUrl('2')]);
     });
 
+    it('outlives the page', async () => {
+        await stopWorkflowTestRun('1');
+
+        expect(vi.mocked(fetch).mock.lastCall![1]).toMatchObject({keepalive: true});
+    });
+
     it('can be sent again after a failed request', async () => {
         server.failStops(500);
 

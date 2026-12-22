@@ -210,10 +210,10 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
         const currentJobId = jobId || getPersistedJobId();
 
         if (currentJobId) {
-            void stopWorkflowTestRun(currentJobId, {keepalive: true}).finally(() => {
-                persistJobId(null);
-                setJobId(null);
-            });
+            persistJobId(null);
+            setJobId(null);
+
+            void stopWorkflowTestRun(currentJobId);
         }
         if (!useWorkflowEditorStore.getState().workflowTestExecution) {
             setShowBottomPanelOpen(false);

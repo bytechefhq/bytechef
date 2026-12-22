@@ -706,7 +706,7 @@ describe('useTestRunInteractions', () => {
             act(() => result.current.eventHandlers.approval_request(APPROVAL_EVENT));
             act(() => result.current.reset());
 
-            expect(hoisted.stopWorkflowTest).toHaveBeenCalledExactlyOnceWith({jobId: JOB_ID}, undefined);
+            expect(hoisted.stopWorkflowTest).toHaveBeenCalledExactlyOnceWith({jobId: JOB_ID}, {keepalive: true});
         });
 
         it('keeps a failed stop request away from the caller', async () => {

@@ -1,5 +1,5 @@
 import {createTestRunServer} from '@/shared/hooks/tests/createTestRunServer';
-import {describeStopBeforeStart} from '@/shared/hooks/tests/describeStopBeforeStart';
+import {describeTestRunControls} from '@/shared/hooks/tests/describeTestRunControls';
 import {useWorkflowTestRunGuard} from '@/shared/hooks/useWorkflowTestRunGuard';
 import {BASE_PATH} from '@/shared/middleware/platform/workflow/test';
 import {clearWorkflowTestRunStops} from '@/shared/util/stopWorkflowTestRun';
@@ -38,7 +38,7 @@ vi.mock('react-router-dom', () => ({
 const useHeader = () => useProjectHeader({bottomResizablePanelRef: {current: null}, projectId: 42});
 
 describe('useProjectHeader', () => {
-    describeStopBeforeStart(() => renderHook(useHeader, {wrapper: createTestQueryClientWrapper()}));
+    describeTestRunControls(() => renderHook(useHeader, {wrapper: createTestQueryClientWrapper()}));
 
     describe('on a page that guards the running test run', () => {
         const JOB_ID = '9007199254740997';

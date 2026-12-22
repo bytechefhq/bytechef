@@ -1,4 +1,5 @@
-import {describeStopBeforeStart} from '@/shared/hooks/tests/describeStopBeforeStart';
+import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
+import {describeTestRunControls} from '@/shared/hooks/tests/describeTestRunControls';
 import {Workflow} from '@/shared/middleware/platform/configuration';
 import {createTestQueryClientWrapper} from '@/shared/util/test-utils';
 import {renderHook} from '@testing-library/react';
@@ -15,16 +16,17 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     useValidateWorkflowQuery: () => ({data: undefined, refetch: vi.fn()}),
 }));
 
-const WORKFLOW = {definition: '{"tasks": []}', id: 'workflow-1'} as Workflow;
-
 describe('useWorkflowCodeEditorSheet', () => {
-    describeStopBeforeStart(() =>
+    describeTestRunControls(() =>
         renderHook(
             () =>
                 useWorkflowCodeEditorSheet({
                     invalidateWorkflowQueries: vi.fn(),
                     onSheetOpenClose: vi.fn(),
-                    workflow: WORKFLOW,
+                    workflow: {
+                        definition: '{"tasks": []}',
+                        id: useWorkflowDataStore((state) => state.workflow.id),
+                    } as Workflow,
                 }),
             {wrapper: createTestQueryClientWrapper()}
         )
