@@ -55,10 +55,12 @@ source file. Change it with the code workflow builder skill, not with the workfl
    call it again.
 2. To change a workflow, `getEmbeddedAutomationWorkflow` (find it with
    `listEmbeddedAutomationWorkflows`), then `updateEmbeddedAutomationWorkflow` with the version it
-   returned. For parameters of existing nodes, or to remove nodes, read only the outline
-   (`view: "OUTLINE"`) or the nodes (`nodeNames`) and pass `operations`: `SET_PARAMETERS` with `values`
-   by parameter path, `DELETE_PARAMETERS` with `paths`, or `REMOVE_NODE`, each with the `node`. For every other change, edit and
-   send the whole definition. A stale version is refused; read the workflow again and reapply the change.
+   returned. For parameters of existing nodes, or to add, replace or remove tasks, read only
+   the outline (`view: "OUTLINE"`) or the nodes (`nodeNames`) and pass `operations`: `SET_PARAMETERS` with
+   `values` by parameter path, `DELETE_PARAMETERS` with `paths` or `REMOVE_NODE`, each with the `node`, or
+   `PUT_TASK` with the `task` and, for a new one, its `position` (`after`, `before`, or `parent` and `slot`).
+   For every other change, edit and send the whole definition. A stale version is refused; read the
+   workflow again and reapply the change.
 3. Both tools validate in an environment. An Embedded API key fixes it; when signed in, ask the user
    which environment to use and pass it as `environment`.
 <!-- /transport -->
