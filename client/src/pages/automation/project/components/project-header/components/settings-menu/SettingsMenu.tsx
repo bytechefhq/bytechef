@@ -147,13 +147,9 @@ const SettingsMenu = ({
               }
             : undefined);
 
-    useEffect(
-        () => () => {
-            setShowProjectOrganizationTemplateDialog(false);
-            setShowWorkflowOrganizationTemplateDialog(false);
-        },
-        [project.id, workflow?.workflowUuid]
-    );
+    useEffect(() => () => setShowProjectOrganizationTemplateDialog(false), [project.id]);
+
+    useEffect(() => () => setShowWorkflowOrganizationTemplateDialog(false), [project.id, workflow?.workflowUuid]);
 
     return (
         <>

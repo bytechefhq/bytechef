@@ -1,6 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {OrganizationTemplateType} from '@/shared/middleware/graphql';
-import {mockScrollIntoView, render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
+import {act, mockScrollIntoView, render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {ReactNode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -447,6 +447,34 @@ describe('OrganizationTemplates', () => {
                 {uuid: 'lead-intake-uuid'},
             ]);
             expect(screen.queryByRole('cell', {name: 'Lead intake'})).not.toBeInTheDocument();
+        });
+
+        it('withdraws the confirmation when the list cannot be loaded again', async () => {
+            renderPage();
+
+            await chooseAction('Lead intake', 'Unpublish');
+            await screen.findByRole('alertdialog');
+
+            failingOperations.add('organizationTemplates');
+
+            await act(() => queryClient.invalidateQueries({queryKey: ['organizationTemplates']}));
+
+            const tryAgainButton = await screen.findByRole('button', {name: 'Try again'});
+
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+            failingOperations.clear();
+
+            await userEvent.click(tryAgainButton);
+
+            await screen.findByRole('cell', {hidden: true, name: 'Lead intake'});
+
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+            await chooseAction('Lead intake', 'Unpublish');
+
+            expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+            expect(getRequests('unpublishOrganizationTemplate')).toHaveLength(0);
         });
 
         it('keeps the template when the confirmation is cancelled', async () => {
