@@ -14,11 +14,9 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublisher;
 import java.net.http.HttpRequest.BodyPublishers;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -29,10 +27,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
-import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -42,26 +38,18 @@ import org.jspecify.annotations.Nullable;
 final class RestAzureBatchOperations implements AzureBatchOperations {
 
     private static final String API_VERSION = "api-version=2025-06-01";
-    private static final Duration CALL_SAS_VALIDITY = Duration.ofHours(1);
-    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(20);
     private static final String CONTENT_TYPE = "application/json; odata=minimalmetadata";
     // RFC 1123 dates have two-digit days, which DateTimeFormatter.RFC_1123_DATE_TIME does not write.
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter
         .ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.ENGLISH)
         .withZone(ZoneOffset.UTC);
     private static final int FILE_PART_BYTES = 1024 * 1024;
-    private static final Set<String> IDEMPOTENT_METHODS = Set.of("GET", "HEAD", "PUT", "DELETE");
     private static final int INVALID_RANGE = 416;
-    private static final int MAX_ATTEMPTS = 3;
-    private static final int MAX_ERROR_BYTES = 64 * 1024;
-    private static final int MAX_MESSAGE_LENGTH = 500;
-    private static final Duration REQUEST_TIMEOUT = Duration.ofMinutes(5);
-    private static final int TOO_MANY_REQUESTS = 429;
 
+    private final AzureBlobStorage blobStorage;
     private final Clock clock;
     private final AzureConnectionSettings connectionSettings;
-    private final HttpClient httpClient;
-    private final Duration retryDelay;
+    private final AzureHttpClient httpClient;
 
     RestAzureBatchOperations(AzureConnectionSettings connectionSettings) {
         this(connectionSettings, Clock.systemUTC(), Duration.ofSeconds(1));
@@ -70,74 +58,38 @@ final class RestAzureBatchOperations implements AzureBatchOperations {
     RestAzureBatchOperations(AzureConnectionSettings connectionSettings, Clock clock, Duration retryDelay) {
         this.connectionSettings = connectionSettings;
         this.clock = clock;
-        this.retryDelay = retryDelay;
-        this.httpClient = HttpClient.newBuilder()
-            .version(HttpClient.Version.HTTP_1_1)
-            .connectTimeout(CONNECT_TIMEOUT)
-            .build();
+        this.httpClient = new AzureHttpClient(retryDelay);
+        this.blobStorage = new AzureBlobStorage(connectionSettings, httpClient, clock);
     }
 
     @Override
     public void putBlob(String container, String blob, Path file) throws IOException, InterruptedException {
-        HttpRequest httpRequest = blobRequest(container, blob, "cw")
-            .header("x-ms-blob-type", "BlockBlob")
-            .PUT(BodyPublishers.ofFile(file))
-            .build();
-
-        send(() -> httpRequest).close();
+        blobStorage.putBlob(container, blob, file);
     }
 
     @Override
     public @Nullable InputStream getBlob(String container, String blob) throws IOException, InterruptedException {
-        HttpRequest httpRequest = blobRequest(container, blob, "r")
-            .GET()
-            .build();
-
-        return orNull(() -> send(() -> httpRequest));
+        return blobStorage.getBlob(container, blob);
     }
 
     @Override
     public boolean blobExists(String container, String blob) throws IOException, InterruptedException {
-        HttpRequest httpRequest = blobRequest(container, blob, "r")
-            .HEAD()
-            .build();
-
-        InputStream inputStream = orNull(() -> send(() -> httpRequest));
-
-        if (inputStream == null) {
-            return false;
-        }
-
-        inputStream.close();
-
-        return true;
+        return blobStorage.blobExists(container, blob);
     }
 
     @Override
     public void deleteBlob(String container, String blob) throws IOException, InterruptedException {
-        HttpRequest httpRequest = blobRequest(container, blob, "d")
-            .DELETE()
-            .build();
-
-        InputStream inputStream = orNull(() -> send(() -> httpRequest));
-
-        if (inputStream != null) {
-            inputStream.close();
-        }
+        blobStorage.deleteBlob(container, blob);
     }
 
     @Override
     public String signedBlobUrl(String container, String blob, Duration validity) {
-        return blobUrl(container, blob) + "?" + AzureSignatures.blobSas(
-            connectionSettings, container, blob, "r", clock.instant()
-                .plus(validity));
+        return blobStorage.signedBlobUrl(container, blob, "r", validity);
     }
 
     @Override
     public String signedContainerUrl(String container, Duration validity) {
-        return connectionSettings.storageEndpoint() + "/" + container + "?" + AzureSignatures.containerSas(
-            connectionSettings, container, "cw", clock.instant()
-                .plus(validity));
+        return blobStorage.signedContainerUrl(container, validity);
     }
 
     @Override
@@ -177,7 +129,7 @@ final class RestAzureBatchOperations implements AzureBatchOperations {
 
     @Override
     public @Nullable BatchTask getTask(String jobId, String taskId) throws IOException, InterruptedException {
-        String body = orNull(() -> call("GET", "/jobs/" + jobId + "/tasks/" + taskId, "", null));
+        String body = AzureHttpClient.orNull(() -> call("GET", "/jobs/" + jobId + "/tasks/" + taskId, "", null));
 
         if (body == null) {
             return null;
@@ -209,7 +161,7 @@ final class RestAzureBatchOperations implements AzureBatchOperations {
         String range = "bytes=%d-%d".formatted(offset, offset + FILE_PART_BYTES - 1);
 
         try {
-            try (InputStream inputStream = send(
+            try (InputStream inputStream = httpClient.send(
                 () -> batchRequest("GET", path, "", null, Map.of("ocp-range", range)))) {
 
                 return inputStream.readAllBytes();
@@ -230,13 +182,12 @@ final class RestAzureBatchOperations implements AzureBatchOperations {
 
     @Override
     public void deleteJob(String jobId) throws IOException, InterruptedException {
-        orNull(() -> call("DELETE", "/jobs/" + jobId, "", null));
+        AzureHttpClient.orNull(() -> call("DELETE", "/jobs/" + jobId, "", null));
     }
 
     @Override
     public void close() {
-        // An answer that is still being read would hold up an orderly close.
-        httpClient.shutdownNow();
+        httpClient.close();
     }
 
     private HttpRequest batchRequest(
@@ -249,7 +200,7 @@ final class RestAzureBatchOperations implements AzureBatchOperations {
         ocpHeaders.put("ocp-date", DATE_FORMATTER.format(clock.instant()));
 
         HttpRequest.Builder httpRequestBuilder = HttpRequest.newBuilder(uri)
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(AzureHttpClient.REQUEST_TIMEOUT)
             .header("Accept", "application/json");
 
         ocpHeaders.forEach(httpRequestBuilder::header);
@@ -279,105 +230,11 @@ final class RestAzureBatchOperations implements AzureBatchOperations {
             .build();
     }
 
-    private HttpRequest.Builder blobRequest(String container, String blob, String permissions) {
-        String sas = AzureSignatures.blobSas(
-            connectionSettings, container, blob, permissions, clock.instant()
-                .plus(CALL_SAS_VALIDITY));
-
-        return HttpRequest.newBuilder(URI.create(blobUrl(container, blob) + "?" + sas))
-            .timeout(REQUEST_TIMEOUT)
-            .header("x-ms-version", "2022-11-02");
-    }
-
-    private String blobUrl(String container, String blob) {
-        return connectionSettings.storageEndpoint() + "/" + container + "/" + blob;
-    }
-
     private String call(String method, String path, String query, @Nullable Map<String, ?> body)
         throws IOException, InterruptedException {
 
-        try (InputStream inputStream = send(() -> batchRequest(method, path, query, body, Map.of()))) {
+        try (InputStream inputStream = httpClient.send(() -> batchRequest(method, path, query, body, Map.of()))) {
             return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
-        }
-    }
-
-    /**
-     * Sends the request, and repeats one that is safe to repeat when Azure is busy or the connection drops. A POST is
-     * sent once, since the first one may have started a job.
-     *
-     * @param requestSupplier called for every attempt, because a signature holds the time it was made
-     */
-    private InputStream send(Supplier<HttpRequest> requestSupplier) throws IOException, InterruptedException {
-        for (int attempt = 1;; attempt++) {
-            HttpRequest httpRequest = requestSupplier.get();
-
-            boolean repeatable = attempt < MAX_ATTEMPTS && IDEMPOTENT_METHODS.contains(httpRequest.method());
-
-            HttpResponse<InputStream> httpResponse;
-
-            try {
-                httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofInputStream());
-            } catch (IOException exception) {
-                if (!repeatable) {
-                    throw exception;
-                }
-
-                Thread.sleep(retryDelay.multipliedBy(attempt));
-
-                continue;
-            }
-
-            int statusCode = httpResponse.statusCode();
-
-            if (statusCode / 100 == 2) {
-                return httpResponse.body();
-            }
-
-            String body;
-
-            try (InputStream inputStream = httpResponse.body()) {
-                body = new String(inputStream.readNBytes(MAX_ERROR_BYTES), StandardCharsets.UTF_8);
-            }
-
-            if (!repeatable || (statusCode != TOO_MANY_REQUESTS && statusCode / 100 != 5)) {
-                throw new AzureServiceException(describe(body, httpResponse), statusCode);
-            }
-
-            Thread.sleep(retryDelay.multipliedBy(attempt));
-        }
-    }
-
-    /**
-     * Azure's own message, which says what is wrong: a pool that does not exist or a quota. Batch answers in JSON;
-     * storage answers in XML and repeats its error code in a header.
-     */
-    private static String describe(String body, HttpResponse<?> httpResponse) {
-        String storageErrorCode = httpResponse.headers()
-            .firstValue("x-ms-error-code")
-            .orElse(null);
-
-        if (storageErrorCode != null) {
-            return storageErrorCode;
-        }
-
-        try {
-            Map<String, ?> error = JsonUtils.readMap(body);
-
-            String description = text(error, "code");
-
-            if (error.get("message") instanceof Map<?, ?> message) {
-                description = description + ": " + text(message, "value")
-                    .lines()
-                    .findFirst()
-                    .orElse("");
-            }
-
-            description = description + details(error.get("values"), "key");
-
-            return description.length() > MAX_MESSAGE_LENGTH
-                ? description.substring(0, MAX_MESSAGE_LENGTH) + "..." : description;
-        } catch (RuntimeException exception) {
-            return "Azure gave no reason";
         }
     }
 
@@ -408,28 +265,9 @@ final class RestAzureBatchOperations implements AzureBatchOperations {
             details(failureInfo.get("details"), "name");
     }
 
-    @Nullable
-    private static <T> T orNull(AzureCall<T> azureCall) throws IOException, InterruptedException {
-        try {
-            return azureCall.execute();
-        } catch (AzureServiceException exception) {
-            if (exception.getStatusCode() == HttpURLConnection.HTTP_NOT_FOUND) {
-                return null;
-            }
-
-            throw exception;
-        }
-    }
-
     private static String text(Map<?, ?> map, String name) {
         Object value = map.get(name);
 
         return value == null ? "" : value.toString();
-    }
-
-    @FunctionalInterface
-    private interface AzureCall<T> {
-
-        T execute() throws IOException, InterruptedException;
     }
 }

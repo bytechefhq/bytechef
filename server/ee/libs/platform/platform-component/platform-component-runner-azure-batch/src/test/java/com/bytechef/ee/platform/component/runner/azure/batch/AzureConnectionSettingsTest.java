@@ -26,7 +26,7 @@ class AzureConnectionSettingsTest {
     void testAddresses() {
         AzureConnectionSettings connectionSettings = settings(AzureTestSupport.connection());
 
-        connectionSettings.validate();
+        connectionSettings.validateBatch();
 
         assertThat(connectionSettings.batchAccountEndpoint()).isEqualTo("https://acme.westeurope.batch.azure.com");
         assertThat(connectionSettings.batchAccountName()).isEqualTo("acme");
@@ -47,7 +47,7 @@ class AzureConnectionSettingsTest {
 
         parameters.put(name, value);
 
-        assertThatThrownBy(() -> settings(parameters).validate()).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> settings(parameters).validateBatch()).isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining(message);
     }
 

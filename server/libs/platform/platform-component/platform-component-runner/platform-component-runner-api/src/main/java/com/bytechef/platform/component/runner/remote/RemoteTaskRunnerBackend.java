@@ -17,6 +17,7 @@
 package com.bytechef.platform.component.runner.remote;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableValueProperty;
+import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.runner.TaskRunnerConnection;
 import com.bytechef.platform.component.runner.TaskRunnerRequest;
 import java.io.IOException;
@@ -33,6 +34,21 @@ public interface RemoteTaskRunnerBackend {
     String getTitle();
 
     String getRemoteWorkingDirectory();
+
+    /**
+     * The working directory of one task, for a backend whose tasks may share a machine.
+     */
+    default String getRemoteWorkingDirectory(RemoteJobKey key, Parameters runnerParameters) {
+        return getRemoteWorkingDirectory();
+    }
+
+    /**
+     * Whether the code runs in a container image, where a language may be installed in the image's own way, and not
+     * directly on a machine.
+     */
+    default boolean isContainerized() {
+        return true;
+    }
 
     List<? extends ModifiableValueProperty<?, ?>> getProperties(Map<String, String> operatorProperties);
 

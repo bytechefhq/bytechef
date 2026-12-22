@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
-import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.apache.ApacheHttpClient;
 import software.amazon.awssdk.regions.Region;
@@ -35,13 +34,8 @@ import software.amazon.awssdk.services.cloudwatchlogs.model.GetLogEventsResponse
 import software.amazon.awssdk.services.cloudwatchlogs.model.OutputLogEvent;
 import software.amazon.awssdk.services.cloudwatchlogs.model.ResourceNotFoundException;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.S3ClientBuilder;
-import software.amazon.awssdk.services.s3.S3Configuration;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
-import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.model.S3Object;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.utils.SdkAutoCloseable;
 
 /**
@@ -56,8 +50,7 @@ final class SdkAwsBatchOperations implements AwsBatchOperations {
     private final AwsCredentialsProvider credentialsProvider;
     private final SdkHttpClient httpClient;
     private final CloudWatchLogsClient logsClient;
-    private final S3Client s3Client;
-    private final S3Presigner s3Presigner;
+    private final S3StagingStorage stagingStorage;
 
     SdkAwsBatchOperations(AwsConnectionSettings connectionSettings, Duration sessionDuration) {
         this(connectionSettings, sessionDuration, null);
@@ -80,83 +73,46 @@ final class SdkAwsBatchOperations implements AwsBatchOperations {
             .region(region)
             .credentialsProvider(credentialsProvider)
             .httpClient(httpClient);
-        S3ClientBuilder s3ClientBuilder = S3Client.builder()
-            .region(region)
-            .credentialsProvider(credentialsProvider)
-            .httpClient(httpClient);
-        S3Presigner.Builder s3PresignerBuilder = S3Presigner.builder()
-            .region(region)
-            .credentialsProvider(credentialsProvider);
 
         if (endpointOverride != null) {
             batchClientBuilder.endpointOverride(endpointOverride);
             logsClientBuilder.endpointOverride(endpointOverride);
-            s3ClientBuilder.endpointOverride(endpointOverride)
-                .forcePathStyle(true);
-            s3PresignerBuilder.endpointOverride(endpointOverride)
-                .serviceConfiguration(S3Configuration.builder()
-                    .pathStyleAccessEnabled(true)
-                    .build());
         }
 
         this.batchClient = batchClientBuilder.build();
         this.logsClient = logsClientBuilder.build();
-        this.s3Client = s3ClientBuilder.build();
-        this.s3Presigner = s3PresignerBuilder.build();
+        this.stagingStorage = new S3StagingStorage(
+            region, credentialsProvider, httpClient, endpointOverride, endpointOverride != null);
     }
 
     @Override
     public void putObject(String bucket, String key, Path file) {
-        s3Client.putObject(builder -> builder.bucket(bucket)
-            .key(key), RequestBody.fromFile(file));
+        stagingStorage.putObject(bucket, key, file);
     }
 
     @Override
     public URL presignGet(String bucket, String key, Duration validity) {
-        return s3Presigner.presignGetObject(builder -> builder.signatureDuration(validity)
-            .getObjectRequest(request -> request.bucket(bucket)
-                .key(key)))
-            .url();
+        return stagingStorage.presignGet(bucket, key, validity);
     }
 
     @Override
     public URL presignPut(String bucket, String key, Duration validity) {
-        return s3Presigner.presignPutObject(builder -> builder.signatureDuration(validity)
-            .putObjectRequest(request -> request.bucket(bucket)
-                .key(key)))
-            .url();
+        return stagingStorage.presignPut(bucket, key, validity);
     }
 
     @Override
     public @Nullable InputStream getObject(String bucket, String key) {
-        try {
-            return s3Client.getObject(builder -> builder.bucket(bucket)
-                .key(key));
-        } catch (NoSuchKeyException exception) {
-            return null;
-        }
+        return stagingStorage.getObject(bucket, key);
     }
 
     @Override
     public boolean objectExists(String bucket, String key) {
-        try {
-            s3Client.headObject(builder -> builder.bucket(bucket)
-                .key(key));
-
-            return true;
-        } catch (NoSuchKeyException exception) {
-            return false;
-        } catch (S3Exception exception) {
-            if (exception.statusCode() == 404) {
-                return false;
-            }
-
-            throw exception;
-        }
+        return stagingStorage.objectExists(bucket, key);
     }
 
     @Override
     public void deletePrefix(String bucket, String prefix) {
+        S3Client s3Client = stagingStorage.s3Client();
         List<ObjectIdentifier> objectIdentifiers = new ArrayList<>();
 
         for (S3Object s3Object : s3Client.listObjectsV2Paginator(builder -> builder.bucket(bucket)
@@ -252,8 +208,7 @@ final class SdkAwsBatchOperations implements AwsBatchOperations {
 
     @Override
     public void close() {
-        s3Presigner.close();
-        s3Client.close();
+        stagingStorage.close();
         logsClient.close();
         batchClient.close();
         httpClient.close();
@@ -264,7 +219,8 @@ final class SdkAwsBatchOperations implements AwsBatchOperations {
     }
 
     private void deleteObjects(String bucket, List<ObjectIdentifier> objectIdentifiers) {
-        s3Client.deleteObjects(builder -> builder.bucket(bucket)
-            .delete(delete -> delete.objects(objectIdentifiers)));
+        stagingStorage.s3Client()
+            .deleteObjects(builder -> builder.bucket(bucket)
+                .delete(delete -> delete.objects(objectIdentifiers)));
     }
 }

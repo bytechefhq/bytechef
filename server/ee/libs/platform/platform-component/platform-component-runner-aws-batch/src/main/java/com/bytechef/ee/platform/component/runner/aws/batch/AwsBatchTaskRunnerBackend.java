@@ -126,7 +126,7 @@ public class AwsBatchTaskRunnerBackend implements RemoteTaskRunnerBackend {
         AwsConnectionSettings connectionSettings = connectionSettings(context);
 
         connectionSettings.validate();
-        connectionSettings.validateBudget(context.completionBudget());
+        connectionSettings.validateBudget(TYPE, context.completionBudget());
 
         AwsBatchRunnerSettings.of(request.languageId(), request.runnerParameters());
     }

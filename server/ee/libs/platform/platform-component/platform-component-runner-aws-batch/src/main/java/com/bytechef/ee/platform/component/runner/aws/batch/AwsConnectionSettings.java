@@ -50,7 +50,7 @@ public record AwsConnectionSettings(
             textOrEmpty(parameters, REGION), text(parameters, ROLE_ARN), text(parameters, EXTERNAL_ID));
     }
 
-    static Duration urlValidity(Duration completionBudget) {
+    public static Duration urlValidity(Duration completionBudget) {
         return completionBudget.plus(URL_MARGIN);
     }
 
@@ -116,12 +116,12 @@ public record AwsConnectionSettings(
         }
     }
 
-    public void validateBudget(Duration completionBudget) {
+    public void validateBudget(String type, Duration completionBudget) {
         if (roleArn != null && urlValidity(completionBudget).compareTo(MAX_SESSION) > 0) {
             throw new IllegalArgumentException(
-                ("The aws-batch runner cannot run a job for %s with an assumed role: its presigned URLs must outlive " +
+                ("The %s runner cannot run a job for %s with an assumed role: its presigned URLs must outlive " +
                     "the job by 10 minutes, and an assumed-role session lasts at most 12 hours").formatted(
-                        completionBudget));
+                        type, completionBudget));
         }
     }
 

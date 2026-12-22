@@ -396,8 +396,19 @@ bytechef:
       aws-batch:
         # Enterprise. Runs script and commands tasks as AWS Batch jobs in the account the task's aws connection names.
         enabled: false
+      aws-ec2:
+        # Enterprise. Runs script and commands tasks on EC2 instances in the account the task's aws connection names.
+        enabled: false
+      aws-lambda-microvm:
+        # Enterprise. Runs script and commands tasks on AWS Lambda MicroVMs in the account the task's aws connection
+        # names.
+        enabled: false
       azure-batch:
         # Enterprise. Runs script and commands tasks as Azure Batch jobs in the account the task's azure connection names.
+        enabled: false
+      azure-virtual-machine:
+        # Enterprise. Runs script and commands tasks on virtual machines in the subscription the task's azure connection
+        # names.
         enabled: false
       google-batch:
         # Enterprise. Runs script and commands tasks as Google Batch jobs in the project the task's googleCloud connection
@@ -406,6 +417,13 @@ bytechef:
       google-cloud-run:
         # Enterprise. Runs script and commands tasks as Cloud Run jobs in the project the task's googleCloud connection
         # names.
+        enabled: false
+      google-compute-engine:
+        # Enterprise. Runs script and commands tasks on Compute Engine instances in the project the task's googleCloud
+        # connection names.
+        enabled: false
+      huawei-cci:
+        # Enterprise. Runs script and commands tasks as pods in the Cloud Container Instance namespace the task names.
         enabled: false
       graalvm:
         enabled: true

@@ -48,7 +48,8 @@ public class AzureComponentHandlerTest {
             .map(Property::getName)
             .toList();
 
-        assertThat(propertyNames).containsExactly("batchAccountEndpoint", "batchAccountKey", "storageAccountName",
-            "storageAccountKey", "storageEndpoint");
+        assertThat(propertyNames).containsExactly(
+            "storageAccountName", "storageAccountKey", "storageEndpoint", "batchAccountEndpoint", "batchAccountKey",
+            "tenantId", "clientId", "clientSecret", "subscriptionId");
     }
 }

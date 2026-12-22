@@ -26,7 +26,7 @@ public class AzureComponentHandler implements ComponentHandler {
 
     private static final ComponentDefinition COMPONENT_DEFINITION = component("azure")
         .title("Azure")
-        .description("Runs script and commands tasks as Azure Batch jobs in an Azure Batch account.")
+        .description("Runs script and commands tasks as Azure Batch jobs or on Azure virtual machines.")
         .icon("path:assets/azure.svg")
         .categories(ComponentCategory.DEVELOPER_TOOLS)
         .connection(AzureConnection.CONNECTION_DEFINITION);

@@ -20,14 +20,19 @@ import java.util.regex.Pattern;
  */
 public record AzureConnectionSettings(
     String batchAccountEndpoint, String batchAccountKey, String storageAccountName, String storageAccountKey,
-    String storageEndpoint) {
+    String storageEndpoint, String tenantId, String clientId, String clientSecret, String subscriptionId) {
 
     static final String BATCH_ACCOUNT_ENDPOINT = "batchAccountEndpoint";
     static final String BATCH_ACCOUNT_KEY = "batchAccountKey";
+    static final String CLIENT_ID = "clientId";
+    static final String CLIENT_SECRET = "clientSecret";
     static final String STORAGE_ACCOUNT_KEY = "storageAccountKey";
     static final String STORAGE_ACCOUNT_NAME = "storageAccountName";
     static final String STORAGE_ENDPOINT = "storageEndpoint";
+    static final String SUBSCRIPTION_ID = "subscriptionId";
+    static final String TENANT_ID = "tenantId";
 
+    private static final Pattern ID_PATTERN = Pattern.compile("^[0-9a-fA-F-]{36}$");
     private static final Pattern STORAGE_ACCOUNT_NAME_PATTERN = Pattern.compile("^[a-z0-9]{3,24}$");
 
     public static AzureConnectionSettings of(ComponentConnection connection) {
@@ -39,7 +44,9 @@ public record AzureConnectionSettings(
         return new AzureConnectionSettings(
             endpoint(text(parameters, BATCH_ACCOUNT_ENDPOINT)), text(parameters, BATCH_ACCOUNT_KEY),
             storageAccountName, text(parameters, STORAGE_ACCOUNT_KEY),
-            storageEndpoint.isEmpty() ? "https://" + storageAccountName + ".blob.core.windows.net" : storageEndpoint);
+            storageEndpoint.isEmpty() ? "https://" + storageAccountName + ".blob.core.windows.net" : storageEndpoint,
+            text(parameters, TENANT_ID), text(parameters, CLIENT_ID), text(parameters, CLIENT_SECRET),
+            text(parameters, SUBSCRIPTION_ID));
     }
 
     /**
@@ -54,10 +61,39 @@ public record AzureConnectionSettings(
         return index < 0 ? host : host.substring(0, index);
     }
 
-    public void validate() {
+    /**
+     * What the runner for Azure Batch needs.
+     */
+    public void validateBatch() {
         checkEndpoint("Batch account endpoint", batchAccountEndpoint);
         checkKey("Batch account key", batchAccountKey);
+        validateStorage();
+    }
 
+    /**
+     * What the runner for virtual machines needs.
+     */
+    public void validateManagement() {
+        checkId("tenant ID", tenantId);
+        checkId("client ID", clientId);
+
+        if (clientSecret.isEmpty()) {
+            throw new IllegalArgumentException("The azure connection needs a client secret for this runner");
+        }
+
+        checkId("subscription ID", subscriptionId);
+        validateStorage();
+    }
+
+    @Override
+    public String toString() {
+        return ("AzureConnectionSettings[batchAccountEndpoint=%s, batchAccountKey=***, storageAccountName=%s, " +
+            "storageAccountKey=***, storageEndpoint=%s, tenantId=%s, clientId=%s, clientSecret=***, subscriptionId=%s]")
+                .formatted(
+                    batchAccountEndpoint, storageAccountName, storageEndpoint, tenantId, clientId, subscriptionId);
+    }
+
+    private void validateStorage() {
         if (!STORAGE_ACCOUNT_NAME_PATTERN.matcher(storageAccountName)
             .matches()) {
 
@@ -66,13 +102,6 @@ public record AzureConnectionSettings(
 
         checkKey("storage account key", storageAccountKey);
         checkEndpoint("storage endpoint", storageEndpoint);
-    }
-
-    @Override
-    public String toString() {
-        return ("AzureConnectionSettings[batchAccountEndpoint=%s, batchAccountKey=***, storageAccountName=%s, " +
-            "storageAccountKey=***, storageEndpoint=%s]").formatted(
-                batchAccountEndpoint, storageAccountName, storageEndpoint);
     }
 
     private static void checkEndpoint(String label, String endpoint) {
@@ -88,6 +117,16 @@ public record AzureConnectionSettings(
         if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getQuery() != null) {
             throw new IllegalArgumentException(
                 "The azure connection's %s must be an https:// address".formatted(label));
+        }
+    }
+
+    private static void checkId(String label, String id) {
+        if (!ID_PATTERN.matcher(id)
+            .matches()) {
+
+            throw new IllegalArgumentException(
+                "The azure connection needs a %s, such as 00000000-0000-0000-0000-000000000000, for this runner"
+                    .formatted(label));
         }
     }
 
