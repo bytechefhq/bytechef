@@ -135,7 +135,7 @@ public class WorkflowValidator {
 
             JsonNode workflowJsonNode = com.bytechef.commons.util.JsonUtils.readTree(workflow);
 
-            DefinitionFieldValidator.validate(workflowJsonNode, errors);
+            DefinitionFieldValidator.validate(workflowJsonNode, errors, warnings);
 
             for (String duplicateNodeName : getDuplicateNodeNames(workflowJsonNode)) {
                 StringUtils.appendWithNewline(
