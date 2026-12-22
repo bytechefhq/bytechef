@@ -81,8 +81,9 @@ the workflow with `getWorkflow`.
 
 Pick one read, by what you need:
 
-- **The whole definition** (`getWorkflow` with only the id): when you are about to change the workflow,
-  or need the parameters of most of its nodes. One such read covers both, so do not read an outline first.
+- **The whole definition** (`getWorkflow` with only the id): when you are about to add, remove, move or
+  rename nodes, or need the parameters of most of them. One such read covers both, so do not read an
+  outline first.
 - **Some nodes** (`nodeNames`): when you need the parameters of a few nodes. It returns those nodes in
   full, a dispatcher with every task nested in it, together with the outline.
 - **The outline** (`view: "OUTLINE"`): when you need only the structure, the node names or the errors.
@@ -93,11 +94,29 @@ Create an empty workflow in the project with `createProjectWorkflow`. Keep the `
 from its result, not the numeric `id`; it is the workflow id every later workflow call takes. Then
 call `getWorkflow` with it to read the current definition and `version`.
 
-Save with `updateWorkflow`. It always takes the whole definition, never a fragment, plus the `version`
-the definition is based on. To change an existing workflow, read it with `getWorkflow` (no `view` or
-`nodeNames`), edit the full definition and send it back. A successful save returns the new version; use
-it for the next save. If the save is rejected because the workflow changed in the meantime, read it
-again with `getWorkflow`, re-apply your edit and retry.
+Save with `updateWorkflow`, in one of two ways, always with the `version` the change is based on:
+
+- **Parameters of existing nodes**: pass `operations`, not the definition. Read the outline for the node
+  names and the version, or the nodes themselves (`nodeNames`) when you need their current values or
+  parameter names. Put all changes into one call; if one fails, for example because the action has no
+  parameter with that name, nothing is saved:
+
+  ```json
+  [
+    {"op": "SET_PARAMETERS", "node": "httpClient_1", "values": {"uri": "https://example.com", "body.id": 7}},
+    {"op": "DELETE_PARAMETERS", "node": "slack_1", "paths": ["attachments[0]"]}
+  ]
+  ```
+
+  Quote a key that contains a dot: `headers['X.Y']`. If `changed` comes back empty, the parameters already
+  had these values and no new version was saved.
+
+- **Every other change**: pass `definition`, the whole definition and never a fragment. Read it with
+  `getWorkflow` (no `view` or `nodeNames`), edit it and send it back.
+
+A successful save returns the new version; use it for the next save. If the save is rejected because the
+workflow changed in the meantime, send the same operations again with the current version, or read the
+definition again, re-apply your edit and retry.
 
 `updateWorkflow` is the authoritative check, and its result has two kinds of findings:
 

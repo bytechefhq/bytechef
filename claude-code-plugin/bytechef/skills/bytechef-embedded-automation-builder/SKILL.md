@@ -49,9 +49,11 @@ automation workflows. Look up every component action, trigger and task you use w
    validates the definition before saving: if it reports errors, nothing was saved, so fix them and
    call it again.
 2. To change a workflow, `getEmbeddedAutomationWorkflow` (find it with
-   `listEmbeddedAutomationWorkflows`), edit the whole definition, and
-   `updateEmbeddedAutomationWorkflow` with the version `getEmbeddedAutomationWorkflow` returned. A
-   stale version is refused; read the workflow again and reapply the change.
+   `listEmbeddedAutomationWorkflows`), then `updateEmbeddedAutomationWorkflow` with the version it
+   returned. For parameters of existing nodes, read only the outline (`view: "OUTLINE"`) or the nodes
+   (`nodeNames`) and pass `operations`: `SET_PARAMETERS` with `values` by parameter path, or
+   `DELETE_PARAMETERS` with `paths`, each with the `node` to change. For every other change, edit and
+   send the whole definition. A stale version is refused; read the workflow again and reapply the change.
 3. Both tools validate in an environment. An Embedded API key fixes it; when signed in, ask the user
    which environment to use and pass it as `environment`.
 <!-- /transport -->
