@@ -359,38 +359,40 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
 
         Map<String, List<String>> valuesMap = new LinkedHashMap<>();
 
-        if (properties != null) {
-            for (Property property : properties) {
+        if (properties == null || properties.isEmpty()) {
+            return valuesMap;
+        }
 
-                Map<String, Object> metadata = property.getMetadata();
+        for (Property property : properties) {
 
-                if (Objects.equals(metadata.get(TYPE), propertyType)) {
-                    List<String> values;
+            Map<String, Object> metadata = property.getMetadata();
 
-                    if (property.getType() == Property.Type.ARRAY) {
-                        values = inputParameters.getList(property.getName(), String.class, List.of());
-                    } else {
-                        String value = inputParameters.getString(property.getName());
+            if (Objects.equals(metadata.get(TYPE), propertyType)) {
+                List<String> values;
 
-                        values = value == null ? List.of() : List.of(value);
-                    }
+                if (property.getType() == Property.Type.ARRAY) {
+                    values = inputParameters.getList(property.getName(), String.class, List.of());
+                } else {
+                    String value = inputParameters.getString(property.getName());
 
-                    valuesMap.compute(property.getName(), (key, curValues) -> {
-                        for (String value : values) {
-                            if (StringUtils.isNotBlank(value)) {
-                                if (curValues == null) {
-                                    curValues = new ArrayList<>();
-                                }
+                    values = value == null ? List.of() : List.of(value);
+                }
 
-                                if (!curValues.contains(value)) {
-                                    curValues.add(value);
-                                }
+                valuesMap.compute(property.getName(), (key, curValues) -> {
+                    for (String value : values) {
+                        if (StringUtils.isNotBlank(value)) {
+                            if (curValues == null) {
+                                curValues = new ArrayList<>();
+                            }
+
+                            if (!curValues.contains(value)) {
+                                curValues.add(value);
                             }
                         }
+                    }
 
-                        return curValues;
-                    });
-                }
+                    return curValues;
+                });
             }
         }
 
