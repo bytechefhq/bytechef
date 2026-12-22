@@ -137,6 +137,38 @@ class SubflowChildJobLauncherIntTest {
     }
 
     @Test
+    void testLaunchFromAPausableTestRunLinksEveryChildJobToTheRootJob() {
+        Job rootJob = createParentJob(
+            Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true, MetadataConstants.PAUSABLE_TEST_RUN, true));
+
+        Job childJob = launchChildJob(rootJob);
+        Job grandchildJob = launchChildJob(childJob);
+
+        for (Job job : List.of(childJob, grandchildJob)) {
+            assertThat(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN)).isEqualTo(true);
+            assertThat(job.getMetadata(MetadataConstants.TEST_RUN_ROOT_JOB_ID))
+                .isInstanceOfSatisfying(
+                    Number.class, rootJobId -> assertThat(rootJobId.longValue()).isEqualTo(rootJob.getId()));
+        }
+    }
+
+    @Test
+    void testLaunchFromAPausedTestRunLeavesTheSuspendOfTheParentOffTheChildJob() {
+        Job childJob = launchChildJob(
+            createParentJob(
+                Map.of(
+                    MetadataConstants.EDITOR_ENVIRONMENT, true, MetadataConstants.PAUSABLE_TEST_RUN, true,
+                    MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.TASK_EXECUTION_RESUME_ID, 7,
+                    MetadataConstants.QUEUED_SUSPENDS, List.of(), MetadataConstants.APPROVAL_RESUME, false)));
+
+        assertThat(childJob.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN)).isEqualTo(true);
+        assertThat(childJob.getMetadata())
+            .doesNotContainKeys(
+                MetadataConstants.JOB_RESUME_ID, MetadataConstants.TASK_EXECUTION_RESUME_ID,
+                MetadataConstants.QUEUED_SUSPENDS, MetadataConstants.APPROVAL_RESUME);
+    }
+
+    @Test
     void testLaunchFromAPausedRunLeavesItsWaitingStateOffTheChildJob() {
         Job childJob = launchChildJob(
             createParentJob(
@@ -155,21 +187,11 @@ class SubflowChildJobLauncherIntTest {
     }
 
     @Test
-    void testLaunchLeavesThePausableTestRunFlagOffTheChildJob() {
-        Job parentJob = createParentJob(
-            Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true, MetadataConstants.PAUSABLE_TEST_RUN, true));
+    void testLaunchFromARunThatCannotPauseSetsNoRootJob() {
+        Job childJob = launchChildJob(createParentJob(Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true)));
 
-        SubflowChildJobLauncher.launch(
-            childJobPrincipalFactory, parentJob, createTaskExecution(parentJob),
-            new Subflow(encodeWorkflowId(CHILD_WORKFLOW), TRIGGER_NAME), Map.of());
-
-        Job childJob = jobService.getJob(childJobIds.getFirst());
-
-        Map<String, Object> childMetadata = new HashMap<>(childJob.getMetadata());
-
-        assertThat(childMetadata)
-            .containsEntry(MetadataConstants.EDITOR_ENVIRONMENT, true)
-            .doesNotContainKey(MetadataConstants.PAUSABLE_TEST_RUN);
+        assertThat(childJob.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN)).isNull();
+        assertThat(childJob.getMetadata(MetadataConstants.TEST_RUN_ROOT_JOB_ID)).isNull();
     }
 
     @Test
