@@ -220,17 +220,26 @@ public class WorkflowTestConfigurationFacadeImpl implements WorkflowTestConfigur
         return workflowTestConfigurationConnections;
     }
 
-    private static boolean noneMatch(
+    private boolean noneMatch(
         List<ComponentConnection> taskComponentConnections, WorkflowTestConfigurationConnection connection) {
 
         return taskComponentConnections.stream()
             .noneMatch(workflowConnection -> matchesConnection(workflowConnection, connection));
     }
 
-    private static boolean matchesConnection(
+    private boolean matchesConnection(
         ComponentConnection workflowConnection, WorkflowTestConfigurationConnection connection) {
+
         return Objects.equals(workflowConnection.workflowNodeName(), connection.getWorkflowNodeName())
-            && Objects.equals(workflowConnection.key(), connection.getWorkflowConnectionKey());
+            && Objects.equals(workflowConnection.key(), connection.getWorkflowConnectionKey())
+            && isConnectionOfComponent(connection.getConnectionId(), workflowConnection.componentName());
+    }
+
+    private boolean isConnectionOfComponent(long connectionId, String componentName) {
+        return connectionService.fetchConnection(connectionId)
+            .map(Connection::getComponentName)
+            .map(componentName::equals)
+            .orElse(true);
     }
 
     private void validateConnections(WorkflowTestConfiguration workflowTestConfiguration, Workflow workflow) {
