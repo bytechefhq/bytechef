@@ -14,9 +14,8 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.ai.mcp.security;
+package com.bytechef.automation.ai.mcp.service;
 
-import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;

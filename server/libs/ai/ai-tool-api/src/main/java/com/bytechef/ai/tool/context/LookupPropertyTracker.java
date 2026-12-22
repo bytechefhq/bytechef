@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.ai.copilot.tool.context;
+package com.bytechef.ai.tool.context;
 
 import java.util.ArrayList;
 import java.util.List;
