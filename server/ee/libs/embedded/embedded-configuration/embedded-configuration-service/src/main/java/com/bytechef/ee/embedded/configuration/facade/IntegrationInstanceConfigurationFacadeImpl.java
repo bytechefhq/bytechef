@@ -853,6 +853,13 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
     }
 
     @Override
+    @Audited(event = IntegrationAuditEvents.INTEGRATION_INSTANCE_CONFIGURATION_UPDATED, data = {
+        @AuditData(
+            key = "integrationInstanceConfigurationId",
+            value = "#integrationInstanceConfigurationWorkflow.integrationInstanceConfigurationId"),
+        @AuditData(key = "workflowId", value = "#integrationInstanceConfigurationWorkflow.workflowId"),
+        @AuditData(key = "enabled", value = "#integrationInstanceConfigurationWorkflow.enabled")
+    })
     @PreAuthorize("isTenantAdmin()")
     public void updateIntegrationInstanceConfigurationWorkflow(
         IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow) {
