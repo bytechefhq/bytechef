@@ -1,15 +1,15 @@
 ---
 title: Appearance
-description: Choose the light, dark or system theme for the ByteChef interface.
+description: Choose the theme, the first page and the layout of the ByteChef interface.
 ---
 
-**Your Account → Appearance** has one setting: the **Theme**, described as "Select the theme for the dashboard."
+**Your Account → Appearance** sets how ByteChef looks and where it opens: the **Theme**, **Open the AI Hub first** and **Use the new layout**. Every change applies immediately; there is no **Save** button.
 
-![The Appearance page - the Light, Dark and System theme options](appearance/appearance.png)
+![The Appearance page - the Light, Dark and System theme options, with the Open the AI Hub first and Use the new layout switches below them](appearance/appearance.png)
 
 ---
 
-## The three choices
+## Theme
 
 The theme is chosen from three preview cards, each a radio option:
 
@@ -19,13 +19,46 @@ The theme is chosen from three preview cards, each a radio option:
 | **Dark** | Always the dark palette. |
 | **System** | Follows the light or dark preference of the operating system. |
 
-**System** is the default in a browser that has no stored choice. Selecting a card applies it immediately; there is no **Save** button.
+**System** is the default in a browser that has no stored choice. Under **System**, an open ByteChef tab switches between light and dark as soon as the operating system preference changes.
 
-## Where the choice is stored
+## Open the AI Hub first
 
-The theme is stored in the **local storage** of your browser under the `bytechef.ui-theme` key, not on your ByteChef account. As a result:
+<Callout type="warn" title="Coming soon">
+    Opening the AI Hub first is not available in the latest released version of ByteChef.
+</Callout>
 
-- The choice does not follow you to another browser, another device or a private window. Set it once per browser.
-- Clearing site data resets the theme to **System**.
+By default, Automation opens on **Projects** in the Development environment and on **Deployments** in the other environments. Turn on **Open the AI Hub first** to start on the [AI Hub](/platform/automation/build/hub) instead.
 
-Under **System**, an open ByteChef tab switches between light and dark as soon as the operating system preference changes.
+While Automation still opens on **Getting Started**, that page comes first even with the switch on.
+
+The switch is shown only in Enterprise Edition while the AI Hub is turned on. You can also set it from the AI Hub itself with **Make it my first page**.
+
+## Use the new layout
+
+<Callout type="warn" title="Coming soon">
+    Switching between layouts is not available in the latest released version of ByteChef.
+</Callout>
+
+**Use the new layout** shows the redesigned pages for connections, executions, settings and more. Turn it off to go back to the old pages. You can switch in either direction at any time.
+
+The sidebar has two shortcuts for the same setting, shown above your account name:
+
+- **Try the new layout**, with an **Enable** button, while you are on the old layout. When the sidebar is collapsed, it is a sparkle icon.
+- **You're on the new layout**, with a **Switch back** button, while you are on the new one. It is shown only when the sidebar is expanded.
+
+Closing one of these boxes hides it for good in that browser. The switch on this page stays available.
+
+## Where the choices are stored
+
+All three settings are stored in the **local storage** of your browser, not on your ByteChef account:
+
+| Setting | Key |
+|---|---|
+| **Theme** | `bytechef.ui-theme` |
+| **Open the AI Hub first** | `bytechef.ai-hub-settings` |
+| **Use the new layout** | `bytechef.new-layout` |
+
+As a result:
+
+- Your choices do not follow you to another browser, another device or a private window. Set them once per browser.
+- Clearing site data resets them: the theme goes back to **System**, Automation opens on its default page, and the layout is the default of your ByteChef instance.
