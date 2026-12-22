@@ -61,6 +61,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -76,6 +78,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 @ConditionalOnEEVersion
 public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade {
+
+    private static final Logger log = LoggerFactory.getLogger(IntegrationInstanceFacadeImpl.class);
 
     private final ConnectedUserConnectionFacade connectedUserConnectionFacade;
     private final ObjectProvider<ConnectedUserIntegrationFacade> connectedUserIntegrationFacadeProvider;
@@ -167,6 +171,37 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
 
         integrationInstanceConnectionCleanup.deleteOrKeepForConnectedUser(
             integrationInstance.getConnectedUserId(), integrationInstance.getConnectionId());
+    }
+
+    // Runs without a transaction, so that one failed trigger does not bring back the state of those already disabled.
+    @Override
+    @PreAuthorize("isTenantAdmin()")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<String> disableIntegrationInstanceTriggers(long integrationInstanceId) {
+        List<String> failures = new ArrayList<>();
+
+        for (IntegrationInstanceWorkflow integrationInstanceWorkflow : integrationInstanceWorkflowService
+            .getIntegrationInstanceWorkflows(integrationInstanceId)) {
+
+            try {
+                IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow =
+                    integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflow(
+                        integrationInstanceWorkflow.getIntegrationInstanceConfigurationWorkflowId());
+
+                if (integrationInstanceConfigurationWorkflow.isEnabled() && integrationInstanceWorkflow.isEnabled()) {
+                    disableWorkflowTriggers(
+                        integrationInstanceWorkflow, integrationInstanceConfigurationWorkflow, failures);
+                }
+            } catch (RuntimeException exception) {
+                log.error(
+                    "Unable to disable the triggers of workflow {} in integration instance {}",
+                    integrationInstanceWorkflow.getId(), integrationInstanceId, exception);
+
+                failures.add("workflow " + integrationInstanceWorkflow.getId() + ": " + exception.getMessage());
+            }
+        }
+
+        return failures;
     }
 
     @Override
@@ -598,6 +633,48 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
             }
 
             enabledWorkflowTriggers.add(workflowTrigger);
+        }
+    }
+
+    private void disableWorkflowTriggers(
+        IntegrationInstanceWorkflow integrationInstanceWorkflow,
+        IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow, List<String> failures) {
+
+        IntegrationInstanceConfiguration integrationInstanceConfiguration = integrationInstanceConfigurationService
+            .getIntegrationInstanceConfiguration(
+                integrationInstanceConfigurationWorkflow.getIntegrationInstanceConfigurationId());
+
+        IntegrationWorkflow integrationWorkflow = integrationWorkflowService.getWorkflowIntegrationWorkflow(
+            integrationInstanceConfigurationWorkflow.getWorkflowId());
+
+        Workflow workflow = workflowService.getWorkflow(integrationWorkflow.getWorkflowId());
+
+        for (WorkflowTrigger workflowTrigger : WorkflowTrigger.ofEnabled(workflow)) {
+            WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+                PlatformType.EMBEDDED, integrationInstanceWorkflow.getIntegrationInstanceId(),
+                integrationWorkflow.getUuidAsString(), workflowTrigger.getName());
+
+            try {
+                triggerLifecycleFacade.executeTriggerDisableOrThrow(
+                    workflow.getId(), workflowExecutionId, WorkflowNodeType.ofType(workflowTrigger.getType()),
+                    workflowTrigger.evaluateParameters(
+                        IntegrationWorkflowInputUtils.mergeInputs(
+                            workflow, integrationInstanceConfigurationWorkflow.getInputs(),
+                            integrationInstanceWorkflow.getInputs()),
+                        evaluator),
+                    getConnectionId(
+                        integrationInstanceConfiguration.getIntegrationId(), integrationInstanceConfigurationWorkflow,
+                        integrationInstanceWorkflow.getIntegrationInstanceId(), workflowTrigger));
+            } catch (RuntimeException exception) {
+                log.error(
+                    "Unable to disable trigger {} of workflow {} in integration instance {}",
+                    workflowTrigger.getName(), workflow.getId(),
+                    integrationInstanceWorkflow.getIntegrationInstanceId(), exception);
+
+                failures.add(
+                    "trigger " + workflowTrigger.getName() + " of workflow " + workflow.getId() + ": " +
+                        exception.getMessage());
+            }
         }
     }
 

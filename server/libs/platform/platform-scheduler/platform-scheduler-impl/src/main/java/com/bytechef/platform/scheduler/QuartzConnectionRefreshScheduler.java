@@ -79,7 +79,7 @@ public class QuartzConnectionRefreshScheduler implements ConnectionRefreshSchedu
                 return;
             }
 
-            log.error(
+            log.debug(
                 "Refresh token job not found for connectionId: {}, tenantId: {}, triggerKey: {}", connectionId,
                 tenantId, CONNECTION_OAUTH_2_TOKEN_REFRESH);
         } catch (SchedulerException e) {

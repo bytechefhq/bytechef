@@ -17,6 +17,7 @@
 package com.bytechef.platform.workflow.execution.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -26,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -253,6 +255,73 @@ class TriggerLifecycleFacadeIntTest {
         verify(triggerScheduler).cancelDynamicWebhookTriggerRefresh(WORKFLOW_EXECUTION_ID.toString());
 
         assertThat(triggerStateRepository.count()).isZero();
+    }
+
+    @Test
+    void testExecuteTriggerDisableOrThrowKeepsTheStateUntilTheProviderRemovesTheWebhook() {
+        triggerStateFacade.save(
+            WORKFLOW_EXECUTION_ID, new WebhookEnableOutput(Map.of("webhookId", "hook-1"), null));
+
+        mockTriggerDefinition(TriggerType.DYNAMIC_WEBHOOK);
+        mockEnvironmentId();
+
+        IllegalStateException disableFailure = new IllegalStateException("provider is down");
+
+        doThrow(disableFailure)
+            .doNothing()
+            .when(triggerDefinitionFacade)
+            .executeWebhookDisable(any(), anyInt(), any(), any(), any(), any(), any(), anyLong());
+
+        assertThatThrownBy(this::executeTriggerDisableOrThrow).isSameAs(disableFailure);
+        assertThat(triggerStateFacade.fetchValue(WORKFLOW_EXECUTION_ID)).isPresent();
+
+        executeTriggerDisableOrThrow();
+
+        verify(triggerDefinitionFacade, times(2)).executeWebhookDisable(
+            "slack", 1, "newMessage", Map.of("channel", "#ops"), WORKFLOW_EXECUTION_ID.toString(),
+            Map.of("webhookId", "hook-1"), 7L, 2L);
+        verify(triggerScheduler).cancelDynamicWebhookTriggerRefresh(WORKFLOW_EXECUTION_ID.toString());
+
+        assertThat(triggerStateFacade.fetchValue(WORKFLOW_EXECUTION_ID)).isEmpty();
+    }
+
+    @Test
+    void testExecuteTriggerDisableOrThrowIgnoresTheProviderWhenNoWebhookIsKnown() {
+        mockTriggerDefinition(TriggerType.DYNAMIC_WEBHOOK);
+        mockEnvironmentId();
+
+        doThrow(new IllegalStateException("webhook not found"))
+            .when(triggerDefinitionFacade)
+            .executeWebhookDisable(any(), anyInt(), any(), any(), any(), any(), any(), anyLong());
+
+        assertThatCode(this::executeTriggerDisableOrThrow).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testExecuteTriggerDisableOrThrowReportsAListenerFailure() {
+        mockTriggerDefinition(TriggerType.LISTENER);
+        mockEnvironmentId();
+
+        IllegalStateException disableFailure = new IllegalStateException("listener failed");
+
+        doThrow(disableFailure)
+            .when(triggerDefinitionFacade)
+            .executeListenerDisable(any(), anyInt(), any(), any(), any(), any(), anyLong());
+
+        assertThatThrownBy(this::executeTriggerDisableOrThrow).isSameAs(disableFailure);
+    }
+
+    private void executeTriggerDisableOrThrow() {
+        triggerLifecycleFacade.executeTriggerDisableOrThrow(
+            "workflow-1", WORKFLOW_EXECUTION_ID, WORKFLOW_NODE_TYPE, Map.of("channel", "#ops"), 7L);
+    }
+
+    private void mockEnvironmentId() {
+        JobPrincipalAccessor jobPrincipalAccessor = mock(JobPrincipalAccessor.class);
+
+        when(jobPrincipalAccessor.getEnvironmentId(1L)).thenReturn(2L);
+        when(jobPrincipalAccessorRegistry.getJobPrincipalAccessor(PlatformType.EMBEDDED))
+            .thenReturn(jobPrincipalAccessor);
     }
 
     private void executeTriggerEnable() {

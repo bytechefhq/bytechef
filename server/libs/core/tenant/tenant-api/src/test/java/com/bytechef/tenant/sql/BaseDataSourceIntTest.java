@@ -139,6 +139,30 @@ class BaseDataSourceIntTest {
         verifyNoInteractions(pooledDataSource);
     }
 
+    @Test
+    void testGetConnectionLeavesPublicSchemaOutDuringTeardown() throws Exception {
+        BaseDataSource dataSource = new TestDataSource(delegate, null);
+
+        TenantContext.setCurrentTenantId("000004");
+
+        TenantAccessGuard.runAsTeardown(() -> {
+            try (Connection connection = dataSource.getConnection()) {
+                assertThat(querySingleValue(connection, "SELECT origin FROM marker")).isEqualTo("tenant");
+                assertThatThrownBy(() -> querySingleValue(connection, "SELECT origin FROM public_only"))
+                    .isInstanceOf(SQLException.class);
+            }
+        });
+
+        TenantContext.setCurrentTenantId("000005");
+
+        TenantAccessGuard.runAsTeardown(() -> {
+            try (Connection connection = dataSource.getConnection()) {
+                assertThatThrownBy(() -> querySingleValue(connection, "SELECT origin FROM marker"))
+                    .isInstanceOf(SQLException.class);
+            }
+        });
+    }
+
     private static String querySingleValue(Connection connection, String sql) throws SQLException {
         try (Statement statement = connection.createStatement(); ResultSet resultSet = statement.executeQuery(sql)) {
             if (!resultSet.next()) {

@@ -504,6 +504,42 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         return new DeployedProject(projectDeploymentId, deployedWorkflows);
     }
 
+    // Runs without a transaction, so that one failed trigger does not bring back the state of those already disabled.
+    @Override
+    @PreAuthorize("hasPermission(#projectDeploymentId, 'ProjectDeployment', 'DEPLOYMENT_PUSH')")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<String> disableProjectDeploymentTriggers(long projectDeploymentId) {
+        List<String> failures = new ArrayList<>();
+
+        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflowService
+            .getProjectDeploymentWorkflows(projectDeploymentId)) {
+
+            if (!projectDeploymentWorkflow.isEnabled()) {
+                continue;
+            }
+
+            String workflowId = projectDeploymentWorkflow.getWorkflowId();
+
+            try {
+                Workflow workflow = workflowService.getWorkflow(workflowId);
+
+                ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
+
+                for (WorkflowTrigger workflowTrigger : WorkflowTrigger.ofEnabled(workflow)) {
+                    disableWorkflowTrigger(projectDeploymentWorkflow, projectWorkflow, workflowTrigger, failures);
+                }
+            } catch (RuntimeException exception) {
+                log.error(
+                    "Unable to disable the triggers of workflow {} in project deployment {}", workflowId,
+                    projectDeploymentId, exception);
+
+                failures.add("workflow " + workflowId + ": " + exception.getMessage());
+            }
+        }
+
+        return failures;
+    }
+
     @Override
     @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_ENABLED_UPDATED, data = {
         @AuditData(key = "projectDeploymentId", value = "#projectDeploymentId"),
@@ -1484,6 +1520,32 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         projectDeploymentWorkflow.setWorkflowId(workflowId);
 
         return projectDeploymentWorkflowService.create(projectDeploymentWorkflow);
+    }
+
+    private void disableWorkflowTrigger(
+        ProjectDeploymentWorkflow projectDeploymentWorkflow, ProjectWorkflow projectWorkflow,
+        WorkflowTrigger workflowTrigger, List<String> failures) {
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, projectDeploymentWorkflow.getProjectDeploymentId(),
+            projectWorkflow.getUuidAsString(), workflowTrigger.getName());
+
+        try {
+            triggerLifecycleFacade.executeTriggerDisableOrThrow(
+                projectDeploymentWorkflow.getWorkflowId(), workflowExecutionId,
+                WorkflowNodeType.ofType(workflowTrigger.getType()),
+                workflowTrigger.evaluateParameters(projectDeploymentWorkflow.getInputs(), evaluator),
+                getConnectionId(projectDeploymentWorkflow, workflowTrigger));
+        } catch (RuntimeException exception) {
+            log.error(
+                "Unable to disable trigger {} of workflow {} in project deployment {}", workflowTrigger.getName(),
+                projectDeploymentWorkflow.getWorkflowId(), projectDeploymentWorkflow.getProjectDeploymentId(),
+                exception);
+
+            failures.add(
+                "trigger " + workflowTrigger.getName() + " of workflow " + projectDeploymentWorkflow.getWorkflowId() +
+                    ": " + exception.getMessage());
+        }
     }
 
     private void disableWorkflowTriggers(ProjectDeploymentWorkflow projectDeploymentWorkflow) {

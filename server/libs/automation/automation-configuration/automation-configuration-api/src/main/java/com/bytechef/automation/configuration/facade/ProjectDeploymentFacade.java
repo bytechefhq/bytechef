@@ -59,6 +59,14 @@ public interface ProjectDeploymentFacade {
         long projectId, int projectVersion, Environment environment, @Nullable String name,
         @Nullable String description, @Nullable UUID uuid);
 
+    /**
+     * Disables the triggers of every enabled workflow of the deployment, without changing whether the deployment is
+     * enabled. One failure does not keep the other triggers enabled.
+     *
+     * @return one line for each trigger or workflow that failed
+     */
+    List<String> disableProjectDeploymentTriggers(long id);
+
     void enableProjectDeployment(long id, boolean enable);
 
     void enableProjectDeploymentWorkflow(long projectDeploymentId, String workflowId, boolean enable);

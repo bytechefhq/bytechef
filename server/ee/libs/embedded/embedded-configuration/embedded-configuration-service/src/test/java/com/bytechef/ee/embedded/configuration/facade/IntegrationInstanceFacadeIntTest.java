@@ -493,6 +493,25 @@ class IntegrationInstanceFacadeIntTest {
             any(), anyMap(), any());
     }
 
+    @Test
+    void testDisableIntegrationInstanceTriggersReportsTheFailedTrigger() {
+        String disabledTriggerWorkflowId = createDisabledTriggerWorkflow();
+
+        authenticate(createTenantAdminAuthentication());
+
+        integrationInstanceFacade.enableIntegrationInstanceWorkflow(
+            integrationInstanceAId, disabledTriggerWorkflowId, true);
+
+        doThrow(new IllegalStateException("provider is down"))
+            .doNothing()
+            .when(triggerLifecycleFacade)
+            .executeTriggerDisableOrThrow(eq(disabledTriggerWorkflowId), any(), any(), anyMap(), any());
+
+        assertThat(integrationInstanceFacade.disableIntegrationInstanceTriggers(integrationInstanceAId))
+            .containsExactly("trigger trigger_2 of workflow " + disabledTriggerWorkflowId + ": provider is down");
+        assertThat(integrationInstanceFacade.disableIntegrationInstanceTriggers(integrationInstanceAId)).isEmpty();
+    }
+
     private String createDisabledTriggerWorkflow() {
         Workflow disabledTriggerWorkflow = workflowService.create(
             DISABLED_TRIGGER_WORKFLOW_DEFINITION, Workflow.Format.JSON, Workflow.SourceType.JDBC);

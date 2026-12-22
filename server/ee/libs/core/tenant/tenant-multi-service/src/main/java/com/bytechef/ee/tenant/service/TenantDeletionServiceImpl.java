@@ -16,6 +16,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
@@ -65,6 +66,11 @@ public class TenantDeletionServiceImpl implements TenantDeletionService {
     }
 
     @Override
+    public List<TenantDeletion> getPendingTeardowns() {
+        return tenantDeletionRepository.findPendingTeardowns();
+    }
+
+    @Override
     public boolean isInactive(@Nullable String tenantId) {
         if (tenantId == null) {
             return false;
@@ -110,6 +116,11 @@ public class TenantDeletionServiceImpl implements TenantDeletionService {
         }
 
         addToSnapshot(tenantId);
+    }
+
+    @Override
+    public void markTornDown(String tenantId) {
+        tenantDeletionRepository.updatePendingTeardownDate(tenantId, Instant.now());
     }
 
     /**

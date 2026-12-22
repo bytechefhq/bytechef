@@ -45,6 +45,14 @@ public class RemoteTriggerLifecycleFacadeClient implements TriggerLifecycleFacad
     }
 
     @Override
+    public void executeTriggerDisableOrThrow(
+        String workflowId, WorkflowExecutionId workflowExecutionId, WorkflowNodeType triggerWorkflowNodeType,
+        Map<String, ?> triggerParameters, Long connectionId) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void executeTriggerEnable(
         String workflowId, WorkflowExecutionId workflowExecutionId, WorkflowNodeType triggerWorkflowNodeType,
         Map<String, ?> triggerParameters, Long connectionId, String webhookUrl, long environmentId) {

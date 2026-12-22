@@ -29,6 +29,16 @@ public interface TriggerLifecycleFacade {
         String workflowId, WorkflowExecutionId workflowExecutionId, WorkflowNodeType triggerWorkflowNodeType,
         Map<String, ?> triggerParameters, Long connectionId);
 
+    /**
+     * Disables the trigger like {@link #executeTriggerDisable}, but reports a failure instead of only logging it. After
+     * a failure the trigger's state is kept, so the call can be repeated.
+     *
+     * @throws RuntimeException if the trigger could not be disabled
+     */
+    void executeTriggerDisableOrThrow(
+        String workflowId, WorkflowExecutionId workflowExecutionId, WorkflowNodeType triggerWorkflowNodeType,
+        Map<String, ?> triggerParameters, Long connectionId);
+
     void executeTriggerEnable(
         String workflowId, WorkflowExecutionId workflowExecutionId, WorkflowNodeType triggerWorkflowNodeType,
         Map<String, ?> triggerParameters, Long connectionId, String webhookUrl, long environmentId);

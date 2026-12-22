@@ -38,6 +38,7 @@ class TenantDeletionRepositoryIntTest {
 
     private static final Instant PURGE_AFTER = Instant.parse("2027-01-31T10:00:00Z");
     private static final Instant REQUESTED_DATE = Instant.parse("2027-01-01T10:00:00Z");
+    private static final Instant TEARDOWN_DATE = Instant.parse("2027-01-01T10:15:00Z");
 
     private JdbcTemplate jdbcTemplate;
 
@@ -62,7 +63,7 @@ class TenantDeletionRepositoryIntTest {
         assertThat(savePendingDeletion("admin")).isTrue();
 
         assertThat(tenantDeletionRepository.findByTenantId("000001")).contains(
-            new TenantDeletion("000001", Status.PENDING_DELETION, "admin", REQUESTED_DATE, PURGE_AFTER));
+            new TenantDeletion("000001", Status.PENDING_DELETION, "admin", REQUESTED_DATE, PURGE_AFTER, null));
         assertThat(tenantDeletionRepository.findByTenantId("000002")).isEmpty();
         assertThat(tenantDeletionRepository.findInactiveTenantIds()).containsExactly("000001");
     }
@@ -98,7 +99,7 @@ class TenantDeletionRepositoryIntTest {
         assertThat(tenantDeletionRepository.findInactiveTenantIds()).isEmpty();
         assertThat(savePendingDeletion("second")).isTrue();
         assertThat(tenantDeletionRepository.findByTenantId("000001")).contains(
-            new TenantDeletion("000001", Status.PENDING_DELETION, "second", REQUESTED_DATE, PURGE_AFTER));
+            new TenantDeletion("000001", Status.PENDING_DELETION, "second", REQUESTED_DATE, PURGE_AFTER, null));
     }
 
     @Test
@@ -110,6 +111,51 @@ class TenantDeletionRepositoryIntTest {
         jdbcTemplate.update("UPDATE public.tenant_deletion SET status = ?", Status.CANCELLED.ordinal());
 
         assertThat(tenantDeletionRepository.updatePendingToPurged("000001")).isFalse();
+    }
+
+    @Test
+    void testFindPendingTeardowns() {
+        savePendingDeletion("admin");
+
+        assertThat(tenantDeletionRepository.findPendingTeardowns())
+            .map(TenantDeletion::tenantId)
+            .containsExactly("000001");
+
+        tenantDeletionRepository.updatePendingTeardownDate("000001", TEARDOWN_DATE);
+
+        assertThat(tenantDeletionRepository.findPendingTeardowns()).isEmpty();
+        assertThat(tenantDeletionRepository.findByTenantId("000001"))
+            .map(TenantDeletion::teardownDate)
+            .contains(TEARDOWN_DATE);
+    }
+
+    @Test
+    void testSavePendingDeletionClearsTeardownDateOfCancelledDeletion() {
+        savePendingDeletion("first");
+
+        tenantDeletionRepository.updatePendingTeardownDate("000001", TEARDOWN_DATE);
+
+        jdbcTemplate.update("UPDATE public.tenant_deletion SET status = ?", Status.CANCELLED.ordinal());
+
+        assertThat(tenantDeletionRepository.findPendingTeardowns()).isEmpty();
+
+        savePendingDeletion("second");
+
+        assertThat(tenantDeletionRepository.findPendingTeardowns()).hasSize(1);
+    }
+
+    @Test
+    void testUpdatePendingTeardownDateOnlyWhilePending() {
+        savePendingDeletion("admin");
+
+        jdbcTemplate.update("UPDATE public.tenant_deletion SET status = ?", Status.CANCELLED.ordinal());
+
+        tenantDeletionRepository.updatePendingTeardownDate("000001", TEARDOWN_DATE);
+
+        TenantDeletion tenantDeletion = tenantDeletionRepository.findByTenantId("000001")
+            .orElseThrow();
+
+        assertThat(tenantDeletion.teardownDate()).isNull();
     }
 
     private boolean savePendingDeletion(String requestedBy) {
