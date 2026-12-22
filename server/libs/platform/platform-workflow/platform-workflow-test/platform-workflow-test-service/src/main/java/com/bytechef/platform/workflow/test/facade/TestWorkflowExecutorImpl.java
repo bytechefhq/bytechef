@@ -138,6 +138,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     private final TaskExecutionService taskExecutionService;
     private final TaskFileStorage taskFileStorage;
     private final TaskStateFacade taskStateFacade;
+    private final Executor testRunExecutor;
     private final TransientTestWorkflows transientTestWorkflows;
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
     private final WorkflowService workflowService;
@@ -151,7 +152,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage, WorkflowService workflowService,
         WorkflowNodeOutputFacade workflowNodeOutputFacade,
         WorkflowTestConfigurationService workflowTestConfigurationService, TaskStateFacade taskStateFacade,
-        TransientTestWorkflows transientTestWorkflows) {
+        Executor testRunExecutor, TransientTestWorkflows transientTestWorkflows) {
 
         this.componentDefinitionService = componentDefinitionService;
         this.contextService = contextService;
@@ -167,6 +168,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         this.taskExecutionService = taskExecutionService;
         this.taskFileStorage = taskFileStorage;
         this.taskStateFacade = taskStateFacade;
+        this.testRunExecutor = testRunExecutor;
         this.transientTestWorkflows = transientTestWorkflows;
         this.workflowService = workflowService;
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
@@ -567,7 +569,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         AtomicBoolean cancelled = new AtomicBoolean();
         AtomicReference<List<Map<String, Object>>> pauseEventsReference = new AtomicReference<>();
 
-        CompletableFuture<WorkflowTestExecutionDTO> runFuture = CompletableFuture.supplyAsync(
+        Supplier<WorkflowTestExecutionDTO> runSupplier =
             () -> TenantContext.callWithTenantId(testRunOwner.tenantId(), () -> {
                 RunEnd runEnd = awaitStreamedRun(jobId, testRunOwner);
 
@@ -582,7 +584,21 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 }
 
                 return new WorkflowTestExecutionDTO(Objects.requireNonNull(runEnd.jobDTO(), "jobDTO"), null);
-            }));
+            });
+
+        CompletableFuture<WorkflowTestExecutionDTO> runFuture;
+
+        try {
+            runFuture = CompletableFuture.supplyAsync(runSupplier, testRunExecutor);
+        } catch (RuntimeException | Error throwable) {
+            cancelled.set(true);
+
+            closeJobStream(jobStream);
+
+            cleanUpRejectedRun(jobId, runSupplier, throwable);
+
+            throw throwable;
+        }
 
         CompletableFuture<WorkflowTestExecutionDTO> loggedRunFuture = runFuture.whenComplete((result, throwable) -> {
             if (throwable != null) {
@@ -631,6 +647,18 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 unregisterListeners(handles);
             }
         });
+    }
+
+    private void cleanUpRejectedRun(
+        long jobId, Supplier<WorkflowTestExecutionDTO> runSupplier, Throwable throwable) {
+
+        try {
+            stop(jobId);
+
+            runSupplier.get();
+        } catch (RuntimeException runtimeException) {
+            throwable.addSuppressed(runtimeException);
+        }
     }
 
     private void closeJobStream(JobStream jobStream) {

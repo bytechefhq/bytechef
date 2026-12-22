@@ -137,7 +137,8 @@ public class WorkflowTestConfiguration {
         SubflowResolver subflowResolver,
         TaskDispatcherDefinitionService taskDispatcherDefinitionService,
         @Qualifier("syncWorkerExecutor") TaskExecutor syncWorkerExecutor,
-        TaskHandlerRegistry taskHandlerRegistry, TransientTestWorkflows transientTestWorkflows,
+        TaskHandlerRegistry taskHandlerRegistry, @Qualifier("testRunExecutor") TaskExecutor testRunExecutor,
+        TransientTestWorkflows transientTestWorkflows,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
 
@@ -179,7 +180,8 @@ public class WorkflowTestConfiguration {
                 taskExecutionService, syncWorkerExecutor, taskHandlerRegistry, taskFileStorage, 300,
                 testWorkflowService),
             taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, testWorkflowService,
-            workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade, transientTestWorkflows);
+            workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade, testRunExecutor,
+            transientTestWorkflows);
     }
 
     private static ApplicationEventPublisher createEventPublisher(MessageBroker messageBroker) {

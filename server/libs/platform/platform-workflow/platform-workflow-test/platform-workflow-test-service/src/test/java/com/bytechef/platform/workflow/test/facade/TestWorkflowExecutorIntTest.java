@@ -85,6 +85,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -1030,6 +1031,52 @@ class TestWorkflowExecutorIntTest {
         secondTaskGate.release();
 
         assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
+    void testRunCompletesWhileMoreRunsWaitThanTheCommonPoolHasThreads() throws InterruptedException {
+        String blockingWorkflowId = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {"name": "first", "type": "testComponent/v1/block", "parameters": {"gate": "first"}}
+                    ]
+                }
+                """);
+
+        int waitingRunCount = ForkJoinPool.getCommonPoolParallelism() + 1;
+
+        CountDownLatch waitingRunsLatch = new CountDownLatch(waitingRunCount);
+
+        for (int index = 0; index < waitingRunCount; index++) {
+            testWorkflowExecutor.executeAsync(
+                blockingWorkflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> new RecordingSseStreamBridge(),
+                (key, future) -> {}, key -> waitingRunsLatch.countDown());
+        }
+
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        testWorkflowExecutor.executeAsync(
+            createWorkflow(getEchoWorkflowDefinition()), Map.of(), null, ENVIRONMENT_ID, key -> {},
+            key -> sseStreamBridge, (key, future) -> {}, key -> whenCompleteLatch.countDown());
+
+        boolean completed = whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        long waitingRuns = waitingRunsLatch.getCount();
+
+        TaskGate taskGate = taskGates.get("first");
+
+        taskGate.release();
+
+        assertThat(waitingRunsLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(waitingRuns).isEqualTo(waitingRunCount);
+        assertThat(completed).isTrue();
+
+        WorkflowTestExecutionDTO result = getResult(sseStreamBridge);
+
+        JobDTO jobDTO = result.job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
     }
 
     @Test
