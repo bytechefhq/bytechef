@@ -67,9 +67,13 @@ const ProjectTemplateDetail = ({source}: ProjectTemplateDetailProps) => {
 
     const projectName = projectTemplate?.project?.name;
 
+    const codeWorkflow = organizationSource && isCodeWorkflowTemplate(projectTemplate?.workflows ?? []);
+
+    const createdProjectName = codeWorkflow ? undefined : projectName;
+
     const {currentWorkspaceName, importPending, importProjectTemplate, importRefusal} = useProjectTemplateImport({
         contents: projectTemplate?.contents,
-        projectName,
+        projectName: createdProjectName,
         source,
         templateId,
         workflowCount: projectTemplate?.workflows.length ?? 0,
@@ -155,8 +159,8 @@ const ProjectTemplateDetail = ({source}: ProjectTemplateDetailProps) => {
         return [...requiredConnectionsByComponentName.values()];
     }, [projectTemplate, workspaceConnections]);
 
-    const existingProjectCount = projectName
-        ? (workspaceProjects?.filter((project) => project.name === projectName).length ?? 0)
+    const existingProjectCount = createdProjectName
+        ? (workspaceProjects?.filter((project) => project.name === createdProjectName).length ?? 0)
         : 0;
 
     const environmentName = environments.find((environment) => environment.id === currentEnvironmentId)?.name;
@@ -196,8 +200,6 @@ const ProjectTemplateDetail = ({source}: ProjectTemplateDetailProps) => {
     }
 
     const {contents} = projectTemplate;
-
-    const codeWorkflow = organizationSource && isCodeWorkflowTemplate(projectTemplate.workflows);
 
     return (
         <div className="flex size-full flex-col overflow-y-auto bg-surface-main md:overflow-hidden">
