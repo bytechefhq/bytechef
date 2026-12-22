@@ -251,6 +251,23 @@ class AiAgentTestApiControllerIntTest {
     }
 
     @Test
+    void testUndeliveredLastEventOfAStoppedRunIsNotLoggedAsAWarning(CapturedOutput capturedOutput) throws Exception {
+        TestStream testStream = startRun();
+
+        AiAgentTestStreamBridge streamBridge = (AiAgentTestStreamBridge) testStream.sseStreamBridge();
+
+        streamBridge.completeEmitter();
+
+        performStop(TEST_ID);
+
+        testStream.send(createEvent("error", "cancelled"));
+
+        sendToClosedStream(createResultEvent(Job.Status.STOPPED, null));
+
+        assertThat(capturedOutput.getAll()).doesNotContainPattern("WARN .*Failed to send SSE");
+    }
+
+    @Test
     void testStoppedJobSendsAborted() throws Exception {
         assertThat(runToTheEnd(createResultEvent(Job.Status.STOPPED, null)))
             .containsExactly(createStartSseEvent(), new SseEvent("error", "Aborted"));
