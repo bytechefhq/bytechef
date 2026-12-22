@@ -497,6 +497,51 @@ class TestWorkflowExecutorTest {
     }
 
     @Test
+    void testStopThatMissesAResumeWhichFailsDeletesTheRun() {
+        putPausedTestRun();
+
+        CountDownLatch resumingLatch = new CountDownLatch(1);
+        CountDownLatch releaseLatch = new CountDownLatch(1);
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(createSuspendedJob()));
+        when(jobSyncExecutor.resumeJob(eq(JOB_ID), any())).thenAnswer(invocation -> {
+            resumingLatch.countDown();
+
+            awaitLatch(releaseLatch);
+
+            throw new IllegalStateException("Resume failed");
+        });
+
+        PausedTestRuns pausedTestRuns = spyPausedTestRuns();
+
+        doAnswer(invocation -> {
+            CompletableFuture<TestRunResumeOutcome> resumeFuture = CompletableFuture.supplyAsync(
+                () -> resume(key -> payload -> {}), new SimpleAsyncTaskExecutor("resume-"));
+
+            awaitLatch(resumingLatch);
+
+            Object discarded = invocation.callRealMethod();
+
+            releaseLatch.countDown();
+
+            assertThat(resumeFuture)
+                .failsWithin(Duration.ofSeconds(10))
+                .withThrowableThat()
+                .havingRootCause()
+                .withMessage("Resume failed");
+
+            return discarded;
+        }).doCallRealMethod()
+            .when(pausedTestRuns)
+            .discard(JOB_ID);
+
+        testWorkflowExecutor.stop(JOB_ID);
+
+        assertThat(pausedTestRuns.peek(JOB_ID)).isEmpty();
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
+    }
+
+    @Test
     void testStopOfARunThatIsNotPausedStopsTheJob() {
         testWorkflowExecutor.stop(JOB_ID);
 

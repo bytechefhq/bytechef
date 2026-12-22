@@ -428,7 +428,14 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
     @Override
     public void stop(long jobId) {
-        requestStop(jobId);
+        if (!requestStop(jobId)) {
+            if (pausedTestRuns.discard(jobId)) {
+                return;
+            }
+
+            requestStop(jobId);
+        }
+
         stopRun(jobId);
     }
 
@@ -700,14 +707,16 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         return future;
     }
 
-    private void requestStop(long jobId) {
-        activeTestRuns.computeIfPresent(
+    private boolean requestStop(long jobId) {
+        AtomicBoolean activeCancelled = activeTestRuns.computeIfPresent(
             TenantCacheKeyUtils.getKey(jobId),
             (key, cancelled) -> {
                 cancelled.set(true);
 
                 return cancelled;
             });
+
+        return activeCancelled != null;
     }
 
     private void stopRun(long jobId) {
