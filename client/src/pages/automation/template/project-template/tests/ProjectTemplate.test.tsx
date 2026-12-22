@@ -1,4 +1,5 @@
 import {TemplateSource} from '@/shared/middleware/graphql';
+import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -13,6 +14,7 @@ const hoisted = vi.hoisted(() => ({
     isTenantAdmin: true,
     mutate: vi.fn(),
     navigate: vi.fn(),
+    queryResult: undefined as Record<string, unknown> | undefined,
     toast: vi.fn(),
     useProjectTemplateQuery: vi.fn(),
     workflowCount: 2,
@@ -69,44 +71,47 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
         isPending: hoisted.isPending,
         mutate: hoisted.mutate.mockImplementation(() => options.onSuccess({importProjectTemplate: '42'})),
     }),
-    useProjectTemplateQuery: hoisted.useProjectTemplateQuery.mockImplementation(() => ({
-        data: {
-            projectTemplate: {
-                components: [
-                    {key: 'workflow-1', value: []},
-                    {key: 'workflow-2', value: []},
-                ],
-                contents: hoisted.contents,
-                description: 'Template description',
-                project: {name: 'Template Project'},
-                workflows: [
-                    {
-                        id: 'workflow-1',
-                        label: 'First Workflow',
-                        workflow: {
-                            description: null,
-                            label: 'First Workflow',
-                            tasks: [
-                                {
+    useProjectTemplateQuery: hoisted.useProjectTemplateQuery.mockImplementation(
+        () =>
+            hoisted.queryResult ?? {
+                data: {
+                    projectTemplate: {
+                        components: [
+                            {key: 'workflow-1', value: []},
+                            {key: 'workflow-2', value: []},
+                        ],
+                        contents: hoisted.contents,
+                        description: 'Template description',
+                        project: {name: 'Template Project'},
+                        workflows: [
+                            {
+                                id: 'workflow-1',
+                                label: 'First Workflow',
+                                workflow: {
                                     description: null,
-                                    label: 'Log it',
-                                    name: 'logger_1',
-                                    node: null,
-                                    type: 'logger/v1/info',
+                                    label: 'First Workflow',
+                                    tasks: [
+                                        {
+                                            description: null,
+                                            label: 'Log it',
+                                            name: 'logger_1',
+                                            node: null,
+                                            type: 'logger/v1/info',
+                                        },
+                                    ],
+                                    triggers: [],
                                 },
-                            ],
-                            triggers: [],
-                        },
+                            },
+                            {
+                                id: 'workflow-2',
+                                label: 'Second Workflow',
+                                workflow: {description: null, label: 'Second Workflow', tasks: [], triggers: []},
+                            },
+                        ].slice(0, hoisted.workflowCount),
                     },
-                    {
-                        id: 'workflow-2',
-                        label: 'Second Workflow',
-                        workflow: {description: null, label: 'Second Workflow', tasks: [], triggers: []},
-                    },
-                ].slice(0, hoisted.workflowCount),
-            },
-        },
-    })),
+                },
+            }
+    ),
 }));
 
 const renderProjectTemplate = (source = TemplateSource.Prebuilt) =>
@@ -123,6 +128,7 @@ describe('ProjectTemplate', () => {
         hoisted.contents = [];
         hoisted.isPending = false;
         hoisted.isTenantAdmin = true;
+        hoisted.queryResult = undefined;
         hoisted.workflowCount = 2;
         hoisted.workspaces = [{id: 7, name: 'Marketing Ops'}];
     });
@@ -219,6 +225,59 @@ describe('ProjectTemplate', () => {
 
         expect(screen.getByRole('button', {name: 'Import now'})).toBeDisabled();
         expect(screen.getByText('Importing this template currently needs an organization admin.')).toBeInTheDocument();
+    });
+
+    it.each([
+        {isLoading: true, isTenantAdmin: true},
+        {isLoading: false, isTenantAdmin: true},
+        {isLoading: true, isTenantAdmin: false},
+    ])(
+        'should announce that the template is loading and offer no import: $isLoading, $isTenantAdmin',
+        ({isLoading, isTenantAdmin}) => {
+            hoisted.isTenantAdmin = isTenantAdmin;
+            hoisted.queryResult = {data: undefined, isLoading, isPending: true};
+
+            renderProjectTemplate(TemplateSource.Shared);
+
+            expect(screen.getByRole('status')).toHaveTextContent('Loading template');
+            expect(screen.queryByText('Template not found')).not.toBeInTheDocument();
+            expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        }
+    );
+
+    it.each([{isTenantAdmin: true}, {isTenantAdmin: false}])(
+        'should offer a retry and no import when the template fails to load: $isTenantAdmin',
+        async ({isTenantAdmin}) => {
+            const refetch = vi.fn();
+
+            hoisted.isTenantAdmin = isTenantAdmin;
+            hoisted.queryResult = {
+                data: undefined,
+                error: new GraphQLResponseError('Shared project not found'),
+                isError: true,
+                refetch,
+            };
+
+            renderProjectTemplate(TemplateSource.Shared);
+
+            expect(screen.getByText("Couldn't load this template")).toBeInTheDocument();
+            expect(screen.getByText('Shared project not found')).toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Import now'})).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
+
+            expect(refetch).toHaveBeenCalledTimes(1);
+        }
+    );
+
+    it('should say the template was not found when the server returns none', () => {
+        hoisted.queryResult = {data: {projectTemplate: null}};
+
+        renderProjectTemplate(TemplateSource.Shared);
+
+        expect(screen.getByText('Template not found')).toBeInTheDocument();
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'Back to Projects'})).toHaveAttribute('href', '/automation/projects');
     });
 
     it('should preview the first workflow of the template by default', () => {
