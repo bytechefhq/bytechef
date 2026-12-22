@@ -30,6 +30,12 @@ export function AppSidebarModeSelect({currentMode, showModes = true}: AppSidebar
 
     const navigate = useNavigate();
 
+    const approvalTasksVisible = currentMode === PlatformType.AUTOMATION;
+
+    if (!showModes && !approvalTasksVisible) {
+        return <AppSidebarLogo />;
+    }
+
     const handleModeSelect = (type: PlatformType) => {
         if (type === currentMode) {
             return;
@@ -88,7 +94,7 @@ export function AppSidebarModeSelect({currentMode, showModes = true}: AppSidebar
                     </>
                 )}
 
-                {currentMode === PlatformType.AUTOMATION && (
+                {approvalTasksVisible && (
                     <>
                         {showModes && <DropdownMenuSeparator />}
 
