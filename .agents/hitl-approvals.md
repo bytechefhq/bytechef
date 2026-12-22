@@ -40,10 +40,20 @@ Tasks inbox section). Load-bearing pieces:
     using its saved `resumed` sample output; `approval/` and `aiAgent/` steps ignore theirs.
   - The map names the configured channels, so the card can say where a deployed run sends the request. Channels marked
     `fallback` are left out unless every channel is one.
+  - The map also carries the form `inputs`, so the card renders `ApprovalForm` from it instead of fetching the form.
+    `TestWorkflowExecutorImpl` checks an answer with `ApprovalFormInputs`, as a deployed run does. An approval with a
+    missing or invalid input answers 400 (`INVALID_APPROVAL_INPUT`) and the run stays paused.
   - Rule-raised approvals never pause a test run. A tool behind both a gate and an Agent Rule pauses at the gate and,
     after Approve, gets the rule's `EDITOR_ENVIRONMENT_RESULT` (`RuleEnforcingToolCallback`).
-  - The tools of a subagent or of an agent called as a tool do not pause. Neither do the steps and tools of a workflow
-    or agent that a `subflow` or `callAiAgent` step calls: `SubflowChildJobLauncher` leaves the flag off the child job.
+  - A workflow or agent that a `subflow` or `callAiAgent` step calls pauses the whole run, at any depth.
+    `SubflowChildJobLauncher` keeps the flag on the child job and adds `TEST_RUN_ROOT_JOB_ID`. The root job stays
+    STARTED: `JobSyncExecutor` ends its wait with `AwaitedJob.pausedChildJob`, which it looks up in the job tree.
+    The events and endpoints use the root's job id, `resumeId` is the child's, and `workflowLabel` names the called
+    workflow. Several paused jobs are answered one after the other. The other branches keep working while a card
+    waits. When the run ends meanwhile, answering the card returns 410.
+  - The tools of a subagent, of an agent called as a tool and of a workflow called as a tool do not pause.
+  - A stop of an editor test run also stops the called workflows that still work and the other branches of a paused
+    job.
   - `askUserQuestion` also asks when the test runs the non-streaming `aiAgent/v1/chat`. A deployed run of that action
     has no event transport, so there the tool tells the model that nobody can answer.
 - **The suspend is recorded when it happens.** `SuspendTaskCompletionHandler` writes the whole `Suspend`
