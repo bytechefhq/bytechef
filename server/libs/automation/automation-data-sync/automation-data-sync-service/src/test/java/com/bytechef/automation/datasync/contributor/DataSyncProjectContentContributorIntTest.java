@@ -141,8 +141,9 @@ class DataSyncProjectContentContributorIntTest {
     }
 
     @Test
-    void testImportWorkspaceScope() {
-        assertThat(dataSyncContentContributor.getImportWorkspaceScope()).isEqualTo("DATA_SYNC_CREATE");
+    void testImportWorkspaceScopes() {
+        assertThat(dataSyncContentContributor.getImportWorkspaceScopes())
+            .containsExactlyInAnyOrder("DATA_SYNC_CREATE", "WORKFLOW_CREATE");
     }
 
     @Test

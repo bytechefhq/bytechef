@@ -17,7 +17,7 @@
 package com.bytechef.automation.configuration.contributor;
 
 import java.util.Map;
-import org.jspecify.annotations.Nullable;
+import java.util.Set;
 
 /**
  * @author Ivica Cardic
@@ -30,10 +30,7 @@ public interface ProjectContentContributor {
 
     Map<String, byte[]> exportProjectContent(long projectId, int projectVersion);
 
-    @Nullable
-    default String getImportWorkspaceScope() {
-        return null;
-    }
+    Set<String> getImportWorkspaceScopes();
 
     void importProjectContent(long projectId, long workspaceId, Map<String, byte[]> files);
 

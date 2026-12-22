@@ -86,6 +86,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -2040,6 +2041,14 @@ public class ProjectFacadeIntTest {
                 Map.of("project.json", "{\"name\":\"Workflows\"}", "workflow-1.json", "\"{\\\"tasks\\\":[]}\""));
         }
 
+        @Test
+        void testImportProjectTemplateMissingSecondContributorScopeCreatesNothing() {
+            when(permissionService.hasWorkspaceScope(workspace.getId(), "AGENT_CREATE")).thenReturn(true);
+
+            assertImportDeniedWithoutScope(
+                "WORKFLOW_CREATE", Map.of("project.json", "{\"name\":\"Content\"}", "test-content/first.json", "{}"));
+        }
+
         private void assertImportDeniedWithoutScope(String scope, Map<String, String> entries) {
             when(preBuiltTemplateService.getPrebuiltTemplateData(any(String.class)))
                 .thenReturn(createTemplateZip(entries));
@@ -2047,6 +2056,8 @@ public class ProjectFacadeIntTest {
                 .thenReturn(true);
 
             long projectCount = projectRepository.count();
+
+            RecordingDeleteListenerConfiguration.IMPORTED_CONTENT.clear();
 
             assertThatThrownBy(
                 () -> projectFacade.importProjectTemplate("any-id", workspace.getId(), TemplateSource.PREBUILT))
@@ -2056,6 +2067,7 @@ public class ProjectFacadeIntTest {
                     .hasMessage("This import needs the " + scope + " permission in the target workspace");
 
             assertThat(projectRepository.count()).isEqualTo(projectCount);
+            assertThat(RecordingDeleteListenerConfiguration.IMPORTED_CONTENT).isEmpty();
 
             verify(permissionService).hasWorkspaceScope(workspace.getId(), scope);
         }
@@ -2256,8 +2268,8 @@ public class ProjectFacadeIntTest {
                 }
 
                 @Override
-                public String getImportWorkspaceScope() {
-                    return "AGENT_CREATE";
+                public Set<String> getImportWorkspaceScopes() {
+                    return Set.of("AGENT_CREATE", "WORKFLOW_CREATE");
                 }
 
                 @Override

@@ -89,6 +89,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
@@ -1045,19 +1046,23 @@ public class ProjectFacadeImpl implements ProjectFacade {
     }
 
     private void checkImportScopes(TemplateFiles templateFiles, long workspaceId) {
+        Set<String> scopes = new TreeSet<>();
+
         if (!templateFiles.workflowJsons.isEmpty()) {
-            checkImportScope(workspaceId, "WORKFLOW_CREATE");
+            scopes.add("WORKFLOW_CREATE");
         }
 
         for (ProjectContentContributor projectContentContributor : projectContentContributors) {
-            String scope = projectContentContributor.getImportWorkspaceScope();
-
             Map<String, byte[]> contentFiles = getContentFiles(
                 templateFiles.contentFiles, projectContentContributor.getContentDirectory());
 
-            if (scope != null && !contentFiles.isEmpty()) {
-                checkImportScope(workspaceId, scope);
+            if (!contentFiles.isEmpty()) {
+                scopes.addAll(projectContentContributor.getImportWorkspaceScopes());
             }
+        }
+
+        for (String scope : scopes) {
+            checkImportScope(workspaceId, scope);
         }
     }
 
