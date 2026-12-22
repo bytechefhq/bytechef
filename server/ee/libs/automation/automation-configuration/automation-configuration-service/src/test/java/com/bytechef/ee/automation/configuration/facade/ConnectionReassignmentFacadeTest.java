@@ -88,7 +88,7 @@ class ConnectionReassignmentFacadeTest {
 
         connectionReassignmentFacade = new ConnectionReassignmentFacadeImpl(connectionService, meterRegistryProvider,
             projectDeploymentWorkflowService,
-            userService, workflowService, workspaceConnectionService, workspaceUserService);
+            userService, workflowService, workspaceConnectionService, workspaceUserService, null);
 
         lenient().when(workspaceUserService.isWorkspaceMember(anyLong(), anyLong()))
             .thenReturn(true);

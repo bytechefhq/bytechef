@@ -18,6 +18,7 @@ import com.bytechef.ee.automation.configuration.audit.ConnectionAuditEvents;
 import com.bytechef.ee.automation.configuration.audit.ConnectionAuditMapper;
 import com.bytechef.ee.automation.configuration.dto.BulkReassignResultDTO;
 import com.bytechef.ee.automation.configuration.dto.BulkReassignResultDTO.BulkReassignFailureDTO;
+import com.bytechef.ee.automation.configuration.dto.MarkPendingOutcome;
 import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -37,10 +38,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -62,32 +63,11 @@ public class ConnectionReassignmentFacadeImpl implements ConnectionReassignmentF
     private final ConnectionService connectionService;
     private final MeterRegistry meterRegistry;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
+    private final @Nullable ConnectionReassignmentFacade self;
     private final UserService userService;
     private final WorkflowService workflowService;
     private final WorkspaceConnectionService workspaceConnectionService;
     private final WorkspaceUserService workspaceUserService;
-
-    // Self-reference via the interface so AOP advice (@Transactional propagation for the per-row
-    // REQUIRES_NEW worker) fires on internal re-entry (bulk mark-pending → markSingleConnectionPendingReassignment).
-    // @Lazy breaks the circular dependency Spring would otherwise refuse.
-    @Lazy
-    @Autowired
-    private ConnectionReassignmentFacade self;
-
-    /**
-     * Returns the AOP-proxied self-reference. Falls back to {@code this} so unit tests that construct the impl directly
-     * (without Spring) still exercise the bulk loop — note: proxy-driven tx propagation will NOT fire in that case, so
-     * any test that needs the per-row {@code REQUIRES_NEW} boundary must wire a real proxy via setSelf() or use
-     * Spring's test context.
-     */
-    private ConnectionReassignmentFacade self() {
-        return self != null ? self : this;
-    }
-
-    /** Package-private for test wiring. */
-    void setSelf(ConnectionReassignmentFacade self) {
-        this.self = self;
-    }
 
     @SuppressFBWarnings({
         "CT_CONSTRUCTOR_THROW", "EI", "EI2"
@@ -96,11 +76,12 @@ public class ConnectionReassignmentFacadeImpl implements ConnectionReassignmentF
         ObjectProvider<MeterRegistry> meterRegistryProvider,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, UserService userService,
         WorkflowService workflowService, WorkspaceConnectionService workspaceConnectionService,
-        WorkspaceUserService workspaceUserService) {
+        WorkspaceUserService workspaceUserService, @Lazy @Nullable ConnectionReassignmentFacade self) {
 
         this.connectionService = connectionService;
         this.meterRegistry = meterRegistryProvider.getIfAvailable();
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
+        this.self = self;
         this.userService = userService;
         this.workflowService = workflowService;
         this.workspaceConnectionService = workspaceConnectionService;
@@ -396,5 +377,9 @@ public class ConnectionReassignmentFacadeImpl implements ConnectionReassignmentF
                     .distinct()
                     .toList()))
             .toList();
+    }
+
+    private ConnectionReassignmentFacade self() {
+        return self == null ? this : self;
     }
 }

@@ -26,9 +26,11 @@ import com.bytechef.automation.ai.agent.domain.AiAgentElement;
 import com.bytechef.automation.ai.agent.repository.AiAgentChannelRepository;
 import com.bytechef.automation.ai.agent.repository.AiAgentElementRepository;
 import com.bytechef.automation.ai.agent.repository.AiAgentRepository;
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
 import com.bytechef.automation.configuration.service.CurrentUserResolver;
 import com.bytechef.automation.configuration.service.PermissionServiceImpl;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.UUID;
@@ -143,8 +145,9 @@ class AiAgentOwnershipResolverIntTest {
         securityContext.setAuthentication(new UsernamePasswordAuthenticationToken("user", null, List.of()));
 
         PermissionServiceImpl permissionService = new PermissionServiceImpl(
-            mock(CurrentUserResolver.class),
-            List.of(aiAgentOwnershipResolver, aiAgentChannelOwnershipResolver, aiAgentElementOwnershipResolver));
+            mock(CurrentUserResolver.class), mock(ProjectRepository.class),
+            List.of(aiAgentOwnershipResolver, aiAgentChannelOwnershipResolver, aiAgentElementOwnershipResolver),
+            List.of(), mock(ResourceVisibilityResolver.class));
 
         AiAgent ownedAgent = saveAgent(CALLER_WORKSPACE_ID);
         AiAgent workspacelessAgent = saveAgent(null);

@@ -154,6 +154,13 @@ public final class GrantingPermissionService implements PermissionService {
     }
 
     @Override
+    public boolean hasResourceScopeIfProjectWorkflow(
+        String workflowId, Serializable id, String resourceType, String scope) {
+
+        return true;
+    }
+
+    @Override
     public boolean hasWorkflowScopeIfProjectWorkflow(String workflowId, String scope, Environment environment) {
         return true;
     }
