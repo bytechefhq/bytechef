@@ -64,10 +64,11 @@ the workflow with `getWorkflow`.
 
 Pick one read, by what you need:
 
-- **The whole definition** (`getWorkflow` with only the id): when you are about to change the workflow,
-  or need the parameters of most of its nodes. One such read covers both, so do not read an outline first.
+- **The whole definition** (`getWorkflow` with only the id): when you are about to add, remove, move or
+  rename nodes, or need the parameters of most of them. One such read covers both, so do not read an
+  outline first.
 - **Some nodes** (`nodeNames`): when you need the parameters of a few nodes. It returns those nodes in
   full, a dispatcher with every task nested in it, together with the outline.
 - **The outline** (`view: "OUTLINE"`): when you need only the structure, the node names or the errors.
-  One line per node with its name and type; `!` marks an error, `?` a warning. If it ends with "not
-  checked for errors", call `checkWorkflow` with an `environment` when the errors matter.
+  One line per node with its name, type and, in quotes, the label the user sees in the editor; `!` marks an
+  error, `?` a warning. Tools take the name, not the label. If it ends with "not checked for errors", call `checkWorkflow` with an `environment` when the errors matter.
