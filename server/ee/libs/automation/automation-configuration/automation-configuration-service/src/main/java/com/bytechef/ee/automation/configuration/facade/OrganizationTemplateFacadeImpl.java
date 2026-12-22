@@ -44,6 +44,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -200,7 +201,7 @@ public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacad
     public void unpublishOrganizationTemplate(String uuid) {
         OrganizationTemplate organizationTemplate = findOrganizationTemplate(uuid);
 
-        organizationTemplateService.delete(organizationTemplate.getId());
+        changeOrganizationTemplate(() -> organizationTemplateService.delete(organizationTemplate.getId()));
     }
 
     @Override
@@ -213,7 +214,17 @@ public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacad
 
         OrganizationTemplate organizationTemplate = findOrganizationTemplate(uuid);
 
-        organizationTemplateService.updateDetails(organizationTemplate.getId(), name, description, categories);
+        updateDetails(organizationTemplate, name, description, categories);
+    }
+
+    private static void changeOrganizationTemplate(Runnable change) {
+        try {
+            change.run();
+        } catch (OptimisticLockingFailureException optimisticLockingFailureException) {
+            throw new ConfigurationException(
+                "Someone else has just changed or unpublished this template. Reload the page and try again",
+                optimisticLockingFailureException, OrganizationTemplateErrorType.CHANGED_CONCURRENTLY);
+        }
     }
 
     private Optional<PublishRefusal> checkPublishable(
@@ -427,7 +438,7 @@ public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacad
 
         replaceSnapshot(organizationTemplate, projectVersion, templateArchiveDTO);
 
-        organizationTemplateService.updateDetails(organizationTemplate.getId(), name, description, categories);
+        updateDetails(organizationTemplate, name, description, categories);
 
         return String.valueOf(organizationTemplate.getUuid());
     }
@@ -435,9 +446,10 @@ public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacad
     private void replaceSnapshot(
         OrganizationTemplate organizationTemplate, int projectVersion, TemplateArchiveDTO templateArchiveDTO) {
 
-        organizationTemplateService.replaceSnapshot(
-            organizationTemplate.getId(), templateArchiveDTO.data(), projectVersion,
-            templateArchiveDTO.componentNames(), templateArchiveDTO.workflowCount());
+        changeOrganizationTemplate(
+            () -> organizationTemplateService.replaceSnapshot(
+                organizationTemplate.getId(), templateArchiveDTO.data(), projectVersion,
+                templateArchiveDTO.componentNames(), templateArchiveDTO.workflowCount()));
     }
 
     private static ConfigurationException toConfigurationException(PublishRefusal publishRefusal) {
@@ -517,6 +529,14 @@ public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacad
         } catch (IllegalArgumentException illegalArgumentException) {
             return Optional.empty();
         }
+    }
+
+    private void updateDetails(
+        OrganizationTemplate organizationTemplate, String name, String description, List<String> categories) {
+
+        changeOrganizationTemplate(
+            () -> organizationTemplateService.updateDetails(
+                organizationTemplate.getId(), name, description, categories));
     }
 
     private static void validateDetails(String name, String description) {

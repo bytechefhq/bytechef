@@ -154,6 +154,8 @@ class OrganizationTemplateFacadeIntTest {
 
     private static final String ADMIN_LOGIN = "admin";
     private static final List<String> CATEGORIES = List.of("sales", "ai");
+    private static final String CHANGED_MEANWHILE =
+        "Someone else has just changed or unpublished this template. Reload the page and try again";
     private static final String DESCRIPTION = "Routes new leads";
     private static final String NAME = "Lead routing template";
     private static final String NOT_IN_LAST_PUBLISHED_VERSION =
@@ -581,41 +583,60 @@ class OrganizationTemplateFacadeIntTest {
     void testPublishSameNewSourceConcurrentlyRefusesTheSecond() throws Exception {
         Source source = createPublishedSource();
 
-        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
-        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
-
-        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
-            Future<Throwable> future = transactionTemplate.execute(transactionStatus -> {
-                publishWorkflow(source);
-
-                Future<Throwable> secondPublish = executorService.submit(() -> {
-                    authenticate(AuthorityConstants.ADMIN);
-
-                    try {
-                        publishWorkflow(source);
-
-                        return null;
-                    } catch (RuntimeException exception) {
-                        return exception;
-                    } finally {
-                        SecurityContextHolder.clearContext();
-                    }
-                });
-
-                waitForBlockedTransaction(jdbcTemplate);
-
-                return secondPublish;
-            });
-
-            assertThat(Objects.requireNonNull(future)
-                .get(30, TimeUnit.SECONDS))
-                    .isInstanceOf(ConfigurationException.class)
-                    .hasMessage(
-                        "Someone else has just published this source as a template. Reload the page and publish " +
-                            "again to replace it");
-        }
+        assertThat(getConcurrentFailure(() -> publishWorkflow(source), () -> publishWorkflow(source)))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage(
+                "Someone else has just published this source as a template. Reload the page and publish " +
+                    "again to replace it");
 
         assertThat(organizationTemplateRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    void testChangeSameTemplateConcurrentlyRefusesTheSecond() throws Exception {
+        Source source = createPublishedSource();
+
+        String uuid = publishWorkflow(source);
+
+        Map<String, Runnable> secondChanges = Map.of(
+            "publish", () -> publishWorkflow(source),
+            "republish", () -> organizationTemplateFacade.republishOrganizationTemplate(uuid),
+            "unpublish", () -> organizationTemplateFacade.unpublishOrganizationTemplate(uuid),
+            "update", () -> organizationTemplateFacade.updateOrganizationTemplate(
+                uuid, "Second", DESCRIPTION, CATEGORIES));
+
+        for (Map.Entry<String, Runnable> entry : secondChanges.entrySet()) {
+            String name = "First before " + entry.getKey();
+
+            Throwable failure = getConcurrentFailure(
+                () -> organizationTemplateFacade.updateOrganizationTemplate(uuid, name, DESCRIPTION, CATEGORIES),
+                entry.getValue());
+
+            assertThat(failure)
+                .as(entry.getKey())
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage(CHANGED_MEANWHILE);
+
+            assertThat(getSingleOrganizationTemplate().getName()).isEqualTo(name);
+            assertThat(fetchContent(uuid, TemplateType.WORKFLOW)).isPresent();
+        }
+    }
+
+    @Test
+    void testChangeTemplateUnpublishedMeanwhileRefused() throws Exception {
+        Source source = createPublishedSource();
+
+        String uuid = publishWorkflow(source);
+
+        Throwable failure = getConcurrentFailure(
+            () -> organizationTemplateFacade.unpublishOrganizationTemplate(uuid),
+            () -> organizationTemplateFacade.republishOrganizationTemplate(uuid));
+
+        assertThat(failure)
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage(CHANGED_MEANWHILE);
+
+        assertThat(organizationTemplateRepository.findAll()).isEmpty();
     }
 
     @Test
@@ -1147,6 +1168,38 @@ class OrganizationTemplateFacadeIntTest {
         return JsonUtils.readMap(workflow.getDefinition());
     }
 
+    private Throwable getConcurrentFailure(Runnable firstChange, Runnable secondChange) throws Exception {
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            Future<Throwable> future = transactionTemplate.execute(transactionStatus -> {
+                firstChange.run();
+
+                Future<Throwable> secondFailure = executorService.submit(() -> {
+                    authenticate(AuthorityConstants.ADMIN);
+
+                    try {
+                        secondChange.run();
+
+                        return null;
+                    } catch (RuntimeException exception) {
+                        return exception;
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
+                });
+
+                waitForBlockedTransaction(jdbcTemplate);
+
+                return secondFailure;
+            });
+
+            return Objects.requireNonNull(future)
+                .get(30, TimeUnit.SECONDS);
+        }
+    }
+
     private ProjectWorkflow getDraftProjectWorkflow(Source source) {
         return projectWorkflowService.getLastProjectWorkflow(source.projectId(), source.workflowUuid());
     }
@@ -1225,7 +1278,7 @@ class OrganizationTemplateFacadeIntTest {
             Thread.onSpinWait();
         }
 
-        throw new IllegalStateException("The second publish did not wait for the first one");
+        throw new IllegalStateException("The second change did not wait for the first one");
     }
 
     private record InvalidDetails(String name, String description, String message) {
