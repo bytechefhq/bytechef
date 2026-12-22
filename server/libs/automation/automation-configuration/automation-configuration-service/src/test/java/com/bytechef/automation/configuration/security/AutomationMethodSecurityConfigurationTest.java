@@ -539,6 +539,10 @@ class AutomationMethodSecurityConfigurationTest {
             "embedded-v1:McpIntegrationInstanceWorkflowApiController#enableFrontendMcpIntegrationInstanceWorkflow",
             EMBEDDED_PRINCIPAL_SCOPED),
         Map.entry(
+            "EnvironmentPromotionGraphQlController#linkEnvironmentPromotionTarget",
+            "EnvironmentPromotionFacadeImpl hands the call to the contributor of the resource type, and every "
+                + "contributor that supports linking gates its link method"),
+        Map.entry(
             "EnvironmentPromotionGraphQlController#promoteToEnvironment",
             "EnvironmentPromotionFacadeImpl hands the call to the contributor of the resource type, and every "
                 + "contributor gates its preview and promote methods"),
