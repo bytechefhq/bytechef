@@ -68,7 +68,7 @@ beforeEach(() => {
     hoisted.storeState.pathname = '/automation';
 
     featureFlagsStore.setState({featureFlags: {}});
-    useNewLayoutStore.setState({enabled: false});
+    useNewLayoutStore.setState({enabled: false, optedOut: false});
 });
 
 describe('useCommandContext', () => {
@@ -117,6 +117,18 @@ describe('useCommandContext', () => {
         act(() => useNewLayoutStore.setState({enabled: true}));
 
         expect(result.current.isFeatureEnabled(NEW_LAYOUT_FEATURE_FLAG)).toBe(true);
+    });
+
+    it('reports the new layout as disabled when the user switched back to the old one', () => {
+        hoisted.storeState.localFeatureFlags = {[NEW_LAYOUT_FEATURE_FLAG]: true};
+
+        const {result} = renderHook(() => useCommandContext());
+
+        expect(result.current.isFeatureEnabled(NEW_LAYOUT_FEATURE_FLAG)).toBe(true);
+
+        act(() => useNewLayoutStore.getState().setEnabled(false));
+
+        expect(result.current.isFeatureEnabled(NEW_LAYOUT_FEATURE_FLAG)).toBe(false);
     });
 
     it('exposes feature flags through a stable accessor that reads live state', () => {

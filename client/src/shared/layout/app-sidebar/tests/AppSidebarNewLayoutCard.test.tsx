@@ -27,7 +27,7 @@ describe('AppSidebarNewLayoutCard', () => {
     beforeEach(() => {
         applicationInfoStore.setState({featureFlags: {}});
         featureFlagsStore.setState({featureFlags: {[NEW_LAYOUT_FEATURE_FLAG]: false}, loadingFlags: {}});
-        useNewLayoutStore.setState({cardDismissed: false, enabled: false});
+        useNewLayoutStore.setState({cardDismissed: false, enabled: false, optedOut: false});
     });
 
     it('turns the new layout on, remembers it and hides the card', async () => {

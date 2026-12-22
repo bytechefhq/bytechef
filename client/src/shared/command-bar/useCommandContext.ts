@@ -5,10 +5,11 @@ import {resolvePlatformMode} from '@/shared/navigation/platformMode';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {featureFlagsStore, useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
-import {NEW_LAYOUT_FEATURE_FLAG, useNewLayoutStore} from '@/shared/stores/useNewLayoutStore';
+import {applyNewLayoutChoice, useNewLayoutStore} from '@/shared/stores/useNewLayoutStore';
 import {useCallback, useMemo, useRef} from 'react';
 import {useLocation} from 'react-router-dom';
 import {useStore} from 'zustand';
+import {useShallow} from 'zustand/react/shallow';
 
 export function useCommandContext(): CommandContextI {
     const featureFlagsRef = useRef<((featureFlag: string) => boolean) | undefined>(undefined);
@@ -19,7 +20,9 @@ export function useCommandContext(): CommandContextI {
     const knowledgeBaseEnabled = useApplicationInfoStore((state) => state.ai.knowledgeBase.enabled);
     const localFeatureFlags = useApplicationInfoStore((state) => state.featureFlags);
     const resolvedFeatureFlags = useStore(featureFlagsStore, (state) => state.featureFlags);
-    const newLayoutEnabled = useNewLayoutStore((state) => state.enabled);
+    const newLayoutChoice = useNewLayoutStore(
+        useShallow((state) => ({enabled: state.enabled, optedOut: state.optedOut}))
+    );
     const environmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const featureFlags = useFeatureFlagsStore();
@@ -30,11 +33,14 @@ export function useCommandContext(): CommandContextI {
 
     const isFeatureEnabled = useCallback(
         (featureFlag: string) =>
-            (newLayoutEnabled && featureFlag === NEW_LAYOUT_FEATURE_FLAG) ||
-            (localFeatureFlags[featureFlag] ??
-                resolvedFeatureFlags[featureFlag] ??
-                featureFlagsRef.current!(featureFlag)),
-        [localFeatureFlags, newLayoutEnabled, resolvedFeatureFlags]
+            applyNewLayoutChoice(
+                featureFlag,
+                localFeatureFlags[featureFlag] ??
+                    resolvedFeatureFlags[featureFlag] ??
+                    featureFlagsRef.current!(featureFlag),
+                newLayoutChoice
+            ),
+        [localFeatureFlags, newLayoutChoice, resolvedFeatureFlags]
     );
 
     const platformMode = resolvePlatformMode(pathname, currentType);
