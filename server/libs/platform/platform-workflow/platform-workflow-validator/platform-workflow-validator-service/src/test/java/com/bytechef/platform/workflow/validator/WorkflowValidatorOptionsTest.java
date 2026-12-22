@@ -80,7 +80,7 @@ class WorkflowValidatorOptionsTest {
         componentDefinitionService, mock(ConnectionService.class), SpelEvaluator.create(),
         mock(TaskDispatcherDefinitionService.class), mock(TriggerDefinitionFacade.class), triggerDefinitionService,
         mock(WorkflowNodeTestOutputService.class), mock(WorkflowService.class),
-        mock(WorkflowTestConfigurationService.class), List.of());
+        mock(WorkflowTestConfigurationService.class), List.of(), List.of());
 
     @BeforeEach
     void beforeEach() {

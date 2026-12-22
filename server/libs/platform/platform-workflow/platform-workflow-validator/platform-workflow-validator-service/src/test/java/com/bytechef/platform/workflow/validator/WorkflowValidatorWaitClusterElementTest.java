@@ -122,7 +122,7 @@ class WorkflowValidatorWaitClusterElementTest {
         mock(TaskDispatcherDefinitionService.class), mock(TriggerDefinitionFacade.class),
         mock(TriggerDefinitionService.class), mock(WorkflowNodeTestOutputService.class),
         mock(WorkflowService.class),
-        mock(WorkflowTestConfigurationService.class), List.of());
+        mock(WorkflowTestConfigurationService.class), List.of(), List.of());
 
     @BeforeEach
     void beforeEach() {
