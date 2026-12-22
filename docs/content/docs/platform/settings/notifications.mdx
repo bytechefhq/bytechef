@@ -181,7 +181,7 @@ The URL must use `http` or `https` and must resolve to a public address: loopbac
 link-local and carrier-grade NAT ranges are refused. On a self-hosted instance, to reach an internal
 receiver, list its host in `bytechef.webhook-delivery.allowed-hosts` (comma-separated, for example
 `alerts.internal,10.0.0.5`). A listed host must match the URL's host exactly and skips the address
-check. The same list applies to Slack notifications. Each request has a 10-second connect timeout and
+check. The same list applies to Slack notifications and to job status and task started webhooks. Each request has a 10-second connect timeout and
 a 30-second read timeout, and a `4xx` or `5xx` response counts as a failure. A failed delivery is
 logged and not retried.
 
