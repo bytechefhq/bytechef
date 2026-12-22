@@ -1,9 +1,11 @@
 ---
 title: "Templates"
-description: Start from pre-built project and workflow templates, or share your own projects and workflows through import links.
+description: Start from pre-built project and workflow templates, share your own projects and workflows through import links, or publish them as templates for your organization.
 ---
 
-Templates are pre-built projects and workflows that you import into your workspace as a starting point. You can also share your own project or workflow as a template through an import link.
+Templates are pre-built projects and workflows that you import into your workspace as a starting point. You can also share your own project or workflow as a template through an import link. In the Enterprise Edition, organization admins can also [publish templates for the whole organization](#organization-templates).
+
+In the Enterprise Edition, importing a template that contains workflows or data syncs currently needs an organization admin (the **Admin** role on **Settings → Users**). Other members can open the galleries and preview the templates.
 
 ## Create a project from a template
 
@@ -19,10 +21,14 @@ The import creates a regular project in your current workspace that you can edit
 
 ### What a template card shows
 
+The card of a public project template shows:
+
 - The number of workflows and up to two categories.
 - The apps the template uses. Every icon that fits shows on one row; the rest fold into a **+N** badge. Hover an icon or the badge to see the app names.
 - **No connections needed**, or the connections the template needs (for example **Needs: Slack, Jira**) and how many of them you have not set up yet in the current environment. Switch environment to see the count for another one.
 - A warning when projects in your workspace already have the template's name. Importing it again creates another project.
+
+The card of an [organization template](#organization-templates) shows its name, description, categories and the icons of the apps it uses.
 
 Featured templates appear in a wide card above the grid, with the list of workflows they contain. The featured section shows only while no category or search is applied.
 
@@ -41,9 +47,9 @@ The category and search are part of the page URL, so you can share or bookmark a
 
 - **Workflows.** One tab per workflow, with its description. The canvas shows the selected workflow as it will be imported: its trigger and every step. Use `↑` and `↓` to move between tabs and `Enter` or `Space` to open one.
 - **Before you import.** Each app that needs a connection, and whether you already have one for it in the current environment. An app without a connection shows **Not connected yet · set it up after import**; its steps won't run until you add one. A template without such apps shows **No connections needed**.
-- A warning when you already have a project with the template's name. Importing creates another one.
+- A warning when you already have a project with the template's name. Importing creates another one. Organization templates of code workflow projects do not show it, because their projects keep the name of the source.
 
-While the import runs, the button shows the number of workflows being imported.
+While the import runs, the button shows the number of workflows being imported, if the template has any.
 
 ## Create a workflow from a template
 
@@ -64,9 +70,56 @@ Catalog templates open at `/import/template/projects/<id>` and `/import/template
 
 If the instance has a template submission form configured, the actions menu also shows **Share with Community**, which opens that form.
 
+## Organization templates
+
+<Callout title="Enterprise Edition">
+    Organization templates are available in the Enterprise Edition only. Only organization admins can publish, edit, republish and unpublish them.
+</Callout>
+
+An organization template is a project or a workflow that an admin publishes for every workspace in the organization. Templates appear in the **Your organization** section of the project and workflow template galleries, above the public templates. The search box and the categories apply to both.
+
+### Publish a template
+
+1. Publish the project first. A template is always taken from the last published version, not from the draft.
+2. Open the project and choose **Publish to organization…**:
+    - For the whole project, use the **Project** tab of the settings menu (the gear icon in the header). In a [code workflow](/platform/automation/build/workflows/code-workflows) project the menu has no tabs, and the entry is directly in it.
+    - For a single workflow, use the **Workflow** tab of the settings menu, or the workflow's actions menu in the left sidebar.
+3. Check the **Name** and enter a **Description**. The description is required. Pick categories if you want members to find the template by category.
+4. Click **Publish**.
+
+<Callout type="warn" title="Check the content before you publish">
+    The definition is shared as is. Values typed into parameters, script code and agent prompts travel with the template to every workspace in your organization. Connections and credentials are not included.
+</Callout>
+
+A template is a snapshot. Later changes to the project do not change it until you republish. A project template also contains the project's data syncs and its description, and for a code workflow project its name. These have no published version, so ByteChef takes them as they are at the moment you publish or republish.
+
+### Update or remove a template
+
+Open **Publish to organization…** again on the same project or workflow. The dialog shows the version the template was published from, and tells you when a newer version has been published since.
+
+| Action | What it does |
+|--------|--------------|
+| **Save details** | Changes the template's name, description and categories. The content stays the same |
+| **Republish** | Replaces the content with the last published version. Save changed details first |
+| **Unpublish** | Removes the template for everyone in the organization |
+
+Projects and workflows already created from a template are independent copies. They stay as they are when you republish or unpublish the template.
+
+### Manage all templates
+
+**Settings → Templates**, in the **Organization** section, lists every organization template with its type, source, publisher and last update. The row menu has **Edit details**, **Republish** and **Unpublish**. The page is visible to organization admins only. A template stays available when its source project is deleted, but it can no longer be republished. A workflow template also cannot be republished once its workflow is missing from the last published version of the project.
+
+### What cannot be published
+
+- A project that was never published, or a workflow that is not in the last published version.
+- A single workflow of a [code workflow](/platform/automation/build/workflows/code-workflows) project. Publish the whole project instead.
+- A code workflow project written in Java whose workflows run code from its source, because that source cannot be included in a template. A duplicate of such a project cannot be published either.
+- A code workflow project that also contains agents, data syncs or workflows that are not defined in its source. A template of a code workflow project contains its source only.
+
 ## How the import works
 
 - The import creates a copy in the target workspace.
+- A project created from an organization template takes the name of the template. A project created from a template of a [code workflow](/platform/automation/build/workflows/code-workflows) project keeps the name of the source project instead.
 - Connections and credentials are never copied. Connect your own accounts for each component the template uses before you run it.
 
 ## Template catalog source
