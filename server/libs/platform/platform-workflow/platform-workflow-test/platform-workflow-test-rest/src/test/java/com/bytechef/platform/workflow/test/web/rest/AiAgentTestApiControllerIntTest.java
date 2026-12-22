@@ -251,6 +251,12 @@ class AiAgentTestApiControllerIntTest {
     }
 
     @Test
+    void testUndeliveredResultWithTheTextAbortedIsLoggedAsAWarning(CapturedOutput capturedOutput) throws Exception {
+        assertUndeliveredEventIsLogged(
+            capturedOutput, "result", createResultEvent(Job.Status.COMPLETED, "Aborted"));
+    }
+
+    @Test
     void testUndeliveredLastEventOfAStoppedRunIsNotLoggedAsAWarning(CapturedOutput capturedOutput) throws Exception {
         TestStream testStream = startRun();
 
