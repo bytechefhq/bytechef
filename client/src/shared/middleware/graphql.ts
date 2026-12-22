@@ -1779,17 +1779,19 @@ export type AutomationSearchQueryVariables = Exact<{
 
 export type AutomationSearchQuery = { automationSearch: Array<
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
+    | { projectId: string, projectName: string, id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
+    | { projectId: string, projectName: string, id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { knowledgeBaseId: string, id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { projectWorkflowId: string | null, id: string, name: string, description: string | null, type: Types.SearchAssetType }
-    | { projectId: string, label: string, id: string, name: string, description: string | null, type: Types.SearchAssetType }
+    | { projectId: string, projectName: string, label: string, id: string, name: string, description: string | null, type: Types.SearchAssetType }
   > };
 
 export type CodeWorkflowSourceQueryVariables = Exact<{
@@ -10224,7 +10226,16 @@ export const AutomationSearchDocument = new TypedDocumentString(`
     }
     ... on WorkflowSearchResult {
       projectId
+      projectName
       label
+    }
+    ... on AiAgentSearchResult {
+      projectId
+      projectName
+    }
+    ... on DataSyncSearchResult {
+      projectId
+      projectName
     }
     ... on KnowledgeBaseDocumentSearchResult {
       knowledgeBaseId
