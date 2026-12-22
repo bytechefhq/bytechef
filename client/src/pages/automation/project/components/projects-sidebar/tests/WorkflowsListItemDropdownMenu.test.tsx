@@ -1,10 +1,13 @@
 import WorkflowsListItemDropdownMenu from '@/pages/automation/project/components/projects-sidebar/components/WorkflowsListItemDropdownMenu';
+import {AUTHORITIES} from '@/shared/constants';
+import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
     deleteMutate: vi.fn(),
     duplicateMutate: vi.fn(),
+    edition: 'CE',
     navigate: vi.fn(),
     templatesSubmissionForm: 'https://templates.example.com' as string | undefined,
     toast: vi.fn(),
@@ -46,7 +49,12 @@ vi.mock('@/shared/mutations/automation/workflows.mutations', () => ({
 }));
 
 vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
-    useApplicationInfoStore: () => hoisted.templatesSubmissionForm,
+    EditionType: {CE: 'CE', EE: 'EE'},
+    useApplicationInfoStore: (selector: (state: unknown) => unknown) =>
+        selector({
+            application: {edition: hoisted.edition},
+            templatesSubmissionForm: {workflows: hoisted.templatesSubmissionForm},
+        }),
 }));
 
 vi.mock('@/shared/components/workflow/WorkflowDialog', () => ({
@@ -89,6 +97,18 @@ vi.mock('@/pages/automation/project/components/WorkflowShareDialog', () => ({
     ),
 }));
 
+vi.mock('@/ee/pages/automation/project/components/OrganizationTemplatePublishDialog', () => ({
+    default: ({onClose, ...props}: {onClose: () => void}) => (
+        <div>
+            <span>{`Organization template dialog ${JSON.stringify(props)}`}</span>
+
+            <button onClick={onClose} type="button">
+                Close organization template dialog
+            </button>
+        </div>
+    ),
+}));
+
 const project = {
     id: 50,
     lastProjectVersion: 3,
@@ -125,6 +145,8 @@ const deleteWorkflow = async () => {
 
 beforeEach(() => {
     windowResizeObserver();
+    authenticationStore.getState().reset();
+    hoisted.edition = 'CE';
     hoisted.templatesSubmissionForm = 'https://templates.example.com';
 });
 
@@ -263,5 +285,73 @@ describe('WorkflowsListItemDropdownMenu', () => {
         await deleteWorkflow();
 
         expect(hoisted.navigate).not.toHaveBeenCalled();
+    });
+
+    describe('Publish to organization', () => {
+        const signInAsAdmin = () =>
+            authenticationStore.setState({
+                account: {activated: true, authorities: [AUTHORITIES.ADMIN], login: 'admin'},
+                authenticated: true,
+            });
+
+        it('opens and closes the dialog of the workflow for an Enterprise admin', async () => {
+            hoisted.edition = 'EE';
+
+            signInAsAdmin();
+            renderMenu();
+
+            await openMenu();
+            await userEvent.click(screen.getByRole('menuitem', {name: 'Publish to organization…'}));
+
+            expect(
+                await screen.findByText(
+                    `Organization template dialog ${JSON.stringify({
+                        defaultName: 'Workflow One',
+                        projectId: 50,
+                        type: 'WORKFLOW',
+                        workflowUuid: 'uuid-1',
+                    })}`
+                )
+            ).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Close organization template dialog'}));
+
+            expect(screen.queryByText(/Organization template dialog/)).not.toBeInTheDocument();
+        });
+
+        it('is hidden for a single workflow of a code workflow project', async () => {
+            hoisted.edition = 'EE';
+
+            signInAsAdmin();
+            renderMenu('workflow-other', {codeWorkflow: true});
+
+            await openMenu();
+
+            expect(screen.queryByRole('menuitem', {name: 'Publish to organization…'})).not.toBeInTheDocument();
+        });
+
+        it('is hidden in the Community Edition', async () => {
+            signInAsAdmin();
+            renderMenu();
+
+            await openMenu();
+
+            expect(screen.queryByRole('menuitem', {name: 'Publish to organization…'})).not.toBeInTheDocument();
+        });
+
+        it('is hidden for a user who is not an admin', async () => {
+            hoisted.edition = 'EE';
+
+            authenticationStore.setState({
+                account: {activated: true, authorities: [AUTHORITIES.USER], login: 'user'},
+                authenticated: true,
+            });
+
+            renderMenu();
+
+            await openMenu();
+
+            expect(screen.queryByRole('menuitem', {name: 'Publish to organization…'})).not.toBeInTheDocument();
+        });
     });
 });
