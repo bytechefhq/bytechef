@@ -49,7 +49,7 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @ActiveProfiles("testint")
 @SpringBootTest(classes = AppAuthorizationTestConfiguration.class, properties = "bytechef.edition=ee")
-class AppDataTableFacadeAuthorizationTest {
+class AppDataTableFacadeAuthorizationIntTest {
 
     private static final AppDataTableBindingDTO BINDING = new AppDataTableBindingDTO(
         "requests", 7L, Set.of(AppDataTableOperation.READ), null, List.of(), Map.of());

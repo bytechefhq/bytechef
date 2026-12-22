@@ -55,7 +55,7 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @ActiveProfiles("testint")
 @SpringBootTest(classes = AppAuthorizationTestConfiguration.class, properties = "bytechef.edition=ee")
-class ByteChefAppPublishFacadeAuthorizationTest {
+class ByteChefAppPublishFacadeAuthorizationIntTest {
 
     private static final long APP_VERSION_ID = 70L;
     private static final String SHA256 = "0".repeat(64);
