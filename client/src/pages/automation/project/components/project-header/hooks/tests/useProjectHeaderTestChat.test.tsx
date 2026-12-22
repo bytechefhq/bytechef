@@ -165,6 +165,23 @@ describe('useProjectHeader with a test chat', () => {
         expect(toast.error).not.toHaveBeenCalled();
     });
 
+    it('shows no late message once the leave is confirmed', async () => {
+        await startChatRun();
+
+        await act(async () => runGuard.confirmLeave());
+
+        const {messages} = useWorkflowTestChatStore.getState();
+
+        await act(async () => {
+            server.send('stream', 'Late text');
+            server.send('result', {job: {outputs: {message: 'Late result'}, status: 'COMPLETED'}});
+        });
+
+        expect(useWorkflowTestChatStore.getState().messages).toEqual(messages);
+        expect(useWorkflowEditorStore.getState().workflowTestExecution).toBeUndefined();
+        expect(server.stoppedUrls).toHaveLength(1);
+    });
+
     it('sends one stop request when the workflow id changes', async () => {
         const page = await startChatRun();
 
