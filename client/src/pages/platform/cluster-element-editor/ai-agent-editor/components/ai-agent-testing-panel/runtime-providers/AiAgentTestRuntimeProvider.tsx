@@ -48,7 +48,10 @@ const getResumeRequest = (testId: string, payload: Record<string, unknown>) => (
 });
 
 const stopTestRun = createTestRunStop(async (testId) => {
-    const response = await fetch(`${AI_AGENT_TESTS_URL}/${encodeURIComponent(testId)}/stop`, {method: 'POST'});
+    const response = await fetch(`${AI_AGENT_TESTS_URL}/${encodeURIComponent(testId)}/stop`, {
+        keepalive: true,
+        method: 'POST',
+    });
 
     if (!response.ok) {
         throw new ResponseError(response, `HTTP ${response.status}`);
