@@ -66,7 +66,7 @@ public interface TestWorkflowExecutor {
         Consumer<String> whenCompleteCallback, boolean pausable);
 
     void executeTransientAsync(
-        String workflowId, Map<String, Object> inputs, String testRunWorkflowId, long testRunEnvironmentId,
+        String transientWorkflowId, Map<String, Object> inputs, String savedWorkflowId, long testRunEnvironmentId,
         Consumer<String> afterStartCallback, Function<String, SseStreamBridge> sseStreamBridgeFactory,
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
         Consumer<String> whenCompleteCallback);
