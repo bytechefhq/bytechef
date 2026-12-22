@@ -54,8 +54,8 @@ afterEach(() => {
     authenticationStore.getState().reset();
 });
 
-const renderSettingsMenu = (projectOverrides = {}) => {
-    const getSettingsMenu = (projectOverrides = {}, workflowOverrides = {}) => (
+const renderSettingsMenu = (projectOverrides = {}, workflowOverrides: object | null = {}) => {
+    const getSettingsMenu = (projectOverrides = {}, workflowOverrides: object | null = {}) => (
         <MemoryRouter>
             <QueryClientProvider client={queryClient}>
                 <TooltipProvider>
@@ -67,7 +67,7 @@ const renderSettingsMenu = (projectOverrides = {}) => {
                                     updateWorkflowMutation={
                                         mockUpdateWorkflowMutation as unknown as UpdateWorkflowMutationType
                                     }
-                                    workflow={{...mockWorkflow, ...workflowOverrides}}
+                                    workflow={workflowOverrides ? {...mockWorkflow, ...workflowOverrides} : undefined}
                                 />
                             }
                             path="/"
@@ -83,7 +83,7 @@ const renderSettingsMenu = (projectOverrides = {}) => {
         </MemoryRouter>
     );
 
-    const {rerender} = render(getSettingsMenu(projectOverrides));
+    const {rerender} = render(getSettingsMenu(projectOverrides, workflowOverrides));
 
     return {
         rerenderSettingsMenu: (projectOverrides = {}, workflowOverrides = {}) =>
@@ -330,7 +330,6 @@ it.each([
 
 it.each([
     {change: 'workflow', project: {}, tab: 'Workflow tab'},
-    {change: 'workflow', project: {}, tab: 'Project tab'},
     {change: 'project', project: {id: 2, name: 'Other Project'}, tab: 'Workflow tab'},
     {change: 'project', project: {id: 2, name: 'Other Project'}, tab: 'Project tab'},
 ])('should drop the dialog opened from the $tab when the $change changes', async ({project, tab}) => {
@@ -354,6 +353,28 @@ it.each([
     await openDialog();
 
     expect(await screen.findByLabelText('Template description')).toHaveValue('');
+});
+
+it.each([
+    {change: 'another workflow is opened', initialWorkflow: {}},
+    {change: 'the workflow is loaded first', initialWorkflow: null},
+])('should keep the project dialog open when $change', async ({initialWorkflow}) => {
+    signIn(AUTHORITIES.ADMIN, EditionType.EE);
+
+    const {rerenderSettingsMenu} = renderSettingsMenu({}, initialWorkflow);
+
+    await userEvent.click(screen.getByLabelText('Settings'));
+
+    if (initialWorkflow) {
+        await userEvent.click(screen.getByLabelText('Project tab'));
+    }
+
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Publish to organization…'}));
+    await userEvent.type(await screen.findByLabelText('Template description'), 'Edited');
+
+    rerenderSettingsMenu({}, {id: '2', label: 'Other Workflow', workflowUuid: 'other-uuid'});
+
+    expect(screen.getByLabelText('Template description')).toHaveValue('Edited');
 });
 
 it('should keep the dialog open when the same workflow is loaded again', async () => {

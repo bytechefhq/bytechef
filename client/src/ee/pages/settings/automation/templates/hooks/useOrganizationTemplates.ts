@@ -7,7 +7,7 @@ import {
     useUnpublishOrganizationTemplateMutation,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 
 export type OrganizationTemplateRowType = OrganizationTemplatesQuery['organizationTemplates'][number];
 
@@ -56,6 +56,12 @@ export const useOrganizationTemplates = () => {
             unpublishMutation.mutate({uuid: unpublishedTemplate.uuid});
         }
     };
+
+    useEffect(() => {
+        if (isError) {
+            setUnpublishedTemplate(undefined);
+        }
+    }, [isError]);
 
     return {
         editedTemplate,

@@ -291,6 +291,17 @@ describe('OrganizationTemplatePublishDialog', () => {
 
             await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
             await expectOnlyLoadError();
+
+            await tryAgain();
+
+            const unpublishButton = await screen.findByRole('button', {hidden: true, name: 'Unpublish'});
+
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+            await userEvent.click(unpublishButton);
+
+            expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+            expect(getRequests('unpublishOrganizationTemplate')).toHaveLength(0);
         });
     });
 

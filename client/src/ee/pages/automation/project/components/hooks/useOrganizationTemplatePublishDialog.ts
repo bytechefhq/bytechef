@@ -11,7 +11,7 @@ import {
     useUpdateOrganizationTemplateMutation,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 
 interface UseOrganizationTemplatePublishDialogProps {
     defaultName: string;
@@ -131,6 +131,12 @@ export const useOrganizationTemplatePublishDialog = ({
             unpublishMutation.mutate({uuid: organizationTemplate.uuid});
         }
     };
+
+    useEffect(() => {
+        if (isOrganizationTemplateError) {
+            setShowUnpublishAlertDialog(false);
+        }
+    }, [isOrganizationTemplateError]);
 
     return {
         canPublish: isSourcePublishable && isDetailsValid && !isMutationPending,
