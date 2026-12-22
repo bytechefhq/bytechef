@@ -197,16 +197,20 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
         String clientId, String clientSecret, String requestId, String timestamp, String uri, String body,
         ActionContext context) {
 
-        String forSigning = String.format("%s;%s;%s;%s;%s", clientId, requestId, timestamp, uri, body);
-
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
 
             mac.init(new SecretKeySpec(clientSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
 
+            String signatureSeed = String.format("%s;%s;%s;%s;%s", clientId, requestId, timestamp, uri, body);
+
+            context.log(log -> log.trace("Signature seed {}", signatureSeed));
+
             return context
-                .encoder(encoder -> encoder.base64Encode(mac.doFinal(forSigning.getBytes(StandardCharsets.UTF_8))));
+                .encoder(encoder -> encoder.base64Encode(mac.doFinal(signatureSeed.getBytes(StandardCharsets.UTF_8))));
         } catch (InvalidKeyException | NoSuchAlgorithmException exception) {
+            context.log(log -> log.error("Failed to compute HmacSHA256 signature"));
+
             throw new RuntimeException("Failed to compute HmacSHA256 signature", exception);
         }
     }
@@ -246,22 +250,20 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
      * the query string. The path prefix comes from the base URI because the action paths are relative to it, and
      * anything the deployment puts in front of /api/client (a context path) is not signed.
      */
-    static String getSignedUri(String baseUri, String relativeUrl) {
+    static String getSignedUri(String baseUri, String endpointUrl) {
         URI uri = URI.create(baseUri);
 
-        String basePath = StringUtils.defaultString(uri.getRawPath());
+        String absoluteApiPath = uri.getRawPath();
 
-        if (basePath.endsWith("/")) {
-            basePath = basePath.substring(0, basePath.length() - 1);
+        if (absoluteApiPath.indexOf(API_PATH) > 0) {
+            return API_PATH + endpointUrl;
         }
 
-        int apiPathIndex = basePath.indexOf(API_PATH);
-
-        if (apiPathIndex > 0) {
-            basePath = basePath.substring(apiPathIndex);
+        if (absoluteApiPath.endsWith("/")) {
+            absoluteApiPath = absoluteApiPath.substring(0, absoluteApiPath.length() - 1);
         }
 
-        return basePath + relativeUrl;
+        return absoluteApiPath + endpointUrl;
     }
 
     private static @NonNull Map<String, List<String>> getHeaders(
