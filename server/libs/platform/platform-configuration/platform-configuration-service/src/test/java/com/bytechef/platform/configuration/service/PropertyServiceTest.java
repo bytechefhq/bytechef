@@ -408,6 +408,72 @@ class PropertyServiceTest {
         assertThat(externalStore.secrets).isEmpty();
     }
 
+    @Test
+    void testUpdateValueChangesTheValueHeldInTheExternalStore() {
+        TestCredentialStore externalStore = new TestCredentialStore();
+        PropertyServiceImpl propertyService = createPropertyService(externalStore);
+
+        stubStoredExternalProperty(externalStore);
+
+        propertyService.updateValue("k", value -> append(value, "-new"), Property.Scope.PLATFORM, null);
+
+        assertThat(externalStore.secrets).isEqualTo(Map.of("stored", Map.of("apiKey", "old-new")));
+        assertThat(getSavedProperty().getValue()).isEmpty();
+    }
+
+    @Test
+    void testUpdateValueOfAMissingPropertyStoresTheValueExternally() {
+        TestCredentialStore externalStore = new TestCredentialStore();
+        PropertyServiceImpl propertyService = createPropertyService(externalStore);
+
+        when(propertyRepository.save(any(Property.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        propertyService.updateValue("k", value -> Map.of("apiKey", "new"), Property.Scope.PLATFORM, null);
+
+        assertThat(externalStore.secrets.values()).containsExactly(Map.of("apiKey", "new"));
+        assertThat(getSavedProperty().getValue()).isEmpty();
+    }
+
+    @Test
+    void testUpdateValueOfAPropertyHeldInAReadOnlyStoreIsRefused() {
+        CredentialStore externalStore = stubStore(CredentialStoreType.AWS_SECRETS_MANAGER, true);
+        PropertyServiceImpl propertyService = new PropertyServiceImpl(
+            List.of(databaseStore, externalStore), platformTransactionManager, propertyRepository);
+        Property storedProperty = createProperty(CredentialStoreType.AWS_SECRETS_MANAGER);
+
+        storedProperty.setCredentialRef("provisioned");
+
+        when(propertyRepository.findByKeyAndScope("k", Property.Scope.PLATFORM.ordinal()))
+            .thenReturn(Optional.of(storedProperty));
+
+        assertThatThrownBy(
+            () -> propertyService.updateValue(
+                "k", value -> Map.of("apiKey", "new"), Property.Scope.PLATFORM, null))
+                    .isInstanceOf(ReadOnlyCredentialStoreException.class);
+
+        verify(propertyRepository, never()).save(any(Property.class));
+    }
+
+    @Test
+    void testUpdateValueRetriedAfterAStaleSaveAppliesTheChangeOnce() {
+        TestCredentialStore externalStore = new TestCredentialStore();
+        PropertyServiceImpl propertyService = createPropertyService(externalStore);
+
+        stubStoredExternalProperty(externalStore);
+
+        when(propertyRepository.save(any(Property.class)))
+            .thenThrow(new OptimisticLockingFailureException("stale version"))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        propertyService.updateValue("k", value -> append(value, "-new"), Property.Scope.PLATFORM, null);
+
+        assertThat(externalStore.secrets).isEqualTo(Map.of("stored", Map.of("apiKey", "old-new")));
+    }
+
+    private static Map<String, ?> append(Map<String, ?> value, String suffix) {
+        return Map.of("apiKey", value.get("apiKey") + suffix);
+    }
+
     private void stubStoredExternalProperty(TestCredentialStore externalStore) {
         Property storedProperty = createProperty(CredentialStoreType.AWS_SECRETS_MANAGER);
 
