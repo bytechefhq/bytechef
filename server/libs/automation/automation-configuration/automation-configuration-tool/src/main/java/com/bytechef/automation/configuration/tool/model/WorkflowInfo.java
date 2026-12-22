@@ -40,7 +40,7 @@ public record WorkflowInfo(
     @JsonProperty("version") @JsonPropertyDescription("The version of the workflow") int version,
     @JsonProperty("created_date") @JsonPropertyDescription("When the workflow was created") Instant createdDate,
     @JsonProperty("last_modified_date") @JsonPropertyDescription("When the workflow was last modified") Instant lastModifiedDate,
-    @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("outline") @JsonPropertyDescription("One line per node: its name, type and validation errors, nested by slot") @Nullable String outline,
+    @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("outline") @JsonPropertyDescription("One line per node: its name, type, label in quotes and validation errors, nested by slot") @Nullable String outline,
     @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("nodes") @JsonPropertyDescription("The requested nodes, by name") @Nullable Map<String, Object> nodes) {
 
     public WorkflowInfo(

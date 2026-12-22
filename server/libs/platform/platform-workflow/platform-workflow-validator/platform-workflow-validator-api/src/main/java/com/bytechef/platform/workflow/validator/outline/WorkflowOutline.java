@@ -19,14 +19,16 @@ package com.bytechef.platform.workflow.validator.outline;
 import com.bytechef.commons.util.JsonUtils;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Renders a workflow definition as an outline: one line per node with its name, type and validation markers, nested by
- * the slot that holds it. Parameters are left out.
+ * Renders a workflow definition as an outline: one line per node with its name, type, label and validation markers,
+ * nested by the slot that holds it. Parameters are left out, and so is a label that only repeats the component's or the
+ * node's name.
  *
  * @author Ivica Cardic
  */
@@ -150,7 +152,7 @@ public final class WorkflowOutline {
     private static String header(JsonNode definitionJsonNode, int version) {
         StringBuilder sb = new StringBuilder("version ").append(version);
 
-        String label = WorkflowNodes.text(definitionJsonNode, "label");
+        String label = labelText(definitionJsonNode);
 
         if (!label.isEmpty()) {
             sb.append(" | label \"")
@@ -190,8 +192,40 @@ public final class WorkflowOutline {
 
     private static String nodeColumns(JsonNode nodeJsonNode, Markers markers) {
         String name = WorkflowNodes.text(nodeJsonNode, "name");
+        String type = WorkflowNodes.text(nodeJsonNode, "type");
 
-        return name + COLUMN_SEPARATOR + WorkflowNodes.text(nodeJsonNode, "type") + markers.of(name);
+        return name + COLUMN_SEPARATOR + type + labelColumn(labelText(nodeJsonNode), name, type) + markers.of(name);
+    }
+
+    private static String labelColumn(String label, String name, String type) {
+        if (label.isEmpty()) {
+            return "";
+        }
+
+        String comparableLabel = toComparable(label);
+        int slashIndex = type.indexOf('/');
+
+        String componentName = slashIndex < 0 ? type : type.substring(0, slashIndex);
+
+        if (!comparableLabel.isEmpty() &&
+            (comparableLabel.equals(toComparable(componentName)) || comparableLabel.equals(toComparable(name)))) {
+
+            return "";
+        }
+
+        return COLUMN_SEPARATOR + '"' + label + '"';
+    }
+
+    private static String labelText(JsonNode jsonNode) {
+        return WorkflowNodes.text(jsonNode, "label")
+            .replace('"', '\'')
+            .replaceAll("\\s+", " ")
+            .strip();
+    }
+
+    private static String toComparable(String text) {
+        return text.replaceAll("[^\\p{L}\\p{N}]", "")
+            .toLowerCase(Locale.ROOT);
     }
 
     private static String indent(int depth) {
