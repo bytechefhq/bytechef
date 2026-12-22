@@ -1,4 +1,5 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {OrganizationTemplateType} from '@/shared/middleware/graphql';
 import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
 import {MemoryRouter, Route, RouterProvider, Routes, createMemoryRouter, useLocation} from 'react-router-dom';
@@ -6,8 +7,9 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ProjectTemplates from '../ProjectTemplates';
 
-import type {PreBuiltProjectTemplatesQuery} from '@/shared/middleware/graphql';
+import type {OrganizationTemplatesQuery, PreBuiltProjectTemplatesQuery} from '@/shared/middleware/graphql';
 
+type OrganizationTemplateItemType = OrganizationTemplatesQuery['organizationTemplates'][number];
 type PreBuiltProjectTemplateType = PreBuiltProjectTemplatesQuery['preBuiltProjectTemplates'][number];
 
 const hoisted = vi.hoisted(() => ({
@@ -15,15 +17,36 @@ const hoisted = vi.hoisted(() => ({
     error: null as Error | null,
     isFetching: false,
     isLoading: false,
-    organizationTemplatesSection: vi.fn(),
+    organizationTemplates: [] as Array<unknown>,
+    organizationTemplatesError: false,
+    organizationTemplatesLoading: false,
     projects: [] as Array<{name: string}>,
     refetch: vi.fn(),
     templates: [] as Array<unknown>,
+    useOrganizationTemplatesQuery: vi.fn(),
     usePreBuiltProjectTemplatesQuery: vi.fn(),
 }));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
+    useOrganizationTemplatesQuery: (variables: unknown, options?: {enabled?: boolean}) => {
+        const enabled = options?.enabled !== false;
+
+        if (enabled) {
+            hoisted.useOrganizationTemplatesQuery(variables);
+        }
+
+        const pending = !enabled || hoisted.organizationTemplatesLoading;
+
+        return {
+            data:
+                pending || hoisted.organizationTemplatesError
+                    ? undefined
+                    : {organizationTemplates: hoisted.organizationTemplates},
+            isError: enabled && hoisted.organizationTemplatesError,
+            isPending: pending,
+        };
+    },
     usePreBuiltProjectTemplatesQuery: (variables: unknown, options?: {enabled?: boolean}) => {
         hoisted.usePreBuiltProjectTemplatesQuery(variables, options);
 
@@ -43,12 +66,8 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     },
 }));
 
-vi.mock('@/ee/pages/automation/templates/components/OrganizationTemplatesSection', () => ({
-    default: (props: unknown) => {
-        hoisted.organizationTemplatesSection(props);
-
-        return <div data-testid="organization-templates" />;
-    },
+vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
+    useGetComponentDefinitionsQuery: () => ({data: []}),
 }));
 
 vi.mock('@/shared/queries/automation/connections.queries', () => ({
@@ -117,6 +136,27 @@ const supportTriage = makeTemplate(
 );
 const salesReport = makeTemplate('sales-report', 'Sales report', ['sales'], [component('gmail', 'Gmail', true)]);
 
+const makeOrganizationTemplate = (name: string, categories: string[] = ['sales']): OrganizationTemplateItemType => ({
+    categories,
+    componentNames: [],
+    createdBy: null,
+    description: `${name} description`,
+    lastModifiedDate: 1766361600000,
+    name,
+    republishable: true,
+    snapshotDate: 1766361600000,
+    sourceLastPublishedVersion: 1,
+    sourceProjectId: '1',
+    sourceProjectName: 'Source',
+    sourceProjectVersion: 1,
+    sourceWorkflowUuid: null,
+    sourceWorkspaceId: '7',
+    sourceWorkspaceName: 'Marketing Ops',
+    type: OrganizationTemplateType.Project,
+    uuid: `${name.toLowerCase().replace(/ /g, '-')}-uuid`,
+    workflowCount: 1,
+});
+
 const CurrentSearch = () => <span data-testid="current-search">{useLocation().search}</span>;
 
 const renderProjectTemplates = (initialEntry = '/automation/projects/templates') =>
@@ -134,6 +174,13 @@ const renderProjectTemplates = (initialEntry = '/automation/projects/templates')
                         }
                         path="/automation/projects/templates"
                     />
+
+                    <Route
+                        element={<span>Organization template page</span>}
+                        path="/automation/projects/templates/organization/:uuid"
+                    />
+
+                    <Route element={<span>Public template page</span>} path="/automation/projects/templates/:id" />
                 </Routes>
             </TooltipProvider>
         </MemoryRouter>
@@ -149,6 +196,9 @@ describe('ProjectTemplates', () => {
         hoisted.error = null;
         hoisted.isFetching = false;
         hoisted.isLoading = false;
+        hoisted.organizationTemplates = [];
+        hoisted.organizationTemplatesError = false;
+        hoisted.organizationTemplatesLoading = false;
         hoisted.projects = [];
         hoisted.templates = [gettingStarted];
     });
@@ -399,79 +449,266 @@ describe('ProjectTemplates', () => {
         });
     });
 
-    it('shows the organization templates that match the filters above the public ones in EE', () => {
-        applicationInfoStore.setState({application: {edition: EditionType.EE}});
+    it('sends no organization template query in CE', () => {
+        renderProjectTemplates('/automation/projects/templates?q=nothing');
 
-        renderProjectTemplates('/automation/projects/templates?category=sales&q=lead');
-
-        expect(screen.getByTestId('organization-templates')).toBeInTheDocument();
-        expect(hoisted.organizationTemplatesSection).toHaveBeenLastCalledWith({
-            category: 'sales',
-            query: 'lead',
-            type: 'PROJECT',
-        });
+        expect(hoisted.useOrganizationTemplatesQuery).not.toHaveBeenCalled();
+        expect(screen.getByText('No project templates match “nothing”')).toBeInTheDocument();
     });
 
-    it('does not mount the organization templates in CE', () => {
-        renderProjectTemplates();
+    it('keeps ignoring a category no public template has in CE', () => {
+        hoisted.templates = [gettingStarted, supportTriage];
 
-        expect(hoisted.organizationTemplatesSection).not.toHaveBeenCalled();
+        renderProjectTemplates('/automation/projects/templates?category=finance');
+
+        expect(screen.getByRole('link', {name: 'All, 2 templates'})).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByRole('link', {name: 'Support triage'})).toBeInTheDocument();
     });
 
-    it('neither loads nor shows the public catalog when it is turned off', () => {
-        applicationInfoStore.setState({
-            application: {edition: EditionType.EE},
-            workflowTemplates: {enabled: false},
+    describe('with organization templates', () => {
+        beforeEach(() => {
+            applicationInfoStore.setState({application: {edition: EditionType.EE}});
         });
 
-        hoisted.isLoading = true;
+        it('shows only the organization template a search matches and counts it', async () => {
+            hoisted.organizationTemplates = [
+                makeOrganizationTemplate('Lead intake'),
+                makeOrganizationTemplate('Invoice check'),
+            ];
 
-        renderProjectTemplates();
+            renderProjectTemplates();
 
-        expect(hoisted.usePreBuiltProjectTemplatesQuery).toHaveBeenCalled();
-        expect(hoisted.usePreBuiltProjectTemplatesQuery).not.toHaveBeenCalledWith(
-            undefined,
-            expect.not.objectContaining({enabled: false})
+            await userEvent.type(screen.getByLabelText('Search project templates'), 'LEAD');
+
+            expect(screen.getByRole('link', {name: /Lead intake/})).toBeInTheDocument();
+            expect(screen.queryByRole('link', {name: /Invoice check/})).not.toBeInTheDocument();
+            expect(screen.queryByText(/^No project templates/)).not.toBeInTheDocument();
+            expect(screen.getByText('1 template shown')).toBeInTheDocument();
+            expect(screen.getByText('1 of 3 templates')).toBeInTheDocument();
+        });
+
+        it('loads the organization templates once, whatever is filtered', async () => {
+            hoisted.organizationTemplates = [makeOrganizationTemplate('Lead intake')];
+
+            renderProjectTemplates('/automation/projects/templates?category=sales');
+
+            await userEvent.type(screen.getByLabelText('Search project templates'), 'lead');
+
+            hoisted.useOrganizationTemplatesQuery.mock.calls.forEach(([variables]) =>
+                expect(variables).toEqual({type: 'PROJECT'})
+            );
+        });
+
+        it('shows no public message for an empty catalog and keeps the filters', () => {
+            hoisted.organizationTemplates = [makeOrganizationTemplate('Lead intake')];
+            hoisted.templates = [];
+
+            renderProjectTemplates();
+
+            expect(screen.getByRole('link', {name: /Lead intake/})).toBeInTheDocument();
+            expect(screen.queryByText('No project templates')).not.toBeInTheDocument();
+            expect(screen.getByRole('search')).toBeInTheDocument();
+            expect(screen.getByRole('link', {name: 'Sales, 1 template'})).toBeInTheDocument();
+        });
+
+        it('keeps the filters when the catalog fails to load', () => {
+            hoisted.error = new Error('Failed to fetch');
+            hoisted.organizationTemplates = [makeOrganizationTemplate('Lead intake')];
+
+            renderProjectTemplates();
+
+            expect(screen.getByRole('link', {name: /Lead intake/})).toBeInTheDocument();
+            expect(screen.getByRole('search')).toBeInTheDocument();
+            expect(screen.getByRole('link', {name: 'Sales, 1 template'})).toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Try again'})).toBeInTheDocument();
+        });
+
+        it('keeps the filters while one is set and there is no template at all', () => {
+            hoisted.templates = [];
+
+            renderProjectTemplates('/automation/projects/templates?category=sales&q=lead');
+
+            expect(screen.getByLabelText('Search project templates')).toHaveValue('lead');
+            expect(screen.getByRole('link', {name: 'Sales, 0 templates'})).toHaveAttribute('aria-current', 'page');
+            expect(screen.getAllByText('No project templates')).toHaveLength(1);
+        });
+
+        it.each([{templates: [gettingStarted]}, {templates: []}])(
+            'shows one message when nothing matches anywhere',
+            ({templates}) => {
+                hoisted.organizationTemplates = [makeOrganizationTemplate('Lead intake')];
+                hoisted.templates = templates;
+
+                renderProjectTemplates('/automation/projects/templates?q=nothing');
+
+                expect(screen.getAllByRole('heading', {name: /^No /})).toHaveLength(1);
+                expect(screen.getByText('No project templates match “nothing”')).toBeInTheDocument();
+                expect(screen.getByText('No project templates match')).toBeInTheDocument();
+            }
         );
-        expect(screen.getByTestId('organization-templates')).toBeInTheDocument();
-        expect(screen.queryByText('No project templates')).not.toBeInTheDocument();
-        expect(document.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
-        expect(screen.queryByText('0 templates')).not.toBeInTheDocument();
-    });
 
-    it('keeps the search and the categories for the organization templates when the catalog is turned off', async () => {
-        applicationInfoStore.setState({
-            application: {edition: EditionType.EE},
-            workflowTemplates: {enabled: false},
+        it.each([
+            {isLoading: false, organizationTemplatesLoading: true},
+            {isLoading: true, organizationTemplatesLoading: false},
+        ])('claims nothing while a list is loading: $isLoading, $organizationTemplatesLoading', (loading) => {
+            Object.assign(hoisted, loading);
+
+            renderProjectTemplates('/automation/projects/templates?q=lead');
+
+            expect(screen.queryByText(/^No /)).not.toBeInTheDocument();
         });
 
-        renderProjectTemplates();
+        it.each([{templates: []}, {templates: [gettingStarted]}])(
+            'shows the load failure of the organization templates and claims nothing',
+            ({templates}) => {
+                hoisted.organizationTemplatesError = true;
+                hoisted.templates = templates;
 
-        await userEvent.type(screen.getByLabelText('Search project templates'), 'lead');
-        await userEvent.click(screen.getByRole('button', {name: 'Sales'}));
+                renderProjectTemplates('/automation/projects/templates?q=nothing');
 
-        await waitFor(() => {
-            expect(hoisted.organizationTemplatesSection).toHaveBeenLastCalledWith({
-                category: 'sales',
-                query: 'lead',
-                type: 'PROJECT',
+                expect(screen.getByRole('heading', {name: 'Your organization'})).toBeInTheDocument();
+                expect(screen.getByText("Couldn't load your organization's templates")).toBeInTheDocument();
+                expect(screen.queryByText(/^No /)).not.toBeInTheDocument();
+                expect(screen.queryByText(/^0 /)).not.toBeInTheDocument();
+            }
+        );
+
+        it('keeps the public templates when the organization templates fail to load', () => {
+            hoisted.organizationTemplatesError = true;
+            hoisted.templates = [supportTriage];
+
+            renderProjectTemplates();
+
+            expect(screen.getByText("Couldn't load your organization's templates")).toBeInTheDocument();
+            expect(screen.getByRole('link', {name: 'Support triage'})).toBeInTheDocument();
+        });
+
+        it('offers the categories of both lists and keeps them while a filter is active', async () => {
+            hoisted.organizationTemplates = [
+                makeOrganizationTemplate('Lead intake'),
+                makeOrganizationTemplate('Invoice check', ['finance']),
+            ];
+            hoisted.templates = [gettingStarted, salesReport];
+
+            renderProjectTemplates();
+
+            await userEvent.click(screen.getByRole('link', {name: 'Finance, 1 template'}));
+
+            expect(screen.getByRole('link', {name: 'Finance, 1 template'})).toHaveAttribute('aria-current', 'page');
+            expect(screen.getByRole('link', {name: /Invoice check/})).toBeInTheDocument();
+            expect(screen.queryByRole('link', {name: 'Sales report'})).not.toBeInTheDocument();
+            expect(screen.queryByRole('link', {name: /Lead intake/})).not.toBeInTheDocument();
+            expect(screen.getByRole('link', {name: 'All, 4 templates'})).toBeInTheDocument();
+            expect(screen.getByRole('link', {name: 'Sales, 2 templates'})).toBeInTheDocument();
+            expect(screen.queryByText(/^No /)).not.toBeInTheDocument();
+        });
+
+        it('applies and shows a category from the URL that no template has', () => {
+            hoisted.organizationTemplates = [makeOrganizationTemplate('Lead intake')];
+
+            renderProjectTemplates('/automation/projects/templates?category=hr');
+
+            expect(screen.getByRole('link', {name: 'HR, 0 templates'})).toHaveAttribute('aria-current', 'page');
+            expect(screen.queryByRole('link', {name: /Lead intake/})).not.toBeInTheDocument();
+            expect(screen.getAllByRole('heading', {name: /^No /})).toHaveLength(1);
+        });
+
+        it('says when other categories hold organization matches', () => {
+            hoisted.organizationTemplates = [makeOrganizationTemplate('Lead intake')];
+
+            renderProjectTemplates('/automation/projects/templates?category=getting-started&q=lead');
+
+            expect(screen.getByText('1 template in other categories matches.')).toBeInTheDocument();
+        });
+
+        it('opens the only match with Enter when it is an organization template', async () => {
+            hoisted.organizationTemplates = [makeOrganizationTemplate('Lead intake')];
+
+            renderProjectTemplates('/automation/projects/templates?q=lead');
+
+            await userEvent.type(screen.getByLabelText('Search project templates'), '{Enter}');
+
+            expect(screen.getByText('Organization template page')).toBeInTheDocument();
+        });
+
+        it('does not open a public match with Enter when an organization template also matches', async () => {
+            hoisted.organizationTemplates = [makeOrganizationTemplate('Getting leads')];
+
+            renderProjectTemplates('/automation/projects/templates?q=getting');
+
+            await userEvent.type(screen.getByLabelText('Search project templates'), '{Enter}');
+
+            expect(screen.queryByText('Public template page')).not.toBeInTheDocument();
+            expect(screen.getByLabelText('Search project templates')).toBeInTheDocument();
+        });
+
+        it('does not open a match with Enter while the organization templates load', async () => {
+            hoisted.organizationTemplatesLoading = true;
+
+            renderProjectTemplates('/automation/projects/templates?q=getting');
+
+            await userEvent.type(screen.getByLabelText('Search project templates'), '{Enter}');
+
+            expect(screen.queryByText('Public template page')).not.toBeInTheDocument();
+        });
+    });
+
+    describe('with the public catalog turned off', () => {
+        beforeEach(() => {
+            applicationInfoStore.setState({
+                application: {edition: EditionType.EE},
+                workflowTemplates: {enabled: false},
             });
         });
-    });
 
-    it.each([
-        {error: new Error('Failed to fetch'), isLoading: false, state: 'fails to load'},
-        {error: null, isLoading: true, state: 'loads'},
-        {error: null, isLoading: false, state: 'is empty'},
-    ])('shows the organization templates while the catalog $state', ({error, isLoading}) => {
-        applicationInfoStore.setState({application: {edition: EditionType.EE}});
+        it('neither loads nor shows the public catalog', () => {
+            hoisted.isLoading = true;
 
-        hoisted.error = error;
-        hoisted.isLoading = isLoading;
-        hoisted.templates = [];
+            renderProjectTemplates();
 
-        renderProjectTemplates();
+            expect(hoisted.usePreBuiltProjectTemplatesQuery).not.toHaveBeenCalledWith(
+                undefined,
+                expect.not.objectContaining({enabled: false})
+            );
+            expect(screen.getByText('No templates published for your organization yet')).toBeInTheDocument();
+            expect(screen.queryByText('No project templates')).not.toBeInTheDocument();
+            expect(screen.queryByText('0 templates')).not.toBeInTheDocument();
+            expect(document.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+        });
 
-        expect(screen.getAllByTestId('organization-templates')).toHaveLength(1);
+        it('searches, filters and clears without claiming that nothing is published', async () => {
+            hoisted.organizationTemplates = [
+                makeOrganizationTemplate('Lead intake'),
+                makeOrganizationTemplate('Invoice check', ['finance']),
+            ];
+
+            renderProjectTemplates();
+
+            const searchInput = screen.getByLabelText('Search project templates');
+
+            await userEvent.type(searchInput, 'nothing');
+
+            expect(screen.getByText('No matching templates')).toBeInTheDocument();
+            expect(screen.queryByText('No templates published for your organization yet')).not.toBeInTheDocument();
+
+            await userEvent.type(searchInput, '{Escape}');
+
+            expect(screen.queryByText(/^No /)).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('link', {name: 'Finance, 1 template'}));
+
+            expect(screen.getByRole('link', {name: /Invoice check/})).toBeInTheDocument();
+            expect(screen.queryByRole('link', {name: /Lead intake/})).not.toBeInTheDocument();
+        });
+
+        it('moves from search to the first organization template with the down arrow', async () => {
+            hoisted.organizationTemplates = [makeOrganizationTemplate('Lead intake')];
+
+            renderProjectTemplates();
+
+            await userEvent.type(screen.getByLabelText('Search project templates'), '{ArrowDown}');
+
+            expect(screen.getByRole('link', {name: /Lead intake/})).toHaveFocus();
+        });
     });
 });

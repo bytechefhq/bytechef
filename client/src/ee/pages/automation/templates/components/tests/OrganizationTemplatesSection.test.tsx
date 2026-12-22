@@ -8,26 +8,6 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 type OrganizationTemplateItemType = OrganizationTemplatesQuery['organizationTemplates'][number];
 
-const hoisted = vi.hoisted(() => ({
-    isError: false,
-    isLoading: false,
-    templates: [] as Array<unknown>,
-    useOrganizationTemplatesQuery: vi.fn(),
-}));
-
-vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
-    useOrganizationTemplatesQuery: (variables: unknown) => {
-        hoisted.useOrganizationTemplatesQuery(variables);
-
-        return {
-            data: hoisted.isLoading || hoisted.isError ? undefined : {organizationTemplates: hoisted.templates},
-            isError: hoisted.isError,
-            isLoading: hoisted.isLoading,
-        };
-    },
-}));
-
 vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
     useGetComponentDefinitionsQuery: () => ({
         data: [
@@ -64,12 +44,20 @@ const makeTemplate = (overrides: Partial<OrganizationTemplateItemType> = {}): Or
 });
 
 const renderSection = ({
-    category = '',
-    query = '',
-    type = OrganizationTemplateType.Project,
+    hasOrganizationTemplates = false,
+    isError = false,
+    isLoading = false,
+    organizationTemplates = [] as OrganizationTemplateItemType[],
     url = '/automation/projects/templates',
 } = {}) => {
-    const section = <OrganizationTemplatesSection category={category} query={query} type={type} />;
+    const section = (
+        <OrganizationTemplatesSection
+            hasOrganizationTemplates={hasOrganizationTemplates || organizationTemplates.length > 0}
+            isError={isError}
+            isLoading={isLoading}
+            organizationTemplates={organizationTemplates}
+        />
+    );
 
     return render(
         <MemoryRouter initialEntries={[url]}>
@@ -86,19 +74,13 @@ const renderSection = ({
 
 describe('OrganizationTemplatesSection', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
-
-        hoisted.isError = false;
-        hoisted.isLoading = false;
-        hoisted.templates = [];
-
         applicationInfoStore.setState({application: {edition: EditionType.EE}, workflowTemplates: {enabled: true}});
     });
 
     it('shows a heading and a linked card for every template', () => {
-        hoisted.templates = [makeTemplate(), makeTemplate({name: 'Lead scoring', uuid: 'uuid-2'})];
-
-        renderSection();
+        renderSection({
+            organizationTemplates: [makeTemplate(), makeTemplate({name: 'Lead scoring', uuid: 'uuid-2'})],
+        });
 
         expect(screen.getByRole('heading', {name: 'Your organization'})).toBeInTheDocument();
         expect(screen.getAllByRole('link')).toHaveLength(2);
@@ -113,9 +95,10 @@ describe('OrganizationTemplatesSection', () => {
     });
 
     it('links a workflow template below the project it was opened from', () => {
-        hoisted.templates = [makeTemplate({type: OrganizationTemplateType.Workflow})];
-
-        renderSection({type: OrganizationTemplateType.Workflow, url: '/automation/projects/3/templates'});
+        renderSection({
+            organizationTemplates: [makeTemplate({type: OrganizationTemplateType.Workflow})],
+            url: '/automation/projects/3/templates',
+        });
 
         expect(screen.getByRole('link')).toHaveAttribute(
             'href',
@@ -123,30 +106,10 @@ describe('OrganizationTemplatesSection', () => {
         );
     });
 
-    it('asks for the templates of the type that match the filters', () => {
-        renderSection({category: 'sales', query: 'lead'});
-
-        expect(hoisted.useOrganizationTemplatesQuery).toHaveBeenLastCalledWith({
-            category: 'sales',
-            query: 'lead',
-            type: 'PROJECT',
-        });
-    });
-
-    it('leaves empty filters out of the query', () => {
-        renderSection();
-
-        expect(hoisted.useOrganizationTemplatesQuery).toHaveBeenLastCalledWith({
-            category: undefined,
-            query: undefined,
-            type: 'PROJECT',
-        });
-    });
-
     it('shows the icons of known components and skips the others', () => {
-        hoisted.templates = [makeTemplate({componentNames: ['iconless', 'slack', 'unknown']})];
-
-        renderSection();
+        renderSection({
+            organizationTemplates: [makeTemplate({componentNames: ['iconless', 'slack', 'unknown']})],
+        });
 
         expect(screen.getAllByTestId('icon').map((icon) => icon.textContent)).toEqual(['slack.svg']);
     });
@@ -156,6 +119,14 @@ describe('OrganizationTemplatesSection', () => {
 
         expect(screen.queryByText('Your organization')).not.toBeInTheDocument();
         expect(screen.queryByText('No templates published for your organization yet')).not.toBeInTheDocument();
+    });
+
+    it('says inside the section that the templates failed to load while the catalog is on', () => {
+        renderSection({isError: true});
+
+        expect(screen.getByRole('region', {name: 'Your organization'})).toHaveTextContent(
+            "Couldn't load your organization's templates"
+        );
     });
 
     describe('with the catalog off', () => {
@@ -169,26 +140,22 @@ describe('OrganizationTemplatesSection', () => {
             expect(screen.getByText('No templates published for your organization yet')).toBeInTheDocument();
         });
 
-        it('says that nothing matches when a filter is active', () => {
-            renderSection({query: 'nothing'});
+        it('says that nothing matches when templates exist but none is left', () => {
+            renderSection({hasOrganizationTemplates: true});
 
             expect(screen.getByText('No matching templates')).toBeInTheDocument();
             expect(screen.queryByText('No templates published for your organization yet')).not.toBeInTheDocument();
         });
 
         it('does not claim that no template is published while loading', () => {
-            hoisted.isLoading = true;
-
-            const {container} = renderSection();
+            const {container} = renderSection({isLoading: true});
 
             expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(3);
             expect(screen.queryByText('No templates published for your organization yet')).not.toBeInTheDocument();
         });
 
         it('does not claim that no template is published when the templates fail to load', () => {
-            hoisted.isError = true;
-
-            renderSection();
+            renderSection({isError: true});
 
             expect(screen.getByText("Couldn't load your organization's templates")).toBeInTheDocument();
             expect(screen.queryByText('No templates published for your organization yet')).not.toBeInTheDocument();

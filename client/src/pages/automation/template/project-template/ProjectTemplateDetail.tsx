@@ -29,9 +29,24 @@ const TEMPLATES_PATH = '/automation/projects/templates';
 
 const DATA_SYNCS_DIRECTORY = 'data-syncs';
 
+const CONTENT_LABELS = new Map<string, {plural: string; singular: string}>([
+    ['agents', {plural: 'agents', singular: 'agent'}],
+    [DATA_SYNCS_DIRECTORY, {plural: 'data syncs', singular: 'data sync'}],
+]);
+
 const MANUAL_TRIGGER_NAME = 'manual';
 
 const MAX_LOAD_RETRIES = 1;
+
+const getContentLabel = (count: number, directory: string) => {
+    const contentLabel = CONTENT_LABELS.get(directory);
+
+    if (!contentLabel) {
+        return `${count} ${directory.replaceAll('-', ' ')}`;
+    }
+
+    return `${count} ${count === 1 ? contentLabel.singular : contentLabel.plural}`;
+};
 
 interface ProjectTemplateDetailProps {
     source: TemplateSource;
@@ -259,7 +274,7 @@ const ProjectTemplateDetail = ({source}: ProjectTemplateDetailProps) => {
                     {organizationSource && (contents.length > 0 || codeWorkflow) && (
                         <div className="flex flex-col gap-1 text-sm text-content-neutral-secondary">
                             {contents.map(({count, directory}) => (
-                                <p key={directory}>{`Also creates: ${count} ${directory}`}</p>
+                                <p key={directory}>{`Also creates: ${getContentLabel(count, directory)}`}</p>
                             ))}
 
                             {contents.some(({directory}) => directory === DATA_SYNCS_DIRECTORY) && (
