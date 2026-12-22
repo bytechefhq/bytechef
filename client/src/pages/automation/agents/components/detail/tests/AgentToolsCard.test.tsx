@@ -15,6 +15,7 @@ beforeAll(() => {
 
 const {
     addAgentElementMutate,
+    agentMcpClientToolsQuery,
     configDialog,
     deleteAgentElementMutate,
     getComponentDefinitionQuery,
@@ -31,6 +32,7 @@ const {
     updateAgentElementMutateAsync,
 } = vi.hoisted(() => ({
     addAgentElementMutate: vi.fn(),
+    agentMcpClientToolsQuery: vi.fn(),
     configDialog: {props: {} as Record<string, unknown>},
     deleteAgentElementMutate: vi.fn(),
     getComponentDefinitionQuery: vi.fn().mockReturnValue({data: undefined}),
@@ -48,18 +50,30 @@ const {
 }));
 
 interface MockConfigDialogPropsI {
-    initialValues?: {connectionId?: number | null; parameters: object};
+    initialValues?: {connectionId?: number | null; parameters: Record<string, unknown>};
     onClose: () => void;
     onSubmit: (values: {connectionId: number | null; parameters: object}) => void;
     picker?: ReactNode;
+    renderProperties?: (props: {
+        connectionId?: number;
+        onChange: (parameters: Record<string, unknown>) => void;
+        parameters: Record<string, unknown>;
+    }) => ReactNode;
     submitLabel?: string;
     target?: {clusterElementName: string; componentName: string; componentVersion: number; title?: string} | null;
     title?: string;
 }
 
-vi.mock('@/shared/components/component-config/ComponentConfigDialog', () => ({
-    default: (props: MockConfigDialogPropsI) => {
-        const {initialValues, onClose, onSubmit, picker, submitLabel, target, title} = props;
+vi.mock('@/shared/components/component-config/ComponentConfigDialog', async () => {
+    const {useState} = await import('react');
+
+    const MockConfigDialog = (props: MockConfigDialogPropsI) => {
+        const {initialValues, onClose, onSubmit, picker, renderProperties, submitLabel, target, title} = props;
+
+        const [changedParameters, setChangedParameters] = useState<Record<string, unknown>>();
+        const [connectionId, setConnectionId] = useState(4);
+
+        const parameters = changedParameters ?? initialValues?.parameters ?? {};
 
         configDialog.props = {...props};
 
@@ -75,14 +89,28 @@ vi.mock('@/shared/components/component-config/ComponentConfigDialog', () => ({
 
                 {initialValues && <span>{JSON.stringify(initialValues)}</span>}
 
+                {renderProperties?.({connectionId, onChange: setChangedParameters, parameters})}
+
+                {renderProperties && (
+                    <button onClick={() => setConnectionId(5)} type="button">
+                        Change connection
+                    </button>
+                )}
+
                 <button
-                    onClick={() =>
+                    onClick={() => {
+                        if (renderProperties) {
+                            onSubmit({connectionId, parameters});
+
+                            return;
+                        }
+
                         onSubmit(
                             submitLabel
                                 ? {connectionId: null, parameters: {}}
                                 : {connectionId: 9, parameters: {amount: 250}}
-                        )
-                    }
+                        );
+                    }}
                     type="button"
                 >
                     {submitLabel ?? 'Save'}
@@ -93,8 +121,10 @@ vi.mock('@/shared/components/component-config/ComponentConfigDialog', () => ({
                 </button>
             </div>
         );
-    },
-}));
+    };
+
+    return {default: MockConfigDialog};
+});
 
 vi.mock('@/shared/components/mcp-server/hooks/useMcpServerCatalogTab', () => ({default: mcpServerCatalogTab}));
 
@@ -130,6 +160,7 @@ vi.mock('@/shared/middleware/graphql', () => ({
 
         return {isPending: false, mutate: addAgentElementMutate};
     },
+    useAiAgentMcpClientToolsQuery: agentMcpClientToolsQuery,
     useDeleteAiAgentElementMutation: (options: never) => {
         mutationOptions.delete = options;
 
@@ -173,6 +204,7 @@ const toolElement = {
 
 beforeEach(() => {
     addAgentElementMutate.mockReset();
+    agentMcpClientToolsQuery.mockReset().mockReturnValue({data: undefined, error: null, isLoading: false});
     configDialog.props = {};
     mcpServerCatalogTab.mockReset().mockReturnValue({catalogEntries: [], isMcpServerToolsTabEnabled: false});
     deleteAgentElementMutate.mockReset();
@@ -493,6 +525,16 @@ describe('AgentToolsCard', () => {
         expect(screen.getByText('title:Create Refund')).toBeInTheDocument();
     });
 
+    it('does not title the configure dialog with the internal tool name while the tools load', async () => {
+        getRootComponentClusterElementDefinitions.mockReturnValue({data: undefined, isLoading: true});
+
+        wrap(<AgentToolsCard agentId="1" elements={[toolElement] as never} />);
+
+        await userEvent.click(screen.getByRole('button', {name: /configure/i}));
+
+        expect(screen.getByText('title:tool')).toBeInTheDocument();
+    });
+
     it('closes the add dialog without adding anything when it is cancelled', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
@@ -723,8 +765,19 @@ describe('AgentToolsCard', () => {
             expect(screen.queryByText('MCP Client')).not.toBeInTheDocument();
         });
 
-        it('adds the MCP Client element of a picked server', async () => {
+        const mcpTools = [
+            {name: 'search', readOnly: true},
+            {name: 'send', readOnly: false},
+        ];
+
+        it('adds a picked server with the permissions of a new one', async () => {
             const user = userEvent.setup({pointerEventsCheck: 0});
+
+            agentMcpClientToolsQuery.mockReturnValue({
+                data: {aiAgentMcpClientTools: mcpTools},
+                error: null,
+                isLoading: false,
+            });
 
             await openAddDialog(user);
             await pickServer(user, 'Notion');
@@ -734,15 +787,118 @@ describe('AgentToolsCard', () => {
             expect(addAgentElementMutate).toHaveBeenCalledWith({
                 input: {
                     agentId: 'agent-1',
-                    connectionId: null,
+                    connectionId: 4,
                     kind: 'TOOL',
                     parameters: {
                         actionName: 'mcpTools',
                         componentName: 'mcpClient',
                         componentVersion: 1,
-                        parameters: {},
+                        parameters: {
+                            knownReadOnlyTools: ['search'],
+                            readOnlyToolsPermission: 'allow',
+                            toolFilterType: 'permissions',
+                            writeToolsPermission: 'ask',
+                        },
                     },
                 },
+            });
+        });
+
+        describe('permissions of a saved server', () => {
+            const openConfigureDialog = async (
+                user: ReturnType<typeof userEvent.setup>,
+                {gate = false, requiresApproval = false} = {}
+            ) => {
+                agentMcpClientToolsQuery.mockReturnValue({
+                    data: {aiAgentMcpClientTools: mcpTools},
+                    error: null,
+                    isLoading: false,
+                });
+
+                wrap(
+                    <AgentToolsCard
+                        agentId="agent-1"
+                        elements={[
+                            {
+                                ...toolElement,
+                                connectionId: '4',
+                                parameters: {
+                                    actionName: 'mcpTools',
+                                    componentName: 'mcpClient',
+                                    componentVersion: 1,
+                                    parameters: {toolFilterType: 'all'},
+                                    ...(requiresApproval ? {requiresApproval} : {}),
+                                },
+                            },
+                            ...(gate ? [{...toolElement, id: 'gate-1', kind: 'APPROVAL_GATE', parameters: null}] : []),
+                        ]}
+                    />
+                );
+
+                await user.click(screen.getByRole('button', {name: 'Configure tool'}));
+            };
+
+            const savedParameters = () => updateAgentElementMutateAsync.mock.lastCall![0].input.parameters;
+
+            it('saves an older server as it was when nothing is changed', async () => {
+                const user = userEvent.setup({pointerEventsCheck: 0});
+
+                await openConfigureDialog(user, {gate: true, requiresApproval: true});
+                await user.click(screen.getByRole('button', {name: 'Save'}));
+
+                expect(savedParameters()).toEqual({
+                    actionName: 'mcpTools',
+                    componentName: 'mcpClient',
+                    componentVersion: 1,
+                    parameters: {toolFilterType: 'all'},
+                    requiresApproval: true,
+                });
+            });
+
+            it.each([
+                {expected: 'ask', gate: true, requiresApproval: true},
+                {expected: 'allow', gate: false, requiresApproval: true},
+                {expected: 'allow', gate: true, requiresApproval: false},
+            ])(
+                'converts to $expected with the switch $requiresApproval and tool approval $gate',
+                async ({expected, gate, requiresApproval}) => {
+                    const user = userEvent.setup({pointerEventsCheck: 0});
+
+                    await openConfigureDialog(user, {gate, requiresApproval});
+                    await user.click(screen.getByRole('button', {name: 'Set permissions per tool'}));
+                    await user.click(screen.getByRole('button', {name: 'Save'}));
+
+                    expect(savedParameters()).toEqual({
+                        actionName: 'mcpTools',
+                        componentName: 'mcpClient',
+                        componentVersion: 1,
+                        parameters: {
+                            knownReadOnlyTools: ['search'],
+                            readOnlyToolsPermission: expected,
+                            toolFilterType: 'permissions',
+                            toolPermissions: {},
+                            writeToolsPermission: expected,
+                        },
+                    });
+                }
+            );
+
+            it('lists the tools of the chosen connection', async () => {
+                const user = userEvent.setup({pointerEventsCheck: 0});
+
+                await openConfigureDialog(user);
+
+                expect(agentMcpClientToolsQuery).toHaveBeenLastCalledWith(
+                    {agentId: 'agent-1', connectionId: '4'},
+                    expect.objectContaining({enabled: true})
+                );
+
+                await user.click(screen.getByRole('button', {name: 'Change connection'}));
+
+                expect(agentMcpClientToolsQuery).toHaveBeenLastCalledWith(
+                    {agentId: 'agent-1', connectionId: '5'},
+                    expect.objectContaining({enabled: true})
+                );
             });
         });
 

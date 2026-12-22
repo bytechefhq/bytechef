@@ -43,4 +43,24 @@ describe('getMcpServerToolSelection', () => {
             getMcpServerToolSelection({toolFilterType: 'include', toolsToInclude: ['search', 7, null]}).toolNames
         ).toEqual(['search']);
     });
+
+    it('summarizes the permissions with the number of exceptions', () => {
+        const parameters = {
+            readOnlyToolsPermission: 'allow',
+            toolFilterType: 'permissions',
+            writeToolsPermission: 'ask',
+        };
+
+        expect(getMcpServerToolSelection(parameters)).toEqual({
+            filterType: 'permissions',
+            summary: 'Read-only: Allow, Write: Ask first',
+            toolNames: [],
+        });
+        expect(getMcpServerToolSelection({...parameters, toolPermissions: {send: 'block'}}).summary).toBe(
+            'Read-only: Allow, Write: Ask first, 1 exception'
+        );
+        expect(
+            getMcpServerToolSelection({...parameters, toolPermissions: {a: 'block', b: 'allow', c: 'ask'}}).summary
+        ).toBe('Read-only: Allow, Write: Ask first, 3 exceptions');
+    });
 });

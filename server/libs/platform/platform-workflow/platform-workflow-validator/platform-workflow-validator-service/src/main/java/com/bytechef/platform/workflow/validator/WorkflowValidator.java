@@ -17,6 +17,7 @@
 package com.bytechef.platform.workflow.validator;
 
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
 import com.bytechef.platform.workflow.validator.model.PropertyInfo;
 import com.bytechef.platform.workflow.validator.outline.NestedTaskSlots;
 import java.util.ArrayList;
@@ -153,6 +154,7 @@ public class WorkflowValidator {
                 taskOutputMap, clusterTypesMap, workflowJsonNode, taskJsonNodes, errors, warnings);
             validateChatOnlyApprovalChannels(workflowJsonNode, taskJsonNodes, warnings);
             validateApprovalGatePlacement(taskJsonNodes, errors);
+            validateMcpToolPermissions(taskJsonNodes, warnings);
             validateWorkflowTasks(
                 taskJsonNodes, inputJsonNodes, taskDefinitionMap, taskOutputMap, nodeOutputMap, nodeVariableOutputMap,
                 clusterTypesMap, clusterTypesProvider, resourceReferenceProvider, errors, warnings);
@@ -781,6 +783,75 @@ public class WorkflowValidator {
 
                 validateApprovalGatePlacement(clusterElementJsonNode.get("clusterElements"), placementErrors);
             }
+        }
+    }
+
+    private static void validateMcpToolPermissions(List<JsonNode> taskJsonNodes, StringBuilder warnings) {
+        Set<String> permissionWarnings = new LinkedHashSet<>();
+
+        for (JsonNode taskJsonNode : taskJsonNodes) {
+            if (taskJsonNode.isObject()) {
+                validateMcpToolPermissions(taskJsonNode.get("clusterElements"), false, false, permissionWarnings);
+            }
+        }
+
+        for (String permissionWarning : permissionWarnings) {
+            StringUtils.appendWithNewline(permissionWarning, warnings);
+        }
+    }
+
+    private static void validateMcpToolPermissions(
+        @Nullable JsonNode clusterElementsJsonNode, boolean gated, boolean underSubagent,
+        Set<String> permissionWarnings) {
+
+        if (clusterElementsJsonNode == null || !clusterElementsJsonNode.isObject()) {
+            return;
+        }
+
+        for (Map.Entry<String, JsonNode> clusterElementEntry : clusterElementsJsonNode.properties()) {
+            boolean subagent = underSubagent || "subagent".equals(clusterElementEntry.getKey());
+
+            for (JsonNode clusterElementJsonNode : toClusterElementJsonNodes(clusterElementEntry.getValue())) {
+                if (isClusterElementType(
+                    clusterElementJsonNode, McpToolPermissions.MCP_CLIENT_COMPONENT_NAME,
+                    McpToolPermissions.MCP_TOOLS_ELEMENT_NAME)) {
+
+                    validateMcpToolPermissions(clusterElementJsonNode, gated && !subagent, permissionWarnings);
+                }
+
+                validateMcpToolPermissions(
+                    clusterElementJsonNode.get("clusterElements"),
+                    gated || isClusterElementName(clusterElementJsonNode, "approvalGate"), subagent,
+                    permissionWarnings);
+            }
+        }
+    }
+
+    private static void validateMcpToolPermissions(
+        JsonNode mcpToolsJsonNode, boolean gated, Set<String> permissionWarnings) {
+
+        JsonNode parametersJsonNode = mcpToolsJsonNode.get("parameters");
+
+        if (parametersJsonNode == null || !parametersJsonNode.isObject()) {
+            return;
+        }
+
+        Map<String, ?> parameters = com.bytechef.commons.util.JsonUtils.readMap(parametersJsonNode.toString());
+
+        if (!McpToolPermissions.isPermissionsMode(parameters)) {
+            return;
+        }
+
+        McpToolPermissions mcpToolPermissions = McpToolPermissions.of(parameters);
+
+        if (mcpToolPermissions.canAsk() && !gated) {
+            permissionWarnings.add(
+                "[" + getNodeName(mcpToolsJsonNode) + "] Tools set to Ask first are not available to the agent, " +
+                    "because this element is not in an approval gate.");
+        } else if (!mcpToolPermissions.canAsk() && gated) {
+            permissionWarnings.add(
+                "[" + getNodeName(mcpToolsJsonNode) + "] This element is in an approval gate, but none of its tools " +
+                    "is set to Ask first, so nothing asks for approval.");
         }
     }
 

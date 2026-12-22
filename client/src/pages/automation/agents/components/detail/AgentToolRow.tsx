@@ -1,8 +1,13 @@
+import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import AgentToolRowLabel from '@/pages/automation/agents/components/detail/AgentToolRowLabel';
 import useAgentToolMcpServer from '@/pages/automation/agents/hooks/useAgentToolMcpServer';
+import {
+    getMcpServerToolSelection,
+    isMcpServerTools,
+} from '@/shared/components/mcp-server/utils/mcpServerToolComponents';
 import {AiAgentElement} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componentDefinitions.queries';
 import {SettingsIcon, Trash2Icon, WorkflowIcon} from 'lucide-react';
@@ -29,6 +34,10 @@ const AgentToolRow = ({element, isBusy, onConfigure, onDelete, onRequiresApprova
 
     const mcpServerLabel = mcpServer && [mcpServer.title, mcpServer.connectionName].filter(Boolean).join(' / ');
 
+    const toolSelection = isMcpServerTools(componentName, actionName)
+        ? getMcpServerToolSelection(element.parameters?.parameters as Record<string, unknown> | undefined)
+        : undefined;
+
     return (
         <li
             aria-label={mcpServerLabel || `${componentName} / ${actionName}`}
@@ -41,20 +50,24 @@ const AgentToolRow = ({element, isBusy, onConfigure, onDelete, onRequiresApprova
                 mcpServer={mcpServer}
             />
 
-            <div className="flex items-center gap-1">
-                <Switch
-                    checked={!!element.parameters?.requiresApproval}
-                    disabled={isBusy}
-                    label="Requires approval"
-                    onCheckedChange={(checked) => onRequiresApprovalToggle(element, checked)}
-                    variant="small"
-                />
+            <div className="mr-1 flex min-h-8 items-center gap-1">
+                {toolSelection?.filterType === 'permissions' ? (
+                    <Badge label={toolSelection.summary} styleType="secondary-filled" weight="regular" />
+                ) : (
+                    <Switch
+                        checked={!!element.parameters?.requiresApproval}
+                        disabled={isBusy}
+                        label="Requires approval"
+                        onCheckedChange={(checked) => onRequiresApprovalToggle(element, checked)}
+                        variant="small"
+                    />
+                )}
 
                 {componentDefinition?.clusterRoot ? (
                     <Tooltip>
                         <TooltipTrigger
                             aria-label="Configure on the workflow canvas"
-                            className="flex size-8 items-center justify-center text-muted-foreground"
+                            className="flex size-6 items-center justify-center text-muted-foreground"
                         >
                             <WorkflowIcon className="size-4" />
                         </TooltipTrigger>
@@ -69,7 +82,7 @@ const AgentToolRow = ({element, isBusy, onConfigure, onDelete, onRequiresApprova
                         aria-label="Configure tool"
                         icon={<SettingsIcon />}
                         onClick={() => onConfigure(element)}
-                        size="iconSm"
+                        size="iconXs"
                         variant="ghost"
                     />
                 )}
@@ -78,7 +91,7 @@ const AgentToolRow = ({element, isBusy, onConfigure, onDelete, onRequiresApprova
                     aria-label="Delete tool"
                     icon={<Trash2Icon />}
                     onClick={() => onDelete(element)}
-                    size="iconSm"
+                    size="iconXs"
                     variant="destructiveGhost"
                 />
             </div>

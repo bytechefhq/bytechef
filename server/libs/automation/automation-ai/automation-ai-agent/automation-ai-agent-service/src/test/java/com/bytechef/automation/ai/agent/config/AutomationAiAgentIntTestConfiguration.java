@@ -37,6 +37,7 @@ import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -83,7 +84,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class AutomationAiAgentIntTestConfiguration {
 
     public static final Map<Long, String> CONNECTION_COMPONENT_NAMES = Map.of(
-        42L, "openAi", 55L, "slack", 56L, "slack", 77L, "slack", 88L, "gmail", 99L, "openAi", 100L, "telegram");
+        42L, "openAi", 55L, "slack", 56L, "slack", 77L, "slack", 88L, "gmail", 99L, "openAi", 100L, "telegram", 110L,
+        "mcpClient");
 
     public static final List<Long> WORKSPACE_CONNECTION_IDS = List.copyOf(new TreeSet<>(
         CONNECTION_COMPONENT_NAMES.keySet()));
@@ -103,6 +105,11 @@ public class AutomationAiAgentIntTestConfiguration {
     @Bean
     ComponentDefinitionService componentDefinitionService() {
         return TestComponentDefinitions.componentDefinitionService();
+    }
+
+    @Bean
+    ClusterElementDefinitionFacade clusterElementDefinitionFacade() {
+        return Mockito.mock(ClusterElementDefinitionFacade.class);
     }
 
     @Bean

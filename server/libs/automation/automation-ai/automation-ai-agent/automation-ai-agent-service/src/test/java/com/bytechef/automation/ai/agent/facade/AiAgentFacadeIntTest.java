@@ -19,6 +19,8 @@ package com.bytechef.automation.ai.agent.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.repository.WorkflowCrudRepository;
@@ -61,11 +63,14 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.TriggerDefinition;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
+import com.bytechef.platform.configuration.dto.McpClientToolDTO;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -92,6 +97,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * @author Ivica Cardic
@@ -104,6 +110,8 @@ class AiAgentFacadeIntTest {
 
     private static final String CHAT_TRIGGER_NAME = "chat_1";
 
+    private static final long MCP_CONNECTION_ID = 110L;
+
     private static final String SLACK_CHANNEL_TYPE = "slack";
 
     private static final Map<String, Object> MULTIPLICATION_TOOL = Map.of(
@@ -115,6 +123,9 @@ class AiAgentFacadeIntTest {
 
     @Autowired
     private AiAgentProjectPublishPreListener aiAgentProjectPublishPreListener;
+
+    @Autowired
+    private ClusterElementDefinitionFacade clusterElementDefinitionFacade;
 
     @Autowired
     private ProjectOwnershipService projectOwnershipService;
@@ -181,7 +192,7 @@ class AiAgentFacadeIntTest {
 
     @AfterEach
     void afterEach() {
-        Mockito.reset(triggerDefinitionService);
+        Mockito.reset(clusterElementDefinitionFacade, triggerDefinitionService);
 
         agentElementRepository.deleteAll();
         agentChannelRepository.deleteAll();
@@ -348,6 +359,209 @@ class AiAgentFacadeIntTest {
         String definition = draftDefinition(agent);
 
         assertThat(definition).contains("\"openAi/v1/model\"");
+    }
+
+    @Test
+    void testAddMcpToolWithoutAFilterStartsWithPermissions() {
+        when(clusterElementDefinitionFacade.listMcpTools("mcpClient", 1, "mcpTools", Map.of(), MCP_CONNECTION_ID))
+            .thenReturn(
+                List.of(
+                    createMcpRemoteTool("search", true), createMcpRemoteTool("create", false),
+                    createMcpRemoteTool("fetch", null)));
+
+        assertThat(addMcpTool(Map.of(), MCP_CONNECTION_ID)).isEqualTo(
+            Map.of(
+                "toolFilterType", "permissions", "readOnlyToolsPermission", "allow", "writeToolsPermission", "ask",
+                "knownReadOnlyTools", List.of("search")));
+    }
+
+    @Test
+    void testAddMcpToolStoresAnEmptyReadOnlyListWhenTheServerIsUnreachable() {
+        when(clusterElementDefinitionFacade.listMcpTools("mcpClient", 1, "mcpTools", Map.of(), MCP_CONNECTION_ID))
+            .thenThrow(new IllegalStateException("The server did not answer"));
+
+        assertThat(addMcpTool(Map.of(), MCP_CONNECTION_ID))
+            .containsEntry("toolFilterType", "permissions")
+            .containsEntry("knownReadOnlyTools", List.of());
+    }
+
+    @Test
+    void testAddMcpToolSurvivesAFailedTransactionWhileListing() {
+        when(clusterElementDefinitionFacade.listMcpTools("mcpClient", 1, "mcpTools", Map.of(), MCP_CONNECTION_ID))
+            .thenAnswer(invocation -> {
+                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+
+                return List.of(createMcpRemoteTool("search", true));
+            });
+
+        assertThat(addMcpTool(Map.of(), MCP_CONNECTION_ID))
+            .containsEntry("knownReadOnlyTools", List.of("search"));
+    }
+
+    @Test
+    void testAddMcpToolWithoutAConnectionDoesNotCallTheServer() {
+        assertThat(addMcpTool(Map.of(), null))
+            .containsEntry("toolFilterType", "permissions")
+            .containsEntry("knownReadOnlyTools", List.of());
+
+        verifyNoInteractions(clusterElementDefinitionFacade);
+    }
+
+    @Test
+    void testAddMcpToolKeepsTheGivenPermissions() {
+        when(clusterElementDefinitionFacade.listMcpTools("mcpClient", 1, "mcpTools", Map.of(), MCP_CONNECTION_ID))
+            .thenReturn(List.of(createMcpRemoteTool("search", true)));
+
+        assertThat(
+            addMcpTool(
+                Map.of(
+                    "toolFilterType", "permissions", "writeToolsPermission", "block", "toolPermissions",
+                    Map.of("create", "ask")),
+                MCP_CONNECTION_ID)).isEqualTo(
+                    Map.of(
+                        "toolFilterType", "permissions", "readOnlyToolsPermission", "allow", "writeToolsPermission",
+                        "block", "toolPermissions", Map.of("create", "ask"), "knownReadOnlyTools",
+                        List.of("search")));
+    }
+
+    @Test
+    void testAddMcpToolKeepsAnExplicitFilter() {
+        assertThat(
+            addMcpTool(Map.of("toolFilterType", "include", "toolsToInclude", List.of("search")), MCP_CONNECTION_ID))
+                .isEqualTo(Map.of("toolFilterType", "include", "toolsToInclude", List.of("search")));
+
+        verifyNoInteractions(clusterElementDefinitionFacade);
+    }
+
+    @Test
+    void testUpdateDoesNotChangeAnOlderElement() {
+        AiAgent agent = createSupportAgent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null, createMcpToolParameters(Map.of("toolFilterType", "all")),
+            MCP_CONNECTION_ID);
+
+        Map<String, Object> parameters = new HashMap<>(createMcpToolParameters(Map.of("toolFilterType", "all")));
+
+        parameters.put("requiresApproval", true);
+
+        agentFacade.updateAgentElement(tool.getId(), parameters, null);
+
+        assertThat(getMcpToolParameters(tool.getId())).isEqualTo(Map.of("toolFilterType", "all"));
+
+        verifyNoInteractions(clusterElementDefinitionFacade);
+    }
+
+    @Test
+    void testImportDoesNotChangeAnElementWithoutAFilter() {
+        AiAgent agent = createSupportAgent();
+
+        AiAgentElement element = new AiAgentElement(agent.getId(), AiAgentElement.KIND_TOOL);
+
+        element.setParameters(createMcpToolParameters(Map.of()));
+        element.setPosition(1);
+
+        agentElementRepository.save(element);
+
+        AiAgentDTO importedDTO = agentFacade.importAgent(workspaceId, agentFacade.exportAgent(agent.getId()), null);
+
+        AiAgentElement importedTool = importedDTO.elements()
+            .stream()
+            .filter(importedElement -> AiAgentElement.KIND_TOOL.equals(importedElement.getKind()))
+            .findFirst()
+            .orElseThrow();
+
+        assertThat(getMcpToolParameters(importedTool.getId())).doesNotContainKey("toolFilterType");
+
+        verifyNoInteractions(clusterElementDefinitionFacade);
+    }
+
+    @Test
+    void testRequiresApprovalWithPermissionsIsRejected() {
+        AiAgent agent = createSupportAgent();
+
+        Map<String, Object> parameters = new HashMap<>(createMcpToolParameters(Map.of()));
+
+        parameters.put("requiresApproval", true);
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null, parameters, MCP_CONNECTION_ID))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("Set Ask first in the tool permissions instead of requiresApproval.");
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null, createMcpToolParameters(Map.of()), null);
+
+        parameters.put("parameters", Map.of("toolFilterType", "permissions"));
+
+        assertThatThrownBy(() -> agentFacade.updateAgentElement(tool.getId(), parameters, null))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("Set Ask first in the tool permissions instead of requiresApproval.");
+    }
+
+    @Test
+    void testGetAgentMcpClientToolsListsTheServersTools() {
+        when(clusterElementDefinitionFacade.listMcpTools("mcpClient", 1, "mcpTools", Map.of(), MCP_CONNECTION_ID))
+            .thenReturn(List.of(createMcpRemoteTool("search", true), createMcpRemoteTool("fetch", null)));
+
+        AiAgent agent = createSupportAgent();
+
+        assertThat(agentFacade.getAgentMcpClientTools(agent.getId(), MCP_CONNECTION_ID)).containsExactly(
+            new McpClientToolDTO("search", null, "search description", true),
+            new McpClientToolDTO("fetch", null, "fetch description", false));
+    }
+
+    @Test
+    void testGetAgentMcpClientToolsRejectsAnotherConnection() {
+        AiAgent agent = createSupportAgent();
+
+        long agentId = agent.getId();
+
+        assertThatThrownBy(() -> agentFacade.getAgentMcpClientTools(agentId, 999L))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("does not belong to the workspace");
+        assertThatThrownBy(() -> agentFacade.getAgentMcpClientTools(agentId, 55L))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("is a 'slack' connection");
+
+        verifyNoInteractions(clusterElementDefinitionFacade);
+    }
+
+    private Map<String, Object> addMcpTool(Map<String, Object> toolParameters, Long connectionId) {
+        AiAgent agent = createSupportAgent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null, createMcpToolParameters(toolParameters), connectionId);
+
+        return getMcpToolParameters(tool.getId());
+    }
+
+    private AiAgent createSupportAgent() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+
+        return agentDTO.agent();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> getMcpToolParameters(long elementId) {
+        AiAgentElement element = agentFacade.getAgentElement(elementId);
+
+        Map<String, ?> parameters = element.getParameters();
+
+        return (Map<String, Object>) parameters.get("parameters");
+    }
+
+    private static Map<String, Object> createMcpToolParameters(Map<String, Object> toolParameters) {
+        return Map.of(
+            "componentName", "mcpClient", "componentVersion", 1, "actionName", "mcpTools", "parameters",
+            toolParameters);
+    }
+
+    private static McpRemoteTool createMcpRemoteTool(String name, Boolean readOnlyHint) {
+        return new McpRemoteTool(
+            name, null, name + " description", Map.of(), null,
+            readOnlyHint == null ? null : Map.of("readOnlyHint", readOnlyHint));
     }
 
     @Test
@@ -3041,13 +3255,13 @@ class AiAgentFacadeIntTest {
     private void stubNonWebhookTriggerDefinitions() {
         TriggerDefinition triggerDefinition = Mockito.mock(TriggerDefinition.class);
 
-        Mockito.when(triggerDefinition.getType())
+        when(triggerDefinition.getType())
             .thenReturn(TriggerType.DYNAMIC_WEBHOOK);
 
-        Mockito.when(
+        when(
             triggerDefinitionService.getTriggerDefinition(
                 Mockito.anyString(), Mockito.anyInt(), Mockito.anyString()))
-            .thenReturn(triggerDefinition);
+                    .thenReturn(triggerDefinition);
     }
 
     private long deployProjectVersion(long projectId, int projectVersion) {
@@ -3101,12 +3315,12 @@ class AiAgentFacadeIntTest {
     private void stubStaticWebhookChatTriggerDefinition() {
         TriggerDefinition triggerDefinition = Mockito.mock(TriggerDefinition.class);
 
-        Mockito.when(triggerDefinition.getType())
+        when(triggerDefinition.getType())
             .thenReturn(TriggerType.STATIC_WEBHOOK);
-        Mockito.when(triggerDefinition.getName())
+        when(triggerDefinition.getName())
             .thenReturn("newChatRequest");
 
-        Mockito.when(triggerDefinitionService.getTriggerDefinition("chat", 1, "newChatRequest"))
+        when(triggerDefinitionService.getTriggerDefinition("chat", 1, "newChatRequest"))
             .thenReturn(triggerDefinition);
     }
 

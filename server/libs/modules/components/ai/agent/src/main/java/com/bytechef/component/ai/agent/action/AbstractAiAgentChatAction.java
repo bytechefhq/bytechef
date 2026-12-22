@@ -48,6 +48,7 @@ import com.bytechef.component.ai.llm.advisor.ContextLoggerAdvisor;
 import com.bytechef.component.ai.llm.advisor.JsonSchemaValidationAdvisor;
 import com.bytechef.component.ai.llm.converter.JsonSchemaStructuredOutputConverter;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
+import com.bytechef.component.ai.llm.tool.AttributedToolCallback;
 import com.bytechef.component.ai.llm.tool.ClusterElementCallObservingToolCallback;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.ai.llm.tool.DelegatingToolCallback;
@@ -745,16 +746,7 @@ public abstract class AbstractAiAgentChatAction {
                     ruleActionContext.getJobId(), ruleActionContext.getTaskExecutionId());
             }
 
-            Map<String, Object> denial = new HashMap<>();
-
-            denial.put("denied", true);
-            denial.put("reason", comment == null ? "Denied by reviewer." : "Denied by reviewer: " + comment);
-
-            if (reviewer != null) {
-                denial.put("deniedBy", reviewer);
-            }
-
-            return JsonUtils.write(denial);
+            return createDenialResult(comment, reviewer);
         }
 
         if (!ruleIds.isEmpty()) {
@@ -810,13 +802,20 @@ public abstract class AbstractAiAgentChatAction {
                     "approval cannot be applied.");
         }
 
-        GatedToolCallback gate = findGatedToolCallback(gatedToolCallback);
+        GatedToolCallback gate = findDelegate(gatedToolCallback, GatedToolCallback.class);
+        AttributedToolCallback attributedToolCallback = findDelegate(gatedToolCallback, AttributedToolCallback.class);
         ToolCallback approvedToolCallback = DelegatingToolCallback.unwrap(gatedToolCallback);
 
-        String approvedToolComponentName =
-            gate == null ? gatedClusterElement.getComponentName() : gate.getGatedComponentName();
-        String approvedToolWorkflowNodeName =
-            gate == null ? gatedClusterElement.getWorkflowNodeName() : gate.getGatedWorkflowNodeName();
+        String approvedToolComponentName = gatedClusterElement.getComponentName();
+        String approvedToolWorkflowNodeName = gatedClusterElement.getWorkflowNodeName();
+
+        if (gate != null) {
+            approvedToolComponentName = gate.getGatedComponentName();
+            approvedToolWorkflowNodeName = gate.getGatedWorkflowNodeName();
+        } else if (attributedToolCallback != null) {
+            approvedToolComponentName = attributedToolCallback.getComponentName();
+            approvedToolWorkflowNodeName = attributedToolCallback.getWorkflowNodeName();
+        }
 
         if (!ruleIds.isEmpty()) {
             ActionContextAware ruleActionContext = (ActionContextAware) context;
@@ -886,12 +885,27 @@ public abstract class AbstractAiAgentChatAction {
         return reviewer.equalsIgnoreCase(triggeredBy) ? ComponentRuleEnforcer.SELF_APPROVAL : null;
     }
 
-    private static @Nullable GatedToolCallback findGatedToolCallback(ToolCallback toolCallback) {
+    private static String createDenialResult(@Nullable String comment, @Nullable String reviewer) {
+        Map<String, Object> denial = new HashMap<>();
+
+        denial.put("denied", true);
+        denial.put("reason", comment == null ? "Denied by reviewer." : "Denied by reviewer: " + comment);
+
+        if (reviewer != null) {
+            denial.put("deniedBy", reviewer);
+        }
+
+        return JsonUtils.write(denial);
+    }
+
+    private static <T extends DelegatingToolCallback> @Nullable T findDelegate(
+        ToolCallback toolCallback, Class<T> delegateClass) {
+
         ToolCallback current = toolCallback;
 
         while (current instanceof DelegatingToolCallback delegatingToolCallback) {
-            if (current instanceof GatedToolCallback gatedToolCallback) {
-                return gatedToolCallback;
+            if (delegateClass.isInstance(current)) {
+                return delegateClass.cast(current);
             }
 
             current = delegatingToolCallback.getDelegate();
@@ -1353,28 +1367,32 @@ public abstract class AbstractAiAgentChatAction {
                 clusterElement, connectionParameters, getSubagentConversationId(clusterElement, conversationId),
                 context);
 
-            if (toolSimulations != null && !toolSimulations.isEmpty()) {
-                clusterElementCallbacks = clusterElementCallbacks.stream()
-                    .map(toolCallback -> createSimulationAwareToolCallback(
-                        toolCallback, toolSimulations, chatModel, context))
-                    .toList();
+            for (ToolCallback clusterElementCallback : clusterElementCallbacks) {
+                AttributedToolCallback attributedToolCallback = findDelegate(
+                    clusterElementCallback, AttributedToolCallback.class);
+
+                ToolCallback toolCallback = clusterElementCallback;
+
+                if (toolSimulations != null && !toolSimulations.isEmpty()) {
+                    toolCallback = createSimulationAwareToolCallback(toolCallback, toolSimulations, chatModel, context);
+                }
+
+                toolCallback = createToolCallRecordingToolCallback(toolCallback);
+
+                if (toolExecutionListener != null) {
+                    toolCallback = createObservableToolCallback(
+                        toolCallback, thinkingReference, toolExecutionListener, context);
+                }
+
+                String workflowNodeName = attributedToolCallback == null
+                    ? clusterElement.getWorkflowNodeName() : attributedToolCallback.getWorkflowNodeName();
+                String componentName = attributedToolCallback == null
+                    ? clusterElement.getComponentName() : attributedToolCallback.getComponentName();
+
+                toolCallbacks.addAll(
+                    ClusterElementCallObservingToolCallback.wrap(
+                        List.of(toolCallback), workflowNodeName, componentName, context));
             }
-
-            clusterElementCallbacks = clusterElementCallbacks.stream()
-                .map(AbstractAiAgentChatAction::createToolCallRecordingToolCallback)
-                .toList();
-
-            if (toolExecutionListener != null) {
-                clusterElementCallbacks = clusterElementCallbacks.stream()
-                    .map(toolCallback -> createObservableToolCallback(
-                        toolCallback, thinkingReference, toolExecutionListener, context))
-                    .toList();
-            }
-
-            toolCallbacks.addAll(
-                ClusterElementCallObservingToolCallback.wrap(
-                    clusterElementCallbacks, clusterElement.getWorkflowNodeName(), clusterElement.getComponentName(),
-                    context));
         }
 
         if (toolExecutionListener == null) {

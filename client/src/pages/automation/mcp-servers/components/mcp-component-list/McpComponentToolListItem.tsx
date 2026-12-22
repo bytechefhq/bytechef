@@ -25,6 +25,7 @@ interface McpComponentToolListItemProps {
     description?: string | null;
     embedded?: boolean;
     enabledSwitchVisible?: boolean;
+    mcpServerId?: string;
     mcpTool: McpTool;
     unusableByConnectedUsers?: boolean;
 }
@@ -37,6 +38,7 @@ const McpComponentToolListItem = ({
     description,
     embedded,
     enabledSwitchVisible,
+    mcpServerId,
     mcpTool,
     unusableByConnectedUsers,
 }: McpComponentToolListItemProps) => {
@@ -140,6 +142,7 @@ const McpComponentToolListItem = ({
                         connectionId={connectionId}
                         connectionRequired={connectionRequired}
                         embedded={embedded}
+                        mcpServerId={mcpServerId}
                         mcpTool={mcpTool}
                         onClose={closePopover}
                     />

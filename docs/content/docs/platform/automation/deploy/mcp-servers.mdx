@@ -130,17 +130,19 @@ While a server is off, a request with a valid credential (or any request, when t
 
 The **MCP Server Tools** tab lists tools that come from a remote MCP server, such as Notion or Linear, and are served through your ByteChef MCP server. Each entry is an MCP Client entry. The tab sits next to **Component Tools** and **Workflow Tools**. It is shown only when the MCP server catalog is enabled and the catalog has entries. Otherwise, MCP Client entries appear under **Component Tools**.
 
-Each row shows the server's catalog title, or the connection name for a server that is not in the catalog, and a summary: **All tools**, **N tools** or **All but N tools**.
+Each row shows the server's catalog title, or the connection name for a server that is not in the catalog, and a summary of its permissions, such as **Read-only: Allow, Write: Block, 1 exception**. An entry added before permissions existed shows **All tools**, **N tools** or **All but N tools** instead.
 
 1. Open the **MCP Server Tools** tab and click **Add MCP Server**.
 2. On **Select MCP Server**, pick a known server from the catalog, or the **Custom MCP server** card for any other server.
 3. For a known server, the MCP Client connection is pre-filled. If you have no connection yet, the connection dialog opens so you can create one.
-4. Choose the tools. Include only the tools you want, or exclude the ones you do not want. A server with a single tool has it preselected.
+4. Set the permissions. **Allow** serves a tool and **Block** leaves it out. Set one permission for **Read-only tools** and one for **Write and delete tools**, then change single tools. Everything starts on **Allow**.
+
+Which tools are read-only is the remote server's own claim, so block a tool yourself when you do not want to rely on it. Tools the remote server adds later count as **Write and delete** until you update the groups. **Ask first** is not available here, because a call from an MCP client cannot wait for a person. An entry added before permissions existed keeps its included or excluded tools until you press **Set permissions per tool**.
 
 Two rules keep the tool list unambiguous:
 
 - You can add the same MCP server several times, once per connection. The same connection twice is refused: pick another connection.
-- Tool names must be unique across all entries on the server. If two entries expose the same name, saving is refused and tells you which entry already uses it. Give the tool a **Tool Name**, or exclude it.
+- Tool names must be unique across all entries on the server. If two entries expose the same name, saving is refused and tells you which entry already uses it. Give the tool a **Tool Name**, or block it.
 
 ByteChef caches the remote tool list. It lists the tools again every 5 minutes. If the remote server cannot be reached the first time, the entry has no tools and ByteChef tries again after 1 minute. If a later listing fails, the last listed tools stay available.
 

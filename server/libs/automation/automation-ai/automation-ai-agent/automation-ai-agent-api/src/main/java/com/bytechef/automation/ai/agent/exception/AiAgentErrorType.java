@@ -76,6 +76,8 @@ public class AiAgentErrorType extends AbstractErrorType {
 
     public static final AiAgentErrorType UNKNOWN_MODEL = new AiAgentErrorType(128);
 
+    public static final AiAgentErrorType APPROVAL_SET_BESIDE_PERMISSIONS = new AiAgentErrorType(129);
+
     public AiAgentErrorType(int errorKey) {
         super(AiAgentFacade.class, errorKey);
     }

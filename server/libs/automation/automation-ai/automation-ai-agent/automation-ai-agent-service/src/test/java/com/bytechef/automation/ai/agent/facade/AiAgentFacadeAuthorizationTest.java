@@ -218,6 +218,13 @@ class AiAgentFacadeAuthorizationTest {
     }
 
     @Test
+    void testGetAgentMcpClientToolsRequiresAgentEditAndAVisibleConnection() {
+        assertExpression(
+            AGENT_EDIT_BY_AGENT_ID + " and hasPermission(#connectionId, 'Connection', 'WORKFLOW_VIEW')",
+            "getAgentMcpClientTools", long.class, long.class);
+    }
+
+    @Test
     void testUpdateAgentElementRequiresAgentEditOnTheElementsOwnWorkspace() {
         assertExpression(ELEMENT_AGENT_EDIT, "updateAgentElement", long.class, Map.class, Long.class);
     }
@@ -241,7 +248,7 @@ class AiAgentFacadeAuthorizationTest {
 
         assertThat(facadeMethods)
             .as("methods of AiAgentFacade (empty here means the discovery filter is broken, not that all is well)")
-            .hasSize(28);
+            .hasSize(29);
 
         assertThat(
             facadeMethods.stream()

@@ -35,11 +35,14 @@ import com.bytechef.automation.ai.agent.tool.aiagent.GetAiAgentToolCallback;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
@@ -254,6 +257,43 @@ class AiAgentMcpContributorConfigurationTest {
                 .containsExactly(Map.of("id", 13, "referenceId", 5));
             assertThat((List<Map<String, Object>>) structuredContent.get("subAgents"))
                 .containsExactly(Map.of("id", 14, "referenceId", 6));
+        }
+
+        @Test
+        void testShaperShowsTheToolPermissionsOfAnMcpServer() {
+            Map<String, Object> permissions = Map.of(
+                "toolFilterType", "permissions", "readOnlyToolsPermission", "allow", "writeToolsPermission", "ask",
+                "toolPermissions", Map.of("send", "block"));
+            Map<String, Object> toolParameters = new HashMap<>(permissions);
+
+            toolParameters.put("knownReadOnlyTools", List.of("search"));
+
+            assertThat(shapeMcpTool(toolParameters)).containsEntry("toolPermissions", permissions);
+        }
+
+        @Test
+        void testShaperLeavesOutToolPermissionsOfAnOlderMcpServerElement() {
+            assertThat(shapeMcpTool(Map.of("toolFilterType", "all"))).doesNotContainKey("toolPermissions");
+            assertThat(shapeMcpTool(Map.of())).doesNotContainKey("toolPermissions");
+        }
+
+        @SuppressWarnings("unchecked")
+        private static Map<String, Object> shapeMcpTool(Map<String, Object> toolParameters) {
+            Map<String, Object> structuredContent = AiAgentMcpContributorConfiguration.shapeAiAgent(
+                JsonUtils.write(
+                    Map.of(
+                        "id", 1, "name", "agent", "elements",
+                        List.of(
+                            Map.of(
+                                "id", 11, "kind", "TOOL", "parameters",
+                                Map.of(
+                                    "componentName", "mcpClient", "actionName", "mcpTools", "parameters",
+                                    toolParameters))))));
+
+            List<Map<String, Object>> tools = (List<Map<String, Object>>) Objects.requireNonNull(structuredContent)
+                .get("tools");
+
+            return tools.getFirst();
         }
 
         @Test

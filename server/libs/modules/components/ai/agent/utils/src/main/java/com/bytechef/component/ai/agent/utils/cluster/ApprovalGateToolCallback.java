@@ -37,8 +37,6 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  */
 public class ApprovalGateToolCallback implements GatedToolCallback {
 
-    static final String EDITOR_ENVIRONMENT_RESULT = ToolApprovalRequestUtils.EDITOR_ENVIRONMENT_RESULT;
-
     private final ToolCallback delegate;
     private final @Nullable String gateName;
     private final ClusterElement gatedClusterElement;

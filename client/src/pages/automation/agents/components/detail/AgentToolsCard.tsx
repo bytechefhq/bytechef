@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import AgentMcpToolPermissions from '@/pages/automation/agents/components/detail/AgentMcpToolPermissions';
 import AgentSection from '@/pages/automation/agents/components/detail/AgentSection';
 import AgentToolPicker, {
     AgentToolPickerTabType,
@@ -18,7 +19,9 @@ import matchesMcpServerUrl from '@/shared/components/mcp-server/utils/matchesMcp
 import {
     MCP_CLIENT_COMPONENT_NAME,
     MCP_CLIENT_TOOLS_NAME,
+    isMcpServerTools,
 } from '@/shared/components/mcp-server/utils/mcpServerToolComponents';
+import {getNewMcpToolPermissions, isMcpPermissionsMode} from '@/shared/components/mcp-server/utils/mcpToolPermissions';
 import {Connection} from '@/shared/middleware/automation/configuration';
 import {
     AiAgentElement,
@@ -57,7 +60,7 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
 
     const {data: components = []} = useGetComponentDefinitionsQuery({actionDefinitions: true}, open);
 
-    const {data: agentTools = []} = useGetRootComponentClusterElementDefinitions(
+    const {data: agentTools = [], isLoading: agentToolsLoading} = useGetRootComponentClusterElementDefinitions(
         {clusterElementType: 'tools', rootComponentName: 'aiAgent', rootComponentVersion: 1},
         open || configuredElement != null
     );
@@ -121,6 +124,12 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
         ? selectedComponent?.version
         : Number(configuredElement?.parameters?.componentVersion ?? 1);
     const editedToolName = open ? actionName : String(configuredElement?.parameters?.actionName ?? '');
+
+    const mcpServerToolsEdited = isMcpServerTools(editedComponentName, editedToolName);
+
+    const configuredElementGated =
+        !!configuredElement?.parameters?.requiresApproval &&
+        elements.some((element) => element.kind === 'APPROVAL_GATE');
 
     const editedTool = agentTools.find(
         (tool) =>
@@ -285,7 +294,11 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
                     connectionPrefillValue={selectedMcpServer?.slug ?? undefined}
                     connectionRequired={!!selectedMcpServer}
                     description="Choose a component and tool, then set the connection and properties it uses."
-                    initialValues={{parameters: fillEmptyToolInputs({}, aiValuesByTool[actionName])}}
+                    initialValues={{
+                        parameters: mcpServerToolsEdited
+                            ? getNewMcpToolPermissions(true)
+                            : fillEmptyToolInputs({}, aiValuesByTool[actionName]),
+                    }}
                     onClose={closeAddDialog}
                     onSubmit={handleSave}
                     open
@@ -305,6 +318,11 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
                             tab={pickerTab}
                             toolItems={toolItems}
                         />
+                    }
+                    renderProperties={
+                        mcpServerToolsEdited
+                            ? (props) => <AgentMcpToolPermissions agentId={agentId} isNew {...props} />
+                            : undefined
                     }
                     selectionKey={selectedMcpServer ? (selectedMcpServer.slug ?? CUSTOM_MCP_SERVER_ID) : undefined}
                     size={isMcpServerToolsTabEnabled ? 'lg' : 'md'}
@@ -341,6 +359,10 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
 
                         elementParameters.parameters = toolInputs;
 
+                        if (mcpServerToolsEdited && isMcpPermissionsMode(toolInputs)) {
+                            delete elementParameters.requiresApproval;
+                        }
+
                         if (Array.isArray(elementParameters.modelFilledInputs)) {
                             elementParameters.modelFilledInputs = elementParameters.modelFilledInputs.filter(
                                 (inputName: string) => isEmptyToolValue(toolInputs[inputName])
@@ -359,11 +381,22 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
                     }}
                     open
                     pending={updateAiAgentElementMutation.isPending || isAwaitingSeeding}
+                    renderProperties={
+                        mcpServerToolsEdited
+                            ? (props) => (
+                                  <AgentMcpToolPermissions
+                                      agentId={agentId}
+                                      gated={configuredElementGated}
+                                      {...props}
+                                  />
+                              )
+                            : undefined
+                    }
                     target={{
                         clusterElementName: String(configuredElement.parameters?.actionName ?? ''),
                         componentName: String(configuredElement.parameters?.componentName ?? ''),
                         componentVersion: Number(configuredElement.parameters?.componentVersion ?? 1),
-                        title: editedTool?.title,
+                        title: agentToolsLoading ? 'tool' : editedTool?.title,
                     }}
                     workspaceId={Number(currentWorkspaceId)}
                 />

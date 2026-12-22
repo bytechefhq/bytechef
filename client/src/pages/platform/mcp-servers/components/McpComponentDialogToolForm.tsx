@@ -3,6 +3,8 @@ import McpComponentToolForm from '@/pages/platform/mcp-servers/components/McpCom
 import {deepMerge, expandDottedPaths} from '@/pages/platform/mcp-servers/utils/buildToolParametersPayload';
 import {collectPropertyDefaults} from '@/pages/platform/mcp-servers/utils/mcpToolAiFill';
 import {toFormParameters} from '@/pages/platform/mcp-servers/utils/toolParameterConversion';
+import {isMcpServerTools} from '@/shared/components/mcp-server/utils/mcpServerToolComponents';
+import {getNewMcpToolPermissions} from '@/shared/components/mcp-server/utils/mcpToolPermissions';
 import {useClusterElementDefinitionQuery} from '@/shared/middleware/graphql';
 import {PropertyAllType} from '@/shared/types';
 import {useEffect, useMemo} from 'react';
@@ -40,13 +42,22 @@ const McpComponentDialogToolForm = ({
     savedParameters,
     toolName,
 }: McpComponentDialogToolFormProps) => {
-    const form = useForm<Record<string, unknown>>({defaultValues: {}});
+    const mcpServerTools = isMcpServerTools(componentName, toolName);
 
-    const {data: clusterElementDefinition, isLoading} = useClusterElementDefinitionQuery({
-        clusterElementName: toolName,
-        componentName,
-        componentVersion,
-    });
+    const mcpServerToolsValues = useMemo(() => {
+        if (!mcpServerTools) {
+            return undefined;
+        }
+
+        return isNew ? getNewMcpToolPermissions(false) : toFormParameters(savedParameters ?? {});
+    }, [isNew, mcpServerTools, savedParameters]);
+
+    const form = useForm<Record<string, unknown>>({defaultValues: mcpServerToolsValues ?? {}});
+
+    const {data: clusterElementDefinition, isLoading} = useClusterElementDefinitionQuery(
+        {clusterElementName: toolName, componentName, componentVersion},
+        {enabled: !mcpServerTools}
+    );
 
     const properties = useMemo(
         () => (clusterElementDefinition?.clusterElementDefinition?.properties ?? []) as unknown as PropertyAllType[],
@@ -54,6 +65,10 @@ const McpComponentDialogToolForm = ({
     );
 
     const formDefaultValues = useMemo(() => {
+        if (mcpServerToolsValues) {
+            return mcpServerToolsValues;
+        }
+
         const propertyDefaults = collectPropertyDefaults(properties);
 
         if (!isNew) {
@@ -61,7 +76,7 @@ const McpComponentDialogToolForm = ({
         }
 
         return deepMerge(propertyDefaults, expandDottedPaths(aiValues ?? {}));
-    }, [aiValues, isNew, properties, savedParameters]);
+    }, [aiValues, isNew, mcpServerToolsValues, properties, savedParameters]);
 
     useEffect(() => {
         if (isLoading) {
@@ -70,8 +85,8 @@ const McpComponentDialogToolForm = ({
 
         form.reset(formDefaultValues, {keepDirtyValues: true});
 
-        onFormChange(toolName, {form, initialValues: formDefaultValues});
-    }, [form, formDefaultValues, isLoading, onFormChange, toolName]);
+        onFormChange(toolName, {form, initialValues: mcpServerTools && isNew ? {} : formDefaultValues});
+    }, [form, formDefaultValues, isLoading, isNew, mcpServerTools, onFormChange, toolName]);
 
     useEffect(() => () => onFormChange(toolName, null), [onFormChange, toolName]);
 
@@ -79,7 +94,7 @@ const McpComponentDialogToolForm = ({
         return <p className="text-sm text-muted-foreground">Loading properties...</p>;
     }
 
-    if (properties.length === 0) {
+    if (properties.length === 0 && !mcpServerTools) {
         return <p className="text-sm text-muted-foreground">No configurable properties for this tool.</p>;
     }
 
@@ -91,6 +106,7 @@ const McpComponentDialogToolForm = ({
                 connectionId={connectionId}
                 connectionRequired={connectionRequired}
                 form={form}
+                isNew={isNew}
                 mcpServerId={mcpServerId}
                 properties={properties}
                 toolName={toolName}

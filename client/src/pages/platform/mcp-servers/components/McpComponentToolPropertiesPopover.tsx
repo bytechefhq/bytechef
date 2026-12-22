@@ -12,6 +12,7 @@ interface McpComponentToolPropertiesPopoverProps {
     connectionId?: string | null;
     connectionRequired?: boolean;
     embedded?: boolean;
+    mcpServerId?: string;
     mcpTool: McpTool;
     onClose: () => void;
 }
@@ -22,6 +23,7 @@ const McpComponentToolPropertiesPopover = ({
     connectionId,
     connectionRequired,
     embedded,
+    mcpServerId,
     mcpTool,
     onClose,
 }: McpComponentToolPropertiesPopoverProps) => {
@@ -48,6 +50,7 @@ const McpComponentToolPropertiesPopover = ({
                 connectionRequired={connectionRequired}
                 form={form}
                 mcpComponentId={mcpTool.mcpComponentId}
+                mcpServerId={mcpServerId}
                 properties={properties}
                 toolName={mcpTool.name}
             />

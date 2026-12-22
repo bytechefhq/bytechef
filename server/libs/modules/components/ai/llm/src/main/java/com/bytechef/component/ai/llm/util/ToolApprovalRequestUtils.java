@@ -53,9 +53,9 @@ import org.slf4j.LoggerFactory;
 public final class ToolApprovalRequestUtils {
 
     public static final String EDITOR_ENVIRONMENT_RESULT =
-        "The tool '%s' needs human approval, and approval requests cannot be sent in a workflow editor test run, so " +
-            "the tool was not run. Do not perform the action; tell the user that it needs approval, which is only " +
-            "possible when the workflow runs outside the editor.";
+        "The tool '%s' needs human approval, and approval requests cannot be sent in this test run, so the tool " +
+            "was not run. Do not perform the action; tell the user that it needs approval, which is possible after " +
+            "the workflow or agent is deployed.";
 
     private static final String CHAT_APPROVAL_CHANNEL_COMPONENT = "chat";
     private static final String CHAT_APPROVAL_CHANNEL_NAME = "chat";

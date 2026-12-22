@@ -68,6 +68,14 @@ public class AddAiAgentElementToolCallback implements ToolCallback {
               also has an APPROVAL_GATE element; approval requests go out over the agent's own channels, and for an
               agent with a schedule also to Approval Tasks, where an administrator decides them. Any other agent
               lists one there only when none of its channels can ask.
+              For an MCP server (componentName "mcpClient", actionName "mcpTools") never requiresApproval: set
+              the permission of each of its tools in parameters.parameters instead: {"toolFilterType":
+              "permissions", "readOnlyToolsPermission": "allow", "writeToolsPermission": "ask",
+              "toolPermissions": {"<tool name>": "allow", "ask" or "block"}}. These two group permissions are
+              also what you get when you leave parameters.parameters out. "ask" needs no APPROVAL_GATE element:
+              a person approves each call of those tools anyway, so do not add one for them. Leave
+              knownReadOnlyTools out: it is filled from the server, and a tool that is not on it counts as a
+              write tool.
             - SKILL: referenceId is the skill's id, found by name with searchAiAgentReferences. Multiple
               SKILL elements are aggregated into one skills tool (gated by settings.builtInTools.skills).
             - SUB_AGENT: referenceId is another AiAgent's id from listAiAgents, callable as a tool from this

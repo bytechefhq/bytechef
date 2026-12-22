@@ -13,11 +13,22 @@ const hoisted = vi.hoisted(() => ({
         data: {clusterElementDefinition: {properties: [] as Array<Record<string, unknown>>}},
         isLoading: false,
     },
+    mcpClientToolsResult: {
+        data: {
+            mcpServerMcpClientTools: [
+                {name: 'search', readOnly: true},
+                {name: 'send', readOnly: false},
+            ],
+        },
+        error: null,
+        isLoading: false,
+    },
 }));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
     useClusterElementDefinitionQuery: () => hoisted.clusterElementDefinitionResult,
+    useMcpServerMcpClientToolsQuery: () => hoisted.mcpClientToolsResult,
 }));
 
 vi.mock('@/shared/queries/platform/useFormDisplayConditions', () => ({
@@ -51,12 +62,20 @@ const bodyProperty = {
 const subjectProperty = {controlType: 'TEXT', label: 'Subject', name: 'subject', type: 'STRING'};
 
 interface RenderOptionsI {
+    componentName?: string;
     isNew?: boolean;
     properties: Array<Record<string, unknown>>;
     savedParameters?: Record<string, unknown> | null;
+    toolName?: string;
 }
 
-const renderToolForm = ({isNew = false, properties, savedParameters}: RenderOptionsI) => {
+const renderToolForm = ({
+    componentName = 'github',
+    isNew = false,
+    properties,
+    savedParameters,
+    toolName = 'createIssue',
+}: RenderOptionsI) => {
     hoisted.clusterElementDefinitionResult = {
         data: {clusterElementDefinition: {properties}},
         isLoading: false,
@@ -68,12 +87,14 @@ const renderToolForm = ({isNew = false, properties, savedParameters}: RenderOpti
         <TooltipProvider>
             <WorkflowReadOnlyProvider value={{useGetComponentDefinitionsQuery: () => ({data: []})} as never}>
                 <McpComponentDialogToolForm
-                    componentName="github"
+                    componentName={componentName}
                     componentVersion={1}
+                    connectionId="4"
                     isNew={isNew}
+                    mcpServerId="9"
                     onFormChange={(_toolName, registration) => registrations.push(registration)}
                     savedParameters={savedParameters}
-                    toolName="createIssue"
+                    toolName={toolName}
                 />
             </WorkflowReadOnlyProvider>
         </TooltipProvider>
@@ -154,5 +175,69 @@ describe('McpComponentDialogToolForm', () => {
         });
 
         expect(buildPayload()).toEqual({subject: null});
+    });
+
+    describe('an MCP server', () => {
+        const mcpTool = {
+            componentName: 'mcpClient',
+            properties: [{controlType: 'SELECT', defaultValue: 'all', name: 'toolFilterType', type: 'STRING'}],
+            toolName: 'mcpTools',
+        };
+
+        it('starts with every tool allowed and stores the read-only ones', async () => {
+            const {buildPayload} = renderToolForm({...mcpTool, isNew: true});
+
+            await waitFor(() => {
+                expect(buildPayload()).toEqual({
+                    knownReadOnlyTools: ['search'],
+                    readOnlyToolsPermission: 'allow',
+                    toolFilterType: 'permissions',
+                    writeToolsPermission: 'allow',
+                });
+            });
+        });
+
+        it('saves an older one as it was unless it is converted', async () => {
+            const user = userEvent.setup();
+
+            const {buildPayload} = renderToolForm({
+                ...mcpTool,
+                savedParameters: {toolFilterType: 'exclude', toolsToExclude: ['send']},
+            });
+
+            expect(buildPayload()).toEqual({toolFilterType: 'exclude', toolsToExclude: ['send']});
+
+            await user.click(screen.getByRole('button', {name: 'Set permissions per tool'}));
+
+            expect(buildPayload()).toEqual({
+                knownReadOnlyTools: ['search'],
+                readOnlyToolsPermission: 'allow',
+                toolFilterType: 'permissions',
+                toolPermissions: {send: 'block'},
+                writeToolsPermission: 'allow',
+            });
+        });
+
+        it('drops the entry of a tool that is set back to its group', async () => {
+            const user = userEvent.setup();
+
+            Element.prototype.hasPointerCapture = vi.fn(() => false);
+
+            const {buildPayload} = renderToolForm({
+                ...mcpTool,
+                savedParameters: {
+                    knownReadOnlyTools: ['search'],
+                    readOnlyToolsPermission: 'allow',
+                    toolFilterType: 'permissions',
+                    toolPermissions: {send: 'block'},
+                    writeToolsPermission: 'allow',
+                },
+            });
+
+            await user.click(screen.getByRole('combobox', {name: 'send'}));
+            await user.click(screen.getByRole('option', {name: 'Allow'}));
+
+            expect(buildPayload()).toMatchObject({toolPermissions: {}});
+        });
     });
 });

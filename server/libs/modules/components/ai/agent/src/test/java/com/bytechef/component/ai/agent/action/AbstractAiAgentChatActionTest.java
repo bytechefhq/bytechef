@@ -81,6 +81,8 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRec
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallScope;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementFailureAttributingAdvisor;
+import com.bytechef.platform.component.definition.ai.agent.McpToolMetadata;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
@@ -146,6 +148,7 @@ import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.function.FunctionToolCallback;
@@ -158,6 +161,7 @@ import org.springframework.ai.tool.function.FunctionToolCallback;
 })
 class AbstractAiAgentChatActionTest {
 
+    private static final String MCP_TOOL_NAME = "create_page";
     private static final long TOOL_CALL_JOB_ID = 6333L;
     private static final long TOOL_CALL_TASK_EXECUTION_ID = 63331L;
 
@@ -1901,6 +1905,77 @@ class AbstractAiAgentChatActionTest {
     }
 
     @Test
+    void testAllowedCallInsideAGateIsRecordedOnTheMcpElement() throws Exception {
+        ToolCallback mcpToolCallback = mock(ToolCallback.class);
+
+        stubGatedMcpTool(
+            clusterElementDefinitionService, new ClusterElementToolCallbacks(
+                aiAgentToolFacade, clusterElementDefinitionService, List.of()),
+            mcpToolCallback, McpToolPermission.ALLOW);
+
+        when(mcpToolCallback.call(anyString())).thenReturn("found");
+
+        List<ClusterElementCallRecord> records;
+
+        try {
+            List<ToolCallback> toolCallbacks = buildToolCallbacks(
+                Map.of(TOOL_SIMULATIONS, Map.of("otherTool", Map.of("simulatedOutput", "none"))),
+                event -> {}, List.of(createGatedMcpElement()));
+
+            findToolCallback(toolCallbacks, MCP_TOOL_NAME).call("{}");
+        } finally {
+            records = ClusterElementCallRecorder.getInstance()
+                .drain(TOOL_CALL_TASK_EXECUTION_ID)
+                .records();
+        }
+
+        assertThat(records).hasSize(1);
+
+        ClusterElementCallRecord callRecord = records.getFirst();
+
+        assertThat(callRecord.workflowNodeName()).isEqualTo("mcpClient_1");
+        assertThat(callRecord.componentName()).isEqualTo("mcpClient");
+    }
+
+    private static Map<String, Object> createGatedMcpElement() {
+        return Map.of(
+            "name", "approvalGate_1",
+            "type", "aiAgentUtils/v1/approvalGate",
+            "parameters", Map.of("name", "Gate"),
+            "clusterElements",
+            Map.of(
+                "tools",
+                List.of(Map.of("name", "mcpClient_1", "type", "mcpClient/v1/mcpTools", "parameters", Map.of()))));
+    }
+
+    private static void stubGatedMcpTool(
+        ClusterElementDefinitionService clusterElementDefinitionService,
+        ClusterElementToolCallbacks clusterElementToolCallbacks, ToolCallback mcpToolCallback,
+        McpToolPermission mcpToolPermission) {
+
+        when(mcpToolCallback.getToolDefinition()).thenReturn(
+            DefaultToolDefinition.builder()
+                .name(MCP_TOOL_NAME)
+                .description("Creates a page")
+                .inputSchema("{\"type\":\"object\",\"properties\":{}}")
+                .build());
+        when(mcpToolCallback.getToolMetadata()).thenReturn(new McpToolMetadata(mcpToolPermission, false));
+
+        ToolCallbackProviderFunction toolCallbackProviderFunction =
+            (inputParameters, connectionParameters, context) -> ToolCallbackProvider.from(mcpToolCallback);
+
+        when(clusterElementDefinitionService.<ToolCallbackProviderFunction>getClusterElement(
+            "mcpClient", 1, "mcpTools")).thenReturn(toolCallbackProviderFunction);
+
+        ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> approvalGateDefinition =
+            new AiAgentUtilsApprovalGate(
+                clusterElementToolCallbacks, clusterElementDefinitionService).clusterElementDefinition;
+
+        when(clusterElementDefinitionService.<MultipleConnectionsToolCallbackProviderFunction>getClusterElement(
+            "aiAgentUtils", 1, "approvalGate")).thenReturn(approvalGateDefinition.getElement());
+    }
+
+    @Test
     void testToolExecutionListenerRunsInsideTheToolsCall() throws Exception {
         List<ClusterElementCallRef> listenerCallRefs = new CopyOnWriteArrayList<>();
 
@@ -2642,19 +2717,11 @@ class AbstractAiAgentChatActionTest {
         Map<String, Object> inputParameterValues, @Nullable ToolExecutionListener toolExecutionListener,
         String... workflowNodeNames) throws Exception {
 
-        Map<String, Object> clusterElements = new HashMap<>();
-
-        clusterElements.put("model", buildModelClusterElement());
-
-        stubModelLookup();
-
         List<Map<String, Object>> toolElements = new ArrayList<>();
 
         for (String workflowNodeName : workflowNodeNames) {
             toolElements.add(buildToolClusterElement(workflowNodeName, "httpClient/v1/get"));
         }
-
-        clusterElements.put("tools", toolElements);
 
         when(clusterElementDefinitionService.<MultipleConnectionsToolFunction>getClusterElement(
             eq("httpClient"), eq(1), eq("get")))
@@ -2663,6 +2730,17 @@ class AbstractAiAgentChatActionTest {
             .thenAnswer(invocation -> namedToolCallback(
                 invocation.<ClusterElement>getArgument(0)
                     .getWorkflowNodeName()));
+
+        return buildToolCallbacks(inputParameterValues, toolExecutionListener, toolElements);
+    }
+
+    private List<ToolCallback> buildToolCallbacks(
+        Map<String, Object> inputParameterValues, @Nullable ToolExecutionListener toolExecutionListener,
+        List<Map<String, Object>> toolElements) throws Exception {
+
+        stubModelLookup();
+
+        Map<String, Object> clusterElements = Map.of("model", buildModelClusterElement(), "tools", toolElements);
 
         Map<String, ComponentConnection> connectionParameters = Map.of(
             "model_1", new ComponentConnection("testComponent", 1, 1L, Map.of(), null));
@@ -2797,6 +2875,7 @@ class AbstractAiAgentChatActionTest {
             ActionContextAware.class, withSettings().extraInterfaces(ActionContext.class));
 
         private AbstractAiAgentChatAction action;
+        private List<ClusterElementCallRecord> mcpCallRecords = List.of();
 
         @BeforeEach
         void setUp() {
@@ -2837,6 +2916,73 @@ class AbstractAiAgentChatActionTest {
             assertThat(resumeData)
                 .contains("approvedByReviewer")
                 .contains("message sent: ts=1721");
+        }
+
+        @Test
+        void testApprovedAskFirstCallRunsAfterResume() throws Exception {
+            stubGatedMcpTool(
+                clusterElementDefinitionService,
+                new ClusterElementToolCallbacks(aiAgentToolFacade, clusterElementDefinitionService, List.of()),
+                toolCallback, McpToolPermission.ASK);
+
+            when(toolCallback.call(eq(GATED_TOOL_INPUT), any(ToolContext.class))).thenReturn("page created");
+
+            List<ClusterElementCallRecord> records = resolveMcpApproval(action, NO_RULE_CONTINUE_PARAMETERS);
+
+            verify(toolCallback).call(eq(GATED_TOOL_INPUT), any(ToolContext.class));
+
+            assertThat(records).extracting(ClusterElementCallRecord::workflowNodeName)
+                .containsExactly("mcpClient_1");
+        }
+
+        @Test
+        void testRuleApprovalOfAnAllowedToolInsideAGateIsRecordedOnTheMcpElement() throws Exception {
+            ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
+
+            when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new ComponentRuleEnforcer.Decision.Allow());
+
+            stubGatedMcpTool(
+                clusterElementDefinitionService,
+                new ClusterElementToolCallbacks(
+                    aiAgentToolFacade, clusterElementDefinitionService, List.of(componentRuleEnforcer)),
+                toolCallback, McpToolPermission.ALLOW);
+
+            when(toolCallback.call(eq(GATED_TOOL_INPUT), any(ToolContext.class))).thenReturn("page created");
+
+            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
+                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class),
+                List.of(componentRuleEnforcer)) {};
+
+            List<ClusterElementCallRecord> records = resolveMcpApproval(governedAction, ruleContinueParameters());
+
+            verify(componentRuleEnforcer).enforceBeforeCall(any());
+
+            assertThat(records).extracting(ClusterElementCallRecord::workflowNodeName)
+                .containsExactly("mcpClient_1");
+            assertThat(records).extracting(ClusterElementCallRecord::componentName)
+                .containsExactly("mcpClient");
+        }
+
+        private List<ClusterElementCallRecord> resolveMcpApproval(
+            AbstractAiAgentChatAction chatAction, Parameters ruleParameters) throws Exception {
+
+            when(context.getJobId()).thenReturn(TOOL_CALL_JOB_ID);
+            when(context.getTaskExecutionId()).thenReturn(TOOL_CALL_TASK_EXECUTION_ID);
+
+            try {
+                chatAction.resolveGatedToolResumeData(
+                    NO_SIMULATION_INPUT, ruleParameters, continueParameters(MCP_TOOL_NAME),
+                    dataWithApprovedBy(true, "@jane"), Map.of(),
+                    ParametersFactory.create(
+                        Map.of("clusterElements", Map.of("tools", List.of(createGatedMcpElement())))),
+                    context, null);
+            } finally {
+                mcpCallRecords = ClusterElementCallRecorder.getInstance()
+                    .drain(TOOL_CALL_TASK_EXECUTION_ID)
+                    .records();
+            }
+
+            return mcpCallRecords;
         }
 
         @Test

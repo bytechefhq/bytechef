@@ -47,7 +47,10 @@ public class UpdateAiAgentElementToolCallback implements ToolCallback {
             every required input again, as in addAiAgentElement: a fixed value in parameters.parameters or the
             input's name in parameters.modelFilledInputs, never both. getAiAgent shows an input the agent's LLM
             fills as a fromAi(...) expression in parameters.parameters; pass it back unchanged to keep it, or
-            replace it with a fixed value. Changing a TOOL to a component without a connection removes its
+            replace it with a fixed value. For an MCP server ("mcpClient"/"mcpTools") never requiresApproval:
+            change readOnlyToolsPermission, writeToolsPermission or toolPermissions ("allow", "ask" or "block") in
+            parameters.parameters, with "toolFilterType": "permissions", and pass knownReadOnlyTools back
+            unchanged, because without it every tool counts as a write tool. Changing a TOOL to a component without a connection removes its
             connection. Returns the inputs the agent's LLM will fill (inputsTheModelFills) for new TOOL
             parameters.""";
 

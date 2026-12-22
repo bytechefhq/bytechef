@@ -30,15 +30,18 @@ import com.bytechef.automation.ai.agent.domain.AiAgentElement;
 import com.bytechef.automation.ai.agent.exception.AiAgentErrorType;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class UpdateAiAgentElementToolCallbackTest {
 
     private static final String SLACK_TOOL_PARAMETERS =
@@ -59,6 +62,17 @@ class UpdateAiAgentElementToolCallbackTest {
 
         when(aiAgentFacade.getAgentElement(3L)).thenReturn(element);
         when(aiAgentFacade.getAgentElement(4L)).thenReturn(modelElement);
+    }
+
+    @Test
+    void testDescriptionExplainsTheToolPermissionsOfAnMcpServer() {
+        UpdateAiAgentElementToolCallback toolCallback = new UpdateAiAgentElementToolCallback(mock(AiAgentFacade.class));
+
+        String description = toolCallback.getToolDefinition()
+            .description();
+
+        assertThat(description.replaceAll("\\s+", " "))
+            .contains("never requiresApproval", "\"toolFilterType\": \"permissions\"", "knownReadOnlyTools");
     }
 
     @Test
