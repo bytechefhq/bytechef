@@ -54,6 +54,7 @@ import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.ai.llm.tool.DelegatingToolCallback;
 import com.bytechef.component.ai.llm.tool.GatedToolCallback;
 import com.bytechef.component.ai.llm.tool.ToolCallLoggingToolCallback;
+import com.bytechef.component.ai.llm.util.InterruptUtils;
 import com.bytechef.component.ai.llm.util.ModelUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
@@ -106,7 +107,6 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -870,7 +870,7 @@ public abstract class AbstractAiAgentChatAction {
 
             approvedResult.put("result", result);
         } catch (Exception exception) {
-            throwIfInterrupted(exception);
+            throwIfInterrupted(exception, "The agent was stopped while it was running an approved tool.");
 
             approvedResult.put(
                 "error", Objects.toString(exception.getMessage(), "Tool execution failed after approval"));
@@ -879,13 +879,13 @@ public abstract class AbstractAiAgentChatAction {
         return JsonUtils.write(approvedResult);
     }
 
-    private static void throwIfInterrupted(Exception exception) {
+    private static void throwIfInterrupted(Exception exception, String message) {
+        InterruptUtils.restoreInterrupt(exception);
+
         Thread thread = Thread.currentThread();
 
-        if (thread.isInterrupted() || ExceptionUtils.indexOfType(exception, InterruptedException.class) != -1) {
-            thread.interrupt();
-
-            throw new CancellationException("The agent was stopped while it was running an approved tool.");
+        if (thread.isInterrupted()) {
+            throw new CancellationException(message);
         }
     }
 
@@ -1340,6 +1340,8 @@ public abstract class AbstractAiAgentChatAction {
 
             return generatedResponse != null ? generatedResponse : TOOL_SIMULATION_UNAVAILABLE;
         } catch (Exception exception) {
+            throwIfInterrupted(exception, "The agent was stopped while it was simulating a tool.");
+
             context.log(log -> log.warn("Failed to generate simulated response", exception));
 
             return TOOL_SIMULATION_UNAVAILABLE;
