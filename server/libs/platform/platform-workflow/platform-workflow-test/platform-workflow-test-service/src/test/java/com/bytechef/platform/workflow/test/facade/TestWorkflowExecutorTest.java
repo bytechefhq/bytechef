@@ -433,10 +433,13 @@ class TestWorkflowExecutorTest {
     void testStopOfARunThatWasJustStoredAsPausedSendsNoPause() {
         String transientWorkflowId = putPausedTransientTestRun();
 
+        CountDownLatch resumedLatch = new CountDownLatch(1);
         PausedTestRuns pausedTestRuns = spyPausedTestRuns();
 
         doAnswer(invocation -> {
             invocation.callRealMethod();
+
+            awaitLatch(resumedLatch);
 
             testWorkflowExecutor.stop(JOB_ID);
 
@@ -449,7 +452,11 @@ class TestWorkflowExecutorTest {
 
         List<Object> payloads = new CopyOnWriteArrayList<>();
 
-        assertThat(resumeToTheEnd(payloads)).succeedsWithin(Duration.ofSeconds(10));
+        CompletableFuture<WorkflowTestExecutionDTO> future = resumeToTheEnd(payloads);
+
+        resumedLatch.countDown();
+
+        assertThat(future).succeedsWithin(Duration.ofSeconds(10));
 
         assertStoppedRunIsDeleted(payloads, transientWorkflowId);
     }
