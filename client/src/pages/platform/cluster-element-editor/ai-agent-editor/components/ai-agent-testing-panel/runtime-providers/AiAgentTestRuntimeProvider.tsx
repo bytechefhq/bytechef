@@ -70,6 +70,7 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
 
     const awaitingStreamEventRef = useRef(false);
     const interactionShownRef = useRef(false);
+    const testIdRef = useRef<string | null>(null);
     const turnActiveRef = useRef(false);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
@@ -161,10 +162,8 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
 
         setIsRunning(false);
 
-        const {jobKey} = useTestingModeStore.getState();
-
-        if (jobKey) {
-            stopTestRunInBackground(jobKey);
+        if (testIdRef.current) {
+            stopTestRunInBackground(testIdRef.current);
             setStreamRequest(null);
         }
     }, [reset]);
@@ -178,10 +177,8 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
             return;
         }
 
-        const {jobKey} = useTestingModeStore.getState();
-
-        if (jobKey) {
-            stopTestRunInBackground(jobKey);
+        if (testIdRef.current) {
+            stopTestRunInBackground(testIdRef.current);
         }
 
         failTurn(malformedMessage);
@@ -226,6 +223,8 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
                     const {testId} = typeof data === 'string' ? JSON.parse(data) : (data as {testId: string});
 
                     if (turnActiveRef.current) {
+                        testIdRef.current = testId;
+
                         setJobKey(testId);
                     } else {
                         stopTestRunInBackground(testId);
@@ -281,6 +280,8 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
     });
 
     const startTestRun = (input: string, attachments: NonNullable<ThreadMessageLike['attachments']>) => {
+        testIdRef.current = null;
+
         setJobKey(null);
         beginTurn();
 
