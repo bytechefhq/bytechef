@@ -589,6 +589,11 @@ Settings of the [task runners](/platform/automation/build/workflows/task-runners
 | `BYTECHEF_SCRIPT_RUNNERS_AZUREBATCH_ENABLED` | Enable the Azure Batch runner (Enterprise): tasks run as Batch jobs in the account their `azure` connection names. Write the type without its dash | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_GOOGLEBATCH_ENABLED` | Enable the Google Batch runner (Enterprise): tasks run as Google Batch jobs in the project their `googleCloud` connection names. Write the type without its dash | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_GOOGLECLOUDRUN_ENABLED` | Enable the Google Cloud Run runner (Enterprise): tasks run as Cloud Run jobs in the project their `googleCloud` connection names. Write the type without its dashes | `false` |
+| `BYTECHEF_SCRIPT_RUNNERS_AWSEC2_ENABLED` | Enable the AWS EC2 runner (Enterprise): tasks run on EC2 instances in the account their `aws` connection names. Write the type without its dashes | `false` |
+| `BYTECHEF_SCRIPT_RUNNERS_AWSLAMBDAMICROVM_ENABLED` | Enable the AWS Lambda MicroVM runner (Enterprise): tasks run on Lambda MicroVMs in the account their `aws` connection names. Write the type without its dashes | `false` |
+| `BYTECHEF_SCRIPT_RUNNERS_AZUREVIRTUALMACHINE_ENABLED` | Enable the Azure Virtual Machine runner (Enterprise): tasks run on virtual machines in the subscription their `azure` connection names. Write the type without its dashes | `false` |
+| `BYTECHEF_SCRIPT_RUNNERS_GOOGLECOMPUTEENGINE_ENABLED` | Enable the Google Compute Engine runner (Enterprise): tasks run on virtual machines in the project their `googleCloud` connection names. Write the type without its dashes | `false` |
+| `BYTECHEF_SCRIPT_RUNNERS_HUAWEICCI_ENABLED` | Enable the Huawei Cloud Container Instance runner (Enterprise): tasks run on Cloud Container Instance pods in the project their `huaweiCloud` connection names. Write the type without its dashes | `false` |
 | `BYTECHEF_SCRIPT_TRUSTED_ENABLED` | Offer the GraalVM runner's Trusted mode, which runs scripts with full host access and no resource limits. Set it to `false` on a multi-tenant installation | `true` |
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_ALLOW_TASK_HOST` | Let a Docker task name its own Docker API | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_ALLOW_VOLUME_MOUNTS` | Let a Docker task bind-mount host paths | `false` |
