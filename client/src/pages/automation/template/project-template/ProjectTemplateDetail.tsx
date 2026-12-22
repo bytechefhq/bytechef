@@ -55,7 +55,7 @@ const ProjectTemplateDetail = ({source}: ProjectTemplateDetailProps) => {
         error,
         isError,
         isFetching,
-        isLoading,
+        isPending,
         refetch,
     } = useProjectTemplateQuery(
         {id: templateId, source},
@@ -177,7 +177,7 @@ const ProjectTemplateDetail = ({source}: ProjectTemplateDetailProps) => {
         return templateWorkflow ? toPreviewWorkflow(templateWorkflow.workflow) : undefined;
     }, [previewedWorkflowId, projectTemplate]);
 
-    if (isLoading) {
+    if (isPending) {
         return <ProjectTemplateDetailSkeleton />;
     }
 

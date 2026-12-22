@@ -17,6 +17,7 @@ const hoisted = vi.hoisted(() => ({
     importSucceeded: false,
     isFetching: false,
     isLoading: false,
+    isPending: false,
     isTenantAdmin: true,
     projectTemplate: null as unknown,
     projects: [] as Array<{name: string}>,
@@ -45,6 +46,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
             isError: hoisted.error != null,
             isFetching: hoisted.isFetching,
             isLoading: hoisted.isLoading,
+            isPending: hoisted.isPending,
             refetch: hoisted.refetch,
         };
     },
@@ -196,6 +198,7 @@ describe('ProjectTemplateDetail', () => {
         hoisted.importSucceeded = false;
         hoisted.isFetching = false;
         hoisted.isLoading = false;
+        hoisted.isPending = false;
         hoisted.isTenantAdmin = true;
         hoisted.projectTemplate = makeProjectTemplate();
         hoisted.projects = [];
@@ -325,12 +328,18 @@ describe('ProjectTemplateDetail', () => {
         );
     });
 
-    it('announces that the template is loading', () => {
-        hoisted.isLoading = true;
+    it.each([
+        {isLoading: true, state: 'loading'},
+        {isLoading: false, state: 'paused offline'},
+    ])('announces that the template is loading while the query is $state', ({isLoading}) => {
+        hoisted.isLoading = isLoading;
+        hoisted.isPending = true;
+        hoisted.projectTemplate = null;
 
         renderProjectTemplateDetail();
 
         expect(screen.getByRole('status')).toHaveTextContent('Loading template');
+        expect(screen.queryByText('Template not found')).not.toBeInTheDocument();
     });
 
     it('says no connections are needed when every connection is optional, without loading connections', () => {
@@ -579,6 +588,7 @@ describe('ProjectTemplateDetail', () => {
         renderOrganizationProjectTemplateDetail();
 
         expect(screen.getByText("Couldn't load this template")).toBeInTheDocument();
+        expect(screen.getByText('Server error')).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Try again'})).toBeInTheDocument();
     });
 
