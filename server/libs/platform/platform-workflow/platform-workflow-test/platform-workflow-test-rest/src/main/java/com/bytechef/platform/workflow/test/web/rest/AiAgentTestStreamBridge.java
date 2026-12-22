@@ -137,6 +137,11 @@ class AiAgentTestStreamBridge implements SseStreamBridge {
         }
     }
 
+    @Override
+    public boolean receivesProgress() {
+        return false;
+    }
+
     private int countToolExecution(@Nullable Object toolName, @Nullable String cappedOutput, int increment) {
         ToolExecutionKey toolExecutionKey = new ToolExecutionKey(String.valueOf(toolName), cappedOutput);
 

@@ -24,6 +24,10 @@ import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorInt
 import static com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.createAwaitGatedJobSyncExecutor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -37,6 +41,7 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEve
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration;
 import com.bytechef.platform.workflow.test.config.TestWorkflowExecutorIntTestConfiguration.AiAgentCalls;
@@ -44,12 +49,15 @@ import com.bytechef.platform.workflow.test.facade.AiAgentTestFacade;
 import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutor;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -203,6 +211,33 @@ class AiAgentTestStreamBridgeIntTest {
     }
 
     @Test
+    void testRunPublishesNoProgress() throws Exception {
+        aiAgentCalls.streamNextCallUntilToolStep();
+
+        List<Object> progressEvents = new CopyOnWriteArrayList<>();
+
+        mockMvc = MockMvcBuilders.standaloneSetup(
+            new AiAgentTestApiController(
+                createBridgeWrappingFacade(
+                    sseStreamBridge -> new ProgressRecordingSseStreamBridge(sseStreamBridge, progressEvents)),
+                testWorkflowExecutor))
+            .build();
+
+        MvcResult mvcResult = startRun();
+
+        await().until(() -> getSseEvents(mvcResult).size() == 2);
+
+        await().during(Duration.ofMillis(1500))
+            .atMost(Duration.ofSeconds(5))
+            .until(progressEvents::isEmpty);
+
+        mockMvc.perform(post("/internal/ai-agent-tests/{testId}/stop", getTestId(getSseEvents(mvcResult))))
+            .andExpect(status().isOk());
+
+        getFinishedSseEvents(mvcResult);
+    }
+
+    @Test
     void testTimeLimitCancelsTheStreamBeforeItsNextToolStep() throws Exception {
         aiAgentCalls.streamNextCallUntilToolStep();
 
@@ -249,6 +284,25 @@ class AiAgentTestStreamBridgeIntTest {
 
         assertThat(aiAgentCalls.releaseToolStep()).isZero();
         assertThat(streamCancelled).isTrue();
+    }
+
+    private AiAgentTestFacade createBridgeWrappingFacade(UnaryOperator<SseStreamBridge> sseStreamBridgeWrapper) {
+        AiAgentTestFacade bridgeWrappingFacade = mock(AiAgentTestFacade.class);
+
+        doAnswer(invocation -> {
+            Function<String, SseStreamBridge> sseStreamBridgeFactory = invocation.getArgument(6);
+
+            aiAgentTestFacade.startAiAgentTest(
+                invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
+                invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5),
+                key -> sseStreamBridgeWrapper.apply(sseStreamBridgeFactory.apply(key)),
+                invocation.getArgument(7), invocation.getArgument(8));
+
+            return null;
+        }).when(bridgeWrappingFacade)
+            .startAiAgentTest(any(), any(), anyLong(), any(), any(), any(), any(), any(), any());
+
+        return bridgeWrappingFacade;
     }
 
     private static @Nullable Object getEventData(List<SseEvent> sseEvents, String name) {
@@ -321,6 +375,29 @@ class AiAgentTestStreamBridgeIntTest {
             .andExpect(status().isOk())
             .andExpect(request().asyncStarted())
             .andReturn();
+    }
+
+    private record ProgressRecordingSseStreamBridge(SseStreamBridge sseStreamBridge, List<Object> progressEvents)
+        implements SseStreamBridge {
+
+        @Override
+        public void onError(Throwable throwable) {
+            sseStreamBridge.onError(throwable);
+        }
+
+        @Override
+        public void onEvent(Object payload) {
+            if (payload instanceof Map<?, ?> event && "progress".equals(event.get("event"))) {
+                progressEvents.add(payload);
+            }
+
+            sseStreamBridge.onEvent(payload);
+        }
+
+        @Override
+        public boolean receivesProgress() {
+            return sseStreamBridge.receivesProgress();
+        }
     }
 
     private record SseEvent(String name, @Nullable Object data) {
