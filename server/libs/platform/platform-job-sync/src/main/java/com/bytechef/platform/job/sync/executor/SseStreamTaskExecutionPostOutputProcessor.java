@@ -158,6 +158,10 @@ class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionPostOutp
             if (latch.getCount() > 0) {
                 streamInterrupted.set(true);
 
+                if (output instanceof SuspendAwareSseEmitterHandler suspendAwareSseEmitterHandler) {
+                    suspendAwareSseEmitterHandler.markInterrupted();
+                }
+
                 emitter.triggerTimeout();
             }
 

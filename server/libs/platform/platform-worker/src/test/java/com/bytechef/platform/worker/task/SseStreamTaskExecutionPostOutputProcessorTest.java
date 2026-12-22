@@ -346,7 +346,10 @@ class SseStreamTaskExecutionPostOutputProcessorTest {
             ProcessOutcome processOutcome = interruptDuringTheWait(
                 () -> processor.process(createTaskExecution(), suspendAwareSseEmitterHandler));
 
-            assertThat(processOutcome.failure()).isInstanceOf(IllegalStateException.class);
+            assertThat(processOutcome.failure())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The streamed action of job 100 failed: The SSE stream was interrupted")
+                .hasCauseInstanceOf(InterruptedException.class);
             assertThat(processOutcome.interrupted()).isTrue();
 
             await().until(() -> !publisher.hasSubscribers());

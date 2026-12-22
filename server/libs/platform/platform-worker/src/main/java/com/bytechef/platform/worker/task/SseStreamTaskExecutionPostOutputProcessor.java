@@ -69,7 +69,7 @@ public class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionP
 
         sseEmitterHandler.handle(emitter);
 
-        awaitCompletion(emitter, latch, streamInterrupted);
+        awaitCompletion(sseEmitterHandler, emitter, latch, streamInterrupted);
 
         Suspend suspend = null;
 
@@ -131,7 +131,8 @@ public class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionP
     }
 
     private void awaitCompletion(
-        ActionDefinition.SseEmitterHandler.SseEmitter emitter, CountDownLatch latch, AtomicBoolean streamInterrupted) {
+        ActionDefinition.SseEmitterHandler sseEmitterHandler, ActionDefinition.SseEmitterHandler.SseEmitter emitter,
+        CountDownLatch latch, AtomicBoolean streamInterrupted) {
 
         try {
             Long timeout = null;
@@ -152,6 +153,10 @@ public class SseStreamTaskExecutionPostOutputProcessor implements TaskExecutionP
         } catch (InterruptedException ignored) {
             if (latch.getCount() > 0 && emitter instanceof SseEmitterAdapter sseEmitterAdapter) {
                 streamInterrupted.set(true);
+
+                if (sseEmitterHandler instanceof SuspendAwareSseEmitterHandler suspendAwareSseEmitterHandler) {
+                    suspendAwareSseEmitterHandler.markInterrupted();
+                }
 
                 sseEmitterAdapter.triggerTimeout();
             }
