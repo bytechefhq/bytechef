@@ -1,0 +1,702 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.automation.app.facade;
+
+import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.ProjectDeploymentService;
+import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppApiCollection;
+import com.bytechef.ee.automation.app.domain.AppConnection;
+import com.bytechef.ee.automation.app.domain.AppDataTable;
+import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.domain.AppWorkflow;
+import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
+import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO;
+import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
+import com.bytechef.ee.automation.app.dto.MissingNeedDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeedChoices;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
+import com.bytechef.ee.automation.app.needs.AppNeedRules.MissingNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
+import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
+import com.bytechef.ee.automation.app.security.AppProjectAccess;
+import com.bytechef.ee.automation.app.service.AppApiCollectionService;
+import com.bytechef.ee.automation.app.service.AppConnectionService;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
+import com.bytechef.ee.automation.app.service.AppWorkflowService;
+import com.bytechef.ee.automation.app.workflow.AppApiCollectionResolver;
+import com.bytechef.ee.automation.app.workflow.AppBindableApiCollections;
+import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
+import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
+import com.bytechef.ee.automation.app.workflow.AppWorkflowSchemas;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.ConflictException;
+import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
+import com.bytechef.platform.data.table.configuration.service.DataTableService;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Component;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@Component
+@ConditionalOnEEVersion
+public class AppNeedFillings {
+
+    static final String API_COLLECTION = AppNeedRules.API_COLLECTION;
+    static final String CONNECTION = AppNeedRules.CONNECTION;
+    static final String TABLE = AppNeedRules.TABLE;
+    static final String WORKFLOW = AppNeedRules.WORKFLOW;
+
+    private final AppApiCollectionResolver appApiCollectionResolver;
+    private final AppApiCollectionService appApiCollectionService;
+    private final AppBindableApiCollections appBindableApiCollections;
+    private final AppCallableWorkflowResolver appCallableWorkflowResolver;
+    private final AppConnectionService appConnectionService;
+    private final AppDataTableService appDataTableService;
+    private final AppProjectAccess appProjectAccess;
+    private final AppWorkflowService appWorkflowService;
+    private final ConnectionService connectionService;
+    private final ObjectProvider<DataTableService> dataTableServiceProvider;
+    private final PermissionService permissionService;
+    private final ProjectDeploymentService projectDeploymentService;
+    private final ProjectService projectService;
+
+    @SuppressFBWarnings("EI")
+    AppNeedFillings(
+        AppApiCollectionResolver appApiCollectionResolver, AppApiCollectionService appApiCollectionService,
+        AppBindableApiCollections appBindableApiCollections,
+        AppCallableWorkflowResolver appCallableWorkflowResolver, AppConnectionService appConnectionService,
+        AppDataTableService appDataTableService, AppProjectAccess appProjectAccess,
+        AppWorkflowService appWorkflowService, ConnectionService connectionService,
+        ObjectProvider<DataTableService> dataTableServiceProvider, PermissionService permissionService,
+        ProjectDeploymentService projectDeploymentService, ProjectService projectService) {
+
+        this.appApiCollectionResolver = appApiCollectionResolver;
+        this.appApiCollectionService = appApiCollectionService;
+        this.appBindableApiCollections = appBindableApiCollections;
+        this.appCallableWorkflowResolver = appCallableWorkflowResolver;
+        this.appConnectionService = appConnectionService;
+        this.appDataTableService = appDataTableService;
+        this.appProjectAccess = appProjectAccess;
+        this.appWorkflowService = appWorkflowService;
+        this.connectionService = connectionService;
+        this.dataTableServiceProvider = dataTableServiceProvider;
+        this.permissionService = permissionService;
+        this.projectDeploymentService = projectDeploymentService;
+        this.projectService = projectService;
+    }
+
+    void checkConfirmed(App app, AppInstance appInstance, AppNeeds needs) {
+        List<String> missingNeeds = getMissingNeeds(appInstance, needs);
+
+        if (!missingNeeds.isEmpty()) {
+            throw newNotConfirmedException(app, missingNeeds);
+        }
+
+        confirmFittingNeeds(appInstance, needs);
+    }
+
+    void confirmFittingNeeds(AppInstance appInstance, AppNeeds needs) {
+        long appInstanceId = appInstance.getId();
+        UUID appProjectUuid = UUID.fromString(appInstance.getProjectUuid());
+        ConfirmedNeeds confirmedNeeds = getConfirmedNeeds(appInstanceId);
+
+        confirmFitting(
+            needs.apiCollections(), confirmedNeeds.apiCollections(), AppNeedRules::match, AppNeedRules::hash,
+            (key, need, fillingId) -> appApiCollectionService.confirm(
+                appInstanceId, key, need, Objects.requireNonNull(fillingId)));
+        confirmFitting(
+            needs.connections(), confirmedNeeds.connections(), AppNeedRules::match, AppNeedRules::hash,
+            (key, need, fillingId) -> appConnectionService.confirm(
+                appInstanceId, key, need, Objects.requireNonNull(fillingId)));
+        confirmFitting(
+            needs.tables(), confirmedNeeds.tables(), AppNeedRules::match, AppNeedRules::hash,
+            (key, need, fillingId) -> appDataTableService.confirm(
+                appInstanceId, key, need, Objects.requireNonNull(fillingId)));
+        confirmFitting(
+            needs.workflows(), confirmedNeeds.workflows(),
+            (need, rows) -> AppNeedRules.match(need, rows, appProjectUuid), AppNeedRules::hash,
+            (key, need, fillingId) -> appWorkflowService.confirm(appInstanceId, key, need, fillingId));
+    }
+
+    void copy(long sourceAppInstanceId, long targetAppInstanceId) {
+        for (AppApiCollection row : appApiCollectionService.getConfirmedRows(sourceAppInstanceId)) {
+            appApiCollectionService.confirm(
+                targetAppInstanceId, row.getKey(), readNeed(row.getNeed(), ApiCollectionNeed.class),
+                row.getApiCollectionId());
+        }
+
+        for (AppConnection row : appConnectionService.getConfirmedRows(sourceAppInstanceId)) {
+            appConnectionService.confirm(
+                targetAppInstanceId, row.getBindingKey(), readNeed(row.getNeed(), ConnectionNeed.class),
+                row.getConnectionId());
+        }
+
+        for (AppDataTable row : appDataTableService.getConfirmedRows(sourceAppInstanceId)) {
+            appDataTableService.confirm(
+                targetAppInstanceId, row.getKey(), readNeed(row.getNeed(), TableNeed.class), row.getDataTableId());
+        }
+
+        for (AppWorkflow row : appWorkflowService.getConfirmedRows(sourceAppInstanceId)) {
+            appWorkflowService.confirm(
+                targetAppInstanceId, row.getWorkflowKey(), readNeed(row.getNeed(), WorkflowNeed.class),
+                row.getProjectDeploymentId());
+        }
+    }
+
+    void fill(App app, AppInstance appInstance, AppNeeds needs, AppNeedChoices choices, boolean complete) {
+        checkChoiceKeys(needs, choices);
+
+        UUID appProjectUuid = UUID.fromString(appInstance.getProjectUuid());
+        ConfirmedNeeds confirmedNeeds = getConfirmedNeeds(appInstance.getId());
+        long appInstanceId = appInstance.getId();
+
+        List<String> missingNeeds = new ArrayList<>();
+
+        for (Map.Entry<String, TableNeed> entry : needs.tables()
+            .entrySet()) {
+
+            String key = entry.getKey();
+            TableNeed need = entry.getValue();
+            Long dataTableId = choices.tableIds()
+                .get(key);
+
+            if (dataTableId != null) {
+                checkTable(appInstance, need, dataTableId);
+
+                appDataTableService.confirm(appInstanceId, key, need, dataTableId);
+            } else if (AppNeedRules.match(need, getRows(confirmedNeeds.tables(), key))
+                .isEmpty()) {
+
+                missingNeeds.add(TABLE + " " + key);
+            }
+        }
+
+        for (Map.Entry<String, ConnectionNeed> entry : needs.connections()
+            .entrySet()) {
+
+            String key = entry.getKey();
+            ConnectionNeed need = entry.getValue();
+            Long connectionId = choices.connectionIds()
+                .get(key);
+
+            if (connectionId != null) {
+                checkConnection(appInstance, need, connectionId);
+
+                appConnectionService.confirm(appInstanceId, key, need, connectionId);
+            } else if (AppNeedRules.match(need, getRows(confirmedNeeds.connections(), key))
+                .isEmpty()) {
+
+                missingNeeds.add(CONNECTION + " " + key);
+            }
+        }
+
+        for (Map.Entry<String, ApiCollectionNeed> entry : needs.apiCollections()
+            .entrySet()) {
+
+            String key = entry.getKey();
+            ApiCollectionNeed need = entry.getValue();
+            Long apiCollectionId = choices.apiCollectionIds()
+                .get(key);
+
+            if (apiCollectionId != null) {
+                checkApiCollection(appInstance, apiCollectionId);
+
+                appApiCollectionService.confirm(appInstanceId, key, need, apiCollectionId);
+            } else if (AppNeedRules.match(need, getRows(confirmedNeeds.apiCollections(), key))
+                .isEmpty()) {
+
+                missingNeeds.add("API collection " + key);
+            }
+        }
+
+        for (Map.Entry<String, WorkflowNeed> entry : needs.workflows()
+            .entrySet()) {
+
+            String key = entry.getKey();
+            WorkflowNeed need = entry.getValue();
+            Long projectDeploymentId = choices.projectDeploymentIds()
+                .get(key);
+            boolean sameProject = Objects.equals(need.projectUuid(), appProjectUuid);
+
+            if (sameProject) {
+                if (projectDeploymentId != null) {
+                    throw new ConfigurationException(
+                        "Workflow '%s' belongs to the app's own project and takes no deployment".formatted(key),
+                        AppErrorType.APP_NEEDS_INVALID);
+                }
+
+                if (AppNeedRules.match(need, getRows(confirmedNeeds.workflows(), key), appProjectUuid)
+                    .isEmpty()) {
+
+                    appWorkflowService.confirm(appInstanceId, key, need, null);
+                }
+            } else if (projectDeploymentId != null) {
+                checkWorkflow(app, appInstance, need, projectDeploymentId);
+
+                appWorkflowService.confirm(appInstanceId, key, need, projectDeploymentId);
+            } else if (AppNeedRules.match(need, getRows(confirmedNeeds.workflows(), key), appProjectUuid)
+                .isEmpty()) {
+
+                missingNeeds.add(WORKFLOW + " " + key);
+            }
+        }
+
+        if (complete && !missingNeeds.isEmpty()) {
+            throw newNotConfirmedException(app, missingNeeds);
+        }
+
+        checkTableConflicts(needs, getConfirmedNeeds(appInstanceId));
+    }
+
+    public ConfirmedNeeds getConfirmedNeeds(long appInstanceId) {
+        Map<String, List<Confirmed<ApiCollectionNeed>>> apiCollections = new LinkedHashMap<>();
+
+        for (AppApiCollection row : appApiCollectionService.getConfirmedRows(appInstanceId)) {
+            addRow(apiCollections, row.getKey(), readNeed(row.getNeed(), ApiCollectionNeed.class),
+                row.getApiCollectionId());
+        }
+
+        Map<String, List<Confirmed<ConnectionNeed>>> connections = new LinkedHashMap<>();
+
+        for (AppConnection row : appConnectionService.getConfirmedRows(appInstanceId)) {
+            addRow(connections, row.getBindingKey(), readNeed(row.getNeed(), ConnectionNeed.class),
+                row.getConnectionId());
+        }
+
+        Map<String, List<Confirmed<TableNeed>>> tables = new LinkedHashMap<>();
+
+        for (AppDataTable row : appDataTableService.getConfirmedRows(appInstanceId)) {
+            addRow(tables, row.getKey(), readNeed(row.getNeed(), TableNeed.class), row.getDataTableId());
+        }
+
+        Map<String, List<Confirmed<WorkflowNeed>>> workflows = new LinkedHashMap<>();
+
+        for (AppWorkflow row : appWorkflowService.getConfirmedRows(appInstanceId)) {
+            addRow(workflows, row.getWorkflowKey(), readNeed(row.getNeed(), WorkflowNeed.class),
+                row.getProjectDeploymentId());
+        }
+
+        return new ConfirmedNeeds(workflows, tables, connections, apiCollections);
+    }
+
+    ConfirmedNeedsDTO getConfirmedNeedsDTO(AppInstance appInstance, List<AppNeeds> liveNeeds) {
+        long appInstanceId = appInstance.getId();
+        UUID appProjectUuid = UUID.fromString(appInstance.getProjectUuid());
+        ConfirmedNeeds confirmedNeeds = getConfirmedNeeds(appInstanceId);
+
+        List<ConfirmedNeedDTO> confirmedNeedDTOs = new ArrayList<>();
+
+        for (AppApiCollection row : appApiCollectionService.getConfirmedRows(appInstanceId)) {
+            confirmedNeedDTOs.add(
+                toConfirmedNeedDTO(
+                    API_COLLECTION, row.getKey(), row.getNeedHash(), row.getNeed(), row.getApiCollectionId(),
+                    getLiveUse(
+                        liveNeeds, AppNeeds::apiCollections, confirmedNeeds.apiCollections(), row.getKey(),
+                        readNeed(row.getNeed(), ApiCollectionNeed.class), row.getApiCollectionId(),
+                        AppNeedRules::match)));
+        }
+
+        for (AppConnection row : appConnectionService.getConfirmedRows(appInstanceId)) {
+            confirmedNeedDTOs.add(
+                toConfirmedNeedDTO(
+                    CONNECTION, row.getBindingKey(), row.getNeedHash(), row.getNeed(), row.getConnectionId(),
+                    getLiveUse(
+                        liveNeeds, AppNeeds::connections, confirmedNeeds.connections(), row.getBindingKey(),
+                        readNeed(row.getNeed(), ConnectionNeed.class), row.getConnectionId(), AppNeedRules::match)));
+        }
+
+        for (AppDataTable row : appDataTableService.getConfirmedRows(appInstanceId)) {
+            confirmedNeedDTOs.add(
+                toConfirmedNeedDTO(
+                    TABLE, row.getKey(), row.getNeedHash(), row.getNeed(), row.getDataTableId(),
+                    getLiveUse(
+                        liveNeeds, AppNeeds::tables, confirmedNeeds.tables(), row.getKey(),
+                        readNeed(row.getNeed(), TableNeed.class), row.getDataTableId(), AppNeedRules::match)));
+        }
+
+        for (AppWorkflow row : appWorkflowService.getConfirmedRows(appInstanceId)) {
+            confirmedNeedDTOs.add(
+                toConfirmedNeedDTO(
+                    WORKFLOW, row.getWorkflowKey(), row.getNeedHash(), row.getNeed(), row.getProjectDeploymentId(),
+                    getLiveUse(
+                        liveNeeds, AppNeeds::workflows, confirmedNeeds.workflows(), row.getWorkflowKey(),
+                        readNeed(row.getNeed(), WorkflowNeed.class), row.getProjectDeploymentId(),
+                        (need, rows) -> AppNeedRules.match(need, rows, appProjectUuid))));
+        }
+
+        return new ConfirmedNeedsDTO(appInstanceId, confirmedNeedDTOs);
+    }
+
+    public List<String> getMissingNeeds(AppInstance appInstance, AppNeeds needs) {
+        return getMissingNeeds(
+            getConfirmedNeeds(appInstance.getId()), needs, UUID.fromString(appInstance.getProjectUuid()));
+    }
+
+    public List<MissingNeedDTO> getMissingNeedDTOs(AppInstance appInstance, AppNeeds needs) {
+        ConfirmedNeeds confirmedNeeds = getConfirmedNeeds(appInstance.getId());
+
+        List<MissingNeed> missingNeeds = AppNeedRules.missingNeeds(
+            needs, confirmedNeeds, UUID.fromString(appInstance.getProjectUuid()));
+
+        if (missingNeeds.isEmpty()) {
+            checkTableConflicts(needs, confirmedNeeds);
+        }
+
+        return missingNeeds.stream()
+            .map(missingNeed -> new MissingNeedDTO(
+                missingNeed.kind(), missingNeed.key(), missingNeed.needHash(),
+                JsonUtils.readMap(JsonUtils.write(missingNeed.need())), missingNeed.label()))
+            .toList();
+    }
+
+    public List<String> getMissingNeeds(ConfirmedNeeds confirmedNeeds, AppNeeds needs, UUID appProjectUuid) {
+        List<String> missingNeeds = AppNeedRules.missing(needs, confirmedNeeds, appProjectUuid);
+
+        if (missingNeeds.isEmpty()) {
+            checkTableConflicts(needs, confirmedNeeds);
+        }
+
+        return missingNeeds;
+    }
+
+    boolean fitsShape(AppInstance appInstance, String kind, Object need, @Nullable Long fillingId) {
+        try {
+            switch (kind) {
+                case TABLE -> checkTable(appInstance, (TableNeed) need, Objects.requireNonNull(fillingId));
+                case CONNECTION ->
+                    checkConnectionShape(appInstance, (ConnectionNeed) need, Objects.requireNonNull(fillingId));
+                case API_COLLECTION -> checkApiCollectionShape(appInstance, Objects.requireNonNull(fillingId));
+                case WORKFLOW -> {
+                    if (fillingId != null) {
+                        checkWorkflowShape(appInstance, (WorkflowNeed) need, fillingId);
+                    }
+                }
+                default -> throw new IllegalArgumentException("Unknown kind of need " + kind);
+            }
+        } catch (ConfigurationException configurationException) {
+            return false;
+        }
+
+        return true;
+    }
+
+    static ConflictException newNotConfirmedException(App app, List<String> missingNeeds) {
+        return new ConflictException(
+            "App '%s' needs what nobody with APP_MANAGE confirmed and filled here: %s".formatted(
+                app.getName(), String.join(", ", missingNeeds)),
+            AppErrorType.APP_NEEDS_NOT_CONFIRMED);
+    }
+
+    static <T> T readNeed(String need, Class<T> needClass) {
+        return JsonUtils.read(need, needClass);
+    }
+
+    private static <T> void addRow(
+        Map<String, List<Confirmed<T>>> rows, String key, T need, @Nullable Long fillingId) {
+
+        rows.computeIfAbsent(key, rowKey -> new ArrayList<>())
+            .add(new Confirmed<>(need, fillingId));
+    }
+
+    private void checkApiCollection(AppInstance appInstance, long apiCollectionId) {
+        boolean bindable = appBindableApiCollections
+            .getVisibleBindableApiCollections(appInstance.getWorkspaceId(), appInstance.getEnvironment())
+            .stream()
+            .anyMatch(bindableApiCollection -> Objects.equals(
+                bindableApiCollection.apiCollection()
+                    .getId(),
+                apiCollectionId));
+
+        if (!bindable) {
+            throw new ConfigurationException(
+                "API collection %s cannot fill a need of app instance %s".formatted(
+                    apiCollectionId, appInstance.getId()),
+                AppErrorType.APP_API_COLLECTION_NOT_BINDABLE);
+        }
+    }
+
+    private static void checkChoiceKeys(AppNeeds needs, AppNeedChoices choices) {
+        checkChoiceKeys(TABLE, needs.tables(), choices.tableIds());
+        checkChoiceKeys(CONNECTION, needs.connections(), choices.connectionIds());
+        checkChoiceKeys(WORKFLOW, needs.workflows(), choices.projectDeploymentIds());
+        checkChoiceKeys("API collection", needs.apiCollections(), choices.apiCollectionIds());
+    }
+
+    private static void checkChoiceKeys(String kind, Map<String, ?> needs, Map<String, Long> choices) {
+        for (String key : choices.keySet()) {
+            if (!needs.containsKey(key)) {
+                throw new ConfigurationException(
+                    "The app does not need a %s '%s'".formatted(kind, key), AppErrorType.APP_NEEDS_INVALID);
+            }
+        }
+    }
+
+    private void checkConnection(AppInstance appInstance, ConnectionNeed need, long connectionId) {
+        Optional<Connection> connection = connectionService.fetchConnection(connectionId)
+            .filter(curConnection -> Objects.equals(curConnection.getComponentName(), need.componentName()))
+            .filter(curConnection -> curConnection.getConnectionVersion() == need.connectionVersion());
+
+        if (connection.isEmpty() ||
+            !appConnectionService.isBindable(appInstance.getWorkspaceId(), appInstance.getEnvironment(), connectionId)
+            ||
+            !permissionService.hasResourceScope(connectionId, "Connection", "CONNECTION_EDIT")) {
+
+            throw new ConfigurationException(
+                "Connection %s cannot fill a need of app instance %s: it must be a %s connection the caller may edit in the workspace and environment"
+                    .formatted(connectionId, appInstance.getId(), need.componentName()),
+                AppErrorType.APP_CONNECTION_NOT_BINDABLE);
+        }
+    }
+
+    private void checkApiCollectionShape(AppInstance appInstance, long apiCollectionId) {
+        boolean bindable = appApiCollectionResolver
+            .getBindableApiCollections(appInstance.getWorkspaceId(), appInstance.getEnvironment())
+            .stream()
+            .anyMatch(apiCollection -> Objects.equals(apiCollection.getId(), apiCollectionId));
+
+        if (!bindable) {
+            throw new ConfigurationException(
+                "API collection %s is not in the workspace and environment of app instance %s".formatted(
+                    apiCollectionId, appInstance.getId()),
+                AppErrorType.APP_API_COLLECTION_NOT_BINDABLE);
+        }
+    }
+
+    private void checkConnectionShape(AppInstance appInstance, ConnectionNeed need, long connectionId) {
+        Optional<Connection> connection = connectionService.fetchConnection(connectionId)
+            .filter(curConnection -> Objects.equals(curConnection.getComponentName(), need.componentName()))
+            .filter(curConnection -> curConnection.getConnectionVersion() == need.connectionVersion());
+
+        if (connection.isEmpty() ||
+            !appConnectionService.isBindable(appInstance.getWorkspaceId(), appInstance.getEnvironment(),
+                connectionId)) {
+
+            throw new ConfigurationException(
+                "Connection %s is not a %s connection of the workspace and environment of app instance %s".formatted(
+                    connectionId, need.componentName(), appInstance.getId()),
+                AppErrorType.APP_CONNECTION_NOT_BINDABLE);
+        }
+    }
+
+    private void checkTable(AppInstance appInstance, TableNeed need, long dataTableId) {
+        DataTableService dataTableService = dataTableServiceProvider.getIfAvailable();
+
+        if (dataTableService == null) {
+            throw AppDataTableBindingRules.newNotFoundException(dataTableId);
+        }
+
+        DataTableInfo dataTableInfo = AppDataTableBindingRules.getBindableDataTableInfo(
+            appInstance, dataTableService, dataTableId);
+
+        AppDataTableBindingRules.checkColumns(dataTableInfo, need.columns());
+
+        AppDataTableBindingRules.normalize(
+            dataTableInfo, new AppDataTableBindingDTO(
+                "need", dataTableId, need.operations(), need.ownerColumn(), need.writableColumns(),
+                need.serverSetValues()));
+    }
+
+    private void checkTableConflicts(AppNeeds needs, ConfirmedNeeds confirmedNeeds) {
+        Map<Long, List<AppDataTableBindingDTO>> bindingsByTable = new HashMap<>();
+
+        for (Map.Entry<String, TableNeed> entry : needs.tables()
+            .entrySet()) {
+
+            TableNeed need = entry.getValue();
+
+            Optional<Confirmed<TableNeed>> confirmedNeed = AppNeedRules.match(
+                need, getRows(confirmedNeeds.tables(), entry.getKey()));
+
+            if (confirmedNeed.isEmpty()) {
+                continue;
+            }
+
+            long dataTableId = Objects.requireNonNull(confirmedNeed.get()
+                .fillingId());
+
+            AppDataTableBindingDTO binding = new AppDataTableBindingDTO(
+                entry.getKey(), dataTableId, need.operations(), need.ownerColumn(), need.writableColumns(),
+                need.serverSetValues());
+
+            List<AppDataTableBindingDTO> bindingsOfTable = bindingsByTable.computeIfAbsent(
+                dataTableId, key -> new ArrayList<>());
+
+            AppDataTableBindingRules.checkOwnerColumnConflicts(binding, bindingsOfTable);
+
+            bindingsOfTable.add(binding);
+        }
+    }
+
+    private void checkWorkflow(App app, AppInstance appInstance, WorkflowNeed need, long projectDeploymentId) {
+        ConfigurationException notBindableException = new ConfigurationException(
+            "Deployment %s cannot fill the workflow %s of app instance %s".formatted(
+                projectDeploymentId, need.workflowUuid(), appInstance.getId()),
+            AppErrorType.APP_WORKFLOW_NOT_BINDABLE);
+
+        Optional<ProjectDeployment> projectDeployment = projectDeploymentService.fetchProjectDeployment(
+            projectDeploymentId);
+
+        if (projectDeployment.isEmpty()) {
+            throw notBindableException;
+        }
+
+        Optional<Project> project = projectService.fetchProject(projectDeployment.get()
+            .getProjectId())
+            .filter(curProject -> Objects.equals(curProject.getUuid(), String.valueOf(need.projectUuid())))
+            .filter(curProject -> Objects.equals(curProject.getWorkspaceId(), appInstance.getWorkspaceId()))
+            .filter(appProjectAccess::isProjectAccessible);
+
+        if (project.isEmpty()) {
+            throw notBindableException;
+        }
+
+        Optional<CallableWorkflow> callableWorkflow = appCallableWorkflowResolver.resolve(
+            appInstance.getWorkspaceId(), appInstance.getEnvironment(), projectDeploymentId, need.workflowUuid());
+
+        if (callableWorkflow.isEmpty()) {
+            throw notBindableException;
+        }
+
+        if (app.getKind() == AppKind.BYTECHEF) {
+            AppWorkflowSchemas.checkClosedObjectSchema(AppWorkflowSchemas.parse(callableWorkflow.get()
+                .inputSchema()));
+        }
+    }
+
+    private void checkWorkflowShape(AppInstance appInstance, WorkflowNeed need, long projectDeploymentId) {
+        Optional<ProjectDeployment> projectDeployment = projectDeploymentService.fetchProjectDeployment(
+            projectDeploymentId)
+            .filter(curProjectDeployment -> curProjectDeployment.getEnvironment() == appInstance.getEnvironment());
+
+        Optional<Project> project = projectDeployment
+            .flatMap(curProjectDeployment -> projectService.fetchProject(curProjectDeployment.getProjectId()))
+            .filter(curProject -> Objects.equals(curProject.getUuid(), String.valueOf(need.projectUuid())))
+            .filter(curProject -> Objects.equals(curProject.getWorkspaceId(), appInstance.getWorkspaceId()));
+
+        if (project.isEmpty()) {
+            throw new ConfigurationException(
+                "Deployment %s does not run the project of the workflow %s in the workspace and environment of app instance %s"
+                    .formatted(projectDeploymentId, need.workflowUuid(), appInstance.getId()),
+                AppErrorType.APP_WORKFLOW_NOT_BINDABLE);
+        }
+    }
+
+    private static <T> void confirmFitting(
+        Map<String, T> needs, Map<String, List<Confirmed<T>>> confirmedNeeds,
+        BiFunction<T, List<Confirmed<T>>, Optional<Confirmed<T>>> match, Function<T, String> toIdentity,
+        NeedConfirmer<T> needConfirmer) {
+
+        for (Map.Entry<String, T> entry : needs.entrySet()) {
+            String key = entry.getKey();
+            T need = entry.getValue();
+
+            Optional<Confirmed<T>> fittingNeed = match.apply(need, getRows(confirmedNeeds, key));
+
+            if (fittingNeed.isEmpty()) {
+                continue;
+            }
+
+            Confirmed<T> confirmed = fittingNeed.get();
+
+            String needIdentity = toIdentity.apply(need);
+
+            if (!Objects.equals(needIdentity, toIdentity.apply(confirmed.need()))) {
+                needConfirmer.confirm(key, need, confirmed.fillingId());
+            }
+        }
+    }
+
+    private static <T> List<Confirmed<T>> getRows(Map<String, List<Confirmed<T>>> rows, String key) {
+        return rows.getOrDefault(key, List.of());
+    }
+
+    private static <T> LiveUse getLiveUse(
+        List<AppNeeds> liveNeeds, Function<AppNeeds, Map<String, T>> toNeedsOfKind,
+        Map<String, List<Confirmed<T>>> confirmedNeeds, String key, T need, @Nullable Long fillingId,
+        BiFunction<T, List<Confirmed<T>>, Optional<Confirmed<T>>> match) {
+
+        Confirmed<T> row = new Confirmed<>(need, fillingId);
+        List<Confirmed<T>> rows = getRows(confirmedNeeds, key);
+        List<Confirmed<T>> otherRows = new ArrayList<>(rows);
+
+        otherRows.remove(row);
+
+        boolean used = false;
+        boolean coveredByOtherRow = true;
+
+        for (AppNeeds needs : liveNeeds) {
+            Map<String, T> needsOfKind = toNeedsOfKind.apply(needs);
+
+            T liveNeed = needsOfKind.get(key);
+
+            if (liveNeed == null) {
+                continue;
+            }
+
+            Optional<Confirmed<T>> matchedRow = match.apply(liveNeed, rows);
+
+            if (!matchedRow.equals(Optional.of(row))) {
+                continue;
+            }
+
+            used = true;
+
+            coveredByOtherRow = coveredByOtherRow && match.apply(liveNeed, otherRows)
+                .filter(otherRow -> Objects.equals(otherRow.fillingId(), fillingId))
+                .isPresent();
+        }
+
+        return new LiveUse(used, used && coveredByOtherRow);
+    }
+
+    private static ConfirmedNeedDTO toConfirmedNeedDTO(
+        String kind, String key, String needHash, String need, @Nullable Long fillingId, LiveUse liveUse) {
+
+        return new ConfirmedNeedDTO(
+            kind, key, needHash, JsonUtils.readMap(need), fillingId, liveUse.used(), liveUse.coveredByOtherRow());
+    }
+
+    @FunctionalInterface
+    private interface NeedConfirmer<T> {
+
+        void confirm(String key, T need, @Nullable Long fillingId);
+    }
+
+    private record LiveUse(boolean used, boolean coveredByOtherRow) {
+    }
+}

@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
@@ -70,7 +69,7 @@ class AppApiKeyAuthenticationProviderTest {
     @Test
     void testAuthenticateSuspendedAppIsDisabledException() {
         when(appInstanceService.fetchAppInstanceBySecretKey("k"))
-            .thenReturn(Optional.of(appInstance(AppInstanceStatus.ACTIVE)));
+            .thenReturn(Optional.of(appInstance(true)));
         when(appService.fetchApp(1L)).thenReturn(Optional.of(app(AppStatus.SUSPENDED)));
 
         AppApiKeyAuthenticationProvider provider =
@@ -85,7 +84,7 @@ class AppApiKeyAuthenticationProviderTest {
     @Test
     void testAuthenticateSuspendedInstanceIsDisabledException() {
         when(appInstanceService.fetchAppInstanceBySecretKey("k"))
-            .thenReturn(Optional.of(appInstance(AppInstanceStatus.SUSPENDED)));
+            .thenReturn(Optional.of(appInstance(false)));
         when(appService.fetchApp(1L)).thenReturn(Optional.of(app(AppStatus.ACTIVE)));
 
         AppApiKeyAuthenticationProvider provider =
@@ -100,7 +99,7 @@ class AppApiKeyAuthenticationProviderTest {
     @Test
     void testAuthenticateActiveInstanceOfADraftAppYieldsPrincipalWithTheInstanceEnvironment() {
         when(appInstanceService.fetchAppInstanceBySecretKey("k"))
-            .thenReturn(Optional.of(appInstance(AppInstanceStatus.ACTIVE)));
+            .thenReturn(Optional.of(appInstance(true)));
         when(appService.fetchApp(1L)).thenReturn(Optional.of(app(AppStatus.DRAFT)));
 
         Authentication authentication = Objects.requireNonNull(
@@ -125,7 +124,7 @@ class AppApiKeyAuthenticationProviderTest {
 
     @Test
     void testAuthenticateInstanceWithoutWorkspaceIsBadCredentials() {
-        AppInstance appInstance = appInstance(AppInstanceStatus.ACTIVE);
+        AppInstance appInstance = appInstance(true);
 
         appInstance.setWorkspaceId(null);
 
@@ -141,7 +140,7 @@ class AppApiKeyAuthenticationProviderTest {
 
     @Test
     void testUserTokenIsVerifiedInTheKeyTenantAndPutsTheUserOnThePrincipal() {
-        AppInstance appInstance = appInstance(AppInstanceStatus.ACTIVE);
+        AppInstance appInstance = appInstance(true);
 
         appInstance.setUserAuthMode(AppUserAuthMode.OPTIONAL);
 
@@ -161,7 +160,7 @@ class AppApiKeyAuthenticationProviderTest {
 
     @Test
     void testRejectedUserTokenIsNeverDowngradedToNoUser() {
-        AppInstance appInstance = appInstance(AppInstanceStatus.ACTIVE);
+        AppInstance appInstance = appInstance(true);
 
         appInstance.setUserAuthMode(AppUserAuthMode.OPTIONAL);
 
@@ -180,7 +179,7 @@ class AppApiKeyAuthenticationProviderTest {
 
     @Test
     void testRequiredInstanceWithoutUserTokenIsUserRequired() {
-        AppInstance appInstance = appInstance(AppInstanceStatus.ACTIVE);
+        AppInstance appInstance = appInstance(true);
 
         appInstance.setUserAuthMode(AppUserAuthMode.REQUIRED);
 
@@ -197,7 +196,7 @@ class AppApiKeyAuthenticationProviderTest {
 
     @Test
     void testRequiredInstanceAnswersAUserOptionalRequestWithoutUser() {
-        AppInstance appInstance = appInstance(AppInstanceStatus.ACTIVE);
+        AppInstance appInstance = appInstance(true);
 
         appInstance.setUserAuthMode(AppUserAuthMode.REQUIRED);
 
@@ -212,7 +211,7 @@ class AppApiKeyAuthenticationProviderTest {
 
     @Test
     void testOptionalInstanceWithoutUserTokenHasNoUser() {
-        AppInstance appInstance = appInstance(AppInstanceStatus.ACTIVE);
+        AppInstance appInstance = appInstance(true);
 
         appInstance.setUserAuthMode(AppUserAuthMode.OPTIONAL);
 
@@ -248,14 +247,17 @@ class AppApiKeyAuthenticationProviderTest {
         return app;
     }
 
-    private static AppInstance appInstance(AppInstanceStatus status) {
+    private static AppInstance appInstance(boolean enabled) {
         AppInstance appInstance = new AppInstance();
 
         appInstance.setId(11L);
         appInstance.setAppId(1L);
         appInstance.setWorkspaceId(7L);
         appInstance.setEnvironment(Environment.STAGING);
-        appInstance.setStatus(status);
+        appInstance.setEnabled(enabled);
+        appInstance.setInVersion(true);
+        appInstance.setProjectDeploymentEnabled(true);
+        appInstance.setProjectDeploymentId(31L);
 
         return appInstance;
     }

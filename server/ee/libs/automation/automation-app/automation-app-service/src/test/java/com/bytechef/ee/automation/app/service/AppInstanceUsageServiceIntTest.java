@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.ee.automation.app.AppTestFixture;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
@@ -16,8 +17,6 @@ import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppInstanceUsage;
 import com.bytechef.ee.automation.app.repository.AppRepository;
 import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.security.domain.ResourceVisibility;
-import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -43,6 +42,9 @@ import org.springframework.test.context.ActiveProfiles;
 @SpringBootTest(classes = AppIntTestConfiguration.class)
 @Import(PostgreSQLContainerConfiguration.class)
 class AppInstanceUsageServiceIntTest {
+
+    @Autowired
+    private AppVersionService appVersionService;
 
     @Autowired
     private AppInstanceService appInstanceService;
@@ -72,15 +74,14 @@ class AppInstanceUsageServiceIntTest {
         App app = new App();
 
         app.setName("crm");
-        app.setWorkspaceId(1L);
+        app.setProjectId(1L);
         app.setOwnerUserId(1L);
-        app.setVisibility(ResourceVisibility.WORKSPACE);
 
         long appId = appService.create(app)
             .getId();
 
-        appInstanceId = createAppInstance(appId, "Croatia");
-        otherAppInstanceId = createAppInstance(appId, "Germany");
+        appInstanceId = insertAppInstance(appId);
+        otherAppInstanceId = insertAppInstance(appId);
     }
 
     @AfterEach
@@ -195,21 +196,14 @@ class AppInstanceUsageServiceIntTest {
         assertThat(appInstanceUsageService.getUsages(userId, List.of(appInstanceId))).isEmpty();
     }
 
-    private long createAppInstance(long appId, String name) {
-        AppInstance appInstance = new AppInstance();
+    private long insertAppInstance(long appId) {
+        AppTestFixture appTestFixture = new AppTestFixture(
+            appInstanceService, appService, appVersionService, jdbcTemplate);
 
-        appInstance.setAppId(appId);
-        appInstance.setName(name);
-        appInstance.setWorkspaceId(1L);
-        appInstance.setOwnerUserId(7L);
-        appInstance.setEnvironment(Environment.PRODUCTION);
-        appInstance.setHostingTarget(AppHostingTarget.VERCEL);
+        AppInstance createdInstance =
+            appTestFixture.insertAppInstance(appId, Environment.PRODUCTION, AppHostingTarget.VERCEL);
 
-        AppInstanceService.CreatedAppInstance createdAppInstance = TenantContext.callWithTenantId(
-            "public", () -> appInstanceService.create(appInstance));
-
-        return createdAppInstance.appInstance()
-            .getId();
+        return createdInstance.getId();
     }
 
     private AppInstanceUsage getUsage(long usageUserId, long usageAppInstanceId) {

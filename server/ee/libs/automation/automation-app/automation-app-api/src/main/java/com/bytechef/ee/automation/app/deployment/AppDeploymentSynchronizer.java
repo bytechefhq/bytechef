@@ -23,7 +23,6 @@ public interface AppDeploymentSynchronizer {
 
     String CONNECTION_COMPONENT_MISMATCH_MESSAGE =
         "The deployment connection does not belong to the component the hosting provider uses";
-    String ROLLBACK = "rollback";
 
     AppDeployment applyProviderDeployment(long appDeploymentId, ProviderDeployment providerDeployment);
 
@@ -38,6 +37,8 @@ public interface AppDeploymentSynchronizer {
     Optional<AppDeploymentProvider> fetchProvider(AppHostingTarget hostingTarget);
 
     boolean isConnectionOfProviderComponent(AppDeploymentProvider provider, long connectionId);
+
+    void putOnline(AppDeployment onlineAppDeployment, AppVersion appVersion);
 
     void markCurrent(long appId, AppDeployment appDeployment, AppVersion appVersion);
 }

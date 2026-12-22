@@ -10,7 +10,6 @@ package com.bytechef.ee.automation.app.public_.web.rest;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -27,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppBindableConnectionDTO;
@@ -39,6 +38,7 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppApiCollectionFacade;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppInstanceFacade;
+import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowFacade;
 import com.bytechef.ee.automation.app.public_.web.rest.config.AppManagementRestTestConfiguration;
 import com.bytechef.exception.ConfigurationException;
@@ -92,6 +92,9 @@ class AppInstanceApiControllerIntTest {
     private AppFacade appFacade;
 
     @MockitoBean
+    private AppPublishReviewFacade appPublishReviewFacade;
+
+    @MockitoBean
     private AppInstanceFacade appInstanceFacade;
 
     @MockitoBean
@@ -108,14 +111,12 @@ class AppInstanceApiControllerIntTest {
         AppInstanceDTO appInstance = appInstanceDto(Environment.DEVELOPMENT);
 
         when(appInstanceFacade.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
-        when(appInstanceFacade.updateAppInstance(anyLong(), any(), any(), any(), any())).thenReturn(appInstance);
-        when(appInstanceFacade.updateAppInstanceStatus(anyLong(), any())).thenReturn(appInstance);
+        when(appInstanceFacade.updateAppInstance(anyLong(), any(), any(), any())).thenReturn(appInstance);
+        when(appInstanceFacade.enableAppInstance(anyLong(), anyBoolean())).thenReturn(appInstance);
         when(appInstanceFacade.updateAppInstanceUserAuth(anyLong(), any())).thenReturn(appInstance);
         when(appInstanceFacade.updateAppInstanceDeploymentSettings(anyLong(), any(), any())).thenReturn(appInstance);
         when(appInstanceFacade.rotateSecretKey(APP_INSTANCE_ID))
             .thenReturn(new AppSecretKeyDTO(appInstance, "rotated"));
-        when(appInstanceFacade.bindConnection(anyLong(), anyString(), anyLong(), any(), any(), anyBoolean(), any()))
-            .thenReturn(bindingDto());
     }
 
     @Test
@@ -149,7 +150,7 @@ class AppInstanceApiControllerIntTest {
             .andExpect(jsonPath("$.id").value(APP_INSTANCE_ID))
             .andExpect(jsonPath("$.uuid").value("instance-uuid-30"))
             .andExpect(jsonPath("$.workspaceId").value(7))
-            .andExpect(jsonPath("$.status").value("ACTIVE"))
+            .andExpect(jsonPath("$.enabled").value(true))
             .andExpect(jsonPath("$.hostingTarget").value("VERCEL"))
             .andExpect(jsonPath("$.userAuthMode").value("NONE"))
             .andExpect(jsonPath("$.secretKeyHint").value("hint1234"))
@@ -163,7 +164,7 @@ class AppInstanceApiControllerIntTest {
             .thenReturn(new AppInstanceDTO(
                 APP_INSTANCE_ID + 10, "instance-uuid-bytechef",
                 new AppInstanceDTO.AppSummary(1L, "Sales", "desc", null, false, AppStatus.ACTIVE), 7L,
-                Environment.DEVELOPMENT, Environment.DEVELOPMENT.name(), 3L, AppInstanceStatus.ACTIVE,
+                Environment.DEVELOPMENT, Environment.DEVELOPMENT.name(), 3L, 31L, true, true, 1,
                 ResourceVisibility.WORKSPACE, AppHostingTarget.BYTECHEF, null, null, null, AppUserAuthMode.REQUIRED,
                 Map.of(), null, null, Map.of(), "admin", CREATED_DATE, "admin", CREATED_DATE, 0));
 
@@ -217,40 +218,16 @@ class AppInstanceApiControllerIntTest {
     }
 
     @Test
-    void testCreateAppInstanceReturnsCreatedWithTheSecretKey() throws Exception {
-        when(
-            appInstanceFacade.createAppInstance(
-                1L, 8L, Environment.DEVELOPMENT, "Hosted", AppHostingTarget.SELF_HOSTED, ResourceVisibility.WORKSPACE,
-                null))
-                    .thenReturn(new AppSecretKeyDTO(appInstanceDto(Environment.DEVELOPMENT), "secret"));
-
-        mockMvc
-            .perform(
-                post("/v1/apps/1/instances").header("X-Environment", "DEVELOPMENT")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"workspaceId\":8,\"name\":\"Hosted\",\"hostingTarget\":\"SELF_HOSTED\"}"))
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.secretKey").value("secret"))
-            .andExpect(jsonPath("$.appInstance.id").value(APP_INSTANCE_ID));
-
-        verify(appInstanceFacade).createAppInstance(
-            1L, 8L, Environment.DEVELOPMENT, "Hosted", AppHostingTarget.SELF_HOSTED, ResourceVisibility.WORKSPACE,
-            null);
-        verifyNoMoreInteractions(appInstanceFacade);
-        verifyNoInteractions(appFacade);
-    }
-
-    @Test
     void testUpdateAppInstanceMakesOneFacadeCall() throws Exception {
         mockMvc
             .perform(
                 patch("/v1/app-instances/30").header("X-Environment", "DEVELOPMENT")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"name\":\"Renamed\",\"url\":\"https://example.com\"}"))
+                    .content("{\"url\":\"https://example.com\"}"))
             .andExpect(status().isOk());
 
         verify(appInstanceFacade).requireAppInstanceInEnvironment(APP_INSTANCE_ID, Environment.DEVELOPMENT);
-        verify(appInstanceFacade).updateAppInstance(APP_INSTANCE_ID, "Renamed", null, "https://example.com", null);
+        verify(appInstanceFacade).updateAppInstance(APP_INSTANCE_ID, null, "https://example.com", null);
         verifyNoMoreInteractions(appInstanceFacade);
     }
 
@@ -272,7 +249,7 @@ class AppInstanceApiControllerIntTest {
             .andExpect(status().isOk());
 
         verify(appInstanceFacade).requireAppInstanceInEnvironment(APP_INSTANCE_ID, Environment.DEVELOPMENT);
-        verify(appInstanceFacade).updateAppInstance(APP_INSTANCE_ID, null, null, null, Map.of("country", "DE"));
+        verify(appInstanceFacade).updateAppInstance(APP_INSTANCE_ID, null, null, Map.of("country", "DE"));
         verifyNoMoreInteractions(appInstanceFacade);
     }
 
@@ -282,30 +259,32 @@ class AppInstanceApiControllerIntTest {
             .perform(
                 patch("/v1/app-instances/30").header("X-Environment", "DEVELOPMENT")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"name\":\"Renamed\",\"configuration\":{\"country\":\"DE\"}}"))
+                    .content("{\"url\":\"https://example.com\",\"configuration\":{\"country\":\"DE\"}}"))
             .andExpect(status().isOk());
 
         verify(appInstanceFacade).requireAppInstanceInEnvironment(APP_INSTANCE_ID, Environment.DEVELOPMENT);
-        verify(appInstanceFacade).updateAppInstance(APP_INSTANCE_ID, "Renamed", null, null, Map.of("country", "DE"));
+        verify(appInstanceFacade).updateAppInstance(APP_INSTANCE_ID, null, "https://example.com",
+            Map.of("country", "DE"));
         verifyNoMoreInteractions(appInstanceFacade);
     }
 
     @Test
     void testUpdateAppInstanceWhoseFieldUpdateFailsAnswersTheError() throws Exception {
-        when(appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, "Taken", null, null, Map.of("country", "DE")))
+        when(appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, "https://taken.test", Map.of("country", "DE")))
             .thenThrow(
-                new ConfigurationException("name taken", AppErrorType.APP_INSTANCE_NAME_ALREADY_EXISTS));
+                new ConfigurationException("in use", AppErrorType.APP_BINDING_KEY_ALREADY_EXISTS));
 
         mockMvc
             .perform(
                 patch("/v1/app-instances/30").header("X-Environment", "DEVELOPMENT")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"name\":\"Taken\",\"configuration\":{\"country\":\"DE\"}}"))
+                    .content("{\"url\":\"https://taken.test\",\"configuration\":{\"country\":\"DE\"}}"))
             .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value("APP_INSTANCE_NAME_ALREADY_EXISTS"));
+            .andExpect(jsonPath("$.code").value("APP_BINDING_KEY_ALREADY_EXISTS"));
 
         verify(appInstanceFacade).requireAppInstanceInEnvironment(APP_INSTANCE_ID, Environment.DEVELOPMENT);
-        verify(appInstanceFacade).updateAppInstance(APP_INSTANCE_ID, "Taken", null, null, Map.of("country", "DE"));
+        verify(appInstanceFacade).updateAppInstance(APP_INSTANCE_ID, null, "https://taken.test",
+            Map.of("country", "DE"));
         verifyNoMoreInteractions(appInstanceFacade);
     }
 
@@ -319,20 +298,20 @@ class AppInstanceApiControllerIntTest {
             .andExpect(status().isOk());
 
         verify(appInstanceFacade).requireAppInstanceInEnvironment(APP_INSTANCE_ID, Environment.DEVELOPMENT);
-        verify(appInstanceFacade).updateAppInstance(APP_INSTANCE_ID, null, null, null, null);
+        verify(appInstanceFacade).updateAppInstance(APP_INSTANCE_ID, null, null, null);
         verifyNoMoreInteractions(appInstanceFacade);
     }
 
     @Test
-    void testUpdateAppInstanceStatusMakesOneFacadeCall() throws Exception {
+    void testEnableAppInstanceMakesOneFacadeCall() throws Exception {
         mockMvc
             .perform(
-                put("/v1/app-instances/30/status").header("X-Environment", "DEVELOPMENT")
+                put("/v1/app-instances/30/enabled").header("X-Environment", "DEVELOPMENT")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"status\":\"SUSPENDED\"}"))
+                    .content("{\"enabled\":false}"))
             .andExpect(status().isOk());
 
-        verify(appInstanceFacade).updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED);
+        verify(appInstanceFacade).enableAppInstance(APP_INSTANCE_ID, false);
     }
 
     @Test
@@ -419,60 +398,6 @@ class AppInstanceApiControllerIntTest {
             .andExpect(jsonPath("$[0].proxyEnabled").value(true));
     }
 
-    @Test
-    void testBindAppInstanceConnectionPassesTheInputAndDefaultsOmittedFields() throws Exception {
-        mockMvc
-            .perform(
-                put("/v1/app-instances/30/connections/sales-slack").header("X-Environment", "DEVELOPMENT")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"connectionId\":5,\"actionNames\":[\"sendMessage\"]}"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.connectionName").value("Slack"));
-
-        verify(appInstanceFacade).bindConnection(
-            APP_INSTANCE_ID, "sales-slack", 5L, List.of("sendMessage"), List.of(), false, List.of());
-    }
-
-    @Test
-    void testBindAppInstanceConnectionPassesProxySettings() throws Exception {
-        mockMvc
-            .perform(
-                put("/v1/app-instances/30/connections/sales-slack").header("X-Environment", "DEVELOPMENT")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(
-                        "{\"connectionId\":5,\"toolNames\":[\"tool\"],\"proxyEnabled\":true," +
-                            "\"proxyAllowedMethods\":[\"GET\"]}"))
-            .andExpect(status().isOk());
-
-        verify(appInstanceFacade).bindConnection(
-            APP_INSTANCE_ID, "sales-slack", 5L, List.of(), List.of("tool"), true, List.of("GET"));
-    }
-
-    @Test
-    void testBindAppInstanceConnectionIllegalArgumentBecomesBadRequest() throws Exception {
-        when(
-            appInstanceFacade.bindConnection(
-                eq(APP_INSTANCE_ID), eq("sales-slack"), eq(5L), any(), any(), eq(true), any()))
-                    .thenThrow(new IllegalArgumentException("Unsupported proxy method: TRACE"));
-
-        mockMvc
-            .perform(
-                put("/v1/app-instances/30/connections/sales-slack").header("X-Environment", "DEVELOPMENT")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"connectionId\":5,\"proxyEnabled\":true,\"proxyAllowedMethods\":[\"TRACE\"]}"))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
-            .andExpect(jsonPath("$.message").value("Unsupported proxy method: TRACE"));
-    }
-
-    @Test
-    void testUnbindAppInstanceConnectionReturnsNoContent() throws Exception {
-        mockMvc.perform(delete("/v1/app-instances/30/connections/sales-slack").header("X-Environment", "DEVELOPMENT"))
-            .andExpect(status().isNoContent());
-
-        verify(appInstanceFacade).unbindConnection(APP_INSTANCE_ID, "sales-slack");
-    }
-
     @ParameterizedTest(name = "{0}")
     @MethodSource("byIdRoutes")
     void testInstanceOfAnotherEnvironmentIs404(Route route) throws Exception {
@@ -520,68 +445,16 @@ class AppInstanceApiControllerIntTest {
         facadeCall.accept(inOrder.verify(appInstanceFacade));
     }
 
-    @ParameterizedTest(name = "X-Environment {0}")
-    @MethodSource("nonDevelopmentEnvironments")
-    void testCreateInstanceOutsideDevelopmentIs403(String requestEnvironment) throws Exception {
-        mockMvc
-            .perform(
-                post("/v1/apps/1/instances").header("X-Environment", requestEnvironment)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"workspaceId\":8,\"name\":\"Hosted\",\"hostingTarget\":\"SELF_HOSTED\"}"))
-            .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.code").value("APP_OPERATION_DEVELOPMENT_ONLY"));
-    }
-
-    @ParameterizedTest(name = "X-Environment {0}")
-    @MethodSource("nonDevelopmentEnvironments")
-    void testRotateKeyOutsideDevelopmentIs403(String requestEnvironment) throws Exception {
-        mockMvc.perform(post("/v1/app-instances/30/secret-key").header("X-Environment", requestEnvironment))
-            .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.code").value("APP_OPERATION_DEVELOPMENT_ONLY"));
-    }
-
-    @ParameterizedTest(name = "X-Environment {0}")
-    @MethodSource("nonDevelopmentEnvironments")
-    void testBindOutsideDevelopmentIs403(String requestEnvironment) throws Exception {
-        mockMvc
-            .perform(
-                put("/v1/app-instances/30/connections/sales-slack").header("X-Environment", requestEnvironment)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"connectionId\":5}"))
-            .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.code").value("APP_OPERATION_DEVELOPMENT_ONLY"));
-
-        mockMvc
-            .perform(
-                delete("/v1/app-instances/30/connections/sales-slack").header("X-Environment", requestEnvironment))
-            .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.code").value("APP_OPERATION_DEVELOPMENT_ONLY"));
-    }
-
-    @ParameterizedTest(name = "{0} with X-Environment {1}")
-    @MethodSource("updateAndDeleteOutsideDevelopment")
-    void testUpdateAndDeleteOutsideDevelopmentAre403(Route route, String requestEnvironment) throws Exception {
-        mockMvc.perform(route.request(requestEnvironment))
-            .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.code").value("APP_OPERATION_DEVELOPMENT_ONLY"));
-    }
-
     @ParameterizedTest(name = "{0} with X-Environment {1}")
     @MethodSource("mutationsOutsideDevelopment")
-    void testRefusalHappensBeforeTheFacadeIsCalled(Route route, String requestEnvironment) throws Exception {
+    void testMutationsWorkInTheEnvironmentOfTheDeployment(Route route, String requestEnvironment)
+        throws Exception {
+
         mockMvc.perform(route.request(requestEnvironment))
-            .andExpect(status().isForbidden());
+            .andExpect(status().is2xxSuccessful());
 
-        verifyNoInteractions(appFacade, appInstanceFacade);
-    }
-
-    @Test
-    void testMutationWithoutAnEnvironmentHeaderIsRefusedAsProduction() throws Exception {
-        mockMvc.perform(delete("/v1/app-instances/30"))
-            .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.code").value("APP_OPERATION_DEVELOPMENT_ONLY"));
-
-        verifyNoInteractions(appInstanceFacade);
+        verify(appInstanceFacade).requireAppInstanceInEnvironment(
+            APP_INSTANCE_ID, Environment.valueOf(requestEnvironment));
     }
 
     @ParameterizedTest(name = "{0} with X-Environment {1}")
@@ -596,6 +469,20 @@ class AppInstanceApiControllerIntTest {
             verify(appInstanceFacade).requireAppInstanceInEnvironment(
                 APP_INSTANCE_ID, Environment.valueOf(requestEnvironment));
         }
+    }
+
+    @Test
+    void testGetProjectDeploymentAppsListsTheAppsOfTheDeploymentInTheRequestEnvironment() throws Exception {
+        when(appFacade.getProjectDeploymentApps(12L)).thenReturn(
+            List.of(appInstanceDto(Environment.PRODUCTION), appInstanceDto(Environment.STAGING)));
+
+        mockMvc.perform(get("/v1/project-deployments/12/apps").header("X-Environment", "PRODUCTION"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(APP_INSTANCE_ID + Environment.PRODUCTION.ordinal()))
+            .andExpect(jsonPath("$[0].environment").value("PRODUCTION"))
+            .andExpect(jsonPath("$[0].inVersion").value(true))
+            .andExpect(jsonPath("$[0].projectDeploymentId").value(31));
     }
 
     private static Stream<String> nonDevelopmentEnvironments() {
@@ -626,20 +513,14 @@ class AppInstanceApiControllerIntTest {
                 "updateAppInstance",
                 environment -> patch("/v1/app-instances/30").header("X-Environment", environment)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"name\":\"Renamed\"}"),
-                facade -> facade.updateAppInstance(eq(APP_INSTANCE_ID), any(), any(), any(), any())),
+                    .content("{\"url\":\"https://example.com\"}"),
+                facade -> facade.updateAppInstance(eq(APP_INSTANCE_ID), any(), any(), any())),
             new Route(
                 "updateAppInstanceConfiguration",
                 environment -> patch("/v1/app-instances/30").header("X-Environment", environment)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"configuration\":{\"country\":\"DE\"}}"),
-                facade -> facade.updateAppInstance(eq(APP_INSTANCE_ID), any(), any(), any(), any())),
-            new Route(
-                "updateAppInstanceStatus",
-                environment -> put("/v1/app-instances/30/status").header("X-Environment", environment)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"status\":\"SUSPENDED\"}"),
-                facade -> facade.updateAppInstanceStatus(eq(APP_INSTANCE_ID), any())),
+                facade -> facade.updateAppInstance(eq(APP_INSTANCE_ID), any(), any(), any())),
             new Route(
                 "updateAppInstanceUserAuth",
                 environment -> put("/v1/app-instances/30/user-auth").header("X-Environment", environment)
@@ -651,7 +532,17 @@ class AppInstanceApiControllerIntTest {
                 environment -> put("/v1/app-instances/30/deployment-settings").header("X-Environment", environment)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"connectionId\":9,\"settings\":{\"projectId\":\"prj_1\"}}"),
-                facade -> facade.updateAppInstanceDeploymentSettings(eq(APP_INSTANCE_ID), any(), any())),
+                facade -> facade.updateAppInstanceDeploymentSettings(eq(APP_INSTANCE_ID), any(), any())));
+    }
+
+    private static Stream<Route> deploymentMutations() {
+        return Stream.of(
+            new Route(
+                "enableAppInstance",
+                environment -> put("/v1/app-instances/30/enabled").header("X-Environment", environment)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"enabled\":false}"),
+                facade -> facade.enableAppInstance(eq(APP_INSTANCE_ID), anyBoolean())),
             new Route(
                 "deleteAppInstance", environment -> delete("/v1/app-instances/30").header("X-Environment", environment),
                 facade -> facade.deleteAppInstance(APP_INSTANCE_ID)));
@@ -662,23 +553,13 @@ class AppInstanceApiControllerIntTest {
             new Route(
                 "rotateAppInstanceSecretKey",
                 environment -> post("/v1/app-instances/30/secret-key").header("X-Environment", environment),
-                facade -> facade.rotateSecretKey(APP_INSTANCE_ID)),
-            new Route(
-                "bindAppInstanceConnection",
-                environment -> put("/v1/app-instances/30/connections/sales-slack").header("X-Environment", environment)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"connectionId\":5}"),
-                facade -> facade.bindConnection(
-                    eq(APP_INSTANCE_ID), anyString(), anyLong(), any(), any(), anyBoolean(), any())),
-            new Route(
-                "unbindAppInstanceConnection",
-                environment -> delete("/v1/app-instances/30/connections/sales-slack")
-                    .header("X-Environment", environment),
-                facade -> facade.unbindConnection(eq(APP_INSTANCE_ID), anyString())));
+                facade -> facade.rotateSecretKey(APP_INSTANCE_ID)));
     }
 
     private static Stream<Route> byIdRoutes() {
-        return Stream.of(reads().filter(route -> route.facadeCall() != null), updatesAndDeletes(), otherMutations())
+        return Stream.of(
+            reads().filter(route -> route.facadeCall() != null), updatesAndDeletes(), otherMutations(),
+            deploymentMutations())
             .flatMap(routes -> routes);
     }
 
@@ -686,20 +567,10 @@ class AppInstanceApiControllerIntTest {
         return withNonDevelopmentEnvironments(reads());
     }
 
-    private static Stream<Arguments> updateAndDeleteOutsideDevelopment() {
-        return withNonDevelopmentEnvironments(updatesAndDeletes());
-    }
-
     private static Stream<Arguments> mutationsOutsideDevelopment() {
-        Route createAppInstance = new Route(
-            "createAppInstance",
-            environment -> post("/v1/apps/1/instances").header("X-Environment", environment)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"workspaceId\":8,\"name\":\"Hosted\",\"hostingTarget\":\"SELF_HOSTED\"}"),
-            null);
-
         return withNonDevelopmentEnvironments(
-            Stream.concat(Stream.of(createAppInstance), Stream.concat(updatesAndDeletes(), otherMutations())));
+            Stream.of(updatesAndDeletes(), otherMutations(), deploymentMutations())
+                .flatMap(routes -> routes));
     }
 
     private static Stream<Arguments> withNonDevelopmentEnvironments(Stream<Route> routes) {
@@ -709,16 +580,16 @@ class AppInstanceApiControllerIntTest {
 
     private static AppDTO appDto(List<AppInstanceDTO> appInstances) {
         return new AppDTO(
-            1L, "uuid-1", "Sales", "desc", 7L, 3L, null, List.of(), false, AppStatus.ACTIVE,
-            ResourceVisibility.WORKSPACE, false,
-            appInstances, List.of(), "admin", CREATED_DATE, "admin", CREATED_DATE, 0);
+            1L, "uuid-1", "Sales", "desc", 9L, 7L, AppKind.STANDALONE, 3L, null, List.of(), false, AppStatus.ACTIVE,
+            false,
+            appInstances, "admin", CREATED_DATE, "admin", CREATED_DATE, 0);
     }
 
     private static AppInstanceDTO appInstanceDto(Environment environment) {
         return new AppInstanceDTO(
             APP_INSTANCE_ID + environment.ordinal(), "instance-uuid-" + (APP_INSTANCE_ID + environment.ordinal()),
             new AppInstanceDTO.AppSummary(1L, "Sales", "desc", null, false, AppStatus.ACTIVE), 7L, environment,
-            environment.name(), 3L, AppInstanceStatus.ACTIVE, ResourceVisibility.WORKSPACE, AppHostingTarget.VERCEL,
+            environment.name(), 3L, 31L, true, true, 1, ResourceVisibility.WORKSPACE, AppHostingTarget.VERCEL,
             null, "hint1234", null, AppUserAuthMode.NONE, Map.of("country", "HR", "limits", Map.of("seats", 5)), null,
             9L, Map.of("projectId", "prj_1"), "admin", CREATED_DATE, "admin", CREATED_DATE, 0);
     }

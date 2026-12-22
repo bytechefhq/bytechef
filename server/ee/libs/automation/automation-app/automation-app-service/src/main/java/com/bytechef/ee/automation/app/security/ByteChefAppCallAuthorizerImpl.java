@@ -30,16 +30,19 @@ import org.springframework.stereotype.Component;
 public class ByteChefAppCallAuthorizerImpl implements ByteChefAppCallAuthorizer {
 
     private final AppInstanceService appInstanceService;
+    private final AppProjectAccess appProjectAccess;
     private final ByteChefAppCallRateLimiter byteChefAppCallRateLimiter;
     private final PermissionService permissionService;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public ByteChefAppCallAuthorizerImpl(
-        AppInstanceService appInstanceService, ByteChefAppCallRateLimiter byteChefAppCallRateLimiter,
+        AppInstanceService appInstanceService, AppProjectAccess appProjectAccess,
+        ByteChefAppCallRateLimiter byteChefAppCallRateLimiter,
         PermissionService permissionService, UserService userService) {
 
         this.appInstanceService = appInstanceService;
+        this.appProjectAccess = appProjectAccess;
         this.byteChefAppCallRateLimiter = byteChefAppCallRateLimiter;
         this.permissionService = permissionService;
         this.userService = userService;
@@ -70,6 +73,10 @@ public class ByteChefAppCallAuthorizerImpl implements ByteChefAppCallAuthorizer 
     }
 
     private boolean isOpenToCurrentUser(AppInstance appInstance) {
+        if (appInstance.isPreview()) {
+            return AppInstanceUseChecks.canUse(appInstance, permissionService, appProjectAccess);
+        }
+
         if (appInstance.getEnvironment() != Environment.DEVELOPMENT) {
             return true;
         }

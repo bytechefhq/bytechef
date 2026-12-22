@@ -10,10 +10,13 @@ package com.bytechef.ee.automation.app.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppWorkflow;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
+import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -32,6 +35,8 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(PostgreSQLContainerConfiguration.class)
 class AppWorkflowRepositoryIntTest {
 
+    private static final UUID PROJECT_UUID = UUID.randomUUID();
+
     @Autowired
     private AppInstanceRepository appInstanceRepository;
 
@@ -48,47 +53,50 @@ class AppWorkflowRepositoryIntTest {
 
     @Test
     void testSaveAndFindByAppInstanceIdAndWorkflowKey() {
-        AppInstance appInstance = saveAppInstance("crm-dashboard", "a".repeat(64));
+        AppInstance appInstance = saveAppInstance("crm-dashboard");
         String workflowUuid = UUID.randomUUID()
             .toString();
 
         appWorkflowRepository.save(newBinding(appInstance, "approve_refund", 11L, workflowUuid));
 
-        AppWorkflow found =
-            appWorkflowRepository.findByAppInstanceIdAndWorkflowKey(appInstance.getId(), "approve_refund")
-                .orElseThrow();
+        AppWorkflow found = appWorkflowRepository
+            .findAllByAppInstanceIdAndWorkflowKeyOrderById(appInstance.getId(), "approve_refund")
+            .getFirst();
 
         assertThat(found.getId()).isNotNull();
         assertThat(found.getAppInstanceId()).isEqualTo(appInstance.getId());
         assertThat(found.getWorkflowKey()).isEqualTo("approve_refund");
         assertThat(found.getProjectDeploymentId()).isEqualTo(11L);
         assertThat(found.getWorkflowUuid()).isEqualTo(workflowUuid);
-        assertThat(appWorkflowRepository.findByAppInstanceIdAndWorkflowKey(appInstance.getId(), "missing")).isEmpty();
+        assertThat(appWorkflowRepository.findAllByAppInstanceIdAndWorkflowKeyOrderById(appInstance.getId(), "missing"))
+            .isEmpty();
     }
 
     @Test
-    void testFindAllByAppInstanceIdIsOrderedByWorkflowKey() {
-        AppInstance appInstance = saveAppInstance("crm-dashboard", "a".repeat(64));
+    void testFindAllByAppInstanceIdIsOrderedById() {
+        AppInstance appInstance = saveAppInstance("crm-dashboard");
 
         appWorkflowRepository.save(newBinding(appInstance, "b", 11L, UUID.randomUUID()
             .toString()));
         appWorkflowRepository.save(newBinding(appInstance, "a", 12L, UUID.randomUUID()
             .toString()));
 
-        assertThat(appWorkflowRepository.findAllByAppInstanceIdOrderByWorkflowKey(appInstance.getId()))
+        assertThat(appWorkflowRepository.findAllByAppInstanceIdOrderById(appInstance.getId()))
             .extracting(AppWorkflow::getWorkflowKey)
-            .containsExactly("a", "b");
+            .containsExactly("b", "a");
     }
 
     @Test
-    void testDuplicateWorkflowKeyPerAppIsRejected() {
-        AppInstance appInstance = saveAppInstance("crm-dashboard", "a".repeat(64));
+    void testDuplicateNeedOfAWorkflowKeyPerAppIsRejected() {
+        AppInstance appInstance = saveAppInstance("crm-dashboard");
 
         appWorkflowRepository.save(newBinding(appInstance, "approve_refund", 11L, UUID.randomUUID()
             .toString()));
 
-        AppWorkflow duplicate = newBinding(appInstance, "approve_refund", 12L, UUID.randomUUID()
-            .toString());
+        AppWorkflow first = appWorkflowRepository.findAllByAppInstanceIdOrderById(appInstance.getId())
+            .getFirst();
+
+        AppWorkflow duplicate = newBinding(appInstance, "approve_refund", 12L, first.getWorkflowUuid());
 
         assertThatThrownBy(() -> appWorkflowRepository.save(duplicate))
             .isInstanceOf(DataIntegrityViolationException.class);
@@ -96,14 +104,14 @@ class AppWorkflowRepositoryIntTest {
 
     @Test
     void testDeletingTheAppDeletesItsWorkflowBindings() {
-        AppInstance appInstance = saveAppInstance("crm-dashboard", "a".repeat(64));
+        AppInstance appInstance = saveAppInstance("crm-dashboard");
 
         appWorkflowRepository.save(newBinding(appInstance, "approve_refund", 11L, UUID.randomUUID()
             .toString()));
 
         appRepository.deleteById(appInstance.getAppId());
 
-        assertThat(appWorkflowRepository.findAllByAppInstanceIdOrderByWorkflowKey(appInstance.getId())).isEmpty();
+        assertThat(appWorkflowRepository.findAllByAppInstanceIdOrderById(appInstance.getId())).isEmpty();
     }
 
     private static AppWorkflow
@@ -113,14 +121,17 @@ class AppWorkflowRepositoryIntTest {
         appWorkflow.setAppInstanceId(appInstance.getId());
         appWorkflow.setWorkflowKey(workflowKey);
         appWorkflow.setProjectDeploymentId(projectDeploymentId);
-        appWorkflow.setWorkflowUuid(workflowUuid);
+
+        WorkflowNeed need = new WorkflowNeed(PROJECT_UUID, workflowUuid, null, null);
+
+        appWorkflow.setNeed(JsonUtils.write(need), AppNeedRules.hash(need));
 
         return appWorkflow;
     }
 
-    private AppInstance saveAppInstance(String name, String hash) {
+    private AppInstance saveAppInstance(String name) {
         App app = appRepository.save(AppRepositoryIntTest.newApp(name));
 
-        return appInstanceRepository.save(AppInstanceRepositoryIntTest.newAppInstance(app.getId(), name, hash));
+        return appInstanceRepository.save(AppInstanceRepositoryIntTest.newAppInstance(app.getId(), null, null));
     }
 }

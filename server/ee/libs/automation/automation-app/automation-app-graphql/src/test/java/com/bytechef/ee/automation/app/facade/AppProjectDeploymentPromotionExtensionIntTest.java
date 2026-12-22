@@ -1,0 +1,642 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.automation.app.facade;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
+import com.bytechef.automation.configuration.ownership.ProjectOwner;
+import com.bytechef.automation.configuration.service.ProjectOwnershipService;
+import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
+import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO;
+import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeedChoices;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import com.bytechef.ee.automation.app.security.AppProjectAccess;
+import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
+import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
+import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
+import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
+import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
+import com.bytechef.ee.automation.promotion.dto.PromotionChange;
+import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
+import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
+import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.ConflictException;
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
+import com.bytechef.platform.data.table.domain.ColumnSpec;
+import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.security.domain.ResourceVisibility;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymentIntTest {
+
+    private static final String CREATED_DISABLED_WARNING =
+        "The promoted deployment is created disabled; enable it after reviewing its connections.";
+
+    @MockitoSpyBean
+    private AppCallableWorkflowResolver appCallableWorkflowResolver;
+
+    @MockitoSpyBean
+    private AppProjectAccess appProjectAccess;
+
+    @MockitoSpyBean
+    private ProjectOwnershipService projectOwnershipService;
+
+    @Autowired
+    private EnvironmentPromotionContributor projectDeploymentPromotionContributor;
+
+    @Autowired
+    private ResourceGrantService resourceGrantService;
+
+    @Autowired
+    private WorkspaceDataTableFacade workspaceDataTableFacade;
+
+    @Test
+    void testANewTargetGetsTheAppSwitchedOffWithoutKeyUrlSignInSharingOrConfirmations() {
+        long appId = publishStandaloneApp("sendMessage");
+        long sourceProjectDeploymentId = deploy(1, Environment.DEVELOPMENT);
+        long sourceAppInstanceId = confirmAndSwitchOn(
+            getAppInstance(appId, sourceProjectDeploymentId).getId(), 1, createConnection(Environment.DEVELOPMENT));
+
+        appInstanceFacade.updateAppInstance(sourceAppInstanceId, null, "https://chat.example.com");
+        appInstanceService.updateUserAuth(sourceAppInstanceId, AppUserAuthMode.REQUIRED, "source-client");
+
+        when(resourceGrantService.getGrantedUserIds("AppInstance", sourceAppInstanceId)).thenReturn(List.of(7L));
+
+        appInstanceFacade.rotateSecretKey(sourceAppInstanceId);
+        appInstanceService.updateVisibility(sourceAppInstanceId, ResourceVisibility.ORGANIZATION);
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.changes())
+            .filteredOn(AppProjectDeploymentPromotionExtensionIntTest::isApp)
+            .extracting(
+                PromotionChange::kind, PromotionChange::key, PromotionChange::parentName, PromotionChange::name,
+                PromotionChange::destructive)
+            .containsExactly(tuple(PromotionChange.Kind.CREATE, getUuid(appId), "Billing", "Chat", false));
+        assertThat(preview.warnings())
+            .anySatisfy(warning -> assertThat(warning).contains("Chat", "connection chat"));
+
+        long targetProjectDeploymentId = promote(sourceProjectDeploymentId, preview.destructiveChangesHash());
+
+        AppInstance targetAppInstance = getAppInstance(appId, targetProjectDeploymentId);
+        AppInstance freshlyDeployedAppInstance = getAppInstance(appId, deploy(1, Environment.STAGING));
+
+        assertThat(targetAppInstance.getEnvironment()).isEqualTo(Environment.STAGING);
+        assertThat(targetAppInstance.isEnabled()).isFalse();
+        assertThat(targetAppInstance.getSecretKeyHash()).isNull();
+        assertThat(targetAppInstance.getUrl()).isNull();
+        assertThat(targetAppInstance.getRegisteredClientId()).isNull();
+        assertThat(targetAppInstance.getUserAuthMode()).isEqualTo(freshlyDeployedAppInstance.getUserAuthMode());
+        assertThat(targetAppInstance.getVisibility()).isEqualTo(ResourceVisibility.WORKSPACE);
+        assertThat(getConfirmedNeeds(targetAppInstance.getId())).isEmpty();
+
+        verify(resourceGrantService, never()).grant(anyString(), anyLong(), anyLong());
+
+        assertThat(getAppInstance(appId, sourceProjectDeploymentId).isEnabled()).isTrue();
+    }
+
+    @Test
+    void testAnExistingTargetWithTheAppOnRefusesANewNeedAndPassesOnceItIsConfirmedThere() {
+        long appId = publishStandaloneApp("sendMessage");
+        long sourceProjectDeploymentId = deploy(1, Environment.DEVELOPMENT);
+        long targetProjectDeploymentId = promote(sourceProjectDeploymentId, null);
+        long stagingConnectionId = createConnection(Environment.STAGING);
+        long targetAppInstanceId = confirmAndSwitchOn(
+            getAppInstance(appId, targetProjectDeploymentId).getId(), 1, stagingConnectionId);
+
+        appDraftFacade.updateNeeds(appId, chatNeeds("sendMessage", "deleteMessage"));
+
+        int widerVersion = publishProject();
+
+        changeVersion(sourceProjectDeploymentId, widerVersion);
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.changes())
+            .filteredOn(AppProjectDeploymentPromotionExtensionIntTest::isApp)
+            .singleElement()
+            .satisfies(change -> {
+                assertThat(change.kind()).isEqualTo(PromotionChange.Kind.UPDATE);
+                assertThat(change.detail()).contains("connection chat");
+            });
+        assertThat(preview.warnings())
+            .anySatisfy(warning -> assertThat(warning).contains("Chat", "connection chat"));
+
+        assertThatThrownBy(() -> promote(sourceProjectDeploymentId, preview.destructiveChangesHash()))
+            .isInstanceOfSatisfying(
+                ConflictException.class, exception -> {
+                    assertThat(exception.getErrorKey())
+                        .isEqualTo(AppErrorType.APP_NEEDS_NOT_CONFIRMED.getErrorKey());
+                    assertThat(exception.getMessage()).contains("switched on in Staging",
+                        "app 'Chat': connection chat");
+                });
+
+        assertThat(getAppInstance(appId, targetProjectDeploymentId).getProjectVersion()).isEqualTo(1);
+
+        appConfirmedNeedsFacade.confirm(targetAppInstanceId, widerVersion, chatChoice(stagingConnectionId));
+
+        promote(sourceProjectDeploymentId, null);
+
+        AppInstance targetAppInstance = getAppInstance(appId, targetProjectDeploymentId);
+
+        assertThat(targetAppInstance.getProjectVersion()).isEqualTo(widerVersion);
+        assertThat(targetAppInstance.isEnabled()).isTrue();
+    }
+
+    @Test
+    void testTablesAreSuggestedByNameOtherProjectsByTheirCounterpartAndNothingIsConfirmedByItself() {
+        long otherProjectId = createProject("Other");
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(otherProjectId, "Approve", CLOSED_SCHEMA);
+
+        projectFacade.publishProject(otherProjectId, null, false);
+
+        long otherSourceProjectDeploymentId = deployApprovals(otherProjectId);
+
+        promote(otherSourceProjectDeploymentId, null);
+
+        doReturn(
+            Optional.of(
+                new CallableWorkflow("workflow-id", "trigger_1", "Approve", null, CLOSED_SCHEMA, null, Map.of())))
+                    .when(appCallableWorkflowResolver)
+                    .resolve(anyLong(), any(Environment.class), anyLong(), any(String.class));
+
+        long sourceDataTableId = 7001L;
+        long stagingDataTableId = 7002L;
+
+        stubDataTable(sourceDataTableId, workspaceId, ColumnType.STRING);
+
+        when(dataTableService.listTables(workspaceId, Environment.STAGING.ordinal()))
+            .thenReturn(List.of(itemsDataTableInfo(stagingDataTableId)));
+
+        long appId = createByteChefApp("Tables");
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(
+                Map.of(
+                    "approve",
+                    new WorkflowNeed(getProjectUuid(otherProjectId), projectWorkflow.getUuidAsString(), null, null)),
+                itemsNeeds().tables(), Map.of(), Map.of()),
+            NeedsAcceptance.LEAVE_UNACCEPTED);
+
+        acceptDraft(appId);
+
+        int projectVersion = publishProject();
+
+        long sourceProjectDeploymentId = deploy(projectVersion, Environment.DEVELOPMENT);
+
+        appConfirmedNeedsFacade.confirm(
+            getAppInstance(appId, sourceProjectDeploymentId).getId(), projectVersion,
+            new AppNeedChoices(
+                Map.of(ITEMS, sourceDataTableId), Map.of(), Map.of("approve", otherSourceProjectDeploymentId),
+                Map.of()));
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.warnings())
+            .anySatisfy(warning -> assertThat(warning).contains(
+                "Tables", "table items (suggested table \"Items\")",
+                "workflow approve (suggested deployment \"Approvals\")"));
+
+        long targetProjectDeploymentId = promote(sourceProjectDeploymentId, preview.destructiveChangesHash());
+
+        AppInstance targetAppInstance = getAppInstance(appId, targetProjectDeploymentId);
+
+        assertThat(getConfirmedNeeds(targetAppInstance.getId())).isEmpty();
+    }
+
+    @Test
+    void testWithoutAppDeployInTheTargetAVersionWithAppsIsRefused() {
+        publishStandaloneApp("sendMessage");
+
+        long sourceProjectDeploymentId = deploy(1, Environment.DEVELOPMENT);
+
+        when(
+            permissionService.hasResourceScopeInEnvironment(
+                any(), anyString(), eq("APP_DEPLOY"), eq(Environment.STAGING)))
+                    .thenReturn(false);
+
+        assertThat(preview(sourceProjectDeploymentId).warnings())
+            .anySatisfy(warning -> assertThat(warning).contains("APP_DEPLOY"));
+
+        assertThatThrownBy(() -> promote(sourceProjectDeploymentId, null))
+            .isInstanceOf(AccessDeniedException.class);
+
+        assertThat(projectDeploymentService.getProjectDeployments(projectId))
+            .extracting(ProjectDeployment::getEnvironment)
+            .containsExactly(Environment.DEVELOPMENT);
+    }
+
+    @Test
+    void testATargetWhoseAppChangedSinceThePreviewIsRefused() {
+        long appId = publishStandaloneApp("sendMessage");
+        long sourceProjectDeploymentId = deploy(1, Environment.DEVELOPMENT);
+        long targetProjectDeploymentId = promote(sourceProjectDeploymentId, null);
+        long targetAppInstanceId = getAppInstance(appId, targetProjectDeploymentId).getId();
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        confirmAndSwitchOn(targetAppInstanceId, 1, createConnection(Environment.STAGING));
+
+        assertThatThrownBy(() -> promote(sourceProjectDeploymentId, preview.destructiveChangesHash()))
+            .isInstanceOfSatisfying(
+                ConfigurationException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(EnvironmentPromotionErrorType.PROMOTION_PREVIEW_STALE.getErrorKey()));
+
+        EnvironmentPromotionPreview currentPreview = preview(sourceProjectDeploymentId);
+
+        assertThat(currentPreview.destructiveChangesHash()).isNotEqualTo(preview.destructiveChangesHash());
+
+        promote(sourceProjectDeploymentId, currentPreview.destructiveChangesHash());
+    }
+
+    @Test
+    void testAProjectWithoutAppsGetsTheSamePreviewAndHashAsBefore() {
+        long sourceProjectDeploymentId = deploy(publishProject(), Environment.DEVELOPMENT);
+
+        EnvironmentPromotionPreview freshTargetPreview = preview(sourceProjectDeploymentId);
+
+        assertThat(freshTargetPreview.changes())
+            .extracting(PromotionChange::assetType)
+            .containsOnly("DEPLOYMENT_WORKFLOW");
+        assertThat(freshTargetPreview.warnings()).containsExactly(CREATED_DISABLED_WARNING);
+        assertThat(freshTargetPreview.destructiveChangesHash())
+            .isEqualTo(PromotionChangeHashes.destructiveChangesHash(freshTargetPreview.changes()));
+
+        promote(sourceProjectDeploymentId, freshTargetPreview.destructiveChangesHash());
+
+        EnvironmentPromotionPreview existingTargetPreview = preview(sourceProjectDeploymentId);
+
+        assertThat(existingTargetPreview.changes()).isEmpty();
+        assertThat(existingTargetPreview.warnings()).isEmpty();
+        assertThat(existingTargetPreview.destructiveChangesHash())
+            .isEqualTo(PromotionChangeHashes.destructiveChangesHash(List.of()));
+    }
+
+    @Test
+    void testAFeatureOwnedProjectWithAppsIsPromotedTheWayItIsDeployed() {
+        publishStandaloneApp("sendMessage");
+
+        long sourceProjectDeploymentId = deploy(1, Environment.DEVELOPMENT);
+
+        doReturn(Set.of(projectId))
+            .when(projectOwnershipService)
+            .getOwnedProjectIds(List.of(projectId), EnumSet.allOf(ProjectOwner.class));
+        when(
+            permissionService.hasResourceScopeInEnvironment(
+                any(), anyString(), eq("APP_DEPLOY"), any(Environment.class)))
+                    .thenReturn(false);
+
+        deploy(1, Environment.PRODUCTION);
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.changes()).noneMatch(AppProjectDeploymentPromotionExtensionIntTest::isApp);
+        assertThat(preview.warnings()).noneMatch(warning -> warning.contains("APP_DEPLOY"));
+
+        long targetProjectDeploymentId = promote(sourceProjectDeploymentId, preview.destructiveChangesHash());
+
+        ProjectDeployment targetProjectDeployment = projectDeploymentService.getProjectDeployment(
+            targetProjectDeploymentId);
+
+        assertThat(targetProjectDeployment.getEnvironment()).isEqualTo(Environment.STAGING);
+    }
+
+    @Test
+    void testATargetThatAlreadyUsesANeedShowsItAsFilled() {
+        long appId = publishStandaloneApp("sendMessage");
+        long sourceProjectDeploymentId = deploy(1, Environment.DEVELOPMENT);
+        long targetProjectDeploymentId = promote(sourceProjectDeploymentId, null);
+
+        confirmAndSwitchOn(
+            getAppInstance(appId, targetProjectDeploymentId).getId(), 1, createConnection(Environment.STAGING));
+
+        appDraftFacade.updateNeeds(appId, chatNeeds("sendMessage"));
+
+        int nextVersion = publishProject();
+
+        changeVersion(sourceProjectDeploymentId, nextVersion);
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(getAppChange(preview).detail()).isEqualTo("Filled in Staging: connection chat");
+        assertThat(preview.warnings()).noneMatch(warning -> warning.contains("Chat"));
+    }
+
+    @Test
+    void testANeedConfirmedInTheTargetButUnusedByItsLiveVersionIsShownAsNewlyUsed() {
+        long appId = publishStandaloneApp("sendMessage");
+        long sourceProjectDeploymentId = deploy(1, Environment.DEVELOPMENT);
+        long targetProjectDeploymentId = promote(sourceProjectDeploymentId, null);
+        long targetAppInstanceId = getAppInstance(appId, targetProjectDeploymentId).getId();
+
+        appDraftFacade.updateNeeds(appId, chatNeeds("sendMessage", "deleteMessage"));
+
+        int widerVersion = publishProject();
+
+        appConfirmedNeedsFacade.confirm(
+            targetAppInstanceId, widerVersion, chatChoice(createConnection(Environment.STAGING)));
+
+        changeVersion(sourceProjectDeploymentId, widerVersion);
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(getAppChange(preview).detail()).isEqualTo(
+            "Newly uses in Staging without anyone being asked, as it is already confirmed there: connection chat");
+        assertThat(preview.warnings()).noneMatch(warning -> warning.contains("Chat"));
+    }
+
+    @Test
+    void testAnAppTheNewVersionDropsFromTheTargetIsListed() {
+        long appId = publishStandaloneApp("sendMessage");
+        long sourceProjectDeploymentId = deploy(1, Environment.DEVELOPMENT);
+
+        promote(sourceProjectDeploymentId, null);
+
+        appFacade.deleteApp(appId);
+
+        int versionWithoutApps = publishProject();
+
+        changeVersion(sourceProjectDeploymentId, versionWithoutApps);
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.changes())
+            .filteredOn(AppProjectDeploymentPromotionExtensionIntTest::isApp)
+            .extracting(
+                PromotionChange::kind, PromotionChange::key, PromotionChange::parentName, PromotionChange::name,
+                PromotionChange::detail)
+            .containsExactly(
+                tuple(PromotionChange.Kind.UPDATE, getUuid(appId), "Billing", "Chat", "No longer in this version"));
+        assertThat(preview.destructiveChangesHash())
+            .isNotEqualTo(PromotionChangeHashes.destructiveChangesHash(preview.changes()));
+
+        promote(sourceProjectDeploymentId, preview.destructiveChangesHash());
+
+        EnvironmentPromotionPreview promotedPreview = preview(sourceProjectDeploymentId);
+
+        assertThat(promotedPreview.changes()).noneMatch(AppProjectDeploymentPromotionExtensionIntTest::isApp);
+    }
+
+    @Test
+    void testWithoutAppDeployAVersionThatDropsTheLastAppIsWarnedAboutAndRefused() {
+        long appId = publishStandaloneApp("sendMessage");
+        long sourceProjectDeploymentId = deploy(1, Environment.DEVELOPMENT);
+
+        promote(sourceProjectDeploymentId, null);
+
+        appFacade.deleteApp(appId);
+
+        int versionWithoutApps = publishProject();
+
+        changeVersion(sourceProjectDeploymentId, versionWithoutApps);
+
+        when(
+            permissionService.hasResourceScopeInEnvironment(
+                any(), anyString(), eq("APP_DEPLOY"), eq(Environment.STAGING)))
+                    .thenReturn(false);
+
+        assertThat(preview(sourceProjectDeploymentId).warnings())
+            .anySatisfy(warning -> assertThat(warning).contains("APP_DEPLOY"));
+
+        assertThatThrownBy(() -> promote(sourceProjectDeploymentId, null))
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void testATableWhoseColumnsDoNotFitAndADeploymentWithoutCounterpartAreNamed() {
+        long otherProjectId = createProject("Other");
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(otherProjectId, "Approve", CLOSED_SCHEMA);
+
+        projectFacade.publishProject(otherProjectId, null, false);
+
+        long otherSourceProjectDeploymentId = deployApprovals(otherProjectId);
+
+        doReturn(
+            Optional.of(
+                new CallableWorkflow("workflow-id", "trigger_1", "Approve", null, CLOSED_SCHEMA, null, Map.of())))
+                    .when(appCallableWorkflowResolver)
+                    .resolve(anyLong(), any(Environment.class), anyLong(), any(String.class));
+
+        long sourceDataTableId = 7001L;
+
+        stubDataTable(sourceDataTableId, workspaceId, ColumnType.STRING);
+
+        when(dataTableService.listTables(workspaceId, Environment.STAGING.ordinal()))
+            .thenReturn(
+                List.of(
+                    new DataTableInfo(
+                        7002L, "items", null, null, List.of(new ColumnSpec("name", ColumnType.NUMBER, null)),
+                        Instant.now())));
+
+        long appId = createByteChefApp("Tables");
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(
+                Map.of(
+                    "approve",
+                    new WorkflowNeed(getProjectUuid(otherProjectId), projectWorkflow.getUuidAsString(), null, null)),
+                itemsNeeds().tables(), Map.of(), Map.of()),
+            NeedsAcceptance.LEAVE_UNACCEPTED);
+
+        acceptDraft(appId);
+
+        int projectVersion = publishProject();
+
+        long sourceProjectDeploymentId = deploy(projectVersion, Environment.DEVELOPMENT);
+
+        appConfirmedNeedsFacade.confirm(
+            getAppInstance(appId, sourceProjectDeploymentId).getId(), projectVersion,
+            new AppNeedChoices(
+                Map.of(ITEMS, sourceDataTableId), Map.of(), Map.of("approve", otherSourceProjectDeploymentId),
+                Map.of()));
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.warnings())
+            .anySatisfy(warning -> assertThat(warning).contains(
+                "table items (no table \"Items\" with its columns in Staging)",
+                "workflow approve (deployment \"Approvals\" has no counterpart in Staging)"));
+    }
+
+    @Test
+    void testATableThatTheSamePromotionCreatesIsNamedAsCreated() {
+        long sourceDataTableId = 7001L;
+
+        stubDataTable(sourceDataTableId, workspaceId, ColumnType.STRING);
+
+        when(dataTableService.listTables(workspaceId, Environment.STAGING.ordinal()))
+            .thenReturn(List.of());
+        when(workspaceDataTableFacade.listTables(workspaceId, Environment.DEVELOPMENT.ordinal()))
+            .thenReturn(List.of(itemsDataTableInfo(sourceDataTableId)));
+        when(workspaceDataTableFacade.listTables(workspaceId, Environment.STAGING.ordinal()))
+            .thenReturn(List.of());
+
+        projectWorkflowFacade.addWorkflow(
+            projectId,
+            JsonUtils.write(
+                Map.of(
+                    "label", "Reads the table", "triggers", List.of(), "tasks",
+                    List.of(
+                        Map.of(
+                            "name", "dataTable_1", "type", "dataTable/v1/queryRecords", "parameters",
+                            Map.of("table", "Items"))))));
+
+        long appId = createByteChefAppNeedingItems();
+        int projectVersion = publishProject();
+        long sourceProjectDeploymentId = deploy(projectVersion, Environment.DEVELOPMENT);
+
+        appConfirmedNeedsFacade.confirm(
+            getAppInstance(appId, sourceProjectDeploymentId).getId(), projectVersion, itemsChoice(sourceDataTableId));
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.warnings())
+            .anySatisfy(warning -> assertThat(warning).contains(
+                "not confirmed in Staging: " +
+                    "table items (table \"Items\" will be created in Staging by this promotion)"))
+            .noneMatch(warning -> warning.contains("no table"));
+    }
+
+    @Test
+    void testATableConflictInTheTargetLeavesOutTheNeedLines() {
+        long appId = createByteChefApp("Tables");
+        long sourceDataTableId = 7001L;
+        long stagingDataTableId = 7002L;
+
+        stubDataTable(sourceDataTableId, workspaceId, ColumnType.STRING);
+        stubDataTable(stagingDataTableId, workspaceId, ColumnType.STRING);
+
+        TableNeed ownedNeed = new TableNeed(
+            "owned", Map.of("name", ColumnType.STRING), Set.of(AppDataTableOperation.READ), "name", List.of(),
+            Map.of());
+        TableNeed sharedNeed = new TableNeed(
+            "shared", Map.of("name", ColumnType.STRING), Set.of(AppDataTableOperation.UPDATE), null, List.of("name"),
+            Map.of());
+
+        int ownedVersion = publishTableNeeds(appId, Map.of("owned", ownedNeed));
+        long sourceProjectDeploymentId = deploy(ownedVersion, Environment.DEVELOPMENT);
+        long targetAppInstanceId = getAppInstance(appId, promote(sourceProjectDeploymentId, null)).getId();
+
+        appConfirmedNeedsFacade.confirm(
+            targetAppInstanceId, ownedVersion,
+            new AppNeedChoices(Map.of("owned", stagingDataTableId), Map.of(), Map.of(), Map.of()));
+
+        int sharedVersion = publishTableNeeds(appId, Map.of("shared", sharedNeed));
+
+        appConfirmedNeedsFacade.confirm(
+            targetAppInstanceId, sharedVersion,
+            new AppNeedChoices(Map.of("shared", stagingDataTableId), Map.of(), Map.of(), Map.of()));
+
+        changeVersion(
+            sourceProjectDeploymentId, publishTableNeeds(appId, Map.of("owned", ownedNeed, "shared", sharedNeed)));
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.warnings())
+            .anySatisfy(warning -> assertThat(warning).contains("cannot use the tables confirmed for it in Staging"));
+        assertThat(getAppChange(preview).detail()).isEmpty();
+    }
+
+    private int publishTableNeeds(long appId, Map<String, TableNeed> tableNeeds) {
+        appDraftFacade.updateNeeds(
+            appId, new AppNeeds(Map.of(), tableNeeds, Map.of(), Map.of()), NeedsAcceptance.LEAVE_UNACCEPTED);
+
+        acceptDraft(appId);
+
+        return publishProject();
+    }
+
+    private static boolean isApp(PromotionChange change) {
+        return "App".equals(change.assetType());
+    }
+
+    private long deployApprovals(long otherProjectId) {
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            otherProjectId, 1, Environment.DEVELOPMENT, "Approvals", null);
+
+        return deployedProject.projectDeploymentId();
+    }
+
+    private static PromotionChange getAppChange(EnvironmentPromotionPreview preview) {
+        List<PromotionChange> appChanges = preview.changes()
+            .stream()
+            .filter(AppProjectDeploymentPromotionExtensionIntTest::isApp)
+            .toList();
+
+        assertThat(appChanges).hasSize(1);
+
+        return appChanges.getFirst();
+    }
+
+    private List<ConfirmedNeedDTO> getConfirmedNeeds(long appInstanceId) {
+        ConfirmedNeedsDTO confirmedNeeds = appConfirmedNeedsFacade.getConfirmedNeeds(appInstanceId);
+
+        return confirmedNeeds.needs();
+    }
+
+    private static DataTableInfo itemsDataTableInfo(long dataTableId) {
+        return new DataTableInfo(
+            dataTableId, "Items", null, null, List.of(new ColumnSpec("name", ColumnType.STRING, null)),
+            Instant.now());
+    }
+
+    private EnvironmentPromotionPreview preview(long sourceProjectDeploymentId) {
+        return projectDeploymentPromotionContributor.preview(
+            sourceProjectDeploymentId, Environment.DEVELOPMENT, Environment.STAGING);
+    }
+
+    private long promote(long sourceProjectDeploymentId, @Nullable String expectedDestructiveChangesHash) {
+        EnvironmentPromotionResult promotionResult = projectDeploymentPromotionContributor.promote(
+            sourceProjectDeploymentId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(),
+            expectedDestructiveChangesHash);
+
+        return promotionResult.targetId();
+    }
+}

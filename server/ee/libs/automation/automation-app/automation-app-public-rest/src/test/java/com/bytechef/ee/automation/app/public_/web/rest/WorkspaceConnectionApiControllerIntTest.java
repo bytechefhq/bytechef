@@ -16,6 +16,7 @@ import com.bytechef.ee.automation.app.dto.AppWorkspaceConnectionDTO;
 import com.bytechef.ee.automation.app.facade.AppApiCollectionFacade;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppInstanceFacade;
+import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowFacade;
 import com.bytechef.ee.automation.app.public_.web.rest.config.AppManagementRestTestConfiguration;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -47,6 +48,9 @@ class WorkspaceConnectionApiControllerIntTest {
 
     @MockitoBean
     private AppFacade appFacade;
+
+    @MockitoBean
+    private AppPublishReviewFacade appPublishReviewFacade;
 
     @MockitoBean
     private AppInstanceFacade appInstanceFacade;

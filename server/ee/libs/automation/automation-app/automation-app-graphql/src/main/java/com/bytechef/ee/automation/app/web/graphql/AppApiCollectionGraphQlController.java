@@ -16,7 +16,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.data.method.annotation.Argument;
-import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
 
@@ -55,19 +54,6 @@ class AppApiCollectionGraphQlController {
             .stream()
             .map(this::toResponse)
             .toList();
-    }
-
-    @MutationMapping
-    public AppApiCollectionBindingResponse
-        bindAppApiCollection(@Argument long appInstanceId, @Argument long apiCollectionId) {
-        return toResponse(appApiCollectionFacade.bindApiCollection(appInstanceId, apiCollectionId));
-    }
-
-    @MutationMapping
-    public boolean unbindAppApiCollection(@Argument long appInstanceId, @Argument long apiCollectionId) {
-        appApiCollectionFacade.unbindApiCollection(appInstanceId, apiCollectionId);
-
-        return true;
     }
 
     private AppApiCollectionBindingResponse toResponse(AppApiCollectionBindingDTO binding) {

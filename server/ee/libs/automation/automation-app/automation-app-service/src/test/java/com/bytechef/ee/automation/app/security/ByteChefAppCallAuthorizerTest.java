@@ -21,7 +21,6 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -59,6 +58,9 @@ class ByteChefAppCallAuthorizerTest {
     private ByteChefAppCallRateLimiter byteChefAppCallRateLimiter;
 
     @Mock
+    private AppProjectAccess appProjectAccess;
+
+    @Mock
     private PermissionService permissionService;
 
     @Mock
@@ -67,7 +69,7 @@ class ByteChefAppCallAuthorizerTest {
     @BeforeEach
     void beforeEach() {
         byteChefAppCallAuthorizer = new ByteChefAppCallAuthorizerImpl(
-            appInstanceService, byteChefAppCallRateLimiter, permissionService, userService);
+            appInstanceService, appProjectAccess, byteChefAppCallRateLimiter, permissionService, userService);
 
         user.setActivated(true);
         user.setId(5L);
@@ -139,6 +141,35 @@ class ByteChefAppCallAuthorizerTest {
         verify(byteChefAppCallRateLimiter).countCall(appPrincipal);
     }
 
+    @Test
+    void testRefusesAPreviewWithoutAppManageLikeAMissingScope() {
+        AppInstance preview = appInstance(AppHostingTarget.BYTECHEF, Environment.DEVELOPMENT);
+
+        preview.setProjectDeploymentId(null);
+
+        when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID)).thenReturn(Optional.of(preview));
+        lenient().when(appProjectAccess.isAppInstanceAccessible(preview))
+            .thenReturn(true);
+
+        assertDeniedLikeAMissingScope();
+    }
+
+    @Test
+    void testTakesAPreviewWithAppManageInItsProject() {
+        AppInstance preview = appInstance(AppHostingTarget.BYTECHEF, Environment.DEVELOPMENT);
+
+        preview.setProjectDeploymentId(null);
+
+        when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID)).thenReturn(Optional.of(preview));
+        when(permissionService.hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_MANAGE")).thenReturn(true);
+        when(appProjectAccess.isAppInstanceAccessible(preview)).thenReturn(true);
+
+        AppPrincipal appPrincipal = TenantContext.callWithTenantId(
+            "000042", () -> byteChefAppCallAuthorizer.authorize(APP_INSTANCE_ID));
+
+        assertThat(appPrincipal.environment()).isEqualTo(Environment.DEVELOPMENT);
+    }
+
     @ParameterizedTest
     @EnumSource(value = Environment.class, names = "DEVELOPMENT", mode = EnumSource.Mode.EXCLUDE)
     void testTakesAnInstanceOutsideDevelopmentWithAppUseOnly(Environment environment) {
@@ -187,7 +218,10 @@ class ByteChefAppCallAuthorizerTest {
         appInstance.setEnvironment(environment);
         appInstance.setHostingTarget(hostingTarget);
         appInstance.setId(APP_INSTANCE_ID);
-        appInstance.setStatus(AppInstanceStatus.ACTIVE);
+        appInstance.setEnabled(true);
+        appInstance.setInVersion(true);
+        appInstance.setProjectDeploymentEnabled(true);
+        appInstance.setProjectDeploymentId(1L);
         appInstance.setWorkspaceId(7L);
 
         return appInstance;

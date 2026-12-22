@@ -13,7 +13,6 @@ import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppFavorite;
 import com.bytechef.ee.automation.app.repository.AppRepository;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Objects;
@@ -158,9 +157,8 @@ class AppFavoriteServiceIntTest {
         App app = new App();
 
         app.setName(name);
-        app.setWorkspaceId(1L);
+        app.setProjectId(1L);
         app.setOwnerUserId(1L);
-        app.setVisibility(ResourceVisibility.WORKSPACE);
 
         return appService.create(app)
             .getId();

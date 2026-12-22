@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.dto;
 
 import com.bytechef.ee.automation.app.domain.AppVersion;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
@@ -17,13 +18,13 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public record AppVersionDTO(
-    long id, long appId, String name, @Nullable String gitRef, @Nullable String gitCommitSha,
-    @Nullable String description, String createdBy, Instant createdDate) {
+    long id, long appId, int projectVersion, @Nullable String gitRef, @Nullable String gitCommitSha,
+    AppNeeds needs, String createdBy, Instant createdDate) {
 
     public static AppVersionDTO of(AppVersion appVersion) {
         return new AppVersionDTO(
-            appVersion.getId(), appVersion.getAppId(), appVersion.getName(), appVersion.getGitRef(),
-            appVersion.getGitCommitSha(), appVersion.getDescription(), appVersion.getCreatedBy(),
+            appVersion.getId(), appVersion.getAppId(), appVersion.getProjectVersion(), appVersion.getGitRef(),
+            appVersion.getGitCommitSha(), appVersion.getNeeds(), appVersion.getCreatedBy(),
             appVersion.getCreatedDate());
     }
 }

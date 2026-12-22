@@ -10,12 +10,18 @@ tags:
     description: "The Automation App Management Public API"
   - name: "app-instance"
     description: "The Automation App Instance Management Public API"
-  - name: "app-deployment"
-    description: "The Automation App Version and Deployment Management Public API"
+  - name: "app-draft"
+    description: "The Automation App Draft Management Public API"
+  - name: "app-preview"
+    description: "The Automation App Preview Management Public API"
+  - name: "app-need"
+    description: "The Automation App Confirmed Needs Management Public API"
+  - name: "app-release"
+    description: "The Automation App Release Management Public API"
   - name: "app-api-collection-binding"
-    description: "The Automation App API Collection Binding Management Public API"
+    description: "The API collections a deployed app uses and can use"
   - name: "app-workflow-binding"
-    description: "The Automation App Workflow Binding Management Public API"
+    description: "The workflows a deployed app uses and can use"
   - name: "workspace-connection"
     description: "The Automation Workspace Connection Management Public API"
 paths:
@@ -59,7 +65,9 @@ paths:
         "500":
           $ref: "#/components/responses/internalServerError"
     post:
-      description: "Create an app and its first instance in the request's environment. The response carries the instance's secret key, which is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
+      description: "Create an app in a project. The app gets an instance in each deployment of the project whose\
+        \ version has the app. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403\
+        \ APP_OPERATION_DEVELOPMENT_ONLY."
       summary: "Create an app"
       tags:
         - "app"
@@ -67,8 +75,8 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - name: "workspaceId"
-          description: "The id of a workspace."
+        - name: "projectId"
+          description: "The id of the project the app belongs to."
           in: "query"
           required: true
           schema:
@@ -83,11 +91,11 @@ paths:
               $ref: "#/components/schemas/AppInput"
       responses:
         "201":
-          description: "The first instance of the created app and its secret key."
+          description: "The created app."
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AppInstanceSecretKey"
+                $ref: "#/components/schemas/App"
         "400":
           $ref: "#/components/responses/badRequest"
         "401":
@@ -102,7 +110,7 @@ paths:
           $ref: "#/components/responses/internalServerError"
   /apps/component-operations:
     get:
-      description: "Get the names of the actions and agent tools a component version offers: the values the allow-lists of a connection binding accept."
+      description: "Get the names of the actions and agent tools a component version offers: the values actionNames and toolNames of a connection need accept."
       summary: "Get the operations of a component"
       tags:
         - "app"
@@ -210,7 +218,7 @@ paths:
         "500":
           $ref: "#/components/responses/internalServerError"
     delete:
-      description: "Delete an app together with its instances and their bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
+      description: "Delete an app together with its instances and their confirmed needs. An app that has versions is only removed from the draft of its project and keeps its versions and instances. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
       summary: "Delete an app"
       tags:
         - "app"
@@ -272,6 +280,314 @@ paths:
           $ref: "#/components/responses/conflict"
         "500":
           $ref: "#/components/responses/internalServerError"
+  /apps/{id}/draft:
+    get:
+      description: "Get the draft of an app: its needs, its source hash and its commit, with what was accepted last.\
+        \ Needs APP_MANAGE in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403\
+        \ APP_OPERATION_DEVELOPMENT_ONLY."
+      summary: "Get the draft of an app"
+      tags:
+        - "app-draft"
+      operationId: "getAppDraft"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - $ref: "#/components/parameters/environment"
+      responses:
+        "200":
+          description: "The draft."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppDraft"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /apps/{id}/draft/needs:
+    put:
+      description: "Replace the needs of an app's draft. With accept true they are accepted at once, otherwise they\
+        \ wait until a person accepts them. Until then a project publish leaves out an app that was never accepted, and\
+        \ answers 409 APP_DRAFT_NOT_ACCEPTED for an app that changed since it was accepted, unless its content key is\
+        \ acknowledged. Needs APP_MANAGE in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it\
+        \ answers 403 APP_OPERATION_DEVELOPMENT_ONLY. Needs that are not valid answer 400 APP_NEEDS_INVALID."
+      summary: "Set the needs of an app"
+      tags:
+        - "app-draft"
+      operationId: "updateAppNeeds"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - $ref: "#/components/parameters/environment"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppNeedsUpdate"
+      responses:
+        "200":
+          description: "The draft."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppDraft"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /apps/{id}/draft/commit:
+    put:
+      description: "Set the Git ref and commit of an app's draft. The next project publish copies them into the\
+        \ app's version when the needs of the draft are accepted, otherwise they wait in the draft. A release puts the\
+        \ commit of the deployed version online. Needs APP_DEPLOY in DEVELOPMENT. Allowed only in\
+        \ DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY. A commit that is\
+        \ not a full hash of 40 or 64 hexadecimal characters answers 400 APP_COMMIT_INVALID."
+      summary: "Set the commit of an app"
+      tags:
+        - "app-draft"
+      operationId: "setAppCommit"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - $ref: "#/components/parameters/environment"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppCommitInput"
+      responses:
+        "200":
+          description: "The commit of the draft."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppCommit"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /apps/{id}/preview:
+    get:
+      description: "Get the preview of an app: the instance of DEVELOPMENT that runs the draft, outside any project\
+        \ deployment, with the choices that fill its needs and the needs still missing. It is made on first use.\
+        \ Needs APP_MANAGE in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403\
+        \ APP_OPERATION_DEVELOPMENT_ONLY."
+      summary: "Get the preview of an app"
+      tags:
+        - "app-preview"
+      operationId: "getAppPreview"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - $ref: "#/components/parameters/environment"
+      responses:
+        "200":
+          description: "The preview."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppPreview"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /apps/{id}/preview/choices:
+    put:
+      description: "Fill the needs of the preview: the data tables, connections and API collections chosen for each\
+        \ key, the project deployment that serves each needed workflow of another project, and the deployment of the\
+        \ app's own project whose workflows the preview calls. A need whose key is absent from the choices keeps what\
+        \ it has. workflowProjectDeploymentId is always replaced: absent clears it. Needs APP_MANAGE in DEVELOPMENT. Allowed only in\
+        \ DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
+      summary: "Set the choices of the preview of an app"
+      tags:
+        - "app-preview"
+      operationId: "setAppPreviewChoices"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - $ref: "#/components/parameters/environment"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppPreviewChoicesUpdate"
+      responses:
+        "200":
+          description: "The preview."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppPreview"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /apps/{id}/preview/user-auth:
+    put:
+      description: "Change whether the preview of an app signs its users in. Any mode but NONE needs the\
+        \ authorization server and answers 409 APP_USER_AUTH_UNAVAILABLE without it. Needs APP_MANAGE in\
+        \ DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403\
+        \ APP_OPERATION_DEVELOPMENT_ONLY."
+      summary: "Change the sign-in mode of the preview of an app"
+      tags:
+        - "app-preview"
+      operationId: "updateAppPreviewUserAuth"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - $ref: "#/components/parameters/environment"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppInstanceUserAuthUpdate"
+      responses:
+        "200":
+          description: "The preview."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppPreview"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /apps/{id}/preview/secret-key:
+    post:
+      description: "Rotate the secret key of the preview of an app. The previous key stops working. The new key is\
+        \ shown only once. Needs APP_MANAGE in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION\
+        \ it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
+      summary: "Rotate the secret key of the preview of an app"
+      tags:
+        - "app-preview"
+      operationId: "rotateAppPreviewSecretKey"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - $ref: "#/components/parameters/environment"
+      responses:
+        "200":
+          description: "The preview's instance and its new secret key."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppInstanceSecretKey"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /projects/{id}/app-publish-review:
+    get:
+      description: "Review the apps of a project before it is published. Each app is PUBLISHED, LEFT_OUT (nothing\
+        \ accepted yet), CHANGED (changed since it was accepted) or WORKFLOW_MISSING (a needed workflow of the project\
+        \ is missing or cannot be called). A CHANGED or WORKFLOW_MISSING entry carries a contentKey: a publish stops\
+        \ with 409 unless its acknowledgedContentKeys hold that key. Acknowledging a CHANGED key publishes the last\
+        \ accepted version of the app; acknowledging a WORKFLOW_MISSING key publishes the app whose calls of that\
+        \ workflow then fail. Needs PROJECT_PUBLISH in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and\
+        \ PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
+      summary: "Review the apps of a project before publishing it"
+      tags:
+        - "app"
+      operationId: "getProjectAppPublishReview"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "id"
+          description: "The id of a project."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+        - $ref: "#/components/parameters/environment"
+      responses:
+        "200":
+          description: "One entry per app and problem."
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/AppPublishReview"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
   /apps/{id}/instances:
     get:
       description: "Get the instances of an app in the request's environment."
@@ -293,123 +609,6 @@ paths:
                 type: "array"
                 items:
                   $ref: "#/components/schemas/AppInstance"
-        "400":
-          $ref: "#/components/responses/badRequest"
-        "401":
-          $ref: "#/components/responses/unauthorized"
-        "403":
-          $ref: "#/components/responses/forbidden"
-        "404":
-          $ref: "#/components/responses/notFound"
-        "409":
-          $ref: "#/components/responses/conflict"
-        "500":
-          $ref: "#/components/responses/internalServerError"
-    post:
-      description: "Create an instance of an app in a workspace in the request's environment. The response carries the instance's secret key, which is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
-      summary: "Create an instance of an app"
-      tags:
-        - "app-instance"
-      operationId: "createAppInstance"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/appId"
-        - $ref: "#/components/parameters/environment"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AppInstanceInput"
-      responses:
-        "201":
-          description: "The created instance and its secret key."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AppInstanceSecretKey"
-        "400":
-          $ref: "#/components/responses/badRequest"
-        "401":
-          $ref: "#/components/responses/unauthorized"
-        "403":
-          $ref: "#/components/responses/forbidden"
-        "404":
-          $ref: "#/components/responses/notFound"
-        "409":
-          $ref: "#/components/responses/conflict"
-        "500":
-          $ref: "#/components/responses/internalServerError"
-  /apps/{id}/versions:
-    get:
-      description: "Get the newest versions of an app, newest first, at most limit of them. A version belongs to the\
-        \ app, not to an environment, so the list is the same in every environment. With name, the list holds only\
-        \ the version of that name, or nothing."
-      summary: "Get the versions of an app"
-      tags:
-        - "app-deployment"
-      operationId: "getAppVersions"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/appId"
-        - $ref: "#/components/parameters/environment"
-        - $ref: "#/components/parameters/limit"
-        - name: "name"
-          description: "The name of the one version to return. Leading and trailing whitespace is ignored."
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-            maxLength: 256
-      responses:
-        "200":
-          description: "The versions."
-          content:
-            application/json:
-              schema:
-                type: "array"
-                items:
-                  $ref: "#/components/schemas/AppVersion"
-        "400":
-          $ref: "#/components/responses/badRequest"
-        "401":
-          $ref: "#/components/responses/unauthorized"
-        "403":
-          $ref: "#/components/responses/forbidden"
-        "404":
-          $ref: "#/components/responses/notFound"
-        "409":
-          $ref: "#/components/responses/conflict"
-        "500":
-          $ref: "#/components/responses/internalServerError"
-    post:
-      description: "Create a version of an app: a name for code that ByteChef does not hold, such as a release number\
-        \ or a short commit hash. Allowed in every environment. A name the app already has answers 409\
-        \ APP_VERSION_NAME_ALREADY_EXISTS. Blank optional fields are stored as absent."
-      summary: "Create a version of an app"
-      tags:
-        - "app-deployment"
-      operationId: "createAppVersion"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/appId"
-        - $ref: "#/components/parameters/environment"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AppVersionInput"
-      responses:
-        "201":
-          description: "The created version."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AppVersion"
         "400":
           $ref: "#/components/responses/badRequest"
         "401":
@@ -454,7 +653,9 @@ paths:
         "500":
           $ref: "#/components/responses/internalServerError"
     patch:
-      description: "Update an app instance. Fields that are absent keep their stored value; an empty url clears it. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
+      description: "Update an app instance. Fields that are absent keep their stored value; an empty url clears it.\
+        \ A new hostingTarget clears the deployment connection and settings, and answers 409 while a release waits or\
+        \ runs. Needs APP_MANAGE in the deployment's environment."
       summary: "Update an app instance"
       tags:
         - "app-instance"
@@ -490,7 +691,7 @@ paths:
         "500":
           $ref: "#/components/responses/internalServerError"
     delete:
-      description: "Delete an app instance together with its bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
+      description: "Delete an app instance whose project deployment runs a version without the app, together with its confirmed needs. Needs APP_MANAGE in the deployment's environment. While the version has the app it answers 409 APP_VERSION_IN_USE; the preview of an app answers 400 APP_PREVIEW_NOT_SUPPORTED."
       summary: "Delete an app instance"
       tags:
         - "app-instance"
@@ -515,13 +716,13 @@ paths:
           $ref: "#/components/responses/conflict"
         "500":
           $ref: "#/components/responses/internalServerError"
-  /app-instances/{id}/status:
+  /app-instances/{id}/enabled:
     put:
-      description: "Change the status of an app instance. TERMINATED is final and removes the instance's bindings. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
-      summary: "Change the status of an app instance"
+      description: "Switch an app on or off in its project deployment. Switching on needs APP_DEPLOY in the deployment's environment and every need of the deployed version confirmed and filled, else 409 APP_NEEDS_NOT_CONFIRMED."
+      summary: "Switch an app on or off"
       tags:
         - "app-instance"
-      operationId: "updateAppInstanceStatus"
+      operationId: "enableAppInstance"
       security:
         - bearerAuth: []
       parameters:
@@ -532,7 +733,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AppInstanceStatusUpdate"
+              $ref: "#/components/schemas/AppInstanceEnabledUpdate"
       responses:
         "200":
           description: "The updated instance."
@@ -556,8 +757,8 @@ paths:
     put:
       description: "Change whether the app instance signs its users in. Any mode but NONE needs the authorization\
         \ server and answers 409 APP_USER_AUTH_UNAVAILABLE without it. An instance with a url gets its OAuth2 client\
-        \ when sign-in is turned on and loses it when sign-in is turned off. Allowed only in DEVELOPMENT: in STAGING\
-        \ and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
+        \ when sign-in is turned on and loses it when sign-in is turned off. Needs APP_MANAGE in the deployment's\
+        \ environment."
       summary: "Change the sign-in mode of an app instance"
       tags:
         - "app-instance"
@@ -594,7 +795,8 @@ paths:
           $ref: "#/components/responses/internalServerError"
   /app-instances/{id}/secret-key:
     post:
-      description: "Rotate the secret key of an app instance. The previous key stops working. The new key is shown only once. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
+      description: "Rotate the secret key of an app in its project deployment. The previous key stops working. The\
+        \ new key is shown only once. Needs APP_MANAGE in the deployment's environment."
       summary: "Rotate the secret key of an app instance"
       tags:
         - "app-instance"
@@ -628,10 +830,10 @@ paths:
       description: "Set the connection and the settings the deployment provider of the app instance's hosting target\
         \ uses: a Vercel connection with projectId, repository and an optional target and teamId for VERCEL, an HTTP\
         \ Client connection with deployUrl and optional statusUrl and cancelUrl for SELF_HOSTED. The connection must be\
-        \ one the instance could bind and the provider must accept the settings, otherwise 400\
-        \ APP_DEPLOYMENT_SETTINGS_INVALID. An absent connectionId with absent or empty settings clears both; an absent\
-        \ connectionId with settings answers 400. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403\
-        \ APP_OPERATION_DEVELOPMENT_ONLY."
+        \ one the instance can use and the provider must accept the settings, otherwise 400\
+        \ APP_DEPLOYMENT_SETTINGS_INVALID. The caller must own the connection or be a tenant administrator, and have\
+        \ CONNECTION_EDIT on it. An absent connectionId with absent or empty settings clears both; an absent\
+        \ connectionId with settings answers 400. Needs APP_MANAGE in the deployment's environment."
       summary: "Set the deployment connection and settings of an app instance"
       tags:
         - "app-instance"
@@ -666,94 +868,13 @@ paths:
           $ref: "#/components/responses/conflict"
         "500":
           $ref: "#/components/responses/internalServerError"
-  /app-instances/{id}/deploy:
-    post:
-      description: "Ask the deployment provider of the app instance's hosting target to build and release a version of\
-        \ the app. The deployment starts QUEUED and reaches READY, FAILED or CANCELED later; poll it. Allowed in every\
-        \ environment. A version of another app answers 404 APP_VERSION_NOT_FOUND. No provider for the hosting target\
-        \ or no deployment connection answers 409 APP_DEPLOYMENT_PROVIDER_UNAVAILABLE, another deployment in progress\
-        \ 409 APP_DEPLOYMENT_IN_PROGRESS and a terminated instance 409 APP_INSTANCE_TERMINATED."
-      summary: "Deploy a version to an app instance"
-      tags:
-        - "app-deployment"
-      operationId: "deployAppInstance"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/appInstanceId"
-        - $ref: "#/components/parameters/environment"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AppDeploymentTriggerInput"
-      responses:
-        "201":
-          description: "The deployment, QUEUED or BUILDING, or FAILED when the provider could not start it."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AppDeployment"
-        "400":
-          $ref: "#/components/responses/badRequest"
-        "401":
-          $ref: "#/components/responses/unauthorized"
-        "403":
-          $ref: "#/components/responses/forbidden"
-        "404":
-          $ref: "#/components/responses/notFound"
-        "409":
-          $ref: "#/components/responses/conflict"
-        "500":
-          $ref: "#/components/responses/internalServerError"
-  /app-instances/{id}/rollback:
-    post:
-      description: "Deploy again, as a new deployment, a version that was once READY on the app instance. Allowed in every\
-        \ environment. A version that was never READY on the instance, or one of another app, answers 404\
-        \ APP_VERSION_NOT_FOUND; the other errors are those of deploying."
-      summary: "Roll an app instance back to a version"
-      tags:
-        - "app-deployment"
-      operationId: "rollbackAppInstance"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/appInstanceId"
-        - $ref: "#/components/parameters/environment"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AppDeploymentTriggerInput"
-      responses:
-        "201":
-          description: "The deployment, QUEUED or BUILDING, or FAILED when the provider could not start it."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AppDeployment"
-        "400":
-          $ref: "#/components/responses/badRequest"
-        "401":
-          $ref: "#/components/responses/unauthorized"
-        "403":
-          $ref: "#/components/responses/forbidden"
-        "404":
-          $ref: "#/components/responses/notFound"
-        "409":
-          $ref: "#/components/responses/conflict"
-        "500":
-          $ref: "#/components/responses/internalServerError"
-  /app-instances/{id}/deployments:
+  /app-instances/{id}/releases:
     get:
-      description: "Get the newest recorded deployments of an app instance, newest first, at most limit of them.\
-        \ The history is kept after the instance is terminated."
-      summary: "Get the deployments of an app instance"
+      description: "Get the newest releases of an app in its project deployment, newest first, at most limit of them."
+      summary: "Get the releases of an app instance"
       tags:
-        - "app-deployment"
-      operationId: "getAppInstanceDeployments"
+        - "app-release"
+      operationId: "getAppInstanceReleases"
       security:
         - bearerAuth: []
       parameters:
@@ -762,7 +883,7 @@ paths:
         - $ref: "#/components/parameters/limit"
       responses:
         "200":
-          description: "The deployments."
+          description: "The releases."
           content:
             application/json:
               schema:
@@ -782,16 +903,16 @@ paths:
         "500":
           $ref: "#/components/responses/internalServerError"
     post:
-      description: "Record that a version of the app was deployed to this instance by someone other than ByteChef,\
-        \ such as a CI job. The deployment is READY and becomes the instance's current one. The version is found by\
-        \ name or created; a version name that exists with another commit answers 409 APP_VERSION_COMMIT_MISMATCH.\
-        \ Allowed in every environment. A blank url or gitCommitSha counts as absent; a url that is not an absolute\
-        \ http or https URL answers 400 APP_DEPLOYMENT_URL_INVALID. A terminated instance answers 409\
-        \ APP_INSTANCE_TERMINATED."
-      summary: "Record a deployment of an app instance"
+      description: "Record that a commit of the app went online for this instance, released by someone other than\
+        \ ByteChef, such as a CI job. The release is READY, becomes the instance's current one and belongs to the\
+        \ version the project deployment is on. A commit other than that version's keeps the app running and the\
+        \ release shows the commit it reported. Needs APP_DEPLOY in the deployment's environment. A blank url counts\
+        \ as absent; a url that is not an absolute http or https URL answers 400 APP_DEPLOYMENT_URL_INVALID. The\
+        \ preview of an app answers 400 APP_PREVIEW_NOT_SUPPORTED."
+      summary: "Record a release of an app instance"
       tags:
-        - "app-deployment"
-      operationId: "recordAppInstanceDeployment"
+        - "app-release"
+      operationId: "recordAppInstanceRelease"
       security:
         - bearerAuth: []
       parameters:
@@ -802,10 +923,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AppDeploymentRecordInput"
+              $ref: "#/components/schemas/AppReleaseRecordInput"
       responses:
         "201":
-          description: "The recorded deployment."
+          description: "The recorded release."
           content:
             application/json:
               schema:
@@ -822,22 +943,23 @@ paths:
           $ref: "#/components/responses/conflict"
         "500":
           $ref: "#/components/responses/internalServerError"
-  /app-instances/{id}/deployments/{deploymentId}:
-    get:
-      description: "Get one deployment of an app instance. A deployment of another instance is not found."
-      summary: "Get a deployment of an app instance"
+  /app-instances/{id}/releases/retry:
+    post:
+      description: "Release again the version the project deployment is on now, whatever the state of the last\
+        \ release. Needs APP_DEPLOY in the deployment's environment. A switched-off app, an app the version does\
+        \ not have and the preview of an app are refused."
+      summary: "Retry the release of an app instance"
       tags:
-        - "app-deployment"
-      operationId: "getAppInstanceDeployment"
+        - "app-release"
+      operationId: "retryAppInstanceRelease"
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/appInstanceId"
-        - $ref: "#/components/parameters/deploymentId"
         - $ref: "#/components/parameters/environment"
       responses:
         "200":
-          description: "The deployment."
+          description: "The new release, waiting to start."
           content:
             application/json:
               schema:
@@ -854,26 +976,58 @@ paths:
           $ref: "#/components/responses/conflict"
         "500":
           $ref: "#/components/responses/internalServerError"
-  /app-instances/{id}/deployments/{deploymentId}/cancel:
+  /app-instances/{id}/releases/{releaseId}:
+    get:
+      description: "Get one release of an app instance. A release of another instance is not found."
+      summary: "Get a release of an app instance"
+      tags:
+        - "app-release"
+      operationId: "getAppInstanceRelease"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/appInstanceId"
+        - $ref: "#/components/parameters/releaseId"
+        - $ref: "#/components/parameters/environment"
+      responses:
+        "200":
+          description: "The release."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppDeployment"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /app-instances/{id}/releases/{releaseId}/cancel:
     post:
-      description: "Stop a deployment that is QUEUED or BUILDING and mark it CANCELED. When the instance's deployment\
-        \ connection no longer belongs to the provider's component, the deployment is canceled without asking the\
-        \ provider. Allowed in every environment. A deployment of another instance answers 404\
+      description: "Stop a release that is QUEUED or BUILDING and mark it CANCELED. When the instance's deployment\
+        \ connection no longer belongs to the provider's component, the release is canceled without asking the\
+        \ provider. Needs APP_DEPLOY in the deployment's environment. A release of another instance answers 404\
         \ APP_DEPLOYMENT_NOT_FOUND, a READY, FAILED or CANCELED one 409 APP_DEPLOYMENT_TERMINAL, and a provider that\
         \ refuses the cancel 502 APP_DEPLOYMENT_PROVIDER_FAILED."
-      summary: "Cancel a deployment of an app instance"
+      summary: "Cancel a release of an app instance"
       tags:
-        - "app-deployment"
-      operationId: "cancelAppInstanceDeployment"
+        - "app-release"
+      operationId: "cancelAppInstanceRelease"
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/appInstanceId"
-        - $ref: "#/components/parameters/deploymentId"
+        - $ref: "#/components/parameters/releaseId"
         - $ref: "#/components/parameters/environment"
       responses:
         "200":
-          description: "The canceled deployment."
+          description: "The canceled release."
           content:
             application/json:
               schema:
@@ -892,38 +1046,147 @@ paths:
           $ref: "#/components/responses/badGateway"
         "500":
           $ref: "#/components/responses/internalServerError"
-  /app-instances/{id}/versions:
+  /app-instances/{id}/confirmed-needs:
     get:
-      description: "Get the newest versions of the app the instance belongs to, newest first, at most limit of them.\
-        \ It needs view access to the instance, not to the app, so a workspace that hosts an instance of an app owned\
-        \ by another workspace can find the versions it deploys. An instance of another environment answers 404\
-        \ APP_INSTANCE_NOT_FOUND. With name, the list holds only the version of that name, or nothing."
-      summary: "Get the versions of an app instance's app"
+      description: "Get the needs confirmed for an app in its project deployment, with what fills each one. Needs\
+        \ APP_VIEW in the deployment's environment."
+      summary: "Get the confirmed needs of an app instance"
       tags:
-        - "app-deployment"
-      operationId: "getAppInstanceVersions"
+        - "app-need"
+      operationId: "getAppConfirmedNeeds"
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/appInstanceId"
         - $ref: "#/components/parameters/environment"
-        - $ref: "#/components/parameters/limit"
-        - name: "name"
-          description: "The name of the one version to return. Leading and trailing whitespace is ignored."
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-            maxLength: 256
       responses:
         "200":
-          description: "The versions."
+          description: "The confirmed needs."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConfirmedNeeds"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+    post:
+      description: "Confirm the needs of a project version for an app in its project deployment, filling each with\
+        \ one of the choices. A need whose confirmed filling still fits needs no choice. Needs APP_MANAGE in the\
+        \ deployment's environment. A choice that does not fit its need answers 400; a deploy or a switch-on of the\
+        \ version stays refused with 409 APP_NEEDS_NOT_CONFIRMED until every need is confirmed."
+      summary: "Confirm the needs of an app instance"
+      tags:
+        - "app-need"
+      operationId: "confirmAppNeeds"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/appInstanceId"
+        - $ref: "#/components/parameters/environment"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppNeedsConfirmation"
+      responses:
+        "200":
+          description: "The confirmed needs."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConfirmedNeeds"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /app-instances/{id}/missing-needs:
+    get:
+      description: "Get the needs of a project version that are not confirmed for an app in its project deployment,\
+        \ each with the version's own need. Needs APP_VIEW in the deployment's environment."
+      summary: "Get the missing needs of an app instance"
+      tags:
+        - "app-need"
+      operationId: "getAppMissingNeeds"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/appInstanceId"
+        - name: "projectVersion"
+          description: "The project version whose needs are checked."
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            format: "int32"
+        - $ref: "#/components/parameters/environment"
+      responses:
+        "200":
+          description: "The missing needs."
           content:
             application/json:
               schema:
                 type: "array"
                 items:
-                  $ref: "#/components/schemas/AppVersion"
+                  $ref: "#/components/schemas/AppMissingNeed"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /project-deployments/{id}/apps:
+    get:
+      description: "Get the apps of a project deployment: one instance per app of its project, switched on or off.\
+        \ Needs APP_VIEW in the deployment's environment. A deployment of another environment than the request's is\
+        \ not found."
+      summary: "Get the apps of a project deployment"
+      tags:
+        - "app-instance"
+      operationId: "getProjectDeploymentApps"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "id"
+          description: "The id of a project deployment."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+        - $ref: "#/components/parameters/environment"
+      responses:
+        "200":
+          description: "The app instances of the project deployment."
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/AppInstance"
         "400":
           $ref: "#/components/responses/badRequest"
         "401":
@@ -938,8 +1201,8 @@ paths:
           $ref: "#/components/responses/internalServerError"
   /app-instances/{id}/bindable-connections:
     get:
-      description: "Get the connections that can be bound to an app instance: those of the instance's workspace and environment that the caller can see. A connection is usable when its credentials are valid and the caller may use it."
-      summary: "Get the bindable connections of an app instance"
+      description: "Get the connections that can fill a connection need of an app instance: those of the instance's workspace and environment that the caller can see. A connection is usable when its credentials are valid and the caller may use it."
+      summary: "Get the connections an app instance can use"
       tags:
         - "app-instance"
       operationId: "getAppInstanceBindableConnections"
@@ -956,7 +1219,7 @@ paths:
         - $ref: "#/components/parameters/environment"
       responses:
         "200":
-          description: "The bindable connections."
+          description: "The connections that can fill a need."
           content:
             application/json:
               schema:
@@ -977,8 +1240,8 @@ paths:
           $ref: "#/components/responses/internalServerError"
   /app-instances/{id}/connections:
     get:
-      description: "Get the connection bindings of an app instance."
-      summary: "Get the connection bindings of an app instance"
+      description: "Get the connections that fill the needs of an app instance."
+      summary: "Get the connections of an app instance"
       tags:
         - "app-instance"
       operationId: "getAppInstanceBindings"
@@ -989,7 +1252,7 @@ paths:
         - $ref: "#/components/parameters/environment"
       responses:
         "200":
-          description: "The connection bindings."
+          description: "The connections."
           content:
             application/json:
               schema:
@@ -1008,75 +1271,10 @@ paths:
           $ref: "#/components/responses/conflict"
         "500":
           $ref: "#/components/responses/internalServerError"
-  /app-instances/{id}/connections/{bindingKey}:
-    put:
-      description: "Bind a connection to an app instance under a binding key, replacing any binding that already uses the key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
-      summary: "Bind a connection to an app instance"
-      tags:
-        - "app-instance"
-      operationId: "bindAppInstanceConnection"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/appInstanceId"
-        - $ref: "#/components/parameters/bindingKey"
-        - $ref: "#/components/parameters/environment"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AppBindingInput"
-      responses:
-        "200":
-          description: "The connection binding."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AppBinding"
-        "400":
-          $ref: "#/components/responses/badRequest"
-        "401":
-          $ref: "#/components/responses/unauthorized"
-        "403":
-          $ref: "#/components/responses/forbidden"
-        "404":
-          $ref: "#/components/responses/notFound"
-        "409":
-          $ref: "#/components/responses/conflict"
-        "500":
-          $ref: "#/components/responses/internalServerError"
-    delete:
-      description: "Remove the connection binding of an app instance under a binding key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
-      summary: "Unbind a connection from an app instance"
-      tags:
-        - "app-instance"
-      operationId: "unbindAppInstanceConnection"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/appInstanceId"
-        - $ref: "#/components/parameters/bindingKey"
-        - $ref: "#/components/parameters/environment"
-      responses:
-        "204":
-          description: "The connection binding was removed."
-        "400":
-          $ref: "#/components/responses/badRequest"
-        "401":
-          $ref: "#/components/responses/unauthorized"
-        "403":
-          $ref: "#/components/responses/forbidden"
-        "404":
-          $ref: "#/components/responses/notFound"
-        "409":
-          $ref: "#/components/responses/conflict"
-        "500":
-          $ref: "#/components/responses/internalServerError"
   /app-instances/{id}/bindable-api-collections:
     get:
-      description: "Get the API collections of the instance's workspace and environment that can be bound to an app instance."
-      summary: "Get the bindable API collections of an app instance"
+      description: "Get the API collections of the instance's workspace and environment that can fill an API collection need of an app instance."
+      summary: "Get the API collections an app instance can use"
       tags:
         - "app-api-collection-binding"
       operationId: "getAppInstanceBindableApiCollections"
@@ -1087,7 +1285,7 @@ paths:
         - $ref: "#/components/parameters/environment"
       responses:
         "200":
-          description: "The bindable API collections."
+          description: "The API collections that can fill a need."
           content:
             application/json:
               schema:
@@ -1108,8 +1306,8 @@ paths:
           $ref: "#/components/responses/internalServerError"
   /app-instances/{id}/api-collections:
     get:
-      description: "Get the API collection bindings of an app instance."
-      summary: "Get the API collection bindings of an app instance"
+      description: "Get the API collections that fill the needs of an app instance."
+      summary: "Get the API collections of an app instance"
       tags:
         - "app-api-collection-binding"
       operationId: "getAppInstanceApiCollectionBindings"
@@ -1120,7 +1318,7 @@ paths:
         - $ref: "#/components/parameters/environment"
       responses:
         "200":
-          description: "The API collection bindings."
+          description: "The API collections."
           content:
             application/json:
               schema:
@@ -1139,69 +1337,10 @@ paths:
           $ref: "#/components/responses/conflict"
         "500":
           $ref: "#/components/responses/internalServerError"
-  /app-instances/{id}/api-collections/{apiCollectionId}:
-    put:
-      description: "Bind an API collection to an app instance; binding an already bound collection returns the existing binding. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
-      summary: "Bind an API collection to an app instance"
-      tags:
-        - "app-api-collection-binding"
-      operationId: "bindAppInstanceApiCollection"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/appInstanceId"
-        - $ref: "#/components/parameters/apiCollectionId"
-        - $ref: "#/components/parameters/environment"
-      responses:
-        "200":
-          description: "The API collection binding."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AppApiCollectionBinding"
-        "400":
-          $ref: "#/components/responses/badRequest"
-        "401":
-          $ref: "#/components/responses/unauthorized"
-        "403":
-          $ref: "#/components/responses/forbidden"
-        "404":
-          $ref: "#/components/responses/notFound"
-        "409":
-          $ref: "#/components/responses/conflict"
-        "500":
-          $ref: "#/components/responses/internalServerError"
-    delete:
-      description: "Remove the binding of an API collection to an app instance. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
-      summary: "Unbind an API collection from an app instance"
-      tags:
-        - "app-api-collection-binding"
-      operationId: "unbindAppInstanceApiCollection"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/appInstanceId"
-        - $ref: "#/components/parameters/apiCollectionId"
-        - $ref: "#/components/parameters/environment"
-      responses:
-        "204":
-          description: "The API collection binding was removed."
-        "400":
-          $ref: "#/components/responses/badRequest"
-        "401":
-          $ref: "#/components/responses/unauthorized"
-        "403":
-          $ref: "#/components/responses/forbidden"
-        "404":
-          $ref: "#/components/responses/notFound"
-        "409":
-          $ref: "#/components/responses/conflict"
-        "500":
-          $ref: "#/components/responses/internalServerError"
   /app-instances/{id}/bindable-workflows:
     get:
-      description: "Get the deployed app-callable workflows that can be bound to an app instance."
-      summary: "Get the bindable workflows of an app instance"
+      description: "Get the deployed app-callable workflows that can fill a workflow need of an app instance."
+      summary: "Get the workflows an app instance can use"
       tags:
         - "app-workflow-binding"
       operationId: "getAppInstanceBindableWorkflows"
@@ -1212,7 +1351,7 @@ paths:
         - $ref: "#/components/parameters/environment"
       responses:
         "200":
-          description: "The bindable workflows."
+          description: "The workflows that can fill a need."
           content:
             application/json:
               schema:
@@ -1233,8 +1372,8 @@ paths:
           $ref: "#/components/responses/internalServerError"
   /app-instances/{id}/workflows:
     get:
-      description: "Get the workflow bindings of an app instance."
-      summary: "Get the workflow bindings of an app instance"
+      description: "Get the workflows that fill the needs of an app instance."
+      summary: "Get the workflows of an app instance"
       tags:
         - "app-workflow-binding"
       operationId: "getAppInstanceWorkflowBindings"
@@ -1245,78 +1384,13 @@ paths:
         - $ref: "#/components/parameters/environment"
       responses:
         "200":
-          description: "The workflow bindings."
+          description: "The workflows."
           content:
             application/json:
               schema:
                 type: "array"
                 items:
                   $ref: "#/components/schemas/AppWorkflowBinding"
-        "400":
-          $ref: "#/components/responses/badRequest"
-        "401":
-          $ref: "#/components/responses/unauthorized"
-        "403":
-          $ref: "#/components/responses/forbidden"
-        "404":
-          $ref: "#/components/responses/notFound"
-        "409":
-          $ref: "#/components/responses/conflict"
-        "500":
-          $ref: "#/components/responses/internalServerError"
-  /app-instances/{id}/workflows/{workflowKey}:
-    put:
-      description: "Bind a deployed workflow to an app instance under a workflow key, replacing any binding that already uses the key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
-      summary: "Bind a workflow to an app instance"
-      tags:
-        - "app-workflow-binding"
-      operationId: "bindAppInstanceWorkflow"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/appInstanceId"
-        - $ref: "#/components/parameters/workflowKey"
-        - $ref: "#/components/parameters/environment"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AppWorkflowBindingInput"
-      responses:
-        "200":
-          description: "The workflow binding."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AppWorkflowBinding"
-        "400":
-          $ref: "#/components/responses/badRequest"
-        "401":
-          $ref: "#/components/responses/unauthorized"
-        "403":
-          $ref: "#/components/responses/forbidden"
-        "404":
-          $ref: "#/components/responses/notFound"
-        "409":
-          $ref: "#/components/responses/conflict"
-        "500":
-          $ref: "#/components/responses/internalServerError"
-    delete:
-      description: "Remove the workflow binding of an app instance under a workflow key. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY."
-      summary: "Unbind a workflow from an app instance"
-      tags:
-        - "app-workflow-binding"
-      operationId: "unbindAppInstanceWorkflow"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/appInstanceId"
-        - $ref: "#/components/parameters/workflowKey"
-        - $ref: "#/components/parameters/environment"
-      responses:
-        "204":
-          description: "The workflow binding was removed."
         "400":
           $ref: "#/components/responses/badRequest"
         "401":
@@ -1388,14 +1462,6 @@ components:
       required: false
       schema:
         $ref: "#/components/schemas/Environment"
-    apiCollectionId:
-      name: "apiCollectionId"
-      description: "The id of an API collection."
-      in: "path"
-      required: true
-      schema:
-        type: "integer"
-        format: "int64"
     appId:
       name: "id"
       description: "The id of an app."
@@ -1412,9 +1478,9 @@ components:
       schema:
         type: "integer"
         format: "int64"
-    deploymentId:
-      name: "deploymentId"
-      description: "The id of an app deployment."
+    releaseId:
+      name: "releaseId"
+      description: "The id of a release of an app instance."
       in: "path"
       required: true
       schema:
@@ -1430,20 +1496,6 @@ components:
         type: "integer"
         format: "int32"
         default: 50
-    bindingKey:
-      name: "bindingKey"
-      description: "The binding key, matching ^[a-z][a-z0-9_-]{0,63}$."
-      in: "path"
-      required: true
-      schema:
-        type: "string"
-    workflowKey:
-      name: "workflowKey"
-      description: "The workflow key, matching ^[a-z][a-z0-9_-]{0,63}$."
-      in: "path"
-      required: true
-      schema:
-        type: "string"
   responses:
     badRequest:
       description: "Bad request"
@@ -1509,16 +1561,14 @@ components:
         - "ACTIVE"
         - "SUSPENDED"
         - "ARCHIVED"
-    AppInstanceStatus:
-      description: "The status of an app instance. A suspended or terminated instance rejects every call made with\
-        \ its secret key; TERMINATED is final."
+    AppKind:
+      description: "Who runs the app. BYTECHEF is an app run by ByteChef itself, STANDALONE one that is hosted elsewhere."
       type: "string"
       enum:
-        - "ACTIVE"
-        - "SUSPENDED"
-        - "TERMINATED"
+        - "BYTECHEF"
+        - "STANDALONE"
     AppHostingTarget:
-      description: "Where the app instance is hosted. BYTECHEF is an instance run by ByteChef itself: it has no secret key and binds only workflows and data tables."
+      description: "Where the app instance is hosted. BYTECHEF is an instance run by ByteChef itself: it has no secret key and no releases, and its app needs only workflows and data tables."
       type: "string"
       enum:
         - "VERCEL"
@@ -1532,15 +1582,14 @@ components:
         - "OPTIONAL"
         - "REQUIRED"
     AppVisibility:
-      description: "Who can see the app or the app instance. Neither supports every visibility."
+      description: "Who can see the app instance. It does not support every visibility."
       type: "string"
       enum:
         - "PRIVATE"
         - "WORKSPACE"
         - "ORGANIZATION"
     App:
-      description: "An app. It lists the instances of the request's environment the caller may see, and the instances\
-        \ of that environment that live in other workspaces as reduced rows."
+      description: "An app. It lists the instances of the request's environment the caller may see."
       type: "object"
       properties:
         id:
@@ -1552,9 +1601,14 @@ components:
           type: "string"
         description:
           type: "string"
+        projectId:
+          type: "integer"
+          format: "int64"
         workspaceId:
           type: "integer"
           format: "int64"
+        kind:
+          $ref: "#/components/schemas/AppKind"
         ownerUserId:
           type: "integer"
           format: "int64"
@@ -1566,18 +1620,12 @@ components:
           type: "boolean"
         status:
           $ref: "#/components/schemas/AppStatus"
-        visibility:
-          $ref: "#/components/schemas/AppVisibility"
         portalDiscoverable:
           type: "boolean"
         instances:
           type: "array"
           items:
             $ref: "#/components/schemas/AppInstance"
-        foreignInstances:
-          type: "array"
-          items:
-            $ref: "#/components/schemas/ForeignAppInstance"
         createdBy:
           type: "string"
         createdDate:
@@ -1621,8 +1669,20 @@ components:
         ownerUserId:
           type: "integer"
           format: "int64"
-        status:
-          $ref: "#/components/schemas/AppInstanceStatus"
+        projectDeploymentId:
+          description: "The project deployment the app is in."
+          type: "integer"
+          format: "int64"
+        enabled:
+          description: "Whether the app is switched on in its project deployment."
+          type: "boolean"
+        inVersion:
+          description: "Whether the version the project deployment is on has the app."
+          type: "boolean"
+        projectVersion:
+          description: "The project version the instance runs."
+          type: "integer"
+          format: "int32"
         visibility:
           $ref: "#/components/schemas/AppVisibility"
         hostingTarget:
@@ -1666,26 +1726,6 @@ components:
         version:
           type: "integer"
           format: "int32"
-    ForeignAppInstance:
-      description: "An instance of the app that lives in another workspace: no bindings, no key hint, no\
-        \ configuration."
-      type: "object"
-      properties:
-        id:
-          type: "integer"
-          format: "int64"
-        name:
-          type: "string"
-        workspaceId:
-          type: "integer"
-          format: "int64"
-        environment:
-          $ref: "#/components/schemas/Environment"
-        status:
-          $ref: "#/components/schemas/AppInstanceStatus"
-        currentAppDeploymentId:
-          type: "integer"
-          format: "int64"
     AppDeploymentProvider:
       description: "Who deployed the app instance. EXTERNAL is a deployment recorded by someone other than ByteChef; DEPLOY_HOOK is a deployment ByteChef started through the deploy hook of a self-hosted instance."
       type: "string"
@@ -1704,7 +1744,7 @@ components:
         - "FAILED"
         - "CANCELED"
     AppVersion:
-      description: "A version of an app: a name for code that ByteChef does not hold."
+      description: "What one published version of the app's project holds of the app."
       type: "object"
       properties:
         id:
@@ -1713,39 +1753,21 @@ components:
         appId:
           type: "integer"
           format: "int64"
-        name:
-          type: "string"
+        projectVersion:
+          description: "The version of the app's project."
+          type: "integer"
+          format: "int32"
         gitRef:
           type: "string"
         gitCommitSha:
-          type: "string"
-        description:
           type: "string"
         createdBy:
           type: "string"
         createdDate:
           type: "string"
           format: "date-time"
-    AppVersionInput:
-      description: "The values to create an app version with."
-      type: "object"
-      required:
-        - "name"
-      properties:
-        name:
-          type: "string"
-          maxLength: 256
-        gitRef:
-          type: "string"
-          maxLength: 256
-        gitCommitSha:
-          type: "string"
-          maxLength: 64
-        description:
-          type: "string"
-          maxLength: 4096
     AppDeployment:
-      description: "A deployment of a version of the app to an app instance. A deployment is never changed once it is\
+      description: "A release of a version of the app to an app instance. A release is never changed once it is\
         \ final."
       type: "object"
       properties:
@@ -1768,8 +1790,12 @@ components:
         errorMessage:
           type: "string"
         current:
-          description: "Whether this is the instance's current deployment."
+          description: "Whether this is the instance's current release."
           type: "boolean"
+        gitCommitSha:
+          description: "The commit of the release. A recorded release shows the commit it reported, which may differ\
+            \ from the version's."
+          type: "string"
         createdBy:
           type: "string"
         createdDate:
@@ -1778,35 +1804,20 @@ components:
         finishedDate:
           type: "string"
           format: "date-time"
-    AppDeploymentRecordInput:
-      description: "The values to record a deployment with."
+    AppReleaseRecordInput:
+      description: "The values to record a release with."
       type: "object"
       required:
-        - "versionName"
+        - "gitCommitSha"
       properties:
-        versionName:
-          description: "The name of the deployed version. A new name creates the version."
-          type: "string"
-          maxLength: 256
-        url:
-          description: "Where the deployed version is served, an absolute http or https URL."
-          type: "string"
-          maxLength: 2048
         gitCommitSha:
-          description: "The commit of the deployed version. It must match the commit of an existing version of that\
-            \ name."
+          description: "The commit that went online, the full hash of 40 or 64 hexadecimal characters."
           type: "string"
           maxLength: 64
-    AppDeploymentTriggerInput:
-      description: "The version to deploy."
-      type: "object"
-      required:
-        - "appVersionId"
-      properties:
-        appVersionId:
-          description: "The id of a version of the instance's app."
-          type: "integer"
-          format: "int64"
+        url:
+          description: "Where the app is served, an absolute http or https URL."
+          type: "string"
+          maxLength: 2048
     AppInstanceDeploymentSettingsUpdate:
       description: "The deployment connection and settings of an app instance. Both absent clears them."
       type: "object"
@@ -1822,7 +1833,7 @@ components:
           additionalProperties:
             type: "string"
     AppInstanceSecretKey:
-      description: "An app instance together with its plaintext secret key, returned once at create and rotate and\
+      description: "An app instance together with its plaintext secret key, returned once when the key is rotated and\
         \ never again."
       type: "object"
       properties:
@@ -1831,24 +1842,19 @@ components:
         secretKey:
           type: "string"
     AppInput:
-      description: "The values to create an app and its first instance with. An absent userAuthMode means REQUIRED\
-        \ when the authorization server is on and NONE when it is off; with it off only NONE is accepted."
+      description: "The values to create an app with. The kind cannot be changed afterwards."
       type: "object"
       required:
         - "name"
-        - "hostingTarget"
+        - "kind"
       properties:
         name:
           type: "string"
           maxLength: 256
         description:
           type: "string"
-        hostingTarget:
-          $ref: "#/components/schemas/AppHostingTarget"
-        userAuthMode:
-          $ref: "#/components/schemas/AppUserAuthMode"
-        visibility:
-          $ref: "#/components/schemas/AppVisibility"
+        kind:
+          $ref: "#/components/schemas/AppKind"
         category:
           $ref: "#/components/schemas/AppCategory"
         portalDiscoverable:
@@ -1890,36 +1896,11 @@ components:
       properties:
         status:
           $ref: "#/components/schemas/AppStatus"
-    AppInstanceInput:
-      description: "The values to create an app instance with. An absent userAuthMode means REQUIRED when the\
-        \ authorization server is on and NONE when it is off; with it off only NONE is accepted."
-      type: "object"
-      required:
-        - "workspaceId"
-        - "name"
-        - "hostingTarget"
-      properties:
-        workspaceId:
-          description: "The workspace the instance lives in; it may differ from the app's workspace."
-          type: "integer"
-          format: "int64"
-        name:
-          type: "string"
-          maxLength: 256
-        hostingTarget:
-          $ref: "#/components/schemas/AppHostingTarget"
-        userAuthMode:
-          $ref: "#/components/schemas/AppUserAuthMode"
-        visibility:
-          $ref: "#/components/schemas/AppVisibility"
     AppInstanceUpdate:
       description: "The values to change on an app instance. Every field is optional; an absent field keeps its\
         \ stored value."
       type: "object"
       properties:
-        name:
-          type: "string"
-          maxLength: 256
         hostingTarget:
           $ref: "#/components/schemas/AppHostingTarget"
         url:
@@ -1933,14 +1914,14 @@ components:
           type: "object"
           additionalProperties: true
           nullable: true
-    AppInstanceStatusUpdate:
-      description: "The new status of an app instance."
+    AppInstanceEnabledUpdate:
+      description: "Whether the app is to be switched on."
       type: "object"
       required:
-        - "status"
+        - "enabled"
       properties:
-        status:
-          $ref: "#/components/schemas/AppInstanceStatus"
+        enabled:
+          type: "boolean"
     AppInstanceUserAuthUpdate:
       description: "The new sign-in mode of an app instance."
       type: "object"
@@ -1950,7 +1931,7 @@ components:
         userAuthMode:
           $ref: "#/components/schemas/AppUserAuthMode"
     AppBinding:
-      description: "A connection bound to an app instance under a binding key."
+      description: "A connection that fills a need of an app instance. bindingKey is the key of the need."
       type: "object"
       properties:
         id:
@@ -1985,35 +1966,8 @@ components:
           type: "array"
           items:
             type: "string"
-    AppBindingInput:
-      description: "The connection to bind and what the app instance may do with it."
-      type: "object"
-      required:
-        - "connectionId"
-      properties:
-        connectionId:
-          type: "integer"
-          format: "int64"
-        actionNames:
-          description: "The names of the actions the app may run. Defaults to none."
-          type: "array"
-          items:
-            type: "string"
-        toolNames:
-          description: "The names of the agent tools the app may run. Defaults to none."
-          type: "array"
-          items:
-            type: "string"
-        proxyEnabled:
-          description: "Whether the app may proxy HTTP requests through the connection. Defaults to false."
-          type: "boolean"
-        proxyAllowedMethods:
-          description: "The HTTP methods the proxy accepts. Defaults to none."
-          type: "array"
-          items:
-            type: "string"
     AppApiCollectionBinding:
-      description: "An API collection bound to an app instance."
+      description: "An API collection that fills a need of an app instance."
       type: "object"
       properties:
         id:
@@ -2043,7 +1997,7 @@ components:
             \ and environment."
           type: "boolean"
     AppBindableApiCollection:
-      description: "An API collection that can be bound to an app instance."
+      description: "An API collection that can fill a need of an app instance."
       type: "object"
       properties:
         apiCollectionId:
@@ -2065,7 +2019,7 @@ components:
           description: "Whether the collection's deployment is enabled."
           type: "boolean"
     AppWorkflowBinding:
-      description: "A workflow bound to an app instance under a workflow key."
+      description: "A workflow that fills a need of an app instance. workflowKey is the key of the need."
       type: "object"
       properties:
         id:
@@ -2087,20 +2041,8 @@ components:
           type: "string"
         available:
           type: "boolean"
-    AppWorkflowBindingInput:
-      description: "The deployed workflow to bind."
-      type: "object"
-      required:
-        - "projectDeploymentId"
-        - "workflowUuid"
-      properties:
-        projectDeploymentId:
-          type: "integer"
-          format: "int64"
-        workflowUuid:
-          type: "string"
     AppBindableConnection:
-      description: "A connection that can be bound to an app instance."
+      description: "A connection that can fill a need of an app instance."
       type: "object"
       properties:
         id:
@@ -2120,7 +2062,7 @@ components:
           description: "Whether the connection's credentials are valid and the caller may use it."
           type: "boolean"
     AppBindableWorkflow:
-      description: "A deployed app-callable workflow that can be bound to an app instance."
+      description: "A deployed app-callable workflow that can fill a need of an app instance."
       type: "object"
       properties:
         projectDeploymentId:
@@ -2172,3 +2114,344 @@ components:
         usable:
           description: "Whether the connection's credentials are valid and the caller may use it."
           type: "boolean"
+    AppNeeds:
+      description: "What an app needs, each need under the key the app's code uses."
+      type: "object"
+      properties:
+        workflows:
+          type: "object"
+          additionalProperties:
+            $ref: "#/components/schemas/AppWorkflowNeed"
+        tables:
+          type: "object"
+          additionalProperties:
+            $ref: "#/components/schemas/AppTableNeed"
+        connections:
+          type: "object"
+          additionalProperties:
+            $ref: "#/components/schemas/AppConnectionNeed"
+        apiCollections:
+          type: "object"
+          additionalProperties:
+            $ref: "#/components/schemas/AppApiCollectionNeed"
+    AppWorkflowNeed:
+      description: "A workflow the app calls, of its own project or of another one."
+      type: "object"
+      required:
+        - "projectUuid"
+        - "workflowUuid"
+      properties:
+        projectUuid:
+          type: "string"
+        workflowUuid:
+          type: "string"
+        inputSchema:
+          type: "object"
+          additionalProperties: true
+        outputSchema:
+          type: "object"
+          additionalProperties: true
+    AppTableNeed:
+      description: "A data table the app reads or writes, with the columns and operations it uses."
+      type: "object"
+      required:
+        - "tableName"
+      properties:
+        tableName:
+          type: "string"
+        columns:
+          description: "The type of each column the app uses: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN or\
+            \ LINK."
+          type: "object"
+          additionalProperties:
+            type: "string"
+        operations:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AppDataTableOperation"
+        ownerColumn:
+          type: "string"
+        writableColumns:
+          type: "array"
+          items:
+            type: "string"
+        serverSetValues:
+          type: "object"
+          additionalProperties:
+            $ref: "#/components/schemas/AppServerSetValue"
+    AppDataTableOperation:
+      type: "string"
+      enum:
+        - "READ"
+        - "CREATE"
+        - "UPDATE"
+        - "DELETE"
+    AppServerSetValue:
+      description: "A value ByteChef writes into a column itself."
+      type: "object"
+      required:
+        - "type"
+      properties:
+        type:
+          type: "string"
+          enum:
+            - "CONSTANT"
+            - "NOW"
+            - "CALLER_ID"
+        value:
+          description: "The value of a CONSTANT."
+    AppConnectionNeed:
+      description: "A connection the app uses, with the actions, tools and proxy methods it calls."
+      type: "object"
+      required:
+        - "componentName"
+        - "connectionVersion"
+      properties:
+        componentName:
+          type: "string"
+        connectionVersion:
+          type: "integer"
+          format: "int32"
+        actionNames:
+          type: "array"
+          items:
+            type: "string"
+        toolNames:
+          type: "array"
+          items:
+            type: "string"
+        proxyEnabled:
+          type: "boolean"
+        proxyAllowedMethods:
+          type: "array"
+          items:
+            type: "string"
+    AppApiCollectionNeed:
+      description: "An API collection the app calls, with the endpoints it uses."
+      type: "object"
+      required:
+        - "name"
+      properties:
+        name:
+          type: "string"
+        endpoints:
+          type: "array"
+          items:
+            type: "string"
+    AppNeedsUpdate:
+      description: "The new needs of an app's draft."
+      type: "object"
+      required:
+        - "needs"
+      properties:
+        needs:
+          $ref: "#/components/schemas/AppNeeds"
+        accept:
+          description: "Whether to accept the needs at once. Absent means false."
+          type: "boolean"
+    AppDraft:
+      description: "The draft of an app and what was accepted last."
+      type: "object"
+      properties:
+        appId:
+          type: "integer"
+          format: "int64"
+        kind:
+          $ref: "#/components/schemas/AppKind"
+        accepted:
+          description: "Whether the needs, and for an app run by ByteChef the source, are accepted."
+          type: "boolean"
+        acceptedDate:
+          type: "string"
+          format: "date-time"
+        needs:
+          $ref: "#/components/schemas/AppNeeds"
+        needsSha256:
+          type: "string"
+        needsAccepted:
+          type: "boolean"
+        acceptedNeeds:
+          $ref: "#/components/schemas/AppNeeds"
+        sourceSha256:
+          type: "string"
+        sourceAccepted:
+          type: "boolean"
+        acceptedSourceSha256:
+          type: "string"
+        gitRef:
+          type: "string"
+        gitCommitSha:
+          type: "string"
+        acceptedGitRef:
+          type: "string"
+        acceptedGitCommitSha:
+          type: "string"
+    AppCommitInput:
+      description: "The Git ref and commit of an app's draft."
+      type: "object"
+      required:
+        - "gitCommitSha"
+      properties:
+        gitRef:
+          description: "The branch or tag the commit is on. Absent keeps the stored one, blank clears it."
+          type: "string"
+          maxLength: 256
+        gitCommitSha:
+          description: "The full hash of the commit, 40 or 64 hexadecimal characters."
+          type: "string"
+          maxLength: 64
+    AppCommit:
+      description: "The commit of an app's draft."
+      type: "object"
+      properties:
+        gitRef:
+          type: "string"
+        gitCommitSha:
+          type: "string"
+        needsAccepted:
+          type: "boolean"
+    AppNeedChoices:
+      description: "What fills each need, by key: the id of a data table, a connection, a project deployment that\
+        \ serves a needed workflow, or an API collection."
+      type: "object"
+      properties:
+        tables:
+          type: "object"
+          additionalProperties:
+            type: "integer"
+            format: "int64"
+        connections:
+          type: "object"
+          additionalProperties:
+            type: "integer"
+            format: "int64"
+        projectDeployments:
+          type: "object"
+          additionalProperties:
+            type: "integer"
+            format: "int64"
+        apiCollections:
+          type: "object"
+          additionalProperties:
+            type: "integer"
+            format: "int64"
+    AppNeedKind:
+      type: "string"
+      enum:
+        - "API_COLLECTION"
+        - "CONNECTION"
+        - "TABLE"
+        - "WORKFLOW"
+    AppConfirmedNeed:
+      description: "A need confirmed for an app instance, with what fills it."
+      type: "object"
+      properties:
+        kind:
+          $ref: "#/components/schemas/AppNeedKind"
+        key:
+          type: "string"
+        needHash:
+          type: "string"
+        need:
+          type: "object"
+          additionalProperties: true
+        fillingId:
+          description: "The id of what fills the need. A workflow of the app's own project has none."
+          type: "integer"
+          format: "int64"
+        usedByLiveVersion:
+          type: "boolean"
+    AppConfirmedNeeds:
+      description: "The needs confirmed for an app instance."
+      type: "object"
+      properties:
+        appInstanceId:
+          type: "integer"
+          format: "int64"
+        needs:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AppConfirmedNeed"
+    AppMissingNeed:
+      description: "A need of a project version that is not confirmed for an app instance."
+      type: "object"
+      properties:
+        kind:
+          $ref: "#/components/schemas/AppNeedKind"
+        key:
+          type: "string"
+        needHash:
+          type: "string"
+        need:
+          type: "object"
+          additionalProperties: true
+        label:
+          type: "string"
+    AppNeedsConfirmation:
+      description: "The project version whose needs are confirmed and what fills them."
+      type: "object"
+      required:
+        - "projectVersion"
+        - "choices"
+      properties:
+        projectVersion:
+          type: "integer"
+          format: "int32"
+        choices:
+          $ref: "#/components/schemas/AppNeedChoices"
+    AppPreviewChoicesUpdate:
+      description: "What fills the needs of an app's preview."
+      type: "object"
+      required:
+        - "choices"
+      properties:
+        choices:
+          $ref: "#/components/schemas/AppNeedChoices"
+        workflowProjectDeploymentId:
+          description: "The deployment of the app's own project whose workflows the preview calls. Absent clears it."
+          type: "integer"
+          format: "int64"
+    AppPreview:
+      description: "The preview of an app."
+      type: "object"
+      properties:
+        appInstance:
+          $ref: "#/components/schemas/AppInstance"
+        workflowProjectDeploymentId:
+          type: "integer"
+          format: "int64"
+        choices:
+          $ref: "#/components/schemas/AppConfirmedNeeds"
+        missingNeeds:
+          description: "The needs of the draft nothing fills yet."
+          type: "array"
+          items:
+            type: "string"
+    AppPublishReviewState:
+      type: "string"
+      enum:
+        - "PUBLISHED"
+        - "LEFT_OUT"
+        - "CHANGED"
+        - "WORKFLOW_MISSING"
+    AppPublishReview:
+      description: "What a project publish does with one app."
+      type: "object"
+      properties:
+        appId:
+          type: "integer"
+          format: "int64"
+        name:
+          type: "string"
+        state:
+          $ref: "#/components/schemas/AppPublishReviewState"
+        details:
+          type: "string"
+        needsAcceptedAfterSource:
+          description: "Whether the accepted needs changed after the accepted screen was accepted, so that the last\
+            \ accepted version may not fit together."
+          type: "boolean"
+        contentKey:
+          description: "The key to acknowledge on the publish, for CHANGED and WORKFLOW_MISSING. It is valid for the\
+            \ accepted content of this review only."
+          type: "string"

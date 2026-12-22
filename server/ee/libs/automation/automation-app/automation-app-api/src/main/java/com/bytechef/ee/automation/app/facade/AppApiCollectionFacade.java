@@ -27,8 +27,4 @@ public interface AppApiCollectionFacade {
      * the caller can see.
      */
     List<AppBindableApiCollectionDTO> getBindableApiCollections(long appInstanceId);
-
-    AppApiCollectionBindingDTO bindApiCollection(long appInstanceId, long apiCollectionId);
-
-    void unbindApiCollection(long appInstanceId, long apiCollectionId);
 }

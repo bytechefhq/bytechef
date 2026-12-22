@@ -25,10 +25,10 @@ import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
+import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.security.AppUserTokenVerifier;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
@@ -426,7 +426,10 @@ class AppApiKeyFilterChainTest {
             .toString();
         AppInstance suspendedInstance = appInstance(11L, 1L);
 
-        suspendedInstance.setStatus(AppInstanceStatus.SUSPENDED);
+        suspendedInstance.setEnabled(false);
+        suspendedInstance.setInVersion(true);
+        suspendedInstance.setProjectDeploymentEnabled(true);
+        suspendedInstance.setProjectDeploymentId(1L);
 
         when(appInstanceService.fetchAppInstanceBySecretKey(appKey)).thenReturn(Optional.of(suspendedInstance));
         when(appInstanceService.fetchAppInstanceBySecretKey(siblingInstanceKey))
@@ -441,10 +444,10 @@ class AppApiKeyFilterChainTest {
     }
 
     @Test
-    void testTerminatedInstanceKeyIsRejected() throws Exception {
+    void testKeyOfAnInstanceWhoseVersionHasNoAppIsRejected() throws Exception {
         AppInstance terminatedInstance = appInstance(11L, 1L);
 
-        terminatedInstance.setStatus(AppInstanceStatus.TERMINATED);
+        terminatedInstance.setInVersion(false);
 
         when(appInstanceService.fetchAppInstanceBySecretKey(appKey)).thenReturn(Optional.of(terminatedInstance));
 
@@ -574,7 +577,10 @@ class AppApiKeyFilterChainTest {
         appInstance.setAppId(appId);
         appInstance.setWorkspaceId(7L);
         appInstance.setEnvironment(Environment.PRODUCTION);
-        appInstance.setStatus(AppInstanceStatus.ACTIVE);
+        appInstance.setEnabled(true);
+        appInstance.setInVersion(true);
+        appInstance.setProjectDeploymentEnabled(true);
+        appInstance.setProjectDeploymentId(1L);
 
         return appInstance;
     }
@@ -628,7 +634,8 @@ class AppApiKeyFilterChainTest {
                 .build();
 
             return new AppUserTokenVerifier(
-                applicationProperties, authorityService, objectProvider(jwtDecoder), permissionService,
+                mock(AppProjectAccess.class), applicationProperties, authorityService, objectProvider(jwtDecoder),
+                permissionService,
                 objectProvider(selfIssuedTokenRevocationChecker), userService, objectProvider(null));
         }
 

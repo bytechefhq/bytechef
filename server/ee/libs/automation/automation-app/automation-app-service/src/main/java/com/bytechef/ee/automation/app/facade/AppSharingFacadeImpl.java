@@ -9,11 +9,9 @@ package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
-import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
-import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
 import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
 import com.bytechef.exception.ConfigurationException;
@@ -38,7 +36,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class AppSharingFacadeImpl implements AppSharingFacade {
 
-    private static final String APP = "App";
     private static final String APP_INSTANCE = "AppInstance";
     private static final String APP_INSTANCE_ID = "appInstanceId";
     private static final String PREVIOUS_VISIBILITY = "previousVisibility";
@@ -47,20 +44,18 @@ public class AppSharingFacadeImpl implements AppSharingFacade {
 
     private final AppAuditPublisher appAuditPublisher;
     private final AppInstanceService appInstanceService;
-    private final AppService appService;
     private final ResourceGrantService resourceGrantService;
     private final ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry;
     private final WorkspaceUserService workspaceUserService;
 
     @SuppressFBWarnings("EI")
     public AppSharingFacadeImpl(
-        AppAuditPublisher appAuditPublisher, AppInstanceService appInstanceService, AppService appService,
+        AppAuditPublisher appAuditPublisher, AppInstanceService appInstanceService,
         ResourceGrantService resourceGrantService, ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry,
         WorkspaceUserService workspaceUserService) {
 
         this.appAuditPublisher = appAuditPublisher;
         this.appInstanceService = appInstanceService;
-        this.appService = appService;
         this.resourceGrantService = resourceGrantService;
         this.resourceVisibilityPolicyRegistry = resourceVisibilityPolicyRegistry;
         this.workspaceUserService = workspaceUserService;
@@ -68,65 +63,9 @@ public class AppSharingFacadeImpl implements AppSharingFacade {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("@permissionService.isResourceOwner('App', #appId) || " +
-        "hasPermission(#appId, 'App', 'APP_MANAGE')")
-    public List<Long> getAppGrants(long workspaceId, long appId) {
-        validateAppBelongsToWorkspace(workspaceId, appId);
-
-        return resourceGrantService.getGrantedUserIds(APP, appId);
-    }
-
-    @Override
-    @PreAuthorize("@permissionService.isResourceOwner('App', #appId) || " +
-        "hasPermission(#appId, 'App', 'APP_MANAGE')")
-    public void grantAppAccess(long workspaceId, long appId, long userId) {
-        validateAppBelongsToWorkspace(workspaceId, appId);
-
-        if (!workspaceUserService.isWorkspaceMember(userId, workspaceId)) {
-            throw newNotAMemberException(userId, workspaceId, AppErrorType.APP_NOT_FOUND);
-        }
-
-        resourceGrantService.grant(APP, appId, userId);
-
-        appAuditPublisher.publish(AppAuditEvent.APP_ACCESS_GRANTED, appId, Map.of(USER_ID, userId));
-    }
-
-    @Override
-    @PreAuthorize("@permissionService.isResourceOwner('App', #appId) || " +
-        "hasPermission(#appId, 'App', 'APP_MANAGE')")
-    public void revokeAppAccess(long workspaceId, long appId, long userId) {
-        validateAppBelongsToWorkspace(workspaceId, appId);
-
-        resourceGrantService.revoke(APP, appId, userId);
-
-        appAuditPublisher.publish(AppAuditEvent.APP_ACCESS_REVOKED, appId, Map.of(USER_ID, userId));
-    }
-
-    @Override
-    @PreAuthorize("@permissionService.isResourceOwner('App', #appId) || " +
-        "hasPermission(#appId, 'App', 'APP_MANAGE')")
-    public void setAppVisibility(long workspaceId, long appId, ResourceVisibility visibility) {
-        checkVisibilitySupported(APP, visibility, "App");
-
-        App app = validateAppBelongsToWorkspace(workspaceId, appId);
-
-        ResourceVisibility previousVisibility = app.getVisibility();
-
-        if (visibility == ResourceVisibility.PRIVATE && previousVisibility != ResourceVisibility.PRIVATE) {
-            resourceGrantService.deleteGrants(APP, appId);
-        }
-
-        appService.updateVisibility(appId, visibility);
-
-        appAuditPublisher.publish(
-            AppAuditEvent.APP_VISIBILITY_CHANGED, appId,
-            Map.of(VISIBILITY, visibility.name(), PREVIOUS_VISIBILITY, String.valueOf(previousVisibility)));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    @PreAuthorize("@permissionService.isResourceOwner('AppInstance', #appInstanceId) || " +
-        "hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and " +
+        "(@permissionService.isResourceOwner('AppInstance', #appInstanceId) || " +
+        "hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE'))")
     public List<Long> getAppInstanceGrants(long workspaceId, long appInstanceId) {
         validateAppInstanceBelongsToWorkspace(workspaceId, appInstanceId);
 
@@ -134,8 +73,9 @@ public class AppSharingFacadeImpl implements AppSharingFacade {
     }
 
     @Override
-    @PreAuthorize("@permissionService.isResourceOwner('AppInstance', #appInstanceId) || " +
-        "hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and " +
+        "(@permissionService.isResourceOwner('AppInstance', #appInstanceId) || " +
+        "hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE'))")
     public void grantAppInstanceAccess(long workspaceId, long appInstanceId, long userId) {
         AppInstance appInstance = validateAppInstanceBelongsToWorkspace(workspaceId, appInstanceId);
 
@@ -151,8 +91,9 @@ public class AppSharingFacadeImpl implements AppSharingFacade {
     }
 
     @Override
-    @PreAuthorize("@permissionService.isResourceOwner('AppInstance', #appInstanceId) || " +
-        "hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and " +
+        "(@permissionService.isResourceOwner('AppInstance', #appInstanceId) || " +
+        "hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE'))")
     public void revokeAppInstanceAccess(long workspaceId, long appInstanceId, long userId) {
         AppInstance appInstance = validateAppInstanceBelongsToWorkspace(workspaceId, appInstanceId);
 
@@ -164,8 +105,9 @@ public class AppSharingFacadeImpl implements AppSharingFacade {
     }
 
     @Override
-    @PreAuthorize("@permissionService.isResourceOwner('AppInstance', #appInstanceId) || " +
-        "hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and " +
+        "(@permissionService.isResourceOwner('AppInstance', #appInstanceId) || " +
+        "hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE'))")
     public void setAppInstanceVisibility(long workspaceId, long appInstanceId, ResourceVisibility visibility) {
         checkVisibilitySupported(APP_INSTANCE, visibility, "App instance");
 
@@ -194,17 +136,6 @@ public class AppSharingFacadeImpl implements AppSharingFacade {
         }
     }
 
-    private App validateAppBelongsToWorkspace(long workspaceId, long appId) {
-        App app = appService.fetchApp(appId)
-            .orElseThrow(() -> newNotInWorkspaceException("App", appId, workspaceId, AppErrorType.APP_NOT_FOUND));
-
-        if (!Objects.equals(app.getWorkspaceId(), workspaceId)) {
-            throw newNotInWorkspaceException("App", appId, workspaceId, AppErrorType.APP_NOT_FOUND);
-        }
-
-        return app;
-    }
-
     private AppInstance validateAppInstanceBelongsToWorkspace(long workspaceId, long appInstanceId) {
         AppInstance appInstance = appInstanceService.fetchAppInstance(appInstanceId)
             .orElseThrow(() -> newNotInWorkspaceException(
@@ -214,6 +145,8 @@ public class AppSharingFacadeImpl implements AppSharingFacade {
             throw newNotInWorkspaceException(
                 "App instance", appInstanceId, workspaceId, AppErrorType.APP_INSTANCE_NOT_FOUND);
         }
+
+        AppInstanceStatusChecks.checkNotPreview(appInstance);
 
         return appInstance;
     }

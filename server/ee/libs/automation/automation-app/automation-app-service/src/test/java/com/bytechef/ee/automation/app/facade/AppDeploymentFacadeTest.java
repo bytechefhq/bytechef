@@ -14,7 +14,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -28,6 +28,7 @@ import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentProvider;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizer;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizerImpl;
+import com.bytechef.ee.automation.app.deployment.AppReleaseQueue;
 import com.bytechef.ee.automation.app.deployment.ProviderDeployment;
 import com.bytechef.ee.automation.app.deployment.ProviderDeploymentRef;
 import com.bytechef.ee.automation.app.deployment.ProviderDeploymentRequest;
@@ -37,11 +38,13 @@ import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppVersionDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
@@ -49,6 +52,7 @@ import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -57,6 +61,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -71,6 +76,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
@@ -84,15 +90,20 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * @author Ivica Cardic
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({
+    MockitoExtension.class, ObjectMapperSetupExtension.class
+})
 class AppDeploymentFacadeTest {
 
     private static final long APP_ID = 1L;
     private static final long APP_INSTANCE_ID = 11L;
     private static final long APP_VERSION_ID = 21L;
     private static final long APP_DEPLOYMENT_ID = 31L;
+    private static final String COMMIT = "a".repeat(40);
     private static final long DEPLOYMENT_CONNECTION_ID = 41L;
     private static final long EARLIER_APP_VERSION_ID = 20L;
+    private static final String OTHER_COMMIT = "b".repeat(40);
+    private static final int PROJECT_VERSION = 3;
     private static final String PROVIDER_SECRET = "provider-token-" + UUID.randomUUID();
     private static final String URL = "https://crm.example.com";
     private static final Map<String, Object> DEPLOYMENT_AUDIT_DATA = Map.of(
@@ -112,13 +123,19 @@ class AppDeploymentFacadeTest {
     private AppInstanceService appInstanceService;
 
     @Mock
+    private AppInstanceViewability appInstanceViewability;
+
+    @Mock
+    private AppProjectAccess appProjectAccess;
+
+    @Mock
+    private AppReleaseQueue appReleaseQueue;
+
+    @Mock
     private AppService appService;
 
     @Mock
     private AppVersionService appVersionService;
-
-    @Mock
-    private ByteChefAppDeployer byteChefAppDeployer;
 
     private AppDeploymentFacade appDeploymentFacade;
 
@@ -145,9 +162,12 @@ class AppDeploymentFacadeTest {
         lenient().when(appConnectionService.isConnectionOfComponent(DEPLOYMENT_CONNECTION_ID, "httpClient"))
             .thenReturn(true);
 
+        lenient().when(appService.getApp(APP_ID))
+            .thenReturn(newApp(AppKind.STANDALONE));
+
         appDeploymentFacade = new AppDeploymentFacadeImpl(
-            appAuditPublisher, appDeploymentService, appDeploymentSynchronizer, appInstanceService, appService,
-            appVersionService, byteChefAppDeployer);
+            appDeploymentService, appDeploymentSynchronizer, appInstanceService, appInstanceViewability,
+            appProjectAccess, appReleaseQueue, appService, appVersionService);
     }
 
     @AfterEach
@@ -156,88 +176,43 @@ class AppDeploymentFacadeTest {
     }
 
     @Test
-    void testDeployOfAByteChefInstanceIsRefused() {
-        stubDeployableInstance(AppHostingTarget.BYTECHEF, null);
-
-        assertByteChefHostingNotAllowed(() -> appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID));
-
-        verify(appDeploymentService, never()).create(any());
-    }
-
-    @Test
     void testRecordDeploymentOfAByteChefInstanceIsRefused() {
         stubDeployableInstance(AppHostingTarget.BYTECHEF, null);
 
         assertByteChefHostingNotAllowed(
-            () -> appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, "1.1", URL, null));
+            () -> appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, COMMIT, URL));
 
         verify(appDeploymentService, never()).create(any());
         verify(appVersionService, never()).create(any());
-    }
-
-    @Test
-    void testCreateVersionOfAnAppRunOnlyByByteChefIsRefused() {
-        AppInstance appInstance = new AppInstance();
-
-        appInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
-
-        when(appInstanceService.getAppInstances(APP_ID)).thenReturn(List.of(appInstance));
-
-        assertByteChefHostingNotAllowed(
-            () -> appDeploymentFacade.createVersion(APP_ID, "1.1", "main", null, null));
-
-        verify(appVersionService, never()).create(any());
-    }
-
-    @Test
-    void testRollbackOfAByteChefInstanceNeverAsksAProvider() {
-        AppDeploymentDTO appDeployment = mock(AppDeploymentDTO.class);
-
-        stubDeployableInstance(AppHostingTarget.BYTECHEF, null);
-
-        when(byteChefAppDeployer.rollback(APP_INSTANCE_ID, APP_VERSION_ID)).thenReturn(appDeployment);
-
-        assertThat(appDeploymentFacade.rollback(APP_INSTANCE_ID, APP_VERSION_ID)).isSameAs(appDeployment);
-
-        verify(appDeploymentService, never()).create(any());
     }
 
     @Test
     void testGuardsAreTheBriefsGuards() throws NoSuchMethodException {
         assertThat(guardOf("getCurrentDeployment", long.class))
-            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')");
+            .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and " +
+                "hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')");
         assertThat(guardOf("getDeployments", long.class, int.class))
-            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')");
-        assertThat(guardOf("getVersions", long.class, int.class))
-            .isEqualTo("hasPermission(#appId, 'App', 'APP_VIEW')");
-        assertThat(guardOf("createVersion", long.class, String.class, String.class, String.class, String.class))
-            .isEqualTo("hasPermission(#appId, 'App', 'APP_DEPLOY')");
-        assertThat(guardOf("recordDeployment", long.class, String.class, String.class, String.class))
-            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')");
-        assertThat(guardOf("deploy", long.class, long.class))
-            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')");
-        assertThat(guardOf("rollback", long.class, long.class))
-            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')");
+            .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and " +
+                "hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')");
+        assertThat(guardOf("recordDeployment", long.class, String.class, String.class))
+            .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and " +
+                "hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')");
+        assertThat(guardOf("retry", long.class))
+            .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and " +
+                "hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')");
         assertThat(guardOf("cancel", long.class, long.class))
-            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')");
+            .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and " +
+                "hasPermission(#appInstanceId, 'AppInstance', 'APP_DEPLOY')");
         assertThat(guardOf("getDeployment", long.class, long.class))
-            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')");
-        assertThat(guardOf("fetchVersion", long.class, String.class))
-            .isEqualTo("hasPermission(#appId, 'App', 'APP_VIEW')");
-        assertThat(guardOf("getVersionsForInstance", long.class, int.class))
-            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')");
-        assertThat(guardOf("fetchVersionForInstance", long.class, String.class))
-            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')");
+            .isEqualTo("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and " +
+                "hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')");
         assertThat(guardOf("isDeploymentProviderAvailable", AppHostingTarget.class))
             .isEqualTo("isAuthenticated()");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {
-        "deploy", "rollback", "cancel"
-    })
-    void testProviderCallsRunOutsideATransaction(String methodName) throws NoSuchMethodException {
-        Method method = AppDeploymentFacadeImpl.class.getMethod(methodName, long.class, long.class);
+    @Test
+    void testProviderCallsRunOutsideATransaction() throws NoSuchMethodException {
+        Method method = AppDeploymentFacadeImpl.class.getMethod("cancel", long.class, long.class);
 
         Transactional transactional = Objects.requireNonNull(method.getAnnotation(Transactional.class));
 
@@ -255,473 +230,25 @@ class AppDeploymentFacadeTest {
     }
 
     @Test
-    void testDeployWritesQueuedRowAndCallsProvider() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        fakeAppDeploymentProvider.nextDeployment = new ProviderDeployment(
-            "dpl_1", AppDeploymentStatus.BUILDING, "https://crm-abc.vercel.app");
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        ArgumentCaptor<AppDeployment> appDeploymentCaptor = ArgumentCaptor.forClass(AppDeployment.class);
-
-        verify(appDeploymentService).create(appDeploymentCaptor.capture());
-
-        assertThat(appDeploymentCaptor.getValue()
-            .getProvider()).isEqualTo(AppDeploymentProviderType.VERCEL);
-        assertThat(fakeAppDeploymentProvider.queuedStatusAtDeploy).isEqualTo(AppDeploymentStatus.QUEUED);
-        assertThat(fakeAppDeploymentProvider.deployRequests)
-            .singleElement()
-            .satisfies(request -> {
-                assertThat(request.connectionId()).isEqualTo(DEPLOYMENT_CONNECTION_ID);
-                assertThat(request.deploymentSettings()).isEqualTo(Map.of("projectId", "prj_1"));
-                assertThat(request.gitRef()).isEqualTo("release/1.2");
-                assertThat(request.gitCommitSha()).isEqualTo("abc123");
-                assertThat(request.environment()).isEqualTo(Environment.PRODUCTION);
-            });
-
-        assertThat(appDeploymentDTO.id()).isEqualTo(APP_DEPLOYMENT_ID);
-        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.BUILDING);
-        assertThat(appDeploymentDTO.providerDeploymentId()).isEqualTo("dpl_1");
-        assertThat(appDeploymentDTO.url()).isEqualTo("https://crm-abc.vercel.app");
-        assertThat(appDeploymentDTO.current()).isFalse();
-        assertThat(appDeployments.get(APP_DEPLOYMENT_ID)
-            .getStatus()).isEqualTo(AppDeploymentStatus.BUILDING);
-
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_DEPLOYMENT_INITIATED, APP_ID,
-            Map.of(
-                "appInstanceId", APP_INSTANCE_ID, "appDeploymentId", APP_DEPLOYMENT_ID, "appVersionId",
-                APP_VERSION_ID, "versionName", "1.2", "provider", "VERCEL"));
-        verify(appInstanceService, never()).updateCurrentAppDeployment(anyLong(), anyLong());
-    }
-
-    @Test
-    void testDeployOfADeploymentTheProviderReportsReadySetsTheCurrentDeployment() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-        stubDeploymentStore();
-
-        fakeAppDeploymentProvider.nextDeployment = new ProviderDeployment(
-            "dpl_1", AppDeploymentStatus.READY, "https://crm.vercel.app");
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.READY);
-        assertThat(appDeploymentDTO.current()).isTrue();
-
-        verify(appInstanceService).updateCurrentAppDeployment(APP_INSTANCE_ID, APP_DEPLOYMENT_ID);
-        verify(appAuditPublisher).publish(
-            AppAuditEvent.APP_DEPLOYMENT_COMPLETED, APP_ID,
-            Map.of(
-                "appInstanceId", APP_INSTANCE_ID, "appDeploymentId", APP_DEPLOYMENT_ID, "appVersionId",
-                APP_VERSION_ID, "versionName", "1.2", "provider", "VERCEL"));
-    }
-
-    @Test
-    void testSelfHostedHostingTargetResolvesTheDeployHookProviderType() {
-        assertThat(AppDeploymentSynchronizerImpl.toProviderType(AppHostingTarget.SELF_HOSTED))
-            .contains(AppDeploymentProviderType.DEPLOY_HOOK);
-        assertThat(AppDeploymentSynchronizerImpl.toProviderType(AppHostingTarget.VERCEL))
-            .contains(AppDeploymentProviderType.VERCEL);
-    }
-
-    @Test
-    void testSelfHostedInstanceWithADeploymentConnectionDeploysThroughTheDeployHookProvider() {
-        stubDeployableInstance(AppHostingTarget.SELF_HOSTED, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-        stubDeploymentStore();
-
-        fakeSelfHostedAppDeploymentProvider.nextDeployment = new ProviderDeployment(
-            "hook_1", AppDeploymentStatus.BUILDING, null);
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        ArgumentCaptor<AppDeployment> appDeploymentCaptor = ArgumentCaptor.forClass(AppDeployment.class);
-
-        verify(appDeploymentService).create(appDeploymentCaptor.capture());
-
-        assertThat(appDeploymentCaptor.getValue()
-            .getProvider()).isEqualTo(AppDeploymentProviderType.DEPLOY_HOOK);
-        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.BUILDING);
-        assertThat(appDeploymentDTO.providerDeploymentId()).isEqualTo("hook_1");
-        assertThat(fakeAppDeploymentProvider.deployRequests).isEmpty();
-        assertThat(fakeSelfHostedAppDeploymentProvider.deployRequests)
-            .singleElement()
-            .satisfies(request -> {
-                assertThat(request.connectionId()).isEqualTo(DEPLOYMENT_CONNECTION_ID);
-                assertThat(request.gitRef()).isEqualTo("release/1.2");
-                assertThat(request.gitCommitSha()).isEqualTo("abc123");
-                assertThat(request.versionName()).isEqualTo("1.2");
-                assertThat(request.environment()).isEqualTo(Environment.PRODUCTION);
-            });
-    }
-
-    @Test
-    void testSelfHostedInstanceWithoutADeploymentConnectionAnswersProviderUnavailable() {
-        stubDeployableInstance(AppHostingTarget.SELF_HOSTED, null);
-
-        assertThatThrownBy(() -> appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID))
-            .isInstanceOfSatisfying(
-                ConfigurationException.class,
-                exception -> assertThat(exception.getErrorKey())
-                    .isEqualTo(AppErrorType.APP_DEPLOYMENT_PROVIDER_UNAVAILABLE.getErrorKey()));
-
-        assertThat(fakeAppDeploymentProvider.deployRequests).isEmpty();
-        assertThat(fakeSelfHostedAppDeploymentProvider.deployRequests).isEmpty();
-
-        verify(appDeploymentService, never()).create(any());
-    }
-
-    @Test
-    void testInstanceWithoutADeploymentConnectionAnswersProviderUnavailable() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, null);
-
-        assertThatThrownBy(() -> appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID))
-            .isInstanceOfSatisfying(
-                ConfigurationException.class,
-                exception -> assertThat(exception.getErrorKey())
-                    .isEqualTo(AppErrorType.APP_DEPLOYMENT_PROVIDER_UNAVAILABLE.getErrorKey()));
-
-        assertThat(fakeAppDeploymentProvider.deployRequests).isEmpty();
-
-        verify(appDeploymentService, never()).create(any());
-    }
-
-    @Test
     void testRecordStillWorksOnASelfHostedInstance() {
-        AppInstance appInstance = stubInstance(AppInstanceStatus.ACTIVE);
+        AppInstance appInstance = stubInstance(true);
 
         appInstance.setHostingTarget(AppHostingTarget.SELF_HOSTED);
 
-        when(appVersionService.fetchAppVersion(APP_ID, "1.1"))
-            .thenReturn(Optional.of(appVersion("1.1", "abc123")));
+        stubDeploymentVersion(COMMIT);
         stubDeploymentCreate();
 
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.recordDeployment(
-            APP_INSTANCE_ID, "1.1", URL, "abc123");
+        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, COMMIT, URL);
 
         assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.READY);
         assertThat(appDeploymentDTO.provider()).isEqualTo(AppDeploymentProviderType.EXTERNAL);
-        assertThat(fakeSelfHostedAppDeploymentProvider.deployRequests).isEmpty();
         assertThat(fakeSelfHostedAppDeploymentProvider.cancelAttempts).isZero();
-    }
-
-    @Test
-    void testDeployOnTerminatedInstanceIsRefused() {
-        AppInstance appInstance = stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-
-        appInstance.setStatus(AppInstanceStatus.TERMINATED);
-
-        assertThatThrownBy(() -> appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID))
-            .isInstanceOfSatisfying(
-                ConfigurationException.class,
-                exception -> assertThat(exception.getErrorKey())
-                    .isEqualTo(AppErrorType.APP_INSTANCE_TERMINATED.getErrorKey()));
-
-        assertThat(fakeAppDeploymentProvider.deployRequests).isEmpty();
-
-        verifyNoInteractions(appDeploymentService);
-    }
-
-    @Test
-    void testDeployOfAVersionOfAnotherAppIsNotFound() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-
-        AppVersion foreignAppVersion = stubVersion(APP_VERSION_ID, "1.2", null, "abc123");
-
-        foreignAppVersion.setAppId(APP_ID + 1);
-
-        assertThatThrownBy(() -> appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID))
-            .isInstanceOfSatisfying(
-                ConfigurationException.class,
-                exception -> assertThat(exception.getErrorKey())
-                    .isEqualTo(AppErrorType.APP_VERSION_NOT_FOUND.getErrorKey()));
-
-        verifyNoInteractions(appDeploymentService);
-    }
-
-    @Test
-    void testSecondDeployWhileBuildingIsRefused() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        when(appDeploymentService.create(any())).thenThrow(
-            new ConfigurationException(
-                "App instance 11 already has a deployment in progress", AppErrorType.APP_DEPLOYMENT_IN_PROGRESS));
-
-        assertThatThrownBy(() -> appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID))
-            .isInstanceOfSatisfying(
-                ConfigurationException.class,
-                exception -> assertThat(exception.getErrorKey())
-                    .isEqualTo(AppErrorType.APP_DEPLOYMENT_IN_PROGRESS.getErrorKey()));
-
-        assertThat(fakeAppDeploymentProvider.deployRequests).isEmpty();
-
-        verify(appDeploymentService, never()).updateStatus(anyLong(), any(), any(), any(), any());
-        verifyNoInteractions(appAuditPublisher);
-    }
-
-    @Test
-    void testDeployLeavesTheRowFailedWithoutTheProviderMessageWhenTheProviderThrows() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        fakeAppDeploymentProvider.deployFailure = new IllegalStateException(
-            "401 from https://api.vercel.com with Authorization: Bearer " + PROVIDER_SECRET + " body {\"error\"}");
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        AppDeployment storedAppDeployment = appDeployments.get(APP_DEPLOYMENT_ID);
-
-        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.FAILED);
-        assertThat(storedAppDeployment.getStatus()).isEqualTo(AppDeploymentStatus.FAILED);
-        assertThat(storedAppDeployment.getErrorMessage())
-            .isNotBlank()
-            .doesNotContain(PROVIDER_SECRET)
-            .doesNotContain("Bearer")
-            .doesNotContain("error");
-        assertThat(storedAppDeployment.getProviderDeploymentId()).isNull();
-        assertThat(storedAppDeployment.getFinishedDate()).isNotNull();
-        assertThat(appDeploymentDTO.current()).isFalse();
-
-        verify(appInstanceService, never()).updateCurrentAppDeployment(anyLong(), anyLong());
-        verify(appAuditPublisher).publish(AppAuditEvent.APP_DEPLOYMENT_FAILED, APP_ID, DEPLOYMENT_AUDIT_DATA);
-    }
-
-    @Test
-    void testAnswerArrivingAfterACancelCancelsTheProviderDeployment() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        fakeAppDeploymentProvider.duringDeploy = () -> {
-            AppDeployment queuedAppDeployment = appDeployments.get(APP_DEPLOYMENT_ID);
-
-            queuedAppDeployment.setStatus(AppDeploymentStatus.CANCELED);
-            queuedAppDeployment.setFinishedDate(Instant.now());
-        };
-        fakeAppDeploymentProvider.nextDeployment = new ProviderDeployment(
-            "dpl_1", AppDeploymentStatus.BUILDING, null);
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        AppDeployment storedAppDeployment = appDeployments.get(APP_DEPLOYMENT_ID);
-
-        assertThat(fakeAppDeploymentProvider.canceledRefs)
-            .singleElement()
-            .satisfies(ref -> {
-                assertThat(ref.providerDeploymentId()).isEqualTo("dpl_1");
-                assertThat(ref.connectionId()).isEqualTo(DEPLOYMENT_CONNECTION_ID);
-                assertThat(ref.deploymentSettings()).isEqualTo(Map.of("projectId", "prj_1"));
-            });
-        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.CANCELED);
-        assertThat(storedAppDeployment.getStatus()).isEqualTo(AppDeploymentStatus.CANCELED);
-        assertThat(storedAppDeployment.getProviderDeploymentId()).isNull();
-
-        verify(appInstanceService, never()).updateCurrentAppDeployment(anyLong(), anyLong());
-    }
-
-    @Test
-    void testAnswerArrivingAfterACancelKeepsTheRowWhenTheProviderCannotCancel() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        fakeAppDeploymentProvider.duringDeploy = () -> {
-            AppDeployment queuedAppDeployment = appDeployments.get(APP_DEPLOYMENT_ID);
-
-            queuedAppDeployment.setStatus(AppDeploymentStatus.CANCELED);
-            queuedAppDeployment.setFinishedDate(Instant.now());
-        };
-        fakeAppDeploymentProvider.cancelFailure = new IllegalStateException("Bearer " + PROVIDER_SECRET);
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.CANCELED);
-        assertThat(fakeAppDeploymentProvider.cancelAttempts).isEqualTo(1);
-    }
-
-    @Test
-    void testRejectedProviderAnswerFailsTheRowAndCancelsTheProviderDeployment() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        doThrow(new ConfigurationException("too long", AppErrorType.APP_FIELD_TOO_LONG))
-            .when(appDeploymentService)
-            .updateStatus(anyLong(), any(), any(), any(), any());
-
-        fakeAppDeploymentProvider.nextDeployment = new ProviderDeployment(
-            "dpl_1", AppDeploymentStatus.BUILDING, null);
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.FAILED);
-        assertThat(appDeployments.get(APP_DEPLOYMENT_ID)
-            .getErrorMessage()).isEqualTo("The hosting provider returned a deployment that could not be stored");
-        assertThat(fakeAppDeploymentProvider.canceledRefs)
-            .extracting(ProviderDeploymentRef::providerDeploymentId)
-            .containsExactly("dpl_1");
-    }
-
-    @Test
-    void testDeployOfAnAnswerTheProviderReportsFailedDoesNotCancelIt() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-        stubDeploymentStore();
-
-        fakeAppDeploymentProvider.nextDeployment = new ProviderDeployment(
-            "dpl_1", AppDeploymentStatus.FAILED, null);
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.FAILED);
-        assertThat(fakeAppDeploymentProvider.canceledRefs).isEmpty();
-    }
-
-    @Test
-    void testDeployOfAnAnswerTheProviderReportsFailedStoresTheSanitizedReason() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        fakeAppDeploymentProvider.nextDeployment = new ProviderDeployment(
-            "dpl_1", AppDeploymentStatus.FAILED, null, "  BUILD_FAILED: Command \"npm run build\"\r\nexited\t1  ");
-
-        appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        assertThat(appDeployments.get(APP_DEPLOYMENT_ID)
-            .getErrorMessage()).isEqualTo(
-                "The hosting provider reported that the deployment failed: " +
-                    "BUILD_FAILED: Command \"npm run build\"  exited 1");
-    }
-
-    @Test
-    void testDeployOfAnAnswerTheProviderReportsFailedTruncatesALongReason() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        fakeAppDeploymentProvider.nextDeployment = new ProviderDeployment(
-            "dpl_1", AppDeploymentStatus.FAILED, null, "line one\nline two " + "x".repeat(2000));
-
-        appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        String errorMessage = appDeployments.get(APP_DEPLOYMENT_ID)
-            .getErrorMessage();
-
-        assertThat(errorMessage)
-            .startsWith("The hosting provider reported that the deployment failed: line one line two x")
-            .doesNotContain("\n")
-            .hasSize("The hosting provider reported that the deployment failed: ".length() + 500);
-    }
-
-    @Test
-    void testDeployOfAnAnswerTheProviderReportsFailedRemovesInvisibleAndControlCharactersFromTheReason() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        fakeAppDeploymentProvider.nextDeployment = new ProviderDeployment(
-            "dpl_1", AppDeploymentStatus.FAILED, null, "a\u0085b\u202Ec\u2028d\u200Be\u2029f");
-
-        appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        assertThat(appDeployments.get(APP_DEPLOYMENT_ID)
-            .getErrorMessage()).isEqualTo("The hosting provider reported that the deployment failed: a b c d e f");
-    }
-
-    @Test
-    void testDeployOfAnAnswerTheProviderReportsFailedDoesNotSplitASurrogatePairWhenTruncating() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        String emoji = new String(Character.toChars(0x1F600));
-
-        fakeAppDeploymentProvider.nextDeployment = new ProviderDeployment(
-            "dpl_1", AppDeploymentStatus.FAILED, null, "x".repeat(499) + emoji + "tail");
-
-        appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        String errorMessage = appDeployments.get(APP_DEPLOYMENT_ID)
-            .getErrorMessage();
-
-        assertThat(errorMessage)
-            .isEqualTo("The hosting provider reported that the deployment failed: " + "x".repeat(499));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-        "", "   ", "\n\t\r"
-    })
-    void testDeployOfAnAnswerTheProviderReportsFailedFallsBackWhenTheReasonIsBlank(String reason) {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        fakeAppDeploymentProvider.nextDeployment = new ProviderDeployment(
-            "dpl_1", AppDeploymentStatus.FAILED, null, reason);
-
-        appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        assertThat(appDeployments.get(APP_DEPLOYMENT_ID)
-            .getErrorMessage()).isEqualTo("The hosting provider reported that the deployment failed");
-    }
-
-    @Test
-    void testDeployOfAnAnswerTheProviderReportsFailedWithoutAReasonKeepsTheGenericMessage() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        fakeAppDeploymentProvider.nextDeployment = new ProviderDeployment(
-            "dpl_1", AppDeploymentStatus.FAILED, null);
-
-        appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        assertThat(appDeployments.get(APP_DEPLOYMENT_ID)
-            .getErrorMessage()).isEqualTo("The hosting provider reported that the deployment failed");
-    }
-
-    @Test
-    void testDeployWithAConnectionOfAnotherComponentFailsTheRowAndCallsNoProvider() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        when(appConnectionService.isConnectionOfComponent(DEPLOYMENT_CONNECTION_ID, "vercel")).thenReturn(false);
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.FAILED);
-        assertThat(appDeployments.get(APP_DEPLOYMENT_ID)
-            .getErrorMessage())
-                .isEqualTo("The deployment connection does not belong to the component the hosting provider uses");
-        assertThat(fakeAppDeploymentProvider.deployRequests).isEmpty();
-        assertThat(fakeAppDeploymentProvider.canceledRefs).isEmpty();
     }
 
     @Test
     void testCancelWithAConnectionOfAnotherComponentCancelsLocallyWithoutTheProvider() {
         stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
+        stubVersion(APP_VERSION_ID, "release/1.2", "abc123");
 
         Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
 
@@ -742,7 +269,7 @@ class AppDeploymentFacadeTest {
     @Test
     void testCancelWithoutADeploymentConnectionCancelsLocallyWithoutTheProvider() {
         stubDeployableInstance(AppHostingTarget.VERCEL, null);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
+        stubVersion(APP_VERSION_ID, "release/1.2", "abc123");
 
         Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
 
@@ -761,7 +288,7 @@ class AppDeploymentFacadeTest {
     @Test
     void testCancelWhenTheProviderIsNotInstalledCancelsLocallyWithoutTheProvider() {
         stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
+        stubVersion(APP_VERSION_ID, "release/1.2", "abc123");
 
         Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
 
@@ -773,8 +300,8 @@ class AppDeploymentFacadeTest {
             meterRegistryProvider(meterRegistry));
 
         AppDeploymentFacade appDeploymentFacadeWithoutProviders = new AppDeploymentFacadeImpl(
-            appAuditPublisher, appDeploymentService, appDeploymentSynchronizerWithoutProviders, appInstanceService,
-            appService, appVersionService, byteChefAppDeployer);
+            appDeploymentService, appDeploymentSynchronizerWithoutProviders, appInstanceService,
+            appInstanceViewability, appProjectAccess, appReleaseQueue, appService, appVersionService);
 
         AppDeploymentDTO appDeploymentDTO = appDeploymentFacadeWithoutProviders.cancel(
             APP_INSTANCE_ID, APP_DEPLOYMENT_ID);
@@ -789,11 +316,11 @@ class AppDeploymentFacadeTest {
 
     @Test
     void testGetDeploymentReturnsTheInstancesDeploymentMarkedCurrentWhenItIsThePointer() {
-        AppInstance appInstance = stubInstance(AppInstanceStatus.ACTIVE);
+        AppInstance appInstance = stubInstance(true);
 
         appInstance.setCurrentAppDeploymentId(APP_DEPLOYMENT_ID);
 
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
+        stubVersion(APP_VERSION_ID, "release/1.2", "abc123");
 
         when(appDeploymentService.getAppDeployment(APP_DEPLOYMENT_ID)).thenReturn(buildingDeployment());
 
@@ -802,13 +329,13 @@ class AppDeploymentFacadeTest {
         assertThat(appDeploymentDTO.id()).isEqualTo(APP_DEPLOYMENT_ID);
         assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.BUILDING);
         assertThat(appDeploymentDTO.appVersion()
-            .name()).isEqualTo("1.2");
+            .projectVersion()).isEqualTo(PROJECT_VERSION);
         assertThat(appDeploymentDTO.current()).isTrue();
     }
 
     @Test
     void testGetDeploymentOfAnotherInstanceIsNotFound() {
-        stubInstance(AppInstanceStatus.ACTIVE);
+        stubInstance(true);
 
         AppDeployment foreignAppDeployment = buildingDeployment();
 
@@ -826,34 +353,6 @@ class AppDeploymentFacadeTest {
     }
 
     @Test
-    void testFetchVersionFindsTheVersionByItsTrimmedName() {
-        AppVersion appVersion = appVersion("1.2", "abc123");
-
-        appVersion.setId(APP_VERSION_ID);
-
-        when(appVersionService.fetchAppVersion(APP_ID, "1.2")).thenReturn(Optional.of(appVersion));
-
-        assertThat(appDeploymentFacade.fetchVersion(APP_ID, " 1.2\n"))
-            .map(AppVersionDTO::id)
-            .contains(APP_VERSION_ID);
-    }
-
-    @Test
-    void testFetchVersionOfAnUnknownNameIsEmpty() {
-        when(appVersionService.fetchAppVersion(APP_ID, "9.9")).thenReturn(Optional.empty());
-
-        assertThat(appDeploymentFacade.fetchVersion(APP_ID, "9.9")).isEmpty();
-    }
-
-    @Test
-    void testFetchVersionRefusesABlankName() {
-        assertThatThrownBy(() -> appDeploymentFacade.fetchVersion(APP_ID, " "))
-            .isInstanceOf(IllegalArgumentException.class);
-
-        verify(appVersionService, never()).fetchAppVersion(anyLong(), any());
-    }
-
-    @Test
     void testDeploymentProviderIsAvailableOnlyForAHostingTargetWithAProvider() {
         assertThat(appDeploymentFacade.isDeploymentProviderAvailable(AppHostingTarget.VERCEL)).isTrue();
         assertThat(appDeploymentFacade.isDeploymentProviderAvailable(AppHostingTarget.SELF_HOSTED)).isTrue();
@@ -864,8 +363,8 @@ class AppDeploymentFacadeTest {
             meterRegistryProvider(meterRegistry));
 
         AppDeploymentFacade appDeploymentFacadeWithoutProviders = new AppDeploymentFacadeImpl(
-            appAuditPublisher, appDeploymentService, appDeploymentSynchronizer, appInstanceService, appService,
-            appVersionService, byteChefAppDeployer);
+            appDeploymentService, appDeploymentSynchronizer, appInstanceService, appInstanceViewability,
+            appProjectAccess, appReleaseQueue, appService, appVersionService);
 
         assertThat(appDeploymentFacadeWithoutProviders.isDeploymentProviderAvailable(AppHostingTarget.VERCEL))
             .isFalse();
@@ -874,7 +373,7 @@ class AppDeploymentFacadeTest {
     @Test
     void testCancelWhoseRowGainedAProviderIdTellsTheProvider() {
         stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
+        stubVersion(APP_VERSION_ID, "release/1.2", "abc123");
 
         Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
 
@@ -906,7 +405,7 @@ class AppDeploymentFacadeTest {
     @Test
     void testCancelDecidesOnTheRowItWritesInOneServiceCall() {
         stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
+        stubVersion(APP_VERSION_ID, "release/1.2", "abc123");
 
         Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
 
@@ -922,134 +421,9 @@ class AppDeploymentFacadeTest {
     }
 
     @Test
-    void testDeployFailsTheQueuedRowWhenTheInstanceCannotBeReadAfterTheInsert() {
-        AppInstance appInstance = stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID))
-            .thenReturn(appInstance)
-            .thenThrow(new IllegalStateException("connection refused for " + PROVIDER_SECRET))
-            .thenReturn(appInstance);
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        AppDeployment storedAppDeployment = appDeployments.get(APP_DEPLOYMENT_ID);
-
-        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.FAILED);
-        assertThat(storedAppDeployment.getStatus()).isEqualTo(AppDeploymentStatus.FAILED);
-        assertThat(storedAppDeployment.getErrorMessage())
-            .isEqualTo("The deployment could not be started")
-            .doesNotContain(PROVIDER_SECRET);
-        assertThat(fakeAppDeploymentProvider.deployRequests).isEmpty();
-        assertThat(fakeAppDeploymentProvider.cancelAttempts).isZero();
-    }
-
-    @Test
-    void testDeployFailsTheQueuedRowWhenTheConnectionWasClearedAfterTheInsert() {
-        AppInstance appInstance = stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        AppInstance clearedAppInstance = new AppInstance();
-
-        clearedAppInstance.setId(APP_INSTANCE_ID);
-        clearedAppInstance.setAppId(APP_ID);
-        clearedAppInstance.setStatus(AppInstanceStatus.ACTIVE);
-        clearedAppInstance.setEnvironment(Environment.PRODUCTION);
-        clearedAppInstance.setHostingTarget(AppHostingTarget.VERCEL);
-
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID))
-            .thenReturn(appInstance)
-            .thenReturn(clearedAppInstance);
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        AppDeployment storedAppDeployment = appDeployments.get(APP_DEPLOYMENT_ID);
-
-        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.FAILED);
-        assertThat(storedAppDeployment.getErrorMessage())
-            .isEqualTo("The app instance has no deployment connection");
-        assertThat(fakeAppDeploymentProvider.deployRequests).isEmpty();
-    }
-
-    @Test
-    void testDeployFailsTheQueuedRowWhenTheHostingTargetHasNoProviderAfterTheInsert() {
-        AppInstance appInstance = stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        AppInstance selfHostedAppInstance = new AppInstance();
-
-        selfHostedAppInstance.setId(APP_INSTANCE_ID);
-        selfHostedAppInstance.setAppId(APP_ID);
-        selfHostedAppInstance.setStatus(AppInstanceStatus.ACTIVE);
-        selfHostedAppInstance.setEnvironment(Environment.PRODUCTION);
-        selfHostedAppInstance.setHostingTarget(AppHostingTarget.SELF_HOSTED);
-        selfHostedAppInstance.setDeploymentConnectionId(DEPLOYMENT_CONNECTION_ID);
-
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID))
-            .thenReturn(appInstance)
-            .thenReturn(selfHostedAppInstance);
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.FAILED);
-        assertThat(appDeployments.get(APP_DEPLOYMENT_ID)
-            .getErrorMessage()).isEqualTo("No deployment provider is available for the app instance's hosting target");
-        assertThat(fakeAppDeploymentProvider.deployRequests).isEmpty();
-    }
-
-    @Test
-    void testDeployFailsTheQueuedRowWhenTheInitiatedAuditCannotBePublished() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        doThrow(new IllegalStateException("audit store unavailable"))
-            .when(appAuditPublisher)
-            .publish(eq(AppAuditEvent.APP_DEPLOYMENT_INITIATED), anyLong(), any());
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.FAILED);
-        assertThat(appDeployments.get(APP_DEPLOYMENT_ID)
-            .getErrorMessage()).isEqualTo("The deployment could not be started");
-        assertThat(fakeAppDeploymentProvider.deployRequests).isEmpty();
-    }
-
-    @Test
-    void testDeployRethrowsWhenTheQueuedRowCannotBeMarkedFailed() {
-        AppInstance appInstance = stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-        stubDeploymentStore();
-
-        when(appInstanceService.getAppInstance(APP_INSTANCE_ID))
-            .thenReturn(appInstance)
-            .thenThrow(new IllegalStateException("instance gone"));
-
-        IllegalStateException databaseDown = new IllegalStateException("database down");
-
-        doThrow(databaseDown).when(appDeploymentService)
-            .updateStatus(anyLong(), eq(AppDeploymentStatus.FAILED), any(), any());
-
-        assertThatThrownBy(() -> appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID))
-            .isSameAs(databaseDown);
-        assertThat(fakeAppDeploymentProvider.deployRequests).isEmpty();
-    }
-
-    @Test
     void testCancelOfAQueuedRowWithoutAProviderIdDoesNotCallTheProvider() {
         stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
+        stubVersion(APP_VERSION_ID, "release/1.2", "abc123");
 
         Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
 
@@ -1067,72 +441,9 @@ class AppDeploymentFacadeTest {
     }
 
     @Test
-    void testRollbackCreatesNewRowForEarlierVersion() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(EARLIER_APP_VERSION_ID, "1.1", "release/1.1", "def456");
-
-        Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
-
-        AppDeployment earlierAppDeployment = appDeployment(APP_DEPLOYMENT_ID - 10);
-
-        earlierAppDeployment.setAppVersionId(EARLIER_APP_VERSION_ID);
-        earlierAppDeployment.setProvider(AppDeploymentProviderType.VERCEL);
-
-        appDeployments.put(earlierAppDeployment.getId(), earlierAppDeployment);
-
-        when(appDeploymentService.hasReadyAppDeployment(APP_INSTANCE_ID, EARLIER_APP_VERSION_ID)).thenReturn(true);
-
-        fakeAppDeploymentProvider.nextDeployment = new ProviderDeployment(
-            "dpl_2", AppDeploymentStatus.READY, "https://crm.vercel.app");
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.rollback(APP_INSTANCE_ID, EARLIER_APP_VERSION_ID);
-
-        ArgumentCaptor<AppDeployment> appDeploymentCaptor = ArgumentCaptor.forClass(AppDeployment.class);
-
-        verify(appDeploymentService).create(appDeploymentCaptor.capture());
-
-        AppDeployment rolledBackAppDeployment = appDeploymentCaptor.getValue();
-
-        assertThat(rolledBackAppDeployment.getId()).isEqualTo(APP_DEPLOYMENT_ID);
-        assertThat(rolledBackAppDeployment.getAppVersionId()).isEqualTo(EARLIER_APP_VERSION_ID);
-        Map<String, ?> metadata = rolledBackAppDeployment.getMetadata();
-
-        assertThat(metadata.get("rollback")).isEqualTo(true);
-        assertThat(appDeploymentDTO.id()).isEqualTo(APP_DEPLOYMENT_ID);
-        assertThat(appDeploymentDTO.appVersion()
-            .name()).isEqualTo("1.1");
-        assertThat(appDeploymentDTO.current()).isTrue();
-        assertThat(fakeAppDeploymentProvider.deployRequests)
-            .singleElement()
-            .satisfies(request -> assertThat(request.gitCommitSha()).isEqualTo("def456"));
-
-        verify(appDeploymentService, never()).updateStatus(
-            eq(earlierAppDeployment.getId()), any(), any(), any(), any());
-        verify(appInstanceService).updateCurrentAppDeployment(APP_INSTANCE_ID, APP_DEPLOYMENT_ID);
-    }
-
-    @Test
-    void testRollbackToAVersionNeverReadyOnTheInstanceIsRefused() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(EARLIER_APP_VERSION_ID, "1.1", "release/1.1", "def456");
-
-        when(appDeploymentService.hasReadyAppDeployment(APP_INSTANCE_ID, EARLIER_APP_VERSION_ID)).thenReturn(false);
-
-        assertThatThrownBy(() -> appDeploymentFacade.rollback(APP_INSTANCE_ID, EARLIER_APP_VERSION_ID))
-            .isInstanceOfSatisfying(
-                ConfigurationException.class,
-                exception -> assertThat(exception.getErrorKey())
-                    .isEqualTo(AppErrorType.APP_VERSION_NOT_FOUND.getErrorKey()));
-
-        assertThat(fakeAppDeploymentProvider.deployRequests).isEmpty();
-
-        verify(appDeploymentService, never()).create(any());
-    }
-
-    @Test
     void testCancelAsksTheProviderAndMarksTheDeploymentCanceled() {
         stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
+        stubVersion(APP_VERSION_ID, "release/1.2", "abc123");
 
         Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
 
@@ -1229,7 +540,7 @@ class AppDeploymentFacadeTest {
     @Test
     void testRecordDeploymentRunsInOneWritableTransaction() throws NoSuchMethodException {
         Method method = AppDeploymentFacadeImpl.class.getMethod(
-            "recordDeployment", long.class, String.class, String.class, String.class);
+            "recordDeployment", long.class, String.class, String.class);
 
         Transactional methodTransactional = method.getAnnotation(Transactional.class);
         Transactional classTransactional = AppDeploymentFacadeImpl.class.getAnnotation(Transactional.class);
@@ -1240,102 +551,98 @@ class AppDeploymentFacadeTest {
     }
 
     @Test
-    void testRecordCreatesVersionWhenNameIsNew() {
-        stubInstance(AppInstanceStatus.ACTIVE);
-
-        when(appVersionService.fetchAppVersion(APP_ID, "1.1")).thenReturn(Optional.empty());
-        when(appVersionService.create(any())).thenAnswer(invocation -> withId(invocation.getArgument(0)));
+    void testRecordTakesTheSameCommitInAnotherCase() {
+        stubInstance(true);
+        stubDeploymentVersion(COMMIT);
         stubDeploymentCreate();
 
         AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.recordDeployment(
-            APP_INSTANCE_ID, "1.1", URL, "abc123");
+            APP_INSTANCE_ID, COMMIT.toUpperCase(Locale.ROOT), URL);
 
-        ArgumentCaptor<AppVersion> appVersionCaptor = ArgumentCaptor.forClass(AppVersion.class);
-
-        verify(appVersionService).create(appVersionCaptor.capture());
-
-        AppVersion createdAppVersion = appVersionCaptor.getValue();
-
-        assertThat(createdAppVersion.getAppId()).isEqualTo(APP_ID);
-        assertThat(createdAppVersion.getName()).isEqualTo("1.1");
-        assertThat(createdAppVersion.getGitCommitSha()).isEqualTo("abc123");
-
-        AppVersionDTO appVersionDTO = appDeploymentDTO.appVersion();
-
-        assertThat(appVersionDTO.id()).isEqualTo(APP_VERSION_ID);
-        assertThat(appVersionDTO.name()).isEqualTo("1.1");
-    }
-
-    @Test
-    void testRecordReusesExistingVersionOfTheSameCommit() {
-        stubInstance(AppInstanceStatus.ACTIVE);
-
-        when(appVersionService.fetchAppVersion(APP_ID, "1.1"))
-            .thenReturn(Optional.of(appVersion("1.1", "ABC123")));
-        stubDeploymentCreate();
-
-        appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, "1.1", URL, "abc123");
+        assertThat(appDeploymentDTO.gitCommitSha()).isEqualTo(COMMIT);
 
         verify(appVersionService, never()).create(any());
         verify(appDeploymentService).create(any());
     }
 
-    @Test
-    void testRecordReusesExistingVersionWhenNoCommitIsGiven() {
-        stubInstance(AppInstanceStatus.ACTIVE);
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", " ", "\n", "abc123", "not a commit at all, but forty characters"
+    })
+    void testRecordRefusesACommitThatIsNotAFullHash(String gitCommitSha) {
+        assertErrorType(
+            () -> appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, gitCommitSha, URL),
+            AppErrorType.APP_COMMIT_INVALID);
 
-        when(appVersionService.fetchAppVersion(APP_ID, "1.1"))
-            .thenReturn(Optional.of(appVersion("1.1", "abc123")));
-        stubDeploymentCreate();
-
-        assertThat(appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, "1.1", URL, null)
-            .appVersion()
-            .gitCommitSha()).isEqualTo("abc123");
-
-        verify(appVersionService, never()).create(any());
+        verifyNoInteractions(appDeploymentService, appInstanceService);
     }
 
     @Test
-    void testRecordRefusesExistingVersionNameOfAnotherCommit() {
-        stubInstance(AppInstanceStatus.ACTIVE);
+    void testRecordWhenTheDeploymentsVersionHasNoSuchAppIsNotFound() {
+        stubInstance(true);
 
-        when(appVersionService.fetchAppVersion(APP_ID, "1.1"))
-            .thenReturn(Optional.of(appVersion("1.1", "abc123")));
+        when(appVersionService.fetchAppVersion(APP_ID, PROJECT_VERSION)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, "1.1", URL, "def456"))
-            .isInstanceOfSatisfying(
-                ConfigurationException.class,
-                exception -> assertThat(exception.getErrorKey())
-                    .isEqualTo(AppErrorType.APP_VERSION_COMMIT_MISMATCH.getErrorKey()));
+        assertErrorType(
+            () -> appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, COMMIT, URL),
+            AppErrorType.APP_VERSION_NOT_FOUND);
 
         verify(appDeploymentService, never()).create(any());
-        verify(appInstanceService, never()).updateCurrentAppDeployment(anyLong(), anyLong());
-        verifyNoInteractions(appAuditPublisher);
     }
 
     @Test
-    void testRecordRefusesExistingVersionWithoutCommitWhenACommitIsGiven() {
-        stubInstance(AppInstanceStatus.ACTIVE);
+    void testRecordLocksTheAppBeforeItReadsTheVersion() {
+        stubInstance(true);
+        stubDeploymentVersion(COMMIT);
+        stubDeploymentCreate();
 
-        when(appVersionService.fetchAppVersion(APP_ID, "1.1")).thenReturn(Optional.of(appVersion("1.1", null)));
+        appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, COMMIT, URL);
 
-        assertThatThrownBy(() -> appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, "1.1", URL, "def456"))
-            .isInstanceOfSatisfying(
-                ConfigurationException.class,
-                exception -> assertThat(exception.getErrorKey())
-                    .isEqualTo(AppErrorType.APP_VERSION_COMMIT_MISMATCH.getErrorKey()));
+        InOrder lockOrder = inOrder(appService, appVersionService);
+
+        lockOrder.verify(appService)
+            .lockApp(APP_ID);
+        lockOrder.verify(appVersionService)
+            .fetchAppVersion(APP_ID, PROJECT_VERSION);
+    }
+
+    @Test
+    void testRecordOfAnotherCommitThanTheVersionsKeepsTheAppRunningAndMarksTheDifference() {
+        stubInstance(true);
+        stubDeploymentVersion(COMMIT);
+        stubDeploymentCreate();
+
+        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, OTHER_COMMIT, URL);
+
+        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.READY);
+        assertThat(appDeploymentDTO.current()).isTrue();
+        assertThat(appDeploymentDTO.gitCommitSha()).isEqualTo(OTHER_COMMIT);
+        assertThat(appDeploymentDTO.appVersion()
+            .gitCommitSha()).isEqualTo(COMMIT);
+
+        verify(appInstanceService).updateCurrentAppDeployment(APP_INSTANCE_ID, APP_DEPLOYMENT_ID);
+    }
+
+    @Test
+    void testRecordForAVersionWithoutACommitMarksTheDifference() {
+        stubInstance(true);
+        stubDeploymentVersion(null);
+        stubDeploymentCreate();
+
+        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, OTHER_COMMIT, URL);
+
+        assertThat(appDeploymentDTO.gitCommitSha()).isEqualTo(OTHER_COMMIT);
+        assertThat(appDeploymentDTO.appVersion()
+            .gitCommitSha()).isNull();
     }
 
     @Test
     void testRecordSetsCurrentDeployment() {
-        stubInstance(AppInstanceStatus.ACTIVE);
-
-        when(appVersionService.fetchAppVersion(APP_ID, "1.1"))
-            .thenReturn(Optional.of(appVersion("1.1", "abc123")));
+        stubInstance(true);
+        stubDeploymentVersion(COMMIT);
         stubDeploymentCreate();
 
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.recordDeployment(
-            APP_INSTANCE_ID, "1.1", URL, "abc123");
+        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, COMMIT, URL);
 
         ArgumentCaptor<AppDeployment> appDeploymentCaptor = ArgumentCaptor.forClass(AppDeployment.class);
 
@@ -1345,6 +652,7 @@ class AppDeploymentFacadeTest {
 
         assertThat(recorded.getAppInstanceId()).isEqualTo(APP_INSTANCE_ID);
         assertThat(recorded.getAppVersionId()).isEqualTo(APP_VERSION_ID);
+        assertThat(recorded.getGitCommitSha()).isEqualTo(COMMIT);
         assertThat(recorded.getProvider()).isEqualTo(AppDeploymentProviderType.EXTERNAL);
         assertThat(recorded.getStatus()).isEqualTo(AppDeploymentStatus.READY);
         assertThat(recorded.getUrl()).isEqualTo(URL);
@@ -1359,79 +667,80 @@ class AppDeploymentFacadeTest {
 
     @Test
     void testRecordPublishesDeploymentCompleted() {
-        stubInstance(AppInstanceStatus.ACTIVE);
-
-        when(appVersionService.fetchAppVersion(APP_ID, "1.1"))
-            .thenReturn(Optional.of(appVersion("1.1", "abc123")));
+        stubInstance(true);
+        stubDeploymentVersion(COMMIT);
         stubDeploymentCreate();
 
-        appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, "1.1", URL, "abc123");
+        appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, COMMIT, URL);
 
         verify(appAuditPublisher).publish(
             AppAuditEvent.APP_DEPLOYMENT_COMPLETED, APP_ID,
             Map.of(
                 "appInstanceId", APP_INSTANCE_ID, "appDeploymentId", APP_DEPLOYMENT_ID, "appVersionId",
-                APP_VERSION_ID, "versionName", "1.1", "provider", "EXTERNAL"));
+                APP_VERSION_ID, "projectVersion", PROJECT_VERSION, "provider", "EXTERNAL"));
     }
 
     @Test
     void testRecordCountsAnExternalReadyDeploymentOnce() {
-        stubInstance(AppInstanceStatus.ACTIVE);
-
-        when(appVersionService.fetchAppVersion(APP_ID, "1.1"))
-            .thenReturn(Optional.of(appVersion("1.1", "abc123")));
+        stubInstance(true);
+        stubDeploymentVersion(COMMIT);
         stubDeploymentCreate();
 
-        appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, "1.1", URL, "abc123");
+        appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, COMMIT, URL);
 
         assertThat(deploymentCount("EXTERNAL", "READY")).isEqualTo(1.0);
         assertThat(totalDeploymentCount()).isEqualTo(1.0);
     }
 
     @Test
-    void testDeployCountsTheProviderAnswerOnce() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-        stubDeploymentStore();
+    void testRetryQueuesTheVersionTheDeploymentIsOnNow() {
+        AppInstance appInstance = stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
+        AppVersion appVersion = stubDeploymentVersion(COMMIT);
+        AppDeployment queued = appDeployment(APP_DEPLOYMENT_ID);
 
-        fakeAppDeploymentProvider.nextDeployment = new ProviderDeployment(
-            "dpl_1", AppDeploymentStatus.READY, "https://crm.vercel.app");
+        queued.setStatus(AppDeploymentStatus.QUEUED);
 
-        appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
+        when(appReleaseQueue.queue(appInstance, appVersion)).thenReturn(queued);
 
-        assertThat(deploymentCount("VERCEL", "READY")).isEqualTo(1.0);
-        assertThat(totalDeploymentCount()).isEqualTo(1.0);
+        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.retry(APP_INSTANCE_ID);
+
+        assertThat(appDeploymentDTO.status()).isEqualTo(AppDeploymentStatus.QUEUED);
+        assertThat(appDeploymentDTO.appVersion()
+            .projectVersion()).isEqualTo(PROJECT_VERSION);
+
+        InOrder lockOrder = inOrder(appService, appInstanceService, appReleaseQueue);
+
+        lockOrder.verify(appService)
+            .lockApp(APP_ID);
+        lockOrder.verify(appInstanceService)
+            .lockAppInstance(APP_INSTANCE_ID);
+        lockOrder.verify(appReleaseQueue)
+            .queue(appInstance, appVersion);
     }
 
     @Test
-    void testDeployThatIsStillBuildingCountsNothing() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-        stubDeploymentStore();
+    void testRetryOfAnAppWithoutADeploymentConnectionIsRefused() {
+        stubDeployableInstance(AppHostingTarget.VERCEL, null);
 
-        appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
+        assertErrorType(
+            () -> appDeploymentFacade.retry(APP_INSTANCE_ID), AppErrorType.APP_DEPLOYMENT_PROVIDER_UNAVAILABLE);
 
-        assertThat(totalDeploymentCount()).isZero();
+        verifyNoInteractions(appReleaseQueue);
     }
 
     @Test
-    void testDeployThatFailsAtTheProviderCountsFailedOnce() {
-        stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
-        stubDeploymentStore();
+    void testRetryOfAByteChefAppIsRefused() {
+        stubDeployableInstance(AppHostingTarget.BYTECHEF, null);
 
-        fakeAppDeploymentProvider.deployFailure = new IllegalStateException("provider unavailable");
+        assertByteChefHostingNotAllowed(() -> appDeploymentFacade.retry(APP_INSTANCE_ID));
 
-        appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID);
-
-        assertThat(deploymentCount("VERCEL", "FAILED")).isEqualTo(1.0);
-        assertThat(totalDeploymentCount()).isEqualTo(1.0);
+        verifyNoInteractions(appReleaseQueue);
     }
 
     @Test
     void testCancelCountsCanceledOnce() {
         stubDeployableInstance(AppHostingTarget.VERCEL, DEPLOYMENT_CONNECTION_ID);
-        stubVersion(APP_VERSION_ID, "1.2", "release/1.2", "abc123");
+        stubVersion(APP_VERSION_ID, "release/1.2", "abc123");
 
         Map<Long, AppDeployment> appDeployments = stubDeploymentStore();
 
@@ -1444,44 +753,36 @@ class AppDeploymentFacadeTest {
     }
 
     @Test
-    void testRecordOnTerminatedInstanceIsRefused() {
-        stubInstance(AppInstanceStatus.TERMINATED);
+    void testRecordOnThePreviewIsRefused() {
+        AppInstance preview = stubInstance(true);
 
-        assertThatThrownBy(() -> appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, "1.1", URL, "abc123"))
+        preview.setProjectDeploymentId(null);
+
+        assertThatThrownBy(() -> appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, COMMIT, URL))
             .isInstanceOfSatisfying(
                 ConfigurationException.class,
                 exception -> assertThat(exception.getErrorKey())
-                    .isEqualTo(AppErrorType.APP_INSTANCE_TERMINATED.getErrorKey()));
+                    .isEqualTo(AppErrorType.APP_PREVIEW_NOT_SUPPORTED.getErrorKey()));
 
         verifyNoInteractions(appVersionService, appDeploymentService, appAuditPublisher);
     }
 
     @ParameterizedTest
-    @EnumSource(value = AppInstanceStatus.class, names = {
-        "ACTIVE", "SUSPENDED"
+    @ValueSource(booleans = {
+        true, false
     })
-    void testRecordOnActiveOrSuspendedInstanceIsAllowed(AppInstanceStatus status) {
-        stubInstance(status);
-
-        when(appVersionService.fetchAppVersion(APP_ID, "1.1"))
-            .thenReturn(Optional.of(appVersion("1.1", "abc123")));
+    void testRecordOnAnAppThatIsOnOrOffIsAllowed(boolean enabled) {
+        stubInstance(enabled);
+        stubDeploymentVersion(COMMIT);
         stubDeploymentCreate();
 
-        assertThat(appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, "1.1", URL, "abc123")
+        assertThat(appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, COMMIT, URL)
             .id()).isEqualTo(APP_DEPLOYMENT_ID);
     }
 
     @Test
-    void testRecordRefusesBlankVersionName() {
-        assertThatThrownBy(() -> appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, " ", URL, "abc123"))
-            .isInstanceOf(IllegalArgumentException.class);
-
-        verifyNoInteractions(appDeploymentService, appAuditPublisher);
-    }
-
-    @Test
-    void testGetDeploymentsOfTerminatedInstanceListsHistoryAndMarksCurrent() {
-        AppInstance appInstance = stubInstance(AppInstanceStatus.TERMINATED);
+    void testGetDeploymentsOfAnAppThatIsOffListsHistoryAndMarksCurrent() {
+        AppInstance appInstance = stubInstance(false);
 
         appInstance.setCurrentAppDeploymentId(APP_DEPLOYMENT_ID);
 
@@ -1490,66 +791,13 @@ class AppDeploymentFacadeTest {
 
         when(appDeploymentService.getAppDeployments(APP_INSTANCE_ID, 50)).thenReturn(List.of(newer, older));
         when(appVersionService.getAppVersionsByIds(List.of(APP_VERSION_ID)))
-            .thenReturn(List.of(appVersion("1.1", "abc123")));
+            .thenReturn(List.of(appVersion("abc123")));
 
         assertThat(appDeploymentFacade.getDeployments(APP_INSTANCE_ID, 50))
             .extracting(AppDeploymentDTO::id, AppDeploymentDTO::current)
             .containsExactly(
                 tuple(APP_DEPLOYMENT_ID, true),
                 tuple(APP_DEPLOYMENT_ID - 1, false));
-    }
-
-    @Test
-    void testGetVersionsMapsTheAppsVersions() {
-        when(appVersionService.getAppVersions(APP_ID, 50)).thenReturn(List.of(appVersion("1.1", "abc123")));
-
-        assertThat(appDeploymentFacade.getVersions(APP_ID, 50))
-            .singleElement()
-            .satisfies(appVersionDTO -> {
-                assertThat(appVersionDTO.appId()).isEqualTo(APP_ID);
-                assertThat(appVersionDTO.name()).isEqualTo("1.1");
-                assertThat(appVersionDTO.gitCommitSha()).isEqualTo("abc123");
-            });
-    }
-
-    @Test
-    void testGetVersionsForInstanceListsTheVersionsOfTheInstancesApp() {
-        stubInstance(AppInstanceStatus.ACTIVE);
-
-        when(appVersionService.getAppVersions(APP_ID, 50)).thenReturn(List.of(appVersion("1.1", "abc123")));
-
-        assertThat(appDeploymentFacade.getVersionsForInstance(APP_INSTANCE_ID, 50))
-            .singleElement()
-            .satisfies(appVersionDTO -> {
-                assertThat(appVersionDTO.appId()).isEqualTo(APP_ID);
-                assertThat(appVersionDTO.name()).isEqualTo("1.1");
-            });
-    }
-
-    @Test
-    void testGetVersionsForInstanceRefusesALimitOutsideOneToTwoHundred() {
-        assertThatThrownBy(() -> appDeploymentFacade.getVersionsForInstance(APP_INSTANCE_ID, 0))
-            .isInstanceOfSatisfying(
-                ConfigurationException.class,
-                configurationException -> assertThat(configurationException.getErrorKey())
-                    .isEqualTo(AppErrorType.APP_LIST_LIMIT_INVALID.getErrorKey()));
-
-        verify(appVersionService, never()).getAppVersions(anyLong(), anyInt());
-    }
-
-    @Test
-    void testFetchVersionForInstanceFindsTheVersionOfTheInstancesAppByItsTrimmedName() {
-        stubInstance(AppInstanceStatus.ACTIVE);
-
-        AppVersion appVersion = appVersion("1.2", "abc123");
-
-        appVersion.setId(APP_VERSION_ID);
-
-        when(appVersionService.fetchAppVersion(APP_ID, "1.2")).thenReturn(Optional.of(appVersion));
-
-        assertThat(appDeploymentFacade.fetchVersionForInstance(APP_INSTANCE_ID, " 1.2\n"))
-            .map(AppVersionDTO::id)
-            .contains(APP_VERSION_ID);
     }
 
     @Test
@@ -1563,16 +811,13 @@ class AppDeploymentFacadeTest {
         1, 7, 200
     })
     void testListsPassTheLimitToTheService(int limit) {
-        stubInstance(AppInstanceStatus.ACTIVE);
+        stubInstance(true);
 
         when(appDeploymentService.getAppDeployments(APP_INSTANCE_ID, limit)).thenReturn(List.of());
-        when(appVersionService.getAppVersions(APP_ID, limit)).thenReturn(List.of());
 
         assertThat(appDeploymentFacade.getDeployments(APP_INSTANCE_ID, limit)).isEmpty();
-        assertThat(appDeploymentFacade.getVersions(APP_ID, limit)).isEmpty();
 
         verify(appDeploymentService).getAppDeployments(APP_INSTANCE_ID, limit);
-        verify(appVersionService).getAppVersions(APP_ID, limit);
     }
 
     @ParameterizedTest
@@ -1585,31 +830,26 @@ class AppDeploymentFacadeTest {
                 ConfigurationException.class,
                 configurationException -> assertThat(configurationException.getErrorKey())
                     .isEqualTo(AppErrorType.APP_LIST_LIMIT_INVALID.getErrorKey()));
-        assertThatThrownBy(() -> appDeploymentFacade.getVersions(APP_ID, limit))
-            .isInstanceOfSatisfying(
-                ConfigurationException.class,
-                configurationException -> assertThat(configurationException.getErrorKey())
-                    .isEqualTo(AppErrorType.APP_LIST_LIMIT_INVALID.getErrorKey()));
 
         verifyNoInteractions(appInstanceService, appDeploymentService, appVersionService);
     }
 
     @Test
     void testGetCurrentDeploymentReadsOnlyTheCurrentDeploymentAndItsVersion() {
-        AppInstance appInstance = stubInstance(AppInstanceStatus.ACTIVE);
+        AppInstance appInstance = stubInstance(true);
 
         appInstance.setCurrentAppDeploymentId(APP_DEPLOYMENT_ID);
 
         when(appDeploymentService.getAppDeployment(APP_DEPLOYMENT_ID)).thenReturn(appDeployment(APP_DEPLOYMENT_ID));
-        when(appVersionService.getAppVersion(APP_VERSION_ID)).thenReturn(appVersion("1.1", "abc123"));
+        when(appVersionService.getAppVersion(APP_VERSION_ID)).thenReturn(appVersion("abc123"));
 
         assertThat(appDeploymentFacade.getCurrentDeployment(APP_INSTANCE_ID))
             .hasValueSatisfying(appDeploymentDTO -> {
                 assertThat(appDeploymentDTO.id()).isEqualTo(APP_DEPLOYMENT_ID);
                 assertThat(appDeploymentDTO.current()).isTrue();
                 assertThat(appDeploymentDTO.appVersion())
-                    .extracting(AppVersionDTO::name)
-                    .isEqualTo("1.1");
+                    .extracting(AppVersionDTO::projectVersion)
+                    .isEqualTo(PROJECT_VERSION);
             });
 
         verify(appDeploymentService, never()).getAppDeployments(anyLong(), anyInt());
@@ -1618,7 +858,7 @@ class AppDeploymentFacadeTest {
 
     @Test
     void testGetCurrentDeploymentOfAnInstanceNeverDeployedIsEmptyWithoutADeploymentRead() {
-        stubInstance(AppInstanceStatus.ACTIVE);
+        stubInstance(true);
 
         assertThat(appDeploymentFacade.getCurrentDeployment(APP_INSTANCE_ID)).isEmpty();
 
@@ -1626,56 +866,8 @@ class AppDeploymentFacadeTest {
     }
 
     @Test
-    void testCreateVersionTrimsTheName() {
-        when(appService.getApp(APP_ID)).thenReturn(new App());
-        when(appVersionService.create(any())).thenAnswer(invocation -> withId(invocation.getArgument(0)));
-
-        AppVersionDTO appVersionDTO = appDeploymentFacade.createVersion(APP_ID, " 2.0\n", null, null, null);
-
-        assertThat(appVersionDTO.name()).isEqualTo("2.0");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-        "1.\u00001", "1.\n1", "1.\r1", "1.\t1", "1.\u001b[0m", "1.\u007f1"
-    })
-    void testCreateVersionRefusesANameWithControlCharacters(String name) {
-        assertThatThrownBy(() -> appDeploymentFacade.createVersion(APP_ID, name, null, null, null))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("control characters");
-
-        verifyNoInteractions(appService, appVersionService);
-    }
-
-    @Test
-    void testRecordTrimsTheVersionNameBeforeLookingItUp() {
-        stubInstance(AppInstanceStatus.ACTIVE);
-
-        when(appVersionService.fetchAppVersion(APP_ID, "1.1")).thenReturn(Optional.of(appVersion("1.1", "abc123")));
-        stubDeploymentCreate();
-
-        assertThat(appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, " 1.1 ", URL, "abc123")
-            .appVersion()
-            .name()).isEqualTo("1.1");
-
-        verify(appVersionService, never()).create(any());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-        "1.\u00001", "1.\n1", "1.\r1", "1.\t1", "1.\u001b[0m", "1.\u007f1"
-    })
-    void testRecordRefusesAVersionNameWithControlCharacters(String name) {
-        assertThatThrownBy(() -> appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, name, URL, "abc123"))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("control characters");
-
-        verifyNoInteractions(appDeploymentService, appVersionService, appAuditPublisher);
-    }
-
-    @Test
     void testGetCurrentDeploymentOfADeploymentOfAnotherInstanceIsEmpty() {
-        AppInstance appInstance = stubInstance(AppInstanceStatus.ACTIVE);
+        AppInstance appInstance = stubInstance(true);
 
         appInstance.setCurrentAppDeploymentId(APP_DEPLOYMENT_ID);
 
@@ -1690,117 +882,16 @@ class AppDeploymentFacadeTest {
         verifyNoInteractions(appVersionService);
     }
 
-    @Test
-    void testCreateVersionStoresTheGivenFieldsOnTheApp() {
-        when(appService.getApp(APP_ID)).thenReturn(new App());
-        when(appVersionService.create(any())).thenAnswer(invocation -> withId(invocation.getArgument(0)));
-
-        AppVersionDTO appVersionDTO = appDeploymentFacade.createVersion(
-            APP_ID, "2.0", "release/2.0", "fff000", "Second release");
-
-        assertThat(appVersionDTO.id()).isEqualTo(APP_VERSION_ID);
-        assertThat(appVersionDTO.appId()).isEqualTo(APP_ID);
-        assertThat(appVersionDTO.name()).isEqualTo("2.0");
-        assertThat(appVersionDTO.gitRef()).isEqualTo("release/2.0");
-        assertThat(appVersionDTO.gitCommitSha()).isEqualTo("fff000");
-        assertThat(appVersionDTO.description()).isEqualTo("Second release");
-
-        verifyNoInteractions(appAuditPublisher);
-    }
-
-    @Test
-    void testCreateVersionOfUnknownAppIsNotFound() {
-        when(appService.getApp(APP_ID))
-            .thenThrow(new ConfigurationException("App 1 not found", AppErrorType.APP_NOT_FOUND));
-
-        assertThatThrownBy(() -> appDeploymentFacade.createVersion(APP_ID, "2.0", null, null, null))
-            .isInstanceOf(ConfigurationException.class);
-
-        verify(appVersionService, never()).create(any());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-        "", " ", "\t\n"
-    })
-    void testCreateVersionTreatsBlankOptionalFieldsAsAbsent(String blank) {
-        when(appService.getApp(APP_ID)).thenReturn(new App());
-        when(appVersionService.create(any())).thenAnswer(invocation -> withId(invocation.getArgument(0)));
-
-        AppVersionDTO appVersionDTO = appDeploymentFacade.createVersion(APP_ID, "2.0", blank, blank, blank);
-
-        assertThat(appVersionDTO.gitRef()).isNull();
-        assertThat(appVersionDTO.gitCommitSha()).isNull();
-        assertThat(appVersionDTO.description()).isNull();
-    }
-
-    @Test
-    void testCreateVersionTrimsTheCommitAndTheRef() {
-        when(appService.getApp(APP_ID)).thenReturn(new App());
-        when(appVersionService.create(any())).thenAnswer(invocation -> withId(invocation.getArgument(0)));
-
-        AppVersionDTO appVersionDTO = appDeploymentFacade.createVersion(
-            APP_ID, "2.0", " release/2.0\n", "fff000\n", "Second release");
-
-        assertThat(appVersionDTO.gitRef()).isEqualTo("release/2.0");
-        assertThat(appVersionDTO.gitCommitSha()).isEqualTo("fff000");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-        "", " ", "\n"
-    })
-    void testRecordTreatsABlankCommitAsAbsentAndReusesTheExistingVersion(String blank) {
-        stubInstance(AppInstanceStatus.ACTIVE);
-
-        when(appVersionService.fetchAppVersion(APP_ID, "1.1"))
-            .thenReturn(Optional.of(appVersion("1.1", "abc123")));
-        stubDeploymentCreate();
-
-        AppDeploymentDTO appDeploymentDTO = appDeploymentFacade.recordDeployment(
-            APP_INSTANCE_ID, "1.1", URL, blank);
-
-        assertThat(appDeploymentDTO.appVersion()
-            .gitCommitSha()).isEqualTo("abc123");
-
-        verify(appVersionService, never()).create(any());
-    }
-
-    @Test
-    void testRecordStoresNoCommitForANewVersionWhenTheCommitIsBlank() {
-        stubInstance(AppInstanceStatus.ACTIVE);
-
-        when(appVersionService.fetchAppVersion(APP_ID, "1.1")).thenReturn(Optional.empty());
-        when(appVersionService.create(any())).thenAnswer(invocation -> withId(invocation.getArgument(0)));
-        stubDeploymentCreate();
-
-        appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, "1.1", " ", " ");
-
-        ArgumentCaptor<AppVersion> appVersionCaptor = ArgumentCaptor.forClass(AppVersion.class);
-        ArgumentCaptor<AppDeployment> appDeploymentCaptor = ArgumentCaptor.forClass(AppDeployment.class);
-
-        verify(appVersionService).create(appVersionCaptor.capture());
-        verify(appDeploymentService).create(appDeploymentCaptor.capture());
-
-        AppVersion createdAppVersion = appVersionCaptor.getValue();
-        AppDeployment recordedAppDeployment = appDeploymentCaptor.getValue();
-
-        assertThat(createdAppVersion.getGitCommitSha()).isNull();
-        assertThat(recordedAppDeployment.getUrl()).isNull();
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {
         "https://crm.example.com", "http://localhost:3000/path?query=1", "HTTPS://CRM.EXAMPLE.COM"
     })
     void testRecordAcceptsAnHttpOrHttpsUrl(String url) {
-        stubInstance(AppInstanceStatus.ACTIVE);
-
-        when(appVersionService.fetchAppVersion(APP_ID, "1.1"))
-            .thenReturn(Optional.of(appVersion("1.1", "abc123")));
+        stubInstance(true);
+        stubDeploymentVersion(COMMIT);
         stubDeploymentCreate();
 
-        assertThat(appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, "1.1", url, null)
+        assertThat(appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, COMMIT, url)
             .url()).isEqualTo(url);
     }
 
@@ -1811,7 +902,7 @@ class AppDeploymentFacadeTest {
         "mailto:someone@example.com"
     })
     void testRecordRefusesAUrlThatIsNotHttpOrHttps(String url) {
-        assertThatThrownBy(() -> appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, "1.1", url, "abc123"))
+        assertThatThrownBy(() -> appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, COMMIT, url))
             .isInstanceOfSatisfying(
                 ConfigurationException.class,
                 exception -> assertThat(exception.getErrorKey())
@@ -1846,12 +937,15 @@ class AppDeploymentFacadeTest {
         return objectProvider;
     }
 
-    private AppInstance stubInstance(AppInstanceStatus status) {
+    private AppInstance stubInstance(boolean enabled) {
         AppInstance appInstance = new AppInstance();
 
         appInstance.setId(APP_INSTANCE_ID);
         appInstance.setAppId(APP_ID);
-        appInstance.setStatus(status);
+        appInstance.setEnabled(enabled);
+        appInstance.setInVersion(true);
+        appInstance.setProjectDeploymentId(90L);
+        appInstance.setProjectVersion(PROJECT_VERSION);
 
         when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
 
@@ -1861,7 +955,7 @@ class AppDeploymentFacadeTest {
     private AppInstance stubDeployableInstance(
         AppHostingTarget hostingTarget, @Nullable Long deploymentConnectionId) {
 
-        AppInstance appInstance = stubInstance(AppInstanceStatus.ACTIVE);
+        AppInstance appInstance = stubInstance(true);
 
         appInstance.setEnvironment(Environment.PRODUCTION);
         appInstance.setHostingTarget(hostingTarget);
@@ -1872,15 +966,23 @@ class AppDeploymentFacadeTest {
     }
 
     private AppVersion stubVersion(
-        long appVersionId, String name, @Nullable String gitRef, @Nullable String gitCommitSha) {
+        long appVersionId, @Nullable String gitRef, @Nullable String gitCommitSha) {
 
-        AppVersion appVersion = appVersion(name, gitCommitSha);
+        AppVersion appVersion = appVersion(gitCommitSha);
 
         appVersion.setId(appVersionId);
         appVersion.setGitRef(gitRef);
 
         lenient().when(appVersionService.getAppVersion(appVersionId))
             .thenReturn(appVersion);
+
+        return appVersion;
+    }
+
+    private AppVersion stubDeploymentVersion(@Nullable String gitCommitSha) {
+        AppVersion appVersion = appVersion(gitCommitSha);
+
+        when(appVersionService.fetchAppVersion(APP_ID, PROJECT_VERSION)).thenReturn(Optional.of(appVersion));
 
         return appVersion;
     }
@@ -1998,21 +1100,14 @@ class AppDeploymentFacadeTest {
         return appDeployment;
     }
 
-    private static AppVersion appVersion(String name, String gitCommitSha) {
+    private static AppVersion appVersion(@Nullable String gitCommitSha) {
         AppVersion appVersion = new AppVersion();
 
         appVersion.setId(APP_VERSION_ID);
         appVersion.setAppId(APP_ID);
-        appVersion.setName(name);
+        appVersion.setProjectVersion(PROJECT_VERSION);
         appVersion.setGitCommitSha(gitCommitSha);
-        appVersion.setCreatedBy("editor");
-        appVersion.setCreatedDate(Instant.now());
-
-        return appVersion;
-    }
-
-    private static AppVersion withId(AppVersion appVersion) {
-        appVersion.setId(APP_VERSION_ID);
+        appVersion.setNeeds(AppNeeds.empty());
         appVersion.setCreatedBy("editor");
         appVersion.setCreatedDate(Instant.now());
 
@@ -2023,14 +1118,10 @@ class AppDeploymentFacadeTest {
 
         private final AppHostingTarget hostingTarget;
         private final List<ProviderDeploymentRef> canceledRefs = new ArrayList<>();
-        private final List<ProviderDeploymentRequest> deployRequests = new ArrayList<>();
         private @Nullable RuntimeException cancelFailure;
         private int cancelAttempts;
-        private @Nullable RuntimeException deployFailure;
-        private @Nullable Runnable duringDeploy;
         private ProviderDeployment nextDeployment = new ProviderDeployment(
             "dpl_1", AppDeploymentStatus.BUILDING, null);
-        private @Nullable AppDeploymentStatus queuedStatusAtDeploy;
 
         private FakeAppDeploymentProvider(AppHostingTarget hostingTarget) {
             this.hostingTarget = hostingTarget;
@@ -2048,21 +1139,7 @@ class AppDeploymentFacadeTest {
 
         @Override
         public ProviderDeployment deploy(ProviderDeploymentRequest request) {
-            deployRequests.add(request);
-
-            AppDeployment appDeployment = appDeploymentService.getAppDeployment(APP_DEPLOYMENT_ID);
-
-            queuedStatusAtDeploy = appDeployment.getStatus();
-
-            if (duringDeploy != null) {
-                duringDeploy.run();
-            }
-
-            if (deployFailure != null) {
-                throw deployFailure;
-            }
-
-            return nextDeployment;
+            throw new UnsupportedOperationException();
         }
 
         @Override
@@ -2088,6 +1165,22 @@ class AppDeploymentFacadeTest {
                 ConfigurationException.class,
                 exception -> assertThat(exception.getErrorKey())
                     .isEqualTo(AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED.getErrorKey()));
+    }
+
+    private static void assertErrorType(ThrowingCallable throwingCallable, AppErrorType appErrorType) {
+        assertThatThrownBy(throwingCallable).isInstanceOfSatisfying(
+            ConfigurationException.class,
+            exception -> assertThat(AppErrorType.nameOf(exception.getErrorKey()))
+                .isEqualTo(AppErrorType.nameOf(appErrorType.getErrorKey())));
+    }
+
+    private static App newApp(AppKind appKind) {
+        App app = new App();
+
+        app.setId(APP_ID);
+        app.setKind(appKind);
+
+        return app;
     }
 
     private static String guardOf(String methodName, Class<?>... parameterTypes) throws NoSuchMethodException {

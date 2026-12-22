@@ -197,6 +197,12 @@ public class AppInstanceClients {
     private static ClientRegistrationRequest toClientRegistrationRequest(AppInstance appInstance, String appName) {
         String url = appInstance.getUrl();
 
+        if (url == null && appInstance.isPreview()) {
+            return new ClientRegistrationRequest(
+                getClientId(appInstance), toClientName(appName, appInstance.getName()), DEVELOPMENT_REDIRECT_URIS,
+                SCOPES, false);
+        }
+
         if (url == null) {
             throw new IllegalStateException("App instance %s has no url".formatted(appInstance.getId()));
         }

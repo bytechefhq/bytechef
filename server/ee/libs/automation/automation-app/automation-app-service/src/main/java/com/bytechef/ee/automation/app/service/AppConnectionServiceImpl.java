@@ -9,12 +9,13 @@ package com.bytechef.ee.automation.app.service;
 
 import com.bytechef.automation.configuration.domain.WorkspaceConnection;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.AppConnection;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.repository.AppConnectionRepository;
-import com.bytechef.ee.automation.app.util.AppBindingKeys;
-import com.bytechef.exception.ConfigurationException;
+import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.domain.Connection;
@@ -27,7 +28,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
-import org.apache.commons.lang3.Validate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,8 +40,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 @ConditionalOnEEVersion
 public class AppConnectionServiceImpl implements AppConnectionService {
-
-    private static final Set<String> PROXY_METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD");
 
     private final AppConnectionRepository appConnectionRepository;
     private final ConnectionService connectionService;
@@ -58,46 +56,17 @@ public class AppConnectionServiceImpl implements AppConnectionService {
     }
 
     @Override
-    public AppConnection bind(
-        AppInstance appInstance, String bindingKey, long connectionId, List<String> actionNames, List<String> toolNames,
-        boolean proxyEnabled, List<String> proxyAllowedMethods) {
+    public AppConnection confirm(long appInstanceId, String bindingKey, ConnectionNeed need, long connectionId) {
+        String needHash = AppNeedRules.hash(need);
 
-        if (!AppBindingKeys.isValidKey(bindingKey)) {
-            throw new ConfigurationException(
-                "Binding key must match " + AppBindingKeys.keyPattern(), AppErrorType.APP_BINDING_KEY_INVALID);
-        }
-
-        long appInstanceId = appInstance.getId();
-
-        checkFlatKeyUnique(appInstanceId, bindingKey);
-
-        Connection connection = connectionService.getConnection(connectionId);
-
-        if (!isBindable(appInstance, connection, getWorkspaceConnectionIds(appInstance))) {
-            throw new ConfigurationException(
-                "Connection %s cannot be bound to app instance %s: it must be an automation connection in the instance's workspace and environment"
-                    .formatted(connection.getId(), appInstance.getId()),
-                AppErrorType.APP_CONNECTION_NOT_BINDABLE);
-        }
-
-        List<String> methods = proxyAllowedMethods.stream()
-            .map(String::toUpperCase)
-            .toList();
-
-        for (String method : methods) {
-            Validate.isTrue(PROXY_METHODS.contains(method), "Unsupported proxy method: %s", method);
-        }
-
-        AppConnection appConnection =
-            appConnectionRepository.findByAppInstanceIdAndBindingKey(appInstanceId, bindingKey)
-                .orElseGet(AppConnection::new);
+        AppConnection appConnection = appConnectionRepository
+            .findByAppInstanceIdAndBindingKeyAndNeedHash(appInstanceId, bindingKey, needHash)
+            .orElseGet(AppConnection::new);
 
         appConnection.setAppInstanceId(appInstanceId);
         appConnection.setBindingKey(bindingKey);
         appConnection.setConnectionId(connectionId);
-        appConnection.setOperations(actionNames, toolNames);
-        appConnection.setProxyEnabled(proxyEnabled);
-        appConnection.setProxyAllowedMethodList(proxyEnabled ? methods : List.of());
+        appConnection.setNeed(JsonUtils.write(need), needHash);
 
         return appConnectionRepository.save(appConnection);
     }
@@ -105,7 +74,10 @@ public class AppConnectionServiceImpl implements AppConnectionService {
     @Override
     @Transactional(readOnly = true)
     public Optional<AppConnection> fetchBinding(long appInstanceId, String bindingKey) {
-        return appConnectionRepository.findByAppInstanceIdAndBindingKey(appInstanceId, bindingKey);
+        List<AppConnection> appConnections = appConnectionRepository.findAllByAppInstanceIdAndBindingKeyOrderById(
+            appInstanceId, bindingKey);
+
+        return appConnections.isEmpty() ? Optional.empty() : Optional.of(appConnections.getLast());
     }
 
     @Override
@@ -125,14 +97,15 @@ public class AppConnectionServiceImpl implements AppConnectionService {
 
     @Override
     public void deleteBindings(long appInstanceId) {
-        appConnectionRepository
-            .deleteAll(appConnectionRepository.findAllByAppInstanceIdOrderByBindingKey(appInstanceId));
+        appConnectionRepository.deleteAll(appConnectionRepository.findAllByAppInstanceIdOrderById(appInstanceId));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<AppConnection> getBindings(long appInstanceId) {
-        return appConnectionRepository.findAllByAppInstanceIdOrderByBindingKey(appInstanceId);
+        return AppConfirmedRows.latestByKey(
+            appConnectionRepository.findAllByAppInstanceIdOrderById(appInstanceId), AppConnection::getBindingKey,
+            AppConnection::getId);
     }
 
     @Override
@@ -142,35 +115,22 @@ public class AppConnectionServiceImpl implements AppConnectionService {
     }
 
     @Override
-    public boolean unbind(long appInstanceId, String bindingKey) {
-        Optional<AppConnection> binding =
-            appConnectionRepository.findByAppInstanceIdAndBindingKey(appInstanceId, bindingKey);
-
-        binding.ifPresent(appConnectionRepository::delete);
-
-        return binding.isPresent();
+    @Transactional(readOnly = true)
+    public List<AppConnection> getConfirmedRows(long appInstanceId) {
+        return appConnectionRepository.findAllByAppInstanceIdOrderById(appInstanceId);
     }
 
-    /**
-     * Binding keys that differ only in separators ({@code support-crm} and {@code support_crm}) normalize to the same
-     * flat tool name, which has to stay unique per instance. Rebinding a key itself is fine.
-     */
-    private void checkFlatKeyUnique(long appInstanceId, String bindingKey) {
-        String flatKey = AppBindingKeys.toFlatKey(bindingKey);
-
-        boolean collides = appConnectionRepository.findAllByAppInstanceIdOrderByBindingKey(appInstanceId)
+    @Override
+    public boolean withdraw(long appInstanceId, String bindingKey, String needHash) {
+        List<AppConnection> appConnections = appConnectionRepository
+            .findAllByAppInstanceIdAndBindingKeyOrderById(appInstanceId, bindingKey)
             .stream()
-            .map(AppConnection::getBindingKey)
-            .anyMatch(
-                existingKey -> !existingKey.equals(bindingKey) && AppBindingKeys.toFlatKey(existingKey)
-                    .equals(flatKey));
+            .filter(appConnection -> AppHashes.isEqual(needHash, appConnection.getNeedHash()))
+            .toList();
 
-        if (collides) {
-            throw new ConfigurationException(
-                "Binding key '%s' collides with an existing binding key of the app instance: both normalize to '%s'"
-                    .formatted(bindingKey, flatKey),
-                AppErrorType.APP_BINDING_KEY_ALREADY_EXISTS);
-        }
+        appConnectionRepository.deleteAll(appConnections);
+
+        return !appConnections.isEmpty();
     }
 
     @Override
@@ -214,7 +174,7 @@ public class AppConnectionServiceImpl implements AppConnectionService {
     /**
      * A connection is bindable when it is an automation connection in the instance's environment and a member of the
      * instance's workspace. Virtual AI-provider connections have no workspace_connection row, so the membership check
-     * excludes them as well. This is the one definition of bindable: {@link #bind} enforces it and
+     * excludes them as well. This is the one definition of bindable: confirming enforces it and
      * {@link #getBindableConnections} lists by it.
      */
     private static boolean

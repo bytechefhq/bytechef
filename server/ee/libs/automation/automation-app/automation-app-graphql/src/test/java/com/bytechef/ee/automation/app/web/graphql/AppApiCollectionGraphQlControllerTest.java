@@ -9,7 +9,6 @@ package com.bytechef.ee.automation.app.web.graphql;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.automation.app.dto.AppApiCollectionBindingDTO;
@@ -74,25 +73,6 @@ class AppApiCollectionGraphQlControllerTest {
 
         assertThat(controller.appBindableApiCollections(APP_INSTANCE_ID)).containsExactly(
             new AppBindableApiCollectionResponse(21L, "CRM", "crm", 2, 3L, "Sales", false));
-    }
-
-    @Test
-    void testBindAppApiCollectionDelegates() {
-        when(appApiCollectionFacade.bindApiCollection(APP_INSTANCE_ID, 21L)).thenReturn(bindingDto());
-
-        AppApiCollectionBindingResponse response = controller.bindAppApiCollection(APP_INSTANCE_ID, 21L);
-
-        assertThat(response.apiCollectionId()).isEqualTo(21L);
-        assertThat(response.available()).isTrue();
-
-        verify(appApiCollectionFacade).bindApiCollection(APP_INSTANCE_ID, 21L);
-    }
-
-    @Test
-    void testUnbindAppApiCollectionDelegatesAndReturnsTrue() {
-        assertThat(controller.unbindAppApiCollection(APP_INSTANCE_ID, 21L)).isTrue();
-
-        verify(appApiCollectionFacade).unbindApiCollection(APP_INSTANCE_ID, 21L);
     }
 
     private static AppApiCollectionBindingDTO bindingDto() {

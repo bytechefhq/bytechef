@@ -19,26 +19,29 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.AppTestFixture;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
-import com.bytechef.ee.automation.app.domain.AppDataTableOperation;
+import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
-import com.bytechef.ee.automation.app.domain.AppServerSetValue;
-import com.bytechef.ee.automation.app.domain.AppServerSetValueType;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
+import com.bytechef.ee.automation.app.needs.AppServerSetValue;
+import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.ee.automation.app.repository.AppRepository;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
-import com.bytechef.ee.automation.app.service.AppInstanceService.CreatedAppInstance;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.app.web.rest.ByteChefAppCallApiController;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -61,8 +64,6 @@ import com.bytechef.platform.external.invocation.ExternalInvocationKind;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
-import com.bytechef.platform.security.domain.ResourceVisibility;
-import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -95,6 +96,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
@@ -148,6 +150,12 @@ class ByteChefAppTableExecutionFacadeIntTest {
     private AppService appService;
 
     @Autowired
+    private AppVersionService appVersionService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
     private ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade;
 
     @Autowired
@@ -178,7 +186,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
     @BeforeEach
     void beforeEach() {
-        appInstanceId = createAppInstance("requests-app", AppHostingTarget.BYTECHEF);
+        appInstanceId = insertAppInstance("requests-app", AppHostingTarget.BYTECHEF);
         requestsTableId = createRequestsTable(WORKSPACE_ID);
 
         bind(AppDataTableOperation.values());
@@ -285,8 +293,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
         DataTableInfo dataTableInfo = AppDataTableBindingRules.getBindableDataTableInfo(
             appInstanceService.getAppInstance(appInstanceId), dataTableService, dataTableId);
 
-        appDataTableService.bind(
-            appInstanceId,
+        confirmTable(appInstanceId,
             AppDataTableBindingRules.normalize(
                 dataTableInfo,
                 new AppDataTableBindingDTO(
@@ -347,8 +354,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
             WORKSPACE_ID, new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("owner_id", ColumnType.NUMBER),
             new ColumnSpec("created_by", ColumnType.NUMBER), new ColumnSpec("created_on", ColumnType.DATE));
 
-        appDataTableService.bind(
-            appInstanceId,
+        confirmTable(appInstanceId,
             new AppDataTableBindingDTO(
                 "numbers", dataTableId, Set.of(AppDataTableOperation.values()), "owner_id", List.of("title"),
                 Map.of(
@@ -489,6 +495,48 @@ class ByteChefAppTableExecutionFacadeIntTest {
         List<Map<String, Object>> rows = listRows(KEY, null);
 
         assertThat(rows.getFirst()).containsOnlyKeys("id", "title", "amount", "created_at", "requester", "status");
+    }
+
+    @Test
+    void testOnlyTheNamedColumnsAreRead() {
+        confirmTable(appInstanceId, newBinding(AppDataTableOperation.values()), Map.of("title", ColumnType.STRING));
+
+        long rowId = insertRowOf(USER_A_ID, "Laptop");
+
+        insertRowOf(USER_B_ID, "Phone");
+
+        assertThat(listRows(KEY, null)).containsExactly(Map.of("id", rowId, "title", "Laptop"));
+        assertThat(byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk")))
+            .isEqualTo(Map.of("id", rowId, "title", "Desk"));
+        assertThat(byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Chair")))
+            .containsOnlyKeys("id", "title");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "requester", "status"
+    })
+    void testFiltersAndSortsRefuseAColumnThatIsNotNamed(String columnName) {
+        confirmTable(appInstanceId, newBinding(AppDataTableOperation.values()), Map.of("title", ColumnType.STRING));
+
+        insertRowOf(USER_A_ID, "Laptop");
+
+        assertRefused(
+            () -> list(KEY, List.of(List.of(filter(columnName, Operation.NOT_EMPTY, null)))),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'" + columnName + "'");
+        assertRefused(
+            () -> byteChefAppTableExecutionFacade.list(
+                KEY,
+                new ByteChefAppTableQueryDTO(
+                    null, List.of(new DataTableRowSort(columnName, DataTableRowSort.Direction.ASC)), 10, 0)),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'" + columnName + "'");
+        assertOnlyTitles(
+            byteChefAppTableExecutionFacade.list(
+                KEY,
+                new ByteChefAppTableQueryDTO(
+                    List.of(List.of(filter("title", Operation.EQUALS, "Laptop"))),
+                    List.of(new DataTableRowSort("id", DataTableRowSort.Direction.ASC)), 10, 0)),
+            "Laptop");
     }
 
     @Test
@@ -676,8 +724,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
     @Test
     void testWithoutOwnerColumnTheIdAloneDecides() {
-        appDataTableService.bind(
-            appInstanceId,
+        confirmTable(appInstanceId,
             new AppDataTableBindingDTO(
                 KEY, requestsTableId, Set.of(AppDataTableOperation.values()), null, List.of("title"), Map.of()));
 
@@ -694,6 +741,33 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
         assertThat(countRows()).isEqualTo(1);
         assertThat(getRowValues(otherRowId)).containsEntry("title", "Laptop");
+    }
+
+    @Test
+    void testOperationDroppedByTheDeploymentVersionIsRefused() {
+        long rowId = insertRowOf(USER_A_ID, "Laptop");
+
+        bind(AppDataTableOperation.values());
+
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+        TableNeed narrowNeed = AppTestFixture.toTableNeed(newBinding(AppDataTableOperation.READ));
+
+        newAppTestFixture().publish(
+            appInstance.getAppId(), new AppNeeds(Map.of(), Map.of(KEY, narrowNeed), Map.of(), Map.of()),
+            AppTestFixture.INSTANCE_PROJECT_VERSION + 1);
+
+        appDataTableService.confirm(appInstanceId, KEY, narrowNeed, requestsTableId);
+
+        assertThat(list(KEY, null)).isNotNull();
+
+        jdbcTemplate.update(
+            "UPDATE project_deployment SET project_version = ? WHERE id = ?",
+            AppTestFixture.INSTANCE_PROJECT_VERSION + 1, appInstance.getProjectDeploymentId());
+
+        assertRefused(
+            () -> byteChefAppTableExecutionFacade.delete(KEY, rowId), AppErrorType.APP_OPERATION_NOT_ALLOWED);
+        assertThat(list(KEY, null)).isNotNull();
+        assertThat(countRows()).isEqualTo(1);
     }
 
     @Test
@@ -739,7 +813,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
     void testUnknownKeyIsRefused() {
         assertRefused(() -> list("missing", null), AppErrorType.APP_DATA_TABLE_NOT_FOUND);
 
-        long otherAppInstanceId = createAppInstance("other-app", AppHostingTarget.BYTECHEF);
+        long otherAppInstanceId = insertAppInstance("other-app", AppHostingTarget.BYTECHEF);
 
         authenticateAs(otherAppInstanceId, USER_A_ID);
 
@@ -822,7 +896,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
     void testTableOfOtherWorkspaceIsRefused() {
         requestsTableId = createRequestsTable(OTHER_WORKSPACE_ID);
 
-        appDataTableService.bind(appInstanceId, newBinding(AppDataTableOperation.values()));
+        confirmTable(appInstanceId, newBinding(AppDataTableOperation.values()));
 
         assertEveryCallIsUnavailable(insertRowOf(USER_A_ID, "Laptop"));
     }
@@ -841,6 +915,10 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
     @Test
     void testDroppedWritableColumnRefusesOnlyTheCallsThatSendIt() {
+        confirmTable(
+            appInstanceId, newBinding(AppDataTableOperation.values()),
+            Map.of("requester", ColumnType.STRING, "title", ColumnType.STRING));
+
         dataTableService.removeColumn(requestsTableId, "amount", ENVIRONMENT_ID);
 
         assertRefused(
@@ -855,11 +933,11 @@ class ByteChefAppTableExecutionFacadeIntTest {
     void testDisabledInstanceAndAppAreRefused() {
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
-        appInstanceService.updateStatus(appInstanceId, AppInstanceStatus.SUSPENDED);
+        appInstanceService.updateEnabled(appInstanceId, false);
 
         assertRefused(() -> list(KEY, null), AppErrorType.APP_DISABLED);
 
-        appInstanceService.updateStatus(appInstanceId, AppInstanceStatus.ACTIVE);
+        appInstanceService.updateEnabled(appInstanceId, true);
         appService.updateStatus(appInstance.getAppId(), AppStatus.SUSPENDED);
 
         assertRefused(
@@ -885,9 +963,9 @@ class ByteChefAppTableExecutionFacadeIntTest {
     @Test
     void testInstanceNotRunByByteChefIsDenied() {
         long rowId = insertRowOf(USER_A_ID, "Laptop");
-        long vercelInstanceId = createAppInstance("vercel-app", AppHostingTarget.VERCEL);
+        long vercelInstanceId = insertAppInstance("vercel-app", AppHostingTarget.VERCEL);
 
-        appDataTableService.bind(vercelInstanceId, newBinding(AppDataTableOperation.values()));
+        confirmTable(vercelInstanceId, newBinding(AppDataTableOperation.values()));
 
         authenticateAs(vercelInstanceId, USER_A_ID);
 
@@ -996,8 +1074,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
     @Test
     void testServerSetDateThatDoesNotExistIsUnavailable() {
-        appDataTableService.bind(
-            appInstanceId,
+        confirmTable(appInstanceId,
             new AppDataTableBindingDTO(
                 KEY, requestsTableId, Set.of(AppDataTableOperation.values()), "requester", List.of("title"),
                 Map.of(
@@ -1069,8 +1146,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
     void testListRefusesTheExternalId(String columnName) {
         dataTableRowService.insertRow(requestsTableId, Map.of("title", "Laptop"), "external-1", ENVIRONMENT_ID);
 
-        appDataTableService.bind(
-            appInstanceId,
+        confirmTable(appInstanceId,
             new AppDataTableBindingDTO(
                 KEY, requestsTableId, Set.of(AppDataTableOperation.READ), null, List.of(), Map.of()));
 
@@ -1128,6 +1204,11 @@ class ByteChefAppTableExecutionFacadeIntTest {
             .containsExactly((Object[]) titles);
     }
 
+    private static void assertOnlyTitles(ByteChefAppTablePageDTO page, String... titles) {
+        assertThat(page.rows()).extracting(row -> row.get("title"))
+            .containsExactly((Object[]) titles);
+    }
+
     private static void assertRefused(
         ThrowingCallable throwingCallable, AppErrorType appErrorType, String... messageParts) {
 
@@ -1178,7 +1259,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
     }
 
     private void bind(AppDataTableOperation... operations) {
-        appDataTableService.bind(appInstanceId, newBinding(operations));
+        confirmTable(appInstanceId, newBinding(operations));
     }
 
     private void beforeInsertRow(Runnable runnable) {
@@ -1191,8 +1272,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
     }
 
     private void bindWithStatus(String status) {
-        appDataTableService.bind(
-            appInstanceId,
+        confirmTable(appInstanceId,
             new AppDataTableBindingDTO(
                 KEY, requestsTableId, Set.of(AppDataTableOperation.values()), "requester", List.of("title", "amount"),
                 Map.of("status", new AppServerSetValue(AppServerSetValueType.CONSTANT, status))));
@@ -1218,29 +1298,47 @@ class ByteChefAppTableExecutionFacadeIntTest {
         return dataTableRows.size();
     }
 
-    private long createAppInstance(String name, AppHostingTarget hostingTarget) {
+    private AppDataTable confirmTable(long targetAppInstanceId, AppDataTableBindingDTO binding) {
+        DataTableInfo dataTableInfo = dataTableService.fetchDataTableInfo(binding.dataTableId(), ENVIRONMENT_ID)
+            .orElseThrow();
+
+        Map<String, ColumnType> columns = new HashMap<>();
+
+        for (ColumnSpec columnSpec : dataTableInfo.columns()) {
+            columns.put(columnSpec.name(), columnSpec.type());
+        }
+
+        return confirmTable(targetAppInstanceId, binding, columns);
+    }
+
+    private AppDataTable confirmTable(
+        long targetAppInstanceId, AppDataTableBindingDTO binding, Map<String, ColumnType> columns) {
+
+        AppDataTable appDataTable = AppTestFixture.confirmTable(
+            appDataTableService, targetAppInstanceId, binding, columns);
+
+        newAppTestFixture().nameConfirmedNeeds(targetAppInstanceId);
+
+        return appDataTable;
+    }
+
+    private AppTestFixture newAppTestFixture() {
+        return new AppTestFixture(appInstanceService, appService, appVersionService, jdbcTemplate);
+    }
+
+    private long insertAppInstance(String name, AppHostingTarget hostingTarget) {
         App app = new App();
 
         app.setName(name);
         app.setOwnerUserId(1L);
-        app.setVisibility(ResourceVisibility.WORKSPACE);
-        app.setWorkspaceId(WORKSPACE_ID);
+        app.setProjectId(WORKSPACE_ID);
 
         App createdApp = appService.create(app);
 
-        AppInstance appInstance = new AppInstance();
+        AppTestFixture appTestFixture = newAppTestFixture();
 
-        appInstance.setAppId(Objects.requireNonNull(createdApp.getId()));
-        appInstance.setEnvironment(Environment.PRODUCTION);
-        appInstance.setHostingTarget(hostingTarget);
-        appInstance.setName("Production");
-        appInstance.setOwnerUserId(1L);
-        appInstance.setWorkspaceId(WORKSPACE_ID);
-
-        CreatedAppInstance createdAppInstance = TenantContext.callWithTenantId(
-            TENANT_ID, () -> appInstanceService.create(appInstance));
-
-        AppInstance createdInstance = createdAppInstance.appInstance();
+        AppInstance createdInstance = appTestFixture.insertAppInstance(
+            Objects.requireNonNull(createdApp.getId()), Environment.PRODUCTION, hostingTarget);
 
         return Objects.requireNonNull(createdInstance.getId());
     }

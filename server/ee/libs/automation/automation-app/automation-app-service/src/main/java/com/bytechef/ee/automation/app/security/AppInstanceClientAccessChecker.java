@@ -36,16 +36,18 @@ import org.springframework.stereotype.Component;
 public class AppInstanceClientAccessChecker implements OAuth2ClientAccessChecker {
 
     private final AppInstanceService appInstanceService;
+    private final AppProjectAccess appProjectAccess;
     private final AppService appService;
     private final PermissionService permissionService;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public AppInstanceClientAccessChecker(
-        AppInstanceService appInstanceService, AppService appService, PermissionService permissionService,
-        UserService userService) {
+        AppInstanceService appInstanceService, AppProjectAccess appProjectAccess, AppService appService,
+        PermissionService permissionService, UserService userService) {
 
         this.appInstanceService = appInstanceService;
+        this.appProjectAccess = appProjectAccess;
         this.appService = appService;
         this.permissionService = permissionService;
         this.userService = userService;
@@ -76,7 +78,7 @@ public class AppInstanceClientAccessChecker implements OAuth2ClientAccessChecker
 
         App app = appService.getApp(appInstance.getAppId());
 
-        if (!AppKeyAccess.isAllowed(app.getStatus(), appInstance.getStatus())) {
+        if (!AppKeyAccess.isAllowed(app.getStatus(), appInstance)) {
             return false;
         }
 
@@ -92,9 +94,7 @@ public class AppInstanceClientAccessChecker implements OAuth2ClientAccessChecker
             return false;
         }
 
-        Long appInstanceId = appInstance.getId();
-
-        return permissionService.hasResourceScope(appInstanceId, "AppInstance", "APP_USE");
+        return AppInstanceUseChecks.canUse(appInstance, permissionService, appProjectAccess);
     }
 
     private Optional<AppInstance> fetchAppInstance(String clientId) {

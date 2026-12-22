@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -19,10 +20,10 @@ import com.bytechef.commons.data.jdbc.converter.FileEntryToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
+import com.bytechef.ee.automation.app.AppTestFixture;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.repository.AppInstanceRepository;
 import com.bytechef.ee.automation.app.repository.AppRepository;
@@ -48,7 +49,6 @@ import com.bytechef.platform.connection.usage.ConnectionUsageChecker;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.oauth2.service.OAuth2AuthorizationContextService;
 import com.bytechef.platform.oauth2.service.OAuth2Service;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
@@ -71,10 +71,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -93,10 +95,16 @@ import tools.jackson.databind.ObjectMapper;
 class AppDeploymentConnectionUsageCheckerIntTest {
 
     @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
     private AppDeploymentConnectionUsageChecker appDeploymentConnectionUsageChecker;
 
     @Autowired
     private AppInstanceRepository appInstanceRepository;
+
+    @MockitoBean
+    private AppProjectAccess appProjectAccess;
 
     @Autowired
     private AppRepository appRepository;
@@ -114,6 +122,8 @@ class AppDeploymentConnectionUsageCheckerIntTest {
 
     @BeforeEach
     void beforeEach() {
+        when(appProjectAccess.isAppInstanceAccessible(any())).thenReturn(true);
+
         SecurityContextHolder.getContext()
             .setAuthentication(
                 new UsernamePasswordAuthenticationToken(
@@ -174,6 +184,25 @@ class AppDeploymentConnectionUsageCheckerIntTest {
     }
 
     @Test
+    void testDeleteIsRefusedWithoutNamesWhenTheCallerCannotSeeTheProject() {
+        long connectionId = saveConnection("vercel");
+
+        saveAppInstance("secret-app", "Production", connectionId);
+        saveAppInstance("other-secret-app", "Staging", connectionId);
+
+        when(appProjectAccess.isAppInstanceAccessible(any())).thenReturn(false);
+
+        assertThat(appDeploymentConnectionUsageChecker.describeUsages(connectionId))
+            .containsExactly("an app you cannot access");
+        assertThatThrownBy(() -> connectionFacade.delete(connectionId))
+            .isInstanceOfSatisfying(ConfigurationException.class, exception -> assertThat(
+                exception.getErrorKey()).isEqualTo(ConnectionErrorType.CONNECTION_IS_USED.getErrorKey()))
+            .hasMessageNotContainingAny("secret", "Production", "Staging");
+
+        assertThat(connectionRepository.findById(connectionId)).isPresent();
+    }
+
+    @Test
     void testConnectionNoInstanceDeploysWithCanBeDeleted() {
         long connectionId = saveConnection("vercel");
 
@@ -213,10 +242,10 @@ class AppDeploymentConnectionUsageCheckerIntTest {
         app.setUuid(UUID.randomUUID()
             .toString());
         app.setName(appName);
+        app.setProjectId(1L);
         app.setWorkspaceId(1L);
         app.setOwnerUserId(1L);
         app.setStatus(AppStatus.ACTIVE);
-        app.setVisibility(ResourceVisibility.WORKSPACE);
 
         App savedApp = appRepository.save(app);
 
@@ -227,7 +256,6 @@ class AppDeploymentConnectionUsageCheckerIntTest {
             .replace("-", "")
             .repeat(2);
 
-        appInstance.setLineageUuid(UUID.randomUUID());
         appInstance.setUuid(UUID.randomUUID()
             .toString());
         appInstance.setAppId(savedApp.getId());
@@ -235,7 +263,11 @@ class AppDeploymentConnectionUsageCheckerIntTest {
         appInstance.setWorkspaceId(1L);
         appInstance.setOwnerUserId(1L);
         appInstance.setEnvironment(Environment.PRODUCTION);
-        appInstance.setStatus(AppInstanceStatus.ACTIVE);
+        appInstance.setEnabled(true);
+        appInstance.setInVersion(true);
+        appInstance.setProjectDeploymentEnabled(true);
+        appInstance.setProjectDeploymentId(
+            AppTestFixture.insertProjectDeployment(jdbcTemplate, 1L, Environment.PRODUCTION, appInstanceName));
         appInstance.setHostingTarget(AppHostingTarget.VERCEL);
         appInstance.setDeploymentConnectionId(deploymentConnectionId);
         appInstance.setDeploymentSettings(Map.of("projectId", "prj_1"));

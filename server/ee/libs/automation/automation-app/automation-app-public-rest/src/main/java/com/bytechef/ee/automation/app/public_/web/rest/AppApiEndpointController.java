@@ -177,6 +177,11 @@ public class AppApiEndpointController extends AbstractApiPlatformEndpointControl
     }
 
     @Override
+    protected boolean isEndpointCallable(ApiCollection apiCollection, ApiCollectionEndpoint apiCollectionEndpoint) {
+        return appApiExecutionFacade.isEndpointCallable(apiCollection.getId(), apiCollectionEndpoint.getName());
+    }
+
+    @Override
     protected ResponseEntity<?> notFound(String path) {
         for (ApiCollection apiCollection : appApiExecutionFacade.getUnavailableApiCollections()) {
             String collectionPathPrefix = getCollectionPathPrefix(apiCollection);

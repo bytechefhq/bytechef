@@ -126,6 +126,6 @@ class AppWorkflowRunRepositoryIntTest {
     private AppInstance saveAppInstance(String name, String hash) {
         App app = appRepository.save(AppRepositoryIntTest.newApp(name));
 
-        return appInstanceRepository.save(AppInstanceRepositoryIntTest.newAppInstance(app.getId(), name, hash));
+        return appInstanceRepository.save(AppInstanceRepositoryIntTest.newAppInstance(app.getId(), null, hash));
     }
 }

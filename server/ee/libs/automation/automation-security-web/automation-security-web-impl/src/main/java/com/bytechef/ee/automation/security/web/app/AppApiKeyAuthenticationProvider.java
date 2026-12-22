@@ -70,7 +70,7 @@ public class AppApiKeyAuthenticationProvider implements AuthenticationProvider {
         App app = appService.fetchApp(appInstance.getAppId())
             .orElseThrow(() -> new BadCredentialsException("Unknown app key"));
 
-        if (!AppKeyAccess.isAllowed(app.getStatus(), appInstance.getStatus())) {
+        if (!AppKeyAccess.isAllowed(app.getStatus(), appInstance)) {
             throw new DisabledException("App is disabled");
         }
 

@@ -8,42 +8,31 @@
 package com.bytechef.ee.automation.app.web.graphql;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppCategoryDTO;
 import com.bytechef.ee.automation.app.dto.AppComponentOperationsDTO;
 import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
-import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.ee.automation.app.dto.AppTagDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
-import com.bytechef.ee.automation.app.dto.ForeignAppInstanceDTO;
-import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceSecretKeyResponse;
-import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -67,12 +56,9 @@ class AppGraphQlControllerTest {
         appFacade = mock(AppFacade.class);
         byteChefAppSourceFacade = mock(ByteChefAppSourceFacade.class);
 
-        EnvironmentService environmentService = mock(EnvironmentService.class);
-
-        when(environmentService.getEnvironment(1L)).thenReturn(Environment.STAGING);
         when(appFacade.getApp(5L)).thenReturn(appDto(AppStatus.ACTIVE, List.of(appInstanceDto(USED_DATE))));
 
-        controller = new AppGraphQlController(appFacade, byteChefAppSourceFacade, environmentService);
+        controller = new AppGraphQlController(appFacade, byteChefAppSourceFacade);
     }
 
     @Test
@@ -80,13 +66,6 @@ class AppGraphQlControllerTest {
         for (Method method : AppGraphQlController.class.getDeclaredMethods()) {
             assertThat(method.getAnnotation(PreAuthorize.class)).isNull();
         }
-    }
-
-    @Test
-    void testAcceptByteChefAppSource() {
-        assertThat(controller.acceptByteChefAppSource(5L, "hash")).isTrue();
-
-        verify(byteChefAppSourceFacade).accept(5L, "hash");
     }
 
     @Test
@@ -108,92 +87,46 @@ class AppGraphQlControllerTest {
     }
 
     @Test
-    void testCreateAppResolvesEnvironmentAndDefaultsVisibilityToWorkspace() {
-        when(
-            appFacade.createApp(
-                7L, Environment.STAGING, "Sales", "desc", AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-                null, null, false))
-                    .thenReturn(new AppSecretKeyDTO(appInstanceDto(USED_DATE), "secret"));
+    void testCreateAppIsOneFacadeCall() {
+        AppCategoryDTO category = new AppCategoryDTO(null, "Finance");
 
-        AppInstanceSecretKeyResponse response = controller.createApp(
-            7L, 1L,
-            new AppGraphQlController.AppInput("Sales", "desc", AppHostingTarget.VERCEL, null, null, null, null));
+        when(appFacade.createApp(9L, "Sales", "desc", AppKind.STANDALONE, category, true))
+            .thenReturn(appDto(AppStatus.DRAFT, List.of()));
 
-        assertThat(response.secretKey()).isEqualTo("secret");
-        assertThat(response.appInstance()
-            .id()).isEqualTo(APP_INSTANCE_ID);
-        assertThat(response.appInstance()
-            .app()
-            .id()).isEqualTo(5L);
-        assertThat(response.appInstance()
-            .environmentId()).isEqualTo(1L);
+        AppGraphQlController.AppResponse response = controller.createApp(
+            9L,
+            new AppGraphQlController.AppInput(
+                "Sales", "desc", AppKind.STANDALONE, new AppGraphQlController.AppCategoryInput(null, "Finance"), true));
 
-        verify(appFacade).createApp(
-            7L, Environment.STAGING, "Sales", "desc", AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE, null,
-            null, false);
+        assertThat(response.id()).isEqualTo(5L);
+
+        verify(appFacade).createApp(9L, "Sales", "desc", AppKind.STANDALONE, category, true);
         verifyNoMoreInteractions(appFacade);
     }
 
     @Test
-    void testCreateAppUsesExplicitVisibility() {
-        when(
-            appFacade.createApp(
-                7L, Environment.STAGING, "Sales", null, AppHostingTarget.SELF_HOSTED, ResourceVisibility.PRIVATE,
-                null, null, false))
-                    .thenReturn(new AppSecretKeyDTO(appInstanceDto(USED_DATE), "secret"));
+    void testCreateAppIsNotDiscoverableUnlessAsked() {
+        when(appFacade.createApp(9L, "Sales", null, AppKind.BYTECHEF, null, false))
+            .thenReturn(appDto(AppStatus.DRAFT, List.of()));
 
-        controller.createApp(
-            7L, 1L, new AppGraphQlController.AppInput("Sales", null, AppHostingTarget.SELF_HOSTED, null, "PRIVATE",
-                null, null));
+        controller.createApp(9L, new AppGraphQlController.AppInput("Sales", null, AppKind.BYTECHEF, null, null));
 
-        verify(appFacade).createApp(
-            7L, Environment.STAGING, "Sales", null, AppHostingTarget.SELF_HOSTED, ResourceVisibility.PRIVATE, null,
-            null, false);
+        verify(appFacade).createApp(9L, "Sales", null, AppKind.BYTECHEF, null, false);
     }
 
     @Test
-    void testCreateAppPassesTheSignInMode() {
-        when(
-            appFacade.createApp(
-                7L, Environment.STAGING, "Sales", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-                AppUserAuthMode.NONE, null, false))
-                    .thenReturn(new AppSecretKeyDTO(appInstanceDto(USED_DATE), "secret"));
+    void testProjectAppsDelegates() {
+        when(appFacade.getProjectApps(9L)).thenReturn(List.of(appDto(AppStatus.ACTIVE, List.of())));
 
-        controller.createApp(
-            7L, 1L,
-            new AppGraphQlController.AppInput("Sales", null, AppHostingTarget.VERCEL, AppUserAuthMode.NONE, null, null,
-                null));
-
-        verify(appFacade).createApp(
-            7L, Environment.STAGING, "Sales", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE,
-            AppUserAuthMode.NONE, null, false);
-    }
-
-    @Test
-    void testCreateAppPassesTheCategoryAndPortalVisibility() {
-        when(
-            appFacade.createApp(
-                7L, Environment.STAGING, "Sales", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE, null,
-                new AppCategoryDTO(null, "Finance"), true))
-                    .thenReturn(new AppSecretKeyDTO(appInstanceDto(USED_DATE), "secret"));
-
-        controller.createApp(
-            7L, 1L,
-            new AppGraphQlController.AppInput(
-                "Sales", null, AppHostingTarget.VERCEL, null, null,
-                new AppGraphQlController.AppCategoryInput(null, "Finance"), true));
-
-        verify(appFacade).createApp(
-            7L, Environment.STAGING, "Sales", null, AppHostingTarget.VERCEL, ResourceVisibility.WORKSPACE, null,
-            new AppCategoryDTO(null, "Finance"), true);
+        assertThat(controller.projectApps(9L)).extracting(AppGraphQlController.AppResponse::id)
+            .containsExactly(5L);
     }
 
     @Test
     void testUpdateAppPassesTheCategoryAndPortalVisibility() {
         AppDTO app = new AppDTO(
-            5L, "uuid", "Sales", null, 7L, 3L, 42L, List.of(), false, AppStatus.DRAFT, ResourceVisibility.WORKSPACE,
-            true,
-            List.of(), List.of(), "alice", CREATED_DATE, "bob", CREATED_DATE, 0);
+            5L, "uuid", "Sales", null, 9L, 7L, AppKind.STANDALONE, 3L, 42L, List.of(), false, AppStatus.DRAFT,
+            true, List.of(), "alice", CREATED_DATE, "bob", CREATED_DATE, 0);
 
         when(appFacade.updateApp(5L, null, null, new AppCategoryDTO(42L, null), true)).thenReturn(app);
 
@@ -231,8 +164,8 @@ class AppGraphQlControllerTest {
     @Test
     void testUpdateAppTagsPassesTheTagsAndReturnsTheTagIds() {
         AppDTO app = new AppDTO(
-            5L, "uuid", "Sales", null, 7L, 3L, null, List.of(5L, 6L), false, AppStatus.DRAFT,
-            ResourceVisibility.WORKSPACE, false, List.of(), List.of(), "alice", CREATED_DATE, "bob", CREATED_DATE, 0);
+            5L, "uuid", "Sales", null, 9L, 7L, AppKind.STANDALONE, 3L, null, List.of(5L, 6L), false, AppStatus.DRAFT,
+            false, List.of(), "alice", CREATED_DATE, "bob", CREATED_DATE, 0);
         List<AppTagDTO> tags = List.of(new AppTagDTO(5L, "crm"), new AppTagDTO(null, "internal"));
 
         when(appFacade.updateAppTags(5L, tags)).thenReturn(app);
@@ -254,7 +187,9 @@ class AppGraphQlControllerTest {
 
         assertThat(response.id()).isEqualTo(5L);
         assertThat(response.status()).isEqualTo(AppStatus.ACTIVE);
-        assertThat(response.visibility()).isEqualTo("WORKSPACE");
+        assertThat(response.projectId()).isEqualTo(9L);
+        assertThat(response.workspaceId()).isEqualTo(7L);
+        assertThat(response.kind()).isEqualTo(AppKind.STANDALONE);
         assertThat(response.createdDate()).isEqualTo(CREATED_DATE.toString());
         assertThat(response.lastModifiedDate()).isEqualTo(CREATED_DATE.toString());
         assertThat(response.instances()).hasSize(1);
@@ -264,7 +199,7 @@ class AppGraphQlControllerTest {
 
         assertThat(appInstance.id()).isEqualTo(APP_INSTANCE_ID);
         assertThat(appInstance.environmentId()).isEqualTo(1L);
-        assertThat(appInstance.status()).isEqualTo(AppInstanceStatus.ACTIVE);
+        assertThat(appInstance.enabled()).isTrue();
         assertThat(appInstance.hostingTarget()).isEqualTo(AppHostingTarget.VERCEL);
         assertThat(appInstance.url()).isEqualTo("https://x.test");
         assertThat(appInstance.secretKeyHint()).isEqualTo("hint");
@@ -279,7 +214,8 @@ class AppGraphQlControllerTest {
             appInstance.id(), appInstance.uuid(), new AppInstanceDTO.AppSummary(
                 5L, "Sales", null, null, true, AppStatus.ACTIVE),
             appInstance.workspaceId(), appInstance.environment(), appInstance.name(), appInstance.ownerUserId(),
-            appInstance.status(), appInstance.visibility(), appInstance.hostingTarget(), appInstance.url(),
+            appInstance.projectDeploymentId(), appInstance.enabled(), appInstance.inVersion(),
+            appInstance.projectVersion(), appInstance.visibility(), appInstance.hostingTarget(), appInstance.url(),
             appInstance.secretKeyHint(), appInstance.secretKeyLastUsedDate(), appInstance.userAuthMode(),
             appInstance.configuration(), appInstance.currentAppDeploymentId(), appInstance.deploymentConnectionId(),
             appInstance.deploymentSettings(), appInstance.createdBy(),
@@ -288,9 +224,9 @@ class AppGraphQlControllerTest {
 
         when(appFacade.getApp(5L)).thenReturn(
             new AppDTO(
-                5L, "uuid", "Sales", null, 7L, 3L, null, List.of(), true, AppStatus.ACTIVE,
-                ResourceVisibility.WORKSPACE, false,
-                List.of(appInstanceWithIcon), List.of(), "alice", CREATED_DATE, "bob", CREATED_DATE, 0));
+                5L, "uuid", "Sales", null, 9L, 7L, AppKind.STANDALONE, 3L, null, List.of(), true, AppStatus.ACTIVE,
+                false,
+                List.of(appInstanceWithIcon), "alice", CREATED_DATE, "bob", CREATED_DATE, 0));
 
         AppGraphQlController.AppResponse response = controller.app(5L);
 
@@ -312,26 +248,6 @@ class AppGraphQlControllerTest {
     }
 
     @Test
-    void testAppMapsForeignInstancesToTheReducedRow() {
-        ForeignAppInstanceDTO foreignAppInstance = new ForeignAppInstanceDTO(
-            60L, "Germany", 8L, Environment.PRODUCTION, AppInstanceStatus.SUSPENDED, 4L);
-
-        when(appFacade.getApp(5L)).thenReturn(
-            new AppDTO(
-                5L, "uuid", "Sales", null, 7L, 3L, null, List.of(), false, AppStatus.ACTIVE,
-                ResourceVisibility.WORKSPACE, false,
-                List.of(), List.of(foreignAppInstance), "alice", CREATED_DATE, "bob", CREATED_DATE, 0));
-
-        AppGraphQlController.AppResponse response = controller.app(5L);
-
-        assertThat(response.instances()).isEmpty();
-        assertThat(response.foreignInstances()).containsExactly(
-            new AppGraphQlController.ForeignAppInstanceResponse(
-                60L, "Germany", 8L, Environment.PRODUCTION.ordinal(), AppInstanceStatus.SUSPENDED, 4L));
-        assertThat(AppGraphQlController.ForeignAppInstanceResponse.class.getRecordComponents()).hasSize(6);
-    }
-
-    @Test
     void testAppWhoseInstancesTheCallerCannotSeeIsReturnedWithoutInstances() {
         when(appFacade.getApp(5L)).thenReturn(appDto(AppStatus.ACTIVE, List.of()));
 
@@ -344,9 +260,8 @@ class AppGraphQlControllerTest {
     @Test
     void testAppsListsEveryAppOfTheWorkspaceWhateverItsInstances() {
         AppDTO appWithoutInstances = new AppDTO(
-            6L, "uuid-6", "Support", null, 7L, 3L, null, List.of(), false, AppStatus.DRAFT,
-            ResourceVisibility.WORKSPACE, false,
-            List.of(), List.of(), "alice", CREATED_DATE, "bob", CREATED_DATE, 0);
+            6L, "uuid-6", "Support", null, 9L, 7L, AppKind.STANDALONE, 3L, null, List.of(), false, AppStatus.DRAFT,
+            false, List.of(), "alice", CREATED_DATE, "bob", CREATED_DATE, 0);
 
         when(appFacade.getApps(7L)).thenReturn(
             List.of(appDto(AppStatus.ACTIVE, List.of(appInstanceDto(USED_DATE))), appWithoutInstances));
@@ -377,22 +292,6 @@ class AppGraphQlControllerTest {
 
         verify(appFacade).updateApp(5L, "Sales", null, null, null);
         verifyNoMoreInteractions(appFacade);
-    }
-
-    @Test
-    void testInvalidVisibilitySurfacesAsVisibilityUnsupported() {
-        for (ThrowingCallable call : new ThrowingCallable[] {
-            () -> controller.createApp(
-                7L, 1L,
-                new AppGraphQlController.AppInput("Sales", null, AppHostingTarget.VERCEL, null, "BOGUS", null, null))
-        }) {
-            assertThatThrownBy(call).isInstanceOf(ConfigurationException.class)
-                .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
-                .isEqualTo(AppErrorType.APP_VISIBILITY_UNSUPPORTED.getErrorKey());
-        }
-
-        verify(appFacade, never()).createApp(
-            anyLong(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -429,16 +328,15 @@ class AppGraphQlControllerTest {
 
     private static AppDTO appDto(AppStatus status, List<AppInstanceDTO> appInstances) {
         return new AppDTO(
-            5L, "uuid", "Sales", null, 7L, 3L, null, List.of(), false, status, ResourceVisibility.WORKSPACE, false,
-            appInstances,
-            List.of(), "alice", CREATED_DATE, "bob", CREATED_DATE, 0);
+            5L, "uuid", "Sales", null, 9L, 7L, AppKind.STANDALONE, 3L, null, List.of(), false, status, false,
+            appInstances, "alice", CREATED_DATE, "bob", CREATED_DATE, 0);
     }
 
     private static AppInstanceDTO appInstanceDto(Instant secretKeyLastUsedDate) {
         return new AppInstanceDTO(
             APP_INSTANCE_ID, "instance-uuid",
             new AppInstanceDTO.AppSummary(5L, "Sales", null, null, false, AppStatus.ACTIVE), 7L, Environment.STAGING,
-            "Staging", 3L, AppInstanceStatus.ACTIVE, ResourceVisibility.WORKSPACE, AppHostingTarget.VERCEL,
+            "Staging", 3L, 31L, true, true, 1, ResourceVisibility.WORKSPACE, AppHostingTarget.VERCEL,
             "https://x.test", "hint", secretKeyLastUsedDate, AppUserAuthMode.NONE, Map.of(), null, null, Map.of(),
             "alice",
             CREATED_DATE, "bob", CREATED_DATE, 0);

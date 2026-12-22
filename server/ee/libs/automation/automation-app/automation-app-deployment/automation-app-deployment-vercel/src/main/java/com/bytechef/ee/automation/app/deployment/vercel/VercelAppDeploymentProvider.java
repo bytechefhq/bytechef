@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.deployment.vercel;
 
+import com.bytechef.component.exception.ProviderException;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentProvider;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSettingsException;
 import com.bytechef.ee.automation.app.deployment.ProviderDeployment;
@@ -14,6 +15,7 @@ import com.bytechef.ee.automation.app.deployment.ProviderDeploymentRef;
 import com.bytechef.ee.automation.app.deployment.ProviderDeploymentRequest;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
+import com.bytechef.ee.automation.app.exception.AppDeploymentStartException;
 import com.bytechef.ee.automation.app.util.AppLogValues;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
@@ -25,6 +27,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -123,7 +126,13 @@ public class VercelAppDeploymentProvider implements AppDeploymentProvider {
         String gitRef = StringUtils.trimToNull(request.gitRef());
 
         if (gitRef == null) {
-            throw new IllegalArgumentException("A Vercel deployment needs an app version with a git reference");
+            throw new AppDeploymentStartException(AppDeploymentStartException.Reason.GIT_REF_MISSING);
+        }
+
+        String gitCommitSha = StringUtils.trimToNull(request.gitCommitSha());
+
+        if (gitCommitSha == null) {
+            throw new IllegalArgumentException("A Vercel deployment needs an app version with a git commit");
         }
 
         Map<String, Object> inputParameters = new HashMap<>();
@@ -132,13 +141,8 @@ public class VercelAppDeploymentProvider implements AppDeploymentProvider {
         inputParameters.put(INPUT_ORG, repositoryParts[0]);
         inputParameters.put(INPUT_REPO, repositoryParts[1]);
         inputParameters.put(INPUT_REF, gitRef);
+        inputParameters.put(INPUT_SHA, gitCommitSha);
         inputParameters.put(INPUT_TARGET, resolveTarget(deploymentSettings, environment));
-
-        String gitCommitSha = StringUtils.trimToNull(request.gitCommitSha());
-
-        if (gitCommitSha != null) {
-            inputParameters.put(INPUT_SHA, gitCommitSha);
-        }
 
         putTeamId(inputParameters, deploymentSettings);
 
@@ -182,6 +186,23 @@ public class VercelAppDeploymentProvider implements AppDeploymentProvider {
         resolveTarget(deploymentSettings, environment);
     }
 
+    private static void checkStartFailure(RuntimeException exception) {
+        ProviderException providerException = ExceptionUtils.throwableOfType(exception, ProviderException.class);
+        Integer statusCode = providerException == null ? null : providerException.getStatusCode();
+
+        if (statusCode == null) {
+            return;
+        }
+
+        if (statusCode == 401 || statusCode == 403) {
+            throw new AppDeploymentStartException(AppDeploymentStartException.Reason.CONNECTION_REFUSED);
+        }
+
+        if (statusCode == 404) {
+            throw new AppDeploymentStartException(AppDeploymentStartException.Reason.PROJECT_NOT_FOUND);
+        }
+    }
+
     private Map<?, ?> executeAction(
         String actionName, Map<String, Object> inputParameters, long connectionId,
         @Nullable Environment environment) {
@@ -205,6 +226,10 @@ public class VercelAppDeploymentProvider implements AppDeploymentProvider {
         } catch (RuntimeException exception) {
             log.warn("The Vercel {} action failed ({})", actionName, exception.getClass()
                 .getName());
+
+            if (CREATE_DEPLOYMENT_ACTION.equals(actionName)) {
+                checkStartFailure(exception);
+            }
 
             throw new VercelDeploymentException("The Vercel %s action failed".formatted(actionName));
         }

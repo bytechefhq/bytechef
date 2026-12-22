@@ -13,21 +13,22 @@ import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.LastModifiedBy;
 import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.annotation.ReadOnlyProperty;
 import org.springframework.data.annotation.Version;
 import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * A configured installation of an app in one workspace and environment. The row holds the instance's one secret key as
- * a hash; the key itself is shown once at create and rotate and never stored.
+ * An app in one project deployment, or the Development preview of an app when it has no project deployment. Workspace,
+ * environment, name and whether the deployment's version has the app are read through the project deployment. The row
+ * holds at most one secret key as a hash; the key itself is shown once and never stored.
  *
  * @version ee
  *
@@ -60,6 +61,10 @@ public class AppInstance {
     private @Nullable MapWrapper deploymentSettings;
 
     @Column
+    private boolean enabled;
+
+    @Column
+    @ReadOnlyProperty
     private int environment;
 
     @Column("hosting_target")
@@ -76,14 +81,35 @@ public class AppInstance {
     @LastModifiedDate
     private Instant lastModifiedDate;
 
-    @Column
-    private String name;
+    @Column("in_version")
+    @ReadOnlyProperty
+    private boolean inVersion;
 
-    @Column("lineage_uuid")
-    private UUID lineageUuid;
+    @Column
+    @ReadOnlyProperty
+    private String name;
 
     @Column("owner_user_id")
     private Long ownerUserId;
+
+    @Column("project_deployment_enabled")
+    @ReadOnlyProperty
+    private boolean projectDeploymentEnabled;
+
+    @Column("project_deployment_id")
+    private @Nullable Long projectDeploymentId;
+
+    @Column("project_id")
+    @ReadOnlyProperty
+    private Long projectId;
+
+    @Column("project_uuid")
+    @ReadOnlyProperty
+    private String projectUuid;
+
+    @Column("project_version")
+    @ReadOnlyProperty
+    private @Nullable Integer projectVersion;
 
     @Column("registered_client_id")
     private @Nullable String registeredClientId;
@@ -96,9 +122,6 @@ public class AppInstance {
 
     @Column("secret_key_last_used_date")
     private @Nullable Instant secretKeyLastUsedDate;
-
-    @Column
-    private int status;
 
     @Column
     private @Nullable String url;
@@ -115,7 +138,11 @@ public class AppInstance {
     @Column
     private int visibility = ResourceVisibility.WORKSPACE.ordinal();
 
+    @Column("workflow_project_deployment_id")
+    private @Nullable Long workflowProjectDeploymentId;
+
     @Column("workspace_id")
+    @ReadOnlyProperty
     private Long workspaceId;
 
     public AppInstance() {
@@ -165,12 +192,72 @@ public class AppInstance {
         this.hostingTarget = hostingTarget.ordinal();
     }
 
-    public AppInstanceStatus getStatus() {
-        return AppInstanceStatus.values()[status];
+    public boolean isEnabled() {
+        return enabled;
     }
 
-    public void setStatus(AppInstanceStatus status) {
-        this.status = status.ordinal();
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public boolean isInVersion() {
+        return inVersion;
+    }
+
+    public void setInVersion(boolean inVersion) {
+        this.inVersion = inVersion;
+    }
+
+    public boolean isPreview() {
+        return projectDeploymentId == null;
+    }
+
+    public boolean isProjectDeploymentEnabled() {
+        return projectDeploymentEnabled;
+    }
+
+    public void setProjectDeploymentEnabled(boolean projectDeploymentEnabled) {
+        this.projectDeploymentEnabled = projectDeploymentEnabled;
+    }
+
+    public @Nullable Long getProjectDeploymentId() {
+        return projectDeploymentId;
+    }
+
+    public void setProjectDeploymentId(@Nullable Long projectDeploymentId) {
+        this.projectDeploymentId = projectDeploymentId;
+    }
+
+    public Long getProjectId() {
+        return projectId;
+    }
+
+    public void setProjectId(Long projectId) {
+        this.projectId = projectId;
+    }
+
+    public String getProjectUuid() {
+        return projectUuid;
+    }
+
+    public void setProjectUuid(String projectUuid) {
+        this.projectUuid = projectUuid;
+    }
+
+    public @Nullable Integer getProjectVersion() {
+        return projectVersion;
+    }
+
+    public void setProjectVersion(@Nullable Integer projectVersion) {
+        this.projectVersion = projectVersion;
+    }
+
+    public @Nullable Long getWorkflowProjectDeploymentId() {
+        return workflowProjectDeploymentId;
+    }
+
+    public void setWorkflowProjectDeploymentId(@Nullable Long workflowProjectDeploymentId) {
+        this.workflowProjectDeploymentId = workflowProjectDeploymentId;
     }
 
     public AppUserAuthMode getUserAuthMode() {
@@ -243,14 +330,6 @@ public class AppInstance {
 
     public void setLastModifiedDate(Instant lastModifiedDate) {
         this.lastModifiedDate = lastModifiedDate;
-    }
-
-    public UUID getLineageUuid() {
-        return lineageUuid;
-    }
-
-    public void setLineageUuid(UUID lineageUuid) {
-        this.lineageUuid = lineageUuid;
     }
 
     public String getName() {
@@ -353,7 +432,7 @@ public class AppInstance {
 
     @Override
     public String toString() {
-        return "AppInstance{id=" + id + ", appId=" + (appId == null ? null : appId.getId()) + ", name='" + name
-            + "', workspaceId=" + workspaceId + ", environment=" + environment + ", status=" + status + '}';
+        return "AppInstance{id=" + id + ", appId=" + (appId == null ? null : appId.getId()) +
+            ", projectDeploymentId=" + projectDeploymentId + ", enabled=" + enabled + '}';
     }
 }

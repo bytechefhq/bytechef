@@ -24,6 +24,10 @@ import com.bytechef.automation.configuration.workflow.CallableWorkflowCheck;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
 import com.bytechef.automation.configuration.workflow.WorkflowKind;
 import com.bytechef.automation.configuration.workflow.WorkflowKindChecker;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import com.bytechef.ee.automation.app.reach.AppReach.WorkflowReach;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.constant.WorkflowConstants;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -154,6 +158,44 @@ public class AppCallableWorkflowResolverImpl
     }
 
     @Override
+    public CallableWorkflow getCallableWorkflow(
+        long workspaceId, Environment environment, WorkflowReach workflowReach) {
+
+        String workflowKey = workflowReach.key();
+        Long projectDeploymentId = workflowReach.projectDeploymentId();
+
+        if (projectDeploymentId == null) {
+            throw newUnavailableException(workflowKey, "no Development deployment of the project is chosen");
+        }
+
+        WorkflowNeed need = workflowReach.need();
+
+        Optional<ProjectDeployment> fetchedProjectDeployment = projectDeploymentService
+            .fetchProjectDeployment(projectDeploymentId)
+            .filter(projectDeployment -> projectDeployment.getEnvironment() == environment);
+
+        Optional<Project> project = fetchedProjectDeployment
+            .filter(projectDeployment -> !isFeatureOwned(projectDeployment))
+            .flatMap(projectDeployment -> fetchProjectInWorkspace(workspaceId, projectDeployment))
+            .filter(candidateProject -> Objects.equals(candidateProject.getUuid(), String.valueOf(need.projectUuid())));
+
+        if (project.isEmpty()) {
+            throw newUnavailableException(
+                workflowKey, "its deployment is gone or does not run the workflow's project here");
+        }
+
+        ProjectDeployment projectDeployment = fetchedProjectDeployment.get();
+
+        if (!projectDeployment.isEnabled()) {
+            throw newUnavailableException(workflowKey, "its deployment is switched off");
+        }
+
+        return fetchCallableWorkflow(projectDeploymentId, need.workflowUuid())
+            .orElseThrow(() -> newUnavailableException(
+                workflowKey, "the workflow is gone or switched off, or is no longer triggered by Call workflow"));
+    }
+
+    @Override
     public Optional<CallableWorkflow> resolve(
         long workspaceId, Environment environment, long projectDeploymentId, String workflowUuid) {
 
@@ -178,6 +220,10 @@ public class AppCallableWorkflowResolverImpl
             return Optional.empty();
         }
 
+        return fetchCallableWorkflow(projectDeploymentId, workflowUuid);
+    }
+
+    private Optional<CallableWorkflow> fetchCallableWorkflow(long projectDeploymentId, String workflowUuid) {
         Optional<String> workflowId;
 
         try {
@@ -195,6 +241,11 @@ public class AppCallableWorkflowResolverImpl
     private Optional<Project> fetchProjectInWorkspace(long workspaceId, ProjectDeployment projectDeployment) {
         return projectService.fetchProject(projectDeployment.getProjectId())
             .filter(project -> Objects.equals(project.getWorkspaceId(), workspaceId));
+    }
+
+    private static ConfigurationException newUnavailableException(String workflowKey, String reason) {
+        return new ConfigurationException(
+            "Workflow '%s' is unavailable: %s".formatted(workflowKey, reason), AppErrorType.APP_WORKFLOW_UNAVAILABLE);
     }
 
     private boolean isFeatureOwned(ProjectDeployment projectDeployment) {

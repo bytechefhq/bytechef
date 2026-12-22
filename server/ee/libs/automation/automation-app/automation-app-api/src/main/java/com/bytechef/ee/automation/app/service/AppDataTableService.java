@@ -8,7 +8,7 @@
 package com.bytechef.ee.automation.app.service;
 
 import com.bytechef.ee.automation.app.domain.AppDataTable;
-import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,7 +19,7 @@ import java.util.Optional;
  */
 public interface AppDataTableService {
 
-    AppDataTable bind(long appInstanceId, AppDataTableBindingDTO binding);
+    AppDataTable confirm(long appInstanceId, String key, TableNeed need, long dataTableId);
 
     void deleteBindings(long appInstanceId);
 
@@ -27,5 +27,7 @@ public interface AppDataTableService {
 
     List<AppDataTable> getBindings(long appInstanceId);
 
-    boolean unbind(long appInstanceId, String key);
+    List<AppDataTable> getConfirmedRows(long appInstanceId);
+
+    boolean withdraw(long appInstanceId, String key, String needHash);
 }

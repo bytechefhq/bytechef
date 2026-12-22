@@ -31,6 +31,7 @@ public final class AppErrorStatuses {
             errorKey == AppErrorType.APP_INSTANCE_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_VERSION_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_DEPLOYMENT_NOT_FOUND.getErrorKey() ||
+            errorKey == AppErrorType.APP_PROJECT_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.SOURCE_FILE_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.SOURCE_NOT_PUBLISHED.getErrorKey()) {
 
@@ -59,16 +60,15 @@ public final class AppErrorStatuses {
             errorKey == AppErrorType.WORKFLOW_SCHEMA_DECLARES_CALLER.getErrorKey() ||
             errorKey == AppErrorType.APP_API_COLLECTION_UNAVAILABLE.getErrorKey() ||
             errorKey == AppErrorType.APP_DATA_TABLE_UNAVAILABLE.getErrorKey() ||
-            errorKey == AppErrorType.APP_INSTANCE_NAME_ALREADY_EXISTS.getErrorKey() ||
             errorKey == AppErrorType.APP_NAME_ALREADY_EXISTS.getErrorKey() ||
-            errorKey == AppErrorType.APP_INSTANCE_TERMINATED.getErrorKey() ||
             errorKey == AppErrorType.APP_USER_AUTH_UNAVAILABLE.getErrorKey() ||
-            errorKey == AppErrorType.APP_VERSION_NAME_ALREADY_EXISTS.getErrorKey() ||
-            errorKey == AppErrorType.APP_VERSION_COMMIT_MISMATCH.getErrorKey() ||
+            errorKey == AppErrorType.APP_DRAFT_NOT_ACCEPTED.getErrorKey() ||
+            errorKey == AppErrorType.APP_NEEDS_NOT_CONFIRMED.getErrorKey() ||
+            errorKey == AppErrorType.APP_SWITCHED_ON.getErrorKey() ||
+            errorKey == AppErrorType.APP_VERSION_IN_USE.getErrorKey() ||
             errorKey == AppErrorType.APP_DEPLOYMENT_TERMINAL.getErrorKey() ||
             errorKey == AppErrorType.APP_DEPLOYMENT_PROVIDER_UNAVAILABLE.getErrorKey() ||
             errorKey == AppErrorType.APP_DEPLOYMENT_IN_PROGRESS.getErrorKey() ||
-            errorKey == AppErrorType.APP_BINDINGS_CHANGED.getErrorKey() ||
             errorKey == AppErrorType.SOURCE_CHANGED.getErrorKey() ||
             errorKey == AppErrorType.SOURCE_NOT_ACCEPTED.getErrorKey() ||
             errorKey == AppErrorType.SOURCE_PUBLIC_LINK_NOT_ALLOWED.getErrorKey()) {

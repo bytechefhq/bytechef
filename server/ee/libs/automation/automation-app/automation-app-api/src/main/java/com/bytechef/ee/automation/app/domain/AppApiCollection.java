@@ -7,7 +7,11 @@
 
 package com.bytechef.ee.automation.app.domain;
 
+import com.bytechef.commons.util.JsonUtils;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Version;
 import org.springframework.data.jdbc.core.mapping.AggregateReference;
@@ -15,9 +19,6 @@ import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * An API Platform collection bound to an app instance. The collection is referenced by id only: when it is deleted the
- * binding stays and the collection is unavailable to the instance.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -34,6 +35,15 @@ public class AppApiCollection {
     @Id
     private Long id;
 
+    @Column
+    private String key;
+
+    @Column
+    private String need = "{}";
+
+    @Column("need_hash")
+    private String needHash;
+
     @Version
     private int version;
 
@@ -46,6 +56,20 @@ public class AppApiCollection {
 
     public void setApiCollectionId(Long apiCollectionId) {
         this.apiCollectionId = apiCollectionId;
+    }
+
+    public List<String> getEndpoints() {
+        Map<String, ?> needMap = readNeed();
+
+        return toStrings(needMap.get("endpoints"));
+    }
+
+    public String getKey() {
+        return key;
+    }
+
+    public void setKey(String key) {
+        this.key = key;
     }
 
     public Long getAppInstanceId() {
@@ -64,12 +88,39 @@ public class AppApiCollection {
         this.id = id;
     }
 
+    public String getNeed() {
+        return need;
+    }
+
+    public String getNeedHash() {
+        return needHash;
+    }
+
+    public void setNeed(String need, String needHash) {
+        this.need = need;
+        this.needHash = needHash;
+    }
+
     public int getVersion() {
         return version;
     }
 
     public void setVersion(int version) {
         this.version = version;
+    }
+
+    private Map<String, ?> readNeed() {
+        return JsonUtils.readMap(need);
+    }
+
+    private static List<String> toStrings(@Nullable Object value) {
+        if (!(value instanceof List<?> list)) {
+            return List.of();
+        }
+
+        return list.stream()
+            .map(String::valueOf)
+            .toList();
     }
 
     @Override

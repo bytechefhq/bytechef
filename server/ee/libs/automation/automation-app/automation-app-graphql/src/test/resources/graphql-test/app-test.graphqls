@@ -1,0 +1,42 @@
+type Query {
+    _empty: String
+}
+
+type Mutation {
+    _empty: String
+}
+
+scalar Any
+scalar Long
+scalar Map
+
+type Category {
+    id: ID!
+    name: String!
+}
+
+type Tag {
+    id: ID!
+    name: String!
+}
+
+input TagInput {
+    id: ID
+    name: String!
+}
+
+enum ColumnType {
+    STRING
+    NUMBER
+    INTEGER
+    DATE
+    DATE_TIME
+    BOOLEAN
+    LINK
+}
+
+enum ResourceVisibility {
+    PRIVATE
+    WORKSPACE
+    ORGANIZATION
+}

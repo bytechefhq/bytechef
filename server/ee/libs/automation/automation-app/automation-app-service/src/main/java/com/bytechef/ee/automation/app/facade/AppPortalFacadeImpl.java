@@ -13,11 +13,8 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import com.bytechef.ee.automation.app.domain.App;
-import com.bytechef.ee.automation.app.domain.AppDeployment;
-import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppFavorite;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppInstanceUsage;
 import com.bytechef.ee.automation.app.domain.AppKeyAccess;
 import com.bytechef.ee.automation.app.domain.AppStatus;
@@ -26,11 +23,11 @@ import com.bytechef.ee.automation.app.dto.PortalAppDTO;
 import com.bytechef.ee.automation.app.dto.PortalAppInstanceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
-import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppFavoriteService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -81,12 +78,12 @@ public class AppPortalFacadeImpl implements AppPortalFacade {
     private static final String APP_INSTANCE = "AppInstance";
     private static final String APP_USE = "APP_USE";
 
-    private final AppDeploymentService appDeploymentService;
     private final AppFavoriteService appFavoriteService;
     private final AppFileStorage appFileStorage;
     private final AppInstanceService appInstanceService;
     private final AppInstanceUsageService appInstanceUsageService;
     private final AppService appService;
+    private final AppVersionService appVersionService;
     private final CategoryService categoryService;
     private final PermissionService permissionService;
     private final ResourceVisibilityResolver resourceVisibilityResolver;
@@ -95,18 +92,18 @@ public class AppPortalFacadeImpl implements AppPortalFacade {
 
     @SuppressFBWarnings("EI")
     public AppPortalFacadeImpl(
-        AppDeploymentService appDeploymentService, AppFavoriteService appFavoriteService,
-        AppFileStorage appFileStorage, AppInstanceService appInstanceService,
-        AppInstanceUsageService appInstanceUsageService, AppService appService, CategoryService categoryService,
+        AppFavoriteService appFavoriteService, AppFileStorage appFileStorage, AppInstanceService appInstanceService,
+        AppInstanceUsageService appInstanceUsageService, AppService appService, AppVersionService appVersionService,
+        CategoryService categoryService,
         PermissionService permissionService, ResourceVisibilityResolver resourceVisibilityResolver,
         UserService userService, WorkspaceFacade workspaceFacade) {
 
-        this.appDeploymentService = appDeploymentService;
         this.appFavoriteService = appFavoriteService;
         this.appFileStorage = appFileStorage;
         this.appInstanceService = appInstanceService;
         this.appInstanceUsageService = appInstanceUsageService;
         this.appService = appService;
+        this.appVersionService = appVersionService;
         this.categoryService = categoryService;
         this.permissionService = permissionService;
         this.resourceVisibilityResolver = resourceVisibilityResolver;
@@ -220,27 +217,27 @@ public class AppPortalFacadeImpl implements AppPortalFacade {
 
     private Set<Long> getDeployedByteChefAppInstanceIds(List<AppInstance> appInstances) {
         List<AppInstance> byteChefAppInstances = appInstances.stream()
-            .filter(AppInstanceAccessChecks::isByteChef)
-            .filter(appInstance -> appInstance.getEnvironment() != Environment.DEVELOPMENT)
-            .filter(appInstance -> appInstance.getCurrentAppDeploymentId() != null)
+            .filter(appInstance -> AppInstanceAccessChecks.isByteChef(appInstance) &&
+                appInstance.getEnvironment() != Environment.DEVELOPMENT && appInstance.getProjectVersion() != null)
             .toList();
 
         if (byteChefAppInstances.isEmpty()) {
             return Set.of();
         }
 
-        Set<Long> appDeploymentIds = byteChefAppInstances.stream()
-            .map(AppInstance::getCurrentAppDeploymentId)
+        List<Long> byteChefAppInstanceIds = byteChefAppInstances.stream()
+            .map(AppInstance::getId)
+            .toList();
+
+        Set<DeployedVersion> versionsWithSource = appVersionService.getDeployedAppVersions(byteChefAppInstanceIds)
+            .stream()
+            .filter(appVersion -> appVersion.getSourceFile() != null)
+            .map(appVersion -> new DeployedVersion(appVersion.getAppId(), appVersion.getProjectVersion()))
             .collect(Collectors.toSet());
 
-        Map<Long, Long> readyAppInstanceIds = appDeploymentService.getAppDeployments(appDeploymentIds)
-            .stream()
-            .filter(appDeployment -> appDeployment.getStatus() == AppDeploymentStatus.READY)
-            .collect(Collectors.toMap(AppDeployment::getId, AppDeployment::getAppInstanceId));
-
         return byteChefAppInstances.stream()
-            .filter(appInstance -> Objects.equals(
-                readyAppInstanceIds.get(appInstance.getCurrentAppDeploymentId()), appInstance.getId()))
+            .filter(appInstance -> versionsWithSource.contains(
+                new DeployedVersion(appInstance.getAppId(), appInstance.getProjectVersion())))
             .map(AppInstance::getId)
             .collect(Collectors.toSet());
     }
@@ -277,7 +274,7 @@ public class AppPortalFacadeImpl implements AppPortalFacade {
 
         List<AppInstance> activeAppInstances = candidateAppInstances.stream()
             .filter(appInstance -> workspaces.containsKey(appInstance.getWorkspaceId()))
-            .filter(appInstance -> appInstance.getStatus() == AppInstanceStatus.ACTIVE)
+            .filter(appInstance -> !appInstance.isPreview())
             .toList();
 
         Set<Long> deployedByteChefAppInstanceIds = getDeployedByteChefAppInstanceIds(activeAppInstances);
@@ -306,7 +303,7 @@ public class AppPortalFacadeImpl implements AppPortalFacade {
             .filter(appInstance -> {
                 App app = portalApps.get(appInstance.getAppId());
 
-                return app != null && AppKeyAccess.isAllowed(app.getStatus(), appInstance.getStatus());
+                return app != null && AppKeyAccess.isAllowed(app.getStatus(), appInstance);
             })
             .collect(Collectors.groupingBy(AppInstance::getWorkspaceId, LinkedHashMap::new, Collectors.toList()));
 
@@ -414,6 +411,9 @@ public class AppPortalFacadeImpl implements AppPortalFacade {
         return new PortalAppInstanceDTO(
             appInstance.getId(), appInstance.getName(), workspace.getId(), workspace.getName(), url,
             usage == null ? null : usage.lastUsedDate(), usage == null ? 0 : usage.useCount());
+    }
+
+    private record DeployedVersion(long appId, @Nullable Integer projectVersion) {
     }
 
     private record UsableAppInstances(Map<Long, App> apps, List<AppInstance> appInstances) {

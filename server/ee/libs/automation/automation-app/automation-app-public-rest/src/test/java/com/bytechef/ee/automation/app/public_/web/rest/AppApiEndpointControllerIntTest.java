@@ -135,6 +135,7 @@ class AppApiEndpointControllerIntTest {
 
         when(appApiExecutionFacade.getCallableApiCollections()).thenReturn(List.of(crmApiCollection));
         when(appApiExecutionFacade.getUnavailableApiCollections()).thenReturn(List.of());
+        when(appApiExecutionFacade.isEndpointCallable(anyLong(), anyString())).thenReturn(true);
         when(appApiExecutionFacade.recordApiCall(anyString(), anyString(), any(Supplier.class), any()))
             .thenAnswer(invocation -> ((Supplier<Object>) invocation.getArgument(2)).get());
         when(apiCollectionEndpointService.getApiEndpoints(21L)).thenReturn(
@@ -273,6 +274,24 @@ class AppApiEndpointControllerIntTest {
             .andExpect(jsonPath("$.code").value("APP_API_ENDPOINT_NOT_FOUND"));
 
         verify(webhookWorkflowExecutor, never()).executeSync(any(), any());
+    }
+
+    @Test
+    void testEndpointTheNeedDoesNotNameReturns404() throws Exception {
+        when(appApiExecutionFacade.isEndpointCallable(21L, "createContact")).thenReturn(false);
+
+        mockMvc.perform(
+            post("/api/app/v1/api/v1/crm/contacts")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isNotFound())
+            .andExpect(header().string("X-ByteChef-App-Error", "true"))
+            .andExpect(jsonPath("$.code").value("APP_API_ENDPOINT_NOT_FOUND"));
+
+        verify(webhookWorkflowExecutor, never()).executeSync(any(), any());
+
+        mockMvc.perform(get("/api/app/v1/api/v1/crm/contacts/42"))
+            .andExpect(status().isCreated());
     }
 
     @Test

@@ -7,7 +7,6 @@
 
 package com.bytechef.ee.automation.app.facade;
 
-import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP_INSTANCE;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.DEVELOPMENT_ADMIN;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.EDITOR;
@@ -17,20 +16,15 @@ import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORK
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
-import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
-import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -57,12 +51,6 @@ import org.springframework.test.context.ActiveProfiles;
 @SpringBootTest(classes = AppAuthorizationTestConfiguration.class, properties = "bytechef.edition=ee")
 class ByteChefAppPublishFacadeAuthorizationIntTest {
 
-    private static final long APP_VERSION_ID = 70L;
-    private static final String SHA256 = "0".repeat(64);
-
-    @Autowired
-    private AppDeploymentFacade appDeploymentFacade;
-
     @Autowired
     private AppInstanceService appInstanceService;
 
@@ -70,13 +58,16 @@ class ByteChefAppPublishFacadeAuthorizationIntTest {
     private AppService appService;
 
     @Autowired
-    private AppVersionService appVersionService;
-
-    @Autowired
     private ByteChefAppPublishFacade byteChefAppPublishFacade;
 
     @Autowired
     private ConnectionService connectionService;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private ProjectService projectService;
 
     @Autowired
     private UserService userService;
@@ -90,26 +81,13 @@ class ByteChefAppPublishFacadeAuthorizationIntTest {
     @BeforeEach
     void beforeEach() {
         AppAuthorizationFixture.stubTenant(
-            appInstanceService, appService, connectionService, userService, workspaceConnectionRepository,
-            workspaceUserRepository);
+            appInstanceService, appService, connectionService, projectRepository, projectService, userService,
+            workspaceConnectionRepository, workspaceUserRepository);
     }
 
     @AfterEach
     void afterEach() {
         SecurityContextHolder.clearContext();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-        VIEWER, EDITOR, OUTSIDER
-    })
-    void testPublishRequiresAppManage(String login) {
-        authenticate(login);
-
-        assertThatThrownBy(() -> byteChefAppPublishFacade.publish(APP_INSTANCE, "1.0", SHA256))
-            .isInstanceOf(AccessDeniedException.class);
-
-        verify(appVersionService, never()).create(any());
     }
 
     @Test
@@ -156,7 +134,10 @@ class ByteChefAppPublishFacadeAuthorizationIntTest {
 
         AppInstance appInstance = appInstanceService.getAppInstance(APP_INSTANCE);
 
-        appInstance.setStatus(AppInstanceStatus.SUSPENDED);
+        appInstance.setEnabled(false);
+        appInstance.setInVersion(true);
+        appInstance.setProjectDeploymentEnabled(true);
+        appInstance.setProjectDeploymentId(1L);
 
         authenticate(VIEWER);
 
@@ -178,53 +159,10 @@ class ByteChefAppPublishFacadeAuthorizationIntTest {
             () -> byteChefAppPublishFacade.getPublishedSource(APP_INSTANCE), AppErrorType.SOURCE_NOT_PUBLISHED);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {
-        VIEWER, OUTSIDER
-    })
-    void testRollbackRequiresAppDeploy(String login) {
-        setHostingTarget(AppHostingTarget.BYTECHEF);
-
-        authenticate(login);
-
-        assertThatThrownBy(() -> appDeploymentFacade.rollback(APP_INSTANCE, APP_VERSION_ID))
-            .isInstanceOf(AccessDeniedException.class);
-    }
-
-    @Test
-    void testEditorPassesTheRollbackGuard() {
-        setHostingTarget(AppHostingTarget.BYTECHEF);
-
-        AppVersion appVersion = new AppVersion();
-
-        appVersion.setAppId(APP);
-        appVersion.setId(APP_VERSION_ID);
-
-        when(appVersionService.getAppVersion(APP_VERSION_ID)).thenReturn(appVersion);
-
-        authenticate(EDITOR);
-
-        assertErrorType(
-            () -> appDeploymentFacade.rollback(APP_INSTANCE, APP_VERSION_ID), AppErrorType.SOURCE_FILE_NOT_FOUND);
-    }
-
-    @Test
-    void testWorkspaceAdminPassesThePublishGuard() {
-        setHostingTarget(AppHostingTarget.BYTECHEF);
-
-        authenticate(WORKSPACE_ADMIN);
-
-        assertErrorType(
-            () -> byteChefAppPublishFacade.publish(APP_INSTANCE, "1.0", SHA256),
-            AppErrorType.APP_OPERATION_DEVELOPMENT_ONLY);
-    }
-
     @Test
     void testUnknownInstanceIsDenied() {
         authenticate(WORKSPACE_ADMIN);
 
-        assertThatThrownBy(() -> byteChefAppPublishFacade.publish(999L, "1.0", SHA256))
-            .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> byteChefAppPublishFacade.getPublishedSource(999L))
             .isInstanceOf(AccessDeniedException.class);
     }

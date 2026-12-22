@@ -25,8 +25,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
  * @version ee
  */
 class AppSharingGraphQlControllerTest {
-
-    private static final long APP_ID = 10L;
     private static final long APP_INSTANCE_ID = 30L;
     private static final long USER_ID = 7L;
     private static final long WORKSPACE_ID = 1L;
@@ -49,34 +47,12 @@ class AppSharingGraphQlControllerTest {
     }
 
     @Test
-    void testAppGrantsDelegates() {
-        when(appSharingFacade.getAppGrants(WORKSPACE_ID, APP_ID)).thenReturn(List.of(USER_ID));
-
-        assertThat(controller.appGrants(WORKSPACE_ID, APP_ID)).containsExactly(USER_ID);
-
-        verify(appSharingFacade).getAppGrants(WORKSPACE_ID, APP_ID);
-        verifyNoMoreInteractions(appSharingFacade);
-    }
-
-    @Test
     void testAppInstanceGrantsDelegates() {
         when(appSharingFacade.getAppInstanceGrants(WORKSPACE_ID, APP_INSTANCE_ID)).thenReturn(List.of(USER_ID));
 
         assertThat(controller.appInstanceGrants(WORKSPACE_ID, APP_INSTANCE_ID)).containsExactly(USER_ID);
 
         verify(appSharingFacade).getAppInstanceGrants(WORKSPACE_ID, APP_INSTANCE_ID);
-        verifyNoMoreInteractions(appSharingFacade);
-    }
-
-    @Test
-    void testAppMutationsDelegate() {
-        assertThat(controller.setAppVisibility(WORKSPACE_ID, APP_ID, ResourceVisibility.PRIVATE)).isTrue();
-        assertThat(controller.grantAppAccess(WORKSPACE_ID, APP_ID, USER_ID)).isTrue();
-        assertThat(controller.revokeAppAccess(WORKSPACE_ID, APP_ID, USER_ID)).isTrue();
-
-        verify(appSharingFacade).setAppVisibility(WORKSPACE_ID, APP_ID, ResourceVisibility.PRIVATE);
-        verify(appSharingFacade).grantAppAccess(WORKSPACE_ID, APP_ID, USER_ID);
-        verify(appSharingFacade).revokeAppAccess(WORKSPACE_ID, APP_ID, USER_ID);
         verifyNoMoreInteractions(appSharingFacade);
     }
 

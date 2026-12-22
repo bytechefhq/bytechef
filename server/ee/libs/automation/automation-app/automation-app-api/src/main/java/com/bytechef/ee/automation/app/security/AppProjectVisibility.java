@@ -22,6 +22,4 @@ public interface AppProjectVisibility {
     void checkProjectVisible(AppInstance appInstance, long projectDeploymentId);
 
     Set<Long> getVisibleProjectIds(long workspaceId, List<Project> projects);
-
-    boolean isVisible(long workspaceId, Project project);
 }

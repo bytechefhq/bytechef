@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.string;
+import static com.bytechef.ee.automation.app.AppTestFixture.confirmConnection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -16,6 +17,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
@@ -35,31 +37,42 @@ import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.AppTestFixture;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConnection;
+import com.bytechef.ee.automation.app.domain.AppDeployment;
+import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
+import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
+import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppActionDTO;
 import com.bytechef.ee.automation.app.dto.AppBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppContextDTO;
 import com.bytechef.ee.automation.app.dto.AppCurrentUserDTO;
 import com.bytechef.ee.automation.app.dto.AppToolDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.proxy.AppProxyExecutor;
 import com.bytechef.ee.automation.app.proxy.BodyEncoding;
 import com.bytechef.ee.automation.app.proxy.ProxyRequest;
 import com.bytechef.ee.automation.app.proxy.ProxyResponse;
 import com.bytechef.ee.automation.app.proxy.ProxyStorageException;
+import com.bytechef.ee.automation.app.reach.AppReach.ConnectionReach;
 import com.bytechef.ee.automation.app.repository.AppRepository;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
+import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
+import com.bytechef.ee.automation.app.util.AppProxyMethods;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
@@ -85,7 +98,6 @@ import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorderImpl;
 import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
@@ -158,6 +170,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 @Import(PostgreSQLContainerConfiguration.class)
 class AppExecutionFacadeIntTest {
 
+    @Autowired
+    private AppVersionService appVersionService;
+
     private static final Duration EXECUTION_TIMEOUT = Duration.ofSeconds(2);
     private static final String LANE_TENANT_ID = "tenant1";
     private static final String TENANT_ID = "public";
@@ -170,6 +185,9 @@ class AppExecutionFacadeIntTest {
 
     @Autowired
     private AppConnectionService appConnectionService;
+
+    @Autowired
+    private AppDeploymentService appDeploymentService;
 
     @Autowired
     private AppExecutionFacade appExecutionFacade;
@@ -248,10 +266,7 @@ class AppExecutionFacadeIntTest {
 
         appId = Objects.requireNonNull(appService.create(newApp())
             .getId());
-        appInstanceId = Objects.requireNonNull(
-            TenantContext.callWithTenantId(TENANT_ID, () -> appInstanceService.create(newAppInstance(appId)))
-                .appInstance()
-                .getId());
+        appInstanceId = insertAppInstance(appId);
         connectionId = insertConnection("salesforce");
         connection = mockConnection(connectionId, "salesforce", 1);
 
@@ -357,7 +372,7 @@ class AppExecutionFacadeIntTest {
         assertThat(appContext.appId()).isEqualTo(appId);
         assertThat(appContext.appName()).isEqualTo("crm");
         assertThat(appContext.appInstanceId()).isEqualTo(appInstanceId);
-        assertThat(appContext.appInstanceName()).isEqualTo("Production");
+        assertThat(appContext.appInstanceName()).startsWith("Deployment ");
         assertThat(appContext.environment()).isEqualTo(Environment.PRODUCTION);
         assertThat(appContext.configuration()).isEqualTo(Map.of("theme", "dark"));
         assertThat(appContext.userAuthMode()).isEqualTo(AppUserAuthMode.REQUIRED);
@@ -642,6 +657,131 @@ class AppExecutionFacadeIntTest {
     }
 
     @Test
+    void testActionDroppedByTheDeploymentVersionIsRefused() {
+        publishNarrowVersion();
+
+        moveDeploymentToNextVersion();
+
+        assertConfigurationError(
+            () -> appExecutionFacade.executeAction("crm", "updateRecord", null, Map.of()),
+            AppErrorType.APP_OPERATION_NOT_ALLOWED);
+
+        verifyNoInteractions(actionDefinitionFacade);
+    }
+
+    @Test
+    void testActionsOfTheReleasedVersionAreAllowedOnlyWhileItsReleaseRuns() {
+        stubExecutePerform("ok");
+
+        AppDeployment release = startRelease(
+            new ConnectionNeed(
+                "salesforce", 1, List.of("createRecord", "deleteRecord"), List.of("searchRecords"), false, List.of()),
+            AppDeploymentStatus.QUEUED);
+
+        assertConfigurationError(
+            () -> appExecutionFacade.executeAction("crm", "deleteRecord", null, Map.of()),
+            AppErrorType.APP_OPERATION_NOT_ALLOWED);
+        assertThat(appExecutionFacade.executeAction("crm", "updateRecord", null, Map.of())).isEqualTo("ok");
+
+        appDeploymentService.updateStatus(release.getId(), AppDeploymentStatus.BUILDING, null, null);
+
+        assertThat(appExecutionFacade.executeAction("crm", "deleteRecord", null, Map.of())).isEqualTo("ok");
+        assertThat(appExecutionFacade.executeAction("crm", "updateRecord", null, Map.of())).isEqualTo("ok");
+
+        appDeploymentService.updateStatus(release.getId(), AppDeploymentStatus.READY, null, null);
+        appInstanceService.updateCurrentAppDeployment(appInstanceId, release.getId());
+
+        assertThat(appExecutionFacade.executeAction("crm", "deleteRecord", null, Map.of())).isEqualTo("ok");
+        assertConfigurationError(
+            () -> appExecutionFacade.executeAction("crm", "updateRecord", null, Map.of()),
+            AppErrorType.APP_OPERATION_NOT_ALLOWED);
+    }
+
+    @Test
+    void testActionsOfAFailedReleaseAreRefused() {
+        stubExecutePerform("ok");
+
+        AppDeployment release = startRelease(
+            new ConnectionNeed(
+                "salesforce", 1, List.of("createRecord", "deleteRecord"), List.of("searchRecords"), false, List.of()),
+            AppDeploymentStatus.BUILDING);
+
+        assertThat(appExecutionFacade.executeAction("crm", "deleteRecord", null, Map.of())).isEqualTo("ok");
+
+        appDeploymentService.updateStatus(release.getId(), AppDeploymentStatus.FAILED, null, null);
+
+        assertConfigurationError(
+            () -> appExecutionFacade.executeAction("crm", "deleteRecord", null, Map.of()),
+            AppErrorType.APP_OPERATION_NOT_ALLOWED);
+        assertThat(appExecutionFacade.executeAction("crm", "updateRecord", null, Map.of())).isEqualTo("ok");
+    }
+
+    @Test
+    void testProxyMethodsOfTheReleasedVersionAreAllowedOnlyWhileItsReleaseRuns() {
+        binding = bindCrm(List.of("createRecord", "updateRecord"), List.of("searchRecords"), true, List.of("GET"));
+
+        ProxyRequest request = proxyRequest("POST", "/items");
+        ProxyResponse response = new ProxyResponse(200, Map.of(), "{}", BodyEncoding.UTF8);
+
+        doReturn(response).when(appProxyExecutor)
+            .execute(eq(appInstanceId), any(), eq(connection), eq(request));
+
+        AppDeployment release = startRelease(
+            new ConnectionNeed(
+                "salesforce", 1, List.of("createRecord", "updateRecord"), List.of("searchRecords"), true,
+                List.of("GET", "POST")),
+            AppDeploymentStatus.QUEUED);
+
+        appExecutionFacade.proxy("crm", request);
+
+        verify(appProxyExecutor).execute(
+            eq(appInstanceId), argThat(connectionReach -> !allowsProxyMethod(connectionReach, "POST")),
+            eq(connection), eq(request));
+
+        appDeploymentService.updateStatus(release.getId(), AppDeploymentStatus.BUILDING, null, null);
+
+        appExecutionFacade.proxy("crm", request);
+
+        verify(appProxyExecutor).execute(
+            eq(appInstanceId), argThat(connectionReach -> allowsProxyMethod(connectionReach, "POST")),
+            eq(connection), eq(request));
+    }
+
+    @Test
+    void testLaterWiderConfirmationIsUsedOnlyOnceItsVersionIsDeployed() {
+        long widerConnectionId = insertConnection("salesforce");
+
+        mockConnection(widerConnectionId, "salesforce", 1);
+
+        workspaceConnections.add(new WorkspaceConnection(widerConnectionId, WORKSPACE_ID));
+
+        ConnectionNeed widerNeed = new ConnectionNeed(
+            "salesforce", 1, List.of("createRecord", "deleteRecord", "updateRecord"), List.of("searchRecords"), false,
+            List.of());
+
+        newAppTestFixture().publish(
+            appId, new AppNeeds(Map.of(), Map.of(), Map.of("crm", widerNeed), Map.of()),
+            AppTestFixture.INSTANCE_PROJECT_VERSION + 1);
+
+        appConnectionService.confirm(appInstanceId, "crm", widerNeed, widerConnectionId);
+
+        stubExecutePerform("ok");
+
+        assertConfigurationError(
+            () -> appExecutionFacade.executeAction("crm", "deleteRecord", null, Map.of()),
+            AppErrorType.APP_OPERATION_NOT_ALLOWED);
+        assertThat(appExecutionFacade.executeAction("crm", "createRecord", null, Map.of())).isEqualTo("ok");
+
+        verifyPerformedWith("createRecord", connectionId);
+
+        moveDeploymentToNextVersion();
+
+        assertThat(appExecutionFacade.executeAction("crm", "deleteRecord", null, Map.of())).isEqualTo("ok");
+
+        verifyPerformedWith("deleteRecord", widerConnectionId);
+    }
+
+    @Test
     void testActionNotOnAllowListIsRefusedWithAllowedOperationsListed() {
         assertThatThrownBy(() -> appExecutionFacade.executeAction("crm", "deleteRecord", null, Map.of()))
             .isInstanceOf(ConfigurationException.class)
@@ -900,14 +1040,7 @@ class AppExecutionFacadeIntTest {
 
     @Test
     void testKeyOfOneInstanceCannotUseBindingOfSibling() {
-        AppInstance siblingAppInstance = newAppInstance(appId);
-
-        siblingAppInstance.setName("Croatia");
-
-        long siblingAppInstanceId = Objects.requireNonNull(
-            TenantContext.callWithTenantId(TENANT_ID, () -> appInstanceService.create(siblingAppInstance))
-                .appInstance()
-                .getId());
+        long siblingAppInstanceId = insertAppInstance(appId);
 
         SecurityContextHolder.getContext()
             .setAuthentication(
@@ -930,16 +1063,7 @@ class AppExecutionFacadeIntTest {
 
     @Test
     void testSuspendingAppStopsForeignInstance() {
-        AppInstance foreignAppInstance = newAppInstance(appId);
-
-        foreignAppInstance.setName("Germany");
-        foreignAppInstance.setWorkspaceId(WORKSPACE_ID + 1);
-        foreignAppInstance.setOwnerUserId(2L);
-
-        long foreignAppInstanceId = Objects.requireNonNull(
-            TenantContext.callWithTenantId(TENANT_ID, () -> appInstanceService.create(foreignAppInstance))
-                .appInstance()
-                .getId());
+        long foreignAppInstanceId = insertAppInstance(appId);
 
         SecurityContextHolder.getContext()
             .setAuthentication(
@@ -1159,10 +1283,11 @@ class AppExecutionFacadeIntTest {
 
     @Test
     void testTwoBindingsOnOneComponentYieldDistinctFlatNames() {
-        appConnectionService.bind(appInstanceService.getAppInstance(appInstanceId), "support-crm", connectionId,
-            List.of(), List.of("searchRecords"),
-            false,
-            List.of());
+        confirmConnection(
+            appConnectionService, appInstanceId, "support-crm",
+            new ConnectionNeed("salesforce", 1, List.of(), List.of("searchRecords"), false, List.of()), connectionId);
+
+        newAppTestFixture().nameConfirmedNeeds(appInstanceId);
 
         ClusterElementDefinition search = mock(ClusterElementDefinition.class);
 
@@ -1243,7 +1368,7 @@ class AppExecutionFacadeIntTest {
         ProxyResponse response = new ProxyResponse(200, Map.of(), "{}", BodyEncoding.UTF8);
 
         doReturn(response).when(appProxyExecutor)
-            .execute(binding, connection, request);
+            .execute(eq(appInstanceId), any(), eq(connection), eq(request));
 
         assertThat(appExecutionFacade.proxy("crm", request)).isSameAs(response);
 
@@ -1326,7 +1451,7 @@ class AppExecutionFacadeIntTest {
             ProxyResponse response = new ProxyResponse(status, Map.of(), "{\"error\":\"x\"}", BodyEncoding.UTF8);
 
             doReturn(response).when(appProxyExecutor)
-                .execute(any(), any(), any());
+                .execute(anyLong(), any(), any(), any());
 
             assertThat(appExecutionFacade.proxy("crm", proxyRequest("GET", "/items"))).isSameAs(response);
 
@@ -1350,7 +1475,7 @@ class AppExecutionFacadeIntTest {
             "get", "/items?token=secret#frag", Map.of(), Map.of(), null, BodyEncoding.UTF8, null);
 
         doReturn(new ProxyResponse(200, Map.of(), null, BodyEncoding.UTF8)).when(appProxyExecutor)
-            .execute(any(), any(), any());
+            .execute(anyLong(), any(), any(), any());
 
         appExecutionFacade.proxy("crm", request);
 
@@ -1372,7 +1497,7 @@ class AppExecutionFacadeIntTest {
             "GET secret\r\n", "/items", Map.of(), Map.of(), null, BodyEncoding.UTF8, null);
 
         doThrow(new ConfigurationException("invalid", AppErrorType.APP_PROXY_REQUEST_INVALID)).when(appProxyExecutor)
-            .execute(any(), any(), any());
+            .execute(anyLong(), any(), any(), any());
 
         assertConfigurationError(
             () -> appExecutionFacade.proxy("crm", request), AppErrorType.APP_PROXY_REQUEST_INVALID);
@@ -1396,11 +1521,13 @@ class AppExecutionFacadeIntTest {
             AppErrorType.APP_OPERATION_NOT_ALLOWED);
 
         doThrow(refusal).when(appProxyExecutor)
-            .execute(any(), any(), any());
+            .execute(anyLong(), any(), any(), any());
 
         assertThatThrownBy(() -> appExecutionFacade.proxy("crm", proxyRequest("POST", "/items"))).isSameAs(refusal);
 
-        verify(appProxyExecutor).execute(eq(binding), eq(connection), any(ProxyRequest.class));
+        verify(appProxyExecutor).execute(
+            eq(appInstanceId), argThat(connectionReach -> connectionReach.id() == binding.getId()), eq(connection),
+            any(ProxyRequest.class));
     }
 
     @Test
@@ -1414,7 +1541,7 @@ class AppExecutionFacadeIntTest {
 
             return new ProxyResponse(204, Map.of(), null, BodyEncoding.UTF8);
         }).when(appProxyExecutor)
-            .execute(any(), any(), any());
+            .execute(anyLong(), any(), any(), any());
 
         appExecutionFacade.proxy("crm", proxyRequest("GET", "/items"));
 
@@ -1490,7 +1617,7 @@ class AppExecutionFacadeIntTest {
 
             doThrow(new RuntimeException("Unable to execute HTTP request", new RuntimeException(cause)))
                 .when(appProxyExecutor)
-                .execute(any(), any(), any());
+                .execute(anyLong(), any(), any(), any());
 
             assertThatThrownBy(() -> appExecutionFacade.proxy("crm", proxyRequest("GET", "/items")))
                 .isInstanceOf(ConfigurationException.class)
@@ -1506,7 +1633,7 @@ class AppExecutionFacadeIntTest {
             "Unable to execute HTTP request", new IllegalArgumentException("invalid header name"));
 
         doThrow(failure).when(appProxyExecutor)
-            .execute(any(), any(), any());
+            .execute(anyLong(), any(), any(), any());
 
         assertThatThrownBy(() -> appExecutionFacade.proxy("crm", proxyRequest("GET", "/items"))).isSameAs(failure);
     }
@@ -1517,7 +1644,7 @@ class AppExecutionFacadeIntTest {
             "Unable to read the proxied response body", new IOException("disk gone"));
 
         doThrow(failure).when(appProxyExecutor)
-            .execute(any(), any(), any());
+            .execute(anyLong(), any(), any(), any());
 
         assertThatThrownBy(() -> appExecutionFacade.proxy("crm", proxyRequest("GET", "/items")))
             .isInstanceOfSatisfying(ConfigurationException.class, exception -> {
@@ -1532,7 +1659,7 @@ class AppExecutionFacadeIntTest {
             "Proxy request body exceeds 10 bytes", new IOException("cause"), AppErrorType.APP_PROXY_REQUEST_TOO_LARGE);
 
         doThrow(failure).when(appProxyExecutor)
-            .execute(any(), any(), any());
+            .execute(anyLong(), any(), any(), any());
 
         assertThatThrownBy(() -> appExecutionFacade.proxy("crm", proxyRequest("GET", "/items"))).isSameAs(failure);
     }
@@ -1542,7 +1669,7 @@ class AppExecutionFacadeIntTest {
         IllegalStateException failure = new IllegalStateException("bytechef.app.proxy.timeout must be set");
 
         doThrow(failure).when(appProxyExecutor)
-            .execute(any(), any(), any());
+            .execute(anyLong(), any(), any(), any());
 
         assertThatThrownBy(() -> appExecutionFacade.proxy("crm", proxyRequest("GET", "/items"))).isSameAs(failure);
     }
@@ -1566,7 +1693,7 @@ class AppExecutionFacadeIntTest {
 
             return null;
         }).when(appProxyExecutor)
-            .execute(any(), any(), any());
+            .execute(anyLong(), any(), any(), any());
 
         assertConfigurationError(
             () -> appExecutionFacade.proxy("crm", proxyRequest("GET", "/items")), AppErrorType.APP_EXECUTION_TIMEOUT);
@@ -1635,7 +1762,7 @@ class AppExecutionFacadeIntTest {
                     laneEnded.countDown();
                 }
             }).when(appProxyExecutor)
-                .execute(any(), any(), any());
+                .execute(anyLong(), any(), any(), any());
 
             long start = System.nanoTime();
 
@@ -1692,9 +1819,16 @@ class AppExecutionFacadeIntTest {
     private AppConnection bindCrm(
         List<String> actionNames, List<String> toolNames, boolean proxyEnabled, List<String> proxyAllowedMethods) {
 
-        return appConnectionService.bind(
-            appInstanceService.getAppInstance(appInstanceId), "crm", connectionId, actionNames, toolNames, proxyEnabled,
-            proxyAllowedMethods);
+        AppConnection appConnection = confirmConnection(
+            appConnectionService, appInstanceId, "crm",
+            new ConnectionNeed(
+                "salesforce", 1, actionNames, toolNames, proxyEnabled,
+                AppProxyMethods.normalize(proxyEnabled, proxyAllowedMethods)),
+            connectionId);
+
+        newAppTestFixture().nameConfirmedNeeds(appInstanceId);
+
+        return appConnection;
     }
 
     private void bindOrphaned(String bindingKey, List<String> actionNames, List<String> toolNames) {
@@ -1707,9 +1841,11 @@ class AppExecutionFacadeIntTest {
         when(componentDefinitionService.fetchComponentDefinition("deleted-component", null))
             .thenReturn(Optional.empty());
 
-        appConnectionService.bind(appInstanceService.getAppInstance(appInstanceId), bindingKey, orphanedConnectionId,
-            actionNames, toolNames, false,
-            List.of());
+        confirmConnection(
+            appConnectionService, appInstanceId, bindingKey,
+            new ConnectionNeed("deleted-component", 2, actionNames, toolNames, false, List.of()), orphanedConnectionId);
+
+        newAppTestFixture().nameConfirmedNeeds(appInstanceId);
     }
 
     private void disableApp() {
@@ -1753,23 +1889,96 @@ class AppExecutionFacadeIntTest {
         App app = new App();
 
         app.setName("crm");
-        app.setWorkspaceId(WORKSPACE_ID);
+        app.setProjectId(WORKSPACE_ID);
         app.setOwnerUserId(1L);
-        app.setVisibility(ResourceVisibility.WORKSPACE);
 
         return app;
     }
 
-    private static AppInstance newAppInstance(long appId) {
-        AppInstance appInstance = new AppInstance();
+    private AppDeployment startRelease(ConnectionNeed releasedNeed, AppDeploymentStatus status) {
+        AppVersion onlineAppVersion = appVersionService.fetchAppVersion(
+            appId, AppTestFixture.INSTANCE_PROJECT_VERSION)
+            .orElseThrow();
+        AppVersion releasedAppVersion = newAppTestFixture().publish(
+            appId, new AppNeeds(Map.of(), Map.of(), Map.of("crm", releasedNeed), Map.of()),
+            AppTestFixture.INSTANCE_PROJECT_VERSION + 1);
 
-        appInstance.setAppId(appId);
-        appInstance.setName("Production");
-        appInstance.setWorkspaceId(WORKSPACE_ID);
-        appInstance.setEnvironment(Environment.PRODUCTION);
-        appInstance.setOwnerUserId(1L);
-        appInstance.setHostingTarget(AppHostingTarget.VERCEL);
+        appConnectionService.confirm(appInstanceId, "crm", releasedNeed, connectionId);
 
-        return appInstance;
+        jdbcTemplate.update("UPDATE app_instance SET deployment_connection_id = 99 WHERE id = ?", appInstanceId);
+
+        AppDeployment onlineAppDeployment = createRelease(onlineAppVersion, AppDeploymentStatus.READY);
+
+        appInstanceService.updateCurrentAppDeployment(appInstanceId, onlineAppDeployment.getId());
+
+        return createRelease(releasedAppVersion, status);
+    }
+
+    private void stubExecutePerform(String result) {
+        when(
+            actionDefinitionFacade.executePerform(
+                eq("salesforce"), eq(3), any(), any(), any(), any(), any(), any(), anyMap(), anyMap(), anyMap(),
+                any(), any(), anyBoolean(), any(), any(), any()))
+                    .thenReturn(result);
+    }
+
+    private void verifyPerformedWith(String actionName, long expectedConnectionId) {
+        verify(actionDefinitionFacade).executePerform(
+            eq("salesforce"), eq(3), eq(actionName), any(), any(), any(), any(), any(), anyMap(),
+            eq(Map.of("salesforce", expectedConnectionId)), anyMap(), any(), any(), anyBoolean(), any(), any(),
+            any());
+    }
+
+    private static boolean allowsProxyMethod(ConnectionReach connectionReach, String method) {
+        ConnectionNeed need = connectionReach.need();
+
+        List<String> proxyAllowedMethods = need.proxyAllowedMethods();
+
+        return need.proxyEnabled() && proxyAllowedMethods.contains(method);
+    }
+
+    private AppVersion publishNarrowVersion() {
+        ConnectionNeed narrowNeed = new ConnectionNeed(
+            "salesforce", 1, List.of("createRecord"), List.of("searchRecords"), false, List.of());
+
+        AppVersion appVersion = newAppTestFixture().publish(
+            appId, new AppNeeds(Map.of(), Map.of(), Map.of("crm", narrowNeed), Map.of()),
+            AppTestFixture.INSTANCE_PROJECT_VERSION + 1);
+
+        appConnectionService.confirm(appInstanceId, "crm", narrowNeed, connectionId);
+
+        return appVersion;
+    }
+
+    private AppDeployment createRelease(AppVersion appVersion, AppDeploymentStatus status) {
+        AppDeployment appDeployment = new AppDeployment();
+
+        appDeployment.setAppInstanceId(appInstanceId);
+        appDeployment.setAppVersionId(appVersion.getId());
+        appDeployment.setProvider(AppDeploymentProviderType.VERCEL);
+        appDeployment.setStatus(status);
+
+        return appDeploymentService.create(appDeployment);
+    }
+
+    private void moveDeploymentToNextVersion() {
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        jdbcTemplate.update(
+            "UPDATE project_deployment SET project_version = ? WHERE id = ?",
+            AppTestFixture.INSTANCE_PROJECT_VERSION + 1, appInstance.getProjectDeploymentId());
+    }
+
+    private AppTestFixture newAppTestFixture() {
+        return new AppTestFixture(appInstanceService, appService, appVersionService, jdbcTemplate);
+    }
+
+    private long insertAppInstance(long targetAppId) {
+        AppTestFixture appTestFixture = newAppTestFixture();
+
+        AppInstance appInstance = appTestFixture.insertAppInstance(
+            targetAppId, Environment.PRODUCTION, AppHostingTarget.VERCEL);
+
+        return Objects.requireNonNull(appInstance.getId());
     }
 }
