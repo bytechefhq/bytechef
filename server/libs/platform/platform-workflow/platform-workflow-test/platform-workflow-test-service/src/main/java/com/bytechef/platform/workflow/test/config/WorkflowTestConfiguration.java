@@ -114,12 +114,13 @@ public class WorkflowTestConfiguration {
     @Bean
     AiAgentTestFacade aiAgentTestFacade(
         ActionDefinitionFacade actionDefinitionFacade, Evaluator evaluator, TempFileStorage tempFileStorage,
+        TestWorkflowExecutor testWorkflowExecutor, TransientTestWorkflows transientTestWorkflows,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         return new AiAgentTestFacadeImpl(
-            actionDefinitionFacade, evaluator, tempFileStorage, workflowNodeOutputFacade, workflowService,
-            workflowTestConfigurationService);
+            actionDefinitionFacade, evaluator, tempFileStorage, testWorkflowExecutor, transientTestWorkflows,
+            workflowNodeOutputFacade, workflowService, workflowTestConfigurationService);
     }
 
     @Bean

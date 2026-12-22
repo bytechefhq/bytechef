@@ -134,6 +134,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     private final TaskExecutionService taskExecutionService;
     private final TaskFileStorage taskFileStorage;
     private final TaskStateFacade taskStateFacade;
+    private final TransientTestWorkflows transientTestWorkflows;
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
@@ -156,11 +157,13 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         this.pausedTestRuns = new PausedTestRuns(
             PAUSED_TEST_RUNS_MAXIMUM_SIZE, PAUSED_TEST_RUN_EXPIRE_AFTER_ACCESS, Scheduler.systemScheduler(),
             Ticker.systemTicker(),
-            pausedTestRun -> deletePausedTestRun(jobService, jobSyncExecutor, taskStateFacade, pausedTestRun));
+            pausedTestRun -> deletePausedTestRun(
+                jobService, jobSyncExecutor, taskStateFacade, transientTestWorkflows, pausedTestRun));
         this.taskDispatcherDefinitionService = taskDispatcherDefinitionService;
         this.taskExecutionService = taskExecutionService;
         this.taskFileStorage = taskFileStorage;
         this.taskStateFacade = taskStateFacade;
+        this.transientTestWorkflows = transientTestWorkflows;
         this.workflowService = workflowService;
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
@@ -198,7 +201,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             workflowId, testRunWorkflowId, inputs, null, testRunEnvironmentId);
 
         JobParametersDTO jobParametersDTO = withMetadata(
-            workflowTestParameters.jobParametersDTO(),
+            withInputs(workflowTestParameters.jobParametersDTO(), inputs),
             Map.of(
                 MetadataConstants.PAUSABLE_TEST_RUN, true,
                 MetadataConstants.TEST_RUN_WORKFLOW_ID, testRunWorkflowId,
@@ -275,7 +278,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         Optional<Job> jobOptional = jobService.fetchJob(jobId);
 
         if (jobOptional.isEmpty() || !SuspendedJobs.isSuspended(jobOptional.get())) {
-            deletePausedTestRun(jobService, jobSyncExecutor, taskStateFacade, pausedTestRun);
+            deletePausedTestRun(
+                jobService, jobSyncExecutor, taskStateFacade, transientTestWorkflows, pausedTestRun);
 
             return TestRunResumeOutcome.GONE;
         }
@@ -316,7 +320,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 .orElse(false);
 
             if (!started) {
-                deletePausedTestRun(jobService, jobSyncExecutor, taskStateFacade, pausedTestRun);
+                deletePausedTestRun(
+                    jobService, jobSyncExecutor, taskStateFacade, transientTestWorkflows, pausedTestRun);
             }
 
             return TestRunResumeOutcome.GONE;
@@ -374,6 +379,29 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         return Objects.requireNonNull(runEnd.jobDTO(), "jobDTO");
     }
 
+    private RunEnd awaitStreamedRun(
+        long jobId, TestRunOwner testRunOwner, SseStreamBridge sseStreamBridge,
+        @Nullable Map<String, ?> startPayload) {
+
+        boolean paused = false;
+
+        try {
+            if (startPayload != null) {
+                sendStartEvent(sseStreamBridge, startPayload);
+            }
+
+            RunEnd runEnd = await(jobId, testRunOwner);
+
+            paused = runEnd.pauseEvents() != null;
+
+            return runEnd;
+        } finally {
+            if (!paused) {
+                transientTestWorkflows.remove(testRunOwner.workflowId());
+            }
+        }
+    }
+
     private RunEnd await(long jobId, @Nullable TestRunOwner testRunOwner) {
         AtomicReference<Object> collectedWebhookResponse = new AtomicReference<>();
 
@@ -409,7 +437,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         try {
             interactionEvent = getInteractionEvent(job);
         } catch (RuntimeException runtimeException) {
-            deletePausedTestRun(jobService, jobSyncExecutor, taskStateFacade, pausedTestRun);
+            deletePausedTestRun(
+                jobService, jobSyncExecutor, taskStateFacade, transientTestWorkflows, pausedTestRun);
 
             throw runtimeException;
         }
@@ -489,11 +518,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
         CompletableFuture<WorkflowTestExecutionDTO> future = CompletableFuture.supplyAsync(
             () -> TenantContext.callWithTenantId(testRunOwner.tenantId(), () -> {
-                if (startPayload != null) {
-                    sendStartEvent(sseStreamBridge, startPayload);
-                }
-
-                RunEnd runEnd = await(jobId, testRunOwner);
+                RunEnd runEnd = awaitStreamedRun(jobId, testRunOwner, sseStreamBridge, startPayload);
 
                 if (runEnd.pauseEvents() != null) {
                     pauseEventsReference.set(runEnd.pauseEvents());
@@ -552,7 +577,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
     private static void deletePausedTestRun(
         JobService jobService, JobSyncExecutor jobSyncExecutor, TaskStateFacade taskStateFacade,
-        PausedTestRun pausedTestRun) {
+        TransientTestWorkflows transientTestWorkflows, PausedTestRun pausedTestRun) {
 
         long jobId = pausedTestRun.jobId();
 
@@ -571,6 +596,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 jobSyncExecutor.deleteJob(jobId);
             } catch (RuntimeException runtimeException) {
                 log.warn("Failed to delete the paused test run of job {}", jobId, runtimeException);
+            } finally {
+                transientTestWorkflows.remove(pausedTestRun.workflowId());
             }
         });
     }
@@ -593,6 +620,15 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         }
 
         return jobResumeIds;
+    }
+
+    private static JobParametersDTO withInputs(
+        JobParametersDTO jobParametersDTO, Map<String, Object> overridingInputs) {
+
+        return new JobParametersDTO(
+            jobParametersDTO.getWorkflowId(), jobParametersDTO.getParentTaskExecutionId(),
+            MapUtils.concat(jobParametersDTO.getInputs(), overridingInputs), jobParametersDTO.getLabel(),
+            jobParametersDTO.getPriority(), jobParametersDTO.getWebhooks(), jobParametersDTO.getMetadata());
     }
 
     private static JobParametersDTO withMetadata(

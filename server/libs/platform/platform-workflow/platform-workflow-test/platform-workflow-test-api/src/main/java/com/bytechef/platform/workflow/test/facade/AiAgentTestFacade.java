@@ -16,8 +16,14 @@
 
 package com.bytechef.platform.workflow.test.facade;
 
+import com.bytechef.platform.job.sync.SseStreamBridge;
+import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Facade for executing AI agent actions in a test context, providing both plain execution and execution with token
@@ -73,4 +79,10 @@ public interface AiAgentTestFacade {
     AiAgentTestResult executeAiAgentActionWithUsage(
         String workflowId, String workflowNodeName, long environmentId, String conversationId, String message,
         List<Object> attachments, Map<String, Map<String, String>> toolSimulations);
+
+    void startAiAgentTest(
+        String workflowId, String workflowNodeName, long environmentId, String conversationId, String message,
+        List<Object> attachments, Function<String, SseStreamBridge> sseStreamBridgeFactory,
+        BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
+        Consumer<String> whenCompleteCallback);
 }
