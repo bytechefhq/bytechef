@@ -40,11 +40,12 @@ const Login = () => {
     const lastCheckedEmailRef = useRef<string>('');
     const abortControllerRef = useRef<AbortController | null>(null);
 
-    const {authenticated, login, loginError, mfaRequired, reset, verifyMfa} = useAuthenticationStore(
+    const {authenticated, login, loginError, mfaLocked, mfaRequired, reset, verifyMfa} = useAuthenticationStore(
         useShallow((state) => ({
             authenticated: state.authenticated,
             login: state.login,
             loginError: state.loginError,
+            mfaLocked: state.mfaLocked,
             mfaRequired: state.mfaRequired,
             reset: state.reset,
             verifyMfa: state.verifyMfa,
@@ -219,7 +220,7 @@ const Login = () => {
     }
 
     if (mfaRequired) {
-        return <MfaVerification onBack={reset} onVerify={handleMfaVerify} />;
+        return <MfaVerification locked={mfaLocked} onBack={reset} onVerify={handleMfaVerify} />;
     }
 
     return (

@@ -411,6 +411,32 @@ describe('authenticationStore', () => {
             expect(authenticationStore.getState().authenticated).toBe(true);
         });
 
+        it('clears the locked state when a later request fails', async () => {
+            authenticationStore.setState({mfaLocked: true, mfaRequired: true});
+
+            stubFetch().mockRejectedValueOnce(new Error('Network error'));
+
+            await authenticationStore.getState().verifyMfa('123456');
+
+            expect(authenticationStore.getState().loginError).toBe(true);
+            expect(authenticationStore.getState().mfaLocked).toBe(false);
+        });
+
+        it('marks verification as locked on 429 and clears it on the next wrong code', async () => {
+            authenticationStore.setState({mfaRequired: true});
+
+            stubFetch().mockResolvedValueOnce(emptyResponse(429)).mockResolvedValueOnce(emptyResponse(401));
+
+            await authenticationStore.getState().verifyMfa('123456');
+
+            expect(authenticationStore.getState().mfaLocked).toBe(true);
+            expect(authenticationStore.getState().mfaRequired).toBe(true);
+
+            await authenticationStore.getState().verifyMfa('123456');
+
+            expect(authenticationStore.getState().mfaLocked).toBe(false);
+        });
+
         it('does not reuse an account request started before the code was verified', async () => {
             const preVerifyDeferred = createDeferred<Response>();
             const fetchMock = stubFetch()

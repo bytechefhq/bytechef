@@ -6,11 +6,12 @@ import PublicLayoutContainer from '@/shared/layout/PublicLayoutContainer';
 import {useState} from 'react';
 
 interface MfaVerificationProps {
+    locked: boolean;
     onBack: () => void;
     onVerify: (code: string) => Promise<boolean>;
 }
 
-const MfaVerification = ({onBack, onVerify}: MfaVerificationProps) => {
+const MfaVerification = ({locked, onBack, onVerify}: MfaVerificationProps) => {
     const [mfaCode, setMfaCode] = useState('');
     const [mfaError, setMfaError] = useState(false);
     const [mfaSubmitting, setMfaSubmitting] = useState(false);
@@ -43,7 +44,13 @@ const MfaVerification = ({onBack, onVerify}: MfaVerificationProps) => {
                         Enter the 6-digit code from your authenticator app.
                     </p>
 
-                    {mfaError && <p className="text-sm text-destructive">Invalid code. Please try again.</p>}
+                    {mfaError && (
+                        <p className="text-sm text-destructive">
+                            {locked
+                                ? 'Too many failed attempts. Please try again later.'
+                                : 'Invalid code. Please try again.'}
+                        </p>
+                    )}
 
                     <fieldset className="space-y-2 border-0 p-0">
                         <Input
