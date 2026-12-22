@@ -28,10 +28,12 @@ import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Context.ContextFunction;
 import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.TypeReference;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -102,6 +104,24 @@ class DaytonaUtilsTest {
         assertThatThrownBy(() -> DaytonaUtils.createSandbox(mockedActionContext, "python"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("no capacity");
+
+        assertThat(requestedUrls).containsExactly("POST /sandbox", "DELETE /sandbox/sandbox-1");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testCreateSandboxDeletesASandboxThatDoesNotStartInTime() {
+        Duration elapsedPerRead = Duration.ofSeconds(61);
+        AtomicLong nanoTime = new AtomicLong();
+
+        when(mockedResponse.getBody(any(TypeReference.class)))
+            .thenReturn(Map.of("id", "sandbox-1", "state", "creating"));
+
+        assertThatThrownBy(
+            () -> DaytonaUtils.createSandbox(
+                mockedActionContext, "python", () -> nanoTime.getAndAdd(elapsedPerRead.toNanos())))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Daytona sandbox sandbox-1 did not start within 60 seconds (state: creating)");
 
         assertThat(requestedUrls).containsExactly("POST /sandbox", "DELETE /sandbox/sandbox-1");
     }
