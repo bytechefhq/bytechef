@@ -28,7 +28,7 @@ export const createTestRunServer = () => {
             return new Response(null, {status: 200});
         }
 
-        const streamRequest: StreamRequestI = {body: JSON.parse(String(init.body)), url};
+        const streamRequest: StreamRequestI = {body: init.body ? JSON.parse(String(init.body)) : {}, url};
 
         streamRequests.push(streamRequest);
 

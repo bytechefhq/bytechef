@@ -15,7 +15,9 @@ import {
 import {WorkflowTestExecutionFromJSON} from '@/shared/middleware/platform/workflow/test/models/WorkflowTestExecution';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {AskUserQuestionEventI, formatAskUserQuestionMessage} from '@/shared/util/assistant-message-utils';
+import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
 import {extractStreamChunk} from '@/shared/util/stream-utils';
+import {withStopOnAbandonedStart} from '@/shared/util/testRunRequest';
 import {useCallback, useRef, useState} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -228,6 +230,7 @@ export interface UseWorkflowTestStreamResultI {
     getPersistedJobId: () => string | null;
     persistJobId: (jobId: string | null) => void;
     setStreamRequest: (request: SSERequestType) => void;
+    startRun: (request: NonNullable<SSERequestType>) => void;
 }
 
 export function useWorkflowTestStream({
@@ -487,11 +490,16 @@ export function useWorkflowTestStream({
         clearProgressSnapshot();
     }, [closeSSE]);
 
+    const startRun = useCallback((request: NonNullable<SSERequestType>) => {
+        setStreamRequest(withStopOnAbandonedStart(request, stopWorkflowTestRun));
+    }, []);
+
     return {
         close,
         error: requestErrorConsumed ? null : error,
         getPersistedJobId,
         persistJobId,
         setStreamRequest,
+        startRun,
     };
 }

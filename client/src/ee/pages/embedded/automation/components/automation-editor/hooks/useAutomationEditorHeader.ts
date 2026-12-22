@@ -67,6 +67,7 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
         getPersistedJobId,
         persistJobId,
         setStreamRequest,
+        startRun,
     } = useWorkflowTestStream({
         onError: () => setJobId(null),
         onResult: () => {
@@ -179,7 +180,7 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
                 id: workflow.id,
             });
 
-            setStreamRequest(request);
+            startRun(request);
         }
     }, [
         bottomResizablePanelRef,
@@ -187,9 +188,9 @@ export const useAutomationEditorHeader = ({bottomResizablePanelRef, projectId}: 
         currentEnvironmentId,
         persistJobId,
         setShowBottomPanelOpen,
-        setStreamRequest,
         setWorkflowIsRunning,
         setWorkflowTestExecution,
+        startRun,
         workflow.id,
     ]);
 

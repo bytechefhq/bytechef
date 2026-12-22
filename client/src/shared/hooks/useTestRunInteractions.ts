@@ -11,6 +11,7 @@ import {
 import {TEST_RUN_OWNER_REQUIRED_ERROR_CODE} from '@/shared/util/problem-detail-utils';
 import {reportFailedTestRunStop} from '@/shared/util/reportFailedTestRunStop';
 import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
+import {getStartedRunId, withStopOnAbandonedStart} from '@/shared/util/testRunRequest';
 import {getTestRunResumeRequest} from '@/shared/util/testWorkflow-utils';
 import {ThreadMessageLike} from '@assistant-ui/react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -102,14 +103,6 @@ const isAskUserQuestionEvent = (data: unknown): data is AskUserQuestionEventI & 
 
 const isSuspendedEvent = (data: unknown): data is {jobId: string} =>
     typeof data === 'object' && data !== null && typeof (data as {jobId?: unknown}).jobId === 'string';
-
-const getStartedRunId = (data: unknown): string | undefined => {
-    const {jobId, testId} = (data ?? {}) as {jobId?: number | string; testId?: string};
-
-    const runId = jobId ?? testId;
-
-    return runId === undefined ? undefined : String(runId);
-};
 
 const getStatusMessage = (status: number | null, errorCode?: string): string | undefined => {
     if (status === 410) {
@@ -411,16 +404,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
 
         activeRunRef.current = {};
 
-        setStreamRequest({
-            ...request,
-            onAbandonedStart: (data) => {
-                const runId = getStartedRunId(data);
-
-                if (runId) {
-                    stopRun(runId).catch(reportFailedTestRunStop);
-                }
-            },
-        });
+        setStreamRequest(withStopOnAbandonedStart(request, stopRun));
     }, []);
 
     useEffect(() => {
