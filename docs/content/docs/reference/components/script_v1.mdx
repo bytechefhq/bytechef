@@ -1503,11 +1503,16 @@ Each action runs in the environment its **Task Runner** property selects. The ru
 | Docker | `docker` | Community | Runs the script in a single-use container. The task chooses the image, CPU, memory, user and network; the operator chooses the daemon. |
 | Kubernetes | `kubernetes` | Enterprise | Runs the script as a single-use pod on the cluster the task's **Kubernetes** connection names. |
 | AWS Batch | `aws-batch` | Enterprise | Runs the script as an AWS Batch job in the account the task's **AWS** connection names. |
+| AWS EC2 | `aws-ec2` | Enterprise | Runs the script directly on a new EC2 instance in the account the task's **AWS** connection names. |
+| AWS Lambda MicroVM | `aws-lambda-microvm` | Enterprise | Runs the script in a Lambda MicroVM in the account the task's **AWS** connection names. |
 | Azure Batch | `azure-batch` | Enterprise | Runs the script as an Azure Batch job in the account the task's **Azure** connection names. |
+| Azure Virtual Machine | `azure-virtual-machine` | Enterprise | Runs the script directly on a virtual machine in the subscription the task's **Azure** connection names. |
 | Google Batch | `google-batch` | Enterprise | Runs the script as a Google Batch job in the project the task's **Google Cloud** connection names. |
 | Google Cloud Run | `google-cloud-run` | Enterprise | Runs the script as a Cloud Run job in the project the task's **Google Cloud** connection names. |
+| Google Compute Engine | `google-compute-engine` | Enterprise | Runs the script directly on a virtual machine in the project the task's **Google Cloud** connection names. |
+| Huawei Cloud Container Instance | `huawei-cci` | Enterprise | Runs the script as a Cloud Container Instance pod in the project of the task's **Huawei Cloud** connection. |
 
-The last four are the **cloud runners**.
+The runners after Kubernetes are the **cloud runners**. AWS EC2, Azure Virtual Machine and Google Compute Engine run the script directly on a virtual machine, so they have no container **Image**: the language's interpreter has to be installed on the machine image.
 
 When **Task Runner** is left unset, the **JavaScript** and **Python** actions run on GraalVM, so existing Script steps keep working unchanged. The **Bash** action has no GraalVM fallback; see **The Bash Action**.
 
@@ -1639,7 +1644,7 @@ A few languages have something to know about:
 
 #### The Bash Action
 
-The **Bash** action runs its script with `bash`, so it needs the Process, Docker, Kubernetes or a cloud runner; GraalVM cannot run it. When **Task Runner** is left unset, it uses the first enabled runner that can run it, in alphabetical order of type; if none is enabled, the task fails with a message naming `bytechef.script.runners.process.enabled=true`.
+The **Bash** action runs its script with `bash`, so it needs the Process, Docker, Kubernetes or a cloud runner; GraalVM cannot run it. When **Task Runner** is left unset, it uses the Process runner if that is enabled, else Docker, else the first other enabled runner that can run it, in alphabetical order of type; if none is enabled, the task fails with a message naming `bytechef.script.runners.process.enabled=true`.
 
 - Each **Input** value is exported as `INPUT_<name>`: a string as it is, any other value as JSON, `null` as an empty string. A name that is not a valid shell variable name is not exported, but every value is also in the JSON file named by `BYTECHEF_INPUT_FILE`. An **Environment** entry of the same name wins.
 - Writing a JSON object to `$BYTECHEF_OUTPUT_DIR/output.json` returns it in `vars`.
@@ -1653,7 +1658,7 @@ echo "Hello, $INPUT_name"
 printf '{"greeted": "%s"}' "$INPUT_name" > "$BYTECHEF_OUTPUT_DIR/output.json"
 ```
 
-Under Docker, Kubernetes and the cloud runners the default image is `ubuntu:24.04`. It has `bash` but not `jq`, `python3` or `curl`, so a script that needs them, including one that reads `BYTECHEF_INPUT_FILE` or `BYTECHEF_CONNECTIONS_FILE` with `jq`, must set the runner's **Image** to one that ships them. The Process runner uses whatever the host has on its `PATH`.
+Under Docker, Kubernetes and the cloud runners that run a container, the default image is `ubuntu:24.04`. It has `bash` but not `jq`, `python3` or `curl`, so a script that needs them, including one that reads `BYTECHEF_INPUT_FILE` or `BYTECHEF_CONNECTIONS_FILE` with `jq`, must set the runner's **Image** to one that ships them. The Process runner uses whatever the host has on its `PATH`.
 
 The Bash action replaces the deprecated **Bash** component, which runs its script directly on the server with the server's own environment and no timeout. The [Task Runners](/platform/automation/build/workflows/task-runners#migrating-from-the-bash-component) guide has a step-by-step migration.
 
