@@ -92,9 +92,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.LongConsumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -557,6 +560,55 @@ class TestWorkflowExecutorTest {
         assertThat(transientTestWorkflows.fetch(transientWorkflowId)).isEmpty();
     }
 
+    @ParameterizedTest
+    @MethodSource("getCleanUpFailures")
+    void testRejectedRunIsCleanedUpWhenTheStopFails(Throwable stopFailure) {
+        String transientWorkflowId = mockCreatedTransientRun();
+
+        doThrow(stopFailure).when(jobSyncExecutor)
+            .stopJob(JOB_ID);
+
+        testWorkflowExecutor = createTestWorkflowExecutor(createRejectingExecutor());
+
+        assertThatThrownBy(
+            () -> testWorkflowExecutor.executeTransientAsync(
+                transientWorkflowId, Map.of(), WORKFLOW_ID, ENVIRONMENT_ID, key -> {}, key -> payload -> {},
+                (key, future) -> {}, key -> {}))
+                    .isInstanceOf(RejectedExecutionException.class)
+                    .hasMessage("The executor is closed")
+                    .hasSuppressedException(stopFailure);
+
+        verify(jobSyncExecutor).deleteJob(JOB_ID);
+        verify(jobSyncExecutor, never()).awaitJobStoppingOnTimeout(anyLong(), any(), any());
+
+        assertThat(transientTestWorkflows.fetch(transientWorkflowId)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource("getCleanUpFailures")
+    void testRejectedRunStaysTheErrorWhenTheStopAndTheDeletionFail(Throwable deleteFailure) {
+        String transientWorkflowId = mockCreatedTransientRun();
+        IllegalStateException stopFailure = new IllegalStateException("The job could not be stopped");
+
+        doThrow(stopFailure).when(jobSyncExecutor)
+            .stopJob(JOB_ID);
+        doThrow(deleteFailure).when(jobSyncExecutor)
+            .deleteJob(JOB_ID);
+
+        testWorkflowExecutor = createTestWorkflowExecutor(createRejectingExecutor());
+
+        assertThatThrownBy(
+            () -> testWorkflowExecutor.executeTransientAsync(
+                transientWorkflowId, Map.of(), WORKFLOW_ID, ENVIRONMENT_ID, key -> {}, key -> payload -> {},
+                (key, future) -> {}, key -> {}))
+                    .isInstanceOf(RejectedExecutionException.class)
+                    .hasMessage("The executor is closed")
+                    .hasSuppressedException(stopFailure)
+                    .hasSuppressedException(deleteFailure);
+
+        assertThat(transientTestWorkflows.fetch(transientWorkflowId)).isEmpty();
+    }
+
     @Test
     void testRejectedResumeIsStoppedAndCleanedUp() {
         testWorkflowExecutor = createTestWorkflowExecutor(createRejectingExecutor());
@@ -888,6 +940,10 @@ class TestWorkflowExecutorTest {
         };
     }
 
+    private static Stream<Throwable> getCleanUpFailures() {
+        return Stream.of(new IllegalStateException("The call failed"), new AssertionError("The call failed"));
+    }
+
     private Job createSuspendedJob() {
         Job job = new Job();
 
@@ -921,6 +977,15 @@ class TestWorkflowExecutorTest {
         return eventNames;
     }
 
+    private String mockCreatedTransientRun() {
+        String transientWorkflowId = transientTestWorkflows.register(TRANSIENT_WORKFLOW_DEFINITION);
+
+        mockWorkflow(transientWorkflowId);
+        mockJobCreated();
+
+        return transientWorkflowId;
+    }
+
     private void mockJobCreated() {
         mockJobCreated(() -> {});
     }
@@ -947,11 +1012,10 @@ class TestWorkflowExecutorTest {
         stoppedJob.setId(JOB_ID);
         stoppedJob.setStatus(Job.Status.STOPPED);
 
-        when(workflowService.getWorkflow(workflowId)).thenReturn(
-            new Workflow(workflowId, TRANSIENT_WORKFLOW_DEFINITION, Workflow.Format.JSON));
         when(jobSyncExecutor.awaitJobStoppingOnTimeout(eq(JOB_ID), any(), isNull()))
             .thenReturn(new AwaitedJob(stoppedJob, false, TIME_LIMIT));
 
+        mockWorkflow(workflowId);
         mockJobCreated(jobStartedCallback);
     }
 
@@ -967,6 +1031,11 @@ class TestWorkflowExecutorTest {
         when(taskFileStorage.readTaskExecutionOutput(WEBHOOK_RESPONSE_FILE_ENTRY)).thenReturn("response");
         when(taskFileStorage.storeJobOutputs(eq(JOB_ID), any()))
             .thenThrow(new IllegalStateException("The webhook response could not be stored"));
+    }
+
+    private void mockWorkflow(String workflowId) {
+        when(workflowService.getWorkflow(workflowId)).thenReturn(
+            new Workflow(workflowId, TRANSIENT_WORKFLOW_DEFINITION, Workflow.Format.JSON));
     }
 
     private PausedTestRun putPausedTestRun() {

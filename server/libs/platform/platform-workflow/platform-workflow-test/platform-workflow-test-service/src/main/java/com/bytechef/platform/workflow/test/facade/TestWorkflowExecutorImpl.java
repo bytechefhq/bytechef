@@ -595,7 +595,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
 
             closeJobStream(jobStream);
 
-            cleanUpRejectedRun(jobId, runSupplier, throwable);
+            cleanUpRejectedRun(jobId, testRunOwner, runSupplier, throwable);
 
             throw throwable;
         }
@@ -650,15 +650,35 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     }
 
     private void cleanUpRejectedRun(
-        long jobId, Supplier<WorkflowTestExecutionDTO> runSupplier, Throwable throwable) {
+        long jobId, TestRunOwner testRunOwner, Supplier<WorkflowTestExecutionDTO> runSupplier, Throwable throwable) {
 
         try {
             stop(jobId);
+        } catch (RuntimeException | Error stopThrowable) {
+            throwable.addSuppressed(stopThrowable);
 
-            runSupplier.get();
-        } catch (RuntimeException runtimeException) {
-            throwable.addSuppressed(runtimeException);
+            deleteUnstoppedRun(jobId, testRunOwner, throwable);
+
+            return;
         }
+
+        try {
+            runSupplier.get();
+        } catch (RuntimeException | Error runThrowable) {
+            throwable.addSuppressed(runThrowable);
+        }
+    }
+
+    private void deleteUnstoppedRun(long jobId, TestRunOwner testRunOwner, Throwable throwable) {
+        TenantContext.runWithTenantId(testRunOwner.tenantId(), () -> {
+            try {
+                jobSyncExecutor.deleteJob(jobId);
+            } catch (RuntimeException | Error deleteThrowable) {
+                throwable.addSuppressed(deleteThrowable);
+            } finally {
+                transientTestWorkflows.remove(testRunOwner.workflowId());
+            }
+        });
     }
 
     private void closeJobStream(JobStream jobStream) {
