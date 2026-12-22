@@ -32,3 +32,8 @@ Class <com.bytechef.platform.notification.delivery.WebhookDeliveryService$UrlNot
 Class <com.bytechef.platform.scheduler.config.SystemSecurityContextJob$JobExecutionRuntimeException> does not reside in a package '..exception..' in (SystemSecurityContextJob.java:0)
 Class <com.bytechef.platform.security.web.mcp.McpServerDisabledException> does not reside in a package '..exception..' in (McpServerDisabledException.java:0)
 Class <com.bytechef.platform.workflow.execution.facade.ApprovalInputException> does not reside in a package '..exception..' in (ApprovalInputException.java:0)
+Class <com.bytechef.ee.automation.app.deployment.AppDeploymentSettingsException> does not reside in a package '..exception..' in (AppDeploymentSettingsException.java:0)
+Class <com.bytechef.ee.automation.app.deployment.hook.DeployHookDeploymentException> does not reside in a package '..exception..' in (DeployHookDeploymentException.java:0)
+Class <com.bytechef.ee.automation.app.deployment.vercel.VercelDeploymentException> does not reside in a package '..exception..' in (VercelDeploymentException.java:0)
+Class <com.bytechef.ee.automation.app.proxy.ProxyStorageException> does not reside in a package '..exception..' in (ProxyStorageException.java:0)
+Class <com.bytechef.ee.automation.app.security.AppUserAuthenticationException> does not reside in a package '..exception..' in (AppUserAuthenticationException.java:0)
