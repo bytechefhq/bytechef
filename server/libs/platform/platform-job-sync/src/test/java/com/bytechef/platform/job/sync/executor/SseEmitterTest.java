@@ -21,6 +21,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -62,5 +66,53 @@ class SseEmitterTest {
         sseEmitter.send("chunk");
 
         assertThat(received).containsExactly("chunk");
+    }
+
+    @Test
+    void testTimeoutListenerAddedAfterTheTimeoutIsCalledOnce() {
+        SseEmitter sseEmitter = new SseEmitter();
+
+        AtomicInteger timeoutCount = new AtomicInteger();
+
+        sseEmitter.triggerTimeout();
+        sseEmitter.complete();
+
+        sseEmitter.addTimeoutListener(timeoutCount::incrementAndGet);
+
+        sseEmitter.triggerTimeout();
+
+        assertThat(timeoutCount).hasValue(1);
+    }
+
+    @Test
+    void testTimeoutListenerAddedDuringTheTimeoutIsCalledOnce() throws Exception {
+        for (int round = 0; round < 5000; round++) {
+            SseEmitter sseEmitter = new SseEmitter();
+
+            AtomicInteger timeoutCount = new AtomicInteger();
+            CyclicBarrier cyclicBarrier = new CyclicBarrier(2);
+
+            CompletableFuture<Void> timeoutFuture = CompletableFuture.runAsync(() -> {
+                awaitBarrier(cyclicBarrier);
+
+                sseEmitter.triggerTimeout();
+            });
+
+            awaitBarrier(cyclicBarrier);
+
+            sseEmitter.addTimeoutListener(timeoutCount::incrementAndGet);
+
+            timeoutFuture.get(10, TimeUnit.SECONDS);
+
+            assertThat(timeoutCount).hasValue(1);
+        }
+    }
+
+    private static void awaitBarrier(CyclicBarrier cyclicBarrier) {
+        try {
+            cyclicBarrier.await(10, TimeUnit.SECONDS);
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 }
