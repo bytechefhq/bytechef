@@ -520,7 +520,7 @@ public class ProjectWorkflowTools {
     }
 
     @Tool(
-        description = "Update the workflow definition. Pass the version returned by the getWorkflow or updateWorkflow call the new definition is based on; if the workflow changed since then the update is rejected and the workflow must be re-read with getWorkflow. The definition is validated first: if it has errors, nothing is saved and the errors are returned, so fix them and call this again with the same version. Returns the updated workflow id, name, new version and any validation warnings; the saved definition is the one you sent. Fix every warning with another updateWorkflow call before you tell the user the workflow is ready. A property that might not exist in the output of a node whose output is only known after it runs, such as a webhook trigger, a script task or an HTTP client request, means that node has no sample output yet: keep the reference and save one with saveWorkflowNodeSampleOutput if you have that tool, otherwise tell the user a test run will confirm it."
+        description = "Update the workflow definition. Pass the version returned by the getWorkflow or updateWorkflow call the new definition is based on; if the workflow changed since then the update is rejected and the error says what to read again. The definition is validated first: if it has errors, nothing is saved and the errors are returned, so fix them and call this again with the same version. Returns the updated workflow id, name, new version and any validation warnings; the saved definition is the one you sent. Fix every warning with another updateWorkflow call before you tell the user the workflow is ready. A property that might not exist in the output of a node whose output is only known after it runs, such as a webhook trigger, a script task or an HTTP client request, means that node has no sample output yet: keep the reference and save one with saveWorkflowNodeSampleOutput if you have that tool, otherwise tell the user a test run will confirm it."
             +
             UPDATE_WORKFLOW_OPERATIONS_DESCRIPTION)
     public WorkflowSaveInfo updateWorkflow(
@@ -607,11 +607,7 @@ public class ProjectWorkflowTools {
 
         if (projectWorkflowDTO.getVersion() != version) {
             throw new ExecutionException(
-                ("Workflow %s was modified after version %d was read (current version %d), so nothing was " +
-                    "written. Send the same operations again with version %d. If they depend on what changed, " +
-                    "read those nodes first with getWorkflow and nodeNames.")
-                        .formatted(
-                            workflowId, version, projectWorkflowDTO.getVersion(), projectWorkflowDTO.getVersion()),
+                getStaleVersionMessage(workflowId, version, projectWorkflowDTO.getVersion(), operations),
                 ProjectWorkflowErrorType.UPDATE_WORKFLOW);
         }
 
@@ -660,6 +656,22 @@ public class ProjectWorkflowTools {
             updatedProjectWorkflowDTO.getId(), updatedProjectWorkflowDTO.getProjectWorkflowId(),
             updatedProjectWorkflowDTO.getLabel(), updatedProjectWorkflowDTO.getVersion(), warnings,
             changed, otherWarnings);
+    }
+
+    private static String getStaleVersionMessage(
+        String workflowId, int version, int currentVersion, List<WorkflowOperationInput> operations) {
+
+        List<String> nodeNames = WorkflowOperationInputs.getNodesWithArrayIndex(operations);
+
+        String nextStep = nodeNames.isEmpty()
+            ? ("Send the same operations again with version %d. If they depend on what changed, read those nodes " +
+                "first with getWorkflow and nodeNames.").formatted(currentVersion)
+            : ("Read %s again with getWorkflow and nodeNames before you send the operations with version %d: an " +
+                "index in a path, such as [0], may now mean another item.").formatted(
+                    String.join(", ", nodeNames), currentVersion);
+
+        return "Workflow %s was modified after version %d was read (current version %d), so nothing was written. %s"
+            .formatted(workflowId, version, currentVersion, nextStep);
     }
 
     private List<String> getWarningsBefore(String definition, String workflowId, ToolContext toolContext) {
