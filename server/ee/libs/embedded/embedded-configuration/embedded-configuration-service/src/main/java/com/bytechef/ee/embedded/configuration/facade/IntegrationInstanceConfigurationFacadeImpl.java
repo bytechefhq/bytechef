@@ -880,6 +880,17 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
                 IntegrationInstanceConfigurationErrorType.WORKFLOW_NOT_IN_CONFIGURATION);
         }
 
+        if (!Objects.equals(
+            integrationInstanceConfigurationWorkflow.getWorkflowId(),
+            previousIntegrationInstanceConfigurationWorkflow.getWorkflowId())) {
+
+            throw new ConfigurationException(
+                "Integration instance configuration workflow id=%s cannot be moved to workflow id=%s".formatted(
+                    previousIntegrationInstanceConfigurationWorkflow.getId(),
+                    integrationInstanceConfigurationWorkflow.getWorkflowId()),
+                IntegrationInstanceConfigurationErrorType.WORKFLOW_NOT_IN_CONFIGURATION);
+        }
+
         validateIntegrationInstanceConfigurationWorkflow(integrationInstanceConfigurationWorkflow);
 
         IntegrationInstanceConfigurationWorkflow updatedIntegrationInstanceConfigurationWorkflow =
