@@ -6,4 +6,6 @@ dependencies {
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
 
     implementation(project(":server:ee:libs:platform:platform-configuration:platform-configuration-api"))
+
+    testImplementation(project(":server:libs:test:test-support"))
 }

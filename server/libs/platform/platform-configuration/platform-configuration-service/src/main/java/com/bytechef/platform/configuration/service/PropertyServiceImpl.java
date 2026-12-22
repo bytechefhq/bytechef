@@ -263,9 +263,21 @@ public class PropertyServiceImpl implements PropertyService {
     }
 
     private List<Property> populateAll(List<Property> properties) {
-        properties.forEach(this::populateValue);
+        properties.forEach(this::populateValueForListing);
 
         return properties;
+    }
+
+    private void populateValueForListing(Property property) {
+        try {
+            populateValue(property);
+        } catch (RuntimeException runtimeException) {
+            log.error(
+                "Failed to read the value of property key={}, credentialStoreType={}", property.getKey(),
+                property.getCredentialStoreType(), runtimeException);
+
+            property.setValue(Map.of());
+        }
     }
 
     private Property populateValue(Property property) {

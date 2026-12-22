@@ -30,6 +30,7 @@ import com.bytechef.platform.configuration.repository.PropertyRepository;
 import com.bytechef.platform.credential.store.CredentialSecret;
 import com.bytechef.platform.credential.store.CredentialStore;
 import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.credential.store.exception.CredentialNotFoundException;
 import com.bytechef.platform.credential.store.exception.ReadOnlyCredentialStoreException;
 import com.bytechef.platform.credential.store.service.DatabaseCredentialStore;
 import java.util.HashMap;
@@ -198,6 +199,25 @@ class PropertyServiceTest {
 
         verify(externalStore).getSecret(any(CredentialSecret.class));
         verify(databaseStore, never()).getSecret(any());
+    }
+
+    @Test
+    void testGetPropertiesReturnsAPropertyWhoseSecretCannotBeRead() {
+        CredentialStore externalStore = stubStore(CredentialStoreType.AWS_SECRETS_MANAGER, false);
+        PropertyServiceImpl propertyService = new PropertyServiceImpl(
+            List.of(databaseStore, externalStore), platformTransactionManager, propertyRepository);
+        Property unreadableProperty = createProperty(CredentialStoreType.AWS_SECRETS_MANAGER);
+        Property readableProperty = createProperty(CredentialStoreType.DATABASE);
+
+        when(externalStore.getSecret(any()))
+            .thenThrow(new CredentialNotFoundException(CredentialStoreType.AWS_SECRETS_MANAGER, "missing-ref"));
+        when(propertyRepository.findAllByKeyInAndScope(List.of("k"), Property.Scope.PLATFORM.ordinal()))
+            .thenReturn(List.of(unreadableProperty, readableProperty));
+
+        List<Property> properties = propertyService.getProperties(List.of("k"), Property.Scope.PLATFORM, null);
+
+        assertThat(properties).containsExactly(unreadableProperty, readableProperty);
+        assertThat(unreadableProperty.getValue()).isEmpty();
     }
 
     @Test

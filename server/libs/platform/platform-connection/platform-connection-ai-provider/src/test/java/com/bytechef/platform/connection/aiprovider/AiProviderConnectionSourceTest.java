@@ -17,6 +17,7 @@
 package com.bytechef.platform.connection.aiprovider;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +26,9 @@ import com.bytechef.platform.ai.llm.Provider;
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.domain.Property.Scope;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.credential.store.exception.CredentialNotFoundException;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,7 +81,23 @@ class AiProviderConnectionSourceTest {
         assertThat(aiProviderConnectionSource.getApiKey(Provider.OPEN_AI, ENVIRONMENT_ID)).contains("saved-api-key");
     }
 
+    @Test
+    void testAMissingSecretKeepsTheProviderEnabledButDoesNotFallBackToTheConfiguredApiKey() {
+        givenSavedProperty(property(true, Map.of()));
+
+        when(propertyService.fetchProperty(Provider.OPEN_AI.getKey(), Scope.PLATFORM, null, (long) ENVIRONMENT_ID))
+            .thenThrow(new CredentialNotFoundException(CredentialStoreType.HASHICORP_VAULT, "missing-ref"));
+
+        assertThat(aiProviderConnectionSource.isEnabled(Provider.OPEN_AI, ENVIRONMENT_ID)).isTrue();
+        assertThatThrownBy(() -> aiProviderConnectionSource.getApiKey(Provider.OPEN_AI, ENVIRONMENT_ID))
+            .isInstanceOf(CredentialNotFoundException.class);
+    }
+
     private void givenSavedProperty(Property property) {
+        when(
+            propertyService.getProperties(
+                List.of(Provider.OPEN_AI.getKey()), Scope.PLATFORM, null, (long) ENVIRONMENT_ID))
+                    .thenReturn(property == null ? List.of() : List.of(property));
         when(propertyService.fetchProperty(Provider.OPEN_AI.getKey(), Scope.PLATFORM, null, (long) ENVIRONMENT_ID))
             .thenReturn(Optional.ofNullable(property));
     }
