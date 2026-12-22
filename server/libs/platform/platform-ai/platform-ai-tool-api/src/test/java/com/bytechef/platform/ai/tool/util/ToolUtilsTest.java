@@ -31,6 +31,7 @@ import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.ToolUtils.PropertyDecorator;
 import com.bytechef.platform.component.domain.ArrayProperty;
 import com.bytechef.platform.component.domain.BooleanProperty;
+import com.bytechef.platform.component.domain.DynamicPropertiesProperty;
 import com.bytechef.platform.component.domain.IntegerProperty;
 import com.bytechef.platform.component.domain.ObjectProperty;
 import com.bytechef.platform.component.domain.Option;
@@ -317,18 +318,51 @@ class ToolUtilsTest {
     void testGenerateObjectValueEmptyProperties() {
         List<PropertyDecorator> properties = List.of();
 
-        String result = ToolUtils.generateObjectValue(properties, "", "\"");
+        String result = ToolUtils.generateObjectValue(properties);
 
         assertEquals("{}", result);
     }
 
     @Test
-    void testGenerateObjectValueKeepsTheConditionAndTheRequiredFlag() {
+    @SuppressWarnings({
+        "rawtypes", "unchecked"
+    })
+    void testGenerateParametersJsonNotesTheConditionAndTheRequiredFlagAfterAnObject() {
+        StringProperty stringProp = mock(StringProperty.class);
+
+        when(stringProp.getName()).thenReturn("id");
+        when(stringProp.getRequired()).thenReturn(false);
+
+        ObjectProperty objectProp = mock(ObjectProperty.class);
+
+        when(objectProp.getName()).thenReturn("body");
+        when(objectProp.getRequired()).thenReturn(true);
+        when(objectProp.getProperties()).thenReturn((List) List.of(stringProp));
+
         assertEquals(
-            "{ \"metadata\": \" (required)\" }", ToolUtils.generateObjectValue(List.of(), "", " (required)\""));
+            "{ \"body\": { \"id\": \"string\" } (required) }", ToolUtils.generateParametersJson(List.of(objectProp)));
+
+        when(objectProp.getDisplayCondition()).thenReturn("a == 1");
+
         assertEquals(
-            "{ \"metadata\": \"@a == 1@ (required)\" }",
-            ToolUtils.generateObjectValue(List.of(), " @a == 1@", " (required)\""));
+            "{ \"body\": { \"id\": \"string\" } @a == 1@ (required) }",
+            ToolUtils.generateParametersJson(List.of(objectProp)));
+    }
+
+    @Test
+    void testGenerateParametersJsonNotesTheConditionAndTheRequiredFlagAfterDynamicProperties() {
+        DynamicPropertiesProperty dynamicProp = mock(DynamicPropertiesProperty.class);
+
+        when(dynamicProp.getName()).thenReturn("row");
+        when(dynamicProp.getRequired()).thenReturn(false);
+
+        assertEquals("{ \"row\": {} }", ToolUtils.generateParametersJson(List.of(dynamicProp)));
+
+        when(dynamicProp.getDisplayCondition()).thenReturn("a == 1");
+        when(dynamicProp.getRequired()).thenReturn(true);
+
+        assertEquals(
+            "{ \"row\": {} @a == 1@ (required) }", ToolUtils.generateParametersJson(List.of(dynamicProp)));
     }
 
     @Test
@@ -350,7 +384,7 @@ class ToolUtilsTest {
 
         List<PropertyDecorator> properties = List.of(new PropertyDecorator(stringProp));
 
-        String result = ToolUtils.generateObjectValue(properties, "", "\"");
+        String result = ToolUtils.generateObjectValue(properties);
 
         assertEquals("{ \"testString\": \"string\" }", result);
     }
@@ -364,7 +398,7 @@ class ToolUtilsTest {
 
         List<PropertyDecorator> properties = List.of(new PropertyDecorator(stringProp));
 
-        String result = ToolUtils.generateObjectValue(properties, "", "\"");
+        String result = ToolUtils.generateObjectValue(properties);
 
         assertEquals("{ \"requiredString\": \"string (required)\" }", result);
     }
@@ -389,7 +423,7 @@ class ToolUtilsTest {
         List<PropertyDecorator> properties = List.of(
             new PropertyDecorator(stringProp), new PropertyDecorator(boolProp), new PropertyDecorator(intProp));
 
-        String result = ToolUtils.generateObjectValue(properties, "", "\"");
+        String result = ToolUtils.generateObjectValue(properties);
 
         assertEquals(
             "{ \"name\": \"string (required)\", \"active\": \"boolean\", \"count\": " +
@@ -415,7 +449,7 @@ class ToolUtilsTest {
 
         List<PropertyDecorator> properties = List.of(new PropertyDecorator(objectProp));
 
-        String result = ToolUtils.generateObjectValue(properties, "", "\"");
+        String result = ToolUtils.generateObjectValue(properties);
 
         assertEquals(
             "{ \"nested\": { \"nestedField\": \"string (required)\" } }",
@@ -440,7 +474,7 @@ class ToolUtilsTest {
 
         List<PropertyDecorator> properties = List.of(new PropertyDecorator(arrayProp));
 
-        String result = ToolUtils.generateObjectValue(properties, "", "\"");
+        String result = ToolUtils.generateObjectValue(properties);
 
         assertEquals("{ \"items\": [ \"string (required)\" ] }", result);
     }
@@ -497,13 +531,13 @@ class ToolUtilsTest {
 
         List<PropertyDecorator> properties = List.of(new PropertyDecorator(body));
 
-        String result = ToolUtils.generateObjectValue(properties, "", "\"");
+        String result = ToolUtils.generateObjectValue(properties);
 
         String expected =
             "{ \"body\": { \"bodyContentType\": \"string\", \"bodyContent\": " +
-                "{ \"metadata\": \"@bodyContentType == true@\", \"extension\": \"string (required)\", \"mimeType\":" +
-                " \"string (required)\", \"name\": \"string (required)\", \"url\": \"string (required)\" }, " +
-                "\"bodyContent\": { \"metadata\": \"@bodyContentType == false@\" } } }";
+                "{ \"extension\": \"string (required)\", \"mimeType\": \"string (required)\", \"name\": " +
+                "\"string (required)\", \"url\": \"string (required)\" } @bodyContentType == true@, " +
+                "\"bodyContent\": {} @bodyContentType == false@ } }";
 
         assertEquals(expected, result);
 
@@ -545,7 +579,7 @@ class ToolUtilsTest {
         List<PropertyDecorator> properties = List.of(
             new PropertyDecorator(level1Array), new PropertyDecorator(siblingProp));
 
-        String result = ToolUtils.generateObjectValue(properties, "", "\"");
+        String result = ToolUtils.generateObjectValue(properties);
 
         assertEquals(
             "{ \"level1Array\": [ { \"deepProperty\":" +
