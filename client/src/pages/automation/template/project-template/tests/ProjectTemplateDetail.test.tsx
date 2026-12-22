@@ -210,6 +210,19 @@ describe('ProjectTemplateDetail', () => {
         expect(screen.getByRole('button', {name: 'Importing 2 workflows…'})).toBeDisabled();
     });
 
+    it('does not count workflows while a template without any is imported', () => {
+        hoisted.importPending = true;
+        hoisted.projectTemplate = {
+            ...makeProjectTemplate(),
+            contents: [{count: 1, directory: 'agents'}],
+            workflows: [],
+        };
+
+        renderOrganizationProjectTemplateDetail();
+
+        expect(screen.getByRole('button', {name: 'Importing…'})).toBeDisabled();
+    });
+
     it('previews the first workflow and labels its trigger and step count', () => {
         renderProjectTemplateDetail();
 
