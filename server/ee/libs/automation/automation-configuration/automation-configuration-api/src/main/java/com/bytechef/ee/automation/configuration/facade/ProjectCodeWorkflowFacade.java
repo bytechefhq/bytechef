@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.configuration.facade;
 
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.ee.automation.configuration.dto.CodeWorkflowSourceDTO;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -36,7 +37,13 @@ public interface ProjectCodeWorkflowFacade {
 
     void save(long workspaceId, byte[] bytes, Language language);
 
+    void save(long workspaceId, byte[] bytes, Language language, ProjectPublishOptions options);
+
     void save(long workspaceId, byte[] bytes, Language language, Environment environment, boolean enable);
+
+    void save(
+        long workspaceId, byte[] bytes, Language language, Environment environment, boolean enable,
+        ProjectPublishOptions options);
 
     int updateCodeWorkflowSource(long projectId, String content, @Nullable Integer version);
 

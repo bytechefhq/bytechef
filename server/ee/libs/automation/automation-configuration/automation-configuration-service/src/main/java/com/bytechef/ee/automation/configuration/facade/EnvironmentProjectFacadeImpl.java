@@ -146,7 +146,13 @@ public class EnvironmentProjectFacadeImpl implements EnvironmentProjectFacade {
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'WORKFLOW_VIEW')")
     @Transactional(readOnly = true)
     public List<ProjectDTO> getProjects(long workspaceId) {
-        return projectFacade.getWorkspaceProjects(null, null, false, null, null, null, workspaceId);
+        List<ProjectDTO> projectDTOs = projectFacade.getWorkspaceProjects(
+            null, null, false, null, null, null, workspaceId);
+        Set<Long> codeWorkflowProjectIds = Set.copyOf(projectCodeWorkflowService.getCodeWorkflowProjectIds());
+
+        return projectDTOs.stream()
+            .map(projectDTO -> projectDTO.withCodeWorkflow(codeWorkflowProjectIds.contains(projectDTO.id())))
+            .toList();
     }
 
     private void checkWorkspaceProject(long workspaceId, long projectId) {

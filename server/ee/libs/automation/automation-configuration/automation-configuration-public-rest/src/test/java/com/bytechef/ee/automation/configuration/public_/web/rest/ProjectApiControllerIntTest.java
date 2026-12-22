@@ -96,8 +96,10 @@ class ProjectApiControllerIntTest {
         mockMvc
             .perform(get("/v1/projects/{id}", 1L))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.codeWorkflow").value(true))
             .andExpect(jsonPath("$.lastPublishedVersion").value(1))
             .andExpect(jsonPath("$.lastVersion").value(2))
+            .andExpect(jsonPath("$.uuid").value("44444444-4444-4444-8444-444444444444"))
             .andExpect(jsonPath("$.versions[?(@.version == 1)].status").value("PUBLISHED"))
             .andExpect(jsonPath("$.versions[?(@.version == 2)].status").value("DRAFT"));
     }
@@ -109,6 +111,7 @@ class ProjectApiControllerIntTest {
         mockMvc
             .perform(get("/v1/projects").param("workspaceId", String.valueOf(WORKSPACE_ID)))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].codeWorkflow").value(true))
             .andExpect(jsonPath("$[0].id").value(1))
             .andExpect(jsonPath("$[0].name").value("project"));
     }
@@ -126,11 +129,13 @@ class ProjectApiControllerIntTest {
         ProjectDTO.Builder builder = ProjectDTO.builder();
 
         return builder
+            .codeWorkflow(true)
             .id(1L)
             .lastProjectVersion(2)
             .name("project")
             .projectVersions(
                 List.of(new ProjectVersion(1, 1, Instant.EPOCH, "first"), new ProjectVersion(2)))
+            .uuid("44444444-4444-4444-8444-444444444444")
             .workspaceId(WORKSPACE_ID)
             .build();
     }

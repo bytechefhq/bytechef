@@ -32,6 +32,7 @@ import com.bytechef.automation.configuration.config.ProjectIntTestConfigurationS
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectPublishResultDTO;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.SharedTemplateRepository;
@@ -256,11 +257,45 @@ class ProjectFacadeAuditIntTest {
     }
 
     @Test
+    void testPublishProjectWithOptionsRecordsTheNewVersionOnce() {
+        long projectId = createProjectWithWorkflow();
+
+        int projectVersion = projectFacade.publishProject(
+            projectId, "first release", false, ProjectPublishOptions.DEFAULT);
+
+        PersistentAuditEvent persistentAuditEvent = findSingleEvent(ProjectAuditEvents.PROJECT_PUBLISHED);
+
+        assertSuccess(persistentAuditEvent);
+        assertData(
+            persistentAuditEvent, "publishProject",
+            Map.of(
+                "result", "SUCCESS", "projectId", String.valueOf(projectId), "projectVersion",
+                String.valueOf(projectVersion), "syncWithGit", "false"));
+    }
+
+    @Test
     void testPublishProjectWithDraftWorkflowsRecordsTheNewVersion() {
         long projectId = createProjectWithWorkflow();
 
         ProjectPublishResultDTO projectPublishResultDTO = projectFacade.publishProjectWithDraftWorkflows(
             projectId, "first release", false);
+
+        PersistentAuditEvent persistentAuditEvent = findSingleEvent(ProjectAuditEvents.PROJECT_PUBLISHED);
+
+        assertSuccess(persistentAuditEvent);
+        assertData(
+            persistentAuditEvent, "publishProjectWithDraftWorkflows",
+            Map.of(
+                "result", "SUCCESS", "projectId", String.valueOf(projectId), "projectVersion",
+                String.valueOf(projectPublishResultDTO.draftProjectVersion()), "syncWithGit", "false"));
+    }
+
+    @Test
+    void testPublishProjectWithDraftWorkflowsAndOptionsRecordsTheNewVersion() {
+        long projectId = createProjectWithWorkflow();
+
+        ProjectPublishResultDTO projectPublishResultDTO = projectFacade.publishProjectWithDraftWorkflows(
+            projectId, "first release", false, ProjectPublishOptions.DEFAULT);
 
         PersistentAuditEvent persistentAuditEvent = findSingleEvent(ProjectAuditEvents.PROJECT_PUBLISHED);
 

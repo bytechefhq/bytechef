@@ -40,6 +40,7 @@ import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.BotGuard;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacadeImpl;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.PermissionService;
@@ -355,7 +356,7 @@ class ProjectCodeWorkflowFacadeIntTest {
         verify(projectService, never()).update(any());
         verify(projectService, never()).create(any());
         verify(projectCodeWorkflowService, never()).create(any(), any());
-        verify(projectFacade, never()).publishProject(anyLong(), any(), anyBoolean());
+        verify(projectFacade, never()).publishProject(anyLong(), any(), anyBoolean(), any());
     }
 
     @Test
@@ -373,7 +374,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
         verify(projectService, never()).update(any());
         verify(projectCodeWorkflowService, never()).create(any(), any());
-        verify(projectFacade, never()).publishProject(anyLong(), any(), anyBoolean());
+        verify(projectFacade, never()).publishProject(anyLong(), any(), anyBoolean(), any());
     }
 
     @Test
@@ -394,7 +395,7 @@ class ProjectCodeWorkflowFacadeIntTest {
         verify(projectService, never()).update(any());
         verify(projectService, never()).create(any());
         verify(projectCodeWorkflowService, never()).create(any(), any());
-        verify(projectFacade, never()).publishProject(anyLong(), any(), anyBoolean());
+        verify(projectFacade, never()).publishProject(anyLong(), any(), anyBoolean(), any());
     }
 
     private Project sameNamedProject(String name) {
@@ -443,7 +444,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
         projectCodeWorkflowFacade.save(WORKSPACE_ID, projectBytes(), Language.JAVASCRIPT, Environment.STAGING, false);
 
-        verify(projectFacade).publishProject(PROJECT_ID, null, false);
+        verify(projectFacade).publishProject(PROJECT_ID, null, false, ProjectPublishOptions.DEFAULT);
         verify(projectDeploymentService, never()).fetchProjectDeployment(anyLong(), any());
         verify(projectDeploymentService, never()).create(any());
     }
@@ -705,7 +706,7 @@ class ProjectCodeWorkflowFacadeIntTest {
         inOrder.verify(projectWorkflowService)
             .addWorkflow(PROJECT_ID, 1, "new-my-workflow");
         inOrder.verify(projectFacade)
-            .publishProject(PROJECT_ID, null, false);
+            .publishProject(PROJECT_ID, null, false, ProjectPublishOptions.DEFAULT);
 
         verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean());
     }
@@ -755,7 +756,7 @@ class ProjectCodeWorkflowFacadeIntTest {
         verify(workflowService).delete("draft-removed");
         verify(workflowService, never()).delete("draft-kept");
 
-        verify(projectFacade).publishProject(PROJECT_ID, null, false);
+        verify(projectFacade).publishProject(PROJECT_ID, null, false, ProjectPublishOptions.DEFAULT);
         verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean());
     }
 

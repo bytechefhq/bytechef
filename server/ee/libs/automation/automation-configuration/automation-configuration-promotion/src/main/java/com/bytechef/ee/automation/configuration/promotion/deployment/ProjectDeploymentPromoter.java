@@ -20,13 +20,17 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.ee.automation.promotion.contributor.ProjectDeploymentPromotionExtension;
+import com.bytechef.ee.automation.promotion.contributor.ProjectDeploymentPromotionExtension.Preview;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
+import com.bytechef.ee.automation.promotion.dto.PromotionDependency;
 import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.connection.domain.Connection;
@@ -47,6 +51,7 @@ import org.apache.commons.lang3.math.NumberUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -69,6 +74,7 @@ public class ProjectDeploymentPromoter {
     private final ConnectionService connectionService;
     private final DeploymentWorkflowChanges deploymentWorkflowChanges;
     private final ProjectDeploymentFacade projectDeploymentFacade;
+    private final ObjectProvider<ProjectDeploymentPromotionExtension> projectDeploymentPromotionExtensionsProvider;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
@@ -79,6 +85,7 @@ public class ProjectDeploymentPromoter {
         ComponentConnectionFacade componentConnectionFacade, ConnectionService connectionService,
         DeploymentWorkflowChanges deploymentWorkflowChanges,
         ProjectDeploymentFacade projectDeploymentFacade,
+        ObjectProvider<ProjectDeploymentPromotionExtension> projectDeploymentPromotionExtensionsProvider,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
         ProjectWorkflowService projectWorkflowService, WorkflowService workflowService) {
 
@@ -86,6 +93,7 @@ public class ProjectDeploymentPromoter {
         this.connectionService = connectionService;
         this.deploymentWorkflowChanges = deploymentWorkflowChanges;
         this.projectDeploymentFacade = projectDeploymentFacade;
+        this.projectDeploymentPromotionExtensionsProvider = projectDeploymentPromotionExtensionsProvider;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.projectService = projectService;
         this.projectWorkflowService = projectWorkflowService;
@@ -245,6 +253,37 @@ public class ProjectDeploymentPromoter {
         }
 
         return warnings;
+    }
+
+    public Preview previewExtensions(
+        ProjectDeployment source, Environment targetEnvironment, @Nullable ProjectDeployment target,
+        List<PromotionDependency> dependencies) {
+
+        List<PromotionChange> changes = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        List<String> fingerprints = new ArrayList<>();
+
+        for (ProjectDeploymentPromotionExtension projectDeploymentPromotionExtension : getExtensions()) {
+            Preview preview = projectDeploymentPromotionExtension.preview(
+                Objects.requireNonNull(source.getId(), "id"), targetEnvironment, getId(target),
+                source.getProjectVersion(), dependencies);
+
+            changes.addAll(preview.changes());
+            warnings.addAll(preview.warnings());
+            fingerprints.addAll(preview.fingerprints());
+        }
+
+        return new Preview(changes, warnings, fingerprints);
+    }
+
+    public void validateExtensions(
+        ProjectDeployment source, Environment targetEnvironment, @Nullable ProjectDeployment target) {
+
+        for (ProjectDeploymentPromotionExtension projectDeploymentPromotionExtension : getExtensions()) {
+            projectDeploymentPromotionExtension.validate(
+                Objects.requireNonNull(source.getId(), "id"), targetEnvironment, getId(target),
+                source.getProjectVersion());
+        }
     }
 
     public List<PromotionChange> predictWorkflowChanges(
@@ -696,6 +735,15 @@ public class ProjectDeploymentPromoter {
         }
 
         return projectWorkflowsByWorkflowId;
+    }
+
+    private List<ProjectDeploymentPromotionExtension> getExtensions() {
+        return projectDeploymentPromotionExtensionsProvider.orderedStream()
+            .toList();
+    }
+
+    private static @Nullable Long getId(@Nullable ProjectDeployment projectDeployment) {
+        return projectDeployment == null ? null : projectDeployment.getId();
     }
 
     private static long getProjectId(ProjectDeployment projectDeployment) {

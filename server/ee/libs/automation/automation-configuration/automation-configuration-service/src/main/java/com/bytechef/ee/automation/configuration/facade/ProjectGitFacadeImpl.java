@@ -21,6 +21,7 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.automation.configuration.audit.ProjectGitAuditEvents;
 import com.bytechef.ee.automation.configuration.domain.ProjectGitConfiguration;
+import com.bytechef.ee.automation.configuration.dto.ProjectPullResultDTO;
 import com.bytechef.ee.automation.configuration.service.ProjectGitConfigurationService;
 import com.bytechef.ee.automation.configuration.service.ProjectGitService;
 import com.bytechef.ee.automation.configuration.service.WorkspaceService;
@@ -30,6 +31,7 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -89,7 +91,7 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
     })
     @PreAuthorize("hasPermission(#projectId, 'Project', 'PROJECT_PULL')")
     @SuppressFBWarnings("VA_FORMAT_STRING_USES_NEWLINE")
-    public void pullProjectFromGit(long projectId) {
+    public ProjectPullResultDTO pullProjectFromGit(long projectId) {
         Workspace workspace = workspaceService.getProjectWorkspace(projectId);
 
         GitConfigurationDTO gitConfiguration = gitConfigurationFacade.getGitConfiguration(workspace.getId());
@@ -137,13 +139,13 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
         List<Workflow> pulledWorkflows = gitWorkflows.workflows();
 
         if (pulledWorkflows.isEmpty() && contentFiles.isEmpty()) {
-            return;
+            return new ProjectPullResultDTO(false, List.of());
         }
 
-        for (ProjectContentContributor projectContentContributor : projectContentContributors) {
-            if (!projectContentContributor.isProjectContentPublishable(projectId)) {
-                return;
-            }
+        List<String> publishBlockers = getPublishBlockers(projectId);
+
+        if (!publishBlockers.isEmpty()) {
+            return new ProjectPullResultDTO(false, publishBlockers);
         }
 
         GitInfo gitInfo = gitWorkflows.gitInfo();
@@ -161,6 +163,8 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
                 gitInfo.message(), gitConfiguration.url(), projectGitConfiguration.getBranch(),
                 gitInfo.commitHash()),
             false);
+
+        return new ProjectPullResultDTO(true, List.of());
     }
 
     // Contacts the remote with the workspace's stored credentials so the Git Configuration dialog can offer a branch.
@@ -212,6 +216,29 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
                 .toList(),
             contentFiles, getContentDirectories(), commitMessage, gitConfigurationDTO.url(),
             projectGitConfiguration.getBranch(), gitConfigurationDTO.username(), gitConfigurationDTO.password());
+    }
+
+    private List<String> getPublishBlockers(long projectId) {
+        List<String> publishBlockers = new ArrayList<>();
+
+        for (ProjectContentContributor projectContentContributor : projectContentContributors) {
+            if (projectContentContributor.isProjectContentPublishable(projectId)) {
+                continue;
+            }
+
+            List<String> contributorPublishBlockers = projectContentContributor.getProjectContentPublishBlockers(
+                projectId);
+
+            if (contributorPublishBlockers.isEmpty()) {
+                publishBlockers.add(
+                    "The content in %s is not ready to be published".formatted(
+                        projectContentContributor.getContentDirectory()));
+            } else {
+                publishBlockers.addAll(contributorPublishBlockers);
+            }
+        }
+
+        return publishBlockers;
     }
 
     private List<String> getContentDirectories() {

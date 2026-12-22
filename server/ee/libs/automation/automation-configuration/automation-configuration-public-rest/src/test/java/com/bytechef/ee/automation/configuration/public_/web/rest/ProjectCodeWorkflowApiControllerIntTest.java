@@ -16,11 +16,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -76,21 +78,25 @@ class ProjectCodeWorkflowApiControllerIntTest {
             .isNoContent();
 
         verify(projectCodeWorkflowFacade).save(
-            eq(7L), eq(PROJECT_BYTES), eq(Language.JAVASCRIPT), eq(Environment.PRODUCTION), eq(false));
+            eq(7L), eq(PROJECT_BYTES), eq(Language.JAVASCRIPT), eq(Environment.PRODUCTION), eq(false),
+            eq(ProjectPublishOptions.DEFAULT));
     }
 
     @Test
-    void testDeployProjectPassesTheEnableFlagThrough() {
+    void testDeployProjectPassesTheEnableFlagAndTheKeysThrough() {
         MultipartBodyBuilder multipartBodyBuilder = multipartBody();
 
         multipartBodyBuilder.part("workspaceId", "7");
 
-        deploy(multipartBodyBuilder, "STAGING", "/v1/projects/deploy?enable=true")
-            .expectStatus()
-            .isNoContent();
+        deploy(
+            multipartBodyBuilder, "STAGING",
+            "/v1/projects/deploy?enable=true&acknowledgedContentKeys=first&acknowledgedContentKeys=second")
+                .expectStatus()
+                .isNoContent();
 
         verify(projectCodeWorkflowFacade).save(
-            eq(7L), eq(PROJECT_BYTES), eq(Language.JAVASCRIPT), eq(Environment.STAGING), eq(true));
+            eq(7L), eq(PROJECT_BYTES), eq(Language.JAVASCRIPT), eq(Environment.STAGING), eq(true),
+            eq(new ProjectPublishOptions(Set.of("first", "second"))));
     }
 
     @Test
@@ -99,7 +105,7 @@ class ProjectCodeWorkflowApiControllerIntTest {
             .expectStatus()
             .isBadRequest();
 
-        verify(projectCodeWorkflowFacade, never()).save(anyLong(), any(), any(), any(), anyBoolean());
+        verify(projectCodeWorkflowFacade, never()).save(anyLong(), any(), any(), any(), anyBoolean(), any());
     }
 
     @Test
@@ -113,7 +119,8 @@ class ProjectCodeWorkflowApiControllerIntTest {
             .isNoContent();
 
         verify(projectCodeWorkflowFacade).save(
-            eq(7L), eq(PROJECT_BYTES), eq(Language.JAVASCRIPT), eq(Environment.STAGING), eq(false));
+            eq(7L), eq(PROJECT_BYTES), eq(Language.JAVASCRIPT), eq(Environment.STAGING), eq(false),
+            eq(ProjectPublishOptions.DEFAULT));
     }
 
     @Test
@@ -126,7 +133,7 @@ class ProjectCodeWorkflowApiControllerIntTest {
             .expectStatus()
             .isBadRequest();
 
-        verify(projectCodeWorkflowFacade, never()).save(anyLong(), any(), any(), any(), anyBoolean());
+        verify(projectCodeWorkflowFacade, never()).save(anyLong(), any(), any(), any(), anyBoolean(), any());
     }
 
     private WebTestClient.ResponseSpec deploy(MultipartBodyBuilder multipartBodyBuilder) {

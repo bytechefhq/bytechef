@@ -24,6 +24,7 @@ import com.bytechef.automation.configuration.dto.ProjectPublishResultDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedProjectDTO;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import java.util.Collection;
 import java.util.List;
@@ -91,8 +92,14 @@ public interface ProjectFacade {
 
     int publishProject(long id, @Nullable String description, boolean syncWithGit);
 
+    int publishProject(
+        long id, @Nullable String description, boolean syncWithGit, ProjectPublishOptions options);
+
     ProjectPublishResultDTO publishProjectWithDraftWorkflows(
         long id, @Nullable String description, boolean syncWithGit);
+
+    ProjectPublishResultDTO publishProjectWithDraftWorkflows(
+        long id, @Nullable String description, boolean syncWithGit, ProjectPublishOptions options);
 
     void restoreProjectVersion(long id, int projectVersion);
 

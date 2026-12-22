@@ -76,6 +76,11 @@ public class ProjectDeploymentPromotionIntTestConfiguration {
     }
 
     @Bean
+    TestProjectDeploymentPromotionExtension testProjectDeploymentPromotionExtension() {
+        return new TestProjectDeploymentPromotionExtension();
+    }
+
+    @Bean
     WorkspaceDataTableFacade workspaceDataTableFacade() {
         return mock(WorkspaceDataTableFacade.class);
     }

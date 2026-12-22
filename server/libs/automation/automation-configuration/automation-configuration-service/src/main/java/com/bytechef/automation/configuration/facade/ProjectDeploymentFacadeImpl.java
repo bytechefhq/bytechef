@@ -25,6 +25,7 @@ import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.configuration.audit.ProjectDeploymentAuditEvents;
+import com.bytechef.automation.configuration.contributor.ProjectContentContributor;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
@@ -46,6 +47,8 @@ import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettin
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO.ConnectionSettings;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO.InputSettings;
 import com.bytechef.automation.configuration.exception.ProjectDeploymentErrorType;
+import com.bytechef.automation.configuration.listener.ProjectDeploymentChange;
+import com.bytechef.automation.configuration.listener.ProjectDeploymentChangeListener;
 import com.bytechef.automation.configuration.listener.ProjectDeploymentDeleteEventListener;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
@@ -133,6 +136,8 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
@@ -150,7 +155,7 @@ import org.springframework.util.Assert;
  */
 @Service
 @Transactional
-public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
+public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade, ApplicationContextAware {
 
     private static final String AGENT_UUID = "agentUuid";
     private static final String CONNECTION_RESOURCE_TYPE = "Connection";
@@ -160,6 +165,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 
     private final ApplicationEventPublisher applicationEventPublisher;
     private final BotGuard botGuard;
+    private ApplicationContext applicationContext;
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectionDefinitionService connectionDefinitionService;
     private final ConnectionService connectionService;
@@ -410,11 +416,25 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             projectDeployment.setName(project.getName());
         }
 
+        List<ProjectDeploymentChangeListener> projectDeploymentChangeListeners = getProjectDeploymentChangeListeners(
+            null);
+
+        notifyBeforeProjectDeploymentChange(
+            projectDeploymentChangeListeners,
+            new ProjectDeploymentChange(
+                projectId, null, projectDeployment.getEnvironment(), null, projectDeployment.getProjectVersion()));
+
         if (!tags.isEmpty()) {
             projectDeployment.setTags(checkTags(tags));
         }
 
         projectDeployment = projectDeploymentService.create(projectDeployment);
+
+        notifyProjectDeploymentChanged(
+            projectDeploymentChangeListeners,
+            new ProjectDeploymentChange(
+                projectId, projectDeployment.getId(), projectDeployment.getEnvironment(), null,
+                projectDeployment.getProjectVersion()));
 
         checkProjectDeploymentWorkflows(projectDeployment, -1, projectDeploymentWorkflows, List.of());
 
@@ -1087,7 +1107,17 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         ProjectDeployment oldProjectDeployment = projectDeploymentService.getProjectDeployment(
             projectDeployment.getId());
 
+        List<ProjectDeploymentChangeListener> projectDeploymentChangeListeners = getProjectDeploymentChangeListeners(
+            oldProjectDeployment.getId());
+        ProjectDeploymentChange projectDeploymentChange = new ProjectDeploymentChange(
+            oldProjectDeployment.getProjectId(), oldProjectDeployment.getId(), oldProjectDeployment.getEnvironment(),
+            oldProjectDeployment.getProjectVersion(), projectDeployment.getProjectVersion());
+
+        notifyBeforeProjectDeploymentChange(projectDeploymentChangeListeners, projectDeploymentChange);
+
         projectDeploymentService.update(projectDeployment);
+
+        notifyProjectDeploymentChanged(projectDeploymentChangeListeners, projectDeploymentChange);
 
         checkProjectDeploymentWorkflows(
             projectDeployment, oldProjectDeployment.getProjectVersion(), projectDeploymentWorkflows,
@@ -1404,6 +1434,12 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
                 throw exception;
             }
         }
+    }
+
+    @Override
+    @SuppressFBWarnings("EI")
+    public void setApplicationContext(ApplicationContext applicationContext) {
+        this.applicationContext = applicationContext;
     }
 
     private @Nullable UUID findProjectLineageUuid(long projectId) {
@@ -2011,11 +2047,26 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         projectDeployment.setProjectId(project.getId());
         projectDeployment.setProjectVersion(projectVersion);
 
+        long projectId = Objects.requireNonNull(project.getId(), "id");
+        List<ProjectDeploymentChangeListener> projectDeploymentChangeListeners = getProjectDeploymentChangeListeners(
+            null);
+
+        notifyBeforeProjectDeploymentChange(
+            projectDeploymentChangeListeners,
+            new ProjectDeploymentChange(projectId, null, Environment.DEVELOPMENT, null, projectVersion));
+
         projectDeployment = projectDeploymentService.create(projectDeployment);
+
+        long projectDeploymentId = Objects.requireNonNull(projectDeployment.getId(), "id");
+
+        notifyProjectDeploymentChanged(
+            projectDeploymentChangeListeners,
+            new ProjectDeploymentChange(
+                projectId, projectDeploymentId, Environment.DEVELOPMENT, null, projectVersion));
 
         checkProjectDeploymentWorkflows(projectDeployment, -1, projectDeploymentWorkflows, List.of());
 
-        return Objects.requireNonNull(projectDeployment.getId(), "id");
+        return projectDeploymentId;
     }
 
     private static String describeCandidates(List<ConnectionDTO> candidates) {
@@ -2080,6 +2131,27 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         return ownedProjectDeploymentIds;
     }
 
+    private List<ProjectDeploymentChangeListener> getProjectDeploymentChangeListeners(
+        @Nullable Long projectDeploymentId) {
+
+        Map<String, ProjectDeploymentChangeListener> projectDeploymentChangeListeners =
+            applicationContext.getBeansOfType(ProjectDeploymentChangeListener.class);
+
+        if (projectDeploymentChangeListeners.isEmpty()) {
+            return List.of();
+        }
+
+        if (projectDeploymentId != null) {
+            Set<Long> ownedProjectDeploymentIds = getFeatureOwnedProjectDeploymentIds(List.of(projectDeploymentId));
+
+            if (!ownedProjectDeploymentIds.isEmpty()) {
+                return List.of();
+            }
+        }
+
+        return List.copyOf(projectDeploymentChangeListeners.values());
+    }
+
     private static Optional<ConnectionDTO> findCandidate(List<ConnectionDTO> candidates, long connectionId) {
         return candidates.stream()
             .filter(candidate -> Objects.equals(candidate.id(), connectionId))
@@ -2119,7 +2191,10 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
                 .stream()
                 .anyMatch(entry -> !hasSameDefinition(entry.getValue(), publishedWorkflowIds.get(entry.getKey())));
 
-        if (unpublishedChanges) {
+        if (unpublishedChanges ||
+            ProjectContentChanges.hasUnpublishedChanges(
+                applicationContext, projectId, project.getLastProjectVersion(), publishedProjectVersion)) {
+
             throw new ConfigurationException(
                 "Project %d has unpublished changes; call publishProject first".formatted(projectId),
                 ProjectDeploymentErrorType.UNPUBLISHED_CHANGES);
@@ -2247,6 +2322,24 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             permissionService.hasResourceScope(connectionId, CONNECTION_RESOURCE_TYPE, CONNECTION_VIEW);
     }
 
+    private static void notifyBeforeProjectDeploymentChange(
+        List<ProjectDeploymentChangeListener> projectDeploymentChangeListeners,
+        ProjectDeploymentChange projectDeploymentChange) {
+
+        for (ProjectDeploymentChangeListener projectDeploymentChangeListener : projectDeploymentChangeListeners) {
+            projectDeploymentChangeListener.onBeforeProjectDeploymentChange(projectDeploymentChange);
+        }
+    }
+
+    private static void notifyProjectDeploymentChanged(
+        List<ProjectDeploymentChangeListener> projectDeploymentChangeListeners,
+        ProjectDeploymentChange projectDeploymentChange) {
+
+        for (ProjectDeploymentChangeListener projectDeploymentChangeListener : projectDeploymentChangeListeners) {
+            projectDeploymentChangeListener.onProjectDeploymentChanged(projectDeploymentChange);
+        }
+    }
+
     private long redeployDevelopmentProjectDeployment(
         ProjectDeployment projectDeployment, int projectVersion,
         List<ProjectDeploymentWorkflow> projectDeploymentWorkflows) {
@@ -2255,6 +2348,13 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         int oldProjectVersion = projectDeployment.getProjectVersion();
         List<WorkflowTriggerRegistration> enabledWorkflowTriggerRegistrations = projectDeployment.isEnabled()
             ? getEnabledWorkflowTriggerRegistrations(projectDeploymentId) : List.of();
+        List<ProjectDeploymentChangeListener> projectDeploymentChangeListeners = getProjectDeploymentChangeListeners(
+            projectDeploymentId);
+        ProjectDeploymentChange projectDeploymentChange = new ProjectDeploymentChange(
+            projectDeployment.getProjectId(), projectDeploymentId, projectDeployment.getEnvironment(),
+            oldProjectVersion, projectVersion);
+
+        notifyBeforeProjectDeploymentChange(projectDeploymentChangeListeners, projectDeploymentChange);
 
         ProjectDeployment disabledProjectDeployment = projectDeploymentService.getProjectDeployment(
             projectDeploymentId);
@@ -2263,6 +2363,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         disabledProjectDeployment.setProjectVersion(projectVersion);
 
         disabledProjectDeployment = projectDeploymentService.update(disabledProjectDeployment);
+
+        notifyProjectDeploymentChanged(projectDeploymentChangeListeners, projectDeploymentChange);
 
         checkProjectDeploymentWorkflows(
             disabledProjectDeployment, oldProjectVersion, projectDeploymentWorkflows,
@@ -2948,13 +3050,24 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     private List<ProjectWorkflow> getVersionProjectWorkflows(long projectId, int projectVersion) {
         List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(projectId, projectVersion);
 
-        if (projectWorkflows.isEmpty()) {
+        if (projectWorkflows.isEmpty() && !hasProjectVersionContent(projectId, projectVersion)) {
             throw new ConfigurationException(
                 "Project %s has no workflows in version %s".formatted(projectId, projectVersion),
                 ProjectDeploymentErrorType.PROJECT_VERSION_WITHOUT_WORKFLOWS);
         }
 
         return projectWorkflows;
+    }
+
+    private boolean hasProjectVersionContent(long projectId, int projectVersion) {
+        Map<String, ProjectContentContributor> projectContentContributors = applicationContext.getBeansOfType(
+            ProjectContentContributor.class);
+
+        return projectContentContributors.values()
+            .stream()
+            .anyMatch(
+                projectContentContributor -> projectContentContributor.hasProjectVersionContent(
+                    projectId, projectVersion));
     }
 
     private Map<String, String> getDraftWorkflowIds(Project project) {

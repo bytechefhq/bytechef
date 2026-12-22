@@ -8,7 +8,9 @@
 package com.bytechef.ee.automation.configuration.public_.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.ee.automation.configuration.dto.ProjectPullResultDTO;
 import com.bytechef.ee.automation.configuration.facade.ProjectGitFacade;
+import com.bytechef.ee.automation.configuration.public_.web.rest.model.ProjectPullResultModel;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.http.ResponseEntity;
@@ -34,10 +36,10 @@ public class ProjectGitApiController implements ProjectGitApi {
     }
 
     @Override
-    public ResponseEntity<Void> pullProjectFromGit(Long id) {
-        projectGitFacade.pullProjectFromGit(id);
+    public ResponseEntity<ProjectPullResultModel> pullProjectFromGit(Long id) {
+        ProjectPullResultDTO projectPullResultDTO = projectGitFacade.pullProjectFromGit(id);
 
-        return ResponseEntity.noContent()
-            .build();
+        return ResponseEntity.ok(
+            new ProjectPullResultModel(projectPullResultDTO.publishBlockers(), projectPullResultDTO.published()));
     }
 }
