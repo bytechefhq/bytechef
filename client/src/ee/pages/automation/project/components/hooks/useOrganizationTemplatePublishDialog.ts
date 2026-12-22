@@ -1,7 +1,7 @@
-import {TEMPLATE_CATEGORIES} from '@/pages/automation/templates/constants/templateCategories';
+import {refreshOrganizationTemplateQueries} from '@/ee/shared/components/organization-templates/organizationTemplateUtils';
+import {useOrganizationTemplateDetails} from '@/ee/shared/components/organization-templates/useOrganizationTemplateDetails';
 import {
     OrganizationTemplateType,
-    TemplateSource,
     useOrganizationTemplateBySourceQuery,
     useOrganizationTemplatePublishRefusalQuery,
     usePublishProjectOrganizationTemplateMutation,
@@ -11,15 +11,7 @@ import {
     useUpdateOrganizationTemplateMutation,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {useMemo, useState} from 'react';
-
-const MAX_NAME_LENGTH = 256;
-
-interface TemplateDetailsI {
-    categories: string[];
-    description: string;
-    name: string;
-}
+import {useState} from 'react';
 
 interface UseOrganizationTemplatePublishDialogProps {
     defaultName: string;
@@ -28,16 +20,12 @@ interface UseOrganizationTemplatePublishDialogProps {
     workflowUuid?: string;
 }
 
-const hasSameCategories = (categories: string[], otherCategories: string[]) =>
-    categories.length === otherCategories.length && categories.every((category) => otherCategories.includes(category));
-
 export const useOrganizationTemplatePublishDialog = ({
     defaultName,
     projectId,
     type,
     workflowUuid,
 }: UseOrganizationTemplatePublishDialogProps) => {
-    const [editedDetails, setEditedDetails] = useState<Partial<TemplateDetailsI>>({});
     const [showUnpublishAlertDialog, setShowUnpublishAlertDialog] = useState(false);
 
     const queryClient = useQueryClient();
@@ -57,28 +45,25 @@ export const useOrganizationTemplatePublishDialog = ({
         {gcTime: 0, retry: 1}
     );
 
-    const refreshQueries = (uuid?: string) => {
-        const queryKeys: unknown[][] = [
-            ['organizationTemplateBySource'],
-            ['organizationTemplatePublishRefusal'],
-            ['organizationTemplates'],
-        ];
+    const organizationTemplate = organizationTemplateData?.organizationTemplateBySource ?? undefined;
+    const publishRefusalReason = publishRefusalData?.organizationTemplatePublishRefusal ?? undefined;
 
-        if (uuid) {
-            queryKeys.push(
-                ['organizationTemplate', {uuid}],
-                ['projectTemplate', {id: uuid, source: TemplateSource.Organization}],
-                ['workflowTemplate', {id: uuid, source: TemplateSource.Organization}]
-            );
-        }
+    const {
+        categoryOptions,
+        details,
+        handleDetailsChange,
+        hasUnsavedDetails,
+        isDetailsValid,
+        isNameTooLong,
+        resetDetails,
+    } = useOrganizationTemplateDetails({defaultName, organizationTemplate});
 
-        return Promise.all(queryKeys.map((queryKey) => queryClient.invalidateQueries({queryKey})));
-    };
+    const refreshQueries = (uuid?: string) => refreshOrganizationTemplateQueries(queryClient, uuid);
 
     const handleDetailsSaved = async (uuid: string) => {
         await refreshQueries(uuid);
 
-        setEditedDetails({});
+        resetDetails();
     };
 
     const publishProjectMutation = usePublishProjectOrganizationTemplateMutation({
@@ -102,7 +87,7 @@ export const useOrganizationTemplatePublishDialog = ({
             setShowUnpublishAlertDialog(false);
 
             if (!error) {
-                setEditedDetails({});
+                resetDetails();
             }
         },
     });
@@ -112,24 +97,6 @@ export const useOrganizationTemplatePublishDialog = ({
         onSuccess: (_data, {uuid}) => handleDetailsSaved(uuid),
     });
 
-    const organizationTemplate = organizationTemplateData?.organizationTemplateBySource ?? undefined;
-    const publishRefusalReason = publishRefusalData?.organizationTemplatePublishRefusal ?? undefined;
-
-    const details: TemplateDetailsI = {
-        categories: editedDetails.categories ?? organizationTemplate?.categories ?? [],
-        description: editedDetails.description ?? organizationTemplate?.description ?? '',
-        name: editedDetails.name ?? organizationTemplate?.name ?? defaultName,
-    };
-
-    const isNameTooLong = details.name.length > MAX_NAME_LENGTH;
-    const isDetailsValid = !!details.name.trim() && !isNameTooLong && !!details.description.trim();
-
-    const hasUnsavedDetails =
-        !!organizationTemplate &&
-        (details.name !== organizationTemplate.name ||
-            details.description !== organizationTemplate.description ||
-            !hasSameCategories(details.categories, organizationTemplate.categories));
-
     const isPublishPending = publishProjectMutation.isPending || publishWorkflowMutation.isPending;
     const isRepublishPending = republishMutation.isPending;
     const isUnpublishPending = unpublishMutation.isPending;
@@ -138,21 +105,6 @@ export const useOrganizationTemplatePublishDialog = ({
     const isMutationPending = isPublishPending || isRepublishPending || isUnpublishPending || isUpdatePending;
 
     const isSourcePublishable = !isPublishRefusalPending && !publishRefusalReason;
-
-    const templateCategories = organizationTemplate?.categories;
-
-    const categoryOptions = useMemo(() => {
-        const options = TEMPLATE_CATEGORIES.filter(({id}) => id !== 'all').map(({id, label}) => ({label, value: id}));
-
-        const unknownCategories = (templateCategories ?? []).filter(
-            (category) => !options.some(({value}) => value === category)
-        );
-
-        return [...options, ...unknownCategories.map((category) => ({label: category, value: category}))];
-    }, [templateCategories]);
-
-    const handleDetailsChange = (changedDetails: Partial<TemplateDetailsI>) =>
-        setEditedDetails((currentDetails) => ({...currentDetails, ...changedDetails}));
 
     const handlePublishClick = () => {
         if (type === OrganizationTemplateType.Project) {
@@ -203,7 +155,6 @@ export const useOrganizationTemplatePublishDialog = ({
         isTryAgainPending: isOrganizationTemplateError && isOrganizationTemplateFetching,
         isUnpublishPending,
         isUpdatePending,
-        maxNameLength: MAX_NAME_LENGTH,
         organizationTemplate,
         publishRefusalReason,
         setShowUnpublishAlertDialog,

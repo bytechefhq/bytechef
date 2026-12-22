@@ -27,6 +27,21 @@ describe('getSettingsNavItems', () => {
         });
     });
 
+    it('lists Templates directly after Workspaces in the Automation Organization section', () => {
+        const {organization} = splitAtOrganization(getSettingsNavItems(PlatformType.AUTOMATION));
+
+        expect(organization.slice(1, 3)).toEqual([
+            {href: '/automation/settings/workspaces', title: 'Workspaces'},
+            {href: '/automation/settings/organization-templates', title: 'Templates'},
+        ]);
+    });
+
+    it('lists no organization templates page in Embedded', () => {
+        const hrefs = flattenHrefs(getSettingsNavItems(PlatformType.EMBEDDED));
+
+        expect(hrefs).not.toContain('/automation/settings/organization-templates');
+    });
+
     it('lists Agents in the AI groups of the Automation current workspace and of the Organization', () => {
         const {organization, section} = splitAtOrganization(getSettingsNavItems(PlatformType.AUTOMATION));
 
@@ -107,7 +122,7 @@ describe('getSettingsNavItems', () => {
             const organizationIndex = navItems.findIndex((navItem) => navItem.title === 'Organization');
 
             const organizationHrefs = flattenHrefs(navItems.slice(organizationIndex + 1)).filter(
-                (href) => href !== '/automation/settings/workspaces'
+                (href) => !href.startsWith('/automation/settings/')
             );
 
             expect(organizationHrefs).toContain('/settings/users');

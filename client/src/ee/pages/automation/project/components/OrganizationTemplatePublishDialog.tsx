@@ -9,15 +9,12 @@ import {
     DialogHeader,
     DialogMain,
 } from '@/components/Dialog';
-import {Input} from '@/components/Input/Input';
 import LoadingIcon from '@/components/LoadingIcon';
-import {MultiSelect} from '@/components/MultiSelect/MultiSelect';
-import RequiredMark from '@/components/RequiredMark';
 import {Alert, AlertDescription} from '@/components/ui/alert';
-import {Label} from '@/components/ui/label';
 import {Skeleton} from '@/components/ui/skeleton';
-import {Textarea} from '@/components/ui/textarea';
 import {useOrganizationTemplatePublishDialog} from '@/ee/pages/automation/project/components/hooks/useOrganizationTemplatePublishDialog';
+import OrganizationTemplateDetailsFields from '@/ee/shared/components/organization-templates/OrganizationTemplateDetailsFields';
+import {formatOrganizationTemplateDate} from '@/ee/shared/components/organization-templates/organizationTemplateUtils';
 import {OrganizationTemplateType} from '@/shared/middleware/graphql';
 import {AlertTriangleIcon} from 'lucide-react';
 import {useId} from 'react';
@@ -29,12 +26,6 @@ export interface OrganizationTemplatePublishDialogProps {
     type: OrganizationTemplateType;
     workflowUuid?: string;
 }
-
-const formatSnapshotDate = (snapshotDate: number) => {
-    const date = new Date(snapshotDate);
-
-    return `${date.toLocaleDateString()} ${date.toLocaleTimeString()}`;
-};
 
 const OrganizationTemplatePublishDialog = ({
     defaultName,
@@ -67,17 +58,12 @@ const OrganizationTemplatePublishDialog = ({
         isTryAgainPending,
         isUnpublishPending,
         isUpdatePending,
-        maxNameLength,
         organizationTemplate,
         publishRefusalReason,
         setShowUnpublishAlertDialog,
         showUnpublishAlertDialog,
     } = useOrganizationTemplatePublishDialog({defaultName, projectId, type, workflowUuid});
 
-    const categoriesId = `${id}-categories`;
-    const descriptionId = `${id}-description`;
-    const nameErrorId = `${id}-name-error`;
-    const nameId = `${id}-name`;
     const publishHintId = `${id}-publish-hint`;
 
     const isFormShown = !isLoading && !isLoadError;
@@ -131,7 +117,7 @@ const OrganizationTemplatePublishDialog = ({
                                 {organizationTemplate && (
                                     <div className="space-y-1 text-sm">
                                         <p className="font-medium">
-                                            {`Published from version ${sourceProjectVersion} on ${formatSnapshotDate(organizationTemplate.snapshotDate)}`}
+                                            {`Published from version ${sourceProjectVersion} on ${formatOrganizationTemplateDate(organizationTemplate.snapshotDate)}`}
                                         </p>
 
                                         {!!sourceLastPublishedVersion &&
@@ -159,56 +145,13 @@ const OrganizationTemplatePublishDialog = ({
                                     </p>
                                 )}
 
-                                <fieldset className="space-y-4 border-0" disabled={isMutationPending}>
-                                    <div className="space-y-2">
-                                        <Label className="gap-0" htmlFor={nameId}>
-                                            Name
-                                            <RequiredMark />
-                                        </Label>
-
-                                        <Input
-                                            aria-describedby={isNameTooLong ? nameErrorId : undefined}
-                                            aria-invalid={isNameTooLong}
-                                            id={nameId}
-                                            onChange={(event) => handleDetailsChange({name: event.target.value})}
-                                            value={details.name}
-                                        />
-
-                                        {isNameTooLong && (
-                                            <p className="text-sm text-content-destructive" id={nameErrorId}>
-                                                {`Name must not be longer than ${maxNameLength} characters`}
-                                            </p>
-                                        )}
-                                    </div>
-
-                                    <div className="space-y-2">
-                                        <Label className="gap-0" htmlFor={descriptionId}>
-                                            Description
-                                            <RequiredMark />
-                                        </Label>
-
-                                        <Textarea
-                                            className="min-h-[80px] text-sm"
-                                            id={descriptionId}
-                                            onChange={(event) => handleDetailsChange({description: event.target.value})}
-                                            placeholder="Describe what this template does..."
-                                            value={details.description}
-                                        />
-                                    </div>
-
-                                    <div className="space-y-2">
-                                        <Label htmlFor={categoriesId}>Categories</Label>
-
-                                        <MultiSelect
-                                            id={categoriesId}
-                                            modalPopover
-                                            onValueChange={(categories) => handleDetailsChange({categories})}
-                                            options={categoryOptions}
-                                            placeholder="Select categories"
-                                            value={details.categories}
-                                        />
-                                    </div>
-                                </fieldset>
+                                <OrganizationTemplateDetailsFields
+                                    categoryOptions={categoryOptions}
+                                    details={details}
+                                    disabled={isMutationPending}
+                                    isNameTooLong={isNameTooLong}
+                                    onChange={handleDetailsChange}
+                                />
 
                                 {publishHint && (
                                     <p className="text-sm text-muted-foreground" id={publishHintId}>
