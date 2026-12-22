@@ -424,7 +424,7 @@ const currentWorkspaceSettingsRoutes = {
                 },
                 {
                     element: (
-                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                             <LazyLoadWrapper>
                                 <Agents tab="memories" />
                             </LazyLoadWrapper>
@@ -2028,7 +2028,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                 },
                                 {
                                     element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
                                             <EEVersion>
                                                 <LazyLoadWrapper>
                                                     <EmbeddedTriggerSubscriptions />
@@ -2040,7 +2040,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                 },
                                 {
                                     element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
                                             <EEVersion>
                                                 <LazyLoadWrapper
                                                     fallback={

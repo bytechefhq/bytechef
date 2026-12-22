@@ -113,7 +113,7 @@ const renderConnectionListItem = (renderedConnection: Connection = connection) =
     );
 
 const openMenu = async () => {
-    await userEvent.click(screen.getByRole('button', {name: ''}));
+    await userEvent.click(screen.getByRole('button', {name: 'Connection actions'}));
 };
 
 beforeEach(() => {

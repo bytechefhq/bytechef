@@ -23,6 +23,7 @@ import {
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -53,6 +54,8 @@ const ApiCollections2 = () => {
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const [searchParams] = useSearchParams();
+
+    const canCreateApiCollection = useHasWorkspaceScope(currentWorkspaceId, 'API_PLATFORM_CREATE');
 
     const projectId = parseIdParam(searchParams.get('projectId'));
     const tagId = parseIdParam(searchParams.get('tagId'));
@@ -176,7 +179,9 @@ const ApiCollections2 = () => {
                                     />
                                 )}
 
-                                <ApiCollectionDialog triggerNode={<Button label="New API Collection" />} />
+                                {canCreateApiCollection && (
+                                    <ApiCollectionDialog triggerNode={<Button label="New API Collection" />} />
+                                )}
                             </div>
                         }
                         title={
@@ -245,7 +250,11 @@ const ApiCollections2 = () => {
                     />
                 ) : (
                     <EmptyState
-                        actions={<ApiCollectionDialog triggerNode={<Button label="Create API Collection" />} />}
+                        actions={
+                            canCreateApiCollection && (
+                                <ApiCollectionDialog triggerNode={<Button label="Create API Collection" />} />
+                            )
+                        }
                         description="An API collection publishes workflows of one project deployment as REST endpoints under a shared context path. Each endpoint runs its workflow when it is called."
                         docsLink={{href: API_PLATFORM_DOCUMENTATION_URL, label: 'How the API Platform works'}}
                         icon={<Link2Icon />}

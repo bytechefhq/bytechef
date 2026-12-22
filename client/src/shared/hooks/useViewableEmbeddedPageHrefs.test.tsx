@@ -89,6 +89,21 @@ describe('useViewableEmbeddedPageHrefs', () => {
         expect(result.current).toEqual(['/embedded/integrations', '/embedded/automations']);
     });
 
+    it('shows Trigger Subscriptions only to a tenant admin', () => {
+        const {result: memberResult} = renderHook(() => useViewableEmbeddedPageHrefs());
+
+        expect(memberResult.current).not.toContain('/embedded/trigger-subscriptions');
+
+        authenticationStore.setState({
+            account: {authorities: ['ROLE_ADMIN'], login: 'admin'} as never,
+            authenticated: true,
+        });
+
+        const {result: tenantAdminResult} = renderHook(() => useViewableEmbeddedPageHrefs());
+
+        expect(tenantAdminResult.current).toContain('/embedded/trigger-subscriptions');
+    });
+
     it('hides Configurations in Development and shows them elsewhere', () => {
         permissionStore.setState({
             embeddedScopeStates: {

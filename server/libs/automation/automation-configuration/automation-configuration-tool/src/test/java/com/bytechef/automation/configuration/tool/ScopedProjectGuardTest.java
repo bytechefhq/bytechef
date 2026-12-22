@@ -19,9 +19,11 @@ package com.bytechef.automation.configuration.tool;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.copilot.tool.context.ScopedProjectToolContext;
+import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
@@ -41,6 +43,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 
 /**
  * @author Ivica Cardic
@@ -314,6 +317,29 @@ class ScopedProjectGuardTest {
     }
 
     @Test
+    void testRejectsAConnectedUserRunWithoutAScopedProject() {
+        ScopedProjectGuard scopedProjectGuard = newGuard();
+        ToolContext toolContext = unscopedConnectedUserToolContext();
+
+        assertThatCode(
+            () -> scopedProjectGuard.checkWorkflow(
+                "wf-1", ScopedProjectGuard.WORKFLOW_VIEW, toolContext, ProjectWorkflowErrorType.GET_WORKFLOW))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasMessage(ScopedProjectGuard.UNSCOPED_MESSAGE);
+        assertThatCode(
+            () -> scopedProjectGuard.checkProject(
+                9L, ScopedProjectGuard.WORKFLOW_VIEW, toolContext, ProjectErrorType.GET_PROJECT))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasMessage(ScopedProjectGuard.UNSCOPED_MESSAGE);
+        assertThatCode(
+            () -> scopedProjectGuard.fetchScopedProjectId(toolContext, ProjectErrorType.LIST_PROJECTS))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessage(ScopedProjectGuard.UNSCOPED_MESSAGE);
+
+        verifyNoInteractions(permissionService, projectWorkflowService);
+    }
+
+    @Test
     void testCheckProjectChangeAllowedRejectsAConfinedRun() {
         ScopedProjectGuard scopedProjectGuard = newGuard();
 
@@ -387,6 +413,14 @@ class ScopedProjectGuardTest {
     private ScopedProjectGuard newGuard() {
         return new ScopedProjectGuard(permissionService, projectOwnershipService, projectWorkflowService,
             scopedConnectionGuard);
+    }
+
+    private static ToolContext unscopedConnectedUserToolContext() {
+        return new ToolContext(
+            AgentToolInvocationContext.builder()
+                .authentication(new UsernamePasswordAuthenticationToken("1234567890", null, List.of()))
+                .build()
+                .toToolContext());
     }
 
     private static ToolContext scopedToolContext() {

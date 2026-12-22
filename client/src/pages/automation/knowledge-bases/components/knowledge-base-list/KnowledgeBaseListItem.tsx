@@ -139,7 +139,7 @@ const KnowledgeBaseListItem = ({knowledgeBase, remainingTags, tags}: KnowledgeBa
                                         <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={handleEditClick} />
                                     )}
 
-                                    {canCreateKnowledgeBase && (
+                                    {canEditKnowledgeBase && (
                                         <PromoteToEnvironmentMenuItem
                                             onClick={(event) => {
                                                 event.stopPropagation();

@@ -47,6 +47,10 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     useWorkspaceStore: (selector: (state: Record<string, unknown>) => unknown) => selector({currentWorkspaceId: 1}),
 }));
 
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => true,
+}));
+
 vi.mock('@/ee/shared/mutations/automation/apiCollectionTags.mutations', () => ({
     useUpdateApiCollectionTagsMutation: () => ({mutate: vi.fn()}),
 }));

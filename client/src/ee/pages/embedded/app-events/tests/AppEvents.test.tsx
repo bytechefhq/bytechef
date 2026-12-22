@@ -65,11 +65,7 @@ const renderPage = () =>
     );
 
 const openRowMenu = async () => {
-    const menuTriggers = screen
-        .getAllByRole('button')
-        .filter((button) => button.getAttribute('aria-haspopup') === 'menu' && !button.getAttribute('aria-label'));
-
-    await userEvent.click(menuTriggers[menuTriggers.length - 1]);
+    await userEvent.click(screen.getByRole('button', {name: 'Actions for order.created'}));
 };
 
 describe('AppEvents', () => {
@@ -161,13 +157,7 @@ describe('AppEvents', () => {
         renderPage();
 
         expect(screen.getByText('order.created')).toBeInTheDocument();
-        expect(
-            screen
-                .queryAllByRole('button')
-                .filter(
-                    (button) => button.getAttribute('aria-haspopup') === 'menu' && !button.getAttribute('aria-label')
-                )
-        ).toHaveLength(0);
+        expect(screen.queryByRole('button', {name: 'Actions for order.created'})).not.toBeInTheDocument();
     });
 
     it('testATenantAdminSeesEveryControl', async () => {

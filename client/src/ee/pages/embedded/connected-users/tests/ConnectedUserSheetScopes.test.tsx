@@ -33,6 +33,7 @@ vi.mock('@/ee/shared/queries/embedded/integrationWorkflows.queries', () => ({
 }));
 
 vi.mock('@/ee/shared/queries/embedded/integrationInstanceConfigurations.queries', () => ({
+    useGetIntegrationInstanceConfigurationMoveImpactQuery: () => ({data: undefined, isError: false}),
     useGetIntegrationInstanceConfigurationQuery: () => ({data: undefined}),
     useGetIntegrationInstanceConfigurationsQuery: () => ({data: [], isError: false}),
 }));

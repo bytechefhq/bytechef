@@ -29,7 +29,6 @@ import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
 import com.bytechef.automation.configuration.security.AutomationPermissionEvaluator;
-import com.bytechef.automation.configuration.service.CurrentUserResolver;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
@@ -504,7 +503,7 @@ class EmbeddedConnectedUserTeardownGatesIntTest {
     @Import({
         ApiKeyPermissionScopeProvider.class, ApiPlatformPermissionScopeProvider.class,
         AppEventPermissionScopeProvider.class, ConnectedUserPermissionScopeProvider.class,
-        ConnectionPermissionScopeProvider.class, CurrentUserResolver.class, CustomRoleScopeResolverImpl.class,
+        ConnectionPermissionScopeProvider.class, CustomRoleScopeResolverImpl.class,
         DataTablePermissionScopeProvider.class, DeploymentPermissionScopeProvider.class,
         EmbeddedPermissionScopeProvider.class, EmbeddedScopeCacheService.class,
         EmbeddedSharedPermissionScopeProvider.class, ExecutionPermissionScopeProvider.class,

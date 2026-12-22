@@ -293,7 +293,8 @@ class PermissionScopeRegistryTest {
 
         // A scope is upper snake case, which is what separates it from the resource token beside it ('Project',
         // 'Connection'), so every such literal inside a gate is a scope whichever function names it.
-        private static final Pattern GATE_SCOPE_LITERAL_PATTERN = Pattern.compile("'([A-Z][A-Z0-9_]{2,})'");
+        private static final Pattern GATE_SCOPE_LITERAL_PATTERN = Pattern.compile(
+            "(?<!== )'([A-Z][A-Z0-9_]{2,})'");
 
         private static final Pattern PROGRAMMATIC_SCOPE_CHECK_PATTERN = Pattern.compile(
             "\\.(?:hasWorkspaceScope|hasWorkspaceScopeForProject)\\(([^)]*)\\)");

@@ -20,7 +20,7 @@ const hoisted = vi.hoisted(() => ({
     } as {
         data: {environments: {id: string; name: string}[]} | undefined;
     },
-    grantedScopes: ['DEPLOYMENT_CREATE', 'DEPLOYMENT_DELETE', 'DEPLOYMENT_EDIT'] as string[],
+    grantedScopes: ['DEPLOYMENT_CREATE', 'DEPLOYMENT_DELETE', 'DEPLOYMENT_EDIT', 'DEPLOYMENT_PUSH'] as string[],
     projectVersionsQueryMock: vi.fn(),
     promotionDialogProps: [] as unknown[],
 }));
@@ -153,7 +153,7 @@ describe('ProjectDeploymentListItem', () => {
         hoisted.captureProjectDeploymentEnabledMock.mockReset();
         hoisted.deleteProjectDeploymentMock.mockReset();
         hoisted.edition = 'EE';
-        hoisted.grantedScopes = ['DEPLOYMENT_CREATE', 'DEPLOYMENT_DELETE', 'DEPLOYMENT_EDIT'];
+        hoisted.grantedScopes = ['DEPLOYMENT_CREATE', 'DEPLOYMENT_DELETE', 'DEPLOYMENT_EDIT', 'DEPLOYMENT_PUSH'];
         hoisted.projectVersionsQueryMock.mockReset();
         hoisted.projectVersionsQueryMock.mockReturnValue({data: undefined});
         hoisted.promotionDialogProps.length = 0;
@@ -391,7 +391,6 @@ describe('ProjectDeploymentListItem', () => {
 
         invalidateQueriesSpy.mockRestore();
     });
-
 
     describe('workspace scopes', () => {
         const disabledProjectDeployment: ProjectDeployment = {

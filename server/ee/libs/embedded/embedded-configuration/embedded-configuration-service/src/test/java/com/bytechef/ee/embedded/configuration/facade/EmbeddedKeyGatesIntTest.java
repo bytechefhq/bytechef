@@ -28,7 +28,7 @@ import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.security.ApiKeyEnvironmentResolver;
 import com.bytechef.automation.configuration.security.ApiKeyOwnershipResolver;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
-import com.bytechef.automation.configuration.service.CurrentUserResolver;
+import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -265,7 +265,7 @@ class EmbeddedKeyGatesIntTest {
 
         saveApiKey(PlatformType.EMBEDDED, OTHER_EDITOR, Environment.DEVELOPMENT);
         saveApiKey(PlatformType.AUTOMATION, OTHER_EDITOR, Environment.PRODUCTION);
-        saveApiKey(null, OTHER_EDITOR, Environment.PRODUCTION);
+        saveApiKey(null, OTHER_EDITOR, null);
 
         authenticate(EDITOR, false);
 
@@ -333,7 +333,7 @@ class EmbeddedKeyGatesIntTest {
     @Test
     void testTheEmbeddedFacadeRefusesAnAutomationOrPlatformKey() {
         ApiKey automationKey = saveApiKey(PlatformType.AUTOMATION, OTHER_EDITOR, Environment.PRODUCTION);
-        ApiKey platformKey = saveApiKey(null, OTHER_EDITOR, Environment.PRODUCTION);
+        ApiKey platformKey = saveApiKey(null, OTHER_EDITOR, null);
 
         for (ApiKey apiKey : List.of(automationKey, platformKey)) {
             long id = apiKey.getId();
@@ -621,7 +621,7 @@ class EmbeddedKeyGatesIntTest {
         ApiKeyOwnershipResolver.class, ApiKeyPermissionScopeProvider.class,
         ApiPlatformPermissionScopeProvider.class, AppEventPermissionScopeProvider.class,
         ConnectedUserPermissionScopeProvider.class, ConnectionPermissionScopeProvider.class,
-        CurrentUserResolver.class, CustomRoleScopeResolverImpl.class, DataTablePermissionScopeProvider.class,
+        CurrentUserResolverImpl.class, CustomRoleScopeResolverImpl.class, DataTablePermissionScopeProvider.class,
         DeploymentPermissionScopeProvider.class, EmbeddedApiKeyFacadeImpl.class,
         EmbeddedApiKeyOwnershipResolver.class, EmbeddedPermissionScopeProvider.class, EmbeddedScopeCacheService.class,
         EmbeddedSharedPermissionScopeProvider.class, ExecutionPermissionScopeProvider.class,

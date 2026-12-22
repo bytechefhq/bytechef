@@ -82,6 +82,8 @@ class ResourceOwnershipResolverTest {
     private static final Pattern ENVIRONMENT_RESOLVER_DECLARATION =
         Pattern.compile("implements\\s+[^{;]*\\bResourceEnvironmentResolver\\b");
     private static final Pattern SPRING_STEREOTYPE = Pattern.compile("@(?:Component|Service)\\b");
+    private static final Pattern RESOLVER_BEAN_METHOD =
+        Pattern.compile("@Bean\\s+ResourceOwnershipResolver\\s+\\w+\\(\\)\\s*\\{\\s*return\\s+new\\s+(\\w+)\\(");
     private static final Pattern CLASS_KEYWORD = Pattern.compile("\\bclass\\b");
     private static final Pattern RESOURCE_TYPE_METHOD =
         Pattern.compile("String\\s+resourceType\\(\\)\\s*\\{\\s*return\\s+\"([^\"]+)\"\\s*;");
@@ -248,8 +250,8 @@ class ResourceOwnershipResolverTest {
     /**
      * A resolver Spring never instantiates is the same lockout as a resolver that does not exist: the constructor
      * collects {@code List<ResourceOwnershipResolver>} from the context, so an implementation with no stereotype is
-     * simply absent from the registry. Should a resolver ever be registered by an explicit {@code @Bean} factory method
-     * instead, relax this assertion for that class rather than dropping it.
+     * simply absent from the registry. A resolver that an explicit {@code @Bean} factory method returns is registered
+     * as well, so such a class is exempt.
      * <p>
      * The stereotype must sit on the declaration that implements the resolver interface, not merely somewhere in the
      * file. A file-wide search passes on any file that happens to contain an unrelated {@code @Component} — a nested
@@ -259,6 +261,7 @@ class ResourceOwnershipResolverTest {
     @Test
     void testEveryResolverCarriesASpringStereotype() {
         Set<String> resolverFilesWithoutStereotype = new TreeSet<>();
+        Set<String> beanMethodClassNames = collectBeanMethodClassNames(mainSourceFiles);
 
         for (Path sourceFile : mainSourceFiles) {
             String source = MainSourceScan.readSource(sourceFile);
@@ -275,8 +278,14 @@ class ResourceOwnershipResolverTest {
                 Matcher declarationMatcher = declarationPattern.matcher(strippedSource);
 
                 while (declarationMatcher.find()) {
-                    if (!hasStereotypeOnDeclaringClass(strippedSource, declarationMatcher.start())) {
-                        resolverFilesWithoutStereotype.add(MainSourceScan.fileName(sourceFile));
+                    String fileName = MainSourceScan.fileName(sourceFile);
+
+                    String className = fileName.substring(0, fileName.length() - ".java".length());
+
+                    if (!hasStereotypeOnDeclaringClass(strippedSource, declarationMatcher.start())
+                        && !beanMethodClassNames.contains(className)) {
+
+                        resolverFilesWithoutStereotype.add(fileName);
                     }
                 }
             }
@@ -287,6 +296,26 @@ class ResourceOwnershipResolverTest {
                 "a resolver with no @Component/@Service on its own class declaration is never contributed to the "
                     + "registry, so its token denies every non-tenant-admin exactly as an unregistered one does")
             .isEmpty();
+    }
+
+    private static Set<String> collectBeanMethodClassNames(List<Path> sourceFiles) {
+        Set<String> classNames = new TreeSet<>();
+
+        for (Path sourceFile : sourceFiles) {
+            String source = MainSourceScan.readSource(sourceFile);
+
+            if (!source.contains("@Bean") || !source.contains("OwnershipResolver")) {
+                continue;
+            }
+
+            Matcher matcher = RESOLVER_BEAN_METHOD.matcher(MainSourceScan.stripComments(source));
+
+            while (matcher.find()) {
+                classNames.add(matcher.group(1));
+            }
+        }
+
+        return classNames;
     }
 
     /**

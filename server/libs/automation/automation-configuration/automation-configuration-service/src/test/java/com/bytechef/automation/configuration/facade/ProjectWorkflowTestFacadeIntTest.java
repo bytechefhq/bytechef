@@ -132,7 +132,8 @@ class ProjectWorkflowTestFacadeIntTest {
 
     @Test
     void testTestWorkflowIsDeniedToAUserWhoCanOnlyViewTheWorkflow() {
-        when(permissionService.hasWorkflowScope(WORKFLOW_ID, "WORKFLOW_VIEW", Environment.DEVELOPMENT)).thenReturn(true);
+        when(permissionService.hasWorkflowScope(WORKFLOW_ID, "WORKFLOW_VIEW", Environment.DEVELOPMENT))
+            .thenReturn(true);
 
         assertThatThrownBy(() -> projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
             .isInstanceOf(AccessDeniedException.class);
@@ -144,7 +145,8 @@ class ProjectWorkflowTestFacadeIntTest {
     void testTestWorkflowIsAllowedToAWorkflowEditor() {
         WorkflowTestRunDTO workflowTestRunDTO = mock(WorkflowTestRunDTO.class);
 
-        when(permissionService.hasWorkflowScope(WORKFLOW_ID, "WORKFLOW_EDIT", Environment.DEVELOPMENT)).thenReturn(true);
+        when(permissionService.hasWorkflowScope(WORKFLOW_ID, "WORKFLOW_EDIT", Environment.DEVELOPMENT))
+            .thenReturn(true);
         when(projectWorkflowService.fetchWorkflowProjectWorkflow(WORKFLOW_ID))
             .thenReturn(Optional.of(mock(ProjectWorkflow.class)));
         when(testWorkflowExecutor.executeSync(WORKFLOW_ID, Map.of(), null, Environment.DEVELOPMENT.ordinal(), true))

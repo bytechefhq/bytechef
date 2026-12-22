@@ -675,6 +675,7 @@ class ConnectionFacadeIntTest {
                     "admin", "n/a", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
 
             when(permissionService.isTenantAdmin()).thenReturn(true);
+            when(permissionService.hasResourceScope(CONNECTION_ID, "Connection", "CONNECTION_VIEW")).thenReturn(true);
             when(connectionService.fetchConnection(CONNECTION_ID))
                 .thenReturn(Optional.of(connection(CONNECTION_ID, PlatformType.EMBEDDED)));
             when(connectedUserService.getConnectedUsers(anyList()))
@@ -803,12 +804,13 @@ class ConnectionFacadeIntTest {
         }
 
         @Test
-        void testGetConnectionWorkflowsIsTenantAdminOnly() {
+        void testGetConnectionWorkflowsNeedsTheConnectionViewScope() {
             authenticate(
                 new UsernamePasswordAuthenticationToken("user", "n/a",
                     List.of(new SimpleGrantedAuthority("ROLE_USER"))));
 
             when(permissionService.isTenantAdmin()).thenReturn(false);
+            when(permissionService.hasResourceScope(CONNECTION_ID, "Connection", "CONNECTION_VIEW")).thenReturn(false);
 
             assertThatThrownBy(() -> connectionFacade.getConnectionWorkflows(CONNECTION_ID))
                 .isInstanceOf(AccessDeniedException.class);

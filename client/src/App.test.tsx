@@ -74,7 +74,8 @@ vi.mock('@/shared/components/copilot/stores/useCopilotPanelStore', () => ({
     default: (selector: (state: {copilotPanelOpen: boolean}) => unknown) => selector({copilotPanelOpen: false}),
 }));
 
-vi.mock('@/shared/stores/useFeatureFlagsStore', () => ({
+vi.mock('@/shared/stores/useFeatureFlagsStore', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/stores/useFeatureFlagsStore')>()),
     useFeatureFlagsStore: () => (featureFlag: string) => hoisted.enabledFeatureFlags.includes(featureFlag),
 }));
 

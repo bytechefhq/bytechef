@@ -49,6 +49,7 @@ const API_COLLECTIONS = [
 
 const hoisted = vi.hoisted(() => ({
     apiCollectionsState: {} as Record<string, unknown>,
+    canCreateApiCollection: true,
     projectsState: {} as Record<string, unknown>,
     sidebarListPath: undefined as string | undefined,
     tagsState: {} as Record<string, unknown>,
@@ -67,6 +68,11 @@ vi.mock('@/ee/shared/mutations/automation/apiCollectionTags.queries', async (imp
 vi.mock('@/shared/queries/automation/projects.queries', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     useGetWorkspaceProjectsQuery: () => hoisted.projectsState,
+}));
+
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: (_workspaceId: number | undefined, scope: string) =>
+        scope === 'API_PLATFORM_CREATE' ? hoisted.canCreateApiCollection : true,
 }));
 
 vi.mock('@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionDialog', () => ({
@@ -147,6 +153,7 @@ const getRowIds = () =>
 
 describe('ApiCollections2', () => {
     beforeEach(() => {
+        hoisted.canCreateApiCollection = true;
         hoisted.sidebarListPath = undefined;
 
         hoisted.apiCollectionsState = {data: API_COLLECTIONS, error: null, isLoading: false};
@@ -195,6 +202,24 @@ describe('ApiCollections2', () => {
 
         expect(header).not.toBeNull();
         expect(within(header!).getByRole('button', {name: 'New API Collection'})).toBeInTheDocument();
+    });
+
+    it('hides the new collection button without API_PLATFORM_CREATE', () => {
+        hoisted.canCreateApiCollection = false;
+
+        renderPage();
+
+        expect(screen.queryByRole('button', {name: 'New API Collection'})).not.toBeInTheDocument();
+    });
+
+    it('offers no create button on a first run without API_PLATFORM_CREATE', () => {
+        hoisted.apiCollectionsState = {data: [], error: null, isLoading: false};
+        hoisted.canCreateApiCollection = false;
+
+        renderPage();
+
+        expect(screen.getByText('Create your first API collection')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Create API Collection'})).not.toBeInTheDocument();
     });
 
     it('keeps the sidebar links on the redesigned page', () => {

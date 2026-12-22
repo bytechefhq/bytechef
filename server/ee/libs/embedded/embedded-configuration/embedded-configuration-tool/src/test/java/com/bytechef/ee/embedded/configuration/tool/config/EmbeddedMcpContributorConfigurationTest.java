@@ -109,10 +109,15 @@ class EmbeddedMcpContributorConfigurationTest {
     }
 
     @Test
-    void testEveryToolRequiresAnAdmin() {
+    void testOnlyToolsWhoseFacadeNeedsATenantAdminRequireAnAdmin() {
         assertThat(toolCallbacksByName().keySet())
-            .isNotEmpty()
-            .allSatisfy(toolName -> assertThat(contributor.isAdminRequired(toolName)).isTrue());
+            .filteredOn(contributor::isAdminRequired)
+            .containsExactlyInAnyOrder(
+                "createEmbeddedAutomationCodeWorkflow", "createEmbeddedAutomationWorkflow",
+                "createIntegrationCodeWorkflow", "getEmbeddedAutomationCodeWorkflowSource",
+                "getIntegrationCodeWorkflowSource", "listEmbeddedAutomationCodeWorkflows",
+                "listEmbeddedAutomationWorkflows", "listIntegrationCodeWorkflows",
+                "updateEmbeddedAutomationCodeWorkflowSource", "updateIntegrationCodeWorkflowSource");
     }
 
     @Test

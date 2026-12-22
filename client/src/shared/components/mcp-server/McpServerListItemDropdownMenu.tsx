@@ -13,6 +13,7 @@ import {EditIcon, EllipsisVerticalIcon, Trash2Icon} from 'lucide-react';
 interface McpServerListItemDropdownMenuProps {
     canDelete?: boolean;
     canEdit?: boolean;
+    canPromote?: boolean;
     mcpServer: McpServer;
     onDeleteClick: () => void;
     onEditClick: () => void;
@@ -22,13 +23,15 @@ interface McpServerListItemDropdownMenuProps {
 const McpServerListItemDropdownMenu = ({
     canDelete = true,
     canEdit = true,
+    canPromote = canEdit,
     onDeleteClick,
     onEditClick,
     onPromoteClick,
 }: McpServerListItemDropdownMenuProps) => {
-    if (!canEdit && !canDelete) {
+    if (!canEdit && !canDelete && !canPromote) {
         return null;
     }
+
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -38,9 +41,9 @@ const McpServerListItemDropdownMenu = ({
             <DropdownMenuContent align="end">
                 {canEdit && <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={onEditClick} />}
 
-                {canEdit && onPromoteClick && <PromoteToEnvironmentMenuItem onClick={onPromoteClick} />}
+                {canPromote && onPromoteClick && <PromoteToEnvironmentMenuItem onClick={onPromoteClick} />}
 
-                {canEdit && canDelete && <DropdownMenuSeparator />}
+                {(canEdit || canPromote) && canDelete && <DropdownMenuSeparator />}
 
                 {canDelete && (
                     <DropdownMenuItem

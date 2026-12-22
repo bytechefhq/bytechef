@@ -1146,6 +1146,9 @@ class ProjectWorkflowFacadeIntTest {
         void testSaveWorkflowTestConnectionRequiresWorkflowEditInDevelopment(boolean granted) {
             if (granted) {
                 grantWorkflowScope("WORKFLOW_EDIT", Environment.DEVELOPMENT);
+
+                when(permissionService.hasWorkflowScopeIfProjectWorkflow(
+                    WORKFLOW_ID, "WORKFLOW_EDIT", Environment.DEVELOPMENT)).thenReturn(true);
             }
 
             assertGuardedReadOnly(

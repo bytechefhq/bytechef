@@ -27,7 +27,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.platform.ai.agent.eval.config.AiAgentEvalIntTestConfiguration;
-import com.bytechef.ee.platform.ai.agent.eval.config.AiAgentEvalIntTestConfiguration.WorkspacePermissionEvaluator;
+import com.bytechef.ee.platform.ai.agent.eval.config.AiAgentEvalIntTestConfiguration.WorkspaceWorkflowScopes;
 import com.bytechef.ee.platform.ai.agent.eval.constant.AiAgentEvalResultStatus;
 import com.bytechef.ee.platform.ai.agent.eval.constant.AiAgentEvalRunStatus;
 import com.bytechef.ee.platform.ai.agent.eval.constant.AiAgentJudgeType;
@@ -201,7 +201,7 @@ public class AiAgentEvalFacadeIntTest {
     private WorkflowService workflowService;
 
     @Autowired
-    private WorkspacePermissionEvaluator workspacePermissionEvaluator;
+    private WorkspaceWorkflowScopes workspaceWorkflowScopes;
 
     @BeforeEach
     void beforeEach() {
@@ -211,7 +211,7 @@ public class AiAgentEvalFacadeIntTest {
 
         SecurityContextHolder.setContext(securityContext);
 
-        workspacePermissionEvaluator.grant(WORKSPACE_ID, WORKFLOW_VIEW, WORKFLOW_EDIT);
+        workspaceWorkflowScopes.grant(WORKSPACE_ID, WORKFLOW_VIEW, WORKFLOW_EDIT);
 
         when(permissionService.fetchResourceWorkspaceId(WORKFLOW_ID, WORKFLOW))
             .thenReturn(OptionalLong.of(WORKSPACE_ID));
@@ -246,7 +246,7 @@ public class AiAgentEvalFacadeIntTest {
     void afterEach() {
         SecurityContextHolder.clearContext();
 
-        workspacePermissionEvaluator.revokeAll();
+        workspaceWorkflowScopes.revokeAll();
 
         aiAgentEvalResultRepository.deleteAll();
         aiAgentEvalRunRepository.deleteAll();
@@ -540,7 +540,7 @@ public class AiAgentEvalFacadeIntTest {
 
     @Test
     void testStartRunRejectsAnAgentJudgeOfAnotherWorkflow() {
-        workspacePermissionEvaluator.grant(OTHER_WORKSPACE_ID, WORKFLOW_EDIT);
+        workspaceWorkflowScopes.grant(OTHER_WORKSPACE_ID, WORKFLOW_EDIT);
 
         AiAgentJudge otherAiAgentJudge = aiAgentEvalFacade.createAgentJudge(
             OTHER_WORKFLOW_ID, NODE_NAME, judgeInput("Polite"), false);
@@ -609,7 +609,7 @@ public class AiAgentEvalFacadeIntTest {
 
     @Test
     void testEntitiesOfAWorkflowInAnotherWorkspaceAreDenied() {
-        workspacePermissionEvaluator.grant(OTHER_WORKSPACE_ID, WORKFLOW_VIEW, WORKFLOW_EDIT);
+        workspaceWorkflowScopes.grant(OTHER_WORKSPACE_ID, WORKFLOW_VIEW, WORKFLOW_EDIT);
 
         AiAgentEvalScenarioDTO scenarioDTO = createScenarioWithJudge(OTHER_WORKFLOW_ID, "Polite");
 
@@ -629,8 +629,8 @@ public class AiAgentEvalFacadeIntTest {
 
         AiAgentEvalResult aiAgentEvalResult = createResult(aiAgentEvalRun, aiAgentEvalScenario, "User: Hi");
 
-        workspacePermissionEvaluator.revokeAll();
-        workspacePermissionEvaluator.grant(WORKSPACE_ID, WORKFLOW_VIEW, WORKFLOW_EDIT);
+        workspaceWorkflowScopes.revokeAll();
+        workspaceWorkflowScopes.grant(WORKSPACE_ID, WORKFLOW_VIEW, WORKFLOW_EDIT);
 
         long runId = aiAgentEvalRun.getId();
         long resultId = aiAgentEvalResult.getId();
@@ -666,7 +666,7 @@ public class AiAgentEvalFacadeIntTest {
 
     @Test
     void testReadingNeedsTheViewPermission() {
-        workspacePermissionEvaluator.revokeAll();
+        workspaceWorkflowScopes.revokeAll();
 
         clearInvocations(workflowService);
 
@@ -679,7 +679,7 @@ public class AiAgentEvalFacadeIntTest {
     void testReadingATestByIdNeedsTheViewPermission() {
         AiAgentEvalTest aiAgentEvalTest = aiAgentEvalFacade.createTest(WORKFLOW_ID, NODE_NAME, "Greetings", null);
 
-        workspacePermissionEvaluator.revokeAll();
+        workspaceWorkflowScopes.revokeAll();
 
         assertDenied(() -> aiAgentEvalFacade.fetchTest(aiAgentEvalTest.getId()));
     }
@@ -690,8 +690,8 @@ public class AiAgentEvalFacadeIntTest {
 
         long testId = aiAgentEvalScenario.getAgentEvalTestId();
 
-        workspacePermissionEvaluator.revokeAll();
-        workspacePermissionEvaluator.grant(WORKSPACE_ID, WORKFLOW_VIEW);
+        workspaceWorkflowScopes.revokeAll();
+        workspaceWorkflowScopes.grant(WORKSPACE_ID, WORKFLOW_VIEW);
 
         assertThat(aiAgentEvalFacade.getRuns(testId)).isEmpty();
 
@@ -707,8 +707,8 @@ public class AiAgentEvalFacadeIntTest {
 
         AiAgentEvalRun aiAgentEvalRun = createRun(aiAgentEvalScenario.getAgentEvalTestId(), WORKFLOW_ID);
 
-        workspacePermissionEvaluator.revokeAll();
-        workspacePermissionEvaluator.grant(WORKSPACE_ID, WORKFLOW_VIEW);
+        workspaceWorkflowScopes.revokeAll();
+        workspaceWorkflowScopes.grant(WORKSPACE_ID, WORKFLOW_VIEW);
 
         assertDenied(() -> aiAgentEvalFacade.cancelRun(aiAgentEvalRun.getId()));
 

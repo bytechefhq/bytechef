@@ -34,6 +34,20 @@ const AppEvents = () => {
 
     const canCreateAppEvent = canCreateAppEventScope && !currentEnvironmentId;
 
+    const emptyState = canCreateAppEventScope ? (
+        <EmptyState
+            actions={canCreateAppEvent && <AppEventDialog triggerNode={<Button label="Create App Event" />} />}
+            description="An app event is something that happens in your product, like a new sign-up or a placed order. Declare it here with the shape of its data, then any integration workflow can start when your product fires it."
+            docsLink={{href: EMBEDDED_APP_EVENTS_DOCUMENTATION_URL, label: 'How app events work'}}
+            icon={<ZapIcon />}
+            title="Create your first app event"
+        >
+            <JourneySteps aria-label="Getting started" steps={APP_EVENT_STEPS} />
+        </EmptyState>
+    ) : (
+        <EmptyState description="There are no app events yet." icon={<ZapIcon />} title="No App Events" />
+    );
+
     return (
         <PageLoader errors={[appEventsError]} loading={appEventsIsLoading}>
             <LayoutContainer
@@ -74,27 +88,7 @@ const AppEvents = () => {
                 leftSidebarHidden={!initialLoadComplete || isFirstRun}
                 leftSidebarWidth="64"
             >
-                {appEvents && appEvents.length > 0 ? (
-                    <AppEventList appEvents={appEvents} />
-                ) : canCreateAppEventScope ? (
-                    <EmptyState
-                        actions={
-                            canCreateAppEvent && <AppEventDialog triggerNode={<Button label="Create App Event" />} />
-                        }
-                        description="An app event is something that happens in your product, like a new sign-up or a placed order. Declare it here with the shape of its data, then any integration workflow can start when your product fires it."
-                        docsLink={{href: EMBEDDED_APP_EVENTS_DOCUMENTATION_URL, label: 'How app events work'}}
-                        icon={<ZapIcon />}
-                        title="Create your first app event"
-                    >
-                        <JourneySteps aria-label="Getting started" steps={APP_EVENT_STEPS} />
-                    </EmptyState>
-                ) : (
-                    <EmptyState
-                        description="There are no app events yet."
-                        icon={<ZapIcon />}
-                        title="No App Events"
-                    />
-                )}
+                {appEvents && appEvents.length > 0 ? <AppEventList appEvents={appEvents} /> : emptyState}
             </LayoutContainer>
         </PageLoader>
     );

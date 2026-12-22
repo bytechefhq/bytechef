@@ -180,14 +180,14 @@ public class WorkflowEditorSpringAIAgent extends CopilotSpringAIAgent {
 
         Long userId = NumberUtils.asLong(state.get(CopilotConstants.STATE_AUTHENTICATED_USER_ID));
 
+        Supplier<Boolean> accessChecker = () -> permissionService.hasWorkflowScope(workflowId, "WORKFLOW_VIEW");
+
         boolean allowed = false;
 
         if (state.get(CopilotConstants.STATE_AUTHENTICATION) instanceof Authentication authentication) {
-            allowed = SecurityUtils.runAs(
-                authentication, () -> permissionService.hasWorkflowScope(workflowId, "WORKFLOW_VIEW"));
+            allowed = SecurityUtils.runAs(authentication, accessChecker);
         } else if (userId != null) {
-            allowed = securityContextRehydrator.withUserSecurityContext(
-                userId, () -> permissionService.hasWorkflowScope(workflowId, "WORKFLOW_VIEW"));
+            allowed = securityContextRehydrator.withUserSecurityContext(userId, accessChecker);
         }
 
         if (!allowed) {

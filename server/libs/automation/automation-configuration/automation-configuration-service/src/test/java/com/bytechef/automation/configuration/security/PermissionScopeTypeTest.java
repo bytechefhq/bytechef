@@ -74,11 +74,19 @@ class PermissionScopeTypeTest {
      * {@link #SCOPE_PATTERNS} where.
      */
     private static final Set<String> KNOWN_GATE_FUNCTIONS = Set.of(
+        "@a2aServerPromotionAuthorizer.workspaceIdOfA2aServer",
         "@aiAgentEvalWorkflowResolver.getEnvironmentId",
         "@aiAgentEvalWorkflowResolver.getWorkflowId",
+        "@apiCollectionPromotionAuthorizer.projectIdOfApiCollection",
         "@approvalTaskJobResolver.getJobId",
+        "@approvalTaskRuleApprovalResolver.isRuleWorkspaceAdmin",
+        "@mcpComponentConnectionAccess.isMcpComponentConnection",
+        "@mcpComponentConnectionAccess.isMcpServerConnection",
+        "@mcpServerPromotionAuthorizer.workspaceIdOfMcpServer",
         "@permissionService.hasResourceRole",
         "@permissionService.isResourceOwner",
+        "@projectDeploymentPromotionAuthorizer.projectIdOfProjectDeployment",
+        "aiHubTurnScope",
         "hasAuthority",
         "hasEmbeddedScope",
         "hasEmbeddedScopeInEnvironment",
@@ -99,6 +107,7 @@ class PermissionScopeTypeTest {
         "isConnectionDialogAllowed",
         "isCurrentConnectedUser",
         "isCurrentUser",
+        "isPlatformUser",
         "isResourceOwner",
         "isTenantAdmin");
 
@@ -141,6 +150,9 @@ class PermissionScopeTypeTest {
      * </ul>
      */
     private static final List<Pattern> SCOPE_PATTERNS = List.of(
+        Pattern.compile("aiHubTurnScope\\([^()?]*\\?\\s*" + SCOPE_GROUP + "\\s*:"),
+        Pattern.compile("aiHubTurnScope\\([^()?]*\\?[^():]*:\\s*" + SCOPE_GROUP + "\\s*\\)"),
+        Pattern.compile("aiHubTurnScope\\(\\s*[^,()]+?,\\s*" + SCOPE_GROUP + "\\s*\\)"),
         Pattern.compile("hasWorkflowScope\\(\\s*[^,()]+?,\\s*" + SCOPE_GROUP + "\\s*\\)"),
         Pattern.compile("hasWorkflowScopeInEnvironment\\(\\s*[^,()]+?,\\s*" + SCOPE_GROUP + "\\s*,"),
         Pattern.compile("hasWorkflowScopeIfProjectWorkflowInEnvironment\\(\\s*[^,()]+?,\\s*" + SCOPE_GROUP + "\\s*,"),
@@ -361,6 +373,17 @@ class PermissionScopeTypeTest {
             .containsExactly("hasWorkflowScopeIfProjectWorkflowInEnvironmentId");
         assertThat(collectGateScopes(guardExpressions))
             .containsOnlyKeys("WORKFLOW_EDIT");
+    }
+
+    @Test
+    void testBothBranchesOfAnAiHubTurnScopeAreRead() {
+        List<ResolvedGuardExpression> guardExpressions = List.of(
+            new ResolvedGuardExpression(
+                "Example.java",
+                "hasPermission(#workspaceId, 'Workspace', aiHubTurnScope(#threadId, #mode.name() == 'BUILD' "
+                    + "? 'AI_HUB_BUILD' : 'AI_HUB_VIEW'))"));
+
+        assertThat(collectGateScopes(guardExpressions)).containsOnlyKeys("AI_HUB_BUILD", "AI_HUB_VIEW");
     }
 
     private static Set<String> catalogueScopes() {

@@ -45,6 +45,7 @@ const TENANT_ADMIN_NAV_ITEM_HREFS = new Set([
     'ai-providers',
     'ai/memories',
     'ai/skills',
+    'ai/web-search',
     'api-connectors',
     'audit-events',
     'billing',
@@ -54,6 +55,7 @@ const TENANT_ADMIN_NAV_ITEM_HREFS = new Set([
     'identity-providers',
     'notifications',
     'registered-clients',
+    'trigger-events',
     'users',
     'workspaces',
 ]);

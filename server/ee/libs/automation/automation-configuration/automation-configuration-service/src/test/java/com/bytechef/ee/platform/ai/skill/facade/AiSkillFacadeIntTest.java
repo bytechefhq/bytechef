@@ -457,7 +457,7 @@ class AiSkillFacadeIntTest {
                 new CurrentUserResolverImpl(userService), mock(PermissionScopeRegistry.class),
                 mock(ProjectService.class), mock(WorkspaceScopeCache.class),
                 mock(WorkspaceUserRepository.class),
-                List.of(new AiSkillOwnershipResolver(aiSkillService, userService)), List.of(),
+                List.of(new AiSkillOwnershipResolver(aiSkillServiceProvider(aiSkillService), userService)), List.of(),
                 new StaticListableBeanFactory().getBeanProvider(ConnectedUserAccessDecider.class),
                 mock(EmbeddedScopeCacheService.class), mock(EmbeddedUserRepository.class),
                 new StaticListableBeanFactory().getBeanProvider(EmbeddedResourceResolver.class),
@@ -503,5 +503,12 @@ class AiSkillFacadeIntTest {
         public long environmentId() {
             return 0L;
         }
+    }
+
+    private static ObjectProvider<AiSkillService> aiSkillServiceProvider(AiSkillService aiSkillService) {
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory(
+            Map.of("aiSkillService", aiSkillService));
+
+        return beanFactory.getBeanProvider(AiSkillService.class);
     }
 }

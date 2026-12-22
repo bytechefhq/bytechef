@@ -35,6 +35,11 @@ const hoisted = vi.hoisted(() => ({
     currentEnvironmentId: 0,
 }));
 
+vi.mock('@/shared/hooks/useHasEmbeddedScope', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/hooks/useHasEmbeddedScope')>()),
+    useHasEmbeddedScope: () => true,
+}));
+
 vi.mock('@/ee/shared/queries/embedded/appEvents.queries', () => ({
     AppEventKeys: {appEvents: ['appEvents']},
     useGetAppEventsQuery: () => ({data: hoisted.appEvents, error: null, isLoading: false}),

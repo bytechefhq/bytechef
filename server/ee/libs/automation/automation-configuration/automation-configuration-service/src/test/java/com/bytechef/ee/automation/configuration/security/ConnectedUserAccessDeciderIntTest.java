@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.configuration.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -47,7 +48,7 @@ import com.bytechef.automation.configuration.security.AutomationMethodSecurityCo
 import com.bytechef.automation.configuration.security.ProjectDeploymentEnvironmentResolver;
 import com.bytechef.automation.configuration.security.ProjectDeploymentOwnershipResolver;
 import com.bytechef.automation.configuration.security.ProjectOwnershipResolver;
-import com.bytechef.automation.configuration.service.CurrentUserResolver;
+import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentServiceImpl;
@@ -88,6 +89,7 @@ import com.bytechef.ee.embedded.configuration.facade.ConnectedUserProjectFacadeI
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserProjectWorkflowManager;
 import com.bytechef.ee.embedded.configuration.security.ConnectedUserAccessDeciderImpl;
 import com.bytechef.ee.embedded.configuration.security.ConnectedUserConnectionMembership;
+import com.bytechef.ee.embedded.configuration.security.ConnectedUserConnectionMembershipImpl;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserConnectionService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserConnectionServiceImpl;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
@@ -109,6 +111,7 @@ import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.security.service.ApiKeyService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -132,6 +135,7 @@ import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -478,7 +482,8 @@ class ConnectedUserAccessDeciderIntTest {
         @Import({
             ApiKeyPermissionScopeProvider.class, ApiPlatformPermissionScopeProvider.class,
             ConnectedUserAccessDeciderImpl.class, ConnectedUserConnectionServiceImpl.class,
-            ConnectedUserProjectServiceImpl.class, ConnectionPermissionScopeProvider.class, CurrentUserResolver.class,
+            ConnectedUserProjectServiceImpl.class, ConnectionPermissionScopeProvider.class,
+            CurrentUserResolverImpl.class,
             CustomRoleScopeResolverImpl.class,
             DataTablePermissionScopeProvider.class, DeploymentPermissionScopeProvider.class,
             ExecutionPermissionScopeProvider.class, IntegrationInstanceServiceImpl.class,
@@ -596,10 +601,14 @@ class ConnectedUserAccessDeciderIntTest {
                     Class<?> parameterType = parameterTypes[index];
 
                     arguments[index] = collaborators.containsKey(parameterType)
-                        ? collaborators.get(parameterType) : mock(parameterType);
+                        ? collaborators.get(parameterType) : createCollaborator(parameterType);
                 }
 
                 return type.cast(constructor.newInstance(arguments));
+            }
+
+            private static Object createCollaborator(Class<?> type) {
+                return type == List.class ? List.of() : mock(type);
             }
         }
     }
@@ -789,10 +798,10 @@ class ConnectedUserAccessDeciderIntTest {
         @ImportAutoConfiguration(AutomationMethodSecurityConfiguration.class)
         @Import({
             ApiKeyPermissionScopeProvider.class, ApiPlatformPermissionScopeProvider.class,
-            ConnectedUserAccessDeciderImpl.class, ConnectedUserConnectionMembership.class,
+            ConnectedUserAccessDeciderImpl.class, ConnectedUserConnectionMembershipImpl.class,
             ConnectedUserConnectionServiceImpl.class, ConnectedUserProjectServiceImpl.class,
             ConnectedUserProjectWorkflowServiceImpl.class, ConnectedUserServiceImpl.class,
-            ConnectionPermissionScopeProvider.class, CurrentUserResolver.class, CustomRoleScopeResolverImpl.class,
+            ConnectionPermissionScopeProvider.class, CurrentUserResolverImpl.class, CustomRoleScopeResolverImpl.class,
             DataTablePermissionScopeProvider.class, DeploymentPermissionScopeProvider.class,
             ExecutionPermissionScopeProvider.class, IntegrationInstanceServiceImpl.class,
             KnowledgeBasePermissionScopeProvider.class, McpPermissionScopeProvider.class, PermissionScopeRegistry.class,
@@ -898,11 +907,18 @@ class ConnectedUserAccessDeciderIntTest {
                 ProjectWorkflowService projectWorkflowService, WorkflowService workflowService)
                 throws ReflectiveOperationException {
 
+                PrincipalJobService principalJobService = mock(PrincipalJobService.class);
+
+                when(principalJobService.getJobIds(
+                    any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt()))
+                        .thenReturn(Page.empty());
+
                 return instantiate(
                     ProjectDeploymentFacadeImpl.class,
                     Map.of(
                         ApplicationProperties.class, applicationProperties, PermissionService.class, permissionService,
-                        ProjectDeploymentService.class, projectDeploymentService,
+                        PrincipalJobService.class, principalJobService, ProjectDeploymentService.class,
+                        projectDeploymentService,
                         ProjectDeploymentWorkflowService.class, projectDeploymentWorkflowService,
                         ProjectService.class, projectService, ProjectWorkflowService.class, projectWorkflowService,
                         WorkflowService.class, workflowService));
@@ -978,10 +994,14 @@ class ConnectedUserAccessDeciderIntTest {
                     Class<?> parameterType = parameterTypes[index];
 
                     arguments[index] = collaborators.containsKey(parameterType)
-                        ? collaborators.get(parameterType) : mock(parameterType);
+                        ? collaborators.get(parameterType) : createCollaborator(parameterType);
                 }
 
                 return type.cast(constructor.newInstance(arguments));
+            }
+
+            private static Object createCollaborator(Class<?> type) {
+                return type == List.class ? List.of() : mock(type);
             }
         }
     }

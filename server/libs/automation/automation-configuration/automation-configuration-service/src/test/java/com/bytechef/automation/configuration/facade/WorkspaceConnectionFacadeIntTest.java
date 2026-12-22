@@ -775,13 +775,13 @@ public class WorkspaceConnectionFacadeIntTest {
         }
 
         @Test
-        void testDisconnectIsAdminOnly() {
-            assertRequiresAdminAuthority(() -> workspaceConnectionFacade.disconnectConnection(1L));
+        void testDisconnectRequiresTheConnectionDeleteScope() {
+            assertRequiresConnectionDeleteScope(() -> workspaceConnectionFacade.disconnectConnection(1L));
         }
 
         @Test
-        void testDisconnectFromOneWorkflowIsAdminOnly() {
-            assertRequiresAdminAuthority(
+        void testDisconnectFromOneWorkflowRequiresTheConnectionDeleteScope() {
+            assertRequiresConnectionDeleteScope(
                 () -> workspaceConnectionFacade.disconnectConnection(1L, ConnectionWorkflowDTO.Usage.EDITOR, 1L));
         }
 
@@ -816,16 +816,12 @@ public class WorkspaceConnectionFacadeIntTest {
             assertNotDenied(() -> workspaceConnectionFacade.updateConnectionCredentials(1L, Map.of(), 0));
         }
 
-        private void assertRequiresAdminAuthority(ThrowingCallable call) {
-            authenticate(AuthorityConstants.USER);
-
+        private void assertRequiresConnectionDeleteScope(ThrowingCallable call) {
             assertDenied(call);
 
-            authenticate(AuthorityConstants.ADMIN);
+            when(permissionService.hasResourceScope(1L, "Connection", "CONNECTION_DELETE")).thenReturn(true);
 
             assertNotDenied(call);
-
-            authenticate(AuthorityConstants.USER);
         }
 
         private static void assertDenied(ThrowingCallable call) {

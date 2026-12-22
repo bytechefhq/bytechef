@@ -20,7 +20,11 @@ import com.bytechef.automation.configuration.callback.ProjectCallback;
 import com.bytechef.automation.configuration.callback.ProjectWorkflowCallback;
 import com.bytechef.automation.configuration.facade.ProjectVersionWorkflowChangeFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectServiceImpl;
+import com.bytechef.automation.configuration.service.ProjectWorkflowCreator;
+import com.bytechef.automation.configuration.service.ProjectWorkflowCreatorImpl;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowServiceImpl;
 import com.bytechef.commons.data.jdbc.converter.EncryptedMapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.EncryptedStringToMapWrapperConverter;
@@ -65,6 +69,7 @@ import com.bytechef.platform.category.service.CategoryService;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.tag.service.TagService;
+import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -172,6 +177,15 @@ public class EmbeddedConfigurationToolIntTestConfiguration {
     @Bean
     ProjectWorkflowFacade projectWorkflowFacade() {
         return mock(ProjectWorkflowFacade.class);
+    }
+
+    @Bean
+    ProjectWorkflowCreator projectWorkflowCreator(
+        ProjectService projectService, ProjectWorkflowService projectWorkflowService,
+        WorkflowService workflowService) {
+
+        return new ProjectWorkflowCreatorImpl(
+            projectService, projectWorkflowService, workflowService, mock(WorkflowValidatorFacade.class));
     }
 
     @Bean

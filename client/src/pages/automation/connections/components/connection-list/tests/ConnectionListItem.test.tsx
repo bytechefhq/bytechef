@@ -424,7 +424,9 @@ describe('ConnectionListItem', () => {
         expect(within(rows[1]).queryByRole('button', {name: 'Route tickets'})).not.toBeInTheDocument();
     });
 
-    it('should not offer Disconnect on a workflow to a user who is not a tenant admin', async () => {
+    it('should not offer Disconnect on a workflow without CONNECTION_DELETE', async () => {
+        hoistedScope.grantedScopes = ['CONNECTION_EDIT'];
+
         renderConnectionListItem(activeConnection);
 
         await openWorkflows();
@@ -473,7 +475,7 @@ describe('ConnectionListItem', () => {
 });
 
 describe('ConnectionListItem scopes', () => {
-    it('should show Edit, Disconnect from all and Delete for a tenant admin', async () => {
+    it('should show Edit, Disconnect from all and Delete with every connection scope', async () => {
         const user = userEvent.setup();
 
         renderConnectionListItemWith({active: true});
@@ -487,8 +489,8 @@ describe('ConnectionListItem scopes', () => {
         expect(screen.getByRole('menuitem', {name: 'Delete'})).toBeInTheDocument();
     });
 
-    it('should hide Disconnect from all for a member who is not a tenant admin', async () => {
-        setTenantAdmin(false);
+    it('should hide Disconnect from all without CONNECTION_DELETE', async () => {
+        hoistedScope.grantedScopes = ['CONNECTION_EDIT'];
 
         const user = userEvent.setup();
 

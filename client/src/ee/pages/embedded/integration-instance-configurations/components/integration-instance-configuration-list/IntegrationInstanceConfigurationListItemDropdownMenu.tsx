@@ -10,6 +10,7 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import EnvironmentPromotionDialogLoader from '@/ee/shared/components/environment-promotion/EnvironmentPromotionDialogLoader';
 import PromoteToEnvironmentMenuItem from '@/ee/shared/components/environment-promotion/PromoteToEnvironmentMenuItem';
 import {IntegrationInstanceConfigurationKeys} from '@/ee/shared/queries/embedded/integrationInstanceConfigurations.queries';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import {PromotionResourceType} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
@@ -46,6 +47,8 @@ const IntegrationInstanceConfigurationListItemDropdownMenu = ({
     const [showPromotionDialog, setShowPromotionDialog] = useState(false);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+
+    const tenantAdmin = useIsTenantAdmin();
 
     const queryClient = useQueryClient();
 
@@ -93,7 +96,9 @@ const IntegrationInstanceConfigurationListItemDropdownMenu = ({
                         </Tooltip>
                     )}
 
-                    {canEdit && <PromoteToEnvironmentMenuItem onClick={() => setShowPromotionDialog(true)} />}
+                    {canEdit && tenantAdmin && (
+                        <PromoteToEnvironmentMenuItem onClick={() => setShowPromotionDialog(true)} />
+                    )}
 
                     {(canEdit || canMoveUsers) && canDelete && <DropdownMenuSeparator />}
 

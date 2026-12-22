@@ -21,6 +21,7 @@ import com.bytechef.platform.ai.skill.service.AiSkillService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,12 +30,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class AiSkillOwnershipResolver implements ResourceOwnershipResolver {
 
-    private final AiSkillService aiSkillService;
+    private final ObjectProvider<AiSkillService> aiSkillServiceProvider;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
-    public AiSkillOwnershipResolver(AiSkillService aiSkillService, UserService userService) {
-        this.aiSkillService = aiSkillService;
+    public AiSkillOwnershipResolver(
+        ObjectProvider<AiSkillService> aiSkillServiceProvider, UserService userService) {
+
+        this.aiSkillServiceProvider = aiSkillServiceProvider;
         this.userService = userService;
     }
 
@@ -45,6 +48,12 @@ public class AiSkillOwnershipResolver implements ResourceOwnershipResolver {
 
     @Override
     public ResourceOwner resolveOwner(long id) {
+        AiSkillService aiSkillService = aiSkillServiceProvider.getIfAvailable();
+
+        if (aiSkillService == null) {
+            return ResourceOwner.unknown();
+        }
+
         return aiSkillService.fetchAiSkill(id)
             .map(AiSkill::getCreatedBy)
             .flatMap(userService::fetchUserByLogin)

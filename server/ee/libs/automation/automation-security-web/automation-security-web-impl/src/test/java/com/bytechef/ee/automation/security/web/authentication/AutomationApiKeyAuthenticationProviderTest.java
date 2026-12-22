@@ -220,17 +220,21 @@ class AutomationApiKeyAuthenticationProviderTest {
 
         private ApiKeyService apiKeyService;
         private AutomationApiKeyAuthenticationProvider automationApiKeyAuthenticationProvider;
+        private PermissionService permissionService;
         private UserService userService;
+        private WorkspaceApiKeyService workspaceApiKeyService;
 
         @BeforeEach
         void setUp() {
             apiKeyService = mock(ApiKeyService.class);
+            permissionService = mock(PermissionService.class);
             userService = mock(UserService.class);
+            workspaceApiKeyService = mock(WorkspaceApiKeyService.class);
 
             automationApiKeyAuthenticationProvider =
                 new AutomationApiKeyAuthenticationProvider(
-                    apiKeyService, mock(AuthorityService.class), mock(PermissionService.class), userService,
-                    mock(WorkspaceApiKeyService.class));
+                    apiKeyService, mock(AuthorityService.class), permissionService, userService,
+                    workspaceApiKeyService);
         }
 
         @Test
@@ -267,7 +271,9 @@ class AutomationApiKeyAuthenticationProviderTest {
             when(user.isActivated()).thenReturn(true);
             when(apiKeyService.fetchApiKey(TYPED_SECRET_KEY, ENVIRONMENT_ID))
                 .thenReturn(Optional.of(createApiKey(PlatformType.AUTOMATION)));
+            when(permissionService.getMyWorkspaceRole(WORKSPACE_ID)).thenReturn("EDITOR");
             when(userService.fetchUser(USER_ID)).thenReturn(Optional.of(user));
+            when(workspaceApiKeyService.fetchApiKeyWorkspaceId(1L)).thenReturn(Optional.of(WORKSPACE_ID));
 
             Authentication authentication = automationApiKeyAuthenticationProvider.authenticate(
                 new AutomationApiKeyAuthenticationToken(ENVIRONMENT_ID, TYPED_SECRET_KEY, "tenant"));
@@ -278,6 +284,7 @@ class AutomationApiKeyAuthenticationProviderTest {
         private static ApiKey createApiKey(PlatformType type) {
             ApiKey apiKey = new ApiKey();
 
+            apiKey.setEnvironment(Environment.STAGING);
             apiKey.setId(1L);
             apiKey.setName("key");
             apiKey.setSecretKey(TYPED_SECRET_KEY);

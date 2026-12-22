@@ -19,7 +19,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * Evals belong to an AI agent node of a workflow, and a run executes the agent's model with the workflow's test
- * connections, so every change needs {@code WORKFLOW_EDIT} on the workflow the eval belongs to.
+ * connections, so every change needs {@code WORKFLOW_EDIT} on the workflow the eval belongs to, and every read
+ * {@code WORKFLOW_VIEW}.
  *
  * @version ee
  *
@@ -31,27 +32,46 @@ class AiAgentEvalFacadeAuthorizationTest {
         + "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)";
 
     @Test
-    void testEveryEvalChangeNeedsTheWorkflowEditScopeOfTheEvalsWorkflow() {
+    void testEveryEvalOperationNeedsAScopeOfTheEvalsWorkflow() {
         assertThat(getGates(AiAgentEvalFacadeImpl.class)).isEqualTo(Map.ofEntries(
-            Map.entry("createAiAgentEvalScenario", resolved("AiAgentEvalTest", "#agentEvalTestId")),
             Map.entry(
-                "createAiAgentEvalTest",
+                "cancelRun",
+                "hasWorkflowScopeIfProjectWorkflowInEnvironmentId("
+                    + "@aiAgentEvalWorkflowResolver.getWorkflowId('AiAgentEvalRun', #runId), 'WORKFLOW_EDIT', "
+                    + "@aiAgentEvalWorkflowResolver.getEnvironmentId('AiAgentEvalRun', #runId))"),
+            Map.entry(
+                "createAgentJudge",
                 "hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, " + IN_DEVELOPMENT),
+            Map.entry("createScenarioJudge", resolved("AiAgentEvalScenario", "#scenarioId")),
+            Map.entry("createScenarios", resolved("AiAgentEvalTest", "#testId")),
             Map.entry(
-                "createAiAgentJudge", "hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, " + IN_DEVELOPMENT),
-            Map.entry("createAiAgentScenarioJudge", resolved("AiAgentEvalScenario", "#agentEvalScenarioId")),
+                "createTest",
+                "hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, " + IN_DEVELOPMENT),
+            Map.entry("deleteAgentJudge", resolved("AiAgentJudge", "#judgeId")),
+            Map.entry("deleteScenario", resolved("AiAgentEvalScenario", "#scenarioId")),
+            Map.entry("deleteScenarioJudge", resolved("AiAgentScenarioJudge", "#judgeId")),
+            Map.entry("deleteTest", resolved("AiAgentEvalTest", "#testId")),
+            Map.entry("deleteToolSimulation", resolved("AiAgentScenarioToolSimulation", "#toolSimulationId")),
+            Map.entry("fetchEvalRun", viewed("AiAgentEvalRun", "#runId")),
+            Map.entry("fetchResult", viewed("AiAgentEvalResult", "#resultId")),
+            Map.entry("fetchTest", viewed("AiAgentEvalTest", "#testId")),
+            Map.entry("getAgentJudges", "hasWorkflowScope(#workflowId, 'WORKFLOW_VIEW')"),
+            Map.entry("getConfiguration", "hasWorkflowScope(#workflowId, 'WORKFLOW_VIEW')"),
+            Map.entry("getRun", viewed("AiAgentEvalRun", "#runId")),
+            Map.entry("getRuns", viewed("AiAgentEvalTest", "#testId")),
+            Map.entry("getTests", "hasWorkflowScope(#workflowId, 'WORKFLOW_VIEW')"),
+            Map.entry("getTranscript", viewed("AiAgentEvalResult", "#resultId")),
+            Map.entry("saveToolSimulation", resolved("AiAgentEvalScenario", "#scenarioId")),
             Map.entry(
-                "createAiAgentScenarioToolSimulation", resolved("AiAgentEvalScenario", "#agentEvalScenarioId")),
-            Map.entry("deleteAiAgentEvalScenario", resolved("AiAgentEvalScenario", "#id")),
-            Map.entry("deleteAiAgentEvalTest", resolved("AiAgentEvalTest", "#id")),
-            Map.entry("deleteAiAgentJudge", resolved("AiAgentJudge", "#id")),
-            Map.entry("deleteAiAgentScenarioJudge", resolved("AiAgentScenarioJudge", "#id")),
-            Map.entry("deleteAiAgentScenarioToolSimulation", resolved("AiAgentScenarioToolSimulation", "#id")),
-            Map.entry("updateAiAgentEvalScenario", resolved("AiAgentEvalScenario", "#id")),
-            Map.entry("updateAiAgentEvalTest", resolved("AiAgentEvalTest", "#id")),
-            Map.entry("updateAiAgentJudge", resolved("AiAgentJudge", "#id")),
-            Map.entry("updateAiAgentScenarioJudge", resolved("AiAgentScenarioJudge", "#id")),
-            Map.entry("updateAiAgentScenarioToolSimulation", resolved("AiAgentScenarioToolSimulation", "#id"))));
+                "startRun",
+                "hasWorkflowScopeIfProjectWorkflowInEnvironmentId("
+                    + "@aiAgentEvalWorkflowResolver.getWorkflowId('AiAgentEvalTest', #testId), 'WORKFLOW_EDIT', "
+                    + "#environmentId)"),
+            Map.entry("updateAgentJudge", resolved("AiAgentJudge", "#judgeId")),
+            Map.entry("updateScenario", resolved("AiAgentEvalScenario", "#scenarioId")),
+            Map.entry("updateScenarioJudge", resolved("AiAgentScenarioJudge", "#judgeId")),
+            Map.entry("updateTest", resolved("AiAgentEvalTest", "#testId")),
+            Map.entry("updateToolSimulation", resolved("AiAgentScenarioToolSimulation", "#toolSimulationId"))));
     }
 
     @Test
@@ -80,5 +100,10 @@ class AiAgentEvalFacadeAuthorizationTest {
     private static String resolved(String resourceType, String idExpression) {
         return "hasWorkflowScopeIfProjectWorkflowInEnvironment(@aiAgentEvalWorkflowResolver.getWorkflowId('"
             + resourceType + "', " + idExpression + "), " + IN_DEVELOPMENT;
+    }
+
+    private static String viewed(String resourceType, String idExpression) {
+        return "hasWorkflowScope(@aiAgentEvalWorkflowResolver.getWorkflowId('" + resourceType + "', " + idExpression
+            + "), 'WORKFLOW_VIEW')";
     }
 }

@@ -2,7 +2,19 @@ import ConnectedUserSheetPanel from '@/ee/pages/embedded/connected-users/compone
 import {ConnectedUser} from '@/ee/shared/middleware/embedded/connected-user';
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+const hoisted = vi.hoisted(() => ({
+    tenantAdmin: true,
+}));
+
+vi.mock('@/shared/hooks/useHasEmbeddedScope', () => ({
+    useHasEmbeddedScope: () => true,
+}));
+
+vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({
+    useIsTenantAdmin: () => hoisted.tenantAdmin,
+}));
 
 vi.mock(
     '@/ee/pages/embedded/connected-users/components/connected-user-sheet/ConnectedUserSheetPanelIntegrationList',
@@ -59,6 +71,10 @@ vi.mock(
 );
 
 describe('ConnectedUserSheetPanel', () => {
+    beforeEach(() => {
+        hoisted.tenantAdmin = true;
+    });
+
     it("shows the connected user's external invocations on the External Invocations tab", async () => {
         render(<ConnectedUserSheetPanel connectedUser={{externalId: 'external-user-1', id: 7} as ConnectedUser} />);
 
@@ -109,5 +125,14 @@ describe('ConnectedUserSheetPanel', () => {
         await userEvent.click(screen.getByRole('tab', {name: 'Triggers'}));
 
         expect(screen.getByText('trigger subscription list 7')).toBeInTheDocument();
+    });
+
+    it('hides the Triggers tab from a member who is not a tenant admin', () => {
+        hoisted.tenantAdmin = false;
+
+        render(<ConnectedUserSheetPanel connectedUser={{externalId: 'external-user-1', id: 7} as ConnectedUser} />);
+
+        expect(screen.queryByRole('tab', {name: 'Triggers'})).not.toBeInTheDocument();
+        expect(screen.getByRole('tab', {name: 'External Invocations'})).toBeInTheDocument();
     });
 });

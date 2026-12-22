@@ -27,9 +27,10 @@ const ProjectDeploymentListItemDropdownMenu = ({
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const canDelete = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_DELETE');
+    const canPromote = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_PUSH');
     const canUpdate = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_CREATE');
 
-    if (!canUpdate && !canDelete) {
+    if (!canUpdate && !canDelete && !canPromote) {
         return null;
     }
 
@@ -55,11 +56,11 @@ const ProjectDeploymentListItemDropdownMenu = ({
                     />
                 )}
 
-                {canUpdate && onPromoteClick && <PromoteToEnvironmentMenuItem onClick={onPromoteClick} />}
+                {canPromote && onPromoteClick && <PromoteToEnvironmentMenuItem onClick={onPromoteClick} />}
 
                 {canDelete && (
                     <>
-                        {canUpdate && <DropdownMenuSeparator />}
+                        {(canUpdate || canPromote) && <DropdownMenuSeparator />}
 
                         <DropdownMenuItem
                             icon={<Trash2Icon />}

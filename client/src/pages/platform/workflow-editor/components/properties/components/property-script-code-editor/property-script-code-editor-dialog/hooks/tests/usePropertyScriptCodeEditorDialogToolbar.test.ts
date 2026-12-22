@@ -195,7 +195,8 @@ describe('usePropertyScriptCodeEditorDialogToolbar', () => {
 
             const {WorkflowEditorCopilotContext} =
                 await import('@/pages/platform/workflow-editor/providers/workflowEditorCopilotContext');
-            const {usePropertyScriptCodeEditorDialogToolbar} = await import('../usePropertyScriptCodeEditorDialogToolbar');
+            const {usePropertyScriptCodeEditorDialogToolbar} =
+                await import('../usePropertyScriptCodeEditorDialogToolbar');
 
             const wrapper = ({children}: {children: ReactNode}) =>
                 createElement(WorkflowEditorCopilotContext.Provider, {value: false}, children);

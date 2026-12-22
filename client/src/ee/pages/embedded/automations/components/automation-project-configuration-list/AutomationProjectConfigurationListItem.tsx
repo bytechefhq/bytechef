@@ -19,6 +19,7 @@ import EnvironmentPromotionDialogLoader from '@/ee/shared/components/environment
 import PromoteToEnvironmentMenuItem from '@/ee/shared/components/environment-promotion/PromoteToEnvironmentMenuItem';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import {
     AutomationProjectConfigurationsQuery,
     AutomationProjectsQuery,
@@ -73,6 +74,7 @@ const AutomationProjectConfigurationListItem = ({
     const canDelete = useHasEmbeddedScope('INTEGRATION_INSTANCE_CONFIGURATION_DELETE', environmentId);
     const canEdit = useHasEmbeddedScope('INTEGRATION_INSTANCE_CONFIGURATION_EDIT', environmentId);
     const canViewConnectedUsers = useHasEmbeddedScope('CONNECTED_USER_VIEW', environmentId);
+    const tenantAdmin = useIsTenantAdmin();
 
     const canMoveUsers = canEdit && canViewConnectedUsers;
 
@@ -297,7 +299,7 @@ const AutomationProjectConfigurationListItem = ({
                                         </Tooltip>
                                     )}
 
-                                    {canEdit && (
+                                    {canEdit && tenantAdmin && (
                                         <PromoteToEnvironmentMenuItem onClick={() => setShowPromotionDialog(true)} />
                                     )}
 

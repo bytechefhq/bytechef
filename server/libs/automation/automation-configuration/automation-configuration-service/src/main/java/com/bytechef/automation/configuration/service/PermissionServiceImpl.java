@@ -99,7 +99,7 @@ public class PermissionServiceImpl implements PermissionService {
      */
     @Override
     public boolean hasWorkspaceScope(long workspaceId, String scope, Environment environment) {
-        return SecurityUtils.isAuthenticated();
+        return hasWorkspaceScope(workspaceId, scope);
     }
 
     /**
@@ -107,7 +107,7 @@ public class PermissionServiceImpl implements PermissionService {
      */
     @Override
     public boolean hasWorkspaceScopeInEveryEnvironment(long workspaceId, String scope) {
-        return SecurityUtils.isAuthenticated();
+        return hasWorkspaceScope(workspaceId, scope);
     }
 
     @Override
@@ -124,7 +124,7 @@ public class PermissionServiceImpl implements PermissionService {
      */
     @Override
     public boolean hasWorkspaceScopeForProject(long projectId, String scope, Environment environment) {
-        return SecurityUtils.isAuthenticated();
+        return hasWorkspaceScopeForProject(projectId, scope);
     }
 
     @Override
@@ -215,12 +215,12 @@ public class PermissionServiceImpl implements PermissionService {
 
     @Override
     public boolean hasWorkflowScope(String workflowId, String scope, Environment environment) {
-        return SecurityUtils.isAuthenticated();
+        return hasWorkflowScope(workflowId, scope);
     }
 
     @Override
     public boolean hasWorkflowScopeIfProjectWorkflow(String workflowId, String scope, Environment environment) {
-        return SecurityUtils.isAuthenticated();
+        return hasWorkflowScope(workflowId, scope);
     }
 
     @Override

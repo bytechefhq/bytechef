@@ -9,24 +9,13 @@ package com.bytechef.ee.platform.ai.agent.eval.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentEvalRun;
-import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentEvalScenario;
-import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentEvalTest;
-import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentJudge;
-import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentScenarioJudge;
-import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentScenarioToolSimulation;
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalRunService;
-import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalScenarioService;
-import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalTestService;
-import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentJudgeService;
-import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentScenarioJudgeService;
-import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentScenarioToolSimulationService;
-import java.util.NoSuchElementException;
-import org.junit.jupiter.api.BeforeEach;
+import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalWorkflowService;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -36,90 +25,54 @@ import org.junit.jupiter.api.Test;
  */
 class AiAgentEvalWorkflowResolverTest {
 
-    private static final String WORKFLOW_ID = "workflow-1";
-
-    private final AiAgentEvalRunService agentEvalRunService = mock(AiAgentEvalRunService.class);
-    private final AiAgentEvalScenarioService agentEvalScenarioService = mock(AiAgentEvalScenarioService.class);
-    private final AiAgentEvalTestService agentEvalTestService = mock(AiAgentEvalTestService.class);
-    private final AiAgentJudgeService agentJudgeService = mock(AiAgentJudgeService.class);
-    private final AiAgentScenarioJudgeService agentScenarioJudgeService = mock(AiAgentScenarioJudgeService.class);
-    private final AiAgentScenarioToolSimulationService agentScenarioToolSimulationService =
-        mock(AiAgentScenarioToolSimulationService.class);
+    private final AiAgentEvalRunService aiAgentEvalRunService = mock(AiAgentEvalRunService.class);
+    private final AiAgentEvalWorkflowService aiAgentEvalWorkflowService = mock(AiAgentEvalWorkflowService.class);
 
     private final AiAgentEvalWorkflowResolver aiAgentEvalWorkflowResolver = new AiAgentEvalWorkflowResolver(
-        agentEvalRunService, agentEvalScenarioService, agentEvalTestService, agentJudgeService,
-        agentScenarioJudgeService, agentScenarioToolSimulationService);
+        aiAgentEvalRunService, aiAgentEvalWorkflowService);
 
-    @BeforeEach
-    void beforeEach() {
-        AiAgentEvalTest agentEvalTest = new AiAgentEvalTest();
+    @Test
+    void testGetWorkflowIdAsksForTheWorkflowOfEachResourceType() {
+        when(aiAgentEvalWorkflowService.fetchEvalResultWorkflowId(1L)).thenReturn(Optional.of("result-workflow"));
+        when(aiAgentEvalWorkflowService.fetchEvalRunWorkflowId(1L)).thenReturn(Optional.of("run-workflow"));
+        when(aiAgentEvalWorkflowService.fetchEvalScenarioWorkflowId(1L)).thenReturn(Optional.of("scenario-workflow"));
+        when(aiAgentEvalWorkflowService.fetchEvalTestWorkflowId(1L)).thenReturn(Optional.of("test-workflow"));
+        when(aiAgentEvalWorkflowService.fetchJudgeWorkflowId(1L)).thenReturn(Optional.of("judge-workflow"));
+        when(aiAgentEvalWorkflowService.fetchScenarioJudgeWorkflowId(1L))
+            .thenReturn(Optional.of("scenario-judge-workflow"));
+        when(aiAgentEvalWorkflowService.fetchScenarioToolSimulationWorkflowId(1L))
+            .thenReturn(Optional.of("tool-simulation-workflow"));
 
-        agentEvalTest.setWorkflowId(WORKFLOW_ID);
-
-        when(agentEvalTestService.getAgentEvalTest(1L)).thenReturn(agentEvalTest);
-
-        AiAgentEvalScenario agentEvalScenario = new AiAgentEvalScenario();
-
-        agentEvalScenario.setAgentEvalTestId(1L);
-
-        when(agentEvalScenarioService.getAgentEvalScenario(2L)).thenReturn(agentEvalScenario);
+        assertThat(aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentEvalResult", 1L)).isEqualTo("result-workflow");
+        assertThat(aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentEvalRun", 1L)).isEqualTo("run-workflow");
+        assertThat(aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentEvalScenario", 1L))
+            .isEqualTo("scenario-workflow");
+        assertThat(aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentEvalTest", 1L)).isEqualTo("test-workflow");
+        assertThat(aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentJudge", 1L)).isEqualTo("judge-workflow");
+        assertThat(aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentScenarioJudge", 1L))
+            .isEqualTo("scenario-judge-workflow");
+        assertThat(aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentScenarioToolSimulation", 1L))
+            .isEqualTo("tool-simulation-workflow");
     }
 
     @Test
-    void testGetWorkflowIdOfATest() {
-        assertThat(aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentEvalTest", 1L)).isEqualTo(WORKFLOW_ID);
+    void testAMissingEntityResolvesToNoRealWorkflow() {
+        when(aiAgentEvalWorkflowService.fetchEvalTestWorkflowId(7L)).thenReturn(Optional.empty());
+        when(aiAgentEvalRunService.fetchAgentEvalRun(7L)).thenReturn(Optional.empty());
+
+        assertThat(aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentEvalTest", 7L)).isEmpty();
+        assertThat(aiAgentEvalWorkflowResolver.getEnvironmentId("AiAgentEvalRun", 7L)).isNull();
     }
 
     @Test
-    void testGetWorkflowIdOfAScenarioFollowsItsTest() {
-        assertThat(aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentEvalScenario", 2L)).isEqualTo(WORKFLOW_ID);
-    }
+    void testGetEnvironmentIdOfARun() {
+        AiAgentEvalRun aiAgentEvalRun = new AiAgentEvalRun();
 
-    @Test
-    void testGetWorkflowIdOfAScenarioJudgeAndToolSimulationFollowsTheirScenario() {
-        AiAgentScenarioJudge agentScenarioJudge = new AiAgentScenarioJudge();
+        aiAgentEvalRun.setEnvironmentId(2L);
 
-        agentScenarioJudge.setAgentEvalScenarioId(2L);
+        when(aiAgentEvalRunService.fetchAgentEvalRun(6L)).thenReturn(Optional.of(aiAgentEvalRun));
 
-        when(agentScenarioJudgeService.getAgentScenarioJudge(3L)).thenReturn(agentScenarioJudge);
-
-        AiAgentScenarioToolSimulation toolSimulation = new AiAgentScenarioToolSimulation();
-
-        toolSimulation.setAgentEvalScenarioId(2L);
-
-        when(agentScenarioToolSimulationService.getAgentScenarioToolSimulation(4L)).thenReturn(toolSimulation);
-
-        assertThat(aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentScenarioJudge", 3L)).isEqualTo(WORKFLOW_ID);
-        assertThat(aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentScenarioToolSimulation", 4L))
-            .isEqualTo(WORKFLOW_ID);
-    }
-
-    @Test
-    void testGetWorkflowIdAndEnvironmentIdOfAJudgeAndARun() {
-        AiAgentJudge agentJudge = new AiAgentJudge();
-
-        agentJudge.setWorkflowId(WORKFLOW_ID);
-
-        when(agentJudgeService.getAgentJudge(5L)).thenReturn(agentJudge);
-
-        AiAgentEvalRun agentEvalRun = new AiAgentEvalRun();
-
-        agentEvalRun.setWorkflowId(WORKFLOW_ID);
-        agentEvalRun.setEnvironmentId(2L);
-
-        when(agentEvalRunService.getAgentEvalRun(6L)).thenReturn(agentEvalRun);
-
-        assertThat(aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentJudge", 5L)).isEqualTo(WORKFLOW_ID);
-        assertThat(aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentEvalRun", 6L)).isEqualTo(WORKFLOW_ID);
         assertThat(aiAgentEvalWorkflowResolver.getEnvironmentId("AiAgentEvalRun", 6L)).isEqualTo(2L);
-    }
-
-    @Test
-    void testAMissingEntityFailsInsteadOfResolvingToNoWorkflow() {
-        when(agentJudgeService.getAgentJudge(7L)).thenThrow(new NoSuchElementException("not found"));
-
-        assertThatThrownBy(() -> aiAgentEvalWorkflowResolver.getWorkflowId("AiAgentJudge", 7L))
-            .isInstanceOf(NoSuchElementException.class);
     }
 
     @Test
