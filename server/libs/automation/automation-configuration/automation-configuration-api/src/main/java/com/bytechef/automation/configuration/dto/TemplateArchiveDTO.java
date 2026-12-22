@@ -24,6 +24,7 @@ import java.util.List;
  */
 @SuppressFBWarnings("EI")
 public record TemplateArchiveDTO(
-    byte[] data, List<String> componentNames, int workflowCount, boolean codeWorkflowSourceMissing) {
+    byte[] data, List<String> componentNames, int workflowCount, boolean codeWorkflowSourceMissing,
+    boolean contentOutsideCodeWorkflowSource) {
 
 }

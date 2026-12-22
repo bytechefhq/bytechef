@@ -319,6 +319,24 @@ public class TemplateArchiveServiceIntTest {
             .containsEntry("code-workflow.JAVASCRIPT", "second");
     }
 
+    @Test
+    void testCreateProjectArchiveTellsWhetherItHasContentOutsideTheCodeWorkflowSource() throws IOException {
+        TemplateArchiveDTO ordinaryTemplateArchiveDTO = templateArchiveService.createProjectArchive(
+            projectId, 1, null);
+
+        assertThat(readEntries(ordinaryTemplateArchiveDTO)).containsKey(CONTRIBUTED_ENTRY_NAME);
+        assertThat(ordinaryTemplateArchiveDTO.contentOutsideCodeWorkflowSource()).isFalse();
+
+        when(projectCodeWorkflowInfoSupplier.fetchCodeWorkflowSource(projectId, 1))
+            .thenReturn(Optional.of(new CodeWorkflowSource("JAVASCRIPT", "source")));
+
+        TemplateArchiveDTO codeTemplateArchiveDTO = templateArchiveService.createProjectArchive(projectId, 1, null);
+
+        assertThat(readEntries(codeTemplateArchiveDTO))
+            .containsKeys(CONTRIBUTED_ENTRY_NAME, "code-workflow.JAVASCRIPT");
+        assertThat(codeTemplateArchiveDTO.contentOutsideCodeWorkflowSource()).isTrue();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
         "{\"parameters\":{\"branches\":[[],[$task]]}}",

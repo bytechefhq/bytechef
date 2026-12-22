@@ -230,6 +230,13 @@ public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacad
     private static Optional<PublishRefusal> checkCodeWorkflows(
         TemplateType type, TemplateArchiveDTO templateArchiveDTO) {
 
+        if (templateArchiveDTO.contentOutsideCodeWorkflowSource()) {
+            return Optional.of(
+                new PublishRefusal(
+                    "This code workflow project also contains agents or workflows that a template cannot include",
+                    OrganizationTemplateErrorType.CODE_WORKFLOW_WITH_OTHER_CONTENT));
+        }
+
         if (!templateArchiveDTO.codeWorkflowSourceMissing()) {
             return Optional.empty();
         }
