@@ -468,6 +468,33 @@ export const describeTestRunControls = (renderRunControls: () => RenderedRunCont
                 expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
             });
 
+            it('stops the run and does not show it after a reload before the last attempt', async () => {
+                const runControls = await startRun();
+
+                vi.useFakeTimers();
+
+                await clickStop(runControls);
+
+                expect(server.stoppedUrls).toHaveLength(1);
+
+                runControls.unmount();
+                vi.clearAllTimers();
+                vi.useRealTimers();
+                vi.resetModules();
+                server.failStops(503, 0);
+
+                const {resendTestRunStops} = await import('@/shared/util/resendTestRunStops');
+
+                const reloadedRunControls = renderRunControls();
+
+                await act(async () => resendTestRunStops());
+
+                await waitFor(() => expect(server.stoppedUrls).toEqual(Array(2).fill(getStopUrl(FIRST_JOB_ID))));
+                expect(isRunning(reloadedRunControls)).toBe(false);
+                expect(server.streamRequests).toHaveLength(1);
+                expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
+            });
+
             it('keeps the id for the next visit when the page was left', async () => {
                 const runControls = await startRun();
 
