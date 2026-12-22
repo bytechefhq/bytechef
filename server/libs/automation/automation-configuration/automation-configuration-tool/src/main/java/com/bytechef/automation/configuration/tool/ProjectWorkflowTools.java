@@ -31,6 +31,7 @@ import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
+import com.bytechef.automation.configuration.tool.WorkflowDefinitionEditor.EditedDefinition;
 import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
@@ -46,23 +47,14 @@ import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
 import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.configuration.facade.WorkflowEditFacade;
-import com.bytechef.platform.configuration.facade.WorkflowEditFacade.WorkflowEditResult;
 import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
-import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade.WorkflowValidationResult;
-import com.bytechef.platform.workflow.validator.outline.WorkflowNodes;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -72,7 +64,6 @@ import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
 
 /**
  * The ProjectWorkflowTools class provides utility methods and components to facilitate the management and execution of
@@ -120,13 +111,13 @@ public class ProjectWorkflowTools {
         "Get a workflow: id, name, description, version, project workflow id, dates and, by default, its whole " +
             "definition. Pass view OUTLINE for a short outline instead of the definition, or nodeNames to read only " +
             "the nodes you need.";
-    static final String GET_WORKFLOW_NODE_NAMES_DESCRIPTION =
+    public static final String GET_WORKFLOW_NODE_NAMES_DESCRIPTION =
         "Names of the nodes to return in full, with the outline. Use this to read the nodes you are about to change.";
-    static final String GET_WORKFLOW_VIEW_DESCRIPTION =
+    public static final String GET_WORKFLOW_VIEW_DESCRIPTION =
         "FULL (default) returns the whole definition. OUTLINE returns a short outline instead: one line per node " +
             "with its name, type, label in quotes and validation errors, nested by slot.";
 
-    static final String UPDATE_WORKFLOW_OPERATIONS_DESCRIPTION =
+    public static final String UPDATE_WORKFLOW_OPERATIONS_DESCRIPTION =
         " To change parameters, or add, replace or remove a task or cluster element, pass operations instead of " +
             "definition. Each sets " +
             "parameters of a node (SET_PARAMETERS with values, keyed by path such as \"text\", \"body.id\" or " +
@@ -139,13 +130,8 @@ public class ProjectWorkflowTools {
             +
             "the definition for that, only the node names and the version, which getWorkflow returns with view " +
             "OUTLINE. Pass definition for every other change. If one operation fails, nothing is saved.";
-    static final String OPERATIONS_DESCRIPTION =
+    public static final String OPERATIONS_DESCRIPTION =
         "The changes to apply, in order, instead of definition";
-
-    private static final String FIX_DEFINITION = "Fix every one of them and save the complete definition again.";
-    private static final String FIX_OPERATIONS =
-        "Fix every one of them and send the operations again, together with operations that fix the other nodes. " +
-            "If operations cannot fix an error, send the complete definition instead.";
 
     private final ComponentDefinitionFacade componentDefinitionFacade;
     private final ProjectFacade projectFacade;
@@ -153,7 +139,7 @@ public class ProjectWorkflowTools {
     private final ScopedProjectGuard scopedProjectGuard;
     private final ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider;
     private final ToolArtifactRecorder toolArtifactRecorder;
-    private final ObjectProvider<WorkflowEditFacade> workflowEditFacadeProvider;
+    private final WorkflowDefinitionEditor workflowDefinitionEditor;
     private final WorkflowOutlineRenderer workflowOutlineRenderer;
     private final ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider;
     private final WorkspaceConnectionFacade workspaceConnectionFacade;
@@ -175,7 +161,8 @@ public class ProjectWorkflowTools {
         this.scopedProjectGuard = scopedProjectGuard;
         this.persistedWorkflowCheckerProvider = persistedWorkflowCheckerProvider;
         this.toolArtifactRecorder = toolArtifactRecorder;
-        this.workflowEditFacadeProvider = workflowEditFacadeProvider;
+        this.workflowDefinitionEditor = new WorkflowDefinitionEditor(
+            workflowEditFacadeProvider, workflowValidatorFacadeProvider);
         this.workflowOutlineRenderer = new WorkflowOutlineRenderer(persistedWorkflowCheckerProvider);
         this.workflowValidatorFacadeProvider = workflowValidatorFacadeProvider;
         this.workspaceConnectionFacade = workspaceConnectionFacade;
@@ -217,7 +204,8 @@ public class ProjectWorkflowTools {
 
             String definition = projectWorkflowDTO.getDefinition();
 
-            Map<String, Object> nodes = readsNodes ? readNodes(definition, nodeNames) : null;
+            Map<String, Object> nodes = readsNodes
+                ? WorkflowDefinitionEditor.readNodes(definition, nodeNames) : null;
 
             return new WorkflowInfo(
                 projectWorkflowDTO.getId(), projectWorkflowDTO.getProjectWorkflowId(),
@@ -230,18 +218,6 @@ public class ProjectWorkflowTools {
 
             throw ToolUtils.toToolExecutionException("get workflow", e, GET_WORKFLOW);
         }
-    }
-
-    private static Map<String, Object> readNodes(String definition, List<String> nodeNames) {
-        Map<String, Object> nodes = new LinkedHashMap<>();
-
-        for (Map.Entry<String, JsonNode> entry : WorkflowNodes.find(definition, nodeNames)
-            .entrySet()) {
-
-            nodes.put(entry.getKey(), JsonUtils.readMap(String.valueOf(entry.getValue())));
-        }
-
-        return nodes;
     }
 
     public WorkflowCheck checkWorkflow(String workflowId, ToolContext toolContext) {
@@ -444,45 +420,8 @@ public class ProjectWorkflowTools {
         String definition, @Nullable String workflowId, ProjectWorkflowErrorType projectWorkflowErrorType,
         @Nullable ToolContext toolContext) {
 
-        WorkflowValidationResult workflowValidationResult = validateBeforeSave(
-            definition, workflowId, FIX_DEFINITION, projectWorkflowErrorType, toolContext);
-
-        return toWarnings(workflowValidationResult);
-    }
-
-    private WorkflowValidationResult validateBeforeSave(
-        String definition, @Nullable String workflowId, String fixInstruction,
-        ProjectWorkflowErrorType projectWorkflowErrorType, @Nullable ToolContext toolContext) {
-
-        WorkflowValidatorFacade workflowValidatorFacade = workflowValidatorFacadeProvider.getIfAvailable();
-
-        if (workflowValidatorFacade == null) {
-            return new WorkflowValidationResult(List.of(), List.of());
-        }
-
-        int environmentId = resolveValidationEnvironmentId(toolContext);
-
-        WorkflowValidationResult workflowValidationResult = workflowValidatorFacade.validateWorkflow(
-            definition, workflowId, environmentId);
-
-        List<String> errors = workflowValidationResult.savingErrors();
-
-        if (!errors.isEmpty()) {
-            throw new ExecutionException(
-                "Nothing was saved: the workflow definition has " + errors.size() + " validation error(s). " +
-                    fixInstruction + "\n- " + String.join("\n- ", errors),
-                projectWorkflowErrorType);
-        }
-
-        return workflowValidationResult;
-    }
-
-    private static List<String> toWarnings(WorkflowValidationResult workflowValidationResult) {
-        List<String> warnings = new ArrayList<>(workflowValidationResult.warnings());
-
-        warnings.addAll(workflowValidationResult.errors());
-
-        return warnings;
+        return workflowDefinitionEditor.validateBeforeSave(
+            definition, workflowId, () -> resolveValidationEnvironmentId(toolContext), projectWorkflowErrorType);
     }
 
     private static int resolveValidationEnvironmentId(@Nullable ToolContext toolContext) {
@@ -601,119 +540,22 @@ public class ProjectWorkflowTools {
     private WorkflowSaveInfo applyOperations(
         String workflowId, int version, List<WorkflowOperationInput> operations, ToolContext toolContext) {
 
-        WorkflowEditFacade workflowEditFacade = workflowEditFacadeProvider.getIfAvailable();
-
-        if (workflowEditFacade == null) {
-            throw new ExecutionException(
-                "Operations are not available here; send the whole definition",
-                ProjectWorkflowErrorType.UPDATE_WORKFLOW);
-        }
-
         ProjectWorkflowDTO projectWorkflowDTO = projectWorkflowFacade.getProjectWorkflow(workflowId);
 
-        if (projectWorkflowDTO.getVersion() != version) {
-            throw new ExecutionException(
-                getStaleVersionMessage(workflowId, version, projectWorkflowDTO.getVersion(), operations),
-                ProjectWorkflowErrorType.UPDATE_WORKFLOW);
-        }
+        EditedDefinition editedDefinition = workflowDefinitionEditor.applyOperations(
+            workflowId, projectWorkflowDTO.getDefinition(), projectWorkflowDTO.getVersion(), version, operations,
+            definition -> checkAllowedComponents(definition, toolContext, ProjectWorkflowErrorType.UPDATE_WORKFLOW),
+            () -> resolveValidationEnvironmentId(toolContext), ProjectWorkflowErrorType.UPDATE_WORKFLOW);
 
-        WorkflowEditResult workflowEditResult;
-
-        try {
-            workflowEditResult = workflowEditFacade.applyOperations(
-                projectWorkflowDTO.getDefinition(), WorkflowOperationInputs.toOperations(operations));
-        } catch (IllegalArgumentException exception) {
-            throw new ExecutionException(
-                "Nothing was saved: " + exception.getMessage(), exception, ProjectWorkflowErrorType.UPDATE_WORKFLOW);
-        }
-
-        String definition = workflowEditResult.definition();
-
-        checkAllowedComponents(definition, toolContext, ProjectWorkflowErrorType.UPDATE_WORKFLOW);
-
-        WorkflowValidationResult workflowValidationResult = validateBeforeSave(
-            definition, workflowId, FIX_OPERATIONS, ProjectWorkflowErrorType.UPDATE_WORKFLOW, toolContext);
-
-        List<String> created = workflowEditResult.created();
-        List<String> editedNames = new ArrayList<>(workflowEditResult.changed());
-
-        editedNames.addAll(created);
-
-        Set<String> otherNodeWarnings = getOtherNodeWarnings(
-            workflowValidationResult, getNamesWithTasks(definition, editedNames));
-
-        if (workflowEditResult.modified() && !otherNodeWarnings.isEmpty()) {
-            otherNodeWarnings.retainAll(
-                getWarningsBefore(projectWorkflowDTO.getDefinition(), workflowId, toolContext));
-        }
-
-        ProjectWorkflowDTO updatedProjectWorkflowDTO = workflowEditResult.modified()
-            ? saveDefinition(workflowId, projectWorkflowDTO, definition, version, toolContext) : projectWorkflowDTO;
-
-        List<String> removed = workflowEditResult.removed();
-        List<String> warnings = new ArrayList<>(workflowEditResult.warnings());
-        int otherWarnings = 0;
-
-        for (String warning : toWarnings(workflowValidationResult)) {
-            if (otherNodeWarnings.contains(warning)) {
-                otherWarnings++;
-            } else {
-                warnings.add(warning);
-            }
-        }
+        ProjectWorkflowDTO updatedProjectWorkflowDTO = editedDefinition.modified()
+            ? saveDefinition(workflowId, projectWorkflowDTO, editedDefinition.definition(), version, toolContext)
+            : projectWorkflowDTO;
 
         return new WorkflowSaveInfo(
             updatedProjectWorkflowDTO.getId(), updatedProjectWorkflowDTO.getProjectWorkflowId(),
-            updatedProjectWorkflowDTO.getLabel(), updatedProjectWorkflowDTO.getVersion(), warnings,
-            created.isEmpty() ? null : created, workflowEditResult.changed(), removed.isEmpty() ? null : removed,
-            otherWarnings);
-    }
-
-    private static String getStaleVersionMessage(
-        String workflowId, int version, int currentVersion, List<WorkflowOperationInput> operations) {
-
-        List<String> nodeNames = WorkflowOperationInputs.getNodesWithArrayIndex(operations);
-
-        String nextStep = nodeNames.isEmpty()
-            ? ("Send the same operations again with version %d. If they depend on what changed, read those nodes " +
-                "first with getWorkflow and nodeNames.").formatted(currentVersion)
-            : ("Read %s again with getWorkflow and nodeNames before you send the operations with version %d: an " +
-                "index may now mean another item.").formatted(
-                    String.join(", ", nodeNames), currentVersion);
-
-        return "Workflow %s was modified after version %d was read (current version %d), so nothing was written. %s"
-            .formatted(workflowId, version, currentVersion, nextStep);
-    }
-
-    private List<String> getWarningsBefore(String definition, String workflowId, ToolContext toolContext) {
-        WorkflowValidatorFacade workflowValidatorFacade = workflowValidatorFacadeProvider.getIfAvailable();
-
-        if (workflowValidatorFacade == null) {
-            return List.of();
-        }
-
-        return toWarnings(
-            workflowValidatorFacade.validateWorkflow(
-                definition, workflowId, resolveValidationEnvironmentId(toolContext)));
-    }
-
-    private static Set<String> getNamesWithTasks(String definition, List<String> nodeNames) {
-        JsonNode definitionJsonNode = JsonUtils.readTree(definition);
-
-        return nodeNames.stream()
-            .map(nodeName -> WorkflowNodes.locate(definitionJsonNode, nodeName))
-            .flatMap(workflowNode -> Stream.of(workflowNode.name(), workflowNode.taskName()))
-            .collect(Collectors.toSet());
-    }
-
-    private static Set<String> getOtherNodeWarnings(
-        WorkflowValidationResult workflowValidationResult, Set<String> changedNames) {
-
-        return workflowValidationResult.nodeIssues()
-            .stream()
-            .filter(nodeValidationIssue -> !changedNames.contains(nodeValidationIssue.nodeName()))
-            .map(nodeValidationIssue -> "[" + nodeValidationIssue.nodeName() + "] " + nodeValidationIssue.message())
-            .collect(Collectors.toCollection(HashSet::new));
+            updatedProjectWorkflowDTO.getLabel(), updatedProjectWorkflowDTO.getVersion(), editedDefinition.warnings(),
+            editedDefinition.created(), editedDefinition.changed(), editedDefinition.removed(),
+            editedDefinition.otherWarnings());
     }
 
     private ProjectWorkflowDTO saveDefinition(

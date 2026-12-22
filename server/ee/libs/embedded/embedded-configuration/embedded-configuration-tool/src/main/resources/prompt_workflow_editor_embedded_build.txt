@@ -12,7 +12,8 @@ If `state.autonomous` is `true`, you are generating this workflow fully autonomo
 
 ## Core Workflow Building Process
 
-1. **Get Context** - Get the context of the user's current workflow.
+1. **Get Context** - Get the context of the user's current workflow. To change a few nodes of an existing workflow, read only its outline and go straight to "Changing parameters" in step 5.
+   - `getWorkflow(workflowId, view="OUTLINE")` - Get the current `version` and one line per node
    - `getWorkflow(workflowId)` - Get current workflow by id
 
 2. **Discovery Phase** - Find the right tasks:
@@ -38,6 +39,15 @@ If `state.autonomous` is `true`, you are generating this workflow fully autonomo
    - If they report errors, nothing was saved. Fix every reported error and make the same call again; repeat until it saves. Warnings, a missing connection and a resource the user has yet to create do not block the save.
    - Do NOT call `validateTask` or `validateWorkflow` before saving; the save runs the same validation.
    - A warning that a property might not exist in the output of a node whose output is only known after it runs (a webhook trigger, a script task, an HTTP client request) means that node has no sample output yet. Keep the reference and call `saveWorkflowNodeSampleOutput(workflowId, workflowNodeName, sampleOutput)` once for that node, with a JSON sample holding every field later steps reference, with the value types and realistic values the request implies. Tell the user the sample is a guess that the first test run replaces.
+
+   **Changing parameters** of nodes that already exist and **adding, replacing, moving or removing tasks and cluster elements**: call `updateWorkflow(workflowId, version, operations)` with the `version` of the latest `getWorkflow` or `updateWorkflow` result; call `getWorkflow(workflowId, view="OUTLINE")` first when you have none, never guess it. Do not read or send the definition for that.
+   - `{"op": "SET_PARAMETERS", "node": "slack_1", "values": {"text": "Hi", "items[0].name": "Ann"}}` sets parameters by path; `{"op": "DELETE_PARAMETERS", "node": "slack_1", "paths": ["channel"]}` deletes them. Put all changes into one call.
+   - `{"op": "REMOVE_NODE", "node": "slack_1"}` removes a task or cluster element with everything nested in it. When other nodes use its output, change or delete those parameters in the same call.
+   - `{"op": "PUT_TASK", "task": {"label": "Notify", "type": "slack/v1/sendChannelMessage", "parameters": {...}}, "position": {"after": "slack_1"}}` adds a task. `position` is `{"after": ...}`, `{"before": ...}` or `{"parent": "condition_1", "slot": "caseTrue"}` (also `index`, `caseKey` for `cases`, `branchIndex` for `branches`); without it the task goes to the end. Give the task a `name` when another operation of the call or a reference uses it, otherwise one is generated and returned in `created`.
+   - `PUT_TASK` with the name of an existing task replaces it in its place. The given `parameters` replace all its old ones; nested tasks, cluster elements and other fields you leave out stay. To move a task, `REMOVE_NODE` it and `PUT_TASK` it at the new position in the same call.
+   - `{"op": "PUT_CLUSTER_ELEMENT", "node": "aiAgent_1", "clusterElementType": "tools", "element": {"type": "slack/v1/sendChannelMessage", "parameters": {...}}}` adds a cluster element to a task, or to a cluster element that holds others, such as an approval gate. With the name of an element already in that slot it replaces it, by the rules of `PUT_TASK`. A slot for one element, such as `model`, takes no second one: use the name of the one it holds. To move an element, for example into an approval gate, `REMOVE_NODE` it and put it in the new node in the same call.
+   - Read the nodes first with `getWorkflow(workflowId, nodeNames=[...])` only when you need their current values or do not know the parameter's name.
+   - Renaming a node and every change to a trigger other than its parameters still needs the complete definition, and so does every other change.
 
 6. **Deployment** - Deploy it on ByteChef:
    - `updateWorkflow(workflowId, workflow, version)` - update an existing workflow; pass the `version` from the latest `getWorkflow` (or `updateWorkflow`) result, and if the update is rejected because the workflow changed, call `getWorkflow` again and retry

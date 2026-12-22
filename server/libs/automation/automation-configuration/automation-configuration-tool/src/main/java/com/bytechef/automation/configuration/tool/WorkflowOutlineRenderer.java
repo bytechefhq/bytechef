@@ -34,15 +34,24 @@ public class WorkflowOutlineRenderer {
 
     private static final Logger log = LoggerFactory.getLogger(WorkflowOutlineRenderer.class);
 
-    private static final String CHECK_FAILED =
-        "not checked for errors: the check failed, call checkWorkflow to see why";
-    private static final String NO_ENVIRONMENT =
-        "not checked for errors: no environment is set, call checkWorkflow with an environment";
+    private static final String CHECK_FAILED = "not checked for errors: the check failed";
+    private static final String CHECK_FAILED_ADVICE = ", call checkWorkflow to see why";
+    private static final String NO_ENVIRONMENT = "not checked for errors: no environment is set";
+    private static final String NO_ENVIRONMENT_ADVICE = ", call checkWorkflow with an environment";
 
+    private final boolean checkWorkflowAvailable;
     private final ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider;
 
     @SuppressFBWarnings("EI")
     public WorkflowOutlineRenderer(ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider) {
+        this(persistedWorkflowCheckerProvider, true);
+    }
+
+    @SuppressFBWarnings("EI")
+    public WorkflowOutlineRenderer(
+        ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider, boolean checkWorkflowAvailable) {
+
+        this.checkWorkflowAvailable = checkWorkflowAvailable;
         this.persistedWorkflowCheckerProvider = persistedWorkflowCheckerProvider;
     }
 
@@ -62,11 +71,11 @@ public class WorkflowOutlineRenderer {
         } catch (UnknownEnvironmentException exception) {
             log.debug("The outline of workflow {} is not checked: no environment is set", workflowId, exception);
 
-            return renderUnchecked(definition, version, NO_ENVIRONMENT);
+            return renderUnchecked(definition, version, NO_ENVIRONMENT, NO_ENVIRONMENT_ADVICE);
         } catch (RuntimeException exception) {
             log.warn("The outline of workflow {} is not checked: the check failed", workflowId, exception);
 
-            return renderUnchecked(definition, version, CHECK_FAILED);
+            return renderUnchecked(definition, version, CHECK_FAILED, CHECK_FAILED_ADVICE);
         }
 
         return WorkflowOutline.render(definition, version, errorsByNode, warningsByNode);
@@ -87,7 +96,8 @@ public class WorkflowOutlineRenderer {
         return messagesByNode;
     }
 
-    private static String renderUnchecked(String definition, int version, String reason) {
-        return WorkflowOutline.render(definition, version, Map.of(), Map.of()) + "\n" + reason;
+    private String renderUnchecked(String definition, int version, String reason, String advice) {
+        return WorkflowOutline.render(definition, version, Map.of(), Map.of()) + "\n" + reason +
+            (checkWorkflowAvailable ? advice : "");
     }
 }

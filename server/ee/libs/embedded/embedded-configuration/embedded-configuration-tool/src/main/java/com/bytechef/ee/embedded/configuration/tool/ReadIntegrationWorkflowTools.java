@@ -7,10 +7,13 @@
 
 package com.bytechef.ee.embedded.configuration.tool;
 
+import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
+import com.bytechef.automation.configuration.tool.model.WorkflowView;
 import com.bytechef.ee.embedded.configuration.tool.model.IntegrationWorkflowInfo;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
@@ -31,11 +34,17 @@ public class ReadIntegrationWorkflowTools {
         this.delegate = integrationWorkflowTools;
     }
 
-    @Tool(
-        description = "Get comprehensive information about a specific workflow. Returns detailed information including workflow_id, integration_workflow_id, name, description, version, definition, created date, last modified date.")
+    @Tool(description = IntegrationWorkflowTools.GET_WORKFLOW_DESCRIPTION)
     public IntegrationWorkflowInfo getWorkflow(
-        @ToolParam(description = "The ID of the workflow to retrieve") String workflowId) {
-        return delegate.getWorkflow(workflowId);
+        @ToolParam(description = "The ID of the workflow to retrieve") String workflowId,
+        @ToolParam(
+            required = false,
+            description = ProjectWorkflowTools.GET_WORKFLOW_VIEW_DESCRIPTION) @Nullable WorkflowView view,
+        @ToolParam(
+            required = false,
+            description = ProjectWorkflowTools.GET_WORKFLOW_NODE_NAMES_DESCRIPTION) @Nullable List<String> nodeNames) {
+
+        return delegate.getWorkflow(workflowId, view, nodeNames);
     }
 
     @Tool(

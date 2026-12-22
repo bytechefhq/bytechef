@@ -64,7 +64,9 @@ class EmbeddedCopilotConfigurationTest {
         mock(WorkflowInstructionTools.class), mock(WorkflowValidatorTools.class));
     private final IntegrationTools integrationTools = new IntegrationTools(mock(IntegrationFacade.class));
     private final IntegrationWorkflowTools integrationWorkflowTools =
-        new IntegrationWorkflowTools(mock(IntegrationWorkflowFacade.class), mock(ObjectProvider.class));
+        new IntegrationWorkflowTools(
+            mock(IntegrationWorkflowFacade.class), mock(ObjectProvider.class), mock(ObjectProvider.class),
+            mock(ObjectProvider.class));
 
     @Test
     void testCodeWorkflowEmbeddedAgentsAreRegisteredUnderTheirAgentIds() throws AGUIException {
