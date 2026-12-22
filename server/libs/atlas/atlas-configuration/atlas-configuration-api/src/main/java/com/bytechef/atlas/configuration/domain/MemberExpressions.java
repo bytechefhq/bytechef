@@ -61,7 +61,7 @@ public final class MemberExpressions {
     public static Map<String, @Nullable Object> evaluate(
         String taskType, Map<String, ?> map, Map<String, ?> context, Evaluator evaluator) {
 
-        if (taskType == null || !taskType.startsWith(TASK_TYPE_PREFIX)) {
+        if (!isMemberContainer(taskType)) {
             return evaluator.evaluate(map, context);
         }
 
@@ -89,6 +89,13 @@ public final class MemberExpressions {
         collectMemberNames(map, memberNames);
 
         return memberNames;
+    }
+
+    /**
+     * Tells whether the expressions of a task of this type can refer to its members.
+     */
+    public static boolean isMemberContainer(@Nullable String taskType) {
+        return taskType != null && taskType.startsWith(TASK_TYPE_PREFIX);
     }
 
     public static boolean isMemberExpression(@Nullable Object value) {
