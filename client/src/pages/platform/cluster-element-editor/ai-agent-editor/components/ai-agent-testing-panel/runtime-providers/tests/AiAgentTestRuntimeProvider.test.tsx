@@ -222,7 +222,10 @@ describe('AiAgentTestRuntimeProvider', () => {
             status: {error: errorMessage},
         });
         expect(getRuntimeOptions().isRunning).toBe(false);
-        expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${AI_AGENT_TESTS_URL}/42/stop`, {method: 'POST'});
+        expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${AI_AGENT_TESTS_URL}/42/stop`, {
+            keepalive: true,
+            method: 'POST',
+        });
         expect(consoleErrorSpy).toHaveBeenCalledWith(`Received malformed ${eventName} event:`, data);
     });
 
