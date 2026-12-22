@@ -83,6 +83,7 @@ class SuspendTaskDispatcherPreSendProcessorTest {
         String jobResumeIdString = createJobResumeIdString(100L);
 
         job.setMetadata(Map.of(MetadataConstants.JOB_RESUME_ID, jobResumeIdString));
+        job.setStatus(Job.Status.STARTED);
 
         when(jobService.getJob(100L))
             .thenReturn(job);
@@ -142,6 +143,7 @@ class SuspendTaskDispatcherPreSendProcessorTest {
 
         job.setId(100L);
         job.setMetadata(Map.of(MetadataConstants.JOB_RESUME_ID, jobResumeIdString));
+        job.setStatus(Job.Status.STARTED);
 
         when(jobService.getJob(100L))
             .thenReturn(job);
@@ -290,6 +292,7 @@ class SuspendTaskDispatcherPreSendProcessorTest {
 
         job.setId(100L);
         job.setMetadata(Map.of(MetadataConstants.JOB_RESUME_ID, jobResumeIdString));
+        job.setStatus(Job.Status.STARTED);
 
         when(jobService.getJob(100L))
             .thenReturn(job);
@@ -347,6 +350,7 @@ class SuspendTaskDispatcherPreSendProcessorTest {
 
         job.setId(100L);
         job.setMetadata(Map.of(MetadataConstants.JOB_RESUME_ID, createJobResumeIdString(100L)));
+        job.setStatus(Job.Status.STARTED);
 
         when(jobService.getJob(100L))
             .thenReturn(job);
