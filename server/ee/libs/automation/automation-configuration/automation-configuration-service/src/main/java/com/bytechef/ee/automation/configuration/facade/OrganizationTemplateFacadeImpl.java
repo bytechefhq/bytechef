@@ -59,7 +59,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacade {
 
-    private static final String CODE_WORKFLOW_COMPONENT_NAME = "codeWorkflow";
     private static final int MAX_NAME_LENGTH = 256;
 
     private final OrganizationTemplateService organizationTemplateService;
@@ -231,9 +230,7 @@ public class OrganizationTemplateFacadeImpl implements OrganizationTemplateFacad
     private static Optional<PublishRefusal> checkCodeWorkflows(
         TemplateType type, TemplateArchiveDTO templateArchiveDTO) {
 
-        List<String> componentNames = templateArchiveDTO.componentNames();
-
-        if (templateArchiveDTO.codeWorkflowSourceIncluded() || !componentNames.contains(CODE_WORKFLOW_COMPONENT_NAME)) {
+        if (!templateArchiveDTO.codeWorkflowSourceMissing()) {
             return Optional.empty();
         }
 

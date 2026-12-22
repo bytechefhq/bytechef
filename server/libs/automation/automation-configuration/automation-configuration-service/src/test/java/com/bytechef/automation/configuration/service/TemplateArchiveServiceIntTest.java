@@ -319,18 +319,69 @@ public class TemplateArchiveServiceIntTest {
             .containsEntry("code-workflow.JAVASCRIPT", "second");
     }
 
-    @Test
-    void testCreateProjectArchiveTellsWhetherItHasTheCodeWorkflowSource() {
-        projectFacade.publishProject(projectId, "v1", false);
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"parameters\":{\"branches\":[[],[$task]]}}",
+        "{\"parameters\":{\"branches\":[null,[\"text\",null,$task]]}}",
+        "{\"parameters\":{\"tasks\":[$task]}}",
+        "{\"parameters\":{\"tasks\":[null,{\"name\":\"a\"},$task]}}",
+        "{\"parameters\":{\"cases\":[{\"key\":\"a\"},{\"key\":\"b\",\"tasks\":[$task]}]}}",
+        "{\"parameters\":{\"iteratee\":{\"pre\":[$task]}}}",
+        "{\"pre\":[$task]}",
+        "{\"post\":[$task]}",
+        "{\"finalize\":[$task]}"
+    })
+    void testArchiveFindsCodeWorkflowTaskAnywhere(String properties) {
+        String workflowUuid = addWorkflowWithTaskProperties(
+            properties.replace("$task", "{\"name\":\"perform_1\",\"type\":\"codeWorkflow/v1/perform\"}"));
 
-        when(projectCodeWorkflowInfoSupplier.fetchCodeWorkflowSource(projectId, 2))
-            .thenReturn(Optional.of(new CodeWorkflowSource("JAVASCRIPT", "second")));
+        assertThat(isCodeWorkflowSourceMissing()).isTrue();
 
-        TemplateArchiveDTO firstTemplateArchiveDTO = templateArchiveService.createProjectArchive(projectId, 1, null);
-        TemplateArchiveDTO secondTemplateArchiveDTO = templateArchiveService.createProjectArchive(projectId, 2, null);
+        TemplateArchiveDTO workflowTemplateArchiveDTO = templateArchiveService.createWorkflowArchive(
+            projectId, 1, workflowUuid, null);
 
-        assertThat(firstTemplateArchiveDTO.codeWorkflowSourceIncluded()).isFalse();
-        assertThat(secondTemplateArchiveDTO.codeWorkflowSourceIncluded()).isTrue();
+        assertThat(workflowTemplateArchiveDTO.codeWorkflowSourceMissing()).isTrue();
+
+        when(projectCodeWorkflowInfoSupplier.fetchCodeWorkflowSource(projectId, 1))
+            .thenReturn(Optional.of(new CodeWorkflowSource("JAVASCRIPT", "source")));
+
+        assertThat(isCodeWorkflowSourceMissing()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{}",
+        "{\"parameters\":{\"type\":null,\"items\":[[],{\"type\":5},{\"type\":[\"a\"]},{\"type\":\"\"}]}}",
+        "{\"parameters\":{\"items\":[{\"type\":\"codeWorkflowOther/v1/perform\"}]}}",
+        "{\"parameters\":{\"text\":\"codeWorkflow/v1/perform\"}}"
+    })
+    void testArchiveOfWorkflowWithoutCodeWorkflowTask(String properties) {
+        String workflowUuid = addWorkflowWithTaskProperties(properties);
+
+        assertThat(isCodeWorkflowSourceMissing()).isFalse();
+
+        TemplateArchiveDTO workflowTemplateArchiveDTO = templateArchiveService.createWorkflowArchive(
+            projectId, 1, workflowUuid, null);
+
+        assertThat(workflowTemplateArchiveDTO.codeWorkflowSourceMissing()).isFalse();
+    }
+
+    private String addWorkflowWithTaskProperties(String properties) {
+        Map<String, Object> task = new LinkedHashMap<>(JsonUtils.readMap(properties));
+
+        task.put("name", "var_1");
+        task.put("type", "var/v1/set");
+
+        ProjectWorkflow projectWorkflow = projectWorkflowFacade.addWorkflow(
+            projectId, JsonUtils.write(Map.of("label", "Code", "tasks", List.of(task))));
+
+        return projectWorkflow.getUuidAsString();
+    }
+
+    private boolean isCodeWorkflowSourceMissing() {
+        TemplateArchiveDTO templateArchiveDTO = templateArchiveService.createProjectArchive(projectId, 1, null);
+
+        return templateArchiveDTO.codeWorkflowSourceMissing();
     }
 
     @Test
