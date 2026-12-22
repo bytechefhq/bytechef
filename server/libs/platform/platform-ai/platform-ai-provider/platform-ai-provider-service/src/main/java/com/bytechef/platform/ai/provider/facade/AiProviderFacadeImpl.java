@@ -40,6 +40,7 @@ import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.domain.Property.Scope;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.connection.aiprovider.AiProviderConnectionSource;
+import com.bytechef.platform.credential.store.exception.CredentialNotFoundException;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
@@ -97,7 +98,9 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
     public void deleteAiProvider(int id, int environment) {
         Provider provider = getProvider(id);
 
-        propertyService.getProperty(provider.getKey(), Scope.PLATFORM, null, (long) environment);
+        if (fetchSavedProperty(provider, environment).isEmpty()) {
+            throw new IllegalArgumentException("Property not found: " + provider.getKey());
+        }
 
         propertyService.delete(provider.getKey(), Scope.PLATFORM, null, (long) environment);
     }
@@ -317,8 +320,7 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
     public void updateAiProvider(int id, String apiKey, String url, int environment) {
         Provider provider = getProvider(id);
 
-        Optional<Property> propertyOptional = propertyService.fetchProperty(
-            provider.getKey(), Scope.PLATFORM, null, (long) environment);
+        Optional<Property> propertyOptional = fetchPropertyToUpdate(provider, apiKey, environment);
 
         Map<String, Object> values = propertyOptional
             .map(property -> new HashMap<String, Object>(property.getValue()))
@@ -406,6 +408,28 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
 
         return canTurnReasoningOff(provider, isReasoningModel(modelCatalogProvider.getIfAvailable(), provider, model),
             model);
+    }
+
+    private Optional<Property> fetchPropertyToUpdate(Provider provider, @Nullable String apiKey, int environment) {
+        try {
+            return propertyService.fetchProperty(provider.getKey(), Scope.PLATFORM, null, (long) environment);
+        } catch (CredentialNotFoundException credentialNotFoundException) {
+            if (apiKey == null && provider.requiresApiKey()) {
+                throw credentialNotFoundException;
+            }
+
+            log.warn("The saved settings of AI provider {} are missing and get replaced", provider.getKey());
+
+            return fetchSavedProperty(provider, environment);
+        }
+    }
+
+    private Optional<Property> fetchSavedProperty(Provider provider, int environment) {
+        List<Property> properties = propertyService.getProperties(
+            List.of(provider.getKey()), Scope.PLATFORM, null, (long) environment);
+
+        return properties.stream()
+            .findFirst();
     }
 
     private void clearAiProvider(Provider provider, @Nullable Property property, int environment) {

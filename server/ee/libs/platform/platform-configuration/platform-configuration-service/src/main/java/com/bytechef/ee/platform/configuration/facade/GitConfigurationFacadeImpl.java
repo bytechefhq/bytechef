@@ -55,21 +55,14 @@ public class GitConfigurationFacadeImpl implements GitConfigurationFacade {
 
     @Override
     public void save(GitConfigurationDTO gitConfigurationDTO, long workspaceId) {
-        fetchGitConfiguration(workspaceId).ifPresentOrElse(
-            curGitConfigurationDTO -> {
-                Map<String, Object> map = new HashMap<>(
-                    ConvertUtils.convertValue(gitConfigurationDTO, new TypeReference<>() {}));
+        Map<String, Object> map = new HashMap<>(
+            ConvertUtils.convertValue(gitConfigurationDTO, new TypeReference<>() {}));
 
-                if (gitConfigurationDTO.password() == null) {
-                    map.put("password", curGitConfigurationDTO.password());
-                } else {
-                    map.put("password", gitConfigurationDTO.password());
-                }
+        if (gitConfigurationDTO.password() == null) {
+            fetchGitConfiguration(workspaceId)
+                .ifPresent(curGitConfigurationDTO -> map.put("password", curGitConfigurationDTO.password()));
+        }
 
-                propertyService.save(GIT_CONFIGURATION, map, Scope.WORKSPACE, workspaceId);
-            },
-            () -> propertyService.save(
-                GIT_CONFIGURATION, ConvertUtils.convertValue(gitConfigurationDTO, new TypeReference<>() {}),
-                Scope.WORKSPACE, workspaceId));
+        propertyService.save(GIT_CONFIGURATION, map, Scope.WORKSPACE, workspaceId);
     }
 }
