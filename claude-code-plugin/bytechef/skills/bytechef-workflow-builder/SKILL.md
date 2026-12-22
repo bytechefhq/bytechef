@@ -115,8 +115,9 @@ Save with `updateWorkflow`, in one of two ways, always with the `version` the ch
   `getWorkflow` (no `view` or `nodeNames`), edit it and send it back.
 
 A successful save returns the new version; use it for the next save. If the save is rejected because the
-workflow changed in the meantime, send the same operations again with the current version, or read the
-definition again, re-apply your edit and retry.
+workflow changed in the meantime, send the same operations again with the current version. If a path has an
+index such as `attachments[0]`, read that node again first (`nodeNames`): the index may now mean another
+item. For a `definition`, read it again, re-apply your edit and retry.
 
 `updateWorkflow` is the authoritative check, and its result has two kinds of findings:
 
