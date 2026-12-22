@@ -121,7 +121,7 @@ public class TemplateArchiveServiceImpl implements TemplateArchiveService {
             "template.json", toJsonBytes(new WorkflowTemplateFile(description, projectVersion)));
 
         return new TemplateArchiveDTO(toZip(entries), getComponentNames(List.of(workflow)), 1,
-            containsCodeWorkflowOperation(workflow));
+            containsCodeWorkflowOperation(workflow), false);
     }
 
     private TemplateArchiveDTO createProjectArchive(
@@ -152,6 +152,7 @@ public class TemplateArchiveServiceImpl implements TemplateArchiveService {
         codeWorkflowSource.ifPresent(source -> putCodeWorkflowEntry(entries, source));
 
         List<Workflow> workflows = new ArrayList<>();
+        List<String> workflowUuids = new ArrayList<>();
 
         for (ProjectWorkflow projectWorkflow : projectWorkflowService.getProjectWorkflows(projectId, projectVersion)) {
             if (projectWorkflow.getType()
@@ -165,17 +166,28 @@ public class TemplateArchiveServiceImpl implements TemplateArchiveService {
             entries.put(getWorkflowEntryName(projectWorkflow), toJsonBytes(workflow.getDefinition()));
 
             workflows.add(workflow);
+            workflowUuids.add(projectWorkflow.getUuidAsString());
         }
 
+        Map<String, byte[]> contentEntries = new LinkedHashMap<>();
+
         for (ProjectContentContributor projectContentContributor : projectContentContributors) {
-            entries.putAll(projectContentContributor.exportProjectContent(projectId, projectVersion));
+            contentEntries.putAll(projectContentContributor.exportProjectContent(projectId, projectVersion));
         }
+
+        entries.putAll(contentEntries);
 
         boolean codeWorkflowSourceMissing = codeWorkflowSource.isEmpty() && workflows.stream()
             .anyMatch(TemplateArchiveServiceImpl::containsCodeWorkflowOperation);
 
+        boolean contentOutsideCodeWorkflowSource = codeWorkflowSource.isPresent() &&
+            (!contentEntries.isEmpty() ||
+                projectCodeWorkflowInfoSupplier.containsWorkflowOutsideCodeWorkflowSource(
+                    projectId, projectVersion, workflowUuids));
+
         return new TemplateArchiveDTO(
-            toZip(entries), getComponentNames(workflows), workflows.size(), codeWorkflowSourceMissing);
+            toZip(entries), getComponentNames(workflows), workflows.size(), codeWorkflowSourceMissing,
+            contentOutsideCodeWorkflowSource);
     }
 
     private static boolean containsCodeWorkflowOperation(Workflow workflow) {

@@ -9,6 +9,8 @@ package com.bytechef.ee.automation.configuration.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -19,6 +21,7 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
+import com.bytechef.automation.configuration.contributor.ProjectContentContributor;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
@@ -42,6 +45,7 @@ import com.bytechef.ee.automation.configuration.audit.OrganizationTemplateAuditE
 import com.bytechef.ee.automation.configuration.audit.OrganizationTemplateAuditMapper;
 import com.bytechef.ee.automation.configuration.config.OrganizationTemplateIntTestConfiguration;
 import com.bytechef.ee.automation.configuration.domain.OrganizationTemplate;
+import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.dto.OrganizationTemplateDTO;
 import com.bytechef.ee.automation.configuration.file.storage.OrganizationTemplateFileStorage;
 import com.bytechef.ee.automation.configuration.file.storage.OrganizationTemplateFileStorageImpl;
@@ -49,6 +53,9 @@ import com.bytechef.ee.automation.configuration.repository.OrganizationTemplateR
 import com.bytechef.ee.automation.configuration.repository.ProjectCodeWorkflowRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
+import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
+import com.bytechef.ee.automation.configuration.security.scope.ProjectPermissionScopeProvider;
+import com.bytechef.ee.automation.configuration.security.scope.WorkflowPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.service.OrganizationTemplateServiceImpl;
 import com.bytechef.ee.automation.configuration.service.ProjectCodeWorkflowInfoSupplierImpl;
 import com.bytechef.ee.automation.configuration.service.ProjectCodeWorkflowServiceImpl;
@@ -82,6 +89,7 @@ import com.bytechef.platform.security.facade.ApiKeyFacade;
 import com.bytechef.platform.security.service.ApiKeyService;
 import com.bytechef.platform.security.web.authentication.TestNonPlatformUserAuthentication;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
+import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade;
@@ -107,7 +115,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -124,6 +134,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -163,8 +174,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     ApiKeyFacade.class, ApiKeyService.class, AuthorityService.class, ComponentConnectionFacade.class,
     ComponentDefinitionService.class, ConnectionFacade.class, ConnectionLifecycleFacade.class, ConnectionService.class,
     EnvironmentService.class, GitHubProxyClient.class, JobFacade.class, JobService.class, PrincipalJobFacade.class,
-    PrincipalJobService.class, ProjectCodeWorkflowFacade.class, SubflowAiAgentDataSource.class,
-    TaskExecutionService.class,
+    PrincipalJobService.class, SubflowAiAgentDataSource.class, TaskExecutionService.class,
     TriggerDefinitionService.class, TriggerExecutionService.class, TriggerLifecycleFacade.class, UserService.class,
     WorkflowCacheManager.class, WorkflowNodeParameterFacade.class, WorkflowNodeTestOutputService.class,
     WorkflowTemplateProxyClient.class
@@ -172,12 +182,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 class OrganizationTemplateFacadeIntTest {
 
     private static final String ADMIN_LOGIN = "admin";
+    private static final String AGENT_CONTENT = "{\"projectVersion\":%s}";
+    private static final String AGENT_ENTRY_NAME = "agents/agent.json";
+    private static final Set<Long> AGENT_PROJECT_IDS = ConcurrentHashMap.newKeySet();
     private static final List<String> CATEGORIES = List.of("sales", "ai");
     private static final String CHANGED_MEANWHILE =
         "Someone else has just changed or unpublished this template. Reload the page and try again";
     private static final String CODE_WORKFLOW_ENTRY_NAME = "code-workflow.JAVASCRIPT";
     private static final String CODE_WORKFLOW_ONLY_WITH_PROJECT =
         "A code workflow can only be published together with its whole project";
+    private static final String CODE_WORKFLOW_WITH_OTHER_CONTENT =
+        "This code workflow project also contains agents or workflows that a template cannot include";
     private static final String CODE_WORKFLOW_SOURCE_MISSING =
         "This project contains code workflows whose source cannot be included in a template";
     private static final String DESCRIPTION = "Routes new leads";
@@ -195,6 +210,7 @@ class OrganizationTemplateFacadeIntTest {
         """;
     private static final String SOURCE_GONE = "The source of this template no longer exists";
     private static final String UNKNOWN_UUID = "6f0a7c0e-5f3c-4c0e-9f0d-0d6f1c2b3a41";
+    private static final long USER_ID = 2L;
 
     @TempDir
     private static Path tempDirPath;
@@ -227,6 +243,9 @@ class OrganizationTemplateFacadeIntTest {
     private ProjectCodeWorkflowDraftFacade projectCodeWorkflowDraftFacade;
 
     @Autowired
+    private ProjectCodeWorkflowFacade projectCodeWorkflowFacade;
+
+    @Autowired
     private ProjectCodeWorkflowRepository projectCodeWorkflowRepository;
 
     @Autowired
@@ -246,6 +265,9 @@ class OrganizationTemplateFacadeIntTest {
 
     @Autowired
     private ProjectWorkflowService projectWorkflowService;
+
+    @Autowired
+    private UserService userService;
 
     @Autowired
     private WorkflowCrudRepository workflowCrudRepository;
@@ -707,9 +729,7 @@ class OrganizationTemplateFacadeIntTest {
 
     @Test
     void testProjectTemplateHasTheCodeOfTheLastPublishedVersion() {
-        Source source = createSource("Code project");
-
-        long projectId = source.projectId();
+        long projectId = createProject("Code project");
 
         saveCodeWorkflowDraft(projectId, "v1 source");
 
@@ -740,9 +760,7 @@ class OrganizationTemplateFacadeIntTest {
 
     @Test
     void testProjectTemplateKeepsTheCodeOfAnEarlierVersionThatWasNotChanged() {
-        Source source = createSource("Code project");
-
-        long projectId = source.projectId();
+        long projectId = createProject("Code project");
 
         saveCodeWorkflowDraft(projectId, "v1 source");
 
@@ -813,14 +831,145 @@ class OrganizationTemplateFacadeIntTest {
         assertThat(getCodeWorkflowSource(uuid)).isEqualTo("source");
     }
 
+    @Test
+    void testPublishCodeWorkflowProjectWithAgentRefused() throws IOException {
+        long projectId = createPublishedCodeProject("JavaScript project", Language.JAVASCRIPT);
+
+        String uuid = publishProject(projectId);
+
+        AGENT_PROJECT_IDS.add(projectId);
+
+        assertPublishProjectRefused(projectId, CODE_WORKFLOW_WITH_OTHER_CONTENT);
+        assertRefused(
+            () -> organizationTemplateFacade.republishOrganizationTemplate(uuid), CODE_WORKFLOW_WITH_OTHER_CONTENT);
+
+        assertThat(getProjectTemplateEntries(uuid)).doesNotContainKey(AGENT_ENTRY_NAME);
+    }
+
+    @Test
+    void testPublishCodeWorkflowProjectWithOrdinaryWorkflowRefused() throws IOException {
+        long projectId = createPublishedCodeProject("JavaScript project", Language.JAVASCRIPT);
+
+        String uuid = publishProject(projectId);
+
+        addWorkflow(projectId, getDefinition("Lead routing", "first text"));
+
+        assertThat(organizationTemplateFacade.getPublishRefusalReason(TemplateType.PROJECT, projectId, null)).isNull();
+
+        projectFacade.publishProject(projectId, "second", false);
+
+        assertPublishProjectRefused(projectId, CODE_WORKFLOW_WITH_OTHER_CONTENT);
+        assertRefused(
+            () -> organizationTemplateFacade.republishOrganizationTemplate(uuid), CODE_WORKFLOW_WITH_OTHER_CONTENT);
+
+        projectFacade.deleteProjectVersion(projectId, 1);
+
+        assertPublishProjectRefused(projectId, CODE_WORKFLOW_WITH_OTHER_CONTENT);
+    }
+
+    @Test
+    void testPublishCodeWorkflowProjectWithCopyOfCodeWorkflowRefused() throws IOException {
+        long projectId = createPublishedCodeProject("JavaScript project", Language.JAVASCRIPT);
+
+        ProjectWorkflow draftProjectWorkflow = projectWorkflowService.getProjectWorkflows(projectId, 2)
+            .getFirst();
+
+        Workflow workflow = workflowService.getWorkflow(draftProjectWorkflow.getWorkflowId());
+
+        addWorkflow(projectId, workflow.getDefinition());
+
+        projectFacade.publishProject(projectId, "second", false);
+
+        assertPublishProjectRefused(projectId, CODE_WORKFLOW_WITH_OTHER_CONTENT);
+    }
+
+    @Test
+    void testPublishCodeWorkflowProjectWithReplacedCodeWorkflowRefused() throws IOException {
+        long projectId = createProject("Code project");
+
+        saveCodeWorkflowDraft(
+            projectId, "source", Language.JAVASCRIPT, List.of(createWorkflowDefinitionWithoutTasks("first")));
+
+        ProjectWorkflow draftProjectWorkflow = projectWorkflowService.getProjectWorkflows(projectId, 1)
+            .getFirst();
+
+        projectWorkflowFacade.deleteWorkflow(draftProjectWorkflow.getWorkflowId());
+
+        addWorkflow(projectId, getDefinition("Lead routing", "first text"));
+
+        projectFacade.publishProject(projectId, "first", false);
+
+        assertPublishProjectRefused(projectId, CODE_WORKFLOW_WITH_OTHER_CONTENT);
+    }
+
+    @Test
+    void testPublishCodeWorkflowProjectWithWorkflowsWithoutTasks() {
+        long projectId = createProject("Code project");
+
+        saveCodeWorkflowDraft(
+            projectId, "source", Language.JAVASCRIPT,
+            List.of(createWorkflowDefinitionWithoutTasks("first"), createWorkflowDefinitionWithoutTasks("second")));
+
+        projectFacade.publishProject(projectId, "first", false);
+
+        assertThat(organizationTemplateFacade.getPublishRefusalReason(TemplateType.PROJECT, projectId, null)).isNull();
+
+        String uuid = publishProject(projectId);
+
+        assertThat(getSingleOrganizationTemplate().getWorkflowCount()).isEqualTo(2);
+
+        projectFacade.publishProject(projectId, "second", false);
+
+        organizationTemplateFacade.republishOrganizationTemplate(uuid);
+
+        projectFacade.deleteProjectVersion(projectId, 1);
+
+        organizationTemplateFacade.republishOrganizationTemplate(uuid);
+
+        assertThat(getCodeWorkflowSource(uuid)).isEqualTo("source");
+        assertThat(getSingleOrganizationTemplate().getWorkflowCount()).isEqualTo(2);
+    }
+
+    @Test
+    void testPublishOrdinaryProjectWithAgent() {
+        Source source = createPublishedSource();
+
+        AGENT_PROJECT_IDS.add(source.projectId());
+
+        assertThat(
+            organizationTemplateFacade.getPublishRefusalReason(TemplateType.PROJECT, source.projectId(), null))
+                .isNull();
+
+        assertThat(getProjectTemplateEntries(publishProject(source.projectId())))
+            .containsKeys(AGENT_ENTRY_NAME, "workflow-" + source.workflowUuid() + ".json");
+    }
+
+    @Test
+    void testProjectTemplateHasTheAgentsOfTheLastPublishedVersion() {
+        Source source = createPublishedSource();
+
+        AGENT_PROJECT_IDS.add(source.projectId());
+
+        updateDraftWorkflow(source, getDefinition("Lead routing", "draft text"));
+
+        assertThat(projectService.getProject(source.projectId())
+            .getLastProjectVersion()).isEqualTo(2);
+
+        String uuid = publishProject(source.projectId());
+
+        assertThat(getProjectTemplateEntries(uuid)).containsEntry(AGENT_ENTRY_NAME, AGENT_CONTENT.formatted(1));
+
+        projectFacade.publishProject(source.projectId(), "second", false);
+
+        organizationTemplateFacade.republishOrganizationTemplate(uuid);
+
+        assertThat(getProjectTemplateEntries(uuid)).containsEntry(AGENT_ENTRY_NAME, AGENT_CONTENT.formatted(2));
+    }
+
     @ParameterizedTest
     @MethodSource("getNestedPerformTaskDefinitions")
     void testPublishOrdinaryProjectWithNestedCodeWorkflowTaskRefused(String definition) throws IOException {
-        long projectId = projectFacade.createProject(
-            ProjectDTO.builder()
-                .name("Ordinary project")
-                .workspaceId(workspace.getId())
-                .build());
+        long projectId = createProject("Ordinary project");
 
         String workflowUuid = addWorkflow(projectId, definition);
 
@@ -1097,6 +1246,89 @@ class OrganizationTemplateFacadeIntTest {
         assertThat(getDefinitionMap(projectWorkflows.getFirst())).isEqualTo(expectedDefinition);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+        Say "hello"    | "Code project"
+        Back\\slash     | "Code project"
+        Sales' leads   | 'Code project'
+        Plain template | ["Code", "project"].join(" ")
+        """)
+    void testImportCodeProjectTemplateKeepsTheNameOfItsSource(String templateName, String nameExpression) {
+        String source = getCodeProjectSource(nameExpression);
+
+        long projectId = createPublishedCodeProject("Code project", source);
+
+        String uuid = organizationTemplateFacade.publishProject(projectId, templateName, DESCRIPTION, CATEGORIES);
+
+        long importedProjectId = projectFacade.importProjectTemplate(
+            uuid, workspace.getId(), TemplateSource.ORGANIZATION);
+
+        Project importedProject = projectService.getProject(importedProjectId);
+
+        assertThat(importedProjectId).isNotEqualTo(projectId);
+        assertThat(importedProject.getName()).isEqualTo("Code project");
+        assertThat(projectCodeWorkflowFacade.getCodeWorkflowSource(importedProjectId)).isEqualTo(source);
+        assertThat(projectWorkflowService.getProjectWorkflows(importedProjectId, 1)).hasSize(1);
+    }
+
+    @Test
+    void testImportTemplateOfCodeProjectRenamedAfterItsLastPublish() {
+        long projectId = createPublishedCodeProject("Code project", getCodeProjectSource("\"Code project\""));
+
+        Project project = projectService.getProject(projectId);
+
+        projectFacade.updateProject(
+            ProjectDTO.builder()
+                .id(projectId)
+                .name("Renamed project")
+                .tags(List.of())
+                .version(project.getVersion())
+                .workspaceId(workspace.getId())
+                .build());
+
+        String uuid = publishProject(projectId);
+
+        assertThat(getCodeWorkflowSource(uuid)).isEqualTo(getCodeProjectSource("\"Code project\""));
+
+        long importedProjectId = projectFacade.importProjectTemplate(
+            uuid, workspace.getId(), TemplateSource.ORGANIZATION);
+
+        Project importedProject = projectService.getProject(importedProjectId);
+
+        assertThat(importedProject.getName()).isEqualTo("Renamed project");
+        assertThat(projectCodeWorkflowFacade.getCodeWorkflowSource(importedProjectId))
+            .isEqualTo(getCodeProjectSource("\"Renamed project\""));
+    }
+
+    @Test
+    void testImportCodeProjectTemplateByNonAdminCreatesNothing() {
+        String codeTemplateUuid = publishProject(
+            createPublishedCodeProject("Code project", getCodeProjectSource("\"Code project\"")));
+
+        User user = mock(User.class);
+
+        when(user.getId()).thenReturn(USER_ID);
+        when(userService.fetchUserByLogin(ADMIN_LOGIN)).thenReturn(Optional.of(user));
+
+        workspaceUserRepository.save(WorkspaceUser.forRole(USER_ID, workspace.getId(), WorkspaceRole.ADMIN));
+
+        long projectCount = projectRepository.count();
+        long workflowCount = projectWorkflowRepository.count();
+
+        authenticate(AuthorityConstants.USER);
+
+        assertThat(permissionService.hasWorkspaceScope(workspace.getId(), "PROJECT_CREATE")).isTrue();
+
+        assertThatThrownBy(
+            () -> projectFacade.importProjectTemplate(
+                codeTemplateUuid, workspace.getId(), TemplateSource.ORGANIZATION))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasStackTraceContaining("ProjectCodeWorkflowInfoSupplierImpl.deployCodeWorkflowSource");
+
+        assertThat(projectRepository.count()).isEqualTo(projectCount);
+        assertThat(projectWorkflowRepository.count()).isEqualTo(workflowCount);
+    }
+
     @Test
     void testTenantIsolation() {
         String firstTenantUuid = TenantContext.callWithTenantId(
@@ -1321,12 +1553,16 @@ class OrganizationTemplateFacadeIntTest {
                     ADMIN_LOGIN, "n/a", List.of(new SimpleGrantedAuthority(authority)))));
     }
 
-    private long createPublishedCodeProject(String projectName, Language language) {
-        long projectId = projectFacade.createProject(
+    private long createProject(String projectName) {
+        return projectFacade.createProject(
             ProjectDTO.builder()
                 .name(projectName)
                 .workspaceId(workspace.getId())
                 .build());
+    }
+
+    private long createPublishedCodeProject(String projectName, Language language) {
+        long projectId = createProject(projectName);
 
         TaskDefinition taskDefinition = mock(TaskDefinition.class);
 
@@ -1345,6 +1581,24 @@ class OrganizationTemplateFacadeIntTest {
         return projectId;
     }
 
+    private long createPublishedCodeProject(String projectName, String source) {
+        long projectId = createProject(projectName);
+
+        projectCodeWorkflowFacade.deployCodeWorkflowSource(projectId, Language.JAVASCRIPT, source);
+
+        projectFacade.publishProject(projectId, "first", false);
+
+        return projectId;
+    }
+
+    private static WorkflowDefinition createWorkflowDefinitionWithoutTasks(String name) {
+        WorkflowDefinition workflowDefinition = mock(WorkflowDefinition.class);
+
+        when(workflowDefinition.getName()).thenReturn(name);
+
+        return workflowDefinition;
+    }
+
     private Source createPublishedSource() {
         return createPublishedSource("Lead project");
     }
@@ -1358,16 +1612,14 @@ class OrganizationTemplateFacadeIntTest {
     }
 
     private Source createSource(String projectName) {
-        long projectId = projectFacade.createProject(
-            ProjectDTO.builder()
-                .name(projectName)
-                .workspaceId(workspace.getId())
-                .build());
+        long projectId = createProject(projectName);
 
         return new Source(projectId, addWorkflow(projectId, getDefinition("Lead routing", "first text")));
     }
 
     private void deleteAll() {
+        AGENT_PROJECT_IDS.clear();
+
         organizationTemplateRepository.deleteAll();
         projectCodeWorkflowRepository.deleteAll();
         codeWorkflowContainerRepository.deleteAll();
@@ -1465,6 +1717,15 @@ class OrganizationTemplateFacadeIntTest {
             return Objects.requireNonNull(future)
                 .get(30, TimeUnit.SECONDS);
         }
+    }
+
+    private static String getCodeProjectSource(String nameExpression) {
+        String source = """
+            ({name: $name, version: "1", workflows: [{name: "lead_workflow", label: "Leads", tasks: [
+              {name: "my_task", label: "My Task", perform: function() { return "hello"; }}]}]})
+            """;
+
+        return source.replace("$name", nameExpression);
     }
 
     private String getCodeWorkflowSource(String uuid) {
@@ -1667,11 +1928,25 @@ class OrganizationTemplateFacadeIntTest {
         CodeWorkflowContainerFacadeImpl.class, CodeWorkflowContainerServiceImpl.class,
         OrganizationTemplateAuditMapper.class, OrganizationTemplateFacadeImpl.class,
         OrganizationTemplateReaderImpl.class, OrganizationTemplateServiceImpl.class,
-        ProjectCodeWorkflowDraftFacadeImpl.class, ProjectCodeWorkflowInfoSupplierImpl.class,
-        ProjectCodeWorkflowServiceImpl.class
+        ProjectCodeWorkflowDraftFacadeImpl.class, ProjectCodeWorkflowFacadeImpl.class,
+        ProjectCodeWorkflowInfoSupplierImpl.class,
+        ProjectCodeWorkflowServiceImpl.class, ProjectPermissionScopeProvider.class,
+        WorkflowPermissionScopeProvider.class
     })
     @TestConfiguration
     static class Config {
+
+        @Bean
+        ProjectContentContributor agentProjectContentContributor() {
+            ProjectContentContributor projectContentContributor = mock(ProjectContentContributor.class);
+
+            when(projectContentContributor.getContentDirectory()).thenReturn("agents/");
+            when(projectContentContributor.exportProjectContent(anyLong(), anyInt()))
+                .thenAnswer(invocation -> AGENT_PROJECT_IDS.contains(invocation.<Long>getArgument(0))
+                    ? Map.of(AGENT_ENTRY_NAME, getAgentContent(invocation.getArgument(1))) : Map.of());
+
+            return projectContentContributor;
+        }
 
         @Bean
         CodeWorkflowFileStorage codeWorkflowFileStorage() {
@@ -1681,6 +1956,12 @@ class OrganizationTemplateFacadeIntTest {
         @Bean
         OrganizationTemplateFileStorage organizationTemplateFileStorage() {
             return new OrganizationTemplateFileStorageImpl(new FilesystemFileStorageService(tempDirPath.toString()));
+        }
+
+        private static byte[] getAgentContent(int projectVersion) {
+            String content = AGENT_CONTENT.formatted(projectVersion);
+
+            return content.getBytes(StandardCharsets.UTF_8);
         }
     }
 }

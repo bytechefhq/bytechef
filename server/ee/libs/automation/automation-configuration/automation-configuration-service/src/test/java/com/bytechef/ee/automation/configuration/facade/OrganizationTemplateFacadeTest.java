@@ -148,7 +148,7 @@ class OrganizationTemplateFacadeTest {
         when(projectService.fetchProject(FIRST_PROJECT_ID))
             .thenReturn(Optional.of(createPublishedProject(FIRST_PROJECT_ID)));
         when(templateArchiveService.createProjectArchive(FIRST_PROJECT_ID, 1, "Description"))
-            .thenReturn(new TemplateArchiveDTO(new byte[0], List.of(), 0, false));
+            .thenReturn(new TemplateArchiveDTO(new byte[0], List.of(), 0, false, false));
         when(organizationTemplateService.create(any(), any())).thenThrow(new DuplicateKeyException("sql detail"));
 
         assertThatThrownBy(

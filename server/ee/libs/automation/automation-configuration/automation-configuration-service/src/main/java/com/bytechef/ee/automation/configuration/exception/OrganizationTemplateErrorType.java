@@ -22,6 +22,8 @@ public class OrganizationTemplateErrorType extends AbstractErrorType {
         new OrganizationTemplateErrorType(108);
     public static final OrganizationTemplateErrorType CODE_WORKFLOW_WITHOUT_PROJECT =
         new OrganizationTemplateErrorType(109);
+    public static final OrganizationTemplateErrorType CODE_WORKFLOW_WITH_OTHER_CONTENT =
+        new OrganizationTemplateErrorType(110);
     public static final OrganizationTemplateErrorType DESCRIPTION_REQUIRED = new OrganizationTemplateErrorType(100);
     public static final OrganizationTemplateErrorType INVALID_NAME = new OrganizationTemplateErrorType(101);
     public static final OrganizationTemplateErrorType PROJECT_NOT_PUBLISHED = new OrganizationTemplateErrorType(102);
