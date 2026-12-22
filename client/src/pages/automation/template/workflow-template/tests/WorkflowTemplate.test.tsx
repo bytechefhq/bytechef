@@ -274,6 +274,35 @@ describe('WorkflowTemplate', () => {
         );
     });
 
+    it('should open the project the workflow was imported into when the selection changed since', async () => {
+        hoisted.importDeferred = true;
+        hoisted.params = {id: 'workflow-uuid'};
+
+        renderWorkflowTemplate(TemplateSource.Shared);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Project 5'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Import now'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Project 6'}));
+
+        act(() => hoisted.completeImport({importWorkflowTemplate: 'workflow-9'}, hoisted.mutate.mock.calls[0][0]));
+
+        expect(hoisted.navigate).toHaveBeenCalledWith('/automation/projects/5/project-workflows/workflow-9');
+    });
+
+    it.each([{importPending: false}, {importPending: true}])(
+        'should lock the project picker only while the import is running: $importPending',
+        ({importPending}) => {
+            hoisted.importPending = importPending;
+            hoisted.params = {id: 'workflow-uuid'};
+
+            renderWorkflowTemplate(TemplateSource.Shared);
+
+            for (const name of ['Project 5', 'Create Project']) {
+                expect(screen.getByRole('button', {name}).hasAttribute('disabled')).toBe(importPending);
+            }
+        }
+    );
+
     it.each([
         {importPending: true, importSucceeded: false},
         {importPending: false, importSucceeded: true},
