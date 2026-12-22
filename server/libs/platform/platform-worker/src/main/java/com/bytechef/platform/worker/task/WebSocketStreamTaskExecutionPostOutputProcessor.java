@@ -69,6 +69,7 @@ public class WebSocketStreamTaskExecutionPostOutputProcessor implements TaskExec
         CountDownLatch latch = new CountDownLatch(1);
         AtomicBoolean streamCompleted = new AtomicBoolean();
         AtomicBoolean streamFailed = new AtomicBoolean();
+        AtomicBoolean streamInterrupted = new AtomicBoolean();
 
         emitter.addCompletionListener(() -> {
             streamCompleted.set(true);
@@ -79,14 +80,18 @@ public class WebSocketStreamTaskExecutionPostOutputProcessor implements TaskExec
         emitter.addErrorListener(throwable -> {
             streamFailed.set(true);
 
-            sendEvent(jobId, SseStreamEvent.EVENT_TYPE_ERROR, throwable.getMessage(), tenantId);
+            if (!streamInterrupted.get()) {
+                sendEvent(jobId, SseStreamEvent.EVENT_TYPE_ERROR, throwable.getMessage(), tenantId);
+            }
         });
 
         emitter.addTimeoutListener(() -> {
             streamFailed.set(true);
 
-            sendEvent(jobId, SseStreamEvent.EVENT_TYPE_ERROR,
-                "WebSocket stream timed out for job " + jobId, tenantId);
+            if (!streamInterrupted.get()) {
+                sendEvent(
+                    jobId, SseStreamEvent.EVENT_TYPE_ERROR, "WebSocket stream timed out for job " + jobId, tenantId);
+            }
 
             latch.countDown();
         });
@@ -106,6 +111,12 @@ public class WebSocketStreamTaskExecutionPostOutputProcessor implements TaskExec
                 }
             }
         } catch (InterruptedException ignored) {
+            if (latch.getCount() > 0) {
+                streamInterrupted.set(true);
+
+                emitter.triggerTimeout();
+            }
+
             Thread thread = Thread.currentThread();
 
             thread.interrupt();
@@ -144,6 +155,7 @@ public class WebSocketStreamTaskExecutionPostOutputProcessor implements TaskExec
         private final CopyOnWriteArrayList<Runnable> timeoutListeners = new CopyOnWriteArrayList<>();
 
         private volatile boolean completed;
+        private volatile boolean timedOut;
         private @Nullable Long timeout;
 
         public WebSocketEmitterAdapter() {
@@ -196,6 +208,10 @@ public class WebSocketStreamTaskExecutionPostOutputProcessor implements TaskExec
         @Override
         public void addTimeoutListener(Runnable listener) {
             timeoutListeners.add(listener);
+
+            if (timedOut) {
+                runTimeoutListeners();
+            }
         }
 
         @Override
@@ -247,9 +263,9 @@ public class WebSocketStreamTaskExecutionPostOutputProcessor implements TaskExec
         }
 
         public void triggerTimeout() {
-            for (Runnable listener : timeoutListeners) {
-                run(listener);
-            }
+            timedOut = true;
+
+            runTimeoutListeners();
         }
 
         private static <T> void accept(Consumer<T> listener, T value) {
@@ -268,6 +284,14 @@ public class WebSocketStreamTaskExecutionPostOutputProcessor implements TaskExec
             } catch (Exception exception) {
                 if (log.isTraceEnabled()) {
                     log.trace(exception.getMessage(), exception);
+                }
+            }
+        }
+
+        private void runTimeoutListeners() {
+            for (Runnable listener : timeoutListeners) {
+                if (timeoutListeners.remove(listener)) {
+                    run(listener);
                 }
             }
         }
