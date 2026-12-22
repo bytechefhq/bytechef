@@ -269,3 +269,7 @@ Package com.bytechef.platform.workflow.task.dispatcher.domain uses package com.b
 Package com.bytechef.platform.workflow.validator uses package com.bytechef.platform.workflow.validator.exception, which leads back to it
 Package com.bytechef.platform.workflow.validator.exception uses package com.bytechef.platform.workflow.validator, which leads back to it
 Package com.bytechef.platform.workflow.worker.task.handler uses package com.bytechef.platform.component.facade, which leads back to it
+Package com.bytechef.ee.automation.app.security uses package com.bytechef.ee.automation.app.service, which leads back to it
+Package com.bytechef.ee.automation.app.service uses package com.bytechef.ee.automation.app.workflow, which leads back to it
+Package com.bytechef.ee.automation.app.workflow uses package com.bytechef.ee.automation.app.security, which leads back to it
+Package com.bytechef.ee.automation.app.workflow uses package com.bytechef.ee.automation.app.service, which leads back to it
