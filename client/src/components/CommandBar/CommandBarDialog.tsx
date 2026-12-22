@@ -22,7 +22,7 @@ import {collectCommands, useCommandSourceRegistry} from '@/shared/command-bar/us
 import {useResolvedChildren} from '@/shared/command-bar/useResolvedChildren';
 import {useRootSearch} from '@/shared/command-bar/useRootSearch';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
-import {defaultFilter} from 'cmdk';
+import {defaultFilter, useCommandState} from 'cmdk';
 import {ArrowRightIcon, XIcon} from 'lucide-react';
 import {type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useNavigate} from 'react-router-dom';
@@ -80,6 +80,20 @@ const SearchingIndicator = () => (
     </span>
 );
 
+const ListedResultsSearchingIndicator = () => {
+    const hasListedCommands = useCommandState((state) => state.filtered.count > 0);
+
+    if (!hasListedCommands) {
+        return null;
+    }
+
+    return (
+        <span aria-label="Searching" className="absolute top-4 right-11" role="status">
+            <LoadingIcon className="m-0 text-muted-foreground" />
+        </span>
+    );
+};
+
 const CommandBarDialog = () => {
     const [selectedValue, setSelectedValue] = useState('');
 
@@ -120,7 +134,7 @@ const CommandBarDialog = () => {
     } = useResolvedChildren(activeCommand?.children ?? rootSearch, query);
 
     const searchResults = activeCommand ? NO_COMMANDS : resolvedChildren;
-    const isRootSearchPending = query.trim().length >= minQueryLength && resolvedQuery !== query;
+    const isSearchPending = isLoading || (query.trim().length >= minQueryLength && resolvedQuery !== query);
 
     const commands = useMemo(() => collectCommands(sources, context), [context, sources]);
 
@@ -263,20 +277,20 @@ const CommandBarDialog = () => {
             return undefined;
         }
 
-        if (isLoading) {
+        if (isSearchPending) {
             return <SearchingIndicator />;
         }
 
         return failed ? 'Search failed. Try again.' : 'No results found.';
-    }, [failed, isBelowMinimum, isLoading, minQueryLength, resolvedChildren.length]);
+    }, [failed, isBelowMinimum, isSearchPending, minQueryLength, resolvedChildren.length]);
 
     const rootStatus = useMemo(() => {
-        if (isRootSearchPending) {
+        if (isSearchPending) {
             return <SearchingIndicator />;
         }
 
         return failed ? 'Search failed. Try again.' : 'No results found.';
-    }, [failed, isRootSearchPending]);
+    }, [failed, isSearchPending]);
 
     useEffect(() => {
         inputRef.current?.focus();
@@ -309,7 +323,7 @@ const CommandBarDialog = () => {
                     <DialogTitle className="sr-only">Command Palette</DialogTitle>
 
                     <Command
-                        className="pb-2 **:data-[slot=command-input-wrapper]:h-12 **:data-[slot=command-input-wrapper]:pr-10 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5"
+                        className="pb-2 **:data-[slot=command-input-wrapper]:h-12 **:data-[slot=command-input-wrapper]:pr-16 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5"
                         filter={filterByKeywords}
                         onValueChange={setSelectedValue}
                         ref={commandRef}
@@ -324,6 +338,8 @@ const CommandBarDialog = () => {
                             ref={inputRef}
                             value={query}
                         />
+
+                        {isSearchPending && <ListedResultsSearchingIndicator />}
 
                         <CommandList>
                             {activeCommand && childrenStatus && <CommandEmpty>{childrenStatus}</CommandEmpty>}
