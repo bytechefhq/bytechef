@@ -10,7 +10,7 @@ import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {useWorkflowTestStream} from '@/shared/hooks/useWorkflowTestStream';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
-import {getTestWorkflowAttachRequest, getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
+import {getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {useQueryClient} from '@tanstack/react-query';
 import {RefObject, useCallback, useEffect, useState} from 'react';
 import {PanelImperativeHandle} from 'react-resizable-panels';
@@ -90,6 +90,7 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
     };
 
     const {
+        attachToRun,
         close: closeWorkflowTestStream,
         error: workflowTestStreamError,
         getPersistedJobId,
@@ -206,8 +207,8 @@ export const useWorkflowBuilderHeader = ({bottomResizablePanelRef, chatTrigger, 
         setWorkflowIsRunning(true);
         setJobId(jobId);
 
-        setStreamRequest(getTestWorkflowAttachRequest({jobId}));
-    }, [workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning, setJobId, setStreamRequest]);
+        attachToRun(jobId);
+    }, [attachToRun, workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning, setJobId]);
 
     // Stop the workflow execution when:
     // - A chat test session is active (`chatTriggerName`) and the chat panel is not open (`!workflowTestChatPanelOpen`)

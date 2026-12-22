@@ -160,12 +160,7 @@ export function WorkflowTestChatRuntimeProvider({
 
             setIsRunning(false);
         },
-        onRunDropped: () => {
-            awaitingStreamEventRef.current = false;
-
-            onRunEnded();
-            setIsRunning(false);
-        },
+        onRunDropped: reset,
         onStart: (jobId) => onRunStarted({jobId}),
         onStreamEnd: () => {
             onConnectionLost();

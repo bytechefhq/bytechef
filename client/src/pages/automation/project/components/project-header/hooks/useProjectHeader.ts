@@ -23,7 +23,7 @@ import {
 } from '@/shared/queries/automation/projects.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {stopWorkflowTestRun} from '@/shared/util/stopWorkflowTestRun';
-import {getTestWorkflowAttachRequest, getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
+import {getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {useQueryClient} from '@tanstack/react-query';
 import {RefObject, useCallback, useEffect, useMemo, useState} from 'react';
 import {PanelImperativeHandle} from 'react-resizable-panels';
@@ -82,6 +82,7 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
     const queryClient = useQueryClient();
 
     const {
+        attachToRun,
         close: closeWorkflowTestStream,
         error: workflowTestStreamError,
         getPersistedJobId,
@@ -342,8 +343,8 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
         setWorkflowIsRunning(true);
         setJobId(jobId);
 
-        setStreamRequest(getTestWorkflowAttachRequest({jobId}));
-    }, [workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning, setJobId, setStreamRequest]);
+        attachToRun(jobId);
+    }, [attachToRun, workflow.id, currentEnvironmentId, getPersistedJobId, setWorkflowIsRunning, setJobId]);
 
     useEffect(() => {
         if (workflowTestStreamError) {

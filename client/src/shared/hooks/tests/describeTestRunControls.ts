@@ -200,26 +200,23 @@ export const describeTestRunControls = (renderRunControls: () => RenderedRunCont
             }
         );
 
-        it.each(SWITCHES)(
-            'switching the %s drops a run that has started and keeps its id',
-            async (_, key, switchTo) => {
-                const runControls = renderRunControls();
+        it.each(SWITCHES)('switching the %s stops a run that has started once', async (_, key, switchTo) => {
+            const runControls = renderRunControls();
 
-                await clickRun(runControls);
-                await act(async () => server.send('start', {jobId: FIRST_JOB_ID}));
-                await waitFor(() => expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID));
+            await clickRun(runControls);
+            await act(async () => server.send('start', {jobId: FIRST_JOB_ID}));
+            await waitFor(() => expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID));
 
-                await act(async () => switchTo());
+            await act(async () => switchTo());
 
-                expect(server.streamRequests[0].disconnected).toBe(true);
-                expect(server.stoppedUrls).toEqual([]);
-                expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID);
-                expect(localStorage.getItem(key)).toBeNull();
-                expect(isRunning(runControls)).toBe(false);
-            }
-        );
+            expect(server.streamRequests[0].disconnected).toBe(true);
+            expect(server.stoppedUrls).toEqual([getStopUrl(FIRST_JOB_ID)]);
+            expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
+            expect(localStorage.getItem(key)).toBeNull();
+            expect(isRunning(runControls)).toBe(false);
+        });
 
-        it.each(SWITCHES)('switching the %s drops a run that the page attached to', async (_, key, switchTo) => {
+        it.each(SWITCHES)('switching the %s stops a run that the page attached to once', async (_, key, switchTo) => {
             localStorage.setItem(PERSISTED_JOB_ID_KEY, FIRST_JOB_ID);
 
             const runControls = renderRunControls();
@@ -228,8 +225,8 @@ export const describeTestRunControls = (renderRunControls: () => RenderedRunCont
             await act(async () => switchTo());
 
             expect(server.streamRequests[0].disconnected).toBe(true);
-            expect(server.stoppedUrls).toEqual([]);
-            expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID);
+            expect(server.stoppedUrls).toEqual([getStopUrl(FIRST_JOB_ID)]);
+            expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
             expect(isRunning(runControls)).toBe(false);
         });
 

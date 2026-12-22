@@ -57,6 +57,9 @@ vi.mock('sonner', () => ({toast: {error: vi.fn()}}));
 const JOB_ID = '9007199254740993';
 const PERSISTED_JOB_ID_KEY = 'bytechef.workflow-test-run.workflow-1:1';
 
+const getPersistedRunKeys = () =>
+    Object.keys(localStorage).filter((key) => key.startsWith('bytechef.workflow-test-run.'));
+
 describe('useProjectHeader with a test chat', () => {
     let header: ReturnType<typeof useProjectHeader>;
     let runGuard: ReturnType<typeof useWorkflowTestRunGuard>;
@@ -75,7 +78,10 @@ describe('useProjectHeader with a test chat', () => {
     };
 
     const Page = () => {
-        runGuard = useWorkflowTestRunGuard('workflow-1', 1);
+        runGuard = useWorkflowTestRunGuard(
+            useWorkflowDataStore((state) => state.workflow.id),
+            1
+        );
 
         return (
             <>
@@ -86,9 +92,9 @@ describe('useProjectHeader with a test chat', () => {
         );
     };
 
-    const startChatRun = async () => {
-        const page = render(<Page />, {wrapper: createTestQueryClientWrapper()});
+    const renderPage = () => render(<Page />, {wrapper: createTestQueryClientWrapper()});
 
+    const startChatRun = async (page = renderPage()) => {
         await act(async () => header.handleRunClick());
 
         const {onNew} = vi.mocked(useExternalStoreRuntime).mock.lastCall![0] as unknown as {
@@ -155,5 +161,28 @@ describe('useProjectHeader with a test chat', () => {
         expect(server.streamRequests[0].disconnected).toBe(true);
         expect(useWorkflowEditorStore.getState().workflowIsRunning).toBe(false);
         expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('sends one stop request when the workflow id changes', async () => {
+        const page = await startChatRun();
+
+        await act(async () => useWorkflowDataStore.setState({workflow: {id: 'workflow-2', nodeNames: []}}));
+
+        await waitFor(() => expect(server.stoppedUrls).toHaveLength(1));
+
+        page.unmount();
+
+        expect(server.stoppedUrls).toHaveLength(1);
+        expect(getPersistedRunKeys()).toEqual([]);
+    });
+
+    it('reports a failed stop request once', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        server.failStops(new TypeError('Failed to fetch'));
+
+        await startChatRun();
+        await act(async () => useWorkflowDataStore.setState({workflow: {id: 'workflow-2', nodeNames: []}}));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
     });
 });
