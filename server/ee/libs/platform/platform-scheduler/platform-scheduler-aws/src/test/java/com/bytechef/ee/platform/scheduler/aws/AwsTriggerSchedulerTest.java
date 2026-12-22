@@ -29,6 +29,8 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.tenant.TenantContext;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -314,6 +316,64 @@ class AwsTriggerSchedulerTest {
             assertEquals(createRequest.groupName(), deleteRequest.groupName());
             assertEquals(createRequest.name(), deleteRequest.name());
         }
+    }
+
+    @Test
+    void testScheduleOneTimeTaskKeepsTheTasksOfTwoTenantsWithTheSameJobIdApart() {
+        Instant executeAt = Instant.parse("2026-10-03T12:00:00Z");
+
+        TenantContext.runWithTenantId(
+            "000001", () -> awsTriggerScheduler.scheduleOneTimeTask(executeAt, Map.of(), 404L));
+        TenantContext.runWithTenantId(
+            "000002", () -> awsTriggerScheduler.scheduleOneTimeTask(executeAt, Map.of(), 404L));
+
+        List<CreateScheduleRequest> createScheduleRequests = captureCreateScheduleRequests(2);
+
+        CreateScheduleRequest firstCreateScheduleRequest = createScheduleRequests.getFirst();
+        CreateScheduleRequest secondCreateScheduleRequest = createScheduleRequests.getLast();
+
+        assertEquals("OneTimeTask_resume_000001_404", firstCreateScheduleRequest.name());
+        assertEquals("OneTimeTask_resume_000002_404", secondCreateScheduleRequest.name());
+        assertEquals("000001_404_" + executeAt.toEpochMilli(), firstCreateScheduleRequest.clientToken());
+
+        jsonUtilsMock.verify(() -> JsonUtils.write(Map.of("tenantId", "000001")));
+        jsonUtilsMock.verify(() -> JsonUtils.write(Map.of("tenantId", "000002")));
+    }
+
+    @Test
+    void testCancelOneTimeTaskDeletesTheTenantsOwnLegacyTask() {
+        JobResumeId jobResumeId = JobResumeId.of("000001", 404L);
+
+        stubLegacySchedule("resume:404_;_{}");
+        jsonUtilsMock.when(() -> JsonUtils.readMap("{}", Object.class))
+            .thenReturn(Map.of(JobResumeId.TIMEOUT_TASK_PARAMETER, jobResumeId.toString()));
+
+        TenantContext.runWithTenantId("000001", () -> awsTriggerScheduler.cancelOneTimeTask(404L));
+
+        List<DeleteScheduleRequest> deleteScheduleRequests = captureDeleteScheduleRequests(2);
+
+        DeleteScheduleRequest deleteScheduleRequest = deleteScheduleRequests.getFirst();
+        DeleteScheduleRequest legacyDeleteScheduleRequest = deleteScheduleRequests.getLast();
+
+        assertEquals("OneTimeTask_resume_000001_404", deleteScheduleRequest.name());
+        assertEquals("OneTimeTask_resume_404", legacyDeleteScheduleRequest.name());
+    }
+
+    @Test
+    void testCancelOneTimeTaskKeepsTheLegacyTaskOfAnotherTenant() {
+        JobResumeId jobResumeId = JobResumeId.of("000002", 404L);
+
+        stubLegacySchedule("resume:404_;_{}");
+        jsonUtilsMock.when(() -> JsonUtils.readMap("{}", Object.class))
+            .thenReturn(Map.of(JobResumeId.TIMEOUT_TASK_PARAMETER, jobResumeId.toString()));
+
+        TenantContext.runWithTenantId("000001", () -> awsTriggerScheduler.cancelOneTimeTask(404L));
+
+        List<DeleteScheduleRequest> deleteScheduleRequests = captureDeleteScheduleRequests(1);
+
+        DeleteScheduleRequest deleteScheduleRequest = deleteScheduleRequests.getFirst();
+
+        assertEquals("OneTimeTask_resume_000001_404", deleteScheduleRequest.name());
     }
 
     @Test

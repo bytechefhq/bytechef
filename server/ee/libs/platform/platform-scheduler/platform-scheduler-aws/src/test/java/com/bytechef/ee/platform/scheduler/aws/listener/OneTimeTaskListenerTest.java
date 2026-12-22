@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -22,8 +23,10 @@ import com.bytechef.ee.platform.scheduler.aws.constant.AwsTriggerSchedulerConsta
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -105,6 +108,50 @@ class OneTimeTaskListenerTest {
         OneTimeTaskListener oneTimeTaskListener = new OneTimeTaskListener(eventPublisher, jobResumeFacade);
 
         assertThrows(IllegalArgumentException.class, () -> oneTimeTaskListener.onSchedule("poll:42"));
+    }
+
+    @Test
+    void testOnScheduleResumesTheJobInTheTenantOfTheMessage() {
+        String message = AwsTriggerSchedulerConstants.ONE_TIME_TASK_MESSAGE_PREFIX + JOB_ID +
+            AwsTriggerSchedulerConstants.SPLITTER +
+            JsonUtils.write(Map.of(AwsTriggerSchedulerConstants.ONE_TIME_TASK_TENANT_ID_PARAMETER, "000002"));
+
+        AtomicReference<String> eventTenantId = new AtomicReference<>();
+
+        doAnswer(invocation -> {
+            eventTenantId.set(TenantContext.getCurrentTenantId());
+
+            return null;
+        }).when(eventPublisher)
+            .publishEvent(any(ResumeJobEvent.class));
+
+        new OneTimeTaskListener(eventPublisher, jobResumeFacade).onSchedule(message);
+
+        verifyResumeJobEventPublished();
+
+        assertEquals("000002", eventTenantId.get());
+        assertEquals(TenantContext.DEFAULT_TENANT_ID, TenantContext.getCurrentTenantId());
+    }
+
+    @Test
+    void testOnScheduleResumesAnEarlierMessageInTheTenantOfItsResumeId() {
+        JobResumeId jobResumeId = JobResumeId.of("000002", JOB_ID);
+
+        String message = AwsTriggerSchedulerConstants.ONE_TIME_TASK_MESSAGE_PREFIX + JOB_ID +
+            AwsTriggerSchedulerConstants.SPLITTER +
+            JsonUtils.write(Map.of(JobResumeId.TIMEOUT_TASK_PARAMETER, jobResumeId.toString()));
+
+        AtomicReference<String> facadeTenantId = new AtomicReference<>();
+
+        when(jobResumeFacade.resumeExpiredJob(jobResumeId.toString())).thenAnswer(invocation -> {
+            facadeTenantId.set(TenantContext.getCurrentTenantId());
+
+            return JobResumeOutcome.OK;
+        });
+
+        new OneTimeTaskListener(eventPublisher, jobResumeFacade).onSchedule(message);
+
+        assertEquals("000002", facadeTenantId.get());
     }
 
     private static String createMessage(boolean withJobResumeId) {
