@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.ai.tool;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpToolArea;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
@@ -55,43 +56,54 @@ public class AppLoopMcpContributorConfiguration {
         ObjectProvider<WorkspaceDataTableFacade> workspaceDataTableFacadeProvider,
         WorkspaceFacade workspaceFacade) {
 
-        return () -> {
-            AppFacade appFacade = appFacadeProvider.getIfAvailable();
-            AppWorkflowFacade appWorkflowFacade = appWorkflowFacadeProvider.getIfAvailable();
-            CallableWorkflowChecker callableWorkflowChecker = callableWorkflowCheckerProvider.getIfAvailable();
-            ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacadeProvider.getIfAvailable();
-            ProjectFacade projectFacade = projectFacadeProvider.getIfAvailable();
-            ProjectWorkflowFacade projectWorkflowFacade = projectWorkflowFacadeProvider.getIfAvailable();
+        return new McpServerToolCallbackContributor() {
 
-            if (appFacade == null || appWorkflowFacade == null || callableWorkflowChecker == null ||
-                projectDeploymentFacade == null || projectFacade == null || projectWorkflowFacade == null) {
-
-                return List.of();
+            @Override
+            public ManagementMcpToolArea getToolArea() {
+                return ManagementMcpToolArea.API_PLATFORM;
             }
 
-            List<ToolCallback> toolCallbacks = new ArrayList<>();
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                AppFacade appFacade = appFacadeProvider.getIfAvailable();
+                AppWorkflowFacade appWorkflowFacade = appWorkflowFacadeProvider.getIfAvailable();
+                CallableWorkflowChecker callableWorkflowChecker = callableWorkflowCheckerProvider.getIfAvailable();
+                ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacadeProvider.getIfAvailable();
+                ProjectFacade projectFacade = projectFacadeProvider.getIfAvailable();
+                ProjectWorkflowFacade projectWorkflowFacade = projectWorkflowFacadeProvider.getIfAvailable();
 
-            addToolCallbacks(
-                toolCallbacks,
-                new AppLoopTools(
-                    appFacade, appWorkflowFacade, callableWorkflowChecker, projectDeploymentFacade, projectFacade,
-                    projectWorkflowFacade),
-                workspaceFacade);
+                if (appFacade == null || appWorkflowFacade == null || callableWorkflowChecker == null ||
+                    projectDeploymentFacade == null || projectFacade == null || projectWorkflowFacade == null) {
 
-            ApiCollectionFacade apiCollectionFacade = apiCollectionFacadeProvider.getIfAvailable();
-            ComponentConnectionFacade componentConnectionFacade = componentConnectionFacadeProvider.getIfAvailable();
-            WorkspaceDataTableFacade workspaceDataTableFacade = workspaceDataTableFacadeProvider.getIfAvailable();
+                    return List.of();
+                }
 
-            if (apiCollectionFacade != null && componentConnectionFacade != null && workspaceDataTableFacade != null) {
+                List<ToolCallback> toolCallbacks = new ArrayList<>();
+
                 addToolCallbacks(
                     toolCallbacks,
-                    new AppApiPlatformLoopTools(
-                        apiCollectionFacade, appFacade, componentConnectionFacade, projectDeploymentFacade,
-                        projectFacade, projectWorkflowFacade, workspaceDataTableFacade),
+                    new AppLoopTools(
+                        appFacade, appWorkflowFacade, callableWorkflowChecker, projectDeploymentFacade, projectFacade,
+                        projectWorkflowFacade),
                     workspaceFacade);
-            }
 
-            return toolCallbacks;
+                ApiCollectionFacade apiCollectionFacade = apiCollectionFacadeProvider.getIfAvailable();
+                ComponentConnectionFacade componentConnectionFacade =
+                    componentConnectionFacadeProvider.getIfAvailable();
+                WorkspaceDataTableFacade workspaceDataTableFacade = workspaceDataTableFacadeProvider.getIfAvailable();
+
+                if (apiCollectionFacade != null && componentConnectionFacade != null
+                    && workspaceDataTableFacade != null) {
+                    addToolCallbacks(
+                        toolCallbacks,
+                        new AppApiPlatformLoopTools(
+                            apiCollectionFacade, appFacade, componentConnectionFacade, projectDeploymentFacade,
+                            projectFacade, projectWorkflowFacade, workspaceDataTableFacade),
+                        workspaceFacade);
+                }
+
+                return toolCallbacks;
+            }
         };
     }
 
