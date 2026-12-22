@@ -236,6 +236,19 @@ export const describeTestRunControls = (renderRunControls: () => RenderedRunCont
             expect(isRunning(runControls)).toBe(false);
         });
 
+        it('Run stops a run that is still being attached once', async () => {
+            localStorage.setItem(PERSISTED_JOB_ID_KEY, FIRST_JOB_ID);
+            server.holdNextStream();
+
+            const runControls = renderRunControls();
+
+            await waitFor(() => expect(server.streamRequests).toHaveLength(1));
+            await clickRun(runControls);
+
+            expect(server.stoppedUrls).toEqual([getStopUrl(FIRST_JOB_ID)]);
+            expect(server.streamRequests).toHaveLength(2);
+        });
+
         it('leaving before the start stops the run once its id is known', async () => {
             const runControls = renderRunControls();
 
@@ -433,6 +446,27 @@ export const describeTestRunControls = (renderRunControls: () => RenderedRunCont
                     expect(localStorage.getItem(nextJobIdKey)).toBe(SECOND_JOB_ID);
                 }
             );
+
+            it('stops the run before the next one when the page was opened again before the last attempt', async () => {
+                const runControls = await startRun();
+
+                let reopenedRunControls = runControls;
+
+                await failStop(runControls, () => {
+                    runControls.unmount();
+
+                    reopenedRunControls = renderRunControls();
+                });
+
+                expect(server.stoppedUrls).toHaveLength(4);
+                expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBe(FIRST_JOB_ID);
+
+                await clickRun(reopenedRunControls);
+
+                expect(server.stoppedUrls).toEqual(Array(5).fill(getStopUrl(FIRST_JOB_ID)));
+                expect(server.streamRequests).toHaveLength(2);
+                expect(localStorage.getItem(PERSISTED_JOB_ID_KEY)).toBeNull();
+            });
 
             it('keeps the id for the next visit when the page was left', async () => {
                 const runControls = await startRun();
