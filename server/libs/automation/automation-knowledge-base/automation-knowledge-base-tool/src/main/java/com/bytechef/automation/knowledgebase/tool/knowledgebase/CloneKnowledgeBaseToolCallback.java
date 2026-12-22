@@ -37,12 +37,10 @@ public class CloneKnowledgeBaseToolCallback implements ToolCallback {
     private static final String TOOL_NAME = "cloneKnowledgeBase";
 
     private static final String DESCRIPTION = """
-        Clone a knowledge base into a different environment within the same workspace. Use when the user says
-        "promote my support-docs KB to PROD" or "copy my product-knowledge KB to staging." The clone preserves
-        the source's name (or pass `newName` to override), description, and chunking configuration (max chunk
-        size, min chunk size chars, overlap). Documents are NOT copied — kicking off async embed jobs for an
-        entire document set is a heavyweight side effect and the user should re-ingest deliberately. After
-        cloning, use addKnowledgeBaseDocument to populate the destination KB. Returns {id, name, environment}.""";
+        Clone a knowledge base into a different environment of the same workspace, for example to promote it
+        to PRODUCTION. The clone keeps the source's name (or pass `newName`), description and chunking
+        configuration. Documents are NOT copied: add them to the clone with addKnowledgeBaseDocument. Returns
+        {id, name, environment}.""";
 
     private static final String INPUT_SCHEMA =
         """

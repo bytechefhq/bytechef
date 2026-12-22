@@ -50,16 +50,14 @@ public class SearchAiAgentToolsToolCallback implements ToolCallback {
     private static final int MAX_RESULTS = 25;
 
     private static final String DESCRIPTION = """
-        Search the tools an AI Agent can be given, such as the current date, arithmetic, Slack, Gmail or
-        HTTP requests. Call it before adding a TOOL element: an agent tool is a component's tool cluster
-        element, not one of its actions, and only components that declare one can be added. query is a few
-        words describing what the agent should be able to do (e.g. "current date", "send slack message");
-        omit it to list the first tools. Returns a JSON array of matches, best first, each with
-        componentName, componentVersion, actionName, title, description and requiredInputs. Pass
-        componentName, componentVersion and actionName unchanged as the TOOL element's parameters in
-        addAiAgentElement. requiredInputs lists the inputs that need a decision before the tool can be added,
-        each with name, type, description and options when it has a fixed set of values. An input with
-        modelCanFill false takes only a fixed value.""";
+        Search the tools an AI Agent can be given, such as the current date, arithmetic, Slack, Gmail or HTTP
+        requests. Call it before adding a TOOL element: an agent tool is a component's tool cluster element,
+        not one of its actions, and only components that declare one can be added. query is a few words
+        describing what the agent should be able to do (e.g. "send slack message"); omit it to list the first
+        tools. Returns a JSON array of matches, best first, each with componentName, componentVersion and
+        actionName, to pass unchanged to addAiAgentElement, and title, description and requiredInputs: the
+        inputs that need a decision before the tool can be added. An input with modelCanFill false takes only
+        a fixed value.""";
 
     private static final String INPUT_SCHEMA = """
         {
