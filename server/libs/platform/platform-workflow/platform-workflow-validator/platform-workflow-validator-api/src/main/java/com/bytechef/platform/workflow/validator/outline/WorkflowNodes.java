@@ -97,17 +97,16 @@ public final class WorkflowNodes {
     }
 
     /**
-     * Returns the given task and every node nested in it, in the order of {@link #names}. Unlike {@link #locations}, it
+     * Returns the given node and every node nested in it, in the order of {@link #names}. Unlike {@link #locations}, it
      * includes nodes without a name and nodes that share one.
      */
-    public static List<WorkflowNode> nodesOf(JsonNode taskJsonNode) {
+    public static List<WorkflowNode> nodesOf(JsonNode nodeJsonNode, WorkflowNodeKind kind) {
         List<WorkflowNode> workflowNodes = new ArrayList<>();
-        String taskName = text(taskJsonNode, "name");
+        String nodeName = text(nodeJsonNode, "name");
 
         forEachNode(
             new WorkflowNodeLocation(
-                new WorkflowNode(taskName, WorkflowNodeKind.TASK, taskName, taskJsonNode), taskJsonNode, null, null,
-                null),
+                new WorkflowNode(nodeName, kind, nodeName, nodeJsonNode), nodeJsonNode, null, null, null),
             workflowNodeLocation -> workflowNodes.add(workflowNodeLocation.workflowNode()));
 
         return workflowNodes;

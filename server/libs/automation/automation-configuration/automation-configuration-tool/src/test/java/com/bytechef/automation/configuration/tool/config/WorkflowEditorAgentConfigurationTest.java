@@ -135,7 +135,8 @@ class WorkflowEditorAgentConfigurationTest {
             .contains("Do not read or send the definition for that")
             .contains("{\"op\": \"REMOVE_NODE\", \"node\": \"slack_1\"}")
             .contains("{\"op\": \"PUT_TASK\", \"task\": {")
-            .contains("Adding or replacing a cluster element of an existing task, renaming a node")
+            .contains("{\"op\": \"PUT_CLUSTER_ELEMENT\", \"node\": \"aiAgent_1\"")
+            .contains("Renaming a node and every change to a trigger other than its parameters")
             .contains("still needs the complete definition");
     }
 
@@ -145,7 +146,8 @@ class WorkflowEditorAgentConfigurationTest {
 
         assertThat(prompt.substring(prompt.indexOf("## Brand-new workflows")))
             .contains(
-                "exist, or adds, replaces or removes tasks of an existing workflow, call `getWorkflow(workflowId, view=OUTLINE)`")
+                "exist, or adds, replaces or removes tasks or cluster elements of an existing workflow, call\n" +
+                    "`getWorkflow(workflowId, view=OUTLINE)`")
             .contains("`updateWorkflow(workflowId, version, operations)`");
     }
 

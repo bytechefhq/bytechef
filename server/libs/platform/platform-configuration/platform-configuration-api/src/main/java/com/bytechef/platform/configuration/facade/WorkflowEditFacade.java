@@ -39,7 +39,7 @@ public interface WorkflowEditFacade {
      */
     WorkflowEditResult applyOperations(String definition, List<? extends WorkflowOperation> operations);
 
-    sealed interface WorkflowOperation permits SetParameters, DeleteParameters, RemoveNode, PutTask {
+    sealed interface WorkflowOperation permits SetParameters, DeleteParameters, RemoveNode, PutTask, PutClusterElement {
     }
 
     /**
@@ -81,6 +81,19 @@ public interface WorkflowEditFacade {
      */
     @SuppressFBWarnings("EI")
     record PutTask(Map<String, ?> task, @Nullable TaskPosition position) implements WorkflowOperation {
+    }
+
+    /**
+     * Replaces the cluster element of the same name or, when there is none, adds the element to the slot. Replacing
+     * follows the rules of {@link PutTask}. A slot for one element takes no second one.
+     *
+     * @param node               the name of the task or cluster element that holds the element
+     * @param clusterElementType the slot, such as {@code model} or {@code tools}
+     * @param element            the cluster element, with at least its type
+     */
+    @SuppressFBWarnings("EI")
+    record PutClusterElement(
+        String node, String clusterElementType, Map<String, ?> element) implements WorkflowOperation {
     }
 
     /**

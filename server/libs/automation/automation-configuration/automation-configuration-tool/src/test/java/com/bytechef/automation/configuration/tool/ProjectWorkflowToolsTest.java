@@ -1126,7 +1126,8 @@ class ProjectWorkflowToolsTest {
             WorkflowEditFacade workflowEditFacade = mock(WorkflowEditFacade.class);
             List<WorkflowOperationInput> operations = List.of(
                 new WorkflowOperationInput(
-                    WorkflowOperationType.SET_PARAMETERS, "salesforce_1", Map.of("name", "Ann"), null, null, null));
+                    WorkflowOperationType.SET_PARAMETERS, "salesforce_1", Map.of("name", "Ann"), null, null, null, null,
+                    null));
 
             when(projectWorkflowFacade.getProjectWorkflow(OWN_WORKFLOW_ID)).thenReturn(projectWorkflowDTO);
             when(workflowEditFacadeProvider.getIfAvailable()).thenReturn(workflowEditFacade);
@@ -1678,7 +1679,7 @@ class ProjectWorkflowToolsTest {
 
         private static final List<WorkflowOperationInput> OPERATIONS = List.of(
             new WorkflowOperationInput(
-                WorkflowOperationType.SET_PARAMETERS, "slack_1", Map.of("text", "Hi"), null, null, null));
+                WorkflowOperationType.SET_PARAMETERS, "slack_1", Map.of("text", "Hi"), null, null, null, null, null));
 
         @Mock
         private ToolArtifactRecorder toolArtifactRecorder;
@@ -1777,21 +1778,23 @@ class ProjectWorkflowToolsTest {
             assertRefused(
                 "Nothing was saved: operations[0]: SET_PARAMETERS needs values", null,
                 List.of(new WorkflowOperationInput(WorkflowOperationType.SET_PARAMETERS, "slack_1", null, null, null,
-                    null)));
+                    null, null, null)));
         }
 
         @Test
         void testUpdateWorkflowAsksToReadTheNodesAgainWhenAStalePathHasAnIndex() {
             List<WorkflowOperationInput> workflowOperationInputs = List.of(
                 new WorkflowOperationInput(WorkflowOperationType.SET_PARAMETERS, "gmail_1", Map.of("to", "x"), null,
+                    null, null, null, null),
+                new WorkflowOperationInput(
+                    WorkflowOperationType.SET_PARAMETERS, "http_1", Map.of("rows[1].id", 7), null, null, null, null,
+                    null),
+                new WorkflowOperationInput(
+                    WorkflowOperationType.DELETE_PARAMETERS, "slack_1", null, List.of("attachments[0]"), null, null,
                     null, null),
                 new WorkflowOperationInput(
-                    WorkflowOperationType.SET_PARAMETERS, "http_1", Map.of("rows[1].id", 7), null, null, null),
-                new WorkflowOperationInput(
-                    WorkflowOperationType.DELETE_PARAMETERS, "slack_1", null, List.of("attachments[0]"), null, null),
-                new WorkflowOperationInput(
                     WorkflowOperationType.PUT_TASK, null, null, null, new LinkedHashMap<>(Map.of("type", "a/v1/b")),
-                    new WorkflowTaskPositionInput(null, null, "condition_1", "caseTrue", 0, null, null)));
+                    new WorkflowTaskPositionInput(null, null, "condition_1", "caseTrue", 0, null, null), null, null));
 
             assertThatCode(
                 () -> tools().updateWorkflow("wf-uuid-2", null, 2, workflowOperationInputs, toolContext))
@@ -1923,7 +1926,8 @@ class ProjectWorkflowToolsTest {
             WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow(
                 "wf-uuid-2", null, 3,
                 List.of(
-                    new WorkflowOperationInput(WorkflowOperationType.REMOVE_NODE, "gmail_1", null, null, null, null)),
+                    new WorkflowOperationInput(WorkflowOperationType.REMOVE_NODE, "gmail_1", null, null, null, null,
+                        null, null)),
                 toolContext);
 
             assertThat(workflowSaveInfo.version()).isEqualTo(4);
@@ -1952,7 +1956,7 @@ class ProjectWorkflowToolsTest {
             WorkflowSaveInfo workflowSaveInfo = tools().updateWorkflow(
                 "wf-uuid-2", null, 3,
                 List.of(new WorkflowOperationInput(
-                    WorkflowOperationType.PUT_TASK, null, null, null, new LinkedHashMap<>(task), null)),
+                    WorkflowOperationType.PUT_TASK, null, null, null, new LinkedHashMap<>(task), null, null, null)),
                 toolContext);
 
             assertThat(workflowSaveInfo.created()).containsExactly("slack_1");
@@ -2026,8 +2030,11 @@ class ProjectWorkflowToolsTest {
 
             assertThat(textValues(operationJsonNode.get("required"))).containsExactly("op");
             assertThat(textValues(operationJsonNode.at("/properties/op/enum")))
-                .containsExactlyInAnyOrder("SET_PARAMETERS", "DELETE_PARAMETERS", "REMOVE_NODE", "PUT_TASK");
+                .containsExactlyInAnyOrder("SET_PARAMETERS", "DELETE_PARAMETERS", "REMOVE_NODE", "PUT_TASK",
+                    "PUT_CLUSTER_ELEMENT");
             assertThat(operationJsonNode.at("/properties/task/type")
+                .asString()).isEqualTo("object");
+            assertThat(operationJsonNode.at("/properties/element/type")
                 .asString()).isEqualTo("object");
             assertThat(operationJsonNode.at("/properties/task/additionalProperties")
                 .isBoolean()).isFalse();

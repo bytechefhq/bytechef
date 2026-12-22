@@ -169,7 +169,7 @@ class ProjectWorkflowLifecycleToolsTest {
         ProjectWorkflowTools projectWorkflowTools = mock(ProjectWorkflowTools.class);
         List<WorkflowOperationInput> operations = List.of(
             new WorkflowOperationInput(WorkflowOperationType.DELETE_PARAMETERS, "slack_1", null, List.of("text"), null,
-                null));
+                null, null, null));
         ToolContext toolContext = new ToolContext(Map.of());
         WorkflowSaveInfo workflowSaveInfo = new WorkflowSaveInfo("wf", 5L, "name", 3, List.of());
 

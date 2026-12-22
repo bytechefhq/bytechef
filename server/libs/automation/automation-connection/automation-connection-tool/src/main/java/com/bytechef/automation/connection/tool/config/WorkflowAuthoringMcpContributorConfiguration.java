@@ -226,7 +226,7 @@ public class WorkflowAuthoringMcpContributorConfiguration {
 
         steps.add(
             "updateWorkflow to save a change, with the same checks: operations to set or delete parameters of "
-                + "existing nodes and to add, replace or remove tasks, without the definition, and the whole "
+                + "existing nodes and to add, replace or remove tasks and cluster elements, without the definition, and the whole "
                 + "definition for anything else; "
                 + "warnings such as a missing connection are fixed after saving");
 
