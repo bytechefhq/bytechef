@@ -29,6 +29,7 @@ import com.bytechef.platform.coordinator.notification.JobStatusEmailNotification
 import com.bytechef.platform.coordinator.notification.JobStatusSlackNotificationHandler;
 import com.bytechef.platform.coordinator.notification.JobStatusWebhookNotificationHandler;
 import com.bytechef.platform.coordinator.notification.NotificationHandlerContexts;
+import com.bytechef.platform.coordinator.notification.NotificationThrottle;
 import com.bytechef.platform.notification.domain.Notification;
 import com.bytechef.platform.notification.domain.NotificationEvent;
 import com.bytechef.platform.notification.handler.EmailNotificationHandler;
@@ -42,6 +43,7 @@ import com.bytechef.platform.notification.repository.NotificationEventRepository
 import com.bytechef.platform.notification.repository.NotificationRepository;
 import com.bytechef.platform.notification.service.NotificationServiceImpl;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -50,8 +52,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -60,6 +67,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @SpringBootTest(classes = PlatformCoordinatorIntTestConfiguration.class)
 class NotificationJobStatusApplicationEventListenerIntTest {
 
+    private static final String ASYNC_FAILING_NOTIFICATION_NAME = "asyncFailing";
     private static final String FAILING_NOTIFICATION_NAME = "failing";
     private static final String JOB_EXECUTION_COUNTER = "bytechef_job_execution";
     private static final String JOB_LABEL = "Daily sync";
@@ -93,6 +101,7 @@ class NotificationJobStatusApplicationEventListenerIntTest {
 
     private final List<String> attemptedNotificationNames = new CopyOnWriteArrayList<>();
     private final List<Delivery> deliveries = new CopyOnWriteArrayList<>();
+    private CacheManager cacheManager;
     private SimpleMeterRegistry meterRegistry;
     private NotificationHandlerRegistry notificationHandlerRegistry;
     private NotificationSenderRegistry notificationSenderRegistry;
@@ -107,6 +116,7 @@ class NotificationJobStatusApplicationEventListenerIntTest {
         attemptedNotificationNames.clear();
         deliveries.clear();
 
+        cacheManager = new ConcurrentMapCacheManager();
         meterRegistry = new SimpleMeterRegistry();
 
         notificationHandlerRegistry = new NotificationHandlerRegistry(
@@ -278,6 +288,68 @@ class NotificationJobStatusApplicationEventListenerIntTest {
             .containsExactly("slack");
     }
 
+    @Test
+    void testRepeatedFailuresOfAWorkflowSendOneEmailPerWindowAndCountTheRest() {
+        saveNotification("email", Notification.Type.EMAIL, NotificationEvent.Type.JOB_FAILED);
+        saveNotification("slack", Notification.Type.SLACK, NotificationEvent.Type.JOB_FAILED);
+
+        NotificationJobStatusApplicationEventListener notificationListener = listener(true);
+
+        for (int i = 0; i < 3; i++) {
+            notificationListener.onApplicationEvent(
+                new JobStatusApplicationEvent(saveJob(Job.Status.FAILED), Job.Status.FAILED));
+        }
+
+        assertThat(deliveries)
+            .extracting(Delivery::notificationName)
+            .containsExactlyInAnyOrder("email", "slack", "slack", "slack");
+
+        Cache claimCache = Objects.requireNonNull(cacheManager.getCache(NotificationThrottle.CLAIM_CACHE));
+
+        claimCache.clear();
+        deliveries.clear();
+
+        notificationListener.onApplicationEvent(
+            new JobStatusApplicationEvent(saveJob(Job.Status.FAILED), Job.Status.FAILED));
+
+        Delivery delivery = getDelivery("email");
+
+        NotificationHandlerContext notificationHandlerContext = delivery.notificationHandlerContext();
+
+        assertThat(notificationHandlerContext.getSuppressedCount()).isEqualTo(2);
+    }
+
+    @Test
+    void testRepeatedCompletionsAreAllSent() {
+        saveNotification("email", Notification.Type.EMAIL, NotificationEvent.Type.JOB_COMPLETED);
+
+        NotificationJobStatusApplicationEventListener notificationListener = listener(true);
+
+        for (int i = 0; i < 2; i++) {
+            notificationListener.onApplicationEvent(
+                new JobStatusApplicationEvent(saveJob(Job.Status.COMPLETED), Job.Status.COMPLETED));
+        }
+
+        assertThat(deliveries).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        ASYNC_FAILING_NOTIFICATION_NAME, FAILING_NOTIFICATION_NAME
+    })
+    void testAFailedSendDoesNotHoldBackTheNextFailureEmail(String notificationName) {
+        saveNotification(notificationName, Notification.Type.EMAIL, NotificationEvent.Type.JOB_FAILED);
+
+        NotificationJobStatusApplicationEventListener notificationListener = listener(true);
+
+        for (int i = 0; i < 2; i++) {
+            notificationListener.onApplicationEvent(
+                new JobStatusApplicationEvent(saveJob(Job.Status.FAILED), Job.Status.FAILED));
+        }
+
+        assertThat(attemptedNotificationNames).hasSize(2);
+    }
+
     private Delivery getDelivery(String notificationName) {
         return deliveries.stream()
             .filter(delivery -> notificationName.equals(delivery.notificationName()))
@@ -294,7 +366,8 @@ class NotificationJobStatusApplicationEventListenerIntTest {
 
         return new NotificationJobStatusApplicationEventListener(
             jobExecutionCounter, jobService, notificationHandlerContexts, notificationHandlerRegistry,
-            notificationSenderRegistry, new NotificationServiceImpl(notificationRepository));
+            notificationSenderRegistry, new NotificationServiceImpl(notificationRepository),
+            new NotificationThrottle(cacheManager, Duration.ofHours(1)));
     }
 
     private long saveJob(Job.Status status) {
@@ -359,6 +432,10 @@ class NotificationJobStatusApplicationEventListenerIntTest {
 
             recordSend(notification, notificationHandler.getSubject(notificationHandlerContext),
                 notificationHandlerContext);
+
+            if (ASYNC_FAILING_NOTIFICATION_NAME.equals(notification.getName())) {
+                return CompletableFuture.failedFuture(new IllegalStateException("SMTP down"));
+            }
 
             return CompletableFuture.completedFuture(null);
         }

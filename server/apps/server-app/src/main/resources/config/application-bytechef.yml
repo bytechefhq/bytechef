@@ -294,6 +294,7 @@ bytechef:
     auth: false
     base-url: ${bytechef.public-url}
     debug: false
+    failure-notification-throttle-window: 1h
     from: noreply@app.bytechef.io
     host: localhost
     port: 25
