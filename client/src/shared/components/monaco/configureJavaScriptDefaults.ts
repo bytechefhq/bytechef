@@ -17,7 +17,7 @@ export const GRAALVM_CONSOLE_LIB = `declare var console: {
 `;
 
 export function configureJavaScriptDefaults(monaco: MonacoType): void {
-    const {javascriptDefaults} = monaco.typescript;
+    const {javascriptDefaults, typescriptDefaults} = monaco.typescript;
 
     javascriptDefaults.setCompilerOptions({
         ...javascriptDefaults.getCompilerOptions(),
@@ -34,6 +34,12 @@ export function configureJavaScriptDefaults(monaco: MonacoType): void {
             ...(diagnosticsOptions.diagnosticCodesToIgnore ?? []),
             ...IMPLICIT_ANY_SUGGESTION_CODES,
         ],
+        noSemanticValidation: true,
+    });
+
+    // The Bun, Deno and zx globals of a TypeScript script are unknown to the editor
+    typescriptDefaults.setDiagnosticsOptions({
+        ...typescriptDefaults.getDiagnosticsOptions(),
         noSemanticValidation: true,
     });
 }

@@ -8,6 +8,11 @@ describe('isExternalTaskRunner', () => {
         expect(isExternalTaskRunner('SHELL', {taskRunner: {type: 'graalvm'}})).toBe(true);
     });
 
+    it('treats a script in a language GraalVM cannot run as external', () => {
+        expect(isExternalTaskRunner('ruby', undefined)).toBe(true);
+        expect(isExternalTaskRunner('typescript', {})).toBe(true);
+    });
+
     it('treats a script in a non-GraalVM task runner as external', () => {
         expect(isExternalTaskRunner('javascript', {taskRunner: {type: 'docker'}})).toBe(true);
         expect(isExternalTaskRunner('python', {taskRunner: {type: 'process'}})).toBe(true);

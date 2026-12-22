@@ -75,6 +75,17 @@ describe('PropertyScriptCodeEditorDialogRightPanelConnectionsDelivery', () => {
         expect(alert).not.toHaveTextContent('GraalVM');
     });
 
+    it('warns about a script in a language GraalVM cannot run without offering GraalVM', () => {
+        setInjectConnections(false);
+
+        render(<PropertyScriptCodeEditorDialogRightPanelConnectionsDelivery language="ruby" />);
+
+        const alert = screen.getByRole('alert');
+
+        expect(alert).toHaveTextContent('bytechef.script.inject-connections');
+        expect(alert).not.toHaveTextContent('GraalVM');
+    });
+
     it('offers the GraalVM task runner as the way out for a JavaScript script', () => {
         setInjectConnections(false);
         setTaskRunnerType('process');
