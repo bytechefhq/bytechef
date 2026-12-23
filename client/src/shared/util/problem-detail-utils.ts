@@ -25,7 +25,3 @@ export function isAccessDeniedProblemDetail(
 ): problemDetail is ProblemDetailI {
     return problemDetail?.errorCode === ACCESS_DENIED_ERROR_CODE;
 }
-
-export function isTestRunOwnerRequiredProblemDetail(problemDetail: ProblemDetailI | null | undefined): boolean {
-    return problemDetail?.errorCode === TEST_RUN_OWNER_REQUIRED_ERROR_CODE;
-}

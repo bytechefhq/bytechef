@@ -35,6 +35,8 @@ public class CloudCrossOriginConfiguration {
             List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With", "X-XSRF-TOKEN"));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedOrigins(List.of("https://app.bytechef.io"));
+        // The client reads this header to tell a CSRF rejection from any other 403
+        configuration.setExposedHeaders(List.of("X-CSRF-Rejected"));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
 
