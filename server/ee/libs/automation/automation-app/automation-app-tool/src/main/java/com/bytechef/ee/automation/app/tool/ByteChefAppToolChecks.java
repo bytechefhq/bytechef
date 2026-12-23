@@ -11,6 +11,7 @@ import com.bytechef.ai.agent.tool.ToolFailures;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.tool.context.ToolEnvironmentContext;
 import com.bytechef.ai.tool.exception.UnknownEnvironmentException;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.tool.exception.ByteChefAppToolErrorType;
@@ -44,6 +45,14 @@ final class ByteChefAppToolChecks {
 
         if (!inWorkspace) {
             throw newRefusal("App %s not found in the current workspace".formatted(appId));
+        }
+    }
+
+    static void checkSourceAccepted(@Nullable ByteChefAppSourceDiffDTO sourceDiff) {
+        if (sourceDiff != null && !sourceDiff.accepted()) {
+            throw newRefusal(
+                "The source of this app has changes that nobody accepted yet, and writing it now would overwrite " +
+                    "them. Ask the person to accept them under Review in the app tab first");
         }
     }
 

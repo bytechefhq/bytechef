@@ -10,6 +10,7 @@ COPY ./spring-ai ./spring-ai
 COPY ./cli ./cli
 COPY ./sdks ./sdks
 COPY ./server ./server
+COPY ./client/src/app-runtime/GUIDE.md ./client/src/app-runtime/GUIDE.md
 COPY ./build.gradle.kts ./build.gradle.kts
 COPY ./gradle.properties ./gradle.properties
 COPY ./settings.gradle.kts ./settings.gradle.kts
