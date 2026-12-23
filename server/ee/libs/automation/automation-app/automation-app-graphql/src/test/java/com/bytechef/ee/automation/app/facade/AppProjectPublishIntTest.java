@@ -18,18 +18,29 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.assetfile.file.storage.AssetFileFileStorage;
+import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.dto.DeployProjectResultDTO;
 import com.bytechef.automation.configuration.exception.ProjectDeploymentErrorType;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectVersionWorkflowChangeFacade;
 import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
+import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
+import com.bytechef.automation.configuration.service.ProjectOwnershipService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.project.ProjectHandler;
+import com.bytechef.automation.project.definition.ProjectDefinition;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
@@ -41,16 +52,29 @@ import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO.State;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPublishSourceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
+import com.bytechef.ee.automation.configuration.domain.ProjectCodeWorkflow;
+import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowDraftFacade;
+import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
+import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacadeImpl;
+import com.bytechef.ee.automation.configuration.service.ProjectCodeWorkflowService;
+import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
+import com.bytechef.ee.platform.codeworkflow.configuration.service.CodeWorkflowContainerService;
+import com.bytechef.ee.platform.codeworkflow.file.storage.CodeWorkflowFileStorage;
+import com.bytechef.ee.platform.codeworkflow.loader.automation.ProjectHandlerLoader;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.file.storage.exception.FileStorageException;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
+import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -59,8 +83,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.Mockito;
+import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -79,6 +104,9 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
 
     @MockitoSpyBean
     private AssetFileFileStorage assetFileFileStorage;
+
+    @Autowired
+    private ByteChefAppPublishFacade byteChefAppPublishFacade;
 
     @Autowired
     private ProjectDeploymentFacade projectDeploymentFacade;
@@ -319,6 +347,252 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
     }
 
     @Test
+    void testPublishRefusesUnreadSource() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+
+        assertThat(appPublishReviewFacade.review(projectId)).singleElement()
+            .satisfies(appPublishReview -> {
+                assertThat(appPublishReview.state()).isEqualTo(State.SOURCE_UNREAD);
+                assertThat(appPublishReview.contentKey())
+                    .matches("app:%s:unread:[0-9a-f]{64}".formatted(getUuid(appId)));
+            });
+
+        List<ThrowingCallable> publishes = List.of(
+            this::publishProject, () -> projectFacade.publishProjectWithDraftWorkflows(projectId, null, false),
+            () -> projectService.publishProject(projectId, null, false));
+
+        for (ThrowingCallable publish : publishes) {
+            assertThatPublishIsRefused(publish, AppErrorType.APP_SOURCE_UNREAD, "'Requests'");
+            assertThatThrownBy(publish).hasMessageContaining("from Studio or the chat");
+        }
+
+        assertThatNothingIsPublished(appId);
+    }
+
+    @Test
+    void testCodeProjectSaveRefusesUnreadSource() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+
+        assertErrorType(
+            () -> saveCodeProject(ProjectPublishOptions.DEFAULT), AppErrorType.APP_SOURCE_UNREAD);
+        assertThatNothingIsPublished(appId);
+
+        saveCodeProject(new ProjectPublishOptions(Set.of(), Set.of(unreadKey(appId))));
+
+        assertThat(readSource(getAppVersion(appId, 1))).isEqualTo(OTHER_SOURCE);
+    }
+
+    @Test
+    void testAcknowledgedUnreadSourceIsPublished() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+        publishUnread(Set.of(unreadKey(appId)));
+
+        assertThat(readSource(getAppVersion(appId, 1))).isEqualTo(OTHER_SOURCE);
+        assertThat(isSourceUnread(appId)).isFalse();
+
+        publishProject();
+
+        assertThat(appVersionService.getAppVersions(appId)).hasSize(2);
+    }
+
+    @Test
+    void testEachUnreadAppNeedsItsOwnKey() {
+        long firstAppId = createAcceptedByteChefApp("First");
+        long secondAppId = createAcceptedByteChefApp("Second");
+
+        saveSource(firstAppId, OTHER_SOURCE);
+        saveSource(secondAppId, OTHER_SOURCE);
+
+        assertThatThrownBy(() -> publishUnread(Set.of(unreadKey(firstAppId))))
+            .isInstanceOf(ConflictException.class)
+            .hasMessageContaining("'Second'")
+            .hasMessageNotContaining("'First'");
+        assertThatNothingIsPublished(firstAppId);
+    }
+
+    @Test
+    void testAcknowledgementNeedsAppManage() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+
+        Set<String> unreadKeys = Set.of(unreadKey(appId));
+
+        when(
+            permissionService.hasResourceScopeInEnvironment(
+                eq(appId), eq("App"), eq("APP_MANAGE"), eq(Environment.DEVELOPMENT))).thenReturn(false);
+
+        assertThatThrownBy(() -> publishUnread(unreadKeys)).isInstanceOf(AccessDeniedException.class);
+        assertThatNothingIsPublished(appId);
+    }
+
+    @Test
+    void testPublicApiCannotAcknowledgeUnread() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+
+        ProjectPublishOptions projectPublishOptions = ProjectPublishOptions.of(List.of(unreadKey(appId)));
+
+        assertErrorType(
+            () -> projectFacade.publishProjectWithDraftWorkflows(projectId, null, false, projectPublishOptions),
+            AppErrorType.APP_SOURCE_UNREAD);
+        assertThatNothingIsPublished(appId);
+    }
+
+    @Test
+    void testStaleUnreadKeyIsRefused() {
+        long appId = createAcceptedByteChefApp("Requests");
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
+
+        saveSource(appId, OTHER_SOURCE);
+
+        String firstKey = unreadKey(appId);
+
+        saveSource(appId, "saved again");
+
+        assertErrorType(() -> publishUnread(Set.of(firstKey)), AppErrorType.APP_SOURCE_UNREAD);
+
+        String secondKey = unreadKey(appId);
+
+        appDraftFacade.updateNeeds(appId, workflowNeeds(projectWorkflow));
+
+        assertErrorType(() -> publishUnread(Set.of(secondKey)), AppErrorType.APP_SOURCE_UNREAD);
+        assertThatNothingIsPublished(appId);
+
+        publishUnread(Set.of(unreadKey(appId)));
+
+        assertThat(readSource(getAppVersion(appId, 1))).isEqualTo("saved again");
+    }
+
+    @Test
+    void testChangedAndUnreadNeedsBothKeys() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+        editDraft(appId, "edited");
+
+        assertThat(appPublishReviewFacade.review(projectId)).extracting(AppPublishReviewDTO::state)
+            .containsExactly(State.CHANGED, State.SOURCE_UNREAD);
+
+        String outdatedKey = outdatedKey(appId);
+        String unreadKey = unreadKey(appId);
+
+        assertErrorType(() -> publishProject(Set.of(outdatedKey)), AppErrorType.APP_SOURCE_UNREAD);
+        assertErrorType(() -> publishUnread(Set.of(unreadKey)), AppErrorType.APP_DRAFT_NOT_ACCEPTED);
+        assertErrorType(
+            () -> publishUnread(Set.of(outdatedKey, unreadKey)), AppErrorType.APP_DRAFT_NOT_ACCEPTED);
+        assertThatNothingIsPublished(appId);
+
+        projectFacade.publishProject(
+            projectId, null, false, new ProjectPublishOptions(Set.of(outdatedKey), Set.of(unreadKey)));
+
+        assertThat(readSource(getAppVersion(appId, 1))).isEqualTo(OTHER_SOURCE);
+    }
+
+    @Test
+    void testFailedPublishLeavesTheSourceUnread() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+
+        Set<String> unreadKeys = Set.of(unreadKey(appId));
+        String acceptedSourceHash = getAcceptedSourceHash(appId);
+
+        doThrow(new IllegalStateException("storage is down")).when(appFileStorage)
+            .storeSource(any());
+
+        assertThatThrownBy(() -> publishUnread(unreadKeys)).hasMessageContaining("storage is down");
+
+        verify(appService).acknowledgeSource(appId, acceptedSourceHash);
+
+        assertThatNothingIsPublished(appId);
+    }
+
+    @Test
+    void testPublishThatWaitsForASaveDoesNotTakeTheKeyShownBefore() throws Exception {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+
+        Set<String> unreadKeys = Set.of(unreadKey(appId));
+
+        runWhileWaiting(
+            () -> saveSource(appId, "saved again"),
+            () -> assertErrorType(() -> publishUnread(unreadKeys), AppErrorType.APP_SOURCE_UNREAD), () -> {});
+
+        assertThatNothingIsPublished(appId);
+    }
+
+    @Test
+    void testReviewShowsNoSource() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+
+        assertThat(JsonUtils.write(appPublishReviewFacade.review(projectId))).contains(unreadKey(appId))
+            .doesNotContain("other");
+    }
+
+    @Test
+    void testFirstPublishSourceHasNoPublishedSource() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+
+        ByteChefAppPublishSourceDTO publishSource = byteChefAppPublishFacade.getPublishSource(appId);
+
+        assertThat(publishSource).isEqualTo(
+            new ByteChefAppPublishSourceDTO(
+                appId, "Requests", null, null, OTHER_SOURCE, getAcceptedSourceHash(appId), null, AppNeeds.empty(),
+                unreadKey(appId)));
+    }
+
+    @Test
+    void testPublishSourceComparesWithTheLatestPublishedVersion() {
+        long appId = createAcceptedByteChefApp("Requests");
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
+
+        publishProject();
+        saveSource(appId, "published second");
+        publishUnread(Set.of(unreadKey(appId)));
+
+        assertThat(byteChefAppPublishFacade.getPublishSource(appId)
+            .contentKey()).isNull();
+
+        saveSource(appId, OTHER_SOURCE);
+        appDraftFacade.updateNeeds(appId, workflowNeeds(projectWorkflow));
+        editDraft(appId, "edited and not accepted");
+
+        ByteChefAppPublishSourceDTO publishSource = byteChefAppPublishFacade.getPublishSource(appId);
+
+        assertThat(publishSource.publishedProjectVersion()).isEqualTo(2);
+        assertThat(publishSource.publishedSource()).isEqualTo("published second");
+        assertThat(publishSource.publishedNeeds()).isEqualTo(AppNeeds.empty());
+        assertThat(publishSource.acceptedSource()).isEqualTo(OTHER_SOURCE);
+        assertThat(publishSource.acceptedNeeds()).isEqualTo(workflowNeeds(projectWorkflow));
+        assertThat(publishSource.contentKey()).isEqualTo(unreadKey(appId));
+    }
+
+    @Test
+    void testPublishSourceNeedsAnAcceptedSourceOfAnAppRunByByteChef() {
+        long appId = createByteChefApp("Requests");
+        long standaloneAppId = createAcceptedStandaloneApp("Portal");
+
+        assertErrorType(
+            () -> byteChefAppPublishFacade.getPublishSource(appId), AppErrorType.APP_DRAFT_NOT_ACCEPTED);
+        assertErrorType(
+            () -> byteChefAppPublishFacade.getPublishSource(standaloneAppId),
+            AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
+    }
+
+    @Test
     void testWorkflowThatIsGoneStopsThePublishUnlessAcknowledged() {
         long appId = createByteChefApp("Requests");
         ProjectWorkflow projectWorkflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
@@ -545,7 +819,7 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
     void testUnreadableAcceptedSourceStopsThePublishWithoutItsLocation() {
         createAcceptedByteChefApp("Requests");
 
-        Mockito.doThrow(new FileStorageException("secret-location"))
+        doThrow(new FileStorageException("secret-location"))
             .when(appFileStorage)
             .readSource(any());
 
@@ -777,6 +1051,18 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
         assertThat(appService.fetchApp(appId)).isPresent();
     }
 
+    private void assertThatNothingIsPublished(long appId) {
+        Project project = projectService.getProject(projectId);
+
+        assertThat(project.getLastProjectVersion()).isEqualTo(1);
+        assertThat(appVersionService.hasAppVersions(appId)).isFalse();
+        assertThat(isSourceUnread(appId)).isTrue();
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT source_read FROM app_accepted_source WHERE app_id = ? AND sha256 = ?", Boolean.class, appId,
+                getAcceptedSourceHash(appId))).isFalse();
+    }
+
     private static void assertThatPublishIsRefused(
         ThrowingCallable throwingCallable, AppErrorType appErrorType, String messagePart) {
 
@@ -841,6 +1127,40 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
 
     private void publishProject(Set<String> acknowledgedContentKeys) {
         projectFacade.publishProject(projectId, null, false, new ProjectPublishOptions(acknowledgedContentKeys));
+    }
+
+    private void publishUnread(Set<String> acknowledgedUnreadKeys) {
+        projectFacade.publishProject(
+            projectId, null, false, new ProjectPublishOptions(Set.of(), acknowledgedUnreadKeys));
+    }
+
+    private void saveCodeProject(ProjectPublishOptions projectPublishOptions) {
+        ProjectCodeWorkflowService projectCodeWorkflowService = mock(ProjectCodeWorkflowService.class);
+        ProjectDefinition projectDefinition = mock(ProjectDefinition.class);
+
+        when(projectCodeWorkflowService.fetchProjectCodeWorkflow(projectId))
+            .thenReturn(Optional.of(mock(ProjectCodeWorkflow.class)));
+        when(projectDefinition.getName()).thenReturn("Billing");
+        when(projectDefinition.getDescription()).thenReturn(Optional.empty());
+
+        ProjectCodeWorkflowFacade projectCodeWorkflowFacade = new ProjectCodeWorkflowFacadeImpl(
+            applicationProperties, mock(CacheManager.class), projectService, mock(ProjectWorkflowService.class),
+            projectFacade, projectCodeWorkflowService, mock(CodeWorkflowContainerService.class),
+            mock(CodeWorkflowFileStorage.class), mock(ProjectCodeWorkflowDraftFacade.class), mock(TagService.class),
+            projectDeploymentFacade, projectDeploymentService, mock(ProjectDeploymentWorkflowService.class),
+            mock(ComponentConnectionFacade.class), mock(WorkflowService.class), mock(ProjectOwnershipService.class),
+            permissionService);
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        try (MockedStatic<ProjectHandlerLoader> projectHandlerLoader = mockStatic(ProjectHandlerLoader.class)) {
+            projectHandlerLoader.when(() -> ProjectHandlerLoader.loadProjectHandler(any(), any(), any(), any()))
+                .thenReturn((ProjectHandler) () -> projectDefinition);
+
+            transactionTemplate.executeWithoutResult(
+                transactionStatus -> projectCodeWorkflowFacade.save(
+                    workspaceId, new byte[0], Language.JAVASCRIPT, projectPublishOptions));
+        }
     }
 
     private void updateWorkflow(ProjectWorkflow projectWorkflow, String definition) {

@@ -89,7 +89,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
 
     private static final String BROKEN_TEXT = "broken-draft-text";
-    private static final String OTHER_SOURCE = "export default function App() { return 'other'; }\n";
 
     @Autowired
     private AppProjectContentContributor appProjectContentContributor;
@@ -744,6 +743,27 @@ class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
     }
 
     @Test
+    void testPullDoesNotPublishUnreadSource() {
+        long appId = createAcceptedByteChefApp("Requests");
+
+        saveSource(appId, OTHER_SOURCE);
+
+        ProjectPullResultDTO projectPullResult = pull(
+            appFiles("Requests", appJson(UUID.fromString(getUuid(appId)), "Requests"), OTHER_SOURCE));
+
+        assertThat(projectPullResult.published()).isFalse();
+        assertThat(projectPullResult.publishBlockers()).singleElement()
+            .satisfies(publishBlocker -> assertThat(publishBlocker)
+                .startsWith("App 'Requests': Nobody has read the accepted source")
+                .contains("from Studio or the chat"));
+        assertThat(appDraftFacade.getDraft(appId)
+            .accepted()).isTrue();
+        assertThat(isSourceUnread(appId)).isTrue();
+        assertThat(getDraftProjectVersion()).isEqualTo(1);
+        assertThat(appVersionService.hasAppVersions(appId)).isFalse();
+    }
+
+    @Test
     void testPullOfTheAcceptedContentKeepsTheAcceptance() {
         long appId = createAcceptedByteChefApp("Requests");
         long standaloneAppId = createAcceptedStandaloneApp("Portal");
@@ -1159,12 +1179,6 @@ class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
         appProjectContentContributor.importProjectContent(projectId, workspaceId, files);
     }
 
-    private boolean isSourceUnread(long appId) {
-        App app = appService.getApp(appId);
-
-        return app.isSourceUnread();
-    }
-
     private static ProjectGitConfiguration newProjectGitConfiguration() {
         ProjectGitConfiguration projectGitConfiguration = new ProjectGitConfiguration();
 
@@ -1237,10 +1251,6 @@ class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
 
     private void restoreProject(int projectVersion) {
         projectFacade.restoreProjectVersion(projectId, projectVersion);
-    }
-
-    private void saveSource(long appId, String source) {
-        byteChefAppSourceFacade.saveSource(appId, source, getAcceptedSourceHash(appId));
     }
 
     private void stubGit() {

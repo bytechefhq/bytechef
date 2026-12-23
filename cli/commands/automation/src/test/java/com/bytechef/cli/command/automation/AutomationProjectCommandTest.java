@@ -740,6 +740,44 @@ class AutomationProjectCommandTest {
     }
 
     @Test
+    void testPublishNeverAcknowledgesUnreadSource() throws Exception {
+        Path repository = publishableRepository();
+
+        String review =
+            """
+                [{"appId":41,"name":"Portal","state":"SOURCE_UNREAD",\
+                "details":"Nobody has read the accepted source yet"}]""";
+        String refusal =
+            """
+                {"title":"Error","status":409,"entityClass":"App","errorKey":191,\
+                "detail":"Nobody has read the accepted source of these apps yet: 'Portal'. Publish the project from \
+                Studio or the chat"}""";
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + WORKFLOWS_PATH, RoutedStubApi.response(200, DRAFTS),
+                "GET " + PUBLISH_REVIEW_PATH, RoutedStubApi.response(200, review),
+                "POST " + PUBLISH_PATH, RoutedStubApi.response(409, refusal)))) {
+
+            writeProjectFile(repository, stub.host());
+
+            CliException cliException = assertThrows(
+                CliException.class, () -> publish(repository, stub, true, true));
+
+            assertTrue(cliException.getMessage()
+                .contains("'Portal'. Publish the project from Studio or the chat"), cliException.getMessage());
+
+            JsonNode publishBody = OBJECT_MAPPER.readTree(
+                stub.lastRequest("POST", PUBLISH_PATH)
+                    .orElseThrow()
+                    .body());
+
+            assertEquals(0, publishBody.get("acknowledgedContentKeys")
+                .size());
+        }
+    }
+
+    @Test
     void testPublishRefusedForAnAppShowsTheReasonAndThatNothingWasSaved() throws Exception {
         Path repository = publishableRepository();
 

@@ -105,6 +105,7 @@ abstract class AbstractAppProjectIntTest {
         {"type": "object", "properties": {"item": {"type": "string"}}, "additionalProperties": false}""";
     static final String FIRST_COMMIT = "a".repeat(40);
     static final int OTHER_PROJECT_VERSION = 999;
+    static final String OTHER_SOURCE = "export default function App() { return 'other'; }\n";
     static final String OPEN_SCHEMA = """
         {"type": "object", "properties": {"item": {"type": "string"}}}""";
     static final String SECOND_COMMIT = "b".repeat(40);
@@ -377,6 +378,12 @@ abstract class AbstractAppProjectIntTest {
         return projectFacade.publishProject(projectId, null, false) - 1;
     }
 
+    boolean isSourceUnread(long appId) {
+        App app = appService.getApp(appId);
+
+        return app.isSourceUnread();
+    }
+
     String readSource(AppVersion appVersion) {
         return new String(
             appFileStorage.readSource(Objects.requireNonNull(appVersion.getSourceFile())), StandardCharsets.UTF_8);
@@ -433,12 +440,20 @@ abstract class AbstractAppProjectIntTest {
         }
     }
 
+    void saveSource(long appId, String source) {
+        byteChefAppSourceFacade.saveSource(appId, source, getAcceptedSourceHash(appId));
+    }
+
     void saveUnacceptedNeeds(long appId, AppNeeds needs) {
         appDraftFacade.updateNeeds(appId, needs, NeedsAcceptance.LEAVE_UNACCEPTED);
     }
 
     static ByteArrayInputStream toInputStream(String content) {
         return new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    String unreadKey(long appId) {
+        return getContentKey(appId, State.SOURCE_UNREAD);
     }
 
     AppNeeds workflowNeeds(ProjectWorkflow projectWorkflow) {

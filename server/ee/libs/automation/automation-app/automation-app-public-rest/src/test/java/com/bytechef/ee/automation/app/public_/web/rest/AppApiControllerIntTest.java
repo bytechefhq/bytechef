@@ -124,6 +124,22 @@ class AppApiControllerIntTest {
     }
 
     @Test
+    void testPublishReviewShowsUnreadSourceWithoutAKey() throws Exception {
+        when(appPublishReviewFacade.review(5L)).thenReturn(
+            List.of(
+                new AppPublishReviewDTO(
+                    1L, "Sales", AppPublishReviewDTO.State.SOURCE_UNREAD, "Nobody has read the accepted source yet",
+                    "source", "needs", false, "app:1:unread:2")));
+
+        mockMvc.perform(get("/v1/projects/5/app-publish-review").header("X-Environment", "DEVELOPMENT"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].state").value("SOURCE_UNREAD"))
+            .andExpect(jsonPath("$[0].details").value("Nobody has read the accepted source yet"))
+            .andExpect(jsonPath("$[0].contentKey").doesNotExist())
+            .andExpect(content().string(not(containsString("unread:"))));
+    }
+
+    @Test
     void testGetProjectAppPublishReviewOutsideDevelopmentIs403() throws Exception {
         mockMvc.perform(get("/v1/projects/5/app-publish-review").header("X-Environment", "PRODUCTION"))
             .andExpect(status().isForbidden())
@@ -648,6 +664,7 @@ class AppApiControllerIntTest {
             Arguments.of(AppErrorType.APP_VERSION_NOT_FOUND, 404, "APP_VERSION_NOT_FOUND"),
             Arguments.of(AppErrorType.APP_DEPLOYMENT_NOT_FOUND, 404, "APP_DEPLOYMENT_NOT_FOUND"),
             Arguments.of(AppErrorType.APP_DRAFT_NOT_ACCEPTED, 409, "APP_DRAFT_NOT_ACCEPTED"),
+            Arguments.of(AppErrorType.APP_SOURCE_UNREAD, 409, "APP_SOURCE_UNREAD"),
             Arguments.of(AppErrorType.APP_VERSION_IN_USE, 409, "APP_VERSION_IN_USE"),
             Arguments.of(AppErrorType.APP_FILE_INVALID, 400, "APP_FILE_INVALID"),
             Arguments.of(AppErrorType.APP_DEPLOYMENT_TERMINAL, 409, "APP_DEPLOYMENT_TERMINAL"),

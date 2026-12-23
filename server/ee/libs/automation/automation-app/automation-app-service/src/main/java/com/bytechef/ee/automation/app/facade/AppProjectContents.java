@@ -22,6 +22,7 @@ import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppVersion;
+import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.ByteChefAppDraftFiles.StoredDraft;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
@@ -256,7 +257,7 @@ public class AppProjectContents {
         return appPublishReviews.review(project, appService.getProjectApps(projectId))
             .stream()
             .filter(appPublishReview -> appPublishReview.contentKey() != null)
-            .map(appPublishReview -> "App '%s': %s".formatted(appPublishReview.name(), appPublishReview.details()))
+            .map(AppProjectContents::toPublishBlocker)
             .toList();
     }
 
@@ -318,6 +319,13 @@ public class AppProjectContents {
         if (appListChanged) {
             projectService.updateLastModified(projectId);
         }
+    }
+
+    private static String toPublishBlocker(AppPublishReviewDTO appPublishReview) {
+        String publishBlocker = "App '%s': %s".formatted(appPublishReview.name(), appPublishReview.details());
+
+        return appPublishReview.state() == AppPublishReviewDTO.State.SOURCE_UNREAD
+            ? publishBlocker + ". " + AppPublishReviews.UNREAD_HINT : publishBlocker;
     }
 
     private static void checkKindUnchanged(App app, AppContent appContent) {

@@ -429,6 +429,15 @@ public class ProjectApiControllerIntTest {
     }
 
     @Test
+    public void testPublishProjectPassesTheAcknowledgedUnreadKeysApart() {
+        publishProject(
+            "{\"acknowledgedContentKeys\": [\"content key\"], \"acknowledgedUnreadKeys\": [\"unread key\"]}");
+
+        verify(projectFacade).publishProject(
+            1L, null, true, new ProjectPublishOptions(Set.of("content key"), Set.of("unread key")));
+    }
+
+    @Test
     public void testPublishProjectPassesTheAcknowledgedContentKeys() {
         publishProject("{\"description\": \"first\", \"acknowledgedContentKeys\": [\"first key\", \"second key\"]}");
         publishProject("{\"description\": \"second\"}");

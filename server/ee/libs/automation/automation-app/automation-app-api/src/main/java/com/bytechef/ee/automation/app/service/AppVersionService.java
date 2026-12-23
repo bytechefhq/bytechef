@@ -26,6 +26,8 @@ public interface AppVersionService {
 
     Optional<AppVersion> fetchAppVersion(long appId, int projectVersion);
 
+    Optional<AppVersion> fetchLatestAppVersion(long appId);
+
     AppVersion getAppVersion(long id);
 
     List<AppVersion> getAppVersions(long appId);

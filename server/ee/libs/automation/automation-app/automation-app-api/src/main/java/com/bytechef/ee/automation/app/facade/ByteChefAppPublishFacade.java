@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.ee.automation.app.dto.ByteChefAppPublishSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 
 /**
@@ -15,6 +16,8 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
  * @author Ivica Cardic
  */
 public interface ByteChefAppPublishFacade {
+
+    ByteChefAppPublishSourceDTO getPublishSource(long appId);
 
     ByteChefAppSourceDTO getPublishedSource(long appInstanceId);
 }
