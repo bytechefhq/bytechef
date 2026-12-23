@@ -1,7 +1,7 @@
 import {FieldType, PRODUCTION_ENVIRONMENT, toEnvironmentName} from '@/shared/constants';
 import {ApprovalForm} from '@/shared/middleware/platform/workflow/execution';
 import {useResumeJobMutation} from '@/shared/mutations/platform/resumeJobs.mutations';
-import {useGetApprovalFormQuery} from '@/shared/queries/platform/approvalForms.queries';
+import {isApprovalPauseDelayed, useGetApprovalFormQuery} from '@/shared/queries/platform/approvalForms.queries';
 import {encodeApprovalFiles, omitApprovalFiles} from '@/shared/util/approval-form-files';
 import {useEffect, useMemo, useState} from 'react';
 import {useForm} from 'react-hook-form';
@@ -67,6 +67,8 @@ export default function useApprovalForm(id: string | undefined, options?: UseApp
     const {
         data: fetchedDefinition,
         error,
+        failureCount,
+        failureReason,
         isLoading: loading,
     } = useGetApprovalFormQuery(id ?? '', options?.approvalForm ? false : undefined);
 
@@ -177,6 +179,7 @@ export default function useApprovalForm(id: string | undefined, options?: UseApp
         form,
         handleSubmit,
         loading,
+        pauseDelayed: loading && isApprovalPauseDelayed(failureCount, failureReason),
         submitError:
             fileError ?? (options?.submitOverride ? overrideError : (resumeJobMutation.error?.message ?? null)),
         submitted: options?.submitOverride ? overrideSubmitted : resumeJobMutation.isSuccess,
