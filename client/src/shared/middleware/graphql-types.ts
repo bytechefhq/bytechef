@@ -1665,6 +1665,7 @@ export type ByteChefAppPlanReview = {
   __typename?: 'ByteChefAppPlanReview';
   builtWorkflowKeys: Array<Scalars['String']['output']>;
   changes: Array<Scalars['String']['output']>;
+  planDeploymentOpen: Scalars['Boolean']['output'];
   problems: Array<Scalars['String']['output']>;
   projectName?: Maybe<Scalars['String']['output']>;
   tableNames: Scalars['Map']['output'];
