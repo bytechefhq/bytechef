@@ -61,6 +61,7 @@ public class ByteChefAppUiSourceTools {
     private static final String SOURCE_KEEPS_CHANGING_HINT =
         "Don't call getAppContext or saveAppSource again. Say in your answer that somebody else keeps changing the " +
             "source and that the change was not saved";
+    private static final String SOURCE_FILE_GONE_HINT = "Don't save again. Say that in your answer";
     private static final String STOP_HINT = "Don't save again. Say in your answer that a person has to accept it first";
 
     private final AppDraftFacade appDraftFacade;
@@ -82,8 +83,9 @@ public class ByteChefAppUiSourceTools {
             "columns the app may read and write and the parts of useTable it may use (operations), its workflows " +
             "with their input and output schemas, the current source and its hash (sourceSha256). A workflow with " +
             "the status PLANNED is not built and deployed yet, and one with the status UNAVAILABLE can't be found " +
-            "now: neither can be called. While workflowsDeployed is false, the app's new workflows are not deployed " +
-            "yet and calls to them fail. workflowsDeployed is null for an app without new workflows: then only the " +
+            "now: neither can be called. While workflowsDeployed is false, a new workflow of the app is not deployed " +
+            "yet and calls to it fail, or Development still runs an older version of it. workflowsDeployed is null for an app without new workflows: then only the "
+            +
             "status of each workflow counts. " +
             "A new app has no source: currentSource and sourceSha256 are null.")
     public AppContext getAppContext(ToolContext toolContext) {
@@ -230,6 +232,10 @@ public class ByteChefAppUiSourceTools {
             return withHint(
                 exception, run.canReadContextAgain() ? READ_AGAIN_HINT : SOURCE_KEEPS_CHANGING_HINT,
                 AppErrorType.SOURCE_CHANGED);
+        }
+
+        if (isAppError(exception, AppErrorType.SOURCE_FILE_NOT_FOUND)) {
+            return withHint(exception, SOURCE_FILE_GONE_HINT, AppErrorType.SOURCE_FILE_NOT_FOUND);
         }
 
         if (isAppError(exception, AppErrorType.SOURCE_NOT_ACCEPTED)) {

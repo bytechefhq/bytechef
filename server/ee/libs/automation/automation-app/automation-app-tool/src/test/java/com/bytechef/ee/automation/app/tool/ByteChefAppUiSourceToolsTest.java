@@ -287,6 +287,15 @@ class ByteChefAppUiSourceToolsTest {
     }
 
     @Test
+    void testADeletedSourceFileTellsTheSpecialistToStop() {
+        failSave("The source file of app 5 was deleted, so nothing was saved", AppErrorType.SOURCE_FILE_NOT_FOUND);
+
+        assertThatThrownBy(() -> byteChefAppUiSourceTools.saveAppSource(SOURCE, SHA_256, newToolContext()))
+            .hasMessageContaining("was deleted")
+            .hasMessageContaining("Don't save again");
+    }
+
+    @Test
     void testATooLargeSourceKeepsItsMessage() {
         failSave("The source is larger than 262144 bytes", AppErrorType.SOURCE_TOO_LARGE);
 

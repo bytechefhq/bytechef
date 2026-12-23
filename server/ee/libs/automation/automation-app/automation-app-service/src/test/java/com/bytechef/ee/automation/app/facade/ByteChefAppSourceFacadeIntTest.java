@@ -79,9 +79,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -670,8 +670,9 @@ class ByteChefAppSourceFacadeIntTest {
             Future<?> draftFuture = executorService.submit(
                 () -> byteChefAppSourceFacade.setDraft(appId, assetFileId));
 
-            assertThatThrownBy(() -> draftFuture.get(500, TimeUnit.MILLISECONDS))
-                .isInstanceOf(TimeoutException.class);
+            awaitWaitingLock();
+
+            assertThat(draftFuture).isNotDone();
 
             commitLatch.countDown();
 
@@ -778,8 +779,9 @@ class ByteChefAppSourceFacadeIntTest {
             Future<String> publicLinkFuture = executorService.submit(
                 () -> assetFileFacade.enablePublicLink(assetFileId));
 
-            assertThatThrownBy(() -> publicLinkFuture.get(500, TimeUnit.MILLISECONDS))
-                .isInstanceOf(TimeoutException.class);
+            awaitWaitingLock();
+
+            assertThat(publicLinkFuture).isNotDone();
 
             commitLatch.countDown();
 
@@ -1112,7 +1114,7 @@ class ByteChefAppSourceFacadeIntTest {
 
         assertErrorType(
             () -> runWhileUncommitted(() -> assetFileFacade.delete(assetFileId), () -> save("B")),
-            AppErrorType.SOURCE_CHANGED);
+            AppErrorType.SOURCE_FILE_NOT_FOUND);
 
         assertThat(getSourceAssetFileId()).isNull();
         assertThat(getAcceptedSourceHash()).isEqualTo(sha256("A"));
@@ -1657,6 +1659,18 @@ class ByteChefAppSourceFacadeIntTest {
         return assetFile.getName();
     }
 
+    private void awaitWaitingLock() {
+        Awaitility.await()
+            .atMost(10, TimeUnit.SECONDS)
+            .until(this::isLockWaitedFor);
+    }
+
+    private boolean isLockWaitedFor() {
+        Integer count = jdbcTemplate.queryForObject("SELECT count(*) FROM pg_locks WHERE NOT granted", Integer.class);
+
+        return Objects.requireNonNull(count) > 0;
+    }
+
     private void runWhileUncommitted(Runnable runnable, Runnable waitingRunnable) throws Throwable {
         TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
 
@@ -1666,7 +1680,9 @@ class ByteChefAppSourceFacadeIntTest {
 
                 Future<?> future = executorService.submit(waitingRunnable);
 
-                assertThatThrownBy(() -> future.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+                awaitWaitingLock();
+
+                assertThat(future).isNotDone();
 
                 return future;
             });
