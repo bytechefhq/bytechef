@@ -23,6 +23,7 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESUME_ID;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.APP_SECRET;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.BODY;
@@ -64,10 +65,18 @@ public class WhatsAppApprovalChannel {
             .object(() -> WhatsAppApprovalChannel::perform);
 
     private static final int MAX_BUTTONS_DESCRIPTION_LENGTH = 800;
+    private static final int MIN_BUTTONS_DESCRIPTION_LENGTH = 100;
     private static final int MAX_DESCRIPTION_LENGTH = 3_000;
+    private static final String PLACE = "WHATSAPP";
 
     private static Object perform(
         Parameters inputParameters, Parameters connectionParameters, String formUrl, ClusterElementContext context) {
+
+        boolean respondentsRestricted = ApprovalMessageUtils.isRestricted(inputParameters);
+        boolean placeListed = ApprovalMessageUtils.isPlaceListed(inputParameters, PLACE);
+
+        ApprovalMessageUtils.checkRespondents(
+            respondentsRestricted && placeListed, connectionParameters.getString(APP_SECRET), "the App secret");
 
         List<Map<String, ?>> inputs = inputParameters.getList(INPUTS, new TypeReference<>() {}, List.of());
 
@@ -75,11 +84,13 @@ public class WhatsAppApprovalChannel {
 
         String resumeId = inputParameters.getString(RESUME_ID);
 
-        boolean inPlace = appSecret != null && !appSecret.isBlank() && resumeId != null && !resumeId.isBlank();
+        boolean inPlace = appSecret != null && !appSecret.isBlank() && resumeId != null && !resumeId.isBlank() &&
+            (!respondentsRestricted || placeListed);
 
         Body body;
 
-        if (inputs.isEmpty() && inPlace && formUrl != null && !formUrl.isBlank()) {
+        if (inputs.isEmpty() && !ApprovalChannelFunction.isAnswerRequest(inputParameters.getString(REQUEST_KIND))
+            && inPlace && formUrl != null && !formUrl.isBlank()) {
             body = Body.of(
                 MESSAGING_PRODUCT, "whatsapp",
                 RECIPIENT_TYPE, "individual",
@@ -87,12 +98,14 @@ public class WhatsAppApprovalChannel {
                 TYPE, "interactive",
                 "interactive", Map.of(
                     TYPE, "button",
-                    BODY, Map.of(TEXT, buildSummaryText(inputParameters, formUrl, MAX_BUTTONS_DESCRIPTION_LENGTH)),
+                    BODY, Map.of(TEXT, buildButtonsText(inputParameters, formUrl, respondentsRestricted)),
                     "action", Map.of(
                         "buttons", List.of(
                             replyButton("a:" + resumeId, "Approve"),
                             replyButton("d:" + resumeId, "Discard")))));
         } else {
+            ApprovalMessageUtils.checkLinkOnly(inputParameters, PLACE, "WhatsApp");
+
             body = Body.of(
                 MESSAGING_PRODUCT, "whatsapp",
                 RECIPIENT_TYPE, "individual",
@@ -111,6 +124,21 @@ public class WhatsAppApprovalChannel {
 
     private static Map<String, Object> replyButton(String id, String title) {
         return Map.of(TYPE, "reply", "reply", Map.of("id", id, "title", title));
+    }
+
+    private static String buildButtonsText(
+        Parameters inputParameters, String formUrl, boolean respondentsRestricted) {
+
+        if (!respondentsRestricted) {
+            return buildSummaryText(inputParameters, formUrl, MAX_BUTTONS_DESCRIPTION_LENGTH);
+        }
+
+        String pageLink = "\nAnswer on a page instead: " + formUrl;
+
+        int maxDescriptionLength = Math.max(
+            MIN_BUTTONS_DESCRIPTION_LENGTH, MAX_BUTTONS_DESCRIPTION_LENGTH - pageLink.length());
+
+        return buildSummaryText(inputParameters, formUrl, maxDescriptionLength) + pageLink;
     }
 
     private static String buildSummaryText(Parameters inputParameters, String formUrl, int maxDescriptionLength) {
@@ -153,8 +181,12 @@ public class WhatsAppApprovalChannel {
             buildSummaryText(inputParameters, formUrl, MAX_DESCRIPTION_LENGTH));
 
         if (formUrl == null || formUrl.isBlank()) {
-            builder.append("\nThe approval form link is unavailable because no public URL is configured.");
-        } else if (inputs.isEmpty()) {
+            builder.append("\n")
+                .append(ApprovalMessageUtils.unavailableLinkText(inputParameters.getString(REQUEST_KIND)));
+        } else if (ApprovalChannelFunction.isAnswerRequest(inputParameters.getString(REQUEST_KIND))) {
+            builder.append("\nAnswer: ")
+                .append(formUrl);
+        } else if (inputs.isEmpty() && !ApprovalMessageUtils.isRestricted(inputParameters)) {
             builder.append("\nApprove: ")
                 .append(formUrl)
                 .append("?approved=true")
