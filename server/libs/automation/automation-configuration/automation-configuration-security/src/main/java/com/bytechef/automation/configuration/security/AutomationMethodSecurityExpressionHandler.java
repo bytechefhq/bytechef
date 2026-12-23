@@ -31,6 +31,7 @@ import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.MethodResolver;
 import org.springframework.expression.spel.support.StandardEvaluationContext;
+import org.springframework.expression.spel.support.StandardTypeLocator;
 import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
 import org.springframework.security.core.Authentication;
 import org.springframework.util.ClassUtils;
@@ -84,6 +85,9 @@ public class AutomationMethodSecurityExpressionHandler extends DefaultMethodSecu
         methodResolvers.addAll(contributorMethodResolversSupplier.obtain());
 
         context.setMethodResolvers(methodResolvers);
+
+        context.setTypeLocator(
+            new StandardTypeLocator(AutomationMethodSecurityExpressionHandler.class.getClassLoader()));
 
         return context;
     }

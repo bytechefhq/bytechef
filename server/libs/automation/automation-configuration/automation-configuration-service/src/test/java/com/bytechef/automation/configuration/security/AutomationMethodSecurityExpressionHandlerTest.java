@@ -72,6 +72,26 @@ class AutomationMethodSecurityExpressionHandlerTest {
     }
 
     @Test
+    void testResolvesTypeOnThreadWithForeignContextClassLoader() {
+        Thread thread = Thread.currentThread();
+
+        ClassLoader contextClassLoader = thread.getContextClassLoader();
+
+        thread.setContextClassLoader(ClassLoader.getPlatformClassLoader());
+
+        try {
+            EvaluationContext evaluationContext = createEvaluationContext(new FirstContributor());
+
+            assertThat(
+                evaluate(
+                    "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT.ordinal() == 0",
+                    evaluationContext)).isTrue();
+        } finally {
+            thread.setContextClassLoader(contextClassLoader);
+        }
+    }
+
+    @Test
     void testRejectsContributorThatRedefinesRootMethod() {
         assertThatThrownBy(() -> createEvaluationContext(new TenantAdminContributor()))
             .isInstanceOf(IllegalStateException.class)
