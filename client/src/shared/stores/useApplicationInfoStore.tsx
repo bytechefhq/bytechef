@@ -84,6 +84,12 @@ export interface ApplicationInfoI {
     socialLogin: {
         enabled: boolean;
     };
+    tenant: {
+        deletion: {
+            enabled: boolean;
+            gracePeriodSeconds: number;
+        };
+    };
     templatesSubmissionForm: {
         projects: string | undefined;
         workflows: string | undefined;
@@ -199,6 +205,12 @@ export const applicationInfoStore = createStore<ApplicationInfoI>()(
                             enabled: json.socialLogin?.enabled === 'true',
                         },
                         templatesSubmissionForm: json.templatesSubmissionForm,
+                        tenant: {
+                            deletion: {
+                                enabled: json.tenant?.deletion?.enabled === 'true',
+                                gracePeriodSeconds: Number(json.tenant?.deletion?.gracePeriodSeconds) || 0,
+                            },
+                        },
                         userGuiding: {
                             containerId: json.userGuiding?.containerId,
                             enabled: json.userGuiding?.enabled === 'true',
@@ -305,6 +317,12 @@ export const applicationInfoStore = createStore<ApplicationInfoI>()(
                 templatesSubmissionForm: {
                     projects: undefined,
                     workflows: undefined,
+                },
+                tenant: {
+                    deletion: {
+                        enabled: false,
+                        gracePeriodSeconds: 0,
+                    },
                 },
                 userGuiding: {
                     containerId: undefined,
