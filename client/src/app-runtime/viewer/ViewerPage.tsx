@@ -121,12 +121,16 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             }
 
             if (hasUncleanEnd) {
+                const previewRun = previewReports?.open(app.sha256);
+
+                previewRun?.reportAsking();
+
                 setState({app, endMemory, type: 'asking'});
             } else {
                 await start(app, request);
             }
         });
-    }, [attempt, instanceId, mode, start]);
+    }, [attempt, instanceId, mode, previewReports, start]);
 
     const confirm = useCallback(() => {
         if (state.type !== 'asking') {

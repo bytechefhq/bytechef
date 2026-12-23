@@ -16,7 +16,7 @@ export interface PreviewErrorI {
 export interface PreviewReportI {
     errors: PreviewErrorI[];
     sha256: string;
-    state: 'ENDED' | 'FAILED' | 'RUNNING';
+    state: 'ASKING' | 'ENDED' | 'FAILED' | 'RUNNING';
 }
 
 export interface PreviewReportsI {
@@ -25,6 +25,7 @@ export interface PreviewReportsI {
 }
 
 export interface PreviewRunI {
+    reportAsking: () => void;
     reportCallError: (error: Error) => void;
     reportCompileError: (compileError: CompileErrorI) => void;
     reportEnd: (end: AppEndI) => void;
@@ -130,6 +131,11 @@ export function createPreviewReports(instanceId: string): PreviewReportsI {
         };
 
         const run: PreviewRunI = {
+            reportAsking: () => {
+                if (!report) {
+                    update('ASKING');
+                }
+            },
             reportCallError: (error) => {
                 if (!(error instanceof SessionEndedError) && !(error instanceof UnreachableError)) {
                     fail({
@@ -188,6 +194,10 @@ async function postReport(instanceId: string, report: PreviewReportI) {
             method: 'POST',
             signal: abortController.signal,
         });
+
+        if (status >= 400) {
+            console.warn(`The server refused a report of the preview with status ${status}.`);
+        }
 
         return status < 500;
     } catch {
