@@ -102,6 +102,33 @@ class ByteChefAppWorkflowDeployer {
         this.workflowService = workflowService;
     }
 
+    boolean areWorkflowsDeployed(App app, AppInstance preview) {
+        Long projectDeploymentId = preview.getWorkflowProjectDeploymentId();
+
+        if (projectDeploymentId == null) {
+            return false;
+        }
+
+        Optional<ProjectDeployment> projectDeployment = projectDeploymentService
+            .fetchProjectDeployment(projectDeploymentId)
+            .filter(ProjectDeployment::isEnabled);
+
+        if (projectDeployment.isEmpty()) {
+            return false;
+        }
+
+        for (String workflowUuid : getNeededWorkflowUuids(app, projectService.getProject(app.getProjectId()))) {
+            Optional<ProjectDeploymentWorkflow> projectDeploymentWorkflow = fetchEnabledProjectDeploymentWorkflow(
+                projectDeploymentId, workflowUuid);
+
+            if (projectDeploymentWorkflow.isEmpty()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     WorkflowDeployment deploy(
         App app, AppInstance preview, @Nullable AppBuilderPlan appBuilderPlan, Set<String> plannedWorkflowUuids) {
 
@@ -169,6 +196,15 @@ class ByteChefAppWorkflowDeployer {
         return new WorkflowDeployment(Outcome.DEPLOYED, null, projectDeploymentId, true);
     }
 
+    private Optional<ProjectDeploymentWorkflow> fetchEnabledProjectDeploymentWorkflow(
+        long projectDeploymentId, String workflowUuid) {
+
+        return projectWorkflowService.fetchProjectWorkflowWorkflowId(projectDeploymentId, workflowUuid)
+            .flatMap(workflowId -> projectDeploymentWorkflowService.fetchProjectDeploymentWorkflow(
+                projectDeploymentId, workflowId))
+            .filter(ProjectDeploymentWorkflow::isEnabled);
+    }
+
     private List<String> getApprovalReasons(
         App app, @Nullable AppBuilderPlan appBuilderPlan, Set<String> otherContents) {
 
@@ -176,7 +212,7 @@ class ByteChefAppWorkflowDeployer {
 
         if (appBuilderPlan == null || !appBuilderPlan.isProjectCreated()) {
             reasons.add("the project existed before the plan");
-        } else if (appBuilderPlan.isWorkflowsDeployed()) {
+        } else if (appBuilderPlan.isPlanDeploymentDone()) {
             reasons.add("the one deployment that the plan covers is already done");
         }
 
@@ -404,13 +440,10 @@ class ByteChefAppWorkflowDeployer {
         long projectDeploymentId, Set<String> neededWorkflowUuids, Map<String, String> draftDefinitions) {
 
         for (String workflowUuid : neededWorkflowUuids) {
-            Optional<Workflow> deployedWorkflow = projectWorkflowService
-                .fetchProjectWorkflowWorkflowId(projectDeploymentId, workflowUuid)
-                .flatMap(workflowId -> projectDeploymentWorkflowService.fetchProjectDeploymentWorkflow(
-                    projectDeploymentId, workflowId))
-                .filter(ProjectDeploymentWorkflow::isEnabled)
-                .map(ProjectDeploymentWorkflow::getWorkflowId)
-                .map(workflowService::getWorkflow);
+            Optional<Workflow> deployedWorkflow = fetchEnabledProjectDeploymentWorkflow(
+                projectDeploymentId, workflowUuid)
+                    .map(ProjectDeploymentWorkflow::getWorkflowId)
+                    .map(workflowService::getWorkflow);
 
             if (deployedWorkflow.isEmpty()) {
                 return false;

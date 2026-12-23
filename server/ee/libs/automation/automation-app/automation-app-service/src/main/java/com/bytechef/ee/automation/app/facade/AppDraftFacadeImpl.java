@@ -278,9 +278,12 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
     private App saveNeeds(long appId, AppNeeds needs, NeedsAcceptance needsAcceptance) {
         App app = lockAppInDraft(appId);
 
-        App updatedApp = appService.updateNeeds(appId, appNeedNormalizer.normalize(app, needs));
+        AppNeeds normalizedNeeds = needsAcceptance == NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS
+            ? appNeedNormalizer.normalizeKeepingRemovedWorkflows(app, needs) : appNeedNormalizer.normalize(app, needs);
 
-        boolean accepted = needsAcceptance == NeedsAcceptance.ACCEPT;
+        App updatedApp = appService.updateNeeds(appId, normalizedNeeds);
+
+        boolean accepted = needsAcceptance != NeedsAcceptance.LEAVE_UNACCEPTED;
 
         if (accepted) {
             updatedApp = appService.acceptNeeds(appId);

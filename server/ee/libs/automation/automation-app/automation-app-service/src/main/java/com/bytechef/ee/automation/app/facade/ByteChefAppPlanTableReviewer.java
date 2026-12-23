@@ -84,7 +84,7 @@ final class ByteChefAppPlanTableReviewer {
         this.workflowService = workflowService;
     }
 
-    void review(
+    Map<String, TableNeed> review(
         AppInstance appInstance, ByteChefAppCurrentPlan currentPlan, List<PlannedTable> tables,
         Map<String, String> tableNames, Map<String, List<String>> triggeredWorkflowNames, List<String> problems) {
 
@@ -94,7 +94,7 @@ final class ByteChefAppPlanTableReviewer {
         if (tables.size() > Math.max(MAX_TABLES, currentTables.size())) {
             problems.add("The plan can have at most %s data tables".formatted(MAX_TABLES));
 
-            return;
+            return Map.of();
         }
 
         reviewCreatePermission(appInstance.getWorkspaceId(), tables, problems);
@@ -153,6 +153,8 @@ final class ByteChefAppPlanTableReviewer {
                 }
             }
         }
+
+        return tableNeeds;
     }
 
     private static boolean checkNewTableName(

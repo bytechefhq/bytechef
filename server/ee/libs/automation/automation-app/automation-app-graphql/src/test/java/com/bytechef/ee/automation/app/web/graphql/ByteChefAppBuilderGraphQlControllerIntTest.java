@@ -99,9 +99,11 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
         "workflows", List.of(Map.of("key", "notify", "purpose", "Tells the manager")));
 
     private static final String REVIEW_DOCUMENT = """
-        query($workspaceId: ID!, $appId: ID, $plan: Map!) {
-            byteChefAppPlanReview(workspaceId: $workspaceId, appId: $appId, plan: $plan) {
-                problems projectName tableNames workflowNames triggeredWorkflowNames removals
+        query($workspaceId: ID!, $appId: ID, $plan: Map!, $expectedPlanSha256: String) {
+            byteChefAppPlanReview(
+                workspaceId: $workspaceId, appId: $appId, plan: $plan, expectedPlanSha256: $expectedPlanSha256
+            ) {
+                problems projectName tableNames workflowNames triggeredWorkflowNames changes
             }
         }""";
 
@@ -119,7 +121,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     private static final String STATE_DOCUMENT = """
         query($appId: ID!) {
             byteChefAppBuilderState(appId: $appId) {
-                appId previewInstanceId projectId name plan pendingWorkflowKeys
+                appId previewInstanceId projectId name plan planSha256 pendingWorkflowKeys
                 tables {
                     key tableName columns { name type } operations ownerColumn writableColumns serverSetColumns
                 }
@@ -205,7 +207,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             .containsEntry("tableNames", Map.of("requests", "requests"))
             .containsEntry("workflowNames", Map.of("notify", "Notify"))
             .containsEntry("triggeredWorkflowNames", Map.of("requests", List.of("Audit")))
-            .containsEntry("removals", List.of());
+            .containsEntry("changes", List.of());
 
         verify(getTarget(byteChefAppBuilderFacade)).reviewNewPlan(WORKSPACE_A, PLAN);
     }
@@ -216,18 +218,19 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             List.of(), "Equipment", Map.of(), Map.of(), Map.of(), List.of("The app loses its description"));
 
         doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
-            .reviewChangedPlan(anyLong(), anyLong(), any());
+            .reviewChangedPlan(anyLong(), anyLong(), any(), any());
 
         Map<String, Object> data = execute(
-            REVIEW_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "appId", APP, "plan", PLAN_INPUT))
+            REVIEW_DOCUMENT,
+            Map.of("workspaceId", WORKSPACE_A, "appId", APP, "plan", PLAN_INPUT, "expectedPlanSha256", "plan-hash"))
                 .path("byteChefAppPlanReview")
                 .entity(MAP_TYPE)
                 .get();
 
         assertThat(data).containsEntry("projectName", "Equipment")
-            .containsEntry("removals", List.of("The app loses its description"));
+            .containsEntry("changes", List.of("The app loses its description"));
 
-        verify(getTarget(byteChefAppBuilderFacade)).reviewChangedPlan(WORKSPACE_A, APP, PLAN);
+        verify(getTarget(byteChefAppBuilderFacade)).reviewChangedPlan(WORKSPACE_A, APP, PLAN, "plan-hash");
         verify(getTarget(byteChefAppBuilderFacade), never()).reviewNewPlan(anyLong(), any());
     }
 
@@ -313,7 +316,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     void testBuilderState() {
         doReturn(
             new ByteChefAppBuilderStateDTO(
-                APP, 30L, PROJECT, "Requests", PLAN, List.of("notify"),
+                APP, 30L, PROJECT, "Requests", PLAN, "plan-hash", List.of("notify"),
                 List.of(
                     new NeededTable(
                         "requests", "requests", Map.of("title", ColumnType.STRING), Set.of(AppDataTableOperation.READ),
@@ -330,6 +333,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             .containsEntry("previewInstanceId", "30")
             .containsEntry("projectId", String.valueOf(PROJECT))
             .containsEntry("name", "Requests")
+            .containsEntry("planSha256", "plan-hash")
             .containsEntry("pendingWorkflowKeys", List.of("notify"))
             .containsEntry(
                 "tables",
@@ -405,7 +409,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
         authenticate(login);
 
         assertRefused(REVIEW_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "plan", PLAN_INPUT));
-        assertRefused(REVIEW_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "appId", APP, "plan", PLAN_INPUT));
+        assertRefused(REVIEW_DOCUMENT,
+            Map.of("workspaceId", WORKSPACE_A, "appId", APP, "plan", PLAN_INPUT, "expectedPlanSha256", "plan-hash"));
         assertRefused(PUBLISH_SOURCE_DOCUMENT, Map.of("appId", APP));
         assertRefused(STATE_DOCUMENT, Map.of("appId", APP));
         assertRefused("query { byteChefApps(workspaceId: \"1\") { appId } }", Map.of());

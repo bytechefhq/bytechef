@@ -49,6 +49,7 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppBuilderPlan;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
@@ -117,16 +118,22 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.ToLongFunction;
+import java.util.stream.Collectors;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -734,20 +741,19 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         long otherAppId = createApp("Other", AppKind.BYTECHEF);
 
-        ByteChefAppPlanReviewDTO review = byteChefAppBuilderFacade.reviewChangedPlan(
-            workspaceId, state.appId(), newPlan(null, List.of(newRequestsTable()), List.of()));
+        ByteChefAppPlanReviewDTO review =
+            reviewChangedPlan(state.appId(), newPlan(null, List.of(newRequestsTable()), List.of()));
 
         assertThat(review.problems()).isEmpty();
         assertThat(review.projectName()).isEqualTo("Billing");
 
         assertThat(
-            byteChefAppBuilderFacade.reviewChangedPlan(
-                workspaceId, state.appId(), newPlan(createProject("Warehouse"), List.of(), List.of()))
+            reviewChangedPlan(state.appId(), newPlan(createProject("Warehouse"), List.of(), List.of()))
                 .problems()).singleElement()
                     .asString()
                     .contains("project " + projectId);
         assertThat(
-            byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, state.appId(), newPlan("Other", null))
+            reviewChangedPlan(state.appId(), newPlan("Other", null))
                 .problems()).singleElement()
                     .asString()
                     .contains("'Other'", "app " + otherAppId);
@@ -755,10 +761,12 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         long standaloneAppId = createStandaloneApp("Portal");
 
         assertErrorType(
-            () -> byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, standaloneAppId, newPlan()),
+            () -> byteChefAppBuilderFacade.reviewChangedPlan(
+                workspaceId, standaloneAppId, newPlan(), state.planSha256()),
             AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
         assertErrorType(
-            () -> byteChefAppBuilderFacade.reviewChangedPlan(createWorkspace(), state.appId(), newPlan()),
+            () -> byteChefAppBuilderFacade.reviewChangedPlan(
+                createWorkspace(), state.appId(), newPlan(), state.planSha256()),
             AppErrorType.APP_NOT_FOUND);
         assertErrorType(
             () -> byteChefAppBuilderFacade.getState(standaloneAppId), AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
@@ -852,12 +860,17 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         assertThatThrownBy(() -> byteChefAppBuilderFacade.getState(state.appId()))
             .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, state.appId(), plan))
-            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(
+            () -> byteChefAppBuilderFacade.reviewChangedPlan(
+                workspaceId, state.appId(), plan, state.planSha256()))
+
+                    .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of()))
             .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> byteChefAppBuilderFacade.updatePlan(state.appId(), plan))
-            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(
+            () -> byteChefAppBuilderFacade.updatePlan(state.appId(), plan, state.planSha256()))
+
+                .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
@@ -1058,7 +1071,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
                 Outcome.DEPLOYMENT_NEEDS_APPROVAL, "'Approve'", "slack", "slack_1", "createProjectDeployment");
             assertThat(getCount("project_deployment")).isZero();
             assertThat(getPublishedVersionCount(state.projectId())).isEqualTo(1);
-            assertThat(getAppBuilderPlan(state.appId()).isWorkflowsDeployed()).isFalse();
+            assertThat(getAppBuilderPlan(state.appId()).isPlanDeploymentDone()).isFalse();
         }
 
         long projectDeploymentId = deployVersion(state.projectId(), 1);
@@ -1171,7 +1184,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             Outcome.DEPLOYMENT_NEEDS_APPROVAL, "'Approve'", "'everyMinute'", "createProjectDeployment");
         assertThat(getPublishedVersionCount(state.projectId())).isEqualTo(1);
         assertThat(getCount("project_deployment")).isZero();
-        assertThat(getAppBuilderPlan(state.appId()).isWorkflowsDeployed()).isFalse();
+        assertThat(getAppBuilderPlan(state.appId()).isPlanDeploymentDone()).isFalse();
         verify(triggerLifecycleFacade, never())
             .executeTriggerEnable(any(), any(), any(), any(), any(), any(), anyLong());
     }
@@ -1339,7 +1352,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertDeployRefused(state.appId(), Map.of(), "'approve'");
         assertDeployRefused(state.appId(), Map.of("approve", rebuiltUuid), "'approve'");
 
-        byteChefAppBuilderFacade.updatePlan(
+        updatePlan(
             state.appId(),
             newPlan(
                 null, List.of(),
@@ -1433,7 +1446,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         Set<AppDataTableOperation> operations = Set.of(
             AppDataTableOperation.READ, AppDataTableOperation.CREATE, AppDataTableOperation.UPDATE);
 
-        ByteChefAppBuilderStateDTO changedState = byteChefAppBuilderFacade.updatePlan(
+        ByteChefAppBuilderStateDTO changedState = updatePlan(
             state.appId(),
             new ByteChefAppPlanDTO(
                 "Equipment", null, null, List.of("My requests", "Offices"),
@@ -1484,7 +1497,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         long secondProjectDeploymentId = deployProject(deployedWorkflow.projectId());
 
-        ByteChefAppBuilderStateDTO changedState = byteChefAppBuilderFacade.updatePlan(
+        ByteChefAppBuilderStateDTO changedState = updatePlan(
             state.appId(),
             newPlan(
                 null, List.of(newExistingTable(secondId, List.of("item"), READ)),
@@ -1524,6 +1537,208 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         assertThat(byteChefAppBuilderFacade.getState(studioApp.appId())
             .workflowsDeployed()).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void testUnchangedPlanChangesNothing(UnchangedApp unchangedApp) {
+        assertUnchangedPlanChangesNothing(unchangedApp.create(this));
+    }
+
+    @Test
+    void testPlanThatStartedFromAnOlderOneIsRefused() {
+        ByteChefAppBuilderStateDTO state = createAppWithOpenRequests();
+
+        ByteChefAppPlanDTO plan = withScreens(state.plan(), List.of("All requests"));
+
+        assertThat(state.planSha256()).matches("[0-9a-f]{64}");
+        assertThat(
+            byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, state.appId(), plan, state.planSha256())
+                .problems()).isEmpty();
+
+        restrictRequests(state.appId());
+
+        ByteChefAppPlanReviewDTO review = byteChefAppBuilderFacade.reviewChangedPlan(
+            workspaceId, state.appId(), plan, state.planSha256());
+
+        assertThat(review.problems()).singleElement()
+            .asString()
+            .contains("The app was changed since its plan was read", "getByteChefApp");
+        assertThat(review.changes()).isEmpty();
+
+        assertPlanChanged(() -> byteChefAppBuilderFacade.updatePlan(state.appId(), plan, state.planSha256()));
+
+        ByteChefAppBuilderStateDTO changedState = byteChefAppBuilderFacade.getState(state.appId());
+
+        assertThat(getAcceptedTableNeed(state.appId()).ownerColumn()).isEqualTo("requester");
+        assertThat(changedState.plan()
+            .screens()).containsExactly("My requests");
+        assertThat(changedState.planSha256()).isNotEqualTo(state.planSha256());
+
+        byteChefAppBuilderFacade.updatePlan(
+            state.appId(), withScreens(changedState.plan(), List.of("All requests")), changedState.planSha256());
+
+        assertThat(getAcceptedTableNeed(state.appId()).ownerColumn()).isEqualTo("requester");
+    }
+
+    @Test
+    void testEveryFieldOfThePlanChangesItsHash() {
+        ByteChefAppBuilderStateDTO state = createAppWithOpenRequests();
+
+        Set<String> hashes = new HashSet<>();
+
+        hashes.add(state.planSha256());
+        hashes.add(updatePlan(state.appId(), withScreens(state.plan(), List.of("All requests"))).planSha256());
+
+        appFacade.updateApp(state.appId(), "Renamed", null, null, null);
+
+        hashes.add(
+            byteChefAppBuilderFacade.getState(state.appId())
+                .planSha256());
+
+        appFacade.updateApp(state.appId(), null, "Changed by a person", null, null);
+
+        hashes.add(
+            byteChefAppBuilderFacade.getState(state.appId())
+                .planSha256());
+
+        restrictRequests(state.appId());
+
+        ByteChefAppBuilderStateDTO restrictedState = byteChefAppBuilderFacade.getState(state.appId());
+
+        hashes.add(restrictedState.planSha256());
+        hashes.add(
+            updatePlan(
+                state.appId(),
+                new ByteChefAppPlanDTO(
+                    "Renamed", "Changed by a person", null, List.of("All requests"), restrictedState.plan()
+                        .tables(),
+                    List.of(newWorkflow("approve")))).planSha256());
+
+        assertThat(hashes).hasSize(6);
+    }
+
+    @Test
+    void testPlanWithoutTheHashOfTheReadPlanIsRefused() {
+        ByteChefAppBuilderStateDTO state = createAppWithOpenRequests();
+
+        for (String expectedPlanSha256 : Arrays.asList(null, " ")) {
+            assertErrorType(
+                () -> byteChefAppBuilderFacade.updatePlan(state.appId(), state.plan(), expectedPlanSha256),
+                AppErrorType.APP_PLAN_INVALID);
+            assertErrorType(
+                () -> byteChefAppBuilderFacade.reviewChangedPlan(
+                    workspaceId, state.appId(), state.plan(), expectedPlanSha256),
+                AppErrorType.APP_PLAN_INVALID);
+        }
+    }
+
+    @Test
+    void testPlanThatWaitsForAChangeInStudioIsRefused() throws Exception {
+        ByteChefAppBuilderStateDTO state = createAppWithOpenRequests();
+
+        ByteChefAppPlanDTO plan = withScreens(state.plan(), List.of("All requests"));
+
+        runWhileWaiting(
+            () -> restrictRequests(state.appId()),
+            () -> assertPlanChanged(
+                () -> byteChefAppBuilderFacade.updatePlan(state.appId(), plan, state.planSha256())),
+            () -> {});
+
+        assertThat(getAcceptedTableNeed(state.appId()).ownerColumn()).isEqualTo("requester");
+    }
+
+    @Test
+    void testChangeInStudioWaitsUntilThePlanIsWritten() throws Exception {
+        ByteChefAppBuilderStateDTO state = createAppWithOpenRequests();
+
+        ByteChefAppPlanDTO plan = withScreens(state.plan(), List.of("All requests"));
+
+        runWithAWaitingTransaction(
+            pausingAnswer -> doAnswer(pausingAnswer).when(appBuilderPlanService)
+                .save(any()),
+            () -> byteChefAppBuilderFacade.updatePlan(state.appId(), plan, state.planSha256()),
+            () -> restrictRequests(state.appId()));
+
+        assertThat(getAcceptedTableNeed(state.appId()).ownerColumn()).isEqualTo("requester");
+        assertThat(byteChefAppBuilderFacade.getState(state.appId())
+            .plan()
+            .screens()).containsExactly("All requests");
+    }
+
+    @Test
+    void testDeletedDeploymentIsMissingAndBlocksNoChange() {
+        assertUnavailableWorkflowBlocksNoChange(
+            studioApp -> projectDeploymentFacade.deleteProjectDeployment(
+                studioApp.deployedWorkflow()
+                    .projectDeploymentId()),
+            "workflow notify");
+    }
+
+    @Test
+    void testDeploymentThatNoLongerRunsTheWorkflowIsMissingAndBlocksNoChange() {
+        assertUnavailableWorkflowBlocksNoChange(
+            studioApp -> jdbcTemplate.update(
+                "DELETE FROM project_workflow WHERE project_id = ?", studioApp.deployedWorkflow()
+                    .projectId()),
+            "workflow notify");
+    }
+
+    @Test
+    void testDeletedWorkflowOfTheProjectIsMissingAndBlocksNoChange() {
+        assertUnavailableWorkflowBlocksNoChange(
+            studioApp -> deleteWorkflow(projectId, studioApp.workflowUuid()), "workflow approve");
+    }
+
+    @Test
+    void testSwitchedOffDeploymentIsNotMissing() {
+        StudioApp studioApp = createStudioApp();
+
+        switchOffDeployment(studioApp);
+
+        assertThat(byteChefAppBuilderFacade.getState(studioApp.appId())
+            .missingNeeds()).isEmpty();
+    }
+
+    @Test
+    void testDeletedWorkflowIsRefusedInAChangedEntry() {
+        StudioApp studioApp = createStudioApp();
+
+        deleteWorkflow(projectId, studioApp.workflowUuid());
+
+        ByteChefAppPlanReviewDTO review = reviewChangedPlan(
+            studioApp.appId(),
+            newPlan(null, List.of(), List.of(new PlannedWorkflow("other", null, studioApp.workflowUuid(), null))));
+
+        assertThat(review.problems()).singleElement()
+            .asString()
+            .contains("'other'", studioApp.workflowUuid());
+    }
+
+    @Test
+    void testWorkflowsAreNotDeployedWhileTheirDeploymentIsOff() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+        String workflowUuid = addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA).getUuidAsString();
+
+        byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of("approve", workflowUuid));
+
+        assertWorkflowsDeployed(state.appId(), true);
+
+        jdbcTemplate.update("UPDATE project_deployment_workflow SET enabled = FALSE");
+
+        assertWorkflowsDeployed(state.appId(), false);
+
+        jdbcTemplate.update("UPDATE project_deployment_workflow SET enabled = TRUE");
+        jdbcTemplate.update("UPDATE project_deployment SET enabled = FALSE");
+
+        assertWorkflowsDeployed(state.appId(), false);
+
+        jdbcTemplate.update("UPDATE project_deployment SET enabled = TRUE");
+
+        changeWorkflow(state.projectId(), workflowUuid, "Approve everything");
+
+        assertWorkflowsDeployed(state.appId(), true);
+        assertThat(getAppBuilderPlan(state.appId()).isPlanDeploymentDone()).isTrue();
     }
 
     @Test
@@ -1653,9 +1868,10 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         ByteChefAppPlanDTO restrictedPlan = withTables(plan, List.of(restrictedTable));
 
-        assertThat(getRemovals(studioApp.appId(), restrictedPlan)).isEmpty();
+        assertThat(getChanges(studioApp.appId(), restrictedPlan)).containsExactly(
+            "Data table 'requests': the app can now also read 'price'");
 
-        byteChefAppBuilderFacade.updatePlan(studioApp.appId(), restrictedPlan);
+        updatePlan(studioApp.appId(), restrictedPlan);
 
         TableNeed tableNeed = getAcceptedTableNeed(studioApp.appId());
 
@@ -1683,7 +1899,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         ByteChefAppPlanDTO plan = new ByteChefAppPlanDTO(
             "By hand", null, null, null, List.of(openTable), List.of(newWorkflow("approve")));
 
-        assertThat(getRemovals(studioApp.appId(), plan)).containsExactlyInAnyOrder(
+        assertThat(getChanges(studioApp.appId(), plan)).containsExactlyInAnyOrder(
             "The app loses its description",
             "Data table 'requests': people are no longer limited to their own rows (owner column 'requester')",
             "Data table 'requests': the app can now also delete rows",
@@ -1693,18 +1909,18 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             "The app no longer uses the workflow 'Approve' as 'approve'",
             "The app no longer uses the workflow 'Notify the warehouse' as 'notify'");
 
-        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.updatePlan(studioApp.appId(), plan);
+        ByteChefAppBuilderStateDTO state = updatePlan(studioApp.appId(), plan);
 
         assertThat(state.pendingWorkflowKeys()).containsExactly("approve");
         assertThat(state.workflows()).isEmpty();
         assertThat(state.workflowsDeployed()).isFalse();
         assertThat(state.plan()
             .description()).isNull();
-        assertThat(getRemovals(studioApp.appId(), newPlan("By hand", null))).containsExactlyInAnyOrder(
+        assertThat(getChanges(studioApp.appId(), newPlan("By hand", null))).containsExactlyInAnyOrder(
             "The app no longer uses the data table 'requests' as 'requests'",
             "The planned workflow 'approve' is no longer built");
 
-        byteChefAppBuilderFacade.updatePlan(studioApp.appId(), newPlan("By hand", null));
+        updatePlan(studioApp.appId(), newPlan("By hand", null));
 
         assertThat(appService.getApp(studioApp.appId())
             .getAcceptedNeeds()).isEqualTo(AppNeeds.empty());
@@ -1721,8 +1937,10 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         PlannedTable secondTable = new PlannedTable(
             "all-requests", table.dataTableId(), null, null, List.of("item"), READ, null, null, null);
 
-        assertThat(getRemovals(studioApp.appId(), withTables(plan, List.of(table, secondTable)))).containsExactly(
-            "Data table 'all-requests': people are no longer limited to their own rows (owner column 'requester')");
+        assertThat(getChanges(studioApp.appId(), withTables(plan, List.of(table, secondTable)))).containsExactly(
+            "Data table 'all-requests': people are no longer limited to their own rows (owner column 'requester')",
+            "Data table 'all-requests': the server no longer sets 'createdat'",
+            "Data table 'all-requests': the server no longer sets 'status'");
     }
 
     @Test
@@ -1759,13 +1977,13 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             List.of(newExistingTable("my_requests", otherDataTableId, List.of("item"))),
             List.of(newWorkflow("notify")));
 
-        ByteChefAppPlanReviewDTO review = byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, appId, plan);
+        ByteChefAppPlanReviewDTO review = reviewChangedPlan(appId, plan);
 
         assertThat(review.problems()).hasSize(2)
             .anySatisfy(problem -> assertThat(problem).contains("Data table 'my_requests'", "another key"))
             .anySatisfy(problem -> assertThat(problem).contains("Workflow 'notify'", "another key"));
 
-        byteChefAppBuilderFacade.updatePlan(
+        updatePlan(
             appId,
             new ByteChefAppPlanDTO(
                 "By hand", "By hand description", null, null,
@@ -1806,15 +2024,15 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         ByteChefAppPlanDTO plan = Objects.requireNonNull(state.plan());
 
-        assertThat(byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, state.appId(), plan)
+        assertThat(reviewChangedPlan(state.appId(), plan)
             .problems()).isEmpty();
-        assertThat(byteChefAppBuilderFacade.updatePlan(state.appId(), plan)).isEqualTo(state);
+        assertThat(updatePlan(state.appId(), plan)).isEqualTo(state);
 
         ByteChefAppPlanDTO changedPlan = new ByteChefAppPlanDTO(
             plan.name(), plan.description(), plan.projectId(), List.of("My requests", "All requests"), plan.tables(),
             plan.workflows());
 
-        ByteChefAppBuilderStateDTO changedState = byteChefAppBuilderFacade.updatePlan(state.appId(), changedPlan);
+        ByteChefAppBuilderStateDTO changedState = updatePlan(state.appId(), changedPlan);
 
         assertThat(changedState.plan()).isEqualTo(changedPlan);
         assertThat(changedState.missingNeeds()).isEmpty();
@@ -1835,7 +2053,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         clearInvocations(appAuditPublisher);
 
-        byteChefAppBuilderFacade.updatePlan(
+        updatePlan(
             state.appId(), newPlan(null, List.of(), List.of(newWorkflow("approve"), newWorkflow("reject"))));
 
         verifyPlanAudited(state, List.of("reject"));
@@ -1854,13 +2072,13 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertErrorType(
             () -> byteChefAppBuilderFacade.createApp(workspaceId, refusedPlan), AppErrorType.APP_PLAN_INVALID);
         assertErrorType(
-            () -> byteChefAppBuilderFacade.updatePlan(state.appId(), refusedPlan), AppErrorType.APP_PLAN_INVALID);
+            () -> updatePlan(state.appId(), refusedPlan), AppErrorType.APP_PLAN_INVALID);
 
         doThrow(new IllegalStateException("The plan cannot be stored"))
             .when(appBuilderPlanService)
             .save(any());
 
-        assertThatThrownBy(() -> byteChefAppBuilderFacade.updatePlan(state.appId(), newPlan()))
+        assertThatThrownBy(() -> updatePlan(state.appId(), newPlan()))
             .hasMessage("The plan cannot be stored");
 
         verify(appAuditPublisher, never()).publishAfterCommit(eq(AppAuditEvent.APP_PLAN_SAVED), anyLong(), any());
@@ -1876,7 +2094,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
 
         assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(transactionStatus -> {
-            byteChefAppBuilderFacade.updatePlan(state.appId(), newPlan());
+            updatePlan(state.appId(), newPlan());
 
             throw new IllegalStateException("The caller fails");
         })).hasMessage("The caller fails");
@@ -1894,14 +2112,14 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         String leftBehindUuid = addCallableWorkflow(state.projectId(), "Left behind", CLOSED_SCHEMA)
             .getUuidAsString();
 
-        byteChefAppBuilderFacade.updatePlan(
+        updatePlan(
             state.appId(),
             new ByteChefAppPlanDTO(
                 APP_NAME, "Ask for equipment", null, List.of("Other"), null, List.of(newWorkflow("approve"))));
 
         assertThat(getAppBuilderPlan(state.appId()).getKnownWorkflowUuids()).isEmpty();
 
-        ByteChefAppBuilderStateDTO changedState = byteChefAppBuilderFacade.updatePlan(
+        ByteChefAppBuilderStateDTO changedState = updatePlan(
             state.appId(), newPlan(null, List.of(), List.of(newWorkflow("approve"), newWorkflow("reject"))));
 
         assertThat(changedState.pendingWorkflowKeys()).containsExactly("reject");
@@ -1910,9 +2128,9 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         assertDeployRefused(state.appId(), Map.of("reject", leftBehindUuid), "'reject'", leftBehindUuid);
 
-        byteChefAppBuilderFacade.updatePlan(state.appId(), newPlan(null, List.of(), List.of(newWorkflow("reject"))));
+        updatePlan(state.appId(), newPlan(null, List.of(), List.of(newWorkflow("reject"))));
 
-        ByteChefAppBuilderStateDTO readdedState = byteChefAppBuilderFacade.updatePlan(
+        ByteChefAppBuilderStateDTO readdedState = updatePlan(
             state.appId(), newPlan(null, List.of(), List.of(newWorkflow("approve"), newWorkflow("reject"))));
 
         assertThat(readdedState.pendingWorkflowKeys()).containsExactly("approve", "reject");
@@ -1927,7 +2145,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         acceptDraft(appId);
 
-        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.updatePlan(
+        ByteChefAppBuilderStateDTO state = updatePlan(
             appId, new ByteChefAppPlanDTO("By hand", null, null, null, null, List.of(newWorkflow("approve"))));
 
         assertThat(state.pendingWorkflowKeys()).containsExactly("approve");
@@ -1949,7 +2167,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         ConfigurationException configurationException = catchThrowableOfType(
             ConfigurationException.class,
-            () -> byteChefAppBuilderFacade.updatePlan(
+            () -> updatePlan(
                 state.appId(),
                 newPlan(null, List.of(offices, newExistingTable(987654L, List.of("item"), READ)), List.of())));
 
@@ -1957,14 +2175,14 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(configurationException).hasMessageContaining("987654");
 
         assertErrorType(
-            () -> byteChefAppBuilderFacade.updatePlan(state.appId(), newPlan(projectId, List.of(), List.of())),
+            () -> updatePlan(state.appId(), newPlan(projectId, List.of(), List.of())),
             AppErrorType.APP_PLAN_INVALID);
 
         doThrow(new IllegalStateException("The last step failed"))
             .when(appBuilderPlanService)
             .save(any());
 
-        assertThatThrownBy(() -> byteChefAppBuilderFacade.updatePlan(state.appId(), newPlan(offices)))
+        assertThatThrownBy(() -> updatePlan(state.appId(), newPlan(offices)))
             .hasMessage("The last step failed");
 
         assertThat(getCounts()).isEqualTo(counts);
@@ -1984,7 +2202,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         saveUnacceptedNeeds(state.appId(), importedNeeds);
 
         assertErrorType(
-            () -> byteChefAppBuilderFacade.updatePlan(state.appId(), newPlan(newRequestsTable())),
+            () -> updatePlan(state.appId(), newPlan(newRequestsTable())),
             AppErrorType.APP_DRAFT_NOT_ACCEPTED);
         assertErrorType(
             () -> byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of("approve", workflowUuid)),
@@ -2048,7 +2266,9 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             .missingNeeds()).isEmpty();
         assertThat(getPreview(state.appId()).getWorkflowProjectDeploymentId()).isEqualTo(projectDeploymentId);
         assertThat(getPublishedVersionCount(state.projectId())).isEqualTo(1);
-        assertThat(getAppBuilderPlan(state.appId()).isWorkflowsDeployed()).isFalse();
+        assertThat(getAppBuilderPlan(state.appId()).isPlanDeploymentDone()).isFalse();
+        assertThat(deployment.state()
+            .workflowsDeployed()).isTrue();
 
         return projectWorkflow.getUuidAsString();
     }
@@ -2063,7 +2283,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(configurationException.getMessage()).contains(messageParts);
         assertThat(byteChefAppBuilderFacade.getState(appId)).isEqualTo(state);
         assertThat(getPublishedVersionCount(state.projectId())).isEqualTo(
-            getAppBuilderPlan(appId).isWorkflowsDeployed() ? 1 : 0);
+            getAppBuilderPlan(appId).isPlanDeploymentDone() ? 1 : 0);
     }
 
     private static void assertErrorType(ThrowingCallable throwingCallable, AppErrorType appErrorType) {
@@ -2096,21 +2316,73 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(getProblem(plan)).contains(problemParts);
     }
 
+    private void assertPlanChanged(ThrowingCallable throwingCallable) {
+        assertErrorType(throwingCallable, AppErrorType.APP_PLAN_CHANGED);
+        assertThatThrownBy(throwingCallable)
+            .hasMessageContainingAll("The app was changed since its plan was read", "getByteChefApp");
+    }
+
+    private void assertUnavailableWorkflowBlocksNoChange(Consumer<StudioApp> change, String missingNeed) {
+        StudioApp studioApp = createStudioApp();
+
+        AppNeeds acceptedNeeds = appService.getApp(studioApp.appId())
+            .getAcceptedNeeds();
+
+        change.accept(studioApp);
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(studioApp.appId());
+
+        assertThat(state.missingNeeds()).containsExactly(missingNeed);
+
+        PlannedTable table = studioApp.table();
+
+        PlannedTable smallerTable = new PlannedTable(
+            table.key(), table.dataTableId(), null, null, table.columns(), table.operations(), table.ownerColumn(),
+            null, table.serverSetValues());
+
+        ByteChefAppPlanDTO plan = withTables(state.plan(), List.of(smallerTable));
+
+        ByteChefAppPlanReviewDTO review = reviewChangedPlan(studioApp.appId(), plan);
+
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.changes()).isEmpty();
+
+        ByteChefAppBuilderStateDTO changedState = updatePlan(studioApp.appId(), plan);
+
+        assertThat(changedState.missingNeeds()).containsExactly(missingNeed);
+        assertThat(getAcceptedTableNeed(studioApp.appId()).writableColumns()).isEmpty();
+        assertThat(appService.getApp(studioApp.appId())
+            .getAcceptedNeeds()
+            .workflows()).isEqualTo(acceptedNeeds.workflows());
+
+        assertUnchangedPlanChangesNothing(studioApp.appId());
+    }
+
+    private void assertWorkflowsDeployed(long appId, boolean workflowsDeployed) {
+        assertThat(byteChefAppBuilderFacade.getState(appId)
+            .workflowsDeployed()).isEqualTo(workflowsDeployed);
+    }
+
     private void assertUnchangedPlanChangesNothing(long appId) {
         ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
         App app = appService.getApp(appId);
         ConfirmedNeeds confirmedNeeds = appNeedFillings.getConfirmedNeeds(state.previewInstanceId());
         AppInstance preview = getPreview(appId);
         long dataTableCount = getCount("data_table");
+        Set<String> knownWorkflowUuids = getKnownWorkflowUuids(state);
+        List<AppPublishReviewDTO> publishReviews = appPublishReviewFacade.review(state.projectId());
 
         ByteChefAppPlanDTO plan = JsonUtils.read(JsonUtils.write(state.plan()), ByteChefAppPlanDTO.class);
 
-        ByteChefAppPlanReviewDTO review = byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, appId, plan);
+        ByteChefAppPlanReviewDTO review = reviewChangedPlan(appId, plan);
 
         assertThat(review.problems()).isEmpty();
-        assertThat(review.removals()).isEmpty();
-        assertThat(byteChefAppBuilderFacade.updatePlan(appId, plan)).isEqualTo(state);
-        assertThat(byteChefAppBuilderFacade.getState(appId)).isEqualTo(state);
+        assertThat(review.changes()).isEmpty();
+        assertThat(updatePlan(appId, plan)).isEqualTo(state);
+
+        ByteChefAppBuilderStateDTO unchangedState = byteChefAppBuilderFacade.getState(appId);
+
+        assertThat(unchangedState).isEqualTo(state);
 
         App unchangedApp = appService.getApp(appId);
 
@@ -2125,6 +2397,8 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(getPreview(appId).getWorkflowProjectDeploymentId())
             .isEqualTo(preview.getWorkflowProjectDeploymentId());
         assertThat(getCount("data_table")).isEqualTo(dataTableCount);
+        assertThat(getKnownWorkflowUuids(unchangedState)).isEqualTo(knownWorkflowUuids);
+        assertThat(appPublishReviewFacade.review(state.projectId())).isEqualTo(publishReviews);
     }
 
     private void assertWorkspaceMethodsDenied(ByteChefAppPlanDTO plan) {
@@ -2145,6 +2419,57 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     private ByteChefAppBuilderStateDTO createAppWithNewWorkflow() {
         return byteChefAppBuilderFacade.createApp(
             workspaceId, newPlan(null, List.of(), List.of(newWorkflow("approve"))));
+    }
+
+    private ByteChefAppBuilderStateDTO createAppWithOpenRequests() {
+        long dataTableId = createDataTable(
+            "requests", new ColumnSpec("item", ColumnType.STRING), new ColumnSpec("requester", ColumnType.STRING));
+
+        return byteChefAppBuilderFacade.createApp(
+            workspaceId, newPlan(newExistingTable(dataTableId, List.of("item", "requester"), READ)));
+    }
+
+    private long createAppWithOneTableUnderTwoKeys() {
+        long dataTableId = createDataTable(
+            "requests", new ColumnSpec("item", ColumnType.STRING), new ColumnSpec("requester", ColumnType.STRING));
+        long appId = createByteChefApp("By hand");
+        Map<String, ColumnType> columns = Map.of("item", ColumnType.STRING, "requester", ColumnType.STRING);
+
+        TableNeed mine = new TableNeed(
+            "requests", columns, Set.of(AppDataTableOperation.READ, AppDataTableOperation.DELETE), "requester",
+            List.of(), Map.of());
+        TableNeed overview = new TableNeed("requests", columns, READ, null, List.of(), Map.of());
+
+        fillNeeds(
+            appId, new AppNeeds(Map.of(), Map.of("mine", mine, "overview", overview), Map.of(), Map.of()),
+            new AppNeedChoices(
+                Map.of("mine", dataTableId, "overview", dataTableId), Map.of(), Map.of(), Map.of()));
+
+        return appId;
+    }
+
+    private long createAppWithTheCallerId() {
+        long dataTableId = createDataTable(
+            "requests", new ColumnSpec("item", ColumnType.STRING), new ColumnSpec("requester", ColumnType.STRING));
+        long appId = createByteChefApp("By hand");
+
+        TableNeed tableNeed = new TableNeed(
+            "requests", Map.of("item", ColumnType.STRING, "requester", ColumnType.STRING), READ_AND_CREATE, null,
+            List.of("item"), Map.of("requester", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null)));
+
+        fillNeeds(
+            appId, new AppNeeds(Map.of(), Map.of("requests", tableNeed), Map.of(), Map.of()),
+            new AppNeedChoices(Map.of("requests", dataTableId), Map.of(), Map.of(), Map.of()));
+
+        return appId;
+    }
+
+    private long createChangedStudioApp(Consumer<StudioApp> change) {
+        StudioApp studioApp = createStudioApp();
+
+        change.accept(studioApp);
+
+        return studioApp.appId();
     }
 
     private StudioApp createStudioApp() {
@@ -2199,6 +2524,17 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         } finally {
             workspaceId = currentWorkspaceId;
         }
+    }
+
+    private void deleteWorkflow(long workflowProjectId, String workflowUuid) {
+        Project project = projectService.getProject(workflowProjectId);
+
+        String workflowId = projectWorkflowService
+            .fetchProjectWorkflow(workflowProjectId, project.getLastProjectVersion(), workflowUuid)
+            .map(ProjectWorkflow::getWorkflowId)
+            .orElseThrow();
+
+        projectWorkflowFacade.deleteWorkflow(workflowId);
     }
 
     private long deployProject(long deployedProjectId) {
@@ -2293,6 +2629,23 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return dataTable.orElseThrow();
     }
 
+    private Set<String> getKnownWorkflowUuids(ByteChefAppBuilderStateDTO state) {
+        Optional<AppBuilderPlan> appBuilderPlan = appBuilderPlanService.fetchAppBuilderPlan(state.appId());
+
+        if (appBuilderPlan.isPresent()) {
+            return Set.copyOf(
+                appBuilderPlan.get()
+                    .getKnownWorkflowUuids());
+        }
+
+        return state.plan()
+            .workflows()
+            .stream()
+            .filter(workflow -> workflow.projectDeploymentId() == null)
+            .map(PlannedWorkflow::workflowUuid)
+            .collect(Collectors.toSet());
+    }
+
     private ProjectDeployment getOnlyProjectDeployment(long deployedProjectId) {
         List<ProjectDeployment> projectDeployments = projectDeploymentService.getProjectDeployments(
             deployedProjectId);
@@ -2327,12 +2680,12 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             .count();
     }
 
-    private List<String> getRemovals(long appId, ByteChefAppPlanDTO plan) {
-        ByteChefAppPlanReviewDTO review = byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, appId, plan);
+    private List<String> getChanges(long appId, ByteChefAppPlanDTO plan) {
+        ByteChefAppPlanReviewDTO review = reviewChangedPlan(appId, plan);
 
         assertThat(review.problems()).isEmpty();
 
-        return review.removals();
+        return review.changes();
     }
 
     private Map<String, Long> getTableChoices(long appId) {
@@ -2367,6 +2720,18 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         jdbcTemplate.update(
             "UPDATE project SET visibility = ?, created_by = 'owner' WHERE id = ?",
             ResourceVisibility.PRIVATE.ordinal(), hiddenProjectId);
+    }
+
+    private ByteChefAppPlanReviewDTO reviewChangedPlan(long appId, ByteChefAppPlanDTO plan) {
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
+
+        return byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, appId, plan, state.planSha256());
+    }
+
+    private ByteChefAppBuilderStateDTO updatePlan(long appId, ByteChefAppPlanDTO plan) {
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
+
+        return byteChefAppBuilderFacade.updatePlan(appId, plan, state.planSha256());
     }
 
     private void updateWorkflow(long workflowProjectId, String workflowUuid, String definition) {
@@ -2487,6 +2852,34 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
                         Map.of("inputSchema", inputSchema)))));
     }
 
+    private void needOutputSchemas(StudioApp studioApp) {
+        App app = appService.getApp(studioApp.appId());
+
+        AppNeeds needs = Objects.requireNonNull(app.getAcceptedNeeds());
+
+        Map<String, WorkflowNeed> workflowNeeds = new HashMap<>(needs.workflows());
+
+        WorkflowNeed notifyNeed = workflowNeeds.get("notify");
+
+        workflowNeeds.put(
+            "notify",
+            new WorkflowNeed(
+                notifyNeed.projectUuid(), notifyNeed.workflowUuid(), notifyNeed.inputSchema(),
+                JsonUtils.readMap(CLOSED_OUTPUT_SCHEMA)));
+
+        appDraftFacade.updateNeeds(
+            studioApp.appId(), new AppNeeds(workflowNeeds, needs.tables(), Map.of(), Map.of()));
+    }
+
+    private void restrictRequests(long appId) {
+        TableNeed tableNeed = new TableNeed(
+            "requests", Map.of("item", ColumnType.STRING, "requester", ColumnType.STRING), READ, "requester",
+            List.of(), Map.of());
+
+        appDraftFacade.updateNeeds(
+            appId, new AppNeeds(Map.of(), Map.of("requests", tableNeed), Map.of(), Map.of()));
+    }
+
     private static void runAsUser(String login, Runnable runnable) {
         SecurityContext previousSecurityContext = SecurityContextHolder.getContext();
 
@@ -2518,9 +2911,53 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
                 AppHashes.toSha256(plan.getBytes(StandardCharsets.UTF_8))));
     }
 
+    private void switchOffDeployment(StudioApp studioApp) {
+        jdbcTemplate.update(
+            "UPDATE project_deployment SET enabled = FALSE WHERE id = ?", studioApp.deployedWorkflow()
+                .projectDeploymentId());
+    }
+
+    private static ByteChefAppPlanDTO withScreens(ByteChefAppPlanDTO plan, List<String> screens) {
+        return new ByteChefAppPlanDTO(
+            plan.name(), plan.description(), plan.projectId(), screens, plan.tables(), plan.workflows());
+    }
+
     private static ByteChefAppPlanDTO withTables(ByteChefAppPlanDTO plan, List<PlannedTable> tables) {
         return new ByteChefAppPlanDTO(
             plan.name(), plan.description(), plan.projectId(), plan.screens(), tables, plan.workflows());
+    }
+
+    private enum UnchangedApp {
+
+        STUDIO_APP(intTest -> intTest.createChangedStudioApp(studioApp -> {})),
+        OUTPUT_SCHEMA(intTest -> intTest.createChangedStudioApp(intTest::needOutputSchemas)),
+        CALLER_ID(ByteChefAppBuilderFacadeIntTest::createAppWithTheCallerId),
+        ONE_TABLE_UNDER_TWO_KEYS(ByteChefAppBuilderFacadeIntTest::createAppWithOneTableUnderTwoKeys),
+        UNREAD_SOURCE(
+            intTest -> intTest.createChangedStudioApp(
+                studioApp -> intTest.saveSource(studioApp.appId(), OTHER_SOURCE))),
+        DELETED_DEPLOYMENT(
+            intTest -> intTest.createChangedStudioApp(
+                studioApp -> intTest.projectDeploymentFacade.deleteProjectDeployment(
+                    studioApp.deployedWorkflow()
+                        .projectDeploymentId()))),
+        SWITCHED_OFF_DEPLOYMENT(intTest -> intTest.createChangedStudioApp(intTest::switchOffDeployment)),
+        DELETED_WORKFLOW(
+            intTest -> intTest.createChangedStudioApp(
+                studioApp -> intTest.deleteWorkflow(intTest.projectId, studioApp.workflowUuid()))),
+        NEW_WORKFLOW(
+            intTest -> intTest.createAppWithNewWorkflow()
+                .appId());
+
+        private final ToLongFunction<ByteChefAppBuilderFacadeIntTest> creator;
+
+        UnchangedApp(ToLongFunction<ByteChefAppBuilderFacadeIntTest> creator) {
+            this.creator = creator;
+        }
+
+        private long create(ByteChefAppBuilderFacadeIntTest intTest) {
+            return creator.applyAsLong(intTest);
+        }
     }
 
     private record StudioApp(

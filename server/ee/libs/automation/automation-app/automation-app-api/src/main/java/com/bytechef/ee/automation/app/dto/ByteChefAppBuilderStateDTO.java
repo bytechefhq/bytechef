@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
 @SuppressFBWarnings("EI")
 public record ByteChefAppBuilderStateDTO(
     long appId, long previewInstanceId, long projectId, String name, ByteChefAppPlanDTO plan,
-    List<String> pendingWorkflowKeys, List<NeededTable> tables, List<NeededWorkflow> workflows,
+    String planSha256, List<String> pendingWorkflowKeys, List<NeededTable> tables, List<NeededWorkflow> workflows,
     List<String> missingNeeds, boolean draftAccepted, @Nullable String acceptedSourceSha256, boolean sourceUnread,
     @Nullable Boolean workflowsDeployed) {
 

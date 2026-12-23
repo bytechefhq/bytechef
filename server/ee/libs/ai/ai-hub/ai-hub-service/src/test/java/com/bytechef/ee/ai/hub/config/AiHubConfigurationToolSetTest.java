@@ -46,9 +46,9 @@ class AiHubConfigurationToolSetTest {
 
     private static final Pattern CAMEL_CASE_NAME_PATTERN = Pattern.compile("(?<![\\w/])[a-z]+[A-Z][A-Za-z0-9]*");
     private static final Set<String> APP_ANSWER_AND_ARGUMENT_NAMES = Set.of(
-        "additionalProperties", "appId", "contentKey", "inputSchema", "nextStep", "outputSchema",
-        "pendingWorkflowKeys", "projectDeploymentId", "projectId", "sourceSha256", "textFromApp", "unreadKey",
-        "workflowUuids");
+        "additionalProperties", "appId", "contentKey", "expectedPlanSha256", "inputSchema", "nextStep", "outputSchema",
+        "pendingWorkflowKeys", "planSha256", "projectDeploymentId", "projectId", "sourceSha256", "textFromApp",
+        "unreadKey", "workflowUuids");
 
     @Test
     void testAskPinsOnlyItsCoreTools() throws AGUIException {

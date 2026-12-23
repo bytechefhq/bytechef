@@ -21,8 +21,12 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
+import com.bytechef.ee.automation.app.util.AppHashes;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -33,9 +37,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -161,8 +167,39 @@ record ByteChefAppCurrentPlan(
             .stream()
             .anyMatch(
                 currentWorkflow -> Objects.equals(currentWorkflow.key(), workflow.key()) &&
-                    Objects.equals(currentWorkflow.workflowUuid(), workflow.workflowUuid()) &&
+                    Strings.CI.equals(currentWorkflow.workflowUuid(), workflow.workflowUuid()) &&
                     Objects.equals(currentWorkflow.projectDeploymentId(), workflow.projectDeploymentId()));
+    }
+
+    String sha256() {
+        Map<String, Object> tables = new TreeMap<>();
+
+        for (PlannedTable table : plan.tables()) {
+            tables.put(
+                table.key(),
+                Arrays.asList(table.dataTableId(), AppNeedRules.hash(toTableNeed(table))));
+        }
+
+        Map<String, Object> workflows = new TreeMap<>();
+
+        for (PlannedWorkflow workflow : plan.workflows()) {
+            workflows.put(
+                workflow.key(),
+                Arrays.asList(workflow.purpose(), workflow.workflowUuid(), workflow.projectDeploymentId()));
+        }
+
+        Map<String, Object> canonicalPlan = new TreeMap<>();
+
+        canonicalPlan.put("description", plan.description());
+        canonicalPlan.put("name", plan.name());
+        canonicalPlan.put("projectId", plan.projectId());
+        canonicalPlan.put("screens", plan.screens());
+        canonicalPlan.put("tables", tables);
+        canonicalPlan.put("workflows", workflows);
+
+        String canonicalJson = JsonUtils.write(canonicalPlan);
+
+        return AppHashes.toSha256(canonicalJson.getBytes(StandardCharsets.UTF_8));
     }
 
     ByteChefAppPlanDTO withBuiltWorkflows(ByteChefAppPlanDTO changedPlan) {
@@ -342,6 +379,18 @@ record ByteChefAppCurrentPlan(
 
         return isNew(storedWorkflow) || workflowUuid.equalsIgnoreCase(storedWorkflow.workflowUuid())
             ? storedWorkflow.purpose() : null;
+    }
+
+    private static TableNeed toTableNeed(PlannedTable table) {
+        Map<String, ColumnType> columns = new HashMap<>();
+
+        for (String column : table.columns()) {
+            columns.put(column, ColumnType.STRING);
+        }
+
+        return new TableNeed(
+            table.key(), columns, table.operations(), table.ownerColumn(), table.writableColumns(),
+            table.serverSetValues());
     }
 
     private static boolean isNew(PlannedWorkflow workflow) {
