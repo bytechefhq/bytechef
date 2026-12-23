@@ -66,10 +66,10 @@ public class PausableTestRunSuspendTaskCompletionHandler extends SuspendTaskComp
             .map(job -> Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN)))
             .orElse(false);
 
-        return pausable && hasInteraction(taskExecution);
+        return pausable && isResumable(taskExecution);
     }
 
-    private boolean hasInteraction(TaskExecution taskExecution) {
+    private boolean isResumable(TaskExecution taskExecution) {
         FileEntry outputFileEntry = taskExecution.getOutput();
 
         if (outputFileEntry == null) {
@@ -78,6 +78,12 @@ public class PausableTestRunSuspendTaskCompletionHandler extends SuspendTaskComp
 
         Suspend suspend = ConvertUtils.convertValue(
             taskFileStorage.readTaskExecutionOutput(outputFileEntry), Suspend.class);
+
+        Map<String, ?> continueParameters = suspend.continueParameters();
+
+        if (Boolean.TRUE.equals(continueParameters.get(MetadataConstants.SUBFLOW_RESUME))) {
+            return true;
+        }
 
         Optional<Map<?, ?>> interactionOptional = TestRunInteractionUtils.fetchInteraction(suspend);
 

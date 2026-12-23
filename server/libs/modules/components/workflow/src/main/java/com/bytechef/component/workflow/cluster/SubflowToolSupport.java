@@ -100,6 +100,13 @@ final class SubflowToolSupport {
         return new AgentContextCheck.Passed(actionContextAware);
     }
 
+    static boolean isPausableTestRun(ClusterElementContext context, String clusterElementName) {
+        ActionContext agentActionContext = resolveAgentActionContext(context, clusterElementName);
+
+        return agentActionContext instanceof ActionContextAware actionContextAware &&
+            actionContextAware.isPausableTestRun();
+    }
+
     static boolean isSyncJob(ActionContextAware actionContextAware, SubflowSyncExecutor subflowSyncExecutor) {
         Long jobId = actionContextAware.getJobId();
 

@@ -43,6 +43,7 @@ import com.bytechef.component.definition.ai.agent.ToolFunction;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.component.workflow.subflow.sync.SubflowSyncExecutor;
 import com.bytechef.platform.ai.tool.ToolSuspension;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequest;
@@ -292,6 +293,55 @@ class WorkflowCallAiAgentToolTest {
             "Expected underlying exception message in the tool-result error, got: " + result);
 
         verify(agentContext, never()).suspend(any());
+    }
+
+    @Test
+    void testToolSuspendsInAPausableTestRun() throws Exception {
+        SubflowAiAgentDataSource subflowAiAgentDataSource = mock(SubflowAiAgentDataSource.class);
+        SubflowResolver subflowResolver = mock(SubflowResolver.class);
+        SubflowSyncExecutor subflowSyncExecutor = mock(SubflowSyncExecutor.class);
+
+        when(subflowAiAgentDataSource.resolveAgent("agent-uuid-1", CALLER_WORKFLOW_ID, true))
+            .thenReturn(new ResolvedAiAgent("workflow-uuid-1", "Support Agent", "Handles support questions."));
+        when(subflowResolver.resolveSubflow("workflow-uuid-1", "newWorkflowCall", true))
+            .thenReturn(new Subflow("wf-draft", "newWorkflowCall"));
+
+        AtomicReference<ActionContext.Suspend> suspendRef = new AtomicReference<>();
+
+        TestAgentContext agentContext = mockAgentContext();
+
+        when(agentContext.isPausableTestRun()).thenReturn(true);
+        when(agentContext.getSuspend()).thenAnswer(invocation -> suspendRef.get());
+
+        doAnswer(invocation -> {
+            suspendRef.set(invocation.getArgument(0));
+
+            return null;
+        }).when(agentContext)
+            .suspend(any());
+
+        ClusterElementContextAware context = mock(
+            ClusterElementContextAware.class,
+            withSettings().extraInterfaces(ClusterElementContext.class));
+
+        when(context.toActionContext("workflow", 1, "callAiAgent", null)).thenReturn(agentContext);
+        when(((ClusterElementContext) context).isEditorEnvironment()).thenReturn(true);
+
+        Object result = getToolFunction(subflowAiAgentDataSource, subflowResolver, subflowSyncExecutor).apply(
+            MockParametersFactory.create(Map.of("agentUuid", "agent-uuid-1", "message", "hi")),
+            MockParametersFactory.create(Map.of()), (ClusterElementContext) context);
+
+        assertTrue(ToolSuspension.isSuspendedToolResult((String) result, suspendRef.get()));
+
+        Map<String, ?> continueParameters = suspendRef.get()
+            .continueParameters();
+
+        PendingSubflowRequest pendingSubflowRequest = assertInstanceOf(
+            PendingSubflowRequest.class, continueParameters.get(SubflowRequestConstants.PENDING_SUBFLOW));
+
+        assertEquals("wf-draft", pendingSubflowRequest.workflowId());
+        assertEquals(true, continueParameters.get(MetadataConstants.SUBFLOW_RESUME));
+        verify(subflowSyncExecutor, never()).execute(any(), any(), any(), anyBoolean(), any(), any());
     }
 
     @Test

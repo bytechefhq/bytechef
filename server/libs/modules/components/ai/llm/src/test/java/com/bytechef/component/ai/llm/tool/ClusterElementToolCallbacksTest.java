@@ -294,6 +294,30 @@ class ClusterElementToolCallbacksTest {
     }
 
     @Test
+    void testBuildNonSuspendingKeepsAPausableTestRunFromPausing() {
+        ActionContextAware actionContext = mock(ActionContextAware.class);
+        ActionContextAware nonPausingActionContext = mock(ActionContextAware.class);
+
+        when(actionContext.isPausableTestRun()).thenReturn(true);
+        when(actionContext.withoutTestRunPause()).thenReturn(nonPausingActionContext);
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(new Object());
+        when(
+            aiAgentToolFacade.getFunctionToolCallback(
+                any(ClusterElement.class), any(ComponentConnection.class), any(ActionContext.class)))
+                    .thenReturn(mock(ToolCallback.class));
+
+        ClusterElement clusterElement = clusterElement("workflow/v1/callWorkflow", "callWorkflow_1");
+        ComponentConnection componentConnection = mock(ComponentConnection.class);
+
+        clusterElementToolCallbacks.buildNonSuspending(
+            clusterElement, Map.of("callWorkflow_1", componentConnection), actionContext);
+
+        verify(aiAgentToolFacade).getFunctionToolCallback(
+            clusterElement, componentConnection, nonPausingActionContext);
+    }
+
+    @Test
     void testBuildForApprovalGateKeepsAskFirstTools() {
         for (ClusterElementToolCallbacks currentToolCallbacks : createWithAndWithoutEnforcers()) {
             mockMarkedToolCallbacks();

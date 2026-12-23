@@ -55,6 +55,7 @@ import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
+import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.ComponentDefinitionRegistry;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.context.ContextFactory;
@@ -91,9 +92,11 @@ import com.bytechef.platform.workflow.task.dispatcher.TaskDispatcherDefinitionFa
 import com.bytechef.platform.workflow.task.dispatcher.TaskDispatcherDefinitionRegistry;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionServiceImpl;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequest;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource.ResolvedAiAgent;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowDataSource;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
 import com.bytechef.task.dispatcher.callaiagent.CallAiAgentTaskDispatcherDefinitionFactory;
@@ -330,6 +333,9 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
         Map<String, TaskHandler<?>> taskHandlers = new HashMap<>(getAiAgentTaskHandlers(aiAgentCalls, taskGates));
 
+        taskHandlers.put(
+            SUSPEND_TEST_COMPONENT_NAME + "/v1/callWorkflows",
+            taskExecution -> callWorkflows(taskExecution, suspendTestCalls));
         taskHandlers.putAll(Map.of(
             "approval/v1/requestApproval", TestWorkflowExecutorIntTestConfiguration::getParameters,
             "dataStorage/v1/appendValueToList", taskExecution -> {
@@ -445,6 +451,8 @@ public class TestWorkflowExecutorIntTestConfiguration {
         return () -> ComponentDsl.component(SUSPEND_TEST_COMPONENT_NAME)
             .title("Suspend Test")
             .actions(
+                ComponentDsl.action("callWorkflows")
+                    .title("Call Workflows"),
                 ComponentDsl.action("requestApproval")
                     .title("Request Approval"),
                 ComponentDsl.action("suspend")
@@ -530,6 +538,56 @@ public class TestWorkflowExecutorIntTestConfiguration {
         return awaitGatedJobSyncExecutor;
     }
 
+    private static Object callWorkflows(TaskExecution taskExecution, SuspendTestCalls suspendTestCalls) {
+        Map<String, ?> metadata = taskExecution.getMetadata();
+        Map<String, ?> parameters = taskExecution.getParameters();
+
+        int round = suspendTestCalls.nextRound(Objects.requireNonNull(taskExecution.getId()));
+
+        if (round > MapUtils.getInteger(parameters, "rounds", 1)) {
+            Map<?, ?> resumeData = (Map<?, ?>) metadata.get(MetadataConstants.RESUME_DATA);
+
+            if (resumeData.get(MetadataConstants.SUBFLOW_OUTCOMES) instanceof Map<?, ?> subflowOutcomes) {
+                return Map.of("outcomes", List.copyOf(subflowOutcomes.values()));
+            }
+
+            return Map.of("outcomes", List.of(resumeData));
+        }
+
+        return createCallWorkflowsSuspend(
+            MapUtils.getRequiredList(parameters, "workflowUuids", String.class),
+            MapUtils.getBoolean(parameters, "single", false));
+    }
+
+    private static Suspend createCallWorkflowsSuspend(List<String> workflowUuids, boolean single) {
+        List<PendingSubflowRequest> pendingSubflowRequests = new ArrayList<>();
+        List<String> suspendedToolResults = new ArrayList<>();
+
+        for (String workflowUuid : workflowUuids) {
+            String suspendedToolResult = ToolSuspension.newSuspendedToolResult();
+
+            pendingSubflowRequests.add(
+                new PendingSubflowRequest(suspendedToolResult, workflowUuid, "newWorkflowCall", Map.of()));
+            suspendedToolResults.add(suspendedToolResult);
+        }
+
+        Map<String, Object> continueParameters = new HashMap<>();
+
+        continueParameters.put(MetadataConstants.SUBFLOW_RESUME, true);
+        continueParameters.put(SubflowRequestConstants.PENDING_SUBFLOWS, pendingSubflowRequests);
+
+        if (pendingSubflowRequests.size() == 1) {
+            continueParameters.put(SubflowRequestConstants.PENDING_SUBFLOW, pendingSubflowRequests.getFirst());
+            continueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULT, suspendedToolResults.getFirst());
+        }
+
+        if (!single) {
+            continueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULTS, suspendedToolResults);
+        }
+
+        return new Suspend(continueParameters, null);
+    }
+
     private static Map<String, TaskHandler<?>> getAiAgentTaskHandlers(AiAgentCalls aiAgentCalls, TaskGates taskGates) {
         return Map.of(
             "aiAgent/v1/chat", taskExecution -> {
@@ -548,6 +606,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
                     case FAIL -> throw new IllegalStateException(FAILED_TASK_MESSAGE);
                     case RESPOND, STREAM_UNTIL_TOOL_STEP -> metadata.containsKey(MetadataConstants.RESUME_DATA)
                         ? metadata.get(MetadataConstants.RESUME_DATA) : AI_AGENT_RESPONSE;
+                    case CALL_WORKFLOW -> createCallWorkflowsSuspend(List.of(aiAgentCalls.calledWorkflowUuid), false);
                     case SUSPEND -> new Suspend(
                         Map.of(MetadataConstants.TEST_RUN_INTERACTION, Map.of("type", "approval_request")), null);
                 };
@@ -557,6 +616,12 @@ public class TestWorkflowExecutorIntTestConfiguration {
                     getParameters(taskExecution), taskExecution.getMetadata());
 
                 ActionContextAware actionContext = mock(ActionContextAware.class);
+
+                if (behavior == AiAgentCalls.Behavior.CALL_WORKFLOW) {
+                    Suspend suspend = createCallWorkflowsSuspend(List.of(aiAgentCalls.calledWorkflowUuid), false);
+
+                    when(actionContext.getSuspend()).thenReturn(suspend);
+                }
 
                 if (behavior == AiAgentCalls.Behavior.SUSPEND) {
                     when(actionContext.getSuspend()).thenReturn(
@@ -634,6 +699,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
     public static final class AiAgentCalls {
 
+        private volatile String calledWorkflowUuid = "";
         private final List<AiAgentCall> calls = new CopyOnWriteArrayList<>();
         private final AtomicReference<Behavior> nextBehavior = new AtomicReference<>(Behavior.RESPOND);
         private volatile CountDownLatch streamCancelledLatch = new CountDownLatch(1);
@@ -648,6 +714,12 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
         public void blockNextCall() {
             nextBehavior.set(Behavior.BLOCK);
+        }
+
+        public void callWorkflowNextCall(String workflowUuid) {
+            calledWorkflowUuid = workflowUuid;
+
+            nextBehavior.set(Behavior.CALL_WORKFLOW);
         }
 
         public void failNextCall() {
@@ -713,7 +785,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
         }
 
         private enum Behavior {
-            BLOCK, FAIL, RESPOND, STREAM_UNTIL_TOOL_STEP, SUSPEND
+            BLOCK, CALL_WORKFLOW, FAIL, RESPOND, STREAM_UNTIL_TOOL_STEP, SUSPEND
         }
     }
 
@@ -809,6 +881,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
     public static final class SuspendTestCalls {
 
         private final AtomicInteger calls = new AtomicInteger();
+        private final Map<Long, AtomicInteger> rounds = new ConcurrentHashMap<>();
 
         public int get() {
             return calls.get();
@@ -816,6 +889,13 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
         public void reset() {
             calls.set(0);
+            rounds.clear();
+        }
+
+        private int nextRound(long taskExecutionId) {
+            AtomicInteger round = rounds.computeIfAbsent(taskExecutionId, key -> new AtomicInteger());
+
+            return round.incrementAndGet();
         }
 
         private void increment() {

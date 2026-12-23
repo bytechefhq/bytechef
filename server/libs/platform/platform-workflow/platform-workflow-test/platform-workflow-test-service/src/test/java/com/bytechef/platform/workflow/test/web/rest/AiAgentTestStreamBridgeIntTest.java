@@ -80,7 +80,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 @ExtendWith(ObjectMapperSetupExtension.class)
 @SpringBootTest(
     classes = TestWorkflowExecutorIntTestConfiguration.class,
-    properties = "bytechef.workflow.repository.jdbc.enabled=true")
+    properties = {
+        "bytechef.workflow.execution.agent.max-subflow-depth=3", "bytechef.workflow.repository.jdbc.enabled=true"
+    })
 class AiAgentTestStreamBridgeIntTest {
 
     @Autowired
