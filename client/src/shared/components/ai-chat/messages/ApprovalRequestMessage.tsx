@@ -3,6 +3,7 @@ import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import {
     REVIEWER_REQUIRED_MESSAGE,
+    ResumeError,
     TEST_RUN_ENDED_MESSAGE,
     useApprovalResolution,
 } from '@/shared/components/ai-chat/approvalResolutionContext';
@@ -15,6 +16,7 @@ import {ShieldCheckIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 
 export interface ApprovalRequestDataI {
+    answered?: boolean;
     approved?: boolean | null;
     channels?: ApprovalChannelI[];
     expiresAt?: string;
@@ -25,9 +27,15 @@ export interface ApprovalRequestDataI {
     inputs?: unknown[];
     jobId?: string;
     kind: 'approval-request';
+    requestKind?: string;
     resumeId: string;
     workflowLabel?: string;
 }
+
+const HEADERS_BY_REQUEST_KIND: Record<string, string> = {
+    FORM: 'Form',
+    QUESTION: 'Question',
+};
 
 const getDeployedChannelsMessage = (channels: ApprovalChannelI[] = []): string | null => {
     const channelLabels = channels
@@ -44,6 +52,18 @@ const getDeployedChannelsMessage = (channels: ApprovalChannelI[] = []): string |
     const labelList = labels.length === 1 ? lastLabel : `${labels.slice(0, -1).join(', ')} and ${lastLabel}`;
 
     return `In a deployed run, this request also goes to ${labelList}.`;
+};
+
+const toAnswerError = (error: unknown): unknown => {
+    if (!(error instanceof ResumeError) || error.status === 403) {
+        return error;
+    }
+
+    return new Error(
+        error.status === 410
+            ? 'This request was already answered or has expired.'
+            : 'Failed to send your answer. Please try again.'
+    );
 };
 
 const formatExpiry = (expiresAt?: string): string | null => {
@@ -81,6 +101,20 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
 
         return async (formData: Record<string, unknown>, approved: boolean) => {
             await resolveApproval(resumeId, {...formData, approved});
+        };
+    }, [resolveApproval, resumeId]);
+
+    const answerHandler = useMemo(() => {
+        if (!resolveApproval || !resumeId) {
+            return undefined;
+        }
+
+        return async (formData: Record<string, unknown>) => {
+            try {
+                await resolveApproval(resumeId, formData);
+            } catch (error) {
+                throw toAnswerError(error);
+            }
         };
     }, [resolveApproval, resumeId]);
 
@@ -136,19 +170,31 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
         <div className="mt-2 flex flex-col gap-3 rounded-md border border-border bg-muted/30 p-3">
             <div className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                 <ShieldCheckIcon className="size-3.5" />
-                Approval required
+
+                {(data.requestKind && HEADERS_BY_REQUEST_KIND[data.requestKind]) || 'Approval required'}
             </div>
 
-            {!testRun && !data.hasInputs && resolved === null && expiryLabel && (
+            {!testRun && !data.hasInputs && !data.answered && resolved === null && expiryLabel && (
                 <div className="text-xs text-muted-foreground">Expires {expiryLabel}</div>
             )}
 
-            {resolved !== null ? (
+            {data.answered ? (
+                <div className="text-sm text-muted-foreground" role="status">
+                    Answered. The workflow is continuing.
+                </div>
+            ) : resolved !== null ? (
                 <div className="text-sm text-muted-foreground" role="status">
                     {resolved ? 'Approved — the workflow is continuing.' : 'Discarded.'}
                 </div>
             ) : data.hasInputs && !testRun ? (
-                <ApprovalForm id={resumeId} showHeader submitHandler={submitHandler} />
+                <ApprovalForm
+                    answerHandler={answerHandler}
+                    formUrl={data.formUrl}
+                    id={resumeId}
+                    inChat
+                    showHeader
+                    submitHandler={submitHandler}
+                />
             ) : (
                 <>
                     <div className="text-sm font-semibold">{data.formTitle || 'Approval requested'}</div>

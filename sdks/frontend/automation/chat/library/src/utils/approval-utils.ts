@@ -23,29 +23,35 @@ export interface ApprovalRequestEventI {
     formTitle?: string;
     formUrl?: string;
     inputs?: ApprovalFormInputI[];
+    requestKind?: string;
     resumeId: string;
     resumeUrl?: string;
 }
 
 export class ApprovalResumeError extends Error {
+    readonly notAllowed: boolean;
     readonly userMessage: string | null;
 
-    constructor(status: number, userMessage: string | null) {
+    constructor(status: number, userMessage: string | null, notAllowed = false) {
         super(`Resume request was not accepted (status ${status})`);
 
         this.name = 'ApprovalResumeError';
+        this.notAllowed = notAllowed;
         this.userMessage = userMessage;
     }
 }
 
+const DEFAULT_ANSWER_TITLES: Record<string, string> = {FORM: 'Form', QUESTION: 'Question'};
 const EVENT_STREAM_CONTENT_TYPE = 'text/event-stream';
 const JSON_CONTENT_TYPE = 'application/json';
+const NOT_ALLOWED_TITLE = 'Not allowed';
+const WEB_ADDRESS_PATTERN = /^https?:\/\//i;
 
 export function formatApprovalRequest(event: ApprovalRequestEventI): string {
-    const title = event.formTitle || 'Approval requested';
+    const title = getApprovalTitle(event);
     const description = event.formDescription ? `\n\n${event.formDescription}` : '';
     const expiry = event.expiresAt ? `\n\nExpires ${new Date(event.expiresAt).toLocaleString()}` : '';
-    const link = event.formUrl ? `\n\n[Open the approval form](${event.formUrl})` : '';
+    const link = event.formUrl ? `\n\n[${getFormLinkText(event.requestKind)}](${event.formUrl})` : '';
 
     return `**${title}**${description}${expiry}${link}`;
 }
@@ -95,13 +101,42 @@ export function getApprovalResumeUrl(
     return `${origin}/job/resume/${encodeURIComponent(event.resumeId)}`;
 }
 
+export function getApprovalTitle({formTitle, requestKind}: {formTitle?: string; requestKind?: string}): string {
+    return formTitle || (requestKind && DEFAULT_ANSWER_TITLES[requestKind]) || 'Approval requested';
+}
+
+export function getFormLinkText(requestKind?: string): string {
+    return isAnswerRequest(requestKind) ? 'Open the form' : 'Open the approval form';
+}
+
+export function getResolvedMessage(
+    request: {formTitle?: string; requestKind?: string},
+    payload: Record<string, unknown>
+): string {
+    const title = getApprovalTitle(request);
+
+    if (isAnswerRequest(request.requestKind)) {
+        return `**${title}**: answered.`;
+    }
+
+    return `**${title}** — ${payload.approved ? 'approved' : 'discarded'}.`;
+}
+
+export function isAnswerRequest(requestKind?: string): boolean {
+    return requestKind !== undefined && Object.keys(DEFAULT_ANSWER_TITLES).includes(requestKind);
+}
+
+export function getSafeFormUrl(formUrl?: string): string | null {
+    return formUrl && WEB_ADDRESS_PATTERN.test(formUrl) ? formUrl : null;
+}
+
 export function isEventStreamResponse(response: Response): boolean {
     const contentType = response.headers.get('content-type') ?? '';
 
     return contentType.includes(EVENT_STREAM_CONTENT_TYPE);
 }
 
-export async function toApprovalResumeError(response: Response): Promise<ApprovalResumeError> {
+export async function toApprovalResumeError(response: Response, answering = false): Promise<ApprovalResumeError> {
     const {status} = response;
 
     if (status === 400) {
@@ -114,6 +149,16 @@ export async function toApprovalResumeError(response: Response): Promise<Approva
     }
 
     if (status === 403) {
+        const problemDetail = (await response.json().catch(() => null)) as {title?: unknown} | null;
+
+        if (problemDetail?.title === NOT_ALLOWED_TITLE) {
+            return new ApprovalResumeError(
+                status,
+                "You can't answer this. Ask the person who set it up for access.",
+                true
+            );
+        }
+
         return new ApprovalResumeError(
             status,
             'This request needs an identified approver. It is still open for an administrator to approve.'
@@ -127,12 +172,17 @@ export async function toApprovalResumeError(response: Response): Promise<Approva
     if (status === 410) {
         return new ApprovalResumeError(
             status,
-            'This approval has expired or was already resolved, and can no longer be submitted.'
+            answering
+                ? 'This request was already answered or has expired.'
+                : 'This approval has expired or was already resolved, and can no longer be submitted.'
         );
     }
 
     if (status === 422) {
-        return new ApprovalResumeError(status, 'The workflow failed, so this decision can no longer be applied.');
+        return new ApprovalResumeError(
+            status,
+            `The workflow failed, so this ${answering ? 'answer' : 'decision'} can no longer be applied.`
+        );
     }
 
     return new ApprovalResumeError(status, null);
