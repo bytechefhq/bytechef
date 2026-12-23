@@ -67,6 +67,14 @@ class ByteChefAppAgentToolCallbackContributorConfigurationTest {
     }
 
     @Test
+    void testOnlyCardsCheckTheirArguments() {
+        assertThat(
+            getToolNames(
+                AgentToolScope.AI_HUB, contributedToolCallback -> contributedToolCallback.argumentCheck() != null))
+                    .containsExactlyInAnyOrder(CARD_TOOL_NAMES);
+    }
+
+    @Test
     void testAskOffersOnlyTheReads() {
         assertThat(getToolNames(AgentToolScope.AI_HUB_ASK, contributedToolCallback -> true))
             .containsExactlyInAnyOrder("getByteChefApp", "listByteChefApps");

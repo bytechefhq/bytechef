@@ -11,10 +11,12 @@ import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.exception.ConfigurationException;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
 /**
@@ -40,8 +42,21 @@ public final class ByteChefAppPlans {
                 AppErrorType.APP_PLAN_INVALID);
         } catch (JacksonException jacksonException) {
             throw new ConfigurationException(
-                "The plan is not valid at " + toLocation(jacksonException.getPath()), AppErrorType.APP_PLAN_INVALID);
+                "The plan is not valid at " + toLocation(jacksonException.getPath()) + toExpectation(jacksonException),
+                AppErrorType.APP_PLAN_INVALID);
         }
+    }
+
+    private static String toExpectation(JacksonException jacksonException) {
+        if (jacksonException instanceof MismatchedInputException mismatchedInputException) {
+            Class<?> targetType = mismatchedInputException.getTargetType();
+
+            if (targetType != null && Collection.class.isAssignableFrom(targetType)) {
+                return ": it must be a JSON array, not text";
+            }
+        }
+
+        return "";
     }
 
     private static String toLocation(List<JacksonException.Reference> references) {

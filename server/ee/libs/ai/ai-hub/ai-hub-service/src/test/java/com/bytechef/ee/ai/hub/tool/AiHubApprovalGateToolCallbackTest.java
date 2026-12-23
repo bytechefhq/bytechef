@@ -16,6 +16,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.tool.ToolArgumentCheck;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.llm.tool.DelegatingToolCallback;
@@ -39,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -381,6 +383,65 @@ class AiHubApprovalGateToolCallbackTest {
     }
 
     @Test
+    void testArgumentsWithAProblemAreAnsweredWithoutAnApproval() {
+        ToolArgumentCheck toolArgumentCheck = arguments -> arguments.get("unreadKeys") instanceof List<?>
+            ? null : "unreadKeys must be a JSON array";
+
+        ToolCallback wrapped = gate(Set.of("publish"), Set.of(), publishTool(), toolArgumentCheck);
+
+        assertThat(readError(wrapped.call("{\"projectId\":1,\"unreadKeys\":\"a, b\"}", toolContext())))
+            .isEqualTo("unreadKeys must be a JSON array");
+        assertThat(readError(wrapped.call(null, toolContext()))).isEqualTo("unreadKeys must be a JSON array");
+
+        for (String toolInput : List.of("not-valid-json", "[]", "null", "")) {
+            assertThat(readError(wrapped.call(toolInput, toolContext())))
+                .isEqualTo("The arguments must be a JSON object. Call the tool again.");
+        }
+
+        verify(aiHubToolApprovalService, never()).createPending(any());
+
+        when(aiHubToolApprovalService.createPending(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThat(wrapped.call("{\"projectId\":1,\"unreadKeys\":\"[\\\"a\\\"]\"}", toolContext()))
+            .contains("\"awaitingApproval\":true");
+    }
+
+    @Test
+    void testOnlyATypeThatIsAListOrAnObjectIsReadFromText() {
+        String schema = """
+            {"properties":{"orNull":{"type":["array","null"]},"orText":{"type":["array","string"]},\
+            "ref":{"$ref":"#/$defs/Keys"}},"$defs":{"Keys":{"type":"array"}}}""";
+
+        assertThat(
+            JsonUtils.readMap(
+                ToolArgumentNormalizer.normalize(
+                    schema, "{\"orNull\":\"[1]\",\"orText\":\"[1]\",\"ref\":\"[1]\"}")))
+                        .isEqualTo(Map.of("orNull", List.of(1), "orText", "[1]", "ref", "[1]"));
+    }
+
+    @Test
+    void testTheLastOfTwoEqualKeysCounts() {
+        assertHeldArguments(
+            "{\"unreadKeys\":\"[1]\",\"unreadKeys\":\"[\\\"a\\\"]\",\"plan\":\"{\\\"n\\\":1,\\\"n\\\":2}\"}",
+            Map.of("unreadKeys", List.of("a"), "plan", Map.of("n", 2)));
+    }
+
+    @Test
+    void testLongDecimalsKeepTheirDigits() {
+        AiHubToolApproval aiHubToolApproval = hold(
+            "{\"price\":0.12345678901234567890123,\"unreadKeys\":\"[]\",\"plan\":\"{\\\"n\\\":1.10}\"}");
+
+        assertThat(aiHubToolApproval.getArguments()).contains("0.12345678901234567890123", "1.10");
+    }
+
+    @Test
+    void testTextThatIsNestedTooDeeplyIsHeldAsSent() {
+        String arguments = "{\"unreadKeys\":\"" + "[".repeat(2000) + "]".repeat(2000) + "\"}";
+
+        assertThat(hold(arguments).getArguments()).isEqualTo(arguments);
+    }
+
+    @Test
     void testAMethodToolReadsAListSentAsTextLikeAList() {
         ToolCallback publishTool = publishTool();
 
@@ -426,6 +487,12 @@ class AiHubApprovalGateToolCallbackTest {
         return aiHubToolApproval;
     }
 
+    private static Object readError(String result) {
+        Map<String, Object> resultMap = JsonUtils.read(result, new TypeReference<>() {});
+
+        return resultMap.get("error");
+    }
+
     private static ToolCallback publishTool() {
         return ToolCallbacks.from(new PublishTools())[0];
     }
@@ -435,6 +502,13 @@ class AiHubApprovalGateToolCallbackTest {
     }
 
     private ToolCallback gate(Set<String> required, Set<String> exempt, ToolCallback delegateCallback) {
+        return gate(required, exempt, delegateCallback, null);
+    }
+
+    private ToolCallback gate(
+        Set<String> required, Set<String> exempt, ToolCallback delegateCallback,
+        @Nullable ToolArgumentCheck toolArgumentCheck) {
+
         AiHubChat aiHubChat = new AiHubChat(USER_ID);
 
         aiHubChat.setId(CHAT_ID);
@@ -447,6 +521,7 @@ class AiHubApprovalGateToolCallbackTest {
 
         when(aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
             .thenReturn(new AiHubToolApprovalPolicy.Decision(required, exempt));
+        when(aiHubToolApprovalPolicy.getArgumentCheck(anyString())).thenReturn(toolArgumentCheck);
 
         return new AiHubApprovalGateToolCallback(delegateCallback, aiHubToolApprovalPolicy, aiHubToolApprovalService,
             aiHubChatService);
