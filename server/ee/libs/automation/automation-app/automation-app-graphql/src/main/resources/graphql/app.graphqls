@@ -21,7 +21,11 @@ extend type Query {
     appWorkflows(appInstanceId: ID!): [AppWorkflowBinding!]!
     apps(workspaceId: ID!): [App!]!
     appsLeavingDraftCount(projectId: ID!, projectVersion: Int!): Int!
+    byteChefAppBuilderState(appId: ID!): ByteChefAppBuilderState!
+    byteChefAppPlanReview(workspaceId: ID!, appId: ID, plan: Map!): ByteChefAppPlanReview!
+    byteChefAppPublishSource(appId: ID!): ByteChefAppPublishSource!
     byteChefAppSourceDiff(appId: ID!): ByteChefAppSourceDiff
+    byteChefApps(workspaceId: ID!): [ByteChefAppSummary!]!
     portalApps(environmentId: ID!): [PortalApp!]!
     projectAppPublishReview(projectId: ID!): [AppPublishReview!]!
     projectApps(projectId: ID!): [App!]!
@@ -48,6 +52,7 @@ extend type Mutation {
     setAppPreviewChoices(appId: ID!, choices: AppNeedChoicesInput!, workflowProjectDeploymentId: ID): AppPreview!
     setByteChefAppSourceDraft(appId: ID!, assetFileId: ID!): Boolean!
     updateApp(id: ID!, input: AppUpdateInput!): App!
+    undoByteChefAppSource(appId: ID!, expectedSha256: String!): String!
     updateAppNeeds(appId: ID!, needs: AppNeedsInput!): AppDraft!
     updateAppInstance(id: ID!, input: AppInstanceUpdateInput!): AppInstance!
     updateAppInstanceConfiguration(id: ID!, configuration: Map!): AppInstance!
@@ -366,6 +371,66 @@ type AppApiCollectionNeed {
     endpoints: [String!]!
 }
 
+type ByteChefAppBuilderState {
+    appId: ID!
+    previewInstanceId: ID!
+    projectId: ID!
+    name: String!
+    plan: Map
+    pendingWorkflowKeys: [String!]!
+    tables: [ByteChefAppNeededTable!]!
+    workflows: [ByteChefAppNeededWorkflow!]!
+    missingNeeds: [String!]!
+    draftAccepted: Boolean!
+    acceptedSourceSha256: String
+    sourceUnread: Boolean!
+    workflowsDeployed: Boolean!
+}
+
+type ByteChefAppNeededTable {
+    key: String!
+    tableName: String!
+    columns: [AppDataTableNeedColumn!]!
+    operations: [AppDataTableOperation!]!
+    ownerColumn: String
+    writableColumns: [String!]!
+    serverSetColumns: [String!]!
+}
+
+type ByteChefAppNeededWorkflow {
+    key: String!
+    name: String
+    inputSchema: String
+    outputSchema: String
+}
+
+type ByteChefAppPlanReview {
+    problems: [String!]!
+    projectName: String
+    tableNames: Map!
+    workflowNames: Map!
+    triggeredWorkflowNames: Map!
+}
+
+type ByteChefAppPublishSource {
+    appId: ID!
+    appName: String!
+    publishedProjectVersion: Int
+    publishedSource: String
+    acceptedSource: String!
+    acceptedSha256: String!
+    publishedNeeds: AppNeeds
+    acceptedNeeds: AppNeeds!
+    contentKey: String
+}
+
+type ByteChefAppSummary {
+    appId: ID!
+    projectId: ID!
+    name: String!
+    pendingWorkflowKeys: [String!]!
+}
+
 type ByteChefAppSourceDiff {
     assetFileId: ID!
     currentSource: String!
@@ -523,6 +588,7 @@ enum AppPublishReviewState {
     PUBLISHED
     LEFT_OUT
     CHANGED
+    SOURCE_UNREAD
     WORKFLOW_MISSING
 }
 

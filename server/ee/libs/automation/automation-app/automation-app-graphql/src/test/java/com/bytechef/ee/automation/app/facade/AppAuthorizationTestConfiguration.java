@@ -47,6 +47,7 @@ import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.security.AppProjectVisibilityImpl;
 import com.bytechef.ee.automation.app.security.AppVisibilityProvider;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
+import com.bytechef.ee.automation.app.service.AppBuilderPlanService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
@@ -132,7 +133,8 @@ import org.springframework.transaction.PlatformTransactionManager;
     AppPortalFacadeImpl.class, AppProjectAccess.class, AppProjectVisibilityImpl.class, AppRemover.class,
     AppSharingFacadeImpl.class,
     AppVisibilityProvider.class,
-    AppWorkflowFacadeImpl.class, ByteChefAppPublishFacadeImpl.class, ByteChefAppSourceFacadeImpl.class,
+    AppWorkflowFacadeImpl.class, ByteChefAppBuilderFacadeImpl.class, ByteChefAppPublishFacadeImpl.class,
+    ByteChefAppSourceFacadeImpl.class,
     ConnectionEnvironmentResolver.class, ConnectionOwnershipResolver.class, ConnectionPermissionScopeProvider.class,
     ConnectionVisibilityProvider.class, CurrentUserResolverImpl.class, DeploymentPermissionScopeProvider.class,
     PermissionScopeRegistry.class, PermissionServiceImpl.class, ResourceVisibilityResolverImpl.class,
@@ -165,6 +167,11 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     AppAuditPublisher appAuditPublisher() {
         return resettingMock(AppAuditPublisher.class);
+    }
+
+    @Bean
+    AppBuilderPlanService appBuilderPlanService() {
+        return resettingMock(AppBuilderPlanService.class);
     }
 
     @Bean
@@ -240,6 +247,16 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     AppWorkflowService appWorkflowService() {
         return resettingMock(AppWorkflowService.class);
+    }
+
+    @Bean
+    ByteChefAppPlanReviewer byteChefAppPlanReviewer() {
+        return resettingMock(ByteChefAppPlanReviewer.class);
+    }
+
+    @Bean
+    ByteChefAppWorkflowDeployer byteChefAppWorkflowDeployer() {
+        return resettingMock(ByteChefAppWorkflowDeployer.class);
     }
 
     @Bean
