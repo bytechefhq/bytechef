@@ -16,6 +16,8 @@ import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.dto.DeployProjectResultDTO;
+import com.bytechef.automation.configuration.dto.DeployProjectResultDTO.MissingInput;
+import com.bytechef.automation.configuration.dto.DeployProjectResultDTO.UnresolvedConnection;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwnerReference;
@@ -117,16 +119,13 @@ class ByteChefAppWorkflowDeployer {
             return false;
         }
 
-        for (String workflowUuid : getNeededWorkflowUuids(app, projectService.getProject(app.getProjectId()))) {
-            Optional<ProjectDeploymentWorkflow> projectDeploymentWorkflow = fetchEnabledProjectDeploymentWorkflow(
-                projectDeploymentId, workflowUuid);
+        Project project = projectService.getProject(app.getProjectId());
 
-            if (projectDeploymentWorkflow.isEmpty()) {
-                return false;
-            }
-        }
+        Set<String> neededWorkflowUuids = getNeededWorkflowUuids(app, project);
 
-        return true;
+        return neededWorkflowUuids.isEmpty() ||
+            isCurrent(
+                projectDeploymentId, neededWorkflowUuids, getDefinitions(project, project.getLastProjectVersion()));
     }
 
     WorkflowDeployment deploy(
@@ -138,8 +137,8 @@ class ByteChefAppWorkflowDeployer {
 
         if (neededWorkflowUuids.isEmpty()) {
             return new WorkflowDeployment(
-                Outcome.DEPLOYED, "The app needs no workflow of its own project, so nothing was deployed", null,
-                false);
+                Outcome.NOTHING_TO_DEPLOY, "The app needs no workflow of its own project, so nothing was deployed",
+                null, false);
         }
 
         Map<String, String> draftDefinitions = getDefinitions(project, project.getLastProjectVersion());
@@ -181,6 +180,11 @@ class ByteChefAppWorkflowDeployer {
 
         DeployProjectResultDTO deployProjectResult = projectDeploymentFacade.deployProject(
             project.getId(), null, List.copyOf(neededWorkflowUuids), List.of(), Map.of());
+
+        if (!deployProjectResult.written()) {
+            return newDeploymentNeedsApproval(
+                getNotWrittenReasons(deployProjectResult), project, projectDeployments, neededWorkflowUuids);
+        }
 
         long projectDeploymentId = Objects.requireNonNull(
             deployProjectResult.projectDeploymentId(), "projectDeploymentId");
@@ -352,6 +356,25 @@ class ByteChefAppWorkflowDeployer {
     private static List<String> getExistingDeploymentReasons(List<ProjectDeployment> projectDeployments) {
         return projectDeployments.isEmpty()
             ? List.of() : List.of("the project already has a Development deployment");
+    }
+
+    private static List<String> getNotWrittenReasons(DeployProjectResultDTO deployProjectResult) {
+        List<String> reasons = new ArrayList<>();
+
+        for (UnresolvedConnection unresolvedConnection : deployProjectResult.unresolvedConnections()) {
+            reasons.add(
+                "the workflow '%s' needs a %s connection in the step '%s'".formatted(
+                    unresolvedConnection.workflowName(), unresolvedConnection.componentName(),
+                    unresolvedConnection.workflowNodeName()));
+        }
+
+        for (MissingInput missingInput : deployProjectResult.missingInputs()) {
+            reasons.add(
+                "the workflow with the workflowUuid %s needs a value for the input '%s'".formatted(
+                    missingInput.workflowUuid(), missingInput.name()));
+        }
+
+        return reasons;
     }
 
     private List<String> getOpenChoices(List<ProjectWorkflow> projectWorkflows) {

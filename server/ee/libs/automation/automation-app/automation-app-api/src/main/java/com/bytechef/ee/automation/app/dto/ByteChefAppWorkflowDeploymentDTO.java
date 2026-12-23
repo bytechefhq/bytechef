@@ -19,6 +19,6 @@ public record ByteChefAppWorkflowDeploymentDTO(
 
     public enum Outcome {
 
-        DEPLOYED, DEPLOYMENT_NEEDS_APPROVAL, PUBLISH_NEEDS_APPROVAL
+        DEPLOYED, DEPLOYMENT_NEEDS_APPROVAL, NOTHING_TO_DEPLOY, PUBLISH_NEEDS_APPROVAL
     }
 }

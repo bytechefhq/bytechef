@@ -1825,7 +1825,8 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(workspaceId, newPlan());
 
         assertOutcome(
-            byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of()), Outcome.DEPLOYED, "no workflow");
+            byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of()), Outcome.NOTHING_TO_DEPLOY,
+            "no workflow");
         assertThat(getPublishedVersionCount(state.projectId())).isZero();
     }
 
@@ -2149,10 +2150,26 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         jdbcTemplate.update("UPDATE project_deployment SET enabled = TRUE");
 
-        changeWorkflow(state.projectId(), workflowUuid, "Approve everything");
-
         assertWorkflowsDeployed(state.appId(), true);
         assertThat(getAppBuilderPlan(state.appId()).isPlanDeploymentDone()).isTrue();
+    }
+
+    @Test
+    void testWorkflowsAreNotDeployedWhileDevelopmentRunsAnOlderDefinition() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+        String workflowUuid = addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA).getUuidAsString();
+
+        byteChefAppBuilderFacade.deployWorkflows(state.appId(), Map.of("approve", workflowUuid));
+
+        assertWorkflowsDeployed(state.appId(), true);
+
+        changeWorkflow(state.projectId(), workflowUuid, "Approve everything");
+
+        assertWorkflowsDeployed(state.appId(), false);
+
+        changeWorkflow(state.projectId(), workflowUuid, "Approve");
+
+        assertWorkflowsDeployed(state.appId(), true);
     }
 
     @Test
