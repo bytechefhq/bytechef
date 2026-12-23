@@ -20,11 +20,14 @@ import com.bytechef.platform.user.exception.TotpLockedException;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TwoFactorAuthentication;
 import com.bytechef.security.web.authentication.TwoFactorSuccessHandler;
+import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.constant.TenantConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -110,7 +113,7 @@ public class TwoFactorVerificationFilter extends OncePerRequestFilter {
         boolean valid;
 
         try {
-            valid = userService.verifyTotpCode(userDetails.getUsername(), code);
+            valid = verifyTotpCode(request, userDetails.getUsername(), code);
         } catch (TotpLockedException totpLockedException) {
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
@@ -152,6 +155,24 @@ public class TwoFactorVerificationFilter extends OncePerRequestFilter {
         }
 
         return null;
+    }
+
+    private boolean verifyTotpCode(HttpServletRequest request, String login, String code) {
+        HttpSession session = request.getSession(false);
+
+        if (session == null || !(session.getAttribute(TenantConstants.CURRENT_TENANT_ID) instanceof String tenantId)) {
+            return userService.verifyTotpCode(login, code);
+        }
+
+        String currentTenantId = TenantContext.getCurrentTenantId();
+
+        try {
+            TenantContext.setCurrentTenantId(tenantId);
+
+            return userService.verifyTotpCode(login, code);
+        } finally {
+            TenantContext.setCurrentTenantId(currentTenantId);
+        }
     }
 
     private boolean isMfaVerifyRequest(HttpServletRequest request) {
