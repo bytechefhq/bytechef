@@ -78,17 +78,17 @@ class ByteChefAppPlansTest {
     }
 
     @Test
-    void testParseSaysThatAListMustNotBeText() {
-        for (String text : List.of("", "title", "[\"title\"]")) {
+    void testParseSaysThatAListMustBeAnArray() {
+        for (Object value : List.of("", "title", "[\"title\"]", 7, true, Map.of("title", "title"))) {
             assertRefused(
-                Map.of("tables", List.of(Map.of("columns", text))),
-                "The plan is not valid at tables[0].columns: it must be a JSON array, not text");
+                Map.of("tables", List.of(Map.of("columns", value))),
+                "The plan is not valid at tables[0].columns: it must be a JSON array");
             assertRefused(
-                Map.of("tables", List.of(Map.of("operations", text))),
-                "The plan is not valid at tables[0].operations: it must be a JSON array, not text");
+                Map.of("tables", List.of(Map.of("operations", value))),
+                "The plan is not valid at tables[0].operations: it must be a JSON array");
         }
 
-        assertRefused(Map.of("tables", "[]"), "The plan is not valid at tables: it must be a JSON array, not text");
+        assertRefused(Map.of("tables", "[]"), "The plan is not valid at tables: it must be a JSON array");
     }
 
     @Test
