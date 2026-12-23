@@ -78,11 +78,9 @@ const CHECK_REQUEST_WORKFLOW = {
     triggers: [{name: 'trigger_1', parameters: {inputSchema: ITEM_SCHEMA}, type: 'workflow/v1/newWorkflowCall'}],
 };
 
-interface PublishStateI {
-    contentKey: string | null;
-    name: string;
-    state: string;
-    unreadKey: string | null;
+interface PublishReviewI {
+    apps: {name: string; state: string}[];
+    publishArguments: {contentKeys: string[]; projectId: number; unreadKeys: string[]};
 }
 
 interface PublishResultI {
@@ -263,23 +261,18 @@ async function requestPublishing(
     builderPage: ByteChefAppBuilderPage,
     projectId: number,
     description = 'Published from the chat'
-): Promise<PublishStateI[]> {
-    const publishStates = await builderPage.runTool<PublishStateI[]>(
+): Promise<PublishReviewI> {
+    const publishReview = await builderPage.runTool<PublishReviewI>(
         `Is the project ready for "${description}"?`,
         toolCall('getProjectPublishReview', {projectId})
     );
 
     await builderPage.requestApproval(
         `Publish the project: ${description}`,
-        toolCall('publishProjectWithApps', {
-            contentKeys: publishStates.flatMap(({contentKey}) => contentKey ?? []),
-            description,
-            projectId,
-            unreadKeys: publishStates.flatMap(({unreadKey}) => unreadKey ?? []),
-        })
+        toolCall('publishProjectWithApps', {...publishReview.publishArguments, description})
     );
 
-    return publishStates;
+    return publishReview;
 }
 
 async function submitRequest(page: Page, appFrame: ReturnType<ByteChefAppBuilderPage['app']>, item: string) {
@@ -526,9 +519,9 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
         });
 
         await test.step('the card with the source appears, and allowing it publishes the app', async () => {
-            const publishStates = await requestPublishing(builderPage, projectId);
+            const {apps} = await requestPublishing(builderPage, projectId);
 
-            expect(publishStates).toMatchObject([{name: appName, state: 'SOURCE_UNREAD'}]);
+            expect(apps).toMatchObject([{name: appName, state: 'SOURCE_UNREAD'}]);
 
             const {approvalCard} = builderPage;
 
@@ -675,9 +668,9 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
                 SERVER_DATABASE
             );
 
-            const publishStates = await requestPublishing(builderPage, projectId);
+            const {apps} = await requestPublishing(builderPage, projectId);
 
-            expect(publishStates).toMatchObject([{name: appName, state: 'SOURCE_UNREAD'}]);
+            expect(apps).toMatchObject([{name: appName, state: 'SOURCE_UNREAD'}]);
 
             await expect(builderPage.approvalCard).toContainText(
                 'The assistant wrote this source and nobody has read it yet.'
@@ -888,7 +881,7 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
 
         const {appName: otherAppName} = await buildSimpleApp(builderPage, tools, 'Other greeting', projectId);
 
-        const publishStates = await builderPage.runTool<PublishStateI[]>(
+        const {publishArguments} = await builderPage.runTool<PublishReviewI>(
             'Are both apps ready?',
             toolCall('getProjectPublishReview', {projectId})
         );
@@ -898,7 +891,7 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
             toolCall('publishProjectWithApps', {
                 contentKeys: '[]',
                 projectId: String(projectId),
-                unreadKeys: JSON.stringify(publishStates.map(({unreadKey}) => unreadKey)),
+                unreadKeys: JSON.stringify(publishArguments.unreadKeys),
             })
         );
 

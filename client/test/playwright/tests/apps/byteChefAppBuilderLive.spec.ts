@@ -22,7 +22,13 @@ import {
 import {hideReactQueryDevtools, lastUsedModelStorageKey} from '../../utils/copilotUtils';
 import getRandomString from '../../utils/getRandomString';
 import {graphql, sendInternalApi} from '../../utils/rbacUtils';
-import {type ScriptedHubModelI, pointOllamaAt} from '../../utils/scriptedHubModel';
+import {type RecordedAssistantI, type RehearsalType, startRecordedAssistant} from '../../utils/recordedAssistant';
+import {
+    SCRIPTED_MODEL_SELECTION,
+    type ScriptedHubModelI,
+    TOOL_SEARCH_TOOL_NAME,
+    pointOllamaAt,
+} from '../../utils/scriptedHubModel';
 
 const test = mergeTests(loginTest(), byteChefAppTest);
 
@@ -38,6 +44,8 @@ const OLLAMA_MODEL = process.env.PLAYWRIGHT_OLLAMA_MODEL;
 
 const OLLAMA_URL = process.env.PLAYWRIGHT_OLLAMA_URL || 'http://127.0.0.1:11434';
 
+const REHEARSAL = process.env.PLAYWRIGHT_LIVE_REHEARSAL as RehearsalType | undefined;
+
 const EQUIPMENT_REQUESTS_PROMPT =
     'A page where my team requests equipment and sees the status. People fill in Item and Reason and press Submit ' +
     'request. Below it, show their own requests with the status, newest first, and let them filter by status.';
@@ -47,7 +55,12 @@ interface LiveAppI {
     projectId: number;
 }
 
-async function prepareOllamaModel(page: Page, workspaceId: string, modelName: string): Promise<() => Promise<void>> {
+async function prepareOllamaModel(
+    page: Page,
+    workspaceId: string,
+    modelName: string,
+    ollamaUrl: string
+): Promise<() => Promise<void>> {
     const model = {model: modelName, provider: 'ai.provider.ollama'};
 
     await page.addInitScript(({key, value}) => window.localStorage.setItem(key, value), {
@@ -78,7 +91,7 @@ async function prepareOllamaModel(page: Page, workspaceId: string, modelName: st
         ],
     });
 
-    return pointOllamaAt(page, OLLAMA_URL, DEVELOPMENT_ENVIRONMENT_ID);
+    return pointOllamaAt(page, ollamaUrl, DEVELOPMENT_ENVIRONMENT_ID);
 }
 
 async function findCreatedApp(
@@ -116,7 +129,10 @@ async function getPublishedVersions(adminApi: APIRequestContext, appId: string):
 }
 
 test.describe('@live Building an app run by ByteChef in an AI Hub chat', () => {
-    test.skip(!process.env.PLAYWRIGHT_LIVE, 'Set PLAYWRIGHT_LIVE=1 to run against a live server and model');
+    test.skip(
+        !process.env.PLAYWRIGHT_LIVE && !REHEARSAL,
+        'Set PLAYWRIGHT_LIVE=1 to run against a live server and model, or PLAYWRIGHT_LIVE_REHEARSAL to rehearse it'
+    );
 
     test.describe.configure({timeout: LIVE_TEST_TIMEOUT});
 
@@ -128,8 +144,14 @@ test.describe('@live Building an app run by ByteChef in an AI Hub chat', () => {
     }, testInfo) => {
         const {chats} = trackCreatedAiHubChats(page);
 
-        const restoreProvider = OLLAMA_MODEL
-            ? await prepareOllamaModel(page, workspaceId, OLLAMA_MODEL)
+        const recordedAssistant: RecordedAssistantI | undefined = REHEARSAL
+            ? await startRecordedAssistant(REHEARSAL, workspaceId)
+            : undefined;
+
+        const modelName = recordedAssistant ? SCRIPTED_MODEL_SELECTION.model : OLLAMA_MODEL;
+
+        const restoreProvider = modelName
+            ? await prepareOllamaModel(page, workspaceId, modelName, recordedAssistant?.model.baseUrl ?? OLLAMA_URL)
             : async () => hideReactQueryDevtools(page);
 
         const builderPage = new ByteChefAppBuilderPage(page, {} as ScriptedHubModelI);
@@ -152,9 +174,13 @@ test.describe('@live Building an app run by ByteChef in an AI Hub chat', () => {
 
             const decisionButton = allowable ? allowButton : denyButton;
 
+            const cardCount = await aiHubPage.toolApprovalCards.count();
+
+            const decidedCard = aiHubPage.toolApprovalCards.nth(cardCount - 1);
+
             await decisionButton.click();
 
-            await expect(allowButton).toBeHidden({timeout: 60000});
+            await expect(decidedCard.getByRole('button', {exact: true, name: 'Allow'})).toBeHidden({timeout: 60000});
 
             await aiHubPage.stopGeneratingButton.waitFor({timeout: 10000}).catch(() => undefined);
 
@@ -199,6 +225,13 @@ test.describe('@live Building an app run by ByteChef in an AI Hub chat', () => {
 
             await test.step('the assistant builds the app', async () => {
                 await talkUntil(EQUIPMENT_REQUESTS_PROMPT, async () => !!(await readSourceSha256()));
+
+                if (recordedAssistant) {
+                    expect(
+                        recordedAssistant.requests[0].offeredToolNames,
+                        'a rehearsal needs a server with tool search, like the one of a live run'
+                    ).toContain(TOOL_SEARCH_TOOL_NAME);
+                }
             });
 
             const {appId} = liveApp!;
@@ -305,6 +338,15 @@ test.describe('@live Building an app run by ByteChef in an AI Hub chat', () => {
             }
 
             await restoreProvider();
+
+            if (recordedAssistant) {
+                await testInfo.attach('requests to the recorded assistant', {
+                    body: JSON.stringify(recordedAssistant.requests, null, 2),
+                    contentType: 'application/json',
+                });
+
+                await recordedAssistant.model.close();
+            }
         }
     });
 });
