@@ -18,6 +18,9 @@ const ERROR_PLACES: ErrorPlaceType[] = ['event', 'promise', 'render', 'script'];
 const MAXIMUM_ERROR_LENGTH = 2000;
 const MAXIMUM_ERRORS = 20;
 const MAXIMUM_MESSAGES = 400;
+const REFUSED_CALL_MESSAGE =
+    'A call may hold only plain data, no object or list more than once, and at most 100,000 values ' +
+    'and 5,000,000 characters.';
 
 const viewer = window.parent;
 
@@ -30,6 +33,7 @@ const shouldReport = createReportFilter(MAXIMUM_ERRORS);
 const takeCall = createRateLimit(MAXIMUMS.calls);
 const takeMessage = createRateLimit(MAXIMUM_MESSAGES);
 
+let hasRefusedCall = false;
 let isEnded = false;
 let isRendered = false;
 let worker: Worker | undefined;
@@ -102,13 +106,17 @@ function receiveCall(message: CallMessageI) {
         postFromRenderer({budget: 'callData', kind: 'budgetExceeded', version: PROTOCOL_VERSION});
     } else {
         worker?.postMessage({
-            error:
-                'A call may hold only plain data, no object or list more than once, and at most 100,000 values ' +
-                'and 5,000,000 characters.',
+            error: REFUSED_CALL_MESSAGE,
             id: message.id,
             kind: 'result',
             version: PROTOCOL_VERSION,
         });
+
+        if (!hasRefusedCall) {
+            hasRefusedCall = true;
+
+            post({kind: 'error', message: REFUSED_CALL_MESSAGE, version: PROTOCOL_VERSION, where: 'call'});
+        }
     }
 }
 

@@ -8,7 +8,7 @@ import {SessionEndedError, createCallSender} from './callSender';
 import {compileInWorker} from './compile';
 import {type EndMemoryI, createEndMemory} from './endMemory';
 import {type LoadedAppI, type ViewerModeType, loadApp} from './loadApp';
-import {createPreviewReports} from './previewReports';
+import {type PreviewRunI, createPreviewReports} from './previewReports';
 
 export interface ViewerPageProps {
     frameDocument: string;
@@ -30,7 +30,7 @@ type ViewerStateType =
     | {app: LoadedAppI; end: EndType; type: 'ended'}
     | {app?: LoadedAppI; type: 'loading'}
     | {app: LoadedAppI; type: 'starting'}
-    | {app: LoadedAppI; type: 'running'; workerCode: string};
+    | {app: LoadedAppI; previewRun?: PreviewRunI; type: 'running'; workerCode: string};
 
 const MAXIMUM_REPORTS = 20;
 
@@ -62,10 +62,10 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                 return;
             }
 
-            previewReports?.open(app.sha256);
+            const previewRun = previewReports?.open(app.sha256);
 
             if ('error' in result) {
-                previewReports?.reportCompileError(result);
+                previewRun?.reportCompileError(result);
 
                 const place = result.line ? `Line ${result.line}, column ${result.column}: ` : '';
 
@@ -79,7 +79,12 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             }
 
             setReports(NO_REPORTS);
-            setState({app, type: 'running', workerCode: createWorkerSource(runtimeScript, app.user, result.code)});
+            setState({
+                app,
+                previewRun,
+                type: 'running',
+                workerCode: createWorkerSource(runtimeScript, app.user, result.code),
+            });
         },
         [previewReports, runtimeScript]
     );
@@ -145,6 +150,8 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         }
     }, [state]);
 
+    useEffect(() => () => previewReports?.close(), [previewReports]);
+
     useEffect(() => {
         void open();
 
@@ -162,7 +169,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             return;
         }
 
-        const {app, workerCode} = state;
+        const {app, previewRun, workerCode} = state;
 
         const run = createEndMemory(instanceId, app.user.id).startRun();
 
@@ -171,17 +178,17 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         const session = startAppSession({
             container: containerRef.current,
             frameDocument,
-            onCallError: (error) => previewReports?.reportCallError(error),
+            onCallError: (error) => previewRun?.reportCallError(error),
             onEnd: (end) => {
-                previewReports?.reportEnd(end);
+                previewRun?.reportEnd(end);
 
                 run.finish(end.type === 'unresponsive' ? 'unresponsive' : 'clean');
 
                 setState({app, end, type: 'ended'});
             },
-            onRendered: () => previewReports?.reportRendered(),
+            onRendered: () => previewRun?.reportRendered(),
             onReport: (report) => {
-                previewReports?.reportError(report);
+                previewRun?.reportError(report);
 
                 setReports(({count, latest}) => ({
                     count: count + 1,
@@ -212,7 +219,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
             run.finish('clean');
         };
-    }, [frameDocument, instanceId, previewReports, state]);
+    }, [frameDocument, instanceId, state]);
 
     const isStopped = state.type === 'ended' || state.type === 'failed';
 

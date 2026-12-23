@@ -1,5 +1,6 @@
 import {PROTOCOL_VERSION} from '../worker/protocol';
 import {createCallQueue} from './callQueue';
+import {CallError} from './callSender';
 import {isRecord, toCallRequest} from './frameCalls';
 import {createHeartbeat} from './heartbeat';
 
@@ -138,7 +139,13 @@ export function startAppSession({
         }
 
         try {
-            send({...result, value: await queue.enqueue(call)});
+            const value = await queue.enqueue(call);
+
+            send({...result, value});
+
+            if (!isEnded && isFailedRun(call, value)) {
+                onCallError(new CallError(getFailedRunMessage(value), 'WORKFLOW_FAILED'));
+            }
         } catch (error) {
             refuse(error instanceof Error ? error : new Error('The call failed.'));
         }
@@ -149,10 +156,16 @@ export function startAppSession({
             return;
         }
 
-        const report: AppReportI = {
-            kind,
-            message: message.length > MAXIMUM_REPORT_LENGTH ? `${message.slice(0, MAXIMUM_REPORT_LENGTH)}...` : message,
-        };
+        const shortMessage =
+            message.length > MAXIMUM_REPORT_LENGTH ? `${message.slice(0, MAXIMUM_REPORT_LENGTH)}...` : message;
+
+        if (kind === 'error' && where === 'call') {
+            onCallError(new CallError(shortMessage));
+
+            return;
+        }
+
+        const report: AppReportI = {kind, message: shortMessage};
 
         if (Number.isSafeInteger(line) && (line as number) > 0) {
             report.line = line as number;
@@ -226,4 +239,12 @@ export function startAppSession({
     const startTimeoutId = setTimeout(() => end({type: 'start'}), START_TIME);
 
     return {stop};
+}
+
+function getFailedRunMessage({errorMessage}: Record<string, unknown>) {
+    return typeof errorMessage === 'string' && errorMessage ? errorMessage : 'The workflow failed.';
+}
+
+function isFailedRun({method}: CallRequestI, value: unknown): value is Record<string, unknown> {
+    return (method === 'getRun' || method === 'runWorkflow') && isRecord(value) && value.status === 'FAILED';
 }

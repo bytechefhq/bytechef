@@ -1,4 +1,5 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {StrictMode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ViewerPage} from '../ViewerPage';
@@ -373,7 +374,7 @@ describe('ViewerPage', () => {
             expect(fetchMock).not.toHaveBeenCalled();
         });
 
-        it('does not take back a failure when the same source is started again', async () => {
+        it('reports a new run of the same source afresh, without late messages of the run before', async () => {
             renderPage('preview');
 
             const {options} = await waitForSession();
@@ -384,9 +385,68 @@ describe('ViewerPage', () => {
 
             const {options: secondOptions} = await waitForSession(2);
 
-            await act(async () => secondOptions.onRendered());
+            await act(async () => {
+                options.onCallError(new Error('Too late'));
+                options.onRendered();
+            });
 
             expect(getReports().map(({state}) => state)).toEqual(['ENDED']);
+
+            await act(async () => secondOptions.onRendered());
+
+            expect(getReports().slice(1)).toEqual([{errors: [], sha256: APP.sha256, state: 'RUNNING'}]);
+        });
+
+        it('reports nothing more once the page is closed', async () => {
+            const {unmount} = renderPage('preview');
+
+            const {options} = await waitForSession();
+
+            unmount();
+
+            options.onRendered();
+            options.onCallError(new Error('Too late'));
+
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('reports nothing more of a preview once another one is shown', async () => {
+            const {rerender} = renderPage('preview');
+
+            const {options} = await waitForSession();
+
+            rerender(
+                <ViewerPage frameDocument="frame document" instanceId="8" mode="preview" runtimeScript="runtime" />
+            );
+
+            act(() => options.onCallError(new Error('Too late')));
+
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('reports when the page is mounted twice, as in strict mode', async () => {
+            render(
+                <StrictMode>
+                    <ViewerPage frameDocument="frame document" instanceId="7" mode="preview" runtimeScript="runtime" />
+                </StrictMode>
+            );
+
+            await waitFor(() => expect(sessions.length).toBeGreaterThan(0));
+
+            act(() => sessions.at(-1)!.options.onRendered());
+
+            expect(getReports().map(({state}) => state)).toEqual(['RUNNING']);
+        });
+
+        it('does not show a failed call that the app handles', async () => {
+            renderPage('preview');
+
+            const {options} = await waitForSession();
+
+            await act(async () => options.onCallError(new Error('Refused')));
+
+            expect(getReports().map(({state}) => state)).toEqual(['FAILED']);
+            expect(screen.queryByText(/reported a problem/)).not.toBeInTheDocument();
         });
 
         it('sends nothing for the published app', async () => {

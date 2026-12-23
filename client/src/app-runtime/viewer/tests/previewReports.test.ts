@@ -1,19 +1,20 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {CallError, SessionEndedError, UnreachableError} from '../callSender';
-import {type PreviewReportI, type PreviewReportsI, createPreviewReports} from '../previewReports';
+import {type PreviewReportI, type PreviewReportsI, type PreviewRunI, createPreviewReports} from '../previewReports';
 
 const SHA_256 = 'a'.repeat(64);
 
 describe('createPreviewReports', () => {
     let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
     let previewReports: PreviewReportsI;
+    let previewRun: PreviewRunI;
 
     const getReports = () => fetchMock.mock.calls.map(([, init]) => JSON.parse(init!.body as string) as PreviewReportI);
 
     const getStates = () => getReports().map(({state}) => state);
 
-    const reportError = (message: string) => previewReports.reportError({kind: 'error', message, where: 'event'});
+    const reportError = (message: string) => previewRun.reportError({kind: 'error', message, where: 'event'});
 
     const settle = () => vi.advanceTimersByTimeAsync(0);
 
@@ -28,7 +29,7 @@ describe('createPreviewReports', () => {
 
         previewReports = createPreviewReports('7');
 
-        previewReports.open(SHA_256);
+        previewRun = previewReports.open(SHA_256);
     });
 
     afterEach(() => {
@@ -39,7 +40,7 @@ describe('createPreviewReports', () => {
     });
 
     it('sends RUNNING at once and only once, with the token against forged requests', async () => {
-        previewReports.reportRendered();
+        previewRun.reportRendered();
 
         expect(getReports()).toEqual([{errors: [], sha256: SHA_256, state: 'RUNNING'}]);
 
@@ -54,7 +55,7 @@ describe('createPreviewReports', () => {
 
         await settle();
 
-        previewReports.reportRendered();
+        previewRun.reportRendered();
 
         await vi.advanceTimersByTimeAsync(60_000);
 
@@ -62,7 +63,7 @@ describe('createPreviewReports', () => {
     });
 
     it('sends a compile error with its line and column', () => {
-        previewReports.reportCompileError({column: 23, error: 'Expected a closing tag', line: 4});
+        previewRun.reportCompileError({column: 23, error: 'Expected a closing tag', line: 4});
 
         expect(getReports()).toEqual([
             {
@@ -74,7 +75,7 @@ describe('createPreviewReports', () => {
     });
 
     it('sends FAILED for a later error', async () => {
-        previewReports.reportRendered();
+        previewRun.reportRendered();
 
         await settle();
 
@@ -83,35 +84,162 @@ describe('createPreviewReports', () => {
         expect(getStates()).toEqual(['RUNNING', 'FAILED']);
     });
 
-    it('never sends RUNNING for a source that already failed', async () => {
+    it('never sends RUNNING for a run that already failed', async () => {
         reportError('Broken');
-        previewReports.reportRendered();
 
-        await vi.advanceTimersByTimeAsync(60_000);
-
-        expect(getStates()).toEqual(['FAILED']);
-
-        previewReports.open(SHA_256);
-        previewReports.reportRendered();
+        previewRun.reportRendered();
 
         await vi.advanceTimersByTimeAsync(60_000);
 
         expect(getStates()).toEqual(['FAILED']);
     });
 
-    it('starts afresh for another source', async () => {
+    it.each([
+        ['the same source', SHA_256],
+        ['another source', 'b'.repeat(64)],
+    ])('starts afresh for a new run of %s', async (name, sha256) => {
         reportError('Broken');
 
         await settle();
 
         reportError('Broken again');
 
-        previewReports.open('b'.repeat(64));
-        previewReports.reportRendered();
+        const newRun = previewReports.open(sha256);
+
+        reportError('Too late');
+
+        previewRun.reportEnd({type: 'overflow'});
+
+        newRun.reportRendered();
 
         await vi.advanceTimersByTimeAsync(60_000);
 
-        expect(getReports().slice(1)).toEqual([{errors: [], sha256: 'b'.repeat(64), state: 'RUNNING'}]);
+        expect(getReports().slice(1)).toEqual([{errors: [], sha256, state: 'RUNNING'}]);
+
+        newRun.reportCallError(new CallError('Refused'));
+
+        expect(getReports().at(-1)).toEqual({
+            errors: [{detail: 'Refused', place: 'CALL'}],
+            sha256,
+            state: 'FAILED',
+        });
+    });
+
+    it('sends nothing more after it is closed, neither collected errors nor late ones', async () => {
+        reportError('Broken');
+
+        await settle();
+
+        reportError('Broken again');
+
+        previewReports.close();
+
+        reportError('Too late');
+
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops a report that waits for the one before when it is closed', async () => {
+        let answer: (response: Response) => void = () => undefined;
+
+        fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+
+        previewRun.reportRendered();
+
+        reportError('Broken');
+
+        previewReports.close();
+
+        answer(new Response(null, {status: 503}));
+
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(getStates()).toEqual(['RUNNING']);
+    });
+
+    it('does not send a failed report again after it is closed', async () => {
+        fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+        previewRun.reportRendered();
+
+        await settle();
+
+        previewReports.close();
+
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('can be opened again after it was closed', () => {
+        previewReports.close();
+        previewReports.open(SHA_256).reportRendered();
+
+        expect(getStates()).toEqual(['RUNNING']);
+    });
+
+    it.each([
+        ['a network error', () => Promise.reject(new TypeError('Failed to fetch'))],
+        ['an error of the server', () => Promise.resolve(new Response(null, {status: 503}))],
+    ])('sends a report once more after %s, and only once', async (name, answerReport) => {
+        fetchMock.mockImplementation(answerReport);
+
+        reportError('Broken');
+
+        await settle();
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(2000);
+
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(getReports()[1]).toEqual(getReports()[0]);
+
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([400, 401, 403, 404, 413])('does not send a report again after status %i', async (status) => {
+        fetchMock.mockImplementation(async () => new Response(null, {status}));
+
+        previewRun.reportRendered();
+
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not send a failed report again once a newer one has taken its place', async () => {
+        fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+        previewRun.reportRendered();
+
+        await settle();
+
+        reportError('Broken');
+
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(getStates()).toEqual(['RUNNING', 'FAILED']);
+    });
+
+    it('adds a failed workflow run once, however often the app asks for it', async () => {
+        for (let index = 0; index < 5; index++) {
+            previewRun.reportCallError(new CallError('The workflow failed. Run id: run-1', 'WORKFLOW_FAILED'));
+
+            await vi.advanceTimersByTimeAsync(6000);
+        }
+
+        expect(getReports()).toEqual([
+            {
+                errors: [{code: 'WORKFLOW_FAILED', detail: 'The workflow failed. Run id: run-1', place: 'CALL'}],
+                sha256: SHA_256,
+                state: 'FAILED',
+            },
+        ]);
     });
 
     it('sends the newest report only after the one before was answered', async () => {
@@ -119,11 +247,11 @@ describe('createPreviewReports', () => {
 
         fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
 
-        previewReports.reportRendered();
+        previewRun.reportRendered();
 
         reportError('Broken');
 
-        previewReports.reportEnd({budget: 'layout', type: 'budget'});
+        previewRun.reportEnd({budget: 'layout', type: 'budget'});
 
         await vi.advanceTimersByTimeAsync(5000);
 
@@ -164,7 +292,7 @@ describe('createPreviewReports', () => {
             reportError(`Broken ${index}`);
             reportError('Broken again');
 
-            previewReports.reportCallError(new CallError(`Refused ${index}`));
+            previewRun.reportCallError(new CallError(`Refused ${index}`));
 
             await vi.advanceTimersByTimeAsync(20);
         }
@@ -179,13 +307,13 @@ describe('createPreviewReports', () => {
         [{kind: 'error', message: 'x', where: 'promise'} as const, {code: 'promise', detail: 'x', place: 'RUNTIME'}],
         [{kind: 'error', message: 'x'} as const, {detail: 'x', place: 'RUNTIME'}],
     ])('names the place of %j', (report, error) => {
-        previewReports.reportError(report);
+        previewRun.reportError(report);
 
         expect(getReports()[0].errors).toEqual([error]);
     });
 
     it('sends a failed call with the code of the server', () => {
-        previewReports.reportCallError(new CallError('Access denied', 'ACCESS_DENIED'));
+        previewRun.reportCallError(new CallError('Access denied', 'ACCESS_DENIED'));
 
         expect(getReports()).toEqual([
             {
@@ -199,7 +327,7 @@ describe('createPreviewReports', () => {
     it.each([new SessionEndedError('Your session has ended.'), new UnreachableError('Not reached.')])(
         'does not blame the app for %s',
         (error) => {
-            previewReports.reportCallError(error);
+            previewRun.reportCallError(error);
 
             expect(fetchMock).not.toHaveBeenCalled();
         }
@@ -212,7 +340,7 @@ describe('createPreviewReports', () => {
 
         await settle();
 
-        previewReports.reportEnd({type: 'unresponsive'});
+        previewRun.reportEnd({type: 'unresponsive'});
 
         const {errors, state} = getReports().at(-1)!;
 
@@ -228,7 +356,7 @@ describe('createPreviewReports', () => {
     it('sends the next report after one that failed', async () => {
         fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
 
-        previewReports.reportRendered();
+        previewRun.reportRendered();
 
         await settle();
 
@@ -237,20 +365,28 @@ describe('createPreviewReports', () => {
         expect(getStates()).toEqual(['RUNNING', 'FAILED']);
     });
 
-    it('gives up a report that is not answered', async () => {
-        fetchMock.mockImplementationOnce(
+    it('gives up a report that is not answered and sends it once more', async () => {
+        fetchMock.mockImplementation(
             (_, init) =>
                 new Promise((_resolve, reject) =>
                     init!.signal!.addEventListener('abort', () => reject(new Error('Aborted')))
                 )
         );
 
-        previewReports.reportRendered();
+        previewRun.reportRendered();
+
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(2000);
+
+        expect(getStates()).toEqual(['RUNNING', 'RUNNING']);
 
         reportError('Broken');
 
         await vi.advanceTimersByTimeAsync(10_000);
 
-        expect(getStates()).toEqual(['RUNNING', 'FAILED']);
+        expect(getStates()).toEqual(['RUNNING', 'RUNNING', 'FAILED']);
     });
 });
