@@ -24,6 +24,8 @@ import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import com.bytechef.ee.ai.hub.tool.OpenResourceTabToolCallback.ResourceTab;
 import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionDTO;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
+import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorFacade;
 import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
 import com.bytechef.platform.security.constant.AuthorityConstants;
@@ -54,6 +56,7 @@ public final class OpenResourceTabToolCallbacksFactory {
         ObjectProvider<A2aServerFacade> a2aServerFacadeProvider,
         ObjectProvider<ApiCollectionFacade> apiCollectionFacadeProvider,
         ObjectProvider<ApiConnectorFacade> apiConnectorFacadeProvider,
+        ObjectProvider<AppFacade> appFacadeProvider,
         ObjectProvider<AssetFileFacade> assetFileFacadeProvider,
         ObjectProvider<ComponentRuleFacade> componentRuleFacadeProvider,
         ObjectProvider<DataSyncFacade> dataSyncFacadeProvider,
@@ -74,6 +77,7 @@ public final class OpenResourceTabToolCallbacksFactory {
                 resourceTab(
                     apiCollectionFacadeProvider, OpenResourceTabToolCallbacksFactory::apiCollectionResourceTab),
                 resourceTab(apiConnectorFacadeProvider, OpenResourceTabToolCallbacksFactory::apiConnectorResourceTab),
+                resourceTab(appFacadeProvider, OpenResourceTabToolCallbacksFactory::byteChefAppResourceTab),
                 resourceTab(
                     componentRuleFacadeProvider, OpenResourceTabToolCallbacksFactory::componentRuleResourceTab),
                 resourceTab(a2aServerFacadeProvider, OpenResourceTabToolCallbacksFactory::a2aServerResourceTab),
@@ -139,6 +143,20 @@ public final class OpenResourceTabToolCallbacksFactory {
                 apiConnectorFacade.getApiConnectors()
                     .stream()
                     .anyMatch(apiConnector -> Objects.equals(apiConnector.id(), id)));
+    }
+
+    private static ResourceTab byteChefAppResourceTab(AppFacade appFacade) {
+        return new ResourceTab(
+            "openByteChefAppTab", "appId", "App",
+            """
+                Open an app run by ByteChef in the AI Hub resource panel so the user can see and try its preview. Works
+                only in the Development environment. Use the id returned from createByteChefApp, listByteChefApps or
+                getByteChefApp - never invent ids.""",
+            AiHubChatArtifactType.APP,
+            (id, workspaceId, environmentId) -> appFacade.getApps(workspaceId)
+                .stream()
+                .anyMatch(app -> Objects.equals(app.id(), id) && app.kind() == AppKind.BYTECHEF),
+            true);
     }
 
     private static ResourceTab componentRuleResourceTab(ComponentRuleFacade componentRuleFacade) {

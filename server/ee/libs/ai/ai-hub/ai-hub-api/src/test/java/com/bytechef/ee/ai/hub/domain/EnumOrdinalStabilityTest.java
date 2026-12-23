@@ -62,6 +62,7 @@ class EnumOrdinalStabilityTest {
         expected.put("PROJECT", 14);
         expected.put("API_CONNECTOR", 15);
         expected.put("COMPONENT_RULE", 16);
+        expected.put("APP", 17);
 
         assertOrdinalsMatch(AiHubChatArtifactType.values(), expected);
     }
