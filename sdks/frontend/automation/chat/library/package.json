@@ -1,6 +1,6 @@
 {
     "name": "@bytechef/chat",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "ByteChef Automation Chat SDK - Embeddable chat widget for workflow automation",
     "type": "module",
     "scripts": {
