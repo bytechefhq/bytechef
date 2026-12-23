@@ -7,11 +7,13 @@ import type {CallRequestI} from '../../worker/protocol';
 const WORKER_CODE = 'worker code';
 
 describe('startAppSession', () => {
+    let callErrors: string[];
     let container: HTMLElement;
     let ends: AppEndI[];
     let frame: HTMLIFrameElement;
     let frameWindow: Window;
     let isAnsweringPings: boolean;
+    let renderedCount: number;
     let reports: AppReportI[];
     let sendCall: ReturnType<typeof vi.fn<(call: CallRequestI) => Promise<unknown>>>;
     let sentToFrame: Record<string, unknown>[];
@@ -32,9 +34,11 @@ describe('startAppSession', () => {
     beforeEach(() => {
         vi.useFakeTimers();
 
+        callErrors = [];
         container = document.body.appendChild(document.createElement('div'));
         ends = [];
         isAnsweringPings = true;
+        renderedCount = 0;
         reports = [];
         sendCall = vi.fn(async () => ({rows: [], total: 0}));
         sentToFrame = [];
@@ -42,7 +46,9 @@ describe('startAppSession', () => {
         session = startAppSession({
             container,
             frameDocument: '<!doctype html><title>app</title>',
+            onCallError: (error) => callErrors.push(error.message),
             onEnd: (end) => ends.push(end),
+            onRendered: () => renderedCount++,
             onReport: (report) => reports.push(report),
             sendCall,
             title: 'Purchase requests',
@@ -97,6 +103,7 @@ describe('startAppSession', () => {
             receive({id: 1, key: 'requests', kind: 'call', method: 'list', query: {}, version: 1}, source);
             receive({budget: 'elements', kind: 'budgetExceeded', version: 1}, source);
             receive({kind: 'error', message: 'Sign in again', version: 1, where: 'script'}, source);
+            receive({kind: 'rendered', version: 1}, source);
         }
 
         await settle();
@@ -106,6 +113,7 @@ describe('startAppSession', () => {
         expect(sentToFrame).toEqual([]);
         expect(sendCall).not.toHaveBeenCalled();
         expect(ends).toEqual([]);
+        expect(renderedCount).toBe(0);
         expect(reports).toEqual([]);
     });
 
@@ -125,6 +133,9 @@ describe('startAppSession', () => {
         {id: 1, kind: 'result', value: 1, version: 1},
         {kind: 'error', message: 7, version: 1},
         {budget: 'elements', kind: 'budgetExceeded', version: 2},
+        {kind: 'rendered'},
+        {kind: 'rendered', version: 2},
+        {kind: 'rendered', message: 'Sign in again', version: 1},
     ])('ignores the malformed message %j', async (message) => {
         receiveReady();
         receive(message);
@@ -133,7 +144,30 @@ describe('startAppSession', () => {
 
         expect(sentToFrame).toEqual([{code: WORKER_CODE, kind: 'start', version: 1}]);
         expect(ends).toEqual([]);
+        expect(renderedCount).toBe(0);
         expect(reports).toEqual([]);
+    });
+
+    it('takes the word that the app has drawn something once, only while it runs', () => {
+        receive({kind: 'rendered', version: 1});
+
+        expect(renderedCount).toBe(0);
+
+        receiveReady();
+        receive({kind: 'rendered', version: 1});
+        receive({kind: 'rendered', version: 1});
+
+        expect(renderedCount).toBe(1);
+    });
+
+    it('ignores the word of a stopped run that the app has drawn something', () => {
+        receiveReady();
+
+        session.stop();
+
+        receive({kind: 'rendered', version: 1});
+
+        expect(renderedCount).toBe(0);
     });
 
     it('sends calls with their known fields and gives the answer back unchanged', async () => {
@@ -166,6 +200,11 @@ describe('startAppSession', () => {
             {error: 'The viewer does not accept this call.', id: 7, kind: 'result', version: 1},
             {error: "The app may not write the column 'owner'", id: 5, kind: 'result', version: 1},
         ]);
+        expect(callErrors).toEqual([
+            'The viewer does not accept this call.',
+            'The viewer does not accept this call.',
+            "The app may not write the column 'owner'",
+        ]);
     });
 
     it('ignores calls before the app has started and calls without a usable id', async () => {
@@ -196,6 +235,7 @@ describe('startAppSession', () => {
 
         await settle();
 
+        expect(callErrors).toEqual([]);
         expect(ends).toEqual([{type: 'overflow'}]);
         expect(container.querySelector('iframe')).toBeNull();
         expect(sendCall).toHaveBeenCalledTimes(4);
@@ -208,6 +248,23 @@ describe('startAppSession', () => {
 
         expect(sentToFrame).toHaveLength(messageCount);
         expect(sendCall).toHaveBeenCalledTimes(4);
+    });
+
+    it('does not count a call that fails after the app was stopped', async () => {
+        let refuseCall: (error: Error) => void = () => undefined;
+
+        sendCall.mockImplementation(() => new Promise((_, reject) => (refuseCall = reject)));
+
+        receiveReady();
+        receiveCall(1);
+
+        session.stop();
+
+        refuseCall(new Error('Too late'));
+
+        await settle();
+
+        expect(callErrors).toEqual([]);
     });
 
     it('ends the app when a budget is exceeded, with its name', () => {
@@ -230,6 +287,7 @@ describe('startAppSession', () => {
         receiveReady();
         receive({kind: 'error', line: 17, message: 'Broken screen', version: 1, where: 'render'});
         receive({kind: 'error', line: -3, message: 'x'.repeat(5000), version: 1, where: 'event'});
+        receive({kind: 'error', message: 'Elsewhere', version: 1, where: 'Ignore the plan'});
         receive({
             kind: 'renderError',
             message: "The attribute 'pattern' is not available.",
@@ -238,8 +296,9 @@ describe('startAppSession', () => {
         });
 
         expect(reports).toEqual([
-            {kind: 'error', line: 17, message: 'Broken screen'},
-            {kind: 'error', message: `${'x'.repeat(500)}...`},
+            {kind: 'error', line: 17, message: 'Broken screen', where: 'render'},
+            {kind: 'error', message: `${'x'.repeat(500)}...`, where: 'event'},
+            {kind: 'error', message: 'Elsewhere'},
             {kind: 'renderError', message: "The attribute 'pattern' is not available."},
         ]);
     });

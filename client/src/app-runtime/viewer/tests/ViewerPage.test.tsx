@@ -14,6 +14,7 @@ const APP: LoadedAppI = {
     appName: 'Purchase requests',
     environment: 'PRODUCTION',
     ownerName: 'Marko Horvat',
+    sha256: 'a'.repeat(64),
     source: 'app source',
     user: {id: 1050, login: 'ana@example.com', name: 'Ana Kovac'},
 };
@@ -283,6 +284,144 @@ describe('ViewerPage', () => {
         expect(screen.getByRole('alert')).toHaveTextContent(
             'Your session has ended. Sign in to ByteChef again, then reload this page.'
         );
+    });
+
+    describe('reports to the server', () => {
+        let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
+
+        const getReports = () =>
+            fetchMock.mock.calls.map(([url, init]) => {
+                expect(url).toBe('/api/automation/internal/bytechef-app-instances/7/preview-reports');
+
+                return JSON.parse(init!.body as string);
+            });
+
+        beforeEach(() => {
+            fetchMock = vi.fn<typeof fetch>(async () => new Response(null, {status: 204}));
+
+            vi.stubGlobal('fetch', fetchMock);
+        });
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+
+        it('reports a compile error of the preview with its line and column', async () => {
+            vi.mocked(compileInWorker).mockResolvedValue({column: 23, error: 'Expected a closing tag', line: 4});
+
+            renderPage('preview');
+
+            await screen.findByText(/Expected a closing tag/);
+
+            expect(getReports()).toEqual([
+                {
+                    errors: [{column: 23, detail: 'Expected a closing tag', line: 4, place: 'COMPILE'}],
+                    sha256: APP.sha256,
+                    state: 'FAILED',
+                },
+            ]);
+        });
+
+        it('reports that the preview runs after its first screen and not before', async () => {
+            renderPage('preview');
+
+            const {options} = await waitForSession();
+
+            expect(fetchMock).not.toHaveBeenCalled();
+
+            act(() => options.onRendered());
+
+            expect(getReports()).toEqual([{errors: [], sha256: APP.sha256, state: 'RUNNING'}]);
+        });
+
+        it('reports errors, failed calls and the end of the preview', async () => {
+            const {unmount} = renderPage('preview');
+
+            const {options} = await waitForSession();
+
+            act(() => options.onReport({kind: 'error', line: 17, message: 'Broken', where: 'event'}));
+
+            await waitFor(() => expect(getReports()).toHaveLength(1));
+
+            act(() => {
+                options.onCallError(new Error('Refused'));
+                options.onEnd({budget: 'layout', type: 'budget'});
+            });
+
+            await waitFor(() => expect(getReports()).toHaveLength(2));
+
+            expect(getReports()[1]).toEqual({
+                errors: [
+                    {code: 'event', detail: 'Broken', line: 17, place: 'RUNTIME'},
+                    {detail: 'Refused', place: 'CALL'},
+                    {code: 'layout', place: 'BUDGET'},
+                ],
+                sha256: APP.sha256,
+                state: 'ENDED',
+            });
+
+            unmount();
+        });
+
+        it('reports nothing when the person stops the preview', async () => {
+            renderPage('preview');
+
+            await waitForSession();
+
+            fireEvent.click(screen.getByRole('button', {name: 'Stop'}));
+
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('does not take back a failure when the same source is started again', async () => {
+            renderPage('preview');
+
+            const {options} = await waitForSession();
+
+            act(() => options.onEnd({type: 'overflow'}));
+
+            fireEvent.click(screen.getByRole('button', {name: 'Start again'}));
+
+            const {options: secondOptions} = await waitForSession(2);
+
+            await act(async () => secondOptions.onRendered());
+
+            expect(getReports().map(({state}) => state)).toEqual(['ENDED']);
+        });
+
+        it('sends nothing for the published app', async () => {
+            vi.mocked(compileInWorker).mockResolvedValueOnce({error: 'Expected a closing tag'});
+
+            renderPage('published');
+
+            fireEvent.click(await screen.findByRole('button', {name: 'Start again'}));
+
+            const {options} = await waitForSession();
+
+            act(() => {
+                options.onRendered();
+                options.onReport({kind: 'error', message: 'Broken'});
+                options.onCallError(new Error('Refused'));
+                options.onEnd({type: 'overflow'});
+            });
+
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('keeps the app running when a report cannot be sent', async () => {
+            fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+
+            renderPage('preview');
+
+            const session = await waitForSession();
+
+            await act(async () => session.options.onRendered());
+
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            expect(session.isStopped).toBe(false);
+            expect(screen.getByRole('button', {name: 'Stop'})).toBeInTheDocument();
+            expect(screen.queryByText(/reported/)).not.toBeInTheDocument();
+        });
     });
 
     it('shows reports of the app as text, the latest first and not too many', async () => {

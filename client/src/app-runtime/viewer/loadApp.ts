@@ -1,4 +1,4 @@
-import {INSTANCES_URL, isInstanceId, readProblemDetail} from './callSender';
+import {INSTANCES_URL, isInstanceId, readProblem} from './callSender';
 import {isRecord} from './frameCalls';
 import {createSha256, toHex} from './sha256';
 
@@ -10,6 +10,7 @@ export interface LoadedAppI {
     appName: string;
     environment: string;
     ownerName?: string;
+    sha256: string;
     source: string;
     user: AppUserI;
 }
@@ -40,7 +41,7 @@ export async function loadApp(instanceId: string, mode: ViewerModeType): Promise
         throw new Error('The source of the app does not match its checksum, so it was not started.');
     }
 
-    return {appName, environment, ...(typeof ownerName === 'string' && {ownerName}), source, user};
+    return {appName, environment, ...(typeof ownerName === 'string' && {ownerName}), sha256, source, user};
 }
 
 async function getJson(url: string): Promise<Record<string, unknown>> {
@@ -61,7 +62,9 @@ async function getJson(url: string): Promise<Record<string, unknown>> {
     }
 
     if (!response.ok) {
-        throw new Error((response.status < 500 && (await readProblemDetail(response))) || UNLOADED_MESSAGE);
+        const {detail} = await readProblem(response);
+
+        throw new Error((response.status < 500 && detail) || UNLOADED_MESSAGE);
     }
 
     try {

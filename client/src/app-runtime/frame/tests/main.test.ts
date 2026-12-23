@@ -123,6 +123,49 @@ describe('main', () => {
         expect(workers[0].received).toEqual([]);
     });
 
+    const drawText = [
+        ['createText', 1, 'Requests'],
+        ['append', 0, 1],
+    ];
+
+    const getRenderedCount = () => messages.filter(({kind}) => kind === 'rendered').length;
+
+    it('says once that the app has drawn something', () => {
+        const worker = startApp();
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: drawText, version: 1});
+
+        expect(messages.slice(1)).toEqual([{kind: 'rendered', version: 1}]);
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: [['setText', 1, 'Tasks']], version: 1});
+
+        expect(getRenderedCount()).toBe(1);
+    });
+
+    it.each([
+        ['no operations', []],
+        ['a node that is not placed', [['createText', 1, 'Requests']]],
+        ['an element that is refused', [['create', 1, 'script']]],
+        ['a part that is refused', [...drawText, ['create', 2, 'script']]],
+        ['too many operations', Array(5001).fill(['createText', 1, 'x'])],
+    ])('does not say that an app has drawn something after %s', (name, operations) => {
+        startApp().send({acknowledgedSequence: 0, kind: 'ui', operations, version: 1});
+
+        expect(getRenderedCount()).toBe(0);
+    });
+
+    it('says that a first screen in several messages is drawn once it is placed', () => {
+        const worker = startApp();
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: [drawText[0]], version: 1});
+
+        expect(getRenderedCount()).toBe(0);
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: [drawText[1]], version: 1});
+
+        expect(getRenderedCount()).toBe(1);
+    });
+
     it('passes calls up and results down without changing them', () => {
         const worker = startApp();
 
@@ -172,6 +215,7 @@ describe('main', () => {
         {kind: 'ready', version: 1},
         {budget: 'work', kind: 'budgetExceeded', version: 1},
         {kind: 'renderError', message: 'x', op: 'x', version: 1},
+        {kind: 'rendered', version: 1},
         {code: 'x', kind: 'start', version: 1},
         {id: 1, kind: 'result', version: 1},
         {id: 1, kind: 'call', version: 2},

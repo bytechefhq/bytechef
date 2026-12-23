@@ -32,6 +32,7 @@ describe('loadApp', () => {
     it('loads the published source with the app and the person', async () => {
         expect(await loadApp('7', 'published')).toEqual({
             ...APP,
+            sha256: SHA_256,
             source: SOURCE,
             user: {id: 1050, login: 'ana@example.com', name: 'Ana Kovac'},
         });

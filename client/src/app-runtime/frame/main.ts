@@ -31,6 +31,7 @@ const takeCall = createRateLimit(MAXIMUMS.calls);
 const takeMessage = createRateLimit(MAXIMUM_MESSAGES);
 
 let isEnded = false;
+let isRendered = false;
 let worker: Worker | undefined;
 
 document.body.appendChild(root);
@@ -129,7 +130,11 @@ function receiveFromWorker(event: MessageEvent) {
     }
 
     if (message.kind === 'ui') {
-        renderer.apply(message as unknown as UiMessageI);
+        if (renderer.apply(message as unknown as UiMessageI) && !isRendered) {
+            isRendered = true;
+
+            post({kind: 'rendered', version: PROTOCOL_VERSION});
+        }
     } else if (message.kind === 'call' && Number.isSafeInteger(message.id)) {
         receiveCall(message as unknown as CallMessageI);
     } else if (message.kind === 'error' && typeof message.message === 'string') {
