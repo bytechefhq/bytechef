@@ -26,14 +26,19 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppBuilderPlan;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO.Outcome;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.component.constant.WorkflowConstants;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
+import com.bytechef.platform.definition.WorkflowNodeType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -58,6 +63,7 @@ import org.springframework.stereotype.Component;
 class ByteChefAppWorkflowDeployer {
 
     private final AppService appService;
+    private final AppVersionService appVersionService;
     private final ObjectProvider<ComponentConnectionFacade> componentConnectionFacadeProvider;
     private final ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider;
     private final ProjectDeploymentService projectDeploymentService;
@@ -70,7 +76,8 @@ class ByteChefAppWorkflowDeployer {
 
     @SuppressFBWarnings("EI")
     ByteChefAppWorkflowDeployer(
-        AppService appService, ObjectProvider<ComponentConnectionFacade> componentConnectionFacadeProvider,
+        AppService appService, AppVersionService appVersionService,
+        ObjectProvider<ComponentConnectionFacade> componentConnectionFacadeProvider,
         ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
@@ -79,6 +86,7 @@ class ByteChefAppWorkflowDeployer {
         WorkflowService workflowService) {
 
         this.appService = appService;
+        this.appVersionService = appVersionService;
         this.componentConnectionFacadeProvider = componentConnectionFacadeProvider;
         this.projectDeploymentFacadeProvider = projectDeploymentFacadeProvider;
         this.projectDeploymentService = projectDeploymentService;
@@ -113,7 +121,8 @@ class ByteChefAppWorkflowDeployer {
             return new WorkflowDeployment(Outcome.DEPLOYED, null, currentProjectDeploymentId, false);
         }
 
-        List<String> reasons = getApprovalReasons(app, project, appBuilderPlan, plannedWorkflowUuids);
+        Set<String> otherContents = getOtherContents(app, project, plannedWorkflowUuids);
+        List<String> reasons = getApprovalReasons(app, appBuilderPlan, otherContents);
 
         if (isPublishNeeded(project, draftDefinitions)) {
             if (project.getLastPublishedProjectVersion() != null) {
@@ -135,7 +144,21 @@ class ByteChefAppWorkflowDeployer {
             reasons.add("the project already has a Development deployment");
         }
 
-        reasons.addAll(getOpenChoices(project));
+        ProjectVersion publishedProjectVersion = Objects.requireNonNull(project.getLastPublishedProjectVersion());
+
+        List<ProjectWorkflow> publishedProjectWorkflows = projectWorkflowService.getProjectWorkflows(
+            project.getId(), publishedProjectVersion.getVersion());
+
+        Set<String> otherPublishedContents = getOtherPublishedContents(
+            project, publishedProjectVersion, publishedProjectWorkflows, plannedWorkflowUuids);
+
+        otherPublishedContents.removeAll(otherContents);
+
+        if (!otherPublishedContents.isEmpty()) {
+            reasons.add("the published version of the project holds " + String.join(", ", otherPublishedContents));
+        }
+
+        reasons.addAll(getOpenChoices(publishedProjectWorkflows));
 
         if (!reasons.isEmpty()) {
             return newDeploymentNeedsApproval(reasons, projectDeployments);
@@ -155,7 +178,7 @@ class ByteChefAppWorkflowDeployer {
     }
 
     private List<String> getApprovalReasons(
-        App app, Project project, @Nullable AppBuilderPlan appBuilderPlan, Set<String> plannedWorkflowUuids) {
+        App app, @Nullable AppBuilderPlan appBuilderPlan, Set<String> otherContents) {
 
         List<String> reasons = new ArrayList<>();
 
@@ -168,8 +191,6 @@ class ByteChefAppWorkflowDeployer {
         if (app.hasAcceptedContent()) {
             reasons.add("the screens of the app would be published too");
         }
-
-        List<String> otherContents = getOtherContents(app, project, plannedWorkflowUuids);
 
         if (!otherContents.isEmpty()) {
             reasons.add("the project also holds " + String.join(", ", otherContents));
@@ -250,14 +271,11 @@ class ByteChefAppWorkflowDeployer {
         return workflowUuids;
     }
 
-    private List<String> getOpenChoices(Project project) {
-        ProjectVersion publishedProjectVersion = Objects.requireNonNull(project.getLastPublishedProjectVersion());
-
+    private List<String> getOpenChoices(List<ProjectWorkflow> projectWorkflows) {
         ComponentConnectionFacade componentConnectionFacade = componentConnectionFacadeProvider.getObject();
         List<String> openChoices = new ArrayList<>();
 
-        for (ProjectWorkflow projectWorkflow : projectWorkflowService.getProjectWorkflows(
-            project.getId(), publishedProjectVersion.getVersion())) {
+        for (ProjectWorkflow projectWorkflow : projectWorkflows) {
 
             Workflow workflow = workflowService.getWorkflow(projectWorkflow.getWorkflowId());
 
@@ -276,30 +294,67 @@ class ByteChefAppWorkflowDeployer {
                     openChoices.add("%s needs a value for the input '%s'".formatted(label, input.name()));
                 }
             }
+
+            for (WorkflowTrigger workflowTrigger : WorkflowTrigger.ofEnabled(workflow)) {
+                if (!isCallTrigger(workflowTrigger)) {
+                    openChoices.add(
+                        "%s also starts by itself through the trigger '%s' (%s)".formatted(
+                            label, workflowTrigger.getName(), workflowTrigger.getType()));
+                }
+            }
         }
 
         return openChoices;
     }
 
-    private List<String> getOtherContents(App app, Project project, Set<String> plannedWorkflowUuids) {
-        List<String> otherContents = new ArrayList<>();
-
-        for (ProjectWorkflow projectWorkflow : projectWorkflowService.getProjectWorkflows(
-            project.getId(), project.getLastProjectVersion())) {
-
-            if (!plannedWorkflowUuids.contains(projectWorkflow.getUuidAsString())) {
-                otherContents.add(
-                    getLabel(projectWorkflow, workflowService.getWorkflow(projectWorkflow.getWorkflowId())));
-            }
-        }
+    private Set<String> getOtherContents(App app, Project project, Set<String> plannedWorkflowUuids) {
+        Set<String> otherContents = getUnplannedWorkflowLabels(
+            projectWorkflowService.getProjectWorkflows(project.getId(), project.getLastProjectVersion()),
+            plannedWorkflowUuids);
 
         for (App projectApp : appService.getProjectApps(project.getId())) {
             if (!Objects.equals(projectApp.getId(), app.getId())) {
-                otherContents.add("the app '%s'".formatted(projectApp.getName()));
+                otherContents.add(getLabel(projectApp));
             }
         }
 
         return otherContents;
+    }
+
+    private Set<String> getOtherPublishedContents(
+        Project project, ProjectVersion projectVersion, List<ProjectWorkflow> projectWorkflows,
+        Set<String> plannedWorkflowUuids) {
+
+        Set<String> otherPublishedContents = getUnplannedWorkflowLabels(projectWorkflows, plannedWorkflowUuids);
+
+        List<Long> appIds = appVersionService.getProjectAppVersions(project.getId(), projectVersion.getVersion())
+            .stream()
+            .map(AppVersion::getAppId)
+            .toList();
+
+        for (App publishedApp : appService.getAppsByIds(appIds)) {
+            otherPublishedContents.add(getLabel(publishedApp));
+        }
+
+        return otherPublishedContents;
+    }
+
+    private Set<String> getUnplannedWorkflowLabels(
+        List<ProjectWorkflow> projectWorkflows, Set<String> plannedWorkflowUuids) {
+
+        Set<String> labels = new LinkedHashSet<>();
+
+        for (ProjectWorkflow projectWorkflow : projectWorkflows) {
+            if (!plannedWorkflowUuids.contains(projectWorkflow.getUuidAsString())) {
+                labels.add(getLabel(projectWorkflow, workflowService.getWorkflow(projectWorkflow.getWorkflowId())));
+            }
+        }
+
+        return labels;
+    }
+
+    private static String getLabel(App app) {
+        return "the app '%s'".formatted(app.getName());
     }
 
     private static String getLabel(ProjectWorkflow projectWorkflow, Workflow workflow) {
@@ -310,6 +365,13 @@ class ByteChefAppWorkflowDeployer {
         };
 
         return "the %s '%s'".formatted(kind, workflow.getLabel());
+    }
+
+    private static boolean isCallTrigger(WorkflowTrigger workflowTrigger) {
+        WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTrigger.getType());
+
+        return Objects.equals(workflowNodeType.name(), WorkflowConstants.WORKFLOW) &&
+            Objects.equals(workflowNodeType.operation(), WorkflowConstants.NEW_WORKFLOW_CALL);
     }
 
     private boolean isCurrent(

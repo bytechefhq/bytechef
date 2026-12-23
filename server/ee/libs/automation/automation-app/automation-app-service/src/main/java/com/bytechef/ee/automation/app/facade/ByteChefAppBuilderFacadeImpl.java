@@ -51,6 +51,7 @@ import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
+import com.bytechef.ee.automation.app.workflow.AppWorkflowSchemas;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -187,7 +188,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
         AppBuilderPlan appBuilderPlan = fetchAppBuilderPlan(appId);
 
-        needPendingWorkflows(app, appBuilderPlan, workflowUuids);
+        needProjectWorkflows(app, appBuilderPlan, workflowUuids);
 
         app = appService.getApp(appId);
 
@@ -367,10 +368,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         Project project, AppInstance preview, ConfirmedNeeds confirmedNeeds, String key, WorkflowNeed workflowNeed) {
 
         if (Objects.equals(project.getUuid(), String.valueOf(workflowNeed.projectUuid()))) {
-            return projectWorkflowService
-                .fetchProjectWorkflow(project.getId(), project.getLastProjectVersion(), workflowNeed.workflowUuid())
-                .map(ProjectWorkflow::getWorkflowId)
-                .flatMap(appCallableWorkflowResolver::fetchCallableWorkflow);
+            return fetchCallableWorkflow(project, workflowNeed);
         }
 
         Map<String, List<Confirmed<WorkflowNeed>>> confirmedWorkflows = confirmedNeeds.workflows();
@@ -381,6 +379,13 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             .map(Confirmed::fillingId)
             .flatMap(projectDeploymentId -> appCallableWorkflowResolver.resolve(
                 preview.getWorkspaceId(), Environment.DEVELOPMENT, projectDeploymentId, workflowNeed.workflowUuid()));
+    }
+
+    private Optional<CallableWorkflow> fetchCallableWorkflow(Project project, WorkflowNeed workflowNeed) {
+        return projectWorkflowService
+            .fetchProjectWorkflow(project.getId(), project.getLastProjectVersion(), workflowNeed.workflowUuid())
+            .map(ProjectWorkflow::getWorkflowId)
+            .flatMap(appCallableWorkflowResolver::fetchCallableWorkflow);
     }
 
     private static AppNeeds getAcceptedNeeds(App app) {
@@ -655,6 +660,16 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         return appInstanceService.getAppInstance(appInstance.id());
     }
 
+    private static Map<String, WorkflowNeed> getProjectWorkflowNeeds(Project project, AppNeeds needs) {
+        Map<String, WorkflowNeed> workflowNeeds = new LinkedHashMap<>(needs.workflows());
+
+        workflowNeeds.values()
+            .removeIf(workflowNeed -> !Objects.equals(
+                project.getUuid(), String.valueOf(workflowNeed.projectUuid())));
+
+        return workflowNeeds;
+    }
+
     private List<String> getWorkflowUuids(Project project) {
         return projectWorkflowService.getProjectWorkflows(project.getId(), project.getLastProjectVersion())
             .stream()
@@ -688,7 +703,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         return lockedApp;
     }
 
-    private void needPendingWorkflows(
+    private void needProjectWorkflows(
         App app, @Nullable AppBuilderPlan appBuilderPlan, Map<String, String> workflowUuids) {
 
         AppNeeds acceptedNeeds = getAcceptedNeeds(app);
@@ -713,6 +728,14 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
         Project project = projectService.getProject(app.getProjectId());
 
+        for (Map.Entry<String, WorkflowNeed> entry : getProjectWorkflowNeeds(project, acceptedNeeds).entrySet()) {
+            try {
+                workflowNeeds.put(entry.getKey(), toCheckedWorkflowNeed(app, project, entry.getValue()));
+            } catch (ConfigurationException configurationException) {
+                ByteChefAppPlanProblems.add(problems, "Workflow '" + entry.getKey() + "'", configurationException);
+            }
+        }
+
         for (String key : pendingWorkflowKeys) {
             try {
                 workflowNeeds.put(
@@ -727,7 +750,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
                 "The workflows do not fit the plan. " + String.join("; ", problems), AppErrorType.APP_PLAN_INVALID);
         }
 
-        if (!pendingWorkflowKeys.isEmpty()) {
+        if (!workflowNeeds.equals(acceptedNeeds.workflows())) {
             appDraftFacade.updateNeeds(
                 app.getId(),
                 new AppNeeds(
@@ -742,6 +765,25 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
     private static ByteChefAppPlanDTO readPlan(AppBuilderPlan appBuilderPlan) {
         return JsonUtils.read(appBuilderPlan.getPlan(), ByteChefAppPlanDTO.class);
+    }
+
+    private WorkflowNeed toCheckedWorkflowNeed(App app, Project project, WorkflowNeed workflowNeed) {
+        WorkflowNeed needWithoutSchemas = new WorkflowNeed(
+            workflowNeed.projectUuid(), workflowNeed.workflowUuid(), null, null);
+
+        appNeedNormalizer.normalize(
+            app, new AppNeeds(Map.of("workflow", needWithoutSchemas), Map.of(), Map.of(), Map.of()));
+
+        if (workflowNeed.inputSchema() == null && workflowNeed.outputSchema() == null) {
+            return workflowNeed;
+        }
+
+        CallableWorkflow callableWorkflow = fetchCallableWorkflow(project, workflowNeed).orElseThrow();
+
+        return new WorkflowNeed(
+            workflowNeed.projectUuid(), workflowNeed.workflowUuid(),
+            workflowNeed.inputSchema() == null ? null : AppWorkflowSchemas.parse(callableWorkflow.inputSchema()),
+            workflowNeed.outputSchema() == null ? null : AppWorkflowSchemas.parse(callableWorkflow.outputSchema()));
     }
 
     private WorkflowNeed toPendingWorkflowNeed(
@@ -777,12 +819,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             }
         }
 
-        WorkflowNeed workflowNeed = new WorkflowNeed(UUID.fromString(project.getUuid()), workflowUuid, null, null);
-
-        appNeedNormalizer.normalize(
-            app, new AppNeeds(Map.of("workflow", workflowNeed), Map.of(), Map.of(), Map.of()));
-
-        return workflowNeed;
+        return toCheckedWorkflowNeed(
+            app, project, new WorkflowNeed(UUID.fromString(project.getUuid()), workflowUuid, null, null));
     }
 
     private ByteChefAppBuilderStateDTO toState(App app, @Nullable AppBuilderPlan appBuilderPlan) {
