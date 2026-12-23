@@ -33,6 +33,7 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationCode;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
@@ -147,7 +148,13 @@ public class TenantRoutingOAuth2AuthorizationService implements OAuth2Authorizat
     private static OAuth2Authorization toStorableAuthorization(OAuth2Authorization authorization) {
         Authentication authentication = authorization.getAttribute(Principal.class.getName());
 
-        if (authentication == null || authentication.getPrincipal() instanceof UserDetails) {
+        if (authentication == null) {
+            return authorization;
+        }
+
+        Object principal = authentication.getPrincipal();
+
+        if (principal instanceof UserDetails && !(principal instanceof OAuth2User)) {
             return authorization;
         }
 
