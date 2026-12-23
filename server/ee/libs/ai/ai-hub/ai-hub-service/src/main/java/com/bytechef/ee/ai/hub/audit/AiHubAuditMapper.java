@@ -50,10 +50,7 @@ public class AiHubAuditMapper implements AuditMapper {
     @Override
     public @Nullable Object capture(AuditInvocation auditInvocation) {
         return switch (auditInvocation.event()) {
-            case AiHubAuditEvents.AI_HUB_CHAT_CREATED -> aiHubChatService
-                .findByThreadId((String) auditInvocation.requireArgument("threadId"))
-                .map(AiHubChat::getId)
-                .orElse(null);
+            case AiHubAuditEvents.AI_HUB_CHAT_CREATED -> fetchExistingChatId(auditInvocation);
             case AiHubAuditEvents.AI_HUB_CHAT_DELETED -> fetchThreadId(
                 (Long) auditInvocation.requireArgument("chatId"));
             case AiHubAuditEvents.AI_HUB_TOOL_APPROVAL_RULE_CHANGED -> fetchRule(auditInvocation);
@@ -95,6 +92,18 @@ public class AiHubAuditMapper implements AuditMapper {
         }
 
         return auditInvocation.captured() == null || auditInvocation.outcome() != AuditOutcome.SUCCESS;
+    }
+
+    private @Nullable Long fetchExistingChatId(AuditInvocation auditInvocation) {
+        Object threadId = auditInvocation.argument("threadId");
+
+        if (threadId == null) {
+            return null;
+        }
+
+        return aiHubChatService.findByThreadId((String) threadId)
+            .map(AiHubChat::getId)
+            .orElse(null);
     }
 
     private @Nullable String fetchThreadId(long chatId) {
