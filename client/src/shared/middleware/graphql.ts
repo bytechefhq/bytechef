@@ -332,7 +332,7 @@ export type DecideAiHubWorkflowChatApprovalMutationVariables = Exact<{
   workspaceId: string | number;
   id: string | number;
   resumeId: string;
-  approved: boolean;
+  approved?: boolean | null | undefined;
   data?: any;
 }>;
 
@@ -5113,7 +5113,7 @@ export const useCreateWorkflowChatAiHubChatMutation = <
     )};
 
 export const DecideAiHubWorkflowChatApprovalDocument = new TypedDocumentString(`
-    mutation decideAiHubWorkflowChatApproval($workspaceId: ID!, $id: ID!, $resumeId: String!, $approved: Boolean!, $data: Map) {
+    mutation decideAiHubWorkflowChatApproval($workspaceId: ID!, $id: ID!, $resumeId: String!, $approved: Boolean, $data: Map) {
   decideAiHubWorkflowChatApproval(
     workspaceId: $workspaceId
     id: $id

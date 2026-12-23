@@ -26,6 +26,17 @@ export interface GetApprovalFormRequest {
     id: string;
 }
 
+export interface SubmitApprovalFormResponseRequest {
+    /**
+     * The id of an approval form.
+     */
+    id: string;
+    /**
+     * 
+     */
+    requestBody: { [key: string]: any; };
+}
+
 /**
  * 
  */
@@ -76,6 +87,62 @@ export class ApprovalFormApi extends runtime.BaseAPI {
     async getApprovalForm(requestParameters: GetApprovalFormRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ApprovalForm> {
         const response = await this.getApprovalFormRaw(requestParameters, initOverrides);
         return await response.value();
+    }
+
+    /**
+     * Creates request options for submitApprovalFormResponse without sending the request
+     */
+    async submitApprovalFormResponseRequestOpts(requestParameters: SubmitApprovalFormResponseRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling submitApprovalFormResponse().'
+            );
+        }
+
+        if (requestParameters['requestBody'] == null) {
+            throw new runtime.RequiredError(
+                'requestBody',
+                'Required parameter "requestBody" was null or undefined when calling submitApprovalFormResponse().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/approval-form/{id}/responses`;
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: requestParameters['requestBody'],
+        };
+    }
+
+    /**
+     * Answer a request that has a list of people who can answer, as the signed-in person.
+     * Answer a request as the signed-in person
+     */
+    async submitApprovalFormResponseRaw(requestParameters: SubmitApprovalFormResponseRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.submitApprovalFormResponseRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     * Answer a request that has a list of people who can answer, as the signed-in person.
+     * Answer a request as the signed-in person
+     */
+    async submitApprovalFormResponse(requestParameters: SubmitApprovalFormResponseRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.submitApprovalFormResponseRaw(requestParameters, initOverrides);
     }
 
 }

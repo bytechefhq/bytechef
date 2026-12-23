@@ -3004,7 +3004,7 @@ export type Mutation = {
   createWorkspaceMcpServer?: Maybe<McpServer>;
   /**
    * Submits the decision on an approval a deployed workflow or agent asked for in a workflow chat. {@code data} holds
-   * the comment or the form values sent along. Returns the AG-UI run id that streams the rest of the run into the chat.
+   * the comment or the form values sent along. Leave {@code approved} out to answer a form or a question. Returns the AG-UI run id that streams the rest of the run into the chat.
    * Fails with CONFLICT when the approval is closed or refused, or while another turn is running in the chat.
    */
   decideAiHubWorkflowChatApproval: Scalars['String']['output'];
@@ -3621,7 +3621,7 @@ export type MutationCreateWorkspaceMcpServerArgs = {
 
 
 export type MutationDecideAiHubWorkflowChatApprovalArgs = {
-  approved: Scalars['Boolean']['input'];
+  approved?: InputMaybe<Scalars['Boolean']['input']>;
   data?: InputMaybe<Scalars['Map']['input']>;
   id: Scalars['ID']['input'];
   resumeId: Scalars['String']['input'];
