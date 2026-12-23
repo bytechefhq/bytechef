@@ -26,7 +26,7 @@ public record ByteChefAppPreviewReportDTO(String sha256, State state, List<Previ
     }
 
     public enum State {
-        RUNNING, FAILED, ENDED
+        RUNNING, FAILED, ENDED, ASKING
     }
 
     public record PreviewError(

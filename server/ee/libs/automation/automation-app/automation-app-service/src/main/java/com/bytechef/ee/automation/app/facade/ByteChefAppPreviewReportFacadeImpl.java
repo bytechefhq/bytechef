@@ -107,6 +107,18 @@ public class ByteChefAppPreviewReportFacadeImpl implements ByteChefAppPreviewRep
         return reportCache.estimatedSize();
     }
 
+    @SuppressFBWarnings(
+        value = "UNSAFE_HASH_EQUALS", justification = "The hash of a source names a version, it is not a secret")
+    private static boolean hasErrors(@Nullable ByteChefAppPreviewReportDTO report, String sha256) {
+        if (report == null || !sha256.equals(report.sha256())) {
+            return false;
+        }
+
+        List<PreviewError> errors = report.errors();
+
+        return !errors.isEmpty();
+    }
+
     private ReportKey getReportKey(long appId) {
         User user = userService.fetchCurrentUser()
             .orElseThrow(() -> new AccessDeniedException("Access denied"));
@@ -116,6 +128,10 @@ public class ByteChefAppPreviewReportFacadeImpl implements ByteChefAppPreviewRep
 
     private void putReport(ReportKey reportKey, ByteChefAppPreviewReportDTO report) {
         synchronized (reportCache) {
+            if (report.state() == State.ASKING && hasErrors(reportCache.getIfPresent(reportKey), report.sha256())) {
+                return;
+            }
+
             reportCache.put(reportKey, report);
 
             long excessCount = getReportCount() - MAX_REPORTS;
@@ -189,11 +205,12 @@ public class ByteChefAppPreviewReportFacadeImpl implements ByteChefAppPreviewRep
             throw new ConfigurationException("'sha256' must be a SHA-256", AppErrorType.APP_CALL_INVALID);
         }
 
-        boolean isRunning = report.state() == State.RUNNING;
+        boolean withoutErrors = report.state() == State.RUNNING || report.state() == State.ASKING;
 
-        if (isRunning != errors.isEmpty()) {
+        if (withoutErrors != errors.isEmpty()) {
             throw new ConfigurationException(
-                "Only a report that the app is running has no errors", AppErrorType.APP_CALL_INVALID);
+                "Only a report that the app is running or waits for the person has no errors",
+                AppErrorType.APP_CALL_INVALID);
         }
 
         List<PreviewError> cleanErrors = errors.stream()

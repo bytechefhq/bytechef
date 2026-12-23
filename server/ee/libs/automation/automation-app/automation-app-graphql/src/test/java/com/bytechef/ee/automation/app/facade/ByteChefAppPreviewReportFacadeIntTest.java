@@ -264,7 +264,7 @@ class ByteChefAppPreviewReportFacadeIntTest {
             newReport("a".repeat(65), State.RUNNING), newReport("A".repeat(64), State.RUNNING),
             newReport("g".repeat(64), State.RUNNING), newReport("a".repeat(64) + "\n", State.RUNNING),
             newReport(SHA_256, State.RUNNING, ERROR), newReport(SHA_256, State.FAILED),
-            newReport(SHA_256, State.ENDED));
+            newReport(SHA_256, State.ENDED), newReport(SHA_256, State.ASKING, ERROR));
     }
 
     private List<PreviewError> getErrors() {

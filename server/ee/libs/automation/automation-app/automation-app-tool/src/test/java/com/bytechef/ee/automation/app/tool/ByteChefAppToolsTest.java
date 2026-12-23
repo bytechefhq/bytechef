@@ -56,6 +56,7 @@ import com.bytechef.ee.automation.app.tool.ByteChefAppTools.AppPreviewErrors;
 import com.bytechef.ee.automation.app.tool.ByteChefAppTools.AppPreviewErrors.Status;
 import com.bytechef.ee.automation.app.tool.ByteChefAppTools.AppPublishState;
 import com.bytechef.ee.automation.app.tool.ByteChefAppTools.Development;
+import com.bytechef.ee.automation.app.tool.ByteChefAppTools.PlannedAppState;
 import com.bytechef.ee.automation.app.tool.ByteChefAppTools.ProjectWithAppsPublishResult;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ConflictException;
@@ -66,6 +67,7 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -386,7 +388,8 @@ class ByteChefAppToolsTest {
 
         when(byteChefAppBuilderFacade.createApp(anyLong(), any())).thenReturn(state);
 
-        assertThat(byteChefAppTools.createByteChefApp(PLAN, newToolContext())).isEqualTo(state);
+        assertThat(byteChefAppTools.createByteChefApp(PLAN, newToolContext())).isEqualTo(
+            new PlannedAppState(state, true, null));
 
         verify(byteChefAppBuilderFacade).createApp(eq(WORKSPACE_ID), any());
         verify(toolArtifactRecorder).record(
@@ -531,7 +534,50 @@ class ByteChefAppToolsTest {
         when(byteChefAppBuilderFacade.updatePlan(eq(APP_ID), any(), eq(PLAN_SHA_256))).thenReturn(state);
 
         assertThat(byteChefAppTools.updateByteChefAppPlan(APP_ID, PLAN, PLAN_SHA_256, newToolContext()))
-            .isEqualTo(state);
+            .isEqualTo(new PlannedAppState(state, true, null));
+    }
+
+    @Test
+    void testAPlannedAppKeepsTheFieldsOfItsState() {
+        ByteChefAppBuilderStateDTO state = newState();
+
+        when(byteChefAppBuilderFacade.createApp(anyLong(), any())).thenReturn(state);
+
+        ToolCallback toolCallback = getToolCallback("createByteChefApp");
+
+        Map<String, Object> expectedAnswer = new HashMap<>(JsonUtils.readMap(JsonUtils.write(state)));
+
+        expectedAnswer.put("changeAllowed", true);
+        expectedAnswer.put("nextStep", null);
+
+        assertThat(JsonUtils.readMap(toolCallback.call(getArguments(toolCallback, APP_ID), newToolContext())))
+            .isEqualTo(expectedAnswer);
+    }
+
+    @Test
+    void testReadsAllowNoChange() {
+        ByteChefAppBuilderStateDTO state = newState();
+
+        when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(state);
+
+        givenReport(ByteChefAppPreviewReportDTO.State.RUNNING, List.of());
+
+        for (String toolName : List.of(
+            "getByteChefApp", "getByteChefAppPreviewErrors", "getProjectPublishReview", "listByteChefApps",
+            "reviewByteChefAppPlan")) {
+
+            ToolCallback toolCallback = getToolCallback(toolName);
+
+            toolCallback.call(getArguments(toolCallback, APP_ID), newToolContext());
+
+            assertThat(toolChangeConsents.size()).as(toolName)
+                .isZero();
+        }
+
+        byteChefAppTools.reviewByteChefAppPlan(PLAN, APP_ID, PLAN_SHA_256, newToolContext());
+
+        assertThat(toolChangeConsents.size()).isZero();
+        assertDeployIsRefused(newToolContext());
     }
 
     @Test
@@ -579,7 +625,8 @@ class ByteChefAppToolsTest {
         assertDeployIsRefused(newToolContext());
 
         assertThat(byteChefAppTools.requestByteChefAppChange(APP_ID, "Add a form", newToolContext())).isEqualTo(
-            new ByteChefAppTools.AppChangeConsent(APP_ID, "Requests", true, "Call the refused tool again"));
+            new ByteChefAppTools.AppChangeConsent(
+                APP_ID, "Requests", true, "Continue with this app. If a tool refused it, call that tool again"));
 
         verify(byteChefAppBuilderFacade, never()).deployWorkflows(anyLong(), anyMap());
         verify(byteChefAppBuilderFacade, never()).updatePlan(anyLong(), any(), any());
@@ -598,7 +645,7 @@ class ByteChefAppToolsTest {
     }
 
     @Test
-    void testOnlyRequestByteChefAppChangeFailsWhenTheConsentIsNotStored() {
+    void testAPlannedAppSaysWhenTheConsentIsNotStored() {
         ByteChefAppBuilderStateDTO state = newState();
 
         when(byteChefAppBuilderFacade.createApp(anyLong(), any())).thenReturn(state);
@@ -608,12 +655,19 @@ class ByteChefAppToolsTest {
         for (Runnable failure : List.<Runnable>of(toolChangeConsents::stopStoring, toolChangeConsents::turnOff)) {
             failure.run();
 
-            assertThat(byteChefAppTools.createByteChefApp(PLAN, newToolContext())).isEqualTo(state);
+            assertThat(byteChefAppTools.createByteChefApp(PLAN, newToolContext())).isEqualTo(
+                new PlannedAppState(
+                    state, false,
+                    "The app exists. Call requestByteChefAppChange for app 5; do not create it again."));
             assertThat(byteChefAppTools.updateByteChefAppPlan(APP_ID, PLAN, PLAN_SHA_256, newToolContext()))
-                .isEqualTo(state);
+                .isEqualTo(
+                    new PlannedAppState(
+                        state, false,
+                        "The plan is changed. Call requestByteChefAppChange for app 5; do not change the plan again."));
             assertThatThrownBy(
                 () -> byteChefAppTools.requestByteChefAppChange(APP_ID, "Add a form", newToolContext()))
-                    .hasMessage("The change could not be allowed in this chat");
+                    .hasMessage(
+                        "The change could not be allowed in this chat. Tell the person and end your turn");
         }
     }
 
@@ -775,8 +829,20 @@ class ByteChefAppToolsTest {
 
         assertThat(appPreviewErrors.status()).isEqualTo(Status.NOT_OPENED);
         assertThat(appPreviewErrors.note())
-            .contains("not seen running", "end your turn")
+            .contains("not seen running", "may be closed", "may show an error", "wait for the person", "end your turn")
             .doesNotContain("then call this tool again");
+    }
+
+    @Test
+    void testAPreviewThatAsksWaitsForThePerson() {
+        givenReport(ByteChefAppPreviewReportDTO.State.ASKING, List.of());
+
+        AppPreviewErrors appPreviewErrors = byteChefAppTools.getByteChefAppPreviewErrors(
+            APP_ID, SOURCE_SHA_256, newToolContext());
+
+        assertThat(appPreviewErrors.status()).isEqualTo(Status.WAITING_FOR_PERSON);
+        assertThat(appPreviewErrors.errors()).isEmpty();
+        assertThat(appPreviewErrors.note()).contains("The tab of the app is open", "Ask the person", "end your turn");
     }
 
     @Test
@@ -793,7 +859,9 @@ class ByteChefAppToolsTest {
             AppPreviewErrors appPreviewErrors = patientTools.getByteChefAppPreviewErrors(
                 APP_ID, SOURCE_SHA_256, newToolContext());
 
-            assertThat(appPreviewErrors.status()).isEqualTo(Status.NOT_OPENED);
+            assertThat(appPreviewErrors.status()).isEqualTo(Status.INTERRUPTED);
+            assertThat(appPreviewErrors.note()).contains("nothing is known")
+                .doesNotContain("tab");
             assertThat(currentThread.isInterrupted()).isTrue();
         } finally {
             Thread.interrupted();
