@@ -1902,7 +1902,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(getChanges(studioApp.appId(), plan)).containsExactlyInAnyOrder(
             "The app loses its description",
             "Data table 'requests': people are no longer limited to their own rows (owner column 'requester')",
-            "Data table 'requests': the app can now also delete rows",
+            "Data table 'requests': the app can now also delete the rows of all people",
             "Data table 'requests': the app can now also write 'status'",
             "Data table 'requests': the server no longer sets 'status'",
             "Data table 'requests': the server sets another value in 'createdat'",

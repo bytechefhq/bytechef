@@ -93,8 +93,10 @@ final class ByteChefAppPlanChanges {
         Set<AppDataTableOperation> operations = tableNeed.operations();
 
         for (AppDataTableOperation operation : AppDataTableOperation.values()) {
-            if (operations.contains(operation) && !currentOperations.contains(operation)) {
-                differences.add("the app can now also " + toText(operation));
+            boolean gained = operations.contains(operation) && !currentOperations.contains(operation);
+
+            if (gained || (operation == AppDataTableOperation.UPDATE && isFirstUpdate(currentTableNeed, tableNeed))) {
+                differences.add("the app can now also " + toText(operation, tableNeed.ownerColumn()));
             }
         }
     }
@@ -281,6 +283,15 @@ final class ByteChefAppPlanChanges {
             .toList();
     }
 
+    private static boolean isFirstUpdate(TableNeed currentTableNeed, TableNeed tableNeed) {
+        Set<AppDataTableOperation> operations = tableNeed.operations();
+        List<String> currentWritableColumns = currentTableNeed.writableColumns();
+        List<String> writableColumns = tableNeed.writableColumns();
+
+        return operations.contains(AppDataTableOperation.UPDATE) && currentWritableColumns.isEmpty() &&
+            !writableColumns.isEmpty();
+    }
+
     private static boolean isSameTable(PlannedTable table, @Nullable PlannedTable otherTable) {
         return otherTable != null && table.dataTableId() != null &&
             Objects.equals(table.dataTableId(), otherTable.dataTableId());
@@ -309,12 +320,23 @@ final class ByteChefAppPlanChanges {
         return new TableNeed("table", Map.of(), Set.of(), null, List.of(), Map.of("column", serverSetValue));
     }
 
-    private static String toText(AppDataTableOperation operation) {
+    private static String toText(AppDataTableOperation operation, @Nullable String ownerColumn) {
+        if (operation == AppDataTableOperation.CREATE) {
+            return "add rows";
+        }
+
+        String verb = toVerb(operation);
+
+        return ownerColumn == null
+            ? verb + " the rows of all people" : verb + " rows, each person only their own";
+    }
+
+    private static String toVerb(AppDataTableOperation operation) {
         return switch (operation) {
-            case READ -> "read rows";
-            case CREATE -> "add rows";
-            case UPDATE -> "change rows";
-            case DELETE -> "delete rows";
+            case READ -> "read";
+            case CREATE -> "add";
+            case UPDATE -> "change";
+            case DELETE -> "delete";
         };
     }
 }
