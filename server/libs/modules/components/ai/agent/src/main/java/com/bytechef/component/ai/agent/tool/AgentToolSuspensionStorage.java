@@ -49,6 +49,10 @@ public final class AgentToolSuspensionStorage {
         return PAUSED_AGENT_STORAGE.fetch(continueParameters, context);
     }
 
+    static void remove(Map<String, Object> continueParameters) {
+        PAUSED_AGENT_STORAGE.remove(continueParameters);
+    }
+
     public static boolean isStored(Map<String, ?> continueParameters) {
         return PAUSED_AGENT_STORAGE.isStored(continueParameters);
     }

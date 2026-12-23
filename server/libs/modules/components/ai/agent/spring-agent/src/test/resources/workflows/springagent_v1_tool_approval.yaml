@@ -1,0 +1,109 @@
+---
+label: "Agents of a Spring Agent tool ask for approvals"
+outputs:
+- name: "answer"
+  value: "${springAgent_1}"
+tasks:
+- name: "springAgent_1"
+  type: "springAgent/v1/run"
+  parameters:
+    userPrompt: "Pay the bills"
+    maxAgentRuns: 10
+  clusterElements:
+    model:
+      name: "model_1"
+      type: "testModel/v1/model"
+      parameters: {}
+    agents:
+    - name: "bosses"
+      type: "springAgent/v1/parallel"
+      parameters:
+        selection: "ALL"
+      clusterElements:
+        agents:
+        - name: "leftBoss"
+          type: "springAgent/v1/agent"
+          parameters:
+            systemPrompt: "leftBoss"
+            conversation: "ISOLATED"
+            userPrompt: "Pay the left bill"
+          clusterElements:
+            tools:
+            - name: "leftCashiers"
+              type: "springAgent/v1/springAgent"
+              parameters:
+                toolName: "cashiers"
+                toolDescription: "Pays bills"
+                userPrompt: "Pay the left bill"
+                maxAgentRuns: 10
+              clusterElements:
+                model:
+                  name: "model_2"
+                  type: "testModel/v1/model"
+                  parameters: {}
+                agents:
+                - name: "leftReader"
+                  type: "springAgent/v1/agent"
+                  parameters:
+                    systemPrompt: "leftReader"
+                    conversation: "ISOLATED"
+                    userPrompt: "Read"
+                - name: "leftPayer"
+                  type: "springAgent/v1/agent"
+                  parameters:
+                    systemPrompt: "leftPayer"
+                    conversation: "ISOLATED"
+                    userPrompt: "Pay ${leftReader}"
+                  clusterElements:
+                    tools:
+                    - name: "leftApproval"
+                      type: "approval/v1/requestApproval"
+                      parameters:
+                        formTitle: "Approve the left bill"
+                        toolName: "requestApproval"
+        - name: "rightBoss"
+          type: "springAgent/v1/agent"
+          parameters:
+            systemPrompt: "rightBoss"
+            conversation: "ISOLATED"
+            userPrompt: "Pay the right bill"
+          clusterElements:
+            tools:
+            - name: "rightCashiers"
+              type: "springAgent/v1/springAgent"
+              parameters:
+                toolName: "cashiers"
+                toolDescription: "Pays bills"
+                userPrompt: "Pay the right bill"
+                maxAgentRuns: 10
+              clusterElements:
+                model:
+                  name: "model_3"
+                  type: "testModel/v1/model"
+                  parameters: {}
+                agents:
+                - name: "rightReader"
+                  type: "springAgent/v1/agent"
+                  parameters:
+                    systemPrompt: "rightReader"
+                    conversation: "ISOLATED"
+                    userPrompt: "Read"
+                - name: "rightPayer"
+                  type: "springAgent/v1/agent"
+                  parameters:
+                    systemPrompt: "rightPayer"
+                    conversation: "ISOLATED"
+                    userPrompt: "Pay ${rightReader}"
+                  clusterElements:
+                    tools:
+                    - name: "rightApproval"
+                      type: "approval/v1/requestApproval"
+                      parameters:
+                        formTitle: "Approve the right bill"
+                        toolName: "requestApproval"
+    - name: "reply"
+      type: "springAgent/v1/agent"
+      parameters:
+        systemPrompt: "reply"
+        conversation: "ISOLATED"
+        userPrompt: "${bosses.leftBoss} and ${bosses.rightBoss}"

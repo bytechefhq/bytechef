@@ -60,8 +60,7 @@ public final class PausedAgentStorage<T> {
     public void put(
         Map<String, Object> continueParameters, T value, ActionContextAware actionContextAware) {
 
-        continueParameters.remove(valueContinueParameterKey);
-        continueParameters.remove(keyContinueParameterKey);
+        remove(continueParameters);
 
         String dataStorageKey = getDataStorageKey(actionContextAware);
 
@@ -92,6 +91,11 @@ public final class PausedAgentStorage<T> {
             continueParameters.containsKey(keyContinueParameterKey);
     }
 
+    public void remove(Map<String, Object> continueParameters) {
+        continueParameters.remove(valueContinueParameterKey);
+        continueParameters.remove(keyContinueParameterKey);
+    }
+
     private @Nullable String getDataStorageKey(ActionContextAware actionContextAware) {
         Long taskExecutionId = actionContextAware.getTaskExecutionId();
 
@@ -102,7 +106,10 @@ public final class PausedAgentStorage<T> {
             return null;
         }
 
-        return dataStorageKeyPrefix + taskExecutionId;
+        int toolDepth = actionContextAware.getToolDepth();
+
+        // the agent that calls another agent as a tool is paused together with it
+        return dataStorageKeyPrefix + taskExecutionId + (toolDepth == 0 ? "" : "_" + toolDepth);
     }
 
     private boolean store(ActionContextAware actionContextAware, String dataStorageKey, T value) {

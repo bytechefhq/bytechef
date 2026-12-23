@@ -541,6 +541,15 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     }
 
     @Override
+    public int getToolDepth() {
+        if (suspendTarget != null) {
+            return suspendTarget.getToolDepth() + 1;
+        }
+
+        return parentContext == null ? 0 : parentContext.getToolDepth();
+    }
+
+    @Override
     public boolean isSuspendDeferred() {
         return suspendTarget == null ? suspendDeferred : suspendTarget.isSuspendDeferred();
     }
@@ -699,6 +708,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
             .runControlDisabled(runControlDisabled)
             .suspendTarget(suspendTarget == null || testRunPauseDisabled ? this : suspendTarget)
             .taskExecutionId(taskExecutionId)
+            .taskKey(taskKey)
             .type(type)
             .workflowId(workflowId)
             .build();

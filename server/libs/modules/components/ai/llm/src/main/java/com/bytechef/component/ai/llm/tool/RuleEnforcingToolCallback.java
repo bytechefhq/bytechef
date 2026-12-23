@@ -152,6 +152,11 @@ public final class RuleEnforcingToolCallback implements ToolCallback {
 
         ToolCall toolCall = toToolCall(toolInput, toolContext);
 
+        // the rules allowed the call before its agents paused the run
+        if (AgentToolPause.isResumed()) {
+            return callDelegate(toolInput, toolContext, toolCall);
+        }
+
         Decision decision = ComponentRuleEnforcerUtils.enforceBeforeCall(componentRuleEnforcers, toolCall);
 
         if (decision instanceof Decision.Block block) {
@@ -183,6 +188,10 @@ public final class RuleEnforcingToolCallback implements ToolCallback {
                     suspendableContext));
         }
 
+        return callDelegate(toolInput, toolContext, toolCall);
+    }
+
+    private String callDelegate(String toolInput, @Nullable ToolContext toolContext, ToolCall toolCall) {
         String result = delegate.call(toolInput, toolContext);
 
         ComponentRuleEnforcerUtils.recordAfterCall(componentRuleEnforcers, toolCall, parseResult(result));

@@ -255,16 +255,7 @@ class SpringAgentRunActionIntTest {
 
         long jobId = Objects.requireNonNull(job.getId());
 
-        await()
-            .atMost(Duration.ofSeconds(20))
-            .until(() -> {
-                Job pausedJob = jobService.getJob(jobId);
-
-                String jobResumeId = (String) pausedJob.getMetadata(MetadataConstants.JOB_RESUME_ID);
-
-                return pausedJob.getStatus() == Job.Status.STOPPED && jobResumeId != null &&
-                    !jobResumeId.equals(firstJobResumeId);
-            });
+        awaitNextPause(jobId, firstJobResumeId);
 
         assertThat(scriptedChatModel.getRunCount("reply")).isZero();
         assertThat(resume(jobService.getJob(jobId), false)).isEqualTo(JobResumeOutcome.OK);
@@ -315,6 +306,48 @@ class SpringAgentRunActionIntTest {
     }
 
     @Test
+    void testAgentsOfToolsPauseTheJobOneAfterTheOther() {
+        for (String side : List.of("left", "right")) {
+            scriptedChatModel.answer(side + "Boss", prompt -> {
+                String toolResponse = getToolResponse(prompt);
+
+                return toolResponse == null ? callTool("cashiers") : text(side + " boss heard " + toolResponse);
+            });
+            scriptedChatModel.answer(side + "Reader", prompt -> text(side + " bill"));
+            scriptedChatModel.answer(side + "Payer", prompt -> askForApproval(prompt, side + " payer"));
+        }
+
+        scriptedChatModel.answer("reply", prompt -> text("reply to " + lastText(prompt)));
+
+        Job job = execute("springagent_v1_tool_approval", Map.of());
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+
+        String firstJobResumeId = getJobResumeId(job);
+        long jobId = Objects.requireNonNull(job.getId());
+
+        assertThat(resume(job, true)).isEqualTo(JobResumeOutcome.OK);
+
+        awaitNextPause(jobId, firstJobResumeId);
+
+        assertThat(scriptedChatModel.getRunCount("reply")).isZero();
+        assertThat(resume(jobService.getJob(jobId), false)).isEqualTo(JobResumeOutcome.OK);
+
+        String answer = awaitAnswer(jobId);
+
+        assertThat(answer).startsWith("reply to ")
+            .contains("left boss heard", "left payer", "right boss heard", "right payer")
+            .containsPattern("approved\\W+true")
+            .containsPattern("approved\\W+false");
+
+        for (String side : List.of("left", "right")) {
+            assertThat(scriptedChatModel.getRunCount(side + "Reader")).isEqualTo(1);
+            assertThat(scriptedChatModel.getRunCount(side + "Payer")).isEqualTo(2);
+            assertThat(scriptedChatModel.getRunCount(side + "Boss")).isEqualTo(2);
+        }
+    }
+
+    @Test
     void testOnlyTheAgentWithTheFileReadsIt() {
         scriptedChatModel.answer("reader", prompt -> text("ok"));
         scriptedChatModel.answer("writer", prompt -> text("ok"));
@@ -340,6 +373,19 @@ class SpringAgentRunActionIntTest {
 
     private JobResumeOutcome resume(Job job, boolean approved) {
         return jobResumeFacade.resumeJob(getSignedResumeToken(job), Map.of("approved", approved));
+    }
+
+    private void awaitNextPause(long jobId, String previousJobResumeId) {
+        await()
+            .atMost(Duration.ofSeconds(20))
+            .until(() -> {
+                Job job = jobService.getJob(jobId);
+
+                String jobResumeId = (String) job.getMetadata(MetadataConstants.JOB_RESUME_ID);
+
+                return job.getStatus() == Job.Status.STOPPED && jobResumeId != null &&
+                    !jobResumeId.equals(previousJobResumeId);
+            });
     }
 
     private String awaitAnswer(long jobId) {
@@ -458,7 +504,8 @@ class SpringAgentRunActionIntTest {
         @Override
         public TaskExecution process(TaskExecution taskExecution) {
             taskExecution.putMetadata(MetadataConstants.CONNECTION_IDS,
-                Map.of("model_1", MODEL_CONNECTION_ID, "model_2", MODEL_CONNECTION_ID));
+                Map.of(
+                    "model_1", MODEL_CONNECTION_ID, "model_2", MODEL_CONNECTION_ID, "model_3", MODEL_CONNECTION_ID));
             taskExecution.putMetadata(MetadataConstants.ENVIRONMENT_ID, ENVIRONMENT_ID);
             taskExecution.putMetadata(MetadataConstants.TYPE, PlatformType.AUTOMATION);
 

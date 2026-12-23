@@ -31,10 +31,15 @@ final class StopAwareToolCallback implements ToolCallback {
 
     private final @Nullable AgentStopSignal agentStopSignal;
     private final ToolCallback delegate;
+    private final boolean suspendable;
 
-    StopAwareToolCallback(ToolCallback delegate) {
+    /**
+     * @param suspendable whether the agent that calls the tool can be resumed after a pause
+     */
+    StopAwareToolCallback(ToolCallback delegate, boolean suspendable) {
         this.agentStopSignal = AgentStopSignal.fetchCurrent();
         this.delegate = delegate;
+        this.suspendable = suspendable;
     }
 
     @Override
@@ -63,7 +68,8 @@ final class StopAwareToolCallback implements ToolCallback {
         String result;
 
         try {
-            result = AgentStopSignal.callWith(agentStopSignal, toolCall);
+            result = AgentStopSignal.callWith(
+                agentStopSignal, () -> AgentToolPause.call(suspendable, toolCall));
         } catch (RuntimeException exception) {
             InterruptUtils.restoreInterrupt(exception);
 
