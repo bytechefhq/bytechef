@@ -28,7 +28,7 @@ export function createPlaceholderNode({
 }: CreatePlaceholderNodeProps): Node {
     const nodeId = `${clusterRootId}-${clusterElementTypeName}-placeholder-0`;
 
-    const parentNodeWidth = calculateNodeWidth(parentClusterRootElementsTypeCount);
+    const parentNodeWidth = calculateNodeWidth(parentClusterRootElementsTypeCount, clusterElementTypeName);
 
     const handleXPosition = getHandlePosition({
         handlesCount: parentClusterRootElementsTypeCount,

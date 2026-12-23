@@ -9,7 +9,7 @@ import {useWorkflowEditor} from '@/pages/platform/workflow-editor/providers/work
 import {getNodeLabel} from '@/pages/platform/workflow-editor/utils/getNodeLabel';
 import renderDataPillsInNodeDescription from '@/pages/platform/workflow-editor/utils/renderDataPillsInNodeDescription';
 import BetaBadge from '@/shared/components/BetaBadge';
-import {CONDITION_CASE_FALSE, CONDITION_CASE_TRUE, NODE_WIDTH} from '@/shared/constants';
+import {AGENT_GROUP_WIDTH, CONDITION_CASE_FALSE, CONDITION_CASE_TRUE, NODE_WIDTH} from '@/shared/constants';
 import {useGetClusterElementDefinitionQuery} from '@/shared/queries/platform/clusterElementDefinitions.queries';
 import {useGetWorkflowNodeDescriptionQuery} from '@/shared/queries/platform/workflowNodeDescriptions.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -182,6 +182,7 @@ const WorkflowNodeContent = forwardRef<HTMLDivElement, WorkflowNodeContentProps>
                 (data.trigger || isMainRootClusterElement) && 'nodrag',
                 isClusterElement && !isNestedClusterRoot && 'w-[72px] min-w-[72px] flex-col items-center',
                 isHorizontal && isRegularNode && 'min-w-0',
+                isNestedClusterRoot && nodeWidth === AGENT_GROUP_WIDTH && 'min-w-0',
                 data.graphData && isRegularNode && 'min-w-0',
                 isEffectivelyDisabled && 'opacity-50 grayscale',
                 rest.className
@@ -248,6 +249,7 @@ const WorkflowNodeContent = forwardRef<HTMLDivElement, WorkflowNodeContentProps>
                                 !isMainRootClusterElement && !isNestedClusterRoot && 'w-18',
                                 isMainRootClusterElement && 'nodrag',
                                 isNestedClusterRoot && 'overflow-hidden rounded-2xl px-6',
+                                isNestedClusterRoot && nodeWidth === AGENT_GROUP_WIDTH && 'px-4',
                                 isClusterElement && !isMainRootClusterElement && !isNestedClusterRoot && 'rounded-full',
                                 isClusterElement &&
                                     !isNestedClusterRoot &&
@@ -746,8 +748,10 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
 
     const nodeWidth = useMemo(
         () =>
-            isMainRootClusterElement || isNestedClusterRoot ? calculateNodeWidth(clusterElementTypesCount) : NODE_WIDTH,
-        [isMainRootClusterElement, isNestedClusterRoot, clusterElementTypesCount]
+            isMainRootClusterElement || isNestedClusterRoot
+                ? calculateNodeWidth(clusterElementTypesCount, data.clusterElementType)
+                : NODE_WIDTH,
+        [isMainRootClusterElement, isNestedClusterRoot, clusterElementTypesCount, data.clusterElementType]
     );
 
     const referencedDisabledNames = useMemo(
