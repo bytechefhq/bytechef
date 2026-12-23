@@ -10,6 +10,7 @@ import useShownRevisionChanges, {formatChangeCount} from '@/pages/automation/app
 import {isAppDraftChangedError} from '@/pages/automation/apps/utils/appErrors';
 import {AppNeedsType, diffAppNeeds} from '@/pages/automation/apps/utils/appNeeds';
 import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
+import {toSourceDifferenceRevision} from '@/pages/automation/apps/utils/sourceDifferenceRevision';
 import {
     AppKind,
     useAcceptAppDraftMutation,
@@ -24,6 +25,13 @@ const GIT_COMMIT_SHA_PATTERN = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
 
 const formatCommit = (gitRef?: string | null, gitCommitSha?: string | null) =>
     gitCommitSha ? `${gitRef ? `${gitRef} @ ` : ''}${gitCommitSha}` : 'none';
+
+const SOURCE_NOT_SHOWN_REASON = 'The source could not be shown, so the draft cannot be accepted. Reload the page.';
+
+interface SourceDifferenceStateI {
+    failed: boolean;
+    revision: string;
+}
 
 interface ReviewedDraftI {
     acceptedSourceSha256?: string | null;
@@ -149,16 +157,19 @@ interface AppDraftPanelProps {
 const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftPanelProps) => {
     const [confirmedReplacement, setConfirmedReplacement] = useState<string | undefined>();
     const [refusedDraft, setRefusedDraft] = useState<ReviewedDraftI | undefined>();
+    const [settledSubject, setSettledSubject] = useState<string | undefined>();
+    const [sourceDifferenceState, setSourceDifferenceState] = useState<SourceDifferenceStateI | undefined>();
 
     const reviewedDraftRef = useRef<ReviewedDraftI | undefined>(undefined);
 
     const queryClient = useQueryClient();
 
+    const acceptReasonId = useId();
     const confirmationId = useId();
 
-    const {data, error, isLoading} = useAppDraftQuery({appId: app.id});
+    const {data, error, isFetching: draftFetching, isLoading} = useAppDraftQuery({appId: app.id});
 
-    const {data: sourceDiffData} = useByteChefAppSourceDiffQuery(
+    const {data: sourceDiffData, isFetching: sourceDiffFetching} = useByteChefAppSourceDiffQuery(
         {appId: app.id},
         {enabled: app.kind === AppKind.Bytechef}
     );
@@ -187,11 +198,46 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
 
     const appDraft = data?.appDraft;
 
-    const acceptedSourceSha256 = sourceDiffData?.byteChefAppSourceDiff?.acceptedSha256;
-    const currentSourceSha256 = sourceDiffData?.byteChefAppSourceDiff?.currentSha256;
+    const sourceDiff = runByByteChef ? sourceDiffData?.byteChefAppSourceDiff : undefined;
 
-    const draftShown =
-        !!appDraft && !appDraft.accepted && (!runByByteChef || sourceDiffData?.byteChefAppSourceDiff !== undefined);
+    const acceptedSourceSha256 = sourceDiff?.acceptedSha256;
+    const currentSourceSha256 = sourceDiff?.currentSha256;
+
+    const draftShown = !!appDraft && !appDraft.accepted && (!runByByteChef || sourceDiff !== undefined);
+
+    const draftSubject = `${app.id}:${appDraft?.accepted ? 'accepted' : 'draft'}`;
+
+    const draftSettled =
+        draftShown &&
+        (settledSubject === draftSubject ||
+            !runByByteChef ||
+            (appDraft.sourceSha256 ?? undefined) === currentSourceSha256 ||
+            (!draftFetching && !sourceDiffFetching));
+
+    if (draftSettled && settledSubject !== draftSubject) {
+        setSettledSubject(draftSubject);
+    }
+
+    if (appDraft?.accepted && settledSubject !== undefined) {
+        setSettledSubject(undefined);
+    }
+
+    const currentDifferenceState =
+        sourceDiff && sourceDifferenceState?.revision === toSourceDifferenceRevision(sourceDiff)
+            ? sourceDifferenceState
+            : undefined;
+
+    const getUnshownReason = () => {
+        if (sourceDiff && !sourceDiff.accepted && currentDifferenceState?.failed) {
+            return SOURCE_NOT_SHOWN_REASON;
+        }
+
+        return draftShown && (!draftSettled || (sourceDiff && !sourceDiff.accepted && !currentDifferenceState))
+            ? 'Loading the source.'
+            : undefined;
+    };
+
+    const unshownReason = getUnshownReason();
 
     const draftRevision = draftShown
         ? JSON.stringify([
@@ -203,10 +249,7 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
           ])
         : undefined;
 
-    const draftChangeCount = useShownRevisionChanges(
-        draftRevision,
-        `${app.id}:${appDraft?.accepted ? 'accepted' : 'draft'}`
-    );
+    const draftChangeCount = useShownRevisionChanges(draftSettled ? draftRevision : undefined, draftSubject);
 
     const replacement = draftChangeCount > 0 ? `${app.id}:${draftChangeCount}:${draftRevision}` : undefined;
 
@@ -272,8 +315,10 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
 
                             {!appDraft.accepted && (
                                 <Button
+                                    aria-describedby={unshownReason && acceptReasonId}
                                     disabled={
                                         acceptAppDraftMutation.isPending ||
+                                        unshownReason !== undefined ||
                                         (runByByteChef && !currentSourceSha256) ||
                                         (replacement !== undefined && !replacementConfirmed)
                                     }
@@ -282,6 +327,12 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
                                 />
                             )}
                         </div>
+
+                        {unshownReason && (
+                            <p className="text-sm text-content-warning-primary" id={acceptReasonId}>
+                                {unshownReason}
+                            </p>
+                        )}
 
                         <p className="text-sm text-content-warning-primary" role="status">
                             {draftChangeCount > 0 &&
@@ -292,7 +343,9 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
                         {!appDraft.accepted && replacement !== undefined && (
                             <div className="flex items-center gap-2">
                                 <Checkbox
+                                    aria-describedby={unshownReason && acceptReasonId}
                                     checked={replacementConfirmed}
+                                    disabled={unshownReason !== undefined}
                                     id={confirmationId}
                                     onCheckedChange={(checked) =>
                                         setConfirmedReplacement(checked === true ? replacement : undefined)
@@ -329,6 +382,8 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
                         <ByteChefAppSourceCard
                             appId={app.id}
                             canManage
+                            onSourceShowFailed={(revision) => setSourceDifferenceState({failed: true, revision})}
+                            onSourceShown={(revision) => setSourceDifferenceState({failed: false, revision})}
                             previewAppInstanceId={previewAppInstanceId}
                             workspaceId={app.workspaceId}
                         />

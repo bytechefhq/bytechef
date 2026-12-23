@@ -79,6 +79,7 @@ interface ByteChefAppPublishSourceProps {
     onShowFailed?: () => void;
     onShown?: () => void;
     open?: boolean;
+    showFailed?: boolean;
     shown: boolean;
     sourceState?: ByteChefAppPublishSourceStateI;
     workspaceId: string;
@@ -91,6 +92,7 @@ const ByteChefAppPublishSource = ({
     onShowFailed,
     onShown,
     open = true,
+    showFailed = false,
     shown,
     sourceState,
     workspaceId,
@@ -104,6 +106,7 @@ const ByteChefAppPublishSource = ({
     const changeCount = useShownRevisionChanges(opened ? revision : undefined);
 
     const checkboxId = useId();
+    const failedReasonId = useId();
 
     if (open && !opened) {
         setOpened(true);
@@ -140,7 +143,9 @@ const ByteChefAppPublishSource = ({
                         variant="outline"
                     />
 
-                    {!open && !shown && <span className="text-content-warning-primary">Not opened yet.</span>}
+                    {!open && !shown && !showFailed && (
+                        <span className="text-content-warning-primary">Not opened yet.</span>
+                    )}
                 </div>
             )}
 
@@ -158,9 +163,16 @@ const ByteChefAppPublishSource = ({
                 <p className="text-content-neutral-secondary">Somebody has read this source in the meantime.</p>
             )}
 
+            {showFailed && (confirmation || !open) && (
+                <p className="text-content-warning-primary" id={failedReasonId}>
+                    {`This source could not be shown${confirmation ? ', so it cannot be confirmed' : ''}. ${onOpenChange ? 'Open it again or reload' : 'Reload'} the page.`}
+                </p>
+            )}
+
             {confirmation && publishSource?.contentKey && (
                 <div className="flex items-center gap-2">
                     <Checkbox
+                        aria-describedby={showFailed ? failedReasonId : undefined}
                         checked={confirmation.checked}
                         disabled={!shown}
                         id={checkboxId}

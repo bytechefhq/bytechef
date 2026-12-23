@@ -50,6 +50,7 @@ const useProjectAppPublishReview = (projectId: number | undefined, enabled = tru
     const {
         clearConfirmations,
         confirmedAppIds,
+        failedAppIds,
         onConfirmedChange,
         onOpenChange,
         onShowFailed,
@@ -103,6 +104,7 @@ const useProjectAppPublishReview = (projectId: number | undefined, enabled = tru
             ? {
                   ...permission,
                   confirmedAppIds,
+                  failedAppIds,
                   onConfirmedChange,
                   onOpenChange,
                   onShowFailed,

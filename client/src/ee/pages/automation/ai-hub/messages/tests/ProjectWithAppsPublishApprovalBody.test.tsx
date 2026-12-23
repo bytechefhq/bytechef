@@ -63,7 +63,7 @@ const publishSource = {
 };
 
 const answers = {
-    MyWorkspaceScopes: () => ({myWorkspaceScopes: ['APP_MANAGE', 'PROJECT_PUBLISH', 'WORKFLOW_VIEW']}),
+    MyWorkspaceScopes: () => ({myWorkspaceScopes: ['APP_MANAGE', 'PROJECT_PUBLISH', 'WORKFLOW_EDIT', 'WORKFLOW_VIEW']}),
     byteChefAppPublishSource: () => ({byteChefAppPublishSource: publishSource}),
     projectAppPublishReview: () => ({projectAppPublishReview: reviews}),
     projectVersionWorkflowChanges: () => ({
@@ -242,18 +242,19 @@ describe('ProjectWithAppsPublishApprovalBody', () => {
     );
 
     it.each([
-        [['WORKFLOW_VIEW'], 'You do not have the right to publish projects (PROJECT_PUBLISH).'],
-        [['PROJECT_PUBLISH'], 'You do not have the right to view workflows (WORKFLOW_VIEW).'],
-        [[], 'You do not have the right to view workflows (WORKFLOW_VIEW) and to publish projects (PROJECT_PUBLISH).'],
-    ])('names the missing right when a check fails for the scopes %j', async (projectScopes, reason) => {
+        [['PROJECT_PUBLISH', 'WORKFLOW_EDIT'], 'You do not have the right to view workflows (WORKFLOW_VIEW).'],
+        [['PROJECT_PUBLISH', 'WORKFLOW_VIEW'], 'You do not have the right to edit workflows (WORKFLOW_EDIT).'],
+        [['WORKFLOW_EDIT', 'WORKFLOW_VIEW'], 'You do not have the right to publish projects (PROJECT_PUBLISH).'],
+        [
+            [],
+            'You do not have the right to view workflows (WORKFLOW_VIEW), to edit workflows (WORKFLOW_EDIT), and to publish projects (PROJECT_PUBLISH).',
+        ],
+    ])('names the missing rights beforehand for the scopes %j', async (projectScopes, reason) => {
         stubGraphQl({
             ...answers,
             MyWorkspaceScopes: ({environment}) => ({
                 myWorkspaceScopes: environment === undefined ? projectScopes : ['APP_MANAGE'],
             }),
-            projectAppPublishReview: () => {
-                throw new Error('Forbidden');
-            },
         });
 
         const onBlockedChange = renderBody();
@@ -261,13 +262,48 @@ describe('ProjectWithAppsPublishApprovalBody', () => {
         await waitFor(() => expect(getReason()).toHaveTextContent(reason));
 
         expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
+        expect(hoisted.getProject).not.toHaveBeenCalled();
+        expect(graphQlRequests.map((request) => request.operationName)).toEqual([
+            'MyWorkspaceScopes',
+            'MyWorkspaceScopes',
+        ]);
         expect(onBlockedChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it('waits for the rights on the project and offers Retry when they cannot be loaded', async () => {
+        let failRights: (error: Error) => void = () => {};
+
+        stubGraphQl({
+            ...answers,
+            MyWorkspaceScopes: ({environment}) =>
+                environment === undefined
+                    ? new Promise((_resolve, reject) => (failRights = reject))
+                    : {myWorkspaceScopes: ['APP_MANAGE']},
+        });
+
+        const onBlockedChange = renderBody();
+
+        await waitFor(() => expect(graphQlRequests).toHaveLength(2));
+
+        expect(getReason()).toHaveTextContent('Checking your permissions.');
+
+        await act(async () => failRights(new Error('down')));
+
+        await waitFor(() => expect(getReason()).toHaveTextContent('Your permissions could not be checked.'));
+
+        stubGraphQl(answers);
+
+        act(() => screen.getByRole('button', {name: 'Retry'}).click());
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
     });
 
     it('offers Retry when a check fails for another reason than a missing right', async () => {
         stubGraphQl({
             ...answers,
-            MyWorkspaceScopes: () => ({myWorkspaceScopes: ['APP_MANAGE', 'PROJECT_PUBLISH', 'WORKFLOW_VIEW']}),
+            MyWorkspaceScopes: () => ({
+                myWorkspaceScopes: ['APP_MANAGE', 'PROJECT_PUBLISH', 'WORKFLOW_EDIT', 'WORKFLOW_VIEW'],
+            }),
             projectAppPublishReview: () => {
                 throw new Error('down');
             },

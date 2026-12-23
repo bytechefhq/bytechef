@@ -39,6 +39,7 @@ const describeReview = ({details, state}: ProjectAppPublishReviewType) =>
 export interface UnreadSourcesI extends AppManagePermissionI {
     confirmedAppIds?: string[];
     onConfirmedChange?: (appId: string, confirmed: boolean) => void;
+    failedAppIds: string[];
     onOpenChange: (appId: string, open: boolean) => void;
     onShowFailed: (appId: string) => void;
     onShown: (appId: string) => void;
@@ -58,6 +59,7 @@ const UnreadSource = ({appId, appName, unreadSources}: UnreadSourceProps) => {
     const {
         canManage,
         confirmedAppIds = [],
+        failedAppIds,
         onConfirmedChange,
         onOpenChange,
         onShowFailed,
@@ -107,6 +109,7 @@ const UnreadSource = ({appId, appName, unreadSources}: UnreadSourceProps) => {
             onShowFailed={() => onShowFailed(appId)}
             onShown={() => onShown(appId)}
             open={openAppId === appId}
+            showFailed={failedAppIds.includes(appId)}
             shown={shownAppIds.includes(appId)}
             sourceState={sourceStates.get(appId)}
             workspaceId={workspaceId}

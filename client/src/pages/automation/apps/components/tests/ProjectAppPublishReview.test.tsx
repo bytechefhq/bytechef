@@ -30,6 +30,7 @@ const unreadReview = {
 const toUnreadSources = (overrides: Partial<UnreadSourcesI> = {}): UnreadSourcesI => ({
     canManage: true,
     confirmedAppIds: [],
+    failedAppIds: [],
     onConfirmedChange: vi.fn(),
     onOpenChange: vi.fn(),
     onShowFailed: vi.fn(),

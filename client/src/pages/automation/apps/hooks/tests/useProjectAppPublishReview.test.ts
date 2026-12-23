@@ -182,10 +182,53 @@ describe('useProjectAppPublishReview', () => {
             expect(result.current.blocked).toBe(false);
 
             act(() => result.current.unreadSources?.onShowFailed('5'));
-            act(() => result.current.unreadSources?.onShown('5'));
+            act(() => result.current.unreadSources?.onConfirmedChange?.('5', true));
 
+            expect(result.current.unreadSources?.failedAppIds).toEqual(['5']);
             expect(result.current.unreadSources?.shownAppIds).toEqual([]);
             expect(result.current.blocked).toBe(true);
+        });
+
+        it('forgets that a source could not be shown when it is opened again', async () => {
+            const {result} = renderReview();
+
+            await waitFor(() =>
+                expect(result.current.unreadSources?.sourceStates.get('5')?.publishSource).toBeDefined()
+            );
+
+            act(() => result.current.unreadSources?.onShowFailed('5'));
+            act(() => result.current.unreadSources?.onOpenChange('5', false));
+
+            expect(result.current.unreadSources?.failedAppIds).toEqual(['5']);
+
+            act(() => result.current.unreadSources?.onOpenChange('5', true));
+
+            expect(result.current.unreadSources?.failedAppIds).toEqual([]);
+
+            act(() => result.current.unreadSources?.onShown('5'));
+            act(() => result.current.unreadSources?.onConfirmedChange?.('5', true));
+
+            expect(result.current.blocked).toBe(false);
+        });
+
+        it('forgets that a source could not be shown when another text replaces it', async () => {
+            const {result} = renderReview();
+
+            await waitFor(() =>
+                expect(result.current.unreadSources?.sourceStates.get('5')?.publishSource).toBeDefined()
+            );
+
+            act(() => result.current.unreadSources?.onShowFailed('5'));
+
+            hoisted.sourceKey = 'app:5f1c:unread:2';
+
+            await refetchAll();
+
+            await waitFor(() => expect(result.current.unreadSources?.failedAppIds).toEqual([]));
+
+            act(() => result.current.unreadSources?.onShown('5'));
+
+            expect(result.current.unreadSources?.shownAppIds).toEqual(['5']);
         });
 
         it('forgets what was shown and confirmed after a failed refetch', async () => {

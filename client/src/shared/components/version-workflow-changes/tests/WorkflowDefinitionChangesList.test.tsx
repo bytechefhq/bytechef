@@ -50,6 +50,51 @@ describe('WorkflowDefinitionChangesList', () => {
         expect(screen.getByText('"y" → —')).toBeInTheDocument();
     });
 
+    it('shows hidden characters of names, paths and values and keeps line breaks', () => {
+        render(
+            <WorkflowDefinitionChangesList
+                changes={[
+                    {
+                        ...changes[0],
+                        label: 'Send\u202E email',
+                        parentPath: 'loop\u200B_1',
+                        type: 'gmail\u2066/v1',
+                        valueChanges: [{newValue: 'b\u202E\nc', oldValue: 'a\u200B', path: 'parameters.\u2067to'}],
+                    },
+                    {...changes[1], name: 'http\u202E_1', valueChanges: []},
+                ]}
+            />
+        );
+
+        expect(screen.getByText('Send<U+202E> email')).toBeInTheDocument();
+        expect(screen.getByText('in loop<U+200B>_1')).toBeInTheDocument();
+        expect(screen.getByText('gmail<U+2066>/v1')).toBeInTheDocument();
+        expect(screen.getByText('parameters.<U+2067>to')).toBeInTheDocument();
+        expect(screen.getByText('http<U+202E>_1')).toBeInTheDocument();
+
+        const value = screen.getByText(/^a<U\+200B> → b<U\+202E>/);
+
+        expect(value.textContent).toBe('a<U+200B> → b<U+202E>\nc');
+        expect(value).toHaveClass('whitespace-pre-wrap');
+    });
+
+    it('never cuts the marker of a hidden character in a collapsed value', () => {
+        render(
+            <WorkflowDefinitionChangesList
+                changes={[
+                    {
+                        ...changes[1],
+                        valueChanges: [
+                            {newValue: `${'a'.repeat(155)}\u202E${'b'.repeat(50)}`, oldValue: null, path: 'metadata'},
+                        ],
+                    },
+                ]}
+            />
+        );
+
+        expect(screen.getByText(/^— → a+<U\+202E>…$/)).toBeInTheDocument();
+    });
+
     it('collapses a long value and expands it on demand', async () => {
         const longValue = `"${'a'.repeat(300)}"`;
 

@@ -182,6 +182,29 @@ describe('ByteChefAppPublishSource', () => {
         expect(onShown).not.toHaveBeenCalled();
     });
 
+    it.each([
+        [true, 'This source could not be shown, so it cannot be confirmed. Open it again or reload the page.'],
+        [false, 'This source could not be shown, so it cannot be confirmed. Reload the page.'],
+    ])('gives the reason why a failed source cannot be confirmed (can be opened again: %s)', (canOpen, reason) => {
+        render(
+            <ByteChefAppPublishSource
+                appName="Requests"
+                confirmation={{checked: false, onCheckedChange: vi.fn()}}
+                onOpenChange={canOpen ? vi.fn() : undefined}
+                open={!canOpen}
+                showFailed
+                shown={false}
+                sourceState={toState()}
+                workspaceId="7"
+            />
+        );
+
+        expect(screen.getByText(reason)).toBeVisible();
+        expect(getCheckbox()).toBeDisabled();
+        expect(getCheckbox()).toHaveAccessibleDescription(reason);
+        expect(screen.queryByText('Not opened yet.')).not.toBeInTheDocument();
+    });
+
     it('mounts no difference while it is closed and says whether it was opened', async () => {
         const onOpenChange = vi.fn();
         const props = {appName: 'Requests', onOpenChange, open: false, sourceState: toState(), workspaceId: '7'};

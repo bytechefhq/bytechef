@@ -39,8 +39,11 @@ const CHECKING_PROJECT: ToolApprovalBlockI = {pending: true, reason: 'Checking t
 
 const REQUIRED_RIGHTS = [
     {right: 'to view workflows', scope: 'WORKFLOW_VIEW'},
+    {right: 'to edit workflows', scope: 'WORKFLOW_EDIT'},
     {right: 'to publish projects', scope: 'PROJECT_PUBLISH'},
 ];
+
+const RIGHTS_FORMAT = new Intl.ListFormat('en');
 
 const hasSameKeys = (firstKeys: string[], secondKeys: string[]) => {
     const firstKeySet = new Set(firstKeys);
@@ -89,24 +92,31 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
 
     const {canManage} = permission;
 
-    const projectQuery = useGetProjectQuery(Number(projectId), undefined, canManage);
+    const {
+        data: projectScopesData,
+        isError: projectScopesFailed,
+        refetch: refetchProjectScopes,
+    } = useMyWorkspaceScopesQuery({workspaceId: String(currentWorkspaceId)}, {enabled: canManage});
 
-    const {data: projectScopesData} = useMyWorkspaceScopesQuery(
-        {workspaceId: String(currentWorkspaceId)},
-        {enabled: canManage}
-    );
+    const missingRights = REQUIRED_RIGHTS.filter(
+        ({scope}) => projectScopesData && !projectScopesData.myWorkspaceScopes.includes(scope)
+    ).map(({right, scope}) => `${right} (${scope})`);
+
+    const canPublish = canManage && projectScopesData !== undefined && missingRights.length === 0;
+
+    const projectQuery = useGetProjectQuery(Number(projectId), undefined, canPublish);
 
     const project = projectQuery.data;
     const projectVersion = project?.lastProjectVersion;
 
     const workflowChangesQuery = useProjectVersionWorkflowChangesQuery(
         {projectId, projectVersion: projectVersion ?? 0},
-        {enabled: canManage && projectVersion != null}
+        {enabled: canPublish && projectVersion != null}
     );
 
     const workflowChanges = workflowChangesQuery.data?.projectVersionWorkflowChanges;
 
-    const reviewQuery = useProjectAppPublishReviewQuery({projectId}, {enabled: canManage});
+    const reviewQuery = useProjectAppPublishReviewQuery({projectId}, {enabled: canPublish});
 
     const reviews = reviewQuery.data?.projectAppPublishReview;
 
@@ -114,7 +124,7 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
 
     const sourceStates = useByteChefAppPublishSources(
         unreadReviews.map((review) => review.appId),
-        canManage
+        canPublish
     );
 
     const {failedAppIds, onOpenChange, onShowFailed, onShown, openAppId, shownAppIds} =
@@ -137,10 +147,6 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
     const failedQueries = [projectQuery, workflowChangesQuery, reviewQuery].filter((query) => query.isError);
     const failedSourceStates = [...sourceStates.values()].filter((sourceState) => sourceState.failed);
 
-    const missingRights = REQUIRED_RIGHTS.filter(
-        ({scope}) => projectScopesData && !projectScopesData.myWorkspaceScopes.includes(scope)
-    ).map(({right, scope}) => `${right} (${scope})`);
-
     const getBlock = (): ToolApprovalBlockI | undefined => {
         if (permission.permissionFailed) {
             return {reason: 'Your permissions could not be checked.', retry: permission.retryPermission};
@@ -154,8 +160,14 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
             return MISSING_PERMISSION;
         }
 
-        if (failedQueries.length > 0 && missingRights.length > 0) {
-            return {reason: `You do not have the right ${missingRights.join(' and ')}.`};
+        if (!projectScopesData) {
+            return projectScopesFailed
+                ? {reason: 'Your permissions could not be checked.', retry: () => void refetchProjectScopes()}
+                : CHECKING_PERMISSIONS;
+        }
+
+        if (missingRights.length > 0) {
+            return {reason: `You do not have the right ${RIGHTS_FORMAT.format(missingRights)}.`};
         }
 
         if (failedQueries.length > 0 || failedSourceStates.length > 0) {
@@ -228,7 +240,7 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
                 fields={describeCall(publishArguments, project && `${project.name} (project ${projectId})`)}
             />
 
-            {canManage && (
+            {canPublish && (
                 <section aria-label="Workflows" className="space-y-2">
                     <h4 className="text-sm font-medium">Workflows</h4>
 
@@ -255,6 +267,7 @@ const PendingPublish = ({blockedReasonId, onBlockedChange, publishArguments}: Pe
                 reviews={reviews ?? []}
                 unreadSources={{
                     ...permission,
+                    failedAppIds,
                     onOpenChange,
                     onShowFailed,
                     onShown,
