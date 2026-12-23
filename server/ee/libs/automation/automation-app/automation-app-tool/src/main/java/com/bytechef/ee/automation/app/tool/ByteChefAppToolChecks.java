@@ -7,7 +7,6 @@
 
 package com.bytechef.ee.automation.app.tool;
 
-import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.agent.tool.ToolFailures;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.tool.context.ToolEnvironmentContext;
@@ -20,9 +19,11 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
+import java.util.NoSuchElementException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * @version ee
@@ -63,24 +64,24 @@ final class ByteChefAppToolChecks {
     }
 
     static AbstractException toFailure(Logger log, String operation, RuntimeException exception) {
-        String detail = ToolErrors.toUserFacingDetail(exception);
-        boolean ownMessage = detail.equals(exception.getMessage());
+        if (exception instanceof AccessDeniedException || hasOwnMessage(exception)) {
+            if (exception instanceof ConfigurationException configurationException) {
+                log.debug("Refused to {}", operation, configurationException);
 
-        if (ownMessage && exception instanceof ConfigurationException configurationException) {
-            log.debug("Refused to {}", operation, configurationException);
+                return configurationException;
+            }
 
-            return configurationException;
+            return ToolFailures.toExecutionException(
+                log, operation, "Failed to " + operation, exception, ByteChefAppToolErrorType.TOOL_FAILED);
         }
 
-        if (!ownMessage && exception instanceof ExecutionException) {
-            log.error("Failed to {}", operation, exception);
+        log.error("Failed to {}", operation, exception);
 
-            return new ExecutionException(
-                "Failed to " + operation + ": " + detail, exception, ByteChefAppToolErrorType.TOOL_FAILED);
-        }
+        Class<? extends RuntimeException> exceptionClass = exception.getClass();
 
-        return ToolFailures.toExecutionException(
-            log, operation, "Failed to " + operation, exception, ByteChefAppToolErrorType.TOOL_FAILED);
+        return new ExecutionException(
+            "Failed to " + operation + ": " + exceptionClass.getSimpleName(), exception,
+            ByteChefAppToolErrorType.TOOL_FAILED);
     }
 
     private static void checkDevelopment(@Nullable ToolContext toolContext) {
@@ -101,5 +102,30 @@ final class ByteChefAppToolChecks {
                 "Apps are built in Development only, and this chat is in %s. Ask the person to switch to Development"
                     .formatted(environment));
         }
+    }
+
+    private static boolean hasOwnMessage(Throwable exception) {
+        String message = exception.getMessage();
+
+        if (message == null) {
+            return false;
+        }
+
+        for (Throwable cause = exception.getCause(); cause != null; cause = cause.getCause()) {
+            if (message.equals(cause.toString())) {
+                return false;
+            }
+
+            if (message.equals(cause.getMessage())) {
+                return isWrittenForTheCaller(cause) && hasOwnMessage(cause);
+            }
+        }
+
+        return true;
+    }
+
+    private static boolean isWrittenForTheCaller(Throwable exception) {
+        return exception instanceof AbstractException || exception instanceof IllegalArgumentException ||
+            exception instanceof NoSuchElementException;
     }
 }
