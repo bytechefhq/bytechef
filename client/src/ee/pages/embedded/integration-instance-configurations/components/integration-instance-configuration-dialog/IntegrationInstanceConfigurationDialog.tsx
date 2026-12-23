@@ -21,6 +21,7 @@ import IntegrationInstanceConfigurationDialogOauth2Step from '@/ee/pages/embedde
 import {useWorkflowsEnabledStore} from '@/ee/pages/embedded/integration-instance-configurations/stores/useWorkflowsEnabledStore';
 import ConfigurationDialogTabs, {ConfigurationDialogTabType} from '@/ee/pages/embedded/shared/ConfigurationDialogTabs';
 import {isIntegrationConnectionOnly} from '@/ee/pages/embedded/shared/integrationPublication';
+import {isOAuth2AuthorizationType} from '@/ee/pages/embedded/shared/oAuth2AuthorizationTypes';
 import {
     ComponentConnection,
     IntegrationInstanceConfiguration,
@@ -48,7 +49,7 @@ import ConnectionParameters from '@/shared/components/connection/ConnectionParam
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import useWorkflowTestConfigurationConnections from '@/shared/hooks/useWorkflowTestConfigurationConnections';
-import {Authorization, AuthorizationType} from '@/shared/middleware/platform/configuration';
+import {Authorization} from '@/shared/middleware/platform/configuration';
 import {useGetConnectionDefinitionQuery} from '@/shared/queries/platform/connectionDefinitions.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
@@ -61,12 +62,6 @@ import IntegrationInstanceConfigurationDialogBasicStep from './IntegrationInstan
 import IntegrationInstanceConfigurationDialogCredentials from './IntegrationInstanceConfigurationDialogCredentials';
 import IntegrationInstanceConfigurationDialogWorkflowsStep from './IntegrationInstanceConfigurationDialogWorkflowsStep';
 import {NO_AUTHORIZATION_TYPE} from './noAuthorizationType';
-
-const OAUTH2_AUTHORIZATION_TYPES = new Set<string>([
-    AuthorizationType.Oauth2AuthorizationCode,
-    AuthorizationType.Oauth2AuthorizationCodePkce,
-    AuthorizationType.Oauth2ImplicitCode,
-]);
 
 const getDefaultAuthorizationType = (authorizations: Authorization[] | undefined, authorizationRequired: boolean) => {
     if (!authorizationRequired) {
@@ -259,10 +254,9 @@ const IntegrationInstanceConfigurationDialog = ({
         (authorization) => authorization.type === selectedAuthorizationType
     );
 
-    const oAuth2Authorization =
-        selectedAuthorization && OAUTH2_AUTHORIZATION_TYPES.has(selectedAuthorization.type!)
-            ? selectedAuthorization
-            : undefined;
+    const oAuth2Authorization = isOAuth2AuthorizationType(selectedAuthorization?.type)
+        ? selectedAuthorization
+        : undefined;
 
     const authorizationTypePending =
         !integrationInstanceConfiguration?.id && !!curIntegrationId && !selectedAuthorizationType;
