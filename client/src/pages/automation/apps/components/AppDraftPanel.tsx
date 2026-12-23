@@ -6,7 +6,10 @@ import {Label} from '@/components/ui/label';
 import AppNeedChangeList from '@/pages/automation/apps/components/AppNeedChangeList';
 import ByteChefAppSourceCard from '@/pages/automation/apps/components/ByteChefAppSourceCard';
 import useAppWorkflowNames from '@/pages/automation/apps/hooks/useAppWorkflowNames';
-import useShownRevisionChanges, {formatChangeCount} from '@/pages/automation/apps/hooks/useShownRevisionChanges';
+import useShownRevisionChanges, {
+    OwnRevisionI,
+    formatChangeCount,
+} from '@/pages/automation/apps/hooks/useShownRevisionChanges';
 import {isAppDraftChangedError} from '@/pages/automation/apps/utils/appErrors';
 import {AppNeedsType, diffAppNeeds} from '@/pages/automation/apps/utils/appNeeds';
 import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
@@ -39,6 +42,11 @@ interface ReviewedDraftI {
     sourceSha256?: string;
 }
 
+interface AppCommitI {
+    gitCommitSha: string;
+    gitRef: string | null;
+}
+
 interface AppDraftCommitProps {
     acceptedGitCommitSha?: string | null;
     acceptedGitRef?: string | null;
@@ -46,6 +54,8 @@ interface AppDraftCommitProps {
     canDeploy: boolean;
     gitCommitSha?: string | null;
     gitRef?: string | null;
+    onSave: (commit: AppCommitI) => void;
+    onSaveFailed: () => void;
 }
 
 const AppDraftCommit = ({
@@ -55,6 +65,8 @@ const AppDraftCommit = ({
     canDeploy,
     gitCommitSha,
     gitRef,
+    onSave,
+    onSaveFailed,
 }: AppDraftCommitProps) => {
     const [commitError, setCommitError] = useState<string | undefined>();
     const [editedGitCommitSha, setEditedGitCommitSha] = useState<string | undefined>();
@@ -63,6 +75,7 @@ const AppDraftCommit = ({
     const queryClient = useQueryClient();
 
     const setAppCommitMutation = useSetAppCommitMutation({
+        onError: onSaveFailed,
         onSuccess: () => {
             setEditedGitCommitSha(undefined);
             setEditedGitRef(undefined);
@@ -84,12 +97,16 @@ const AppDraftCommit = ({
             return;
         }
 
+        const normalizedGitRef = refValue.trim();
+
         setCommitError(undefined);
+
+        onSave({gitCommitSha: normalizedGitCommitSha, gitRef: normalizedGitRef || null});
 
         setAppCommitMutation.mutate({
             appId,
             gitCommitSha: normalizedGitCommitSha,
-            gitRef: refValue.trim(),
+            gitRef: normalizedGitRef,
         });
     };
 
@@ -156,6 +173,7 @@ interface AppDraftPanelProps {
 
 const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftPanelProps) => {
     const [confirmedReplacement, setConfirmedReplacement] = useState<string | undefined>();
+    const [ownRevision, setOwnRevision] = useState<OwnRevisionI | undefined>();
     const [refusedDraft, setRefusedDraft] = useState<ReviewedDraftI | undefined>();
     const [settledSubject, setSettledSubject] = useState<string | undefined>();
     const [sourceDifferenceState, setSourceDifferenceState] = useState<SourceDifferenceStateI | undefined>();
@@ -239,19 +257,24 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
 
     const unshownReason = getUnshownReason();
 
-    const draftRevision = draftShown
-        ? JSON.stringify([
-              appDraft.needsSha256,
-              appDraft.gitCommitSha,
-              appDraft.gitRef,
-              acceptedSourceSha256,
-              currentSourceSha256,
-          ])
-        : undefined;
+    const toDraftRevision = (gitCommitSha?: string | null, gitRef?: string | null) =>
+        JSON.stringify([
+            appDraft?.needsSha256,
+            gitCommitSha ?? null,
+            gitRef ?? null,
+            acceptedSourceSha256,
+            currentSourceSha256,
+        ]);
 
-    const draftChangeCount = useShownRevisionChanges(draftSettled ? draftRevision : undefined, draftSubject);
+    const draftRevision = draftShown ? toDraftRevision(appDraft.gitCommitSha, appDraft.gitRef) : undefined;
 
-    const replacement = draftChangeCount > 0 ? `${app.id}:${draftChangeCount}:${draftRevision}` : undefined;
+    const {changeCount: draftChangeCount, replacedBy} = useShownRevisionChanges(
+        draftSettled ? draftRevision : undefined,
+        draftSubject,
+        ownRevision
+    );
+
+    const replacement = draftChangeCount > 0 ? `${app.id}:${draftChangeCount}:${replacedBy}` : undefined;
 
     const replacementConfirmed = draftRevision !== undefined && confirmedReplacement === replacement;
 
@@ -395,6 +418,10 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
                             canDeploy={canDeploy}
                             gitCommitSha={appDraft.gitCommitSha}
                             gitRef={appDraft.gitRef}
+                            onSave={({gitCommitSha, gitRef}) =>
+                                setOwnRevision({revision: toDraftRevision(gitCommitSha, gitRef)})
+                            }
+                            onSaveFailed={() => setOwnRevision(undefined)}
                         />
                     )}
 

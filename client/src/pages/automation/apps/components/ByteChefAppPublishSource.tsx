@@ -103,7 +103,7 @@ const ByteChefAppPublishSource = ({
 
     const revision = publishSource && toPublishSourceRevision(publishSource);
 
-    const changeCount = useShownRevisionChanges(opened ? revision : undefined);
+    const {changeCount} = useShownRevisionChanges(opened ? revision : undefined);
 
     const checkboxId = useId();
     const failedReasonId = useId();
