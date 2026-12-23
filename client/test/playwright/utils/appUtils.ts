@@ -26,6 +26,7 @@ export type PromotionResourceType = 'DATA_TABLE' | 'KNOWLEDGE_BASE' | 'PROJECT_D
 
 export interface AppDraftI {
     accepted: boolean;
+    acceptedSourceSha256: string | null;
     needsSha256: string;
     sourceSha256: string | null;
 }
@@ -356,7 +357,7 @@ export async function setAppCommit(apiContext: APIRequestContext, appId: string,
 export async function getAppDraft(apiContext: APIRequestContext, appId: string): Promise<AppDraftI> {
     const {appDraft} = await graphql<{appDraft: AppDraftI}>(
         apiContext,
-        'query appDraft($appId: ID!) { appDraft(appId: $appId) { accepted needsSha256 sourceSha256 } }',
+        'query appDraft($appId: ID!) { appDraft(appId: $appId) { accepted acceptedSourceSha256 needsSha256 sourceSha256 } }',
         {appId}
     );
 
@@ -405,12 +406,12 @@ export async function getAppNeeds(
 }
 
 export async function acceptAppDraft(apiContext: APIRequestContext, appId: string): Promise<void> {
-    const {needsSha256, sourceSha256} = await getAppDraft(apiContext, appId);
+    const {acceptedSourceSha256, needsSha256, sourceSha256} = await getAppDraft(apiContext, appId);
 
     const {acceptAppDraft: acceptedDraft} = await graphql<{acceptAppDraft: {accepted: boolean}}>(
         apiContext,
-        'mutation acceptAppDraft($appId: ID!, $sourceSha256: String, $needsSha256: String!) { acceptAppDraft(appId: $appId, sourceSha256: $sourceSha256, needsSha256: $needsSha256) { accepted } }',
-        {appId, needsSha256, sourceSha256}
+        'mutation acceptAppDraft($appId: ID!, $sourceSha256: String, $acceptedSourceSha256: String, $needsSha256: String!) { acceptAppDraft(appId: $appId, sourceSha256: $sourceSha256, acceptedSourceSha256: $acceptedSourceSha256, needsSha256: $needsSha256) { accepted } }',
+        {acceptedSourceSha256, appId, needsSha256, sourceSha256}
     );
 
     expect(acceptedDraft.accepted, 'the draft is accepted').toBe(true);

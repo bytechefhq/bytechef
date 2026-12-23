@@ -23,6 +23,7 @@ const formatCommit = (gitRef?: string | null, gitCommitSha?: string | null) =>
     gitCommitSha ? `${gitRef ? `${gitRef} @ ` : ''}${gitCommitSha}` : 'none';
 
 interface ReviewedDraftI {
+    acceptedSourceSha256?: string | null;
     needs: AppNeedsType;
     sourceSha256?: string;
 }
@@ -181,6 +182,7 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
 
     const appDraft = data?.appDraft;
 
+    const acceptedSourceSha256 = sourceDiffData?.byteChefAppSourceDiff?.acceptedSha256;
     const currentSourceSha256 = sourceDiffData?.byteChefAppSourceDiff?.currentSha256;
 
     const needChanges = useMemo(
@@ -196,6 +198,9 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
         [appDraft, refusedDraft, workflowLabel]
     );
 
+    const acceptedSourceChangedSinceReview =
+        runByByteChef && !!refusedDraft && refusedDraft.acceptedSourceSha256 !== acceptedSourceSha256;
+
     const sourceChangedSinceReview =
         runByByteChef && !!refusedDraft && refusedDraft.sourceSha256 !== currentSourceSha256;
 
@@ -205,6 +210,7 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
         }
 
         const draftToAccept: ReviewedDraftI = {
+            acceptedSourceSha256: runByByteChef ? acceptedSourceSha256 : undefined,
             needs: appDraft.needs,
             sourceSha256: runByByteChef ? currentSourceSha256 : undefined,
         };
@@ -216,7 +222,12 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
         acceptAppDraftMutation.mutate({
             appId: app.id,
             needsSha256: appDraft.needsSha256,
-            ...(draftToAccept.sourceSha256 ? {sourceSha256: draftToAccept.sourceSha256} : {}),
+            ...(runByByteChef
+                ? {
+                      acceptedSourceSha256: draftToAccept.acceptedSourceSha256,
+                      sourceSha256: draftToAccept.sourceSha256,
+                  }
+                : {}),
         });
     };
 
@@ -248,6 +259,10 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
                             <p>The draft changed while you were reviewing it, so it was not accepted.</p>
 
                             {sourceChangedSinceReview && <p>The source changed.</p>}
+
+                            {acceptedSourceChangedSinceReview && (
+                                <p>The accepted source that the draft is compared with changed.</p>
+                            )}
 
                             {changesSinceReview.length > 0 && <AppNeedChangeList changes={changesSinceReview} />}
 
