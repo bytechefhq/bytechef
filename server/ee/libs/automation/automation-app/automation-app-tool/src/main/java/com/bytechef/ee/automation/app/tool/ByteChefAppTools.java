@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.tool;
 
 import com.bytechef.ai.tool.artifact.ToolArtifactAction;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
+import com.bytechef.ai.tool.consent.ToolChangeConsents;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
@@ -62,7 +63,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class ByteChefAppTools {
 
-    private static final String APP_ARTIFACT_TYPE = "APP";
     private static final String APP_ID_DESCRIPTION = "The id of the app";
     private static final String ERRORS_NOTE =
         "The preview of this source reported errors. This is the latest report for this source, not necessarily what " +
@@ -94,25 +94,26 @@ public class ByteChefAppTools {
     private final ProjectFacade projectFacade;
     private final Duration reportTimeout;
     private final ToolArtifactRecorder toolArtifactRecorder;
+    private final ToolChangeConsents toolChangeConsents;
 
     @Autowired
     @SuppressFBWarnings("EI")
     public ByteChefAppTools(
         AppPublishReviewFacade appPublishReviewFacade, ByteChefAppBuilderFacade byteChefAppBuilderFacade,
         ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade, ProjectDeploymentFacade projectDeploymentFacade,
-        ProjectFacade projectFacade, ToolArtifactRecorder toolArtifactRecorder) {
+        ProjectFacade projectFacade, ToolArtifactRecorder toolArtifactRecorder, ToolChangeConsents toolChangeConsents) {
 
         this(
             appPublishReviewFacade, byteChefAppBuilderFacade, byteChefAppPreviewReportFacade, projectDeploymentFacade,
-            projectFacade, toolArtifactRecorder, REPORT_TIMEOUT, POLL_INTERVAL);
+            projectFacade, toolArtifactRecorder, toolChangeConsents, REPORT_TIMEOUT, POLL_INTERVAL);
     }
 
     @SuppressFBWarnings("EI")
     ByteChefAppTools(
         AppPublishReviewFacade appPublishReviewFacade, ByteChefAppBuilderFacade byteChefAppBuilderFacade,
         ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade, ProjectDeploymentFacade projectDeploymentFacade,
-        ProjectFacade projectFacade, ToolArtifactRecorder toolArtifactRecorder, Duration reportTimeout,
-        Duration pollInterval) {
+        ProjectFacade projectFacade, ToolArtifactRecorder toolArtifactRecorder, ToolChangeConsents toolChangeConsents,
+        Duration reportTimeout, Duration pollInterval) {
 
         this.appPublishReviewFacade = appPublishReviewFacade;
         this.byteChefAppBuilderFacade = byteChefAppBuilderFacade;
@@ -122,6 +123,7 @@ public class ByteChefAppTools {
         this.projectFacade = projectFacade;
         this.reportTimeout = reportTimeout;
         this.toolArtifactRecorder = toolArtifactRecorder;
+        this.toolChangeConsents = toolChangeConsents;
     }
 
     @Tool(
@@ -141,6 +143,8 @@ public class ByteChefAppTools {
         } catch (RuntimeException exception) {
             throw ByteChefAppToolChecks.toFailure(log, "create the app", exception);
         }
+
+        ByteChefAppToolChecks.allowChange(log, toolChangeConsents, toolContext, state.appId());
 
         recordCreatedApp(state, toolContext);
 
@@ -164,6 +168,7 @@ public class ByteChefAppTools {
 
         try {
             ByteChefAppToolChecks.checkApp(byteChefAppBuilderFacade, workspaceId, appId);
+            ByteChefAppToolChecks.checkChangeAllowed(log, toolChangeConsents, toolContext, appId);
 
             return byteChefAppBuilderFacade.deployWorkflows(appId, workflowUuids == null ? Map.of() : workflowUuids);
         } catch (RuntimeException exception) {
@@ -251,6 +256,34 @@ public class ByteChefAppTools {
     }
 
     @Tool(
+        description = "Ask the person whether this chat may change an app it has not worked on. Call it only after " +
+            "buildByteChefAppUi or deployByteChefAppWorkflows refused the app for that reason, and only when the " +
+            "person means this app: a request for a new app needs createByteChefApp. The person decides on a card. " +
+            "It changes nothing in the app.")
+    public AppChangeConsent requestByteChefAppChange(
+        @ToolParam(description = APP_ID_DESCRIPTION) long appId,
+        @ToolParam(
+            description = "What the person asked to change in the app, in one or two sentences. The card shows it") String request,
+        ToolContext toolContext) {
+
+        long workspaceId = ByteChefAppToolChecks.getDevelopmentWorkspaceId(toolContext);
+
+        try {
+            ByteChefAppToolChecks.checkApp(byteChefAppBuilderFacade, workspaceId, appId);
+
+            ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
+
+            if (!ByteChefAppToolChecks.allowChange(log, toolChangeConsents, toolContext, appId)) {
+                throw ByteChefAppToolChecks.newRefusal("The change could not be allowed in this chat");
+            }
+
+            return new AppChangeConsent(appId, state.name(), true, "Call the refused tool again");
+        } catch (RuntimeException exception) {
+            throw ByteChefAppToolChecks.toFailure(log, "allow the change of the app", exception);
+        }
+    }
+
+    @Tool(
         description = "Check the plan of an app run by ByteChef without changing anything. Returns the " +
             "problems to solve first, the names behind the planned ids, the workflows that start when the " +
             "app writes to a table and, for an existing app, what the change takes away or opens up (changes). " +
@@ -307,13 +340,19 @@ public class ByteChefAppTools {
 
         long workspaceId = ByteChefAppToolChecks.getDevelopmentWorkspaceId(toolContext);
 
+        ByteChefAppBuilderStateDTO state;
+
         try {
             ByteChefAppToolChecks.checkApp(byteChefAppBuilderFacade, workspaceId, appId);
 
-            return byteChefAppBuilderFacade.updatePlan(appId, ByteChefAppPlans.parse(plan), expectedPlanSha256);
+            state = byteChefAppBuilderFacade.updatePlan(appId, ByteChefAppPlans.parse(plan), expectedPlanSha256);
         } catch (RuntimeException exception) {
             throw ByteChefAppToolChecks.toFailure(log, "change the plan of the app", exception);
         }
+
+        ByteChefAppToolChecks.allowChange(log, toolChangeConsents, toolContext, appId);
+
+        return state;
     }
 
     private void checkProject(long workspaceId, long projectId) {
@@ -344,8 +383,8 @@ public class ByteChefAppTools {
         }
 
         toolArtifactRecorder.record(
-            conversationId, invocationContext.userId(), APP_ARTIFACT_TYPE, ToolArtifactAction.CREATED,
-            String.valueOf(state.appId()), state.name());
+            conversationId, invocationContext.userId(), ByteChefAppToolChecks.APP_RESOURCE_TYPE,
+            ToolArtifactAction.CREATED, String.valueOf(state.appId()), state.name());
     }
 
     private static AbstractException toDeployFailure(AbstractException exception) {
@@ -465,6 +504,9 @@ public class ByteChefAppTools {
     public enum Development {
 
         BEHIND, NOT_DEPLOYED, UNKNOWN, UP_TO_DATE
+    }
+
+    public record AppChangeConsent(long appId, String name, boolean changeAllowed, String nextStep) {
     }
 
     public record AppPreviewError(

@@ -21,6 +21,7 @@ import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
+import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
@@ -62,6 +63,9 @@ class ByteChefAppPlanReviewerTest {
     @Mock
     private AppProjectAccess appProjectAccess;
 
+    @Mock
+    private AppService appService;
+
     private ByteChefAppPlanReviewer byteChefAppPlanReviewer;
 
     @Mock
@@ -89,7 +93,7 @@ class ByteChefAppPlanReviewerTest {
     void beforeEach() {
         byteChefAppPlanReviewer = new ByteChefAppPlanReviewer(
             mock(AppCallableWorkflowResolver.class), mock(AppNeedFillings.class), appProjectAccess,
-            mock(AppService.class), mock(CallableWorkflowChecker.class), dataTableServiceProvider,
+            appService, mock(CallableWorkflowChecker.class), dataTableServiceProvider,
             dataTableWebhookServiceProvider, permissionService, projectCodeWorkflowInfoSupplierProvider,
             mock(ProjectDeploymentService.class), projectOwnershipService, projectService,
             mock(ProjectWorkflowService.class), mock(WorkflowService.class));
@@ -124,6 +128,34 @@ class ByteChefAppPlanReviewerTest {
         assertThat(review.changes()).isEmpty();
         assertThat(review.tableNames()).isEqualTo(Map.of("requests", "equipment"));
         assertThat(review.triggeredWorkflowNames()).isEmpty();
+    }
+
+    @Test
+    void testReviewAsksForAnotherNameWhenTheProjectHasAnAppOfThatName() {
+        App app = new App();
+
+        app.setId(7L);
+        app.setName("Requests");
+
+        Project project = new Project();
+
+        project.setId(PROJECT_ID);
+        project.setName("Office");
+        project.setWorkspaceId(WORKSPACE_ID);
+
+        when(appProjectAccess.isProjectAccessible(project)).thenReturn(true);
+        when(appService.getProjectApps(PROJECT_ID)).thenReturn(List.of(app));
+        when(projectOwnershipService.getOwnedProjectIds(List.of(PROJECT_ID), EnumSet.allOf(ProjectOwner.class)))
+            .thenReturn(Set.of());
+        when(projectService.fetchProject(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(
+            WORKSPACE_ID, null, ByteChefAppCurrentPlan.empty(),
+            new ByteChefAppPlanDTO("Requests", null, PROJECT_ID, List.of(), List.of(), List.of()));
+
+        assertThat(review.problems()).containsExactly(
+            "The project 'Office' already has an app named 'Requests', app 7. For a new app choose another name. " +
+                "Change app 7 only if the person asked to change that app.");
     }
 
     @Test

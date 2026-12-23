@@ -15,6 +15,7 @@ import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
+import com.bytechef.ai.tool.consent.ToolChangeConsents;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
@@ -37,21 +38,22 @@ import org.springframework.beans.factory.ObjectProvider;
 class ByteChefAppAgentToolCallbackContributorConfigurationTest {
 
     private static final String[] CARD_TOOL_NAMES = {
-        "createByteChefApp", "publishProjectWithApps", "updateByteChefAppPlan"
+        "createByteChefApp", "publishProjectWithApps", "requestByteChefAppChange", "updateByteChefAppPlan"
     };
 
     @Test
     void testBuildOffersEveryTool() {
         assertThat(getToolNames(AgentToolScope.AI_HUB, contributedToolCallback -> true)).containsExactlyInAnyOrder(
             "createByteChefApp", "deployByteChefAppWorkflows", "getByteChefApp", "getByteChefAppPreviewErrors",
-            "getProjectPublishReview", "listByteChefApps", "publishProjectWithApps", "reviewByteChefAppPlan",
-            "updateByteChefAppPlan");
+            "getProjectPublishReview", "listByteChefApps", "publishProjectWithApps",
+            "requestByteChefAppChange", "reviewByteChefAppPlan", "updateByteChefAppPlan");
     }
 
     @Test
     void testBuildPinsTheToolsThatStartAnApp() {
         assertThat(getToolNames(AgentToolScope.AI_HUB, ContributedToolCallback::pinned)).containsExactlyInAnyOrder(
-            "createByteChefApp", "getByteChefApp", "listByteChefApps", "reviewByteChefAppPlan");
+            "createByteChefApp", "getByteChefApp", "listByteChefApps", "requestByteChefAppChange",
+            "reviewByteChefAppPlan");
     }
 
     @Test
@@ -86,7 +88,8 @@ class ByteChefAppAgentToolCallbackContributorConfigurationTest {
 
         ByteChefAppTools byteChefAppTools = new ByteChefAppTools(
             mock(AppPublishReviewFacade.class), byteChefAppBuilderFacade, mock(ByteChefAppPreviewReportFacade.class),
-            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class), mock(ToolArtifactRecorder.class));
+            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class), mock(ToolArtifactRecorder.class),
+            mock(ToolChangeConsents.class));
 
         AgentToolCallbackContributor agentToolCallbackContributor =
             new ByteChefAppAgentToolCallbackContributorConfiguration().byteChefAppAgentToolCallbackContributor(

@@ -16,6 +16,7 @@ import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.ai.tool.catalog.SimpleAgentToolDefinition;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
+import com.bytechef.ai.tool.consent.ToolChangeConsents;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
@@ -59,8 +60,7 @@ public class ByteChefAppUiAgentToolContributorConfiguration {
     public AgentToolContributor byteChefAppUiAgentToolContributor(
         AppDraftFacade appDraftFacade, ByteChefAppBuilderFacade byteChefAppBuilderFacade,
         ByteChefAppSourceFacade byteChefAppSourceFacade, ByteChefAppUiSourceTools byteChefAppUiSourceTools,
-        ChatModel chatModel,
-        SubAgentChatModelResolver chatModelResolver) {
+        ChatModel chatModel, SubAgentChatModelResolver chatModelResolver, ToolChangeConsents toolChangeConsents) {
 
         ChatClient defaultChatClient = buildChatClient(chatModel, byteChefAppUiSourceTools);
 
@@ -74,7 +74,7 @@ public class ByteChefAppUiAgentToolContributorConfiguration {
                 variant -> variant == AgentToolVariant.BUILD ? chatClientFactory : null,
                 currentChatClientFactory -> new ByteChefAppUiAgentToolCallback(
                     appDraftFacade, byteChefAppBuilderFacade, byteChefAppSourceFacade, currentChatClientFactory,
-                    chatModelResolver),
+                    chatModelResolver, toolChangeConsents),
                 false));
 
         return () -> definitions;

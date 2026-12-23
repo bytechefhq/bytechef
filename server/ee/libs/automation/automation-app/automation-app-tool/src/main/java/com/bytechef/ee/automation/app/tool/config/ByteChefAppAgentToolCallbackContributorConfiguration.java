@@ -29,10 +29,11 @@ import org.springframework.context.annotation.Configuration;
 public class ByteChefAppAgentToolCallbackContributorConfiguration {
 
     private static final Set<String> APPROVAL_REQUIRED_TOOL_NAMES = Set.of(
-        "createByteChefApp", "publishProjectWithApps", "updateByteChefAppPlan");
+        "createByteChefApp", "publishProjectWithApps", "requestByteChefAppChange", "updateByteChefAppPlan");
 
     private static final Set<String> PINNED_TOOL_NAMES = Set.of(
-        "createByteChefApp", "getByteChefApp", "listByteChefApps", "reviewByteChefAppPlan");
+        "createByteChefApp", "getByteChefApp", "listByteChefApps", "requestByteChefAppChange",
+        "reviewByteChefAppPlan");
 
     @Bean
     public AgentToolCallbackContributor byteChefAppAgentToolCallbackContributor(

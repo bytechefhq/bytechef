@@ -116,7 +116,7 @@ class AiHubConfigurationToolSetTest {
             "updateDataSync", "deleteDataSync", "setDataSyncElement", "updateDataSyncElement", "setDataSyncMapping",
             "setDataSyncTrigger", "runDataSyncDeployment", "buildByteChefAppUi", "createByteChefApp",
             "deployByteChefAppWorkflows", "getByteChefAppPreviewErrors", "getProjectPublishReview",
-            "publishProjectWithApps", "reviewByteChefAppPlan", "updateByteChefAppPlan");
+            "publishProjectWithApps", "requestByteChefAppChange", "reviewByteChefAppPlan", "updateByteChefAppPlan");
     }
 
     @Test
@@ -170,7 +170,7 @@ class AiHubConfigurationToolSetTest {
             "openProjectDeploymentTab", "openProjectTab",
             "openWorkflowChatTab", "openWorkflowExecutionTab", "openWorkflowTab", "proposeComponentRuleCondition",
             "queryDataTable", "queryKnowledgeBase", "renameDataTableColumn",
-            "reviewByteChefAppPlan", "saveWorkflowTestConnection",
+            "requestByteChefAppChange", "reviewByteChefAppPlan", "saveWorkflowTestConnection",
             "searchAiAgentReferences", "searchAiAgentTools", "searchComponentTools",
             "searchWorkflows",
             "selectClusterElementPropertyOption", "selectConnection", "selectPropertyOption",

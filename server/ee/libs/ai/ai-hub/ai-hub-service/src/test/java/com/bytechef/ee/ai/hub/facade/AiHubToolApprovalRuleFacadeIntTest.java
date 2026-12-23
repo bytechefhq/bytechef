@@ -122,7 +122,8 @@ public class AiHubToolApprovalRuleFacadeIntTest {
     @Test
     public void testCreateRuleRefusesToExemptAToolThatAlwaysNeedsApproval() {
         for (String toolName : List.of(
-            "createByteChefApp", "publishProjectWithApps", "updateByteChefAppPlan", " createByteChefApp ")) {
+            "createByteChefApp", "publishProjectWithApps", "requestByteChefAppChange", "updateByteChefAppPlan",
+            " createByteChefApp ")) {
 
             assertThatThrownBy(
                 () -> aiHubToolApprovalRuleFacade.createRule(
@@ -175,8 +176,8 @@ public class AiHubToolApprovalRuleFacadeIntTest {
             "deleteKnowledgeBaseDocument", "deleteProject",
             "deleteProjectDeployment",
             "deleteWorkflow", "dropDataTable", "promoteWorkflow", "publishProject", "publishProjectWithApps",
-            "rollbackProjectDeployment", "runDataSyncDeployment", "startAiAgentEvalRun", "toggleProjectDeployment",
-            "updateApiConnector",
+            "requestByteChefAppChange", "rollbackProjectDeployment", "runDataSyncDeployment", "startAiAgentEvalRun",
+            "toggleProjectDeployment", "updateApiConnector",
             "updateApiConnectorEndpoints", "updateByteChefAppPlan", "updateComponentRule",
             "updateProjectDeployment", "updateProjectDeploymentWorkflow");
     }
@@ -189,7 +190,8 @@ public class AiHubToolApprovalRuleFacadeIntTest {
             .doesNotContainAnyElementsOf(defaultToolNames);
         assertThat(toolNames(buildAgent.getUnwrappedToolCallbacks()))
             .filteredOn(defaultToolNames::contains)
-            .containsExactlyInAnyOrder("createByteChefApp", "createComponentRule", "updateComponentRule");
+            .containsExactlyInAnyOrder(
+                "createByteChefApp", "createComponentRule", "requestByteChefAppChange", "updateComponentRule");
         assertThat(defaultToolNames).contains("deleteProject", "promoteWorkflow");
     }
 

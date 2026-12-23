@@ -1,1 +1,2 @@
 com.bytechef.ai.tool.artifact.ToolArtifactRecorderAutoConfiguration
+com.bytechef.ai.tool.consent.ToolChangeConsentsAutoConfiguration
