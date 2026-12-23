@@ -1069,11 +1069,65 @@ class ByteChefAppSourceFacadeIntTest {
         appDraftFacade.updateNeeds(appId, TABLE_NEEDS, NeedsAcceptance.LEAVE_UNACCEPTED);
 
         AppDraftDTO appDraft = appDraftFacade.accept(
-            appId, sha256("changed line\nsecond line"), AppNeedRules.hash(TABLE_NEEDS));
+            appId, sha256("changed line\nsecond line"), sha256("changed line\nsecond line"),
+            AppNeedRules.hash(TABLE_NEEDS));
 
         assertThat(appDraft.accepted()).isTrue();
         assertThat(appDraft.sourceUnread()).isTrue();
         assertThat(isSourceUnread()).isTrue();
+    }
+
+    @Test
+    void testAcceptRefusesATextComparedWithAnotherAcceptedSource() {
+        long assetFileId = setAcceptedDraft("A");
+
+        save("X");
+        updateFile(assetFileId, "Y");
+
+        ByteChefAppSourceDiffDTO shownDiff = getDraftDiff();
+
+        assertThat(shownDiff.acceptedSha256()).isEqualTo(sha256("X"));
+
+        updateFile(assetFileId, "X");
+        save("A");
+
+        assertThat(isSourceUnread()).isFalse();
+
+        updateFile(assetFileId, "Y");
+
+        assertErrorType(
+            () -> accept(shownDiff.currentSha256(), shownDiff.acceptedSha256()), AppErrorType.SOURCE_CHANGED);
+
+        assertThat(getAcceptedSourceHash()).isEqualTo(sha256("A"));
+        assertThat(
+            jdbcTemplate.queryForList(
+                "SELECT sha256 FROM app_accepted_source WHERE app_id = ? AND source_read = TRUE", String.class, appId))
+                    .containsExactly(sha256("A"));
+
+        updateFile(assetFileId, "A");
+        save("Y");
+
+        assertThat(isSourceUnread()).isTrue();
+    }
+
+    @Test
+    void testAcceptWithoutTheAcceptedSourceRefusedOnceSomethingIsAccepted() {
+        long assetFileId = setAcceptedDraft("A");
+
+        updateFile(assetFileId, "B");
+
+        assertErrorType(() -> accept(sha256("B"), null), AppErrorType.SOURCE_CHANGED);
+
+        assertThat(getAcceptedSourceHash()).isEqualTo(sha256("A"));
+    }
+
+    @Test
+    void testFirstAcceptRefusesAnAcceptedSourceThatDoesNotExist() {
+        byteChefAppSourceFacade.setDraft(appId, createFile("A"));
+
+        assertErrorType(() -> accept(sha256("A"), sha256("B")), AppErrorType.SOURCE_CHANGED);
+
+        assertThat(getAcceptedSourceHash()).isNull();
     }
 
     @Test
@@ -1315,7 +1369,12 @@ class ByteChefAppSourceFacadeIntTest {
     }
 
     private void accept(String sourceSha256) {
-        appDraftFacade.accept(appId, sourceSha256, AppNeedRules.hash(AppNeeds.empty()));
+        accept(sourceSha256, getAcceptedSourceHash());
+    }
+
+    private void accept(String sourceSha256, @Nullable String acceptedSourceSha256) {
+        appDraftFacade.accept(
+            appId, sourceSha256, acceptedSourceSha256, AppNeedRules.hash(AppNeeds.empty()));
     }
 
     private static void assertErrorType(ThrowingCallable throwingCallable, AppErrorType appErrorType) {

@@ -33,6 +33,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -92,7 +93,9 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
     @Override
     @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
         "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
-    public AppDraftDTO accept(long appId, @Nullable String sourceSha256, String needsSha256) {
+    public AppDraftDTO accept(
+        long appId, @Nullable String sourceSha256, @Nullable String acceptedSourceSha256, String needsSha256) {
+
         App app = lockAppInDraft(appId);
 
         Map<String, Object> data = new HashMap<>();
@@ -100,13 +103,16 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
         data.put("needsSha256", needsSha256);
 
         if (app.getKind() == AppKind.STANDALONE) {
-            if (sourceSha256 != null) {
+            if (sourceSha256 != null || acceptedSourceSha256 != null) {
                 AppInstanceByteChefRules.checkSource(app);
             }
 
             checkNeedsUnchanged(app, needsSha256);
         } else {
             long assetFileId = getSourceAssetFileId(app);
+
+            checkAcceptedSourceUnchanged(app, acceptedSourceSha256);
+
             AssetFile assetFile = byteChefAppSourceDraftReader.getAssetFile(app, assetFileId);
             ByteChefAppSourceContent content = readUnchangedContent(app, assetFile, assetFileId, sourceSha256);
 
@@ -179,6 +185,14 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
     @Transactional(propagation = Propagation.SUPPORTS)
     public AppDraftDTO updateNeeds(long appId, AppNeeds needs, NeedsAcceptance needsAcceptance) {
         return updateNeedsAndReadDraft(appId, needs, needsAcceptance);
+    }
+
+    private static void checkAcceptedSourceUnchanged(App app, @Nullable String acceptedSourceSha256) {
+        if (!Objects.equals(app.getAcceptedSourceHash(), acceptedSourceSha256)) {
+            throw new ConfigurationException(
+                "The accepted source of app %s changed since the draft was reviewed".formatted(app.getId()),
+                AppErrorType.SOURCE_CHANGED);
+        }
     }
 
     private static void checkNeedsUnchanged(App app, String needsSha256) {

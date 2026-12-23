@@ -29,7 +29,7 @@ extend type Query {
 }
 
 extend type Mutation {
-    acceptAppDraft(appId: ID!, sourceSha256: String, needsSha256: String!): AppDraft!
+    acceptAppDraft(appId: ID!, sourceSha256: String, acceptedSourceSha256: String, needsSha256: String!): AppDraft!
     cancelAppRelease(appInstanceId: ID!, appReleaseId: ID!): AppDeployment!
     confirmAppNeeds(appInstanceId: ID!, projectVersion: Int!, choices: AppNeedChoicesInput!): AppConfirmedNeeds!
     createApp(projectId: ID!, input: AppInput!): App!

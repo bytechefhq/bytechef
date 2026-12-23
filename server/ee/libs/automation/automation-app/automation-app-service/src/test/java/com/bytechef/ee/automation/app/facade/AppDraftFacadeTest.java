@@ -146,7 +146,7 @@ class AppDraftFacadeTest {
         when(assetFileFacade.downloadContent(ASSET_FILE_ID))
             .thenReturn(toInputStream("source"), toInputStream("changed"));
 
-        appDraftFacade.accept(APP_ID, SOURCE_SHA256, needsSha256);
+        appDraftFacade.accept(APP_ID, SOURCE_SHA256, null, needsSha256);
 
         verify(assetFileFacade, times(1)).downloadContent(ASSET_FILE_ID);
         verify(appFileStorage).storeSource("source".getBytes(StandardCharsets.UTF_8));
@@ -159,7 +159,7 @@ class AppDraftFacadeTest {
         when(assetFileFacade.downloadContent(ASSET_FILE_ID)).thenReturn(toInputStream("source"));
 
         assertErrorType(
-            () -> appDraftFacade.accept(APP_ID, SOURCE_SHA256.toUpperCase(Locale.ROOT), needsSha256),
+            () -> appDraftFacade.accept(APP_ID, SOURCE_SHA256.toUpperCase(Locale.ROOT), null, needsSha256),
             AppErrorType.SOURCE_CHANGED);
 
         verify(appService, never()).acceptSource(anyLong(), any(), anyString(), anyString(), any());
@@ -171,7 +171,7 @@ class AppDraftFacadeTest {
         stubDraftFile(MAX_SOURCE_BYTES + 1);
 
         assertErrorType(
-            () -> appDraftFacade.accept(APP_ID, SOURCE_SHA256, needsSha256), AppErrorType.SOURCE_TOO_LARGE);
+            () -> appDraftFacade.accept(APP_ID, SOURCE_SHA256, null, needsSha256), AppErrorType.SOURCE_TOO_LARGE);
 
         verify(assetFileFacade, never()).downloadContent(anyLong());
     }

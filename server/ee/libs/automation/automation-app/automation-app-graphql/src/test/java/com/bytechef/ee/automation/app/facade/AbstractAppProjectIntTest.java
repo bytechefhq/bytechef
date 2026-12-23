@@ -231,7 +231,8 @@ abstract class AbstractAppProjectIntTest {
     void acceptDraft(long appId) {
         AppDraftDTO appDraft = appDraftFacade.getDraft(appId);
 
-        appDraftFacade.accept(appId, appDraft.sourceSha256(), appDraft.needsSha256());
+        appDraftFacade.accept(
+            appId, appDraft.sourceSha256(), appDraft.acceptedSourceSha256(), appDraft.needsSha256());
     }
 
     ProjectWorkflow addCallableWorkflow(long workflowProjectId, String label, String inputSchema) {

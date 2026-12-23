@@ -59,9 +59,10 @@ class AppDraftGraphQlController {
 
     @MutationMapping
     public AppDraftResponse acceptAppDraft(
-        @Argument long appId, @Argument @Nullable String sourceSha256, @Argument String needsSha256) {
+        @Argument long appId, @Argument @Nullable String sourceSha256,
+        @Argument @Nullable String acceptedSourceSha256, @Argument String needsSha256) {
 
-        return toResponse(appDraftFacade.accept(appId, sourceSha256, needsSha256));
+        return toResponse(appDraftFacade.accept(appId, sourceSha256, acceptedSourceSha256, needsSha256));
     }
 
     @QueryMapping

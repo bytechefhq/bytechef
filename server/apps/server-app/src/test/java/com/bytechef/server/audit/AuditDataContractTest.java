@@ -211,6 +211,7 @@ class AuditDataContractTest {
         Map.entry("AutomationProjectConfigurationFacadeImpl.updateConfigurationWorkflow", WORKFLOW_INPUTS),
         Map.entry("AutomationProjectConfigurationFacadeImpl.validateVersionChange", VALIDATION),
         Map.entry("ByteChefAppBuilderFacadeImpl.createApp", DELEGATES),
+        Map.entry("ByteChefAppBuilderFacadeImpl.deployWorkflows", DELEGATES),
         Map.entry("ByteChefAppBuilderFacadeImpl.reviewChangedPlan", VALIDATION),
         Map.entry("ByteChefAppBuilderFacadeImpl.reviewNewPlan", VALIDATION),
         Map.entry("ByteChefAppSourceFacadeImpl.saveSource", APP_AUDIT_PUBLISHER),
