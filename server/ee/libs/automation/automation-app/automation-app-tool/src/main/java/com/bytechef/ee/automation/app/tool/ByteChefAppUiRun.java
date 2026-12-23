@@ -8,7 +8,8 @@
 package com.bytechef.ee.automation.app.tool;
 
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
-import com.bytechef.ee.automation.app.util.AppHashes;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -23,7 +24,7 @@ final class ByteChefAppUiRun {
     private @Nullable String lastSaveFailure;
     private @Nullable String savedSha256;
     private final @Nullable String startSha256;
-    private @Nullable String unconfirmedSha256;
+    private final List<String> unconfirmedSha256s = new ArrayList<>();
 
     ByteChefAppUiRun(@Nullable String startSha256) {
         this.startSha256 = startSha256;
@@ -34,8 +35,10 @@ final class ByteChefAppUiRun {
     }
 
     void confirmSave(@Nullable String currentSha256) {
-        if (currentSha256 != null && AppHashes.isEqual(currentSha256, unconfirmedSha256)) {
+        if (currentSha256 != null && unconfirmedSha256s.contains(currentSha256)) {
             recordSave(currentSha256);
+        } else if (Objects.equals(currentSha256, getLastSha256())) {
+            unconfirmedSha256s.clear();
         }
     }
 
@@ -47,6 +50,11 @@ final class ByteChefAppUiRun {
     @Nullable
     String getLastSha256() {
         return savedSha256 == null ? startSha256 : savedSha256;
+    }
+
+    @Nullable
+    String getUnconfirmedSha256() {
+        return unconfirmedSha256s.isEmpty() ? null : unconfirmedSha256s.getLast();
     }
 
     boolean hasSaved() {
@@ -64,7 +72,8 @@ final class ByteChefAppUiRun {
     void recordSave(String sha256) {
         lastSaveFailure = null;
         savedSha256 = sha256;
-        unconfirmedSha256 = null;
+
+        unconfirmedSha256s.clear();
     }
 
     void recordSaveFailure(@Nullable String message) {
@@ -72,6 +81,6 @@ final class ByteChefAppUiRun {
     }
 
     void recordUnconfirmedSave(String sha256) {
-        unconfirmedSha256 = sha256;
+        unconfirmedSha256s.add(sha256);
     }
 }

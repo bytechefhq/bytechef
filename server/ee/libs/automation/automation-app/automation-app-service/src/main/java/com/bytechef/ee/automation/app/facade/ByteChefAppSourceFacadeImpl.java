@@ -347,6 +347,18 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
         throw newVersionNotStoredException(app);
     }
 
+    private boolean isDeleted(App app, AssetFile assetFile) {
+        AssetFileFacade assetFileFacade = byteChefAppSourceDraftReader.getAssetFileFacade();
+
+        try {
+            assetFileFacade.findByIdInWorkspace(assetFile.getId(), app.getWorkspaceId());
+
+            return false;
+        } catch (AssetFileNotFoundException assetFileNotFoundException) {
+            return true;
+        }
+    }
+
     private App lockUnchangedApp(App app, AssetFile assetFile) {
         long appId = app.getId();
 
@@ -366,6 +378,13 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
         return lockedApp;
     }
 
+    private static ConfigurationException newDraftDeletedException(App app) {
+        return new ConfigurationException(
+            "The source file of app %s was deleted, so nothing was saved. A person has to choose a source file first"
+                .formatted(app.getId()),
+            AppErrorType.SOURCE_FILE_NOT_FOUND);
+    }
+
     private static ConfigurationException newSourceChangedException(App app) {
         return new ConfigurationException(
             "The source of app %s changed since it was read".formatted(app.getId()), AppErrorType.SOURCE_CHANGED);
@@ -377,14 +396,16 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
             AppErrorType.SOURCE_FILE_NOT_FOUND);
     }
 
-    private static AssetFile replaceDraft(App app, AssetFile assetFile, Supplier<AssetFile> assetFileSupplier) {
+    private AssetFile replaceDraft(App app, AssetFile assetFile, Supplier<AssetFile> assetFileSupplier) {
         int version = assetFile.getVersion();
         AssetFile replacedAssetFile;
 
         try {
             replacedAssetFile = assetFileSupplier.get();
-        } catch (AssetFileNotFoundException | OptimisticLockingFailureException exception) {
-            throw newSourceChangedException(app);
+        } catch (AssetFileNotFoundException exception) {
+            throw newDraftDeletedException(app);
+        } catch (OptimisticLockingFailureException exception) {
+            throw isDeleted(app, assetFile) ? newDraftDeletedException(app) : newSourceChangedException(app);
         }
 
         if (replacedAssetFile.getVersion() != version + 1) {

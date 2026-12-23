@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -84,6 +85,7 @@ import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * @version ee
@@ -240,6 +242,105 @@ class ByteChefAppUiAgentToolCallbackTest {
 
         assertThat(call()).isEqualTo(
             Map.of("saved", true, "sourceSha256", storedSha256, "summary", "The save failed."));
+    }
+
+    @Test
+    void testASaveThatMayBeStoredIsNotReportedAsUnsavedWhenTheAppCannotBeRead() {
+        failSaveUnexpectedly();
+
+        callSave(SOURCE, SHA_256);
+
+        chatModel.beforeNextReply(() -> draftReadable = false);
+        chatModel.answer("The save failed.");
+
+        Map<String, Object> answer = call();
+
+        assertThat(answer).containsEntry("saved", false);
+        assertThat((String) answer.get("summary"))
+            .startsWith(
+                "It is not known whether the last save was stored. Call getByteChefApp and compare " +
+                    "acceptedSourceSha256 with " + toSha256(SOURCE))
+            .doesNotContain("Nothing was saved");
+    }
+
+    @Test
+    void testASaveThatMayBeStoredIsNotReportedAsUnsavedWhenSomebodyElseChangedTheSource() {
+        failSaveUnexpectedly();
+
+        callSave(SOURCE, SHA_256);
+
+        chatModel.beforeNextReply(() -> acceptedSha256 = "d".repeat(64));
+        chatModel.fail(new IllegalStateException("broken"));
+
+        Map<String, Object> answer = call();
+
+        assertThat(answer).containsEntry("saved", false);
+        assertThat((String) answer.get("summary"))
+            .contains("It is not known whether the last save was stored", toSha256(SOURCE), "somebody else changed")
+            .doesNotContain("Nothing was saved");
+    }
+
+    @Test
+    void testAnUnavailableModelDoesNotHideASaveThatMayBeStored() {
+        failSaveUnexpectedly();
+
+        callSave(SOURCE, SHA_256);
+
+        chatModel.beforeNextReply(() -> draftReadable = false);
+        chatModel.fail(new ChatModelUnavailableException("No AI provider"));
+
+        assertThat((String) call().get("summary")).contains("It is not known whether the last save was stored");
+    }
+
+    @Test
+    void testAnUnexpectedFailureThatStoredNothingIsReportedAsNotSaved() {
+        failSaveUnexpectedly();
+
+        callSave(SOURCE, SHA_256);
+
+        chatModel.answer("The save failed.");
+
+        Map<String, Object> answer = call();
+
+        assertThat(answer).containsEntry("saved", false);
+        assertThat((String) answer.get("summary")).startsWith(NOTHING_SAVED)
+            .doesNotContain("not known");
+    }
+
+    @Test
+    void testAFailedSaveAfterAGoodOneIsNamed() {
+        callSave(SOURCE, SHA_256);
+        callSave(" ", SAVED_SHA_256);
+
+        chatModel.answer("Added a form.");
+
+        Map<String, Object> answer = call();
+
+        assertThat(answer).containsEntry("saved", true)
+            .containsEntry("sourceSha256", SAVED_SHA_256);
+        assertThat((String) answer.get("summary"))
+            .startsWith("The last save of this run failed; the one before it was stored.")
+            .contains("source is required")
+            .endsWith("The specialist wrote: Added a form.");
+
+        callSave(SOURCE, SHA_256);
+        callSave(" ", SAVED_SHA_256);
+
+        acceptedSha256 = SHA_256;
+
+        chatModel.fail(new IllegalStateException("broken"));
+
+        assertThat((String) call().get("summary"))
+            .contains("The last save of this run failed; the one before it was stored.", "source is required");
+    }
+
+    @Test
+    void testAPersonWhoMayNoLongerManageTheAppIsRefusedBeforeAnyModelCall() {
+        when(appDraftFacade.getDraft(APP_ID)).thenThrow(new AccessDeniedException("Access Denied"));
+
+        assertRefusal(newContext(Environment.DEVELOPMENT), "lacks permission");
+
+        assertThat(toolChangeConsents.isChangeAllowed("thread-1", 3L, "APP", String.valueOf(APP_ID))).isTrue();
     }
 
     @Test
@@ -735,6 +836,15 @@ class ByteChefAppUiAgentToolCallbackTest {
 
     private void callSave(String source, String expectedSha256) {
         chatModel.callTool("saveAppSource", Map.of("source", source, "expectedSha256", expectedSha256));
+    }
+
+    private void failSaveUnexpectedly() {
+        doThrow(new IllegalStateException("connection lost")).when(byteChefAppSourceFacade)
+            .saveSource(APP_ID, SOURCE, SHA_256);
+    }
+
+    private static String toSha256(String source) {
+        return AppHashes.toSha256(source.getBytes(StandardCharsets.UTF_8));
     }
 
     private static Set<String> findNames(String text, String regex) {
