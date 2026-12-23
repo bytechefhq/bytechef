@@ -136,13 +136,13 @@ public class SessionChatMemoryUtils {
     }
 
     public static void initializeSchema(DataSource dataSource) {
-        String productName = getDatabaseProductName(dataSource);
+        // Rejects a database that is not supported before the upgrade runs statements that it does not know
+        String schemaScript = resolveSchemaScript(dataSource);
 
-        LegacySessionSchemaUpgrader.upgrade(
-            dataSource, "MySQL".equals(productName) || "MariaDB".equals(productName));
+        LegacySessionSchemaUpgrader.upgrade(dataSource, getDatabaseProductName(dataSource));
 
         ResourceDatabasePopulator resourceDatabasePopulator = new ResourceDatabasePopulator(
-            new ClassPathResource(resolveSchemaScript(dataSource)));
+            new ClassPathResource(schemaScript));
 
         DatabasePopulatorUtils.execute(resourceDatabasePopulator, dataSource);
     }

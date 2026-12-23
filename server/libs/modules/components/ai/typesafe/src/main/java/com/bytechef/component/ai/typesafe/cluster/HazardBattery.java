@@ -29,6 +29,7 @@ import org.springframework.ai.decision.answer.YesNoAnswer;
 import org.springframework.ai.decision.question.DecisionQuestion;
 import org.springframework.ai.decision.question.ScoreQuestion;
 import org.springframework.ai.decision.question.YesNoQuestion;
+import org.springframework.util.Assert;
 
 /**
  * A set of hazard questions asked about one text in a single call, together with a severity rubric. Taken over from the
@@ -97,6 +98,10 @@ final class HazardBattery {
     Verdict screen(
         DecisionModel decisionModel, String text, double actionThreshold, double reviewThreshold,
         double severityBlockThreshold) {
+
+        // A threshold such as 70 instead of 0.7 would let every text pass
+        Assert.isTrue(actionThreshold >= 0 && actionThreshold <= 1, "Action Threshold must be between 0 and 1");
+        Assert.isTrue(reviewThreshold >= 0 && reviewThreshold <= 1, "Review Threshold must be between 0 and 1");
 
         DecisionResponse decisionResponse = decisionModel.call(
             DecisionPrompt.builder()

@@ -19,13 +19,19 @@ package com.bytechef.component.ai.agent.chat.memory.jdbc.util;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -37,12 +43,15 @@ import org.springframework.ai.session.Session;
 import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.DatabasePopulatorUtils;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * Creates the tables as the community Spring AI Session library did in a user's own database, fills them, and reads
@@ -51,33 +60,32 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("SQL_INJECTION_JDBC")
+@Testcontainers
 class LegacySessionSchemaUpgraderIntTest {
+
+    @Container
+    private static final MySQLContainer<?> MYSQL_CONTAINER = new MySQLContainer<>("mysql:8.4");
+
+    @Container
+    private static final PostgreSQLContainer<?> POSTGRESQL_CONTAINER = new PostgreSQLContainer<>("postgres:14-alpine");
 
     private Connection connection;
 
     @Test
     void testUpgradeKeepsTheSessionsOfAPostgreSqlDatabase() throws Exception {
-        try (PostgreSQLContainer<?> postgreSQLContainer = new PostgreSQLContainer<>("postgres:14-alpine")) {
-            postgreSQLContainer.start();
-
-            assertUpgradeKeepsTheSessions(
-                new DriverManagerDataSource(
-                    postgreSQLContainer.getJdbcUrl(), postgreSQLContainer.getUsername(),
-                    postgreSQLContainer.getPassword()),
-                "postgresql");
-        }
+        assertUpgradeKeepsTheSessions(
+            new DriverManagerDataSource(
+                POSTGRESQL_CONTAINER.getJdbcUrl(), POSTGRESQL_CONTAINER.getUsername(),
+                POSTGRESQL_CONTAINER.getPassword()),
+            "postgresql");
     }
 
     @Test
     void testUpgradeKeepsTheSessionsOfAMySqlDatabase() throws Exception {
-        try (MySQLContainer<?> mySQLContainer = new MySQLContainer<>("mysql:8.4")) {
-            mySQLContainer.start();
-
-            assertUpgradeKeepsTheSessions(
-                new DriverManagerDataSource(
-                    mySQLContainer.getJdbcUrl(), mySQLContainer.getUsername(), mySQLContainer.getPassword()),
-                "mysql");
-        }
+        assertUpgradeKeepsTheSessions(
+            new DriverManagerDataSource(
+                MYSQL_CONTAINER.getJdbcUrl(), MYSQL_CONTAINER.getUsername(), MYSQL_CONTAINER.getPassword()),
+            "mysql");
     }
 
     @Test
@@ -86,11 +94,102 @@ class LegacySessionSchemaUpgraderIntTest {
             new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1"), "h2");
     }
 
+    @Test
+    void testServersThatUpgradeAPostgreSqlDatabaseAtTheSameTimeTakeTurns() throws Exception {
+        assertConcurrentUpgradesSucceed(
+            new DriverManagerDataSource(
+                POSTGRESQL_CONTAINER.getJdbcUrl(), POSTGRESQL_CONTAINER.getUsername(),
+                POSTGRESQL_CONTAINER.getPassword()),
+            "postgresql");
+    }
+
+    @Test
+    void testServersThatUpgradeAMySqlDatabaseAtTheSameTimeTakeTurns() throws Exception {
+        assertConcurrentUpgradesSucceed(
+            new DriverManagerDataSource(
+                MYSQL_CONTAINER.getJdbcUrl(), MYSQL_CONTAINER.getUsername(), MYSQL_CONTAINER.getPassword()),
+            "mysql");
+    }
+
+    @Test
+    void testUpgradeKeepsAMessageWithUnreadableParts() throws Exception {
+        DataSource dataSource = new DriverManagerDataSource(
+            "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+
+        createLegacyTables(dataSource, "h2");
+
+        try (Connection dataSourceConnection = dataSource.getConnection()) {
+            connection = dataSourceConnection;
+
+            execute(
+                "INSERT INTO AI_SESSION (id, user_id, created_at, metadata) VALUES " +
+                    "('session-1', 'user-1', '2026-10-01 10:00:00', 'null')");
+
+            insertEvent("event-1", "ASSISTANT", "answer", "[null]", false, false, "null");
+            insertEvent("event-2", "TOOL", null, "null", false, false, null);
+        }
+
+        SessionChatMemoryUtils.initializeSchema(dataSource);
+
+        SessionRepository sessionRepository = SessionChatMemoryUtils.createSessionRepository(dataSource);
+
+        List<SessionEvent> events = sessionRepository.findEvents("session-1", EventFilter.active());
+
+        assertThat(events).extracting(SessionEvent::getId)
+            .containsExactly("event-1", "event-2");
+        assertThat(events.getFirst()
+            .getMessage()
+            .getText()).isEqualTo("answer");
+    }
+
+    private void assertConcurrentUpgradesSucceed(DataSource dataSource, String schemaName) throws Exception {
+        createLegacyTables(dataSource, schemaName);
+
+        try (Connection dataSourceConnection = dataSource.getConnection()) {
+            connection = dataSourceConnection;
+
+            insertLegacyRows();
+        }
+
+        int serverCount = 4;
+        CyclicBarrier cyclicBarrier = new CyclicBarrier(serverCount);
+        List<Future<?>> futures = new ArrayList<>();
+
+        try (ExecutorService executorService = Executors.newFixedThreadPool(serverCount)) {
+            for (int i = 0; i < serverCount; i++) {
+                futures.add(executorService.submit(() -> {
+                    cyclicBarrier.await();
+
+                    LegacySessionSchemaUpgrader.upgrade(
+                        dataSource, "mysql".equals(schemaName) ? "MySQL" : "PostgreSQL");
+
+                    return null;
+                }));
+            }
+
+            for (Future<?> future : futures) {
+                future.get();
+            }
+        }
+
+        SessionRepository sessionRepository = SessionChatMemoryUtils.createSessionRepository(dataSource);
+
+        assertThat(sessionRepository.findEvents("session-1", EventFilter.active())).extracting(SessionEvent::getId)
+            .containsExactly("event-2", "event-3", "event-4", "event-5", "event-6");
+    }
+
+    private static void createLegacyTables(DataSource dataSource, String schemaName) {
+        ResourceDatabasePopulator resourceDatabasePopulator = new ResourceDatabasePopulator(
+            new ByteArrayResource(
+                "DROP TABLE IF EXISTS AI_SESSION_INDEX; DROP TABLE IF EXISTS AI_SESSION_EVENT; DROP TABLE IF EXISTS AI_SESSION;"
+                    .getBytes(StandardCharsets.UTF_8)),
+            new ClassPathResource("legacy-session-schema/schema-" + schemaName + ".sql"));
+
+        DatabasePopulatorUtils.execute(resourceDatabasePopulator, dataSource);
+    }
+
     private void assertUpgradeKeepsTheSessions(DataSource dataSource, String schemaName) throws SQLException {
-        DatabasePopulatorUtils.execute(
-            new ResourceDatabasePopulator(
-                new ClassPathResource("legacy-session-schema/schema-" + schemaName + ".sql")),
-            dataSource);
+        createLegacyTables(dataSource, schemaName);
 
         try (Connection dataSourceConnection = dataSource.getConnection()) {
             connection = dataSourceConnection;
