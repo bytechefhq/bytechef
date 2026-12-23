@@ -16,8 +16,11 @@
 
 package com.bytechef.component.ai.agent.spring.action;
 
+import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.RESPONSE_PROMPT;
+import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.TOOL_SIMULATIONS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -43,6 +46,9 @@ import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.platform.ai.tool.GatedToolSuspension;
 import com.bytechef.platform.ai.util.TokenUsageHolder;
+import com.bytechef.platform.ai.util.ToolCallHolder;
+import com.bytechef.platform.ai.util.ToolCallHolder.AgentReply;
+import com.bytechef.platform.ai.util.ToolCallHolder.ToolCall;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
@@ -122,6 +128,7 @@ class SpringAgentRunActionTest {
     private static final String CATEGORY_SCHEMA =
         "{\"type\":\"object\",\"properties\":{\"category\":{\"type\":\"string\"}}}";
     private static final Evaluator EVALUATOR = SpelEvaluator.create();
+    private static final String SIMULATION = "simulation";
     private static final String TENANT_ID = "000001";
 
     private final List<String> agentRuns = Collections.synchronizedList(new ArrayList<>());
@@ -131,6 +138,7 @@ class SpringAgentRunActionTest {
     private final List<ClusterElementCallEvent> callEvents = new CopyOnWriteArrayList<>();
     private final Map<String, String> dataStorage = new ConcurrentHashMap<>();
     private boolean dataStorageDown;
+    private Map<String, ?> inputParameters = Map.of();
     private final List<String> payments = Collections.synchronizedList(new ArrayList<>());
     private final Map<String, List<Prompt>> prompts = new ConcurrentHashMap<>();
     private final Map<String, Function<Prompt, AssistantMessage>> script = new ConcurrentHashMap<>();
@@ -418,6 +426,41 @@ class SpringAgentRunActionTest {
         assertThat(run("weather?", guide)).asString()
             .contains("sunny");
         assertThat(toolInputs).containsExactly(Map.of("city", "Split"));
+    }
+
+    @Test
+    void testAnEvaluationSimulatesTheToolsOfTheAgentsAndRecordsWhoCalledThem() throws Exception {
+        setPayTool();
+
+        inputParameters = Map.of(
+            TOOL_SIMULATIONS, Map.of("pay", Map.of(RESPONSE_PROMPT, "Say that it is simulated")));
+
+        Function<Prompt, AssistantMessage> payer = prompt -> prompt.getInstructions()
+            .getLast() instanceof ToolResponseMessage toolResponseMessage
+                ? new AssistantMessage(
+                    toolResponseMessage.getResponses()
+                        .getFirst()
+                        .responseData())
+                : pay(prompt);
+
+        script.put("first", payer);
+        script.put("second", payer);
+
+        answer(SIMULATION, prompt -> "simulated");
+
+        ToolCallHolder.start();
+
+        try {
+            run("refund", group("parallel", "both", Map.of(), payer("first"), payer("second")));
+
+            assertThat(payments).isEmpty();
+            assertThat(suspendReference.get()).isNull();
+            assertThat(ToolCallHolder.getAgentReplies()).containsExactlyInAnyOrder(
+                new AgentReply("first", "simulated"), new AgentReply("second", "simulated"));
+        } finally {
+            assertThat(ToolCallHolder.getAndClear()).extracting(ToolCall::agentName, ToolCall::name, ToolCall::output)
+                .containsExactlyInAnyOrder(tuple("first", "pay", "simulated"), tuple("second", "pay", "simulated"));
+        }
     }
 
     @Test
@@ -1161,7 +1204,11 @@ class SpringAgentRunActionTest {
                 .build(),
             List.of(), EVALUATOR);
 
-        Parameters inputParameters = MockParametersFactory.create(Map.of("userPrompt", text));
+        Map<String, Object> inputParameterMap = new HashMap<>(inputParameters);
+
+        inputParameterMap.put("userPrompt", text);
+
+        Parameters parameters = MockParametersFactory.create(inputParameterMap);
         Map<String, ComponentConnection> connectionParameters = Map.of(
             "model_1", new ComponentConnection("testComponent", 1, 1L, Map.of(), null));
 
@@ -1172,7 +1219,7 @@ class SpringAgentRunActionTest {
 
             return noteApprovalRequest(
                 performFunction.apply(
-                    inputParameters, connectionParameters, MockParametersFactory.create(extensions),
+                    parameters, connectionParameters, MockParametersFactory.create(extensions),
                     createActionContext()));
         }
 
@@ -1184,7 +1231,7 @@ class SpringAgentRunActionTest {
 
         return noteApprovalRequest(
             resumePerformFunction.apply(
-                inputParameters, connectionParameters, MockParametersFactory.create(extensions),
+                parameters, connectionParameters, MockParametersFactory.create(extensions),
                 ParametersFactory.create(JsonUtils.readMap(JsonUtils.write(suspend.continueParameters()))),
                 ParametersFactory.create(resumeData), createActionContext()));
     }
@@ -1371,7 +1418,7 @@ class SpringAgentRunActionTest {
                     .map(message -> Objects.requireNonNullElse(message.getText(), ""))
                     .anyMatch(text -> text.startsWith(name)))
                 .findFirst()
-                .orElseThrow();
+                .orElse(SIMULATION);
 
             prompts.computeIfAbsent(agentName, name -> Collections.synchronizedList(new ArrayList<>()))
                 .add(prompt);

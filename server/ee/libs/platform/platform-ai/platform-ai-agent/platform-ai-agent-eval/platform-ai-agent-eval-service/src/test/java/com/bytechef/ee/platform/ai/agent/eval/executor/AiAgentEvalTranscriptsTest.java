@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bytechef.ee.platform.ai.agent.eval.constant.AiAgentJudgeType;
 import com.bytechef.ee.platform.ai.agent.eval.executor.AiAgentEvalTranscripts.Turn;
 import com.bytechef.ee.platform.ai.agent.eval.judge.AiAgentJudgeFactory;
+import com.bytechef.platform.workflow.test.facade.AiAgentReply;
 import com.bytechef.platform.workflow.test.facade.AiAgentToolCall;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.github.markpollack.judge.Judge;
@@ -43,7 +44,7 @@ class AiAgentEvalTranscriptsTest {
     void testToSingleTurnJsonPutsTheToolCallsOnTheAssistantMessage() {
         String transcript = AiAgentEvalTranscripts.toSingleTurnJson(
             "Where is my order?", "It ships today.",
-            List.of(new AiAgentToolCall("lookupOrder", "{\"id\":7}", "shipped")), "Ships today");
+            List.of(new AiAgentToolCall("lookupOrder", "{\"id\":7}", "shipped")), List.of(), "Ships today");
 
         assertThat(transcript).isEqualTo(
             "{\"messages\":[{\"role\":\"user\",\"content\":\"Where is my order?\"}," +
@@ -56,19 +57,34 @@ class AiAgentEvalTranscriptsTest {
 
     @Test
     void testToSingleTurnJsonLeavesOutToolCallsWhenThereAreNone() {
-        String transcript = AiAgentEvalTranscripts.toSingleTurnJson(null, "Hi", List.of(), null);
+        String transcript = AiAgentEvalTranscripts.toSingleTurnJson(null, "Hi", List.of(), List.of(), null);
 
         assertThat(transcript).isEqualTo(
             "{\"messages\":[{\"role\":\"user\",\"content\":\"\"},{\"role\":\"assistant\",\"content\":\"Hi\"}]}");
     }
 
     @Test
+    void testToSingleTurnJsonNamesTheAgentsOfAContainer() {
+        String transcript = AiAgentEvalTranscripts.toSingleTurnJson(
+            "Where is my order?", "It ships today.",
+            List.of(new AiAgentToolCall("orders", "lookupOrder", null, "shipped")),
+            List.of(new AiAgentReply("triage", "orders"), new AiAgentReply("orders", "It ships today.")), null);
+
+        assertThat(transcript).isEqualTo(
+            "{\"messages\":[{\"role\":\"user\",\"content\":\"Where is my order?\"}," +
+                "{\"role\":\"assistant\",\"content\":\"It ships today.\"," +
+                "\"agentReplies\":[{\"agentName\":\"triage\",\"reply\":\"orders\"}," +
+                "{\"agentName\":\"orders\",\"reply\":\"It ships today.\"}]," +
+                "\"toolCalls\":[{\"toolName\":\"lookupOrder\",\"agentName\":\"orders\",\"output\":\"shipped\"}]}]}");
+    }
+
+    @Test
     void testToMultiTurnJsonNumbersTheTurns() {
         String transcript = AiAgentEvalTranscripts.toMultiTurnJson(
             List.of(
-                new Turn("user", "Hi", List.of()),
-                new Turn("assistant", "Hello", List.of(new AiAgentToolCall("search", null, null))),
-                new Turn("user", "Thanks", List.of())),
+                new Turn("user", "Hi", List.of(), List.of()),
+                new Turn("assistant", "Hello", List.of(new AiAgentToolCall("search", null, null)), List.of()),
+                new Turn("user", "Thanks", List.of(), List.of())),
             null);
 
         assertThat(transcript).isEqualTo(
@@ -81,7 +97,7 @@ class AiAgentEvalTranscriptsTest {
     @Test
     void testToSingleTurnJsonTruncatesLongToolOutput() {
         String transcript = AiAgentEvalTranscripts.toSingleTurnJson(
-            "Hi", "Hello", List.of(new AiAgentToolCall("search", null, "x".repeat(5000))), null);
+            "Hi", "Hello", List.of(new AiAgentToolCall("search", null, "x".repeat(5000))), List.of(), null);
 
         assertThat(transcript).contains("x".repeat(4000) + "... [truncated]")
             .doesNotContain("x".repeat(4001));
@@ -106,10 +122,10 @@ class AiAgentEvalTranscriptsTest {
 
         String transcript = AiAgentEvalTranscripts.toMultiTurnJson(
             List.of(
-                new Turn("user", "Where is my order?", List.of()),
-                new Turn("assistant", "Looking it up", TOOL_CALLS.subList(0, 2)),
-                new Turn("user", "And now?", List.of()),
-                new Turn("assistant", "It ships today", TOOL_CALLS.subList(2, 3))),
+                new Turn("user", "Where is my order?", List.of(), List.of()),
+                new Turn("assistant", "Looking it up", TOOL_CALLS.subList(0, 2), List.of()),
+                new Turn("user", "And now?", List.of(), List.of()),
+                new Turn("assistant", "It ships today", TOOL_CALLS.subList(2, 3), List.of())),
             null);
 
         Judge judge = aiAgentJudgeFactory.createJudge(

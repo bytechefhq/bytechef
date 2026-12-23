@@ -20,6 +20,14 @@ Click the **Agent Evals** button (flask icon) in the header of an AI Agent node 
 
 Tests, judges and runs belong to one AI Agent node in one workflow.
 
+### Spring Agent
+
+A **Spring Agent** node has the same **Agent Evals** button. A scenario evaluates the whole container: the scenario's message is its prompt, and the judges read the answer of its last agent. In addition:
+
+- A tool simulation applies to that tool in every agent of the container.
+- The transcript lists what each agent answered and names the agent of each tool call. To check the route, write an LLM Rule such as "The Billing agent answered".
+- When the Spring Agent has no model of its own, an LLM Rule judge without a model and the simulated user use the model of the first agent that has a connection.
+
 ---
 
 ## Judges

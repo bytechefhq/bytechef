@@ -19,6 +19,8 @@ package com.bytechef.component.ai.agent.spring.graph;
 import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.util.ToolCallHolder;
+import com.bytechef.platform.ai.util.ToolCallHolder.Recording;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallScope;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
@@ -29,7 +31,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * What the task's thread knows about the run. Members of a parallel group run on threads of their own, which need the
- * same tenant, environment, usage attribution and stop signal.
+ * same tenant, environment, usage attribution, stop signal and recording of tool calls.
  *
  * @author Ivica Cardic
  */
@@ -41,6 +43,7 @@ final class ThreadBoundContext {
     private final @Nullable Environment environment;
     private final String tenantId;
     private final Thread thread;
+    private final @Nullable Recording toolCallRecording;
 
     private ThreadBoundContext() {
         this.agentStopSignal = AgentStopSignal.fetchCurrent();
@@ -49,6 +52,7 @@ final class ThreadBoundContext {
         this.environment = EnvironmentContext.fetchCurrentEnvironment();
         this.tenantId = TenantContext.getCurrentTenantId();
         this.thread = Thread.currentThread();
+        this.toolCallRecording = ToolCallHolder.fetchCurrent();
     }
 
     static ThreadBoundContext capture() {
@@ -70,7 +74,9 @@ final class ThreadBoundContext {
 
         try {
             return AgentStopSignal.callWith(
-                agentStopSignal, () -> ClusterElementCallScope.callWith(clusterElementCallRef, supplier));
+                agentStopSignal,
+                () -> ClusterElementCallScope.callWith(
+                    clusterElementCallRef, () -> ToolCallHolder.callWith(toolCallRecording, supplier)));
         } finally {
             AiUsageContextHolder.restore(previousAiUsageContext);
             restoreEnvironment(previousEnvironment);

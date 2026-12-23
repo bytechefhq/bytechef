@@ -23,6 +23,7 @@ import static com.bytechef.component.definition.ComponentDsl.action;
 import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
+import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.TOOL_SIMULATIONS;
 import static com.bytechef.platform.component.definition.SpringAgentComponentDefinition.AGENTS;
 import static com.bytechef.platform.component.definition.SpringAgentComponentDefinition.RUN;
 import static com.bytechef.platform.component.definition.ai.agent.ModelFunction.MODEL;
@@ -58,6 +59,7 @@ import com.bytechef.platform.component.definition.AbstractActionDefinitionWrappe
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
+import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
@@ -182,7 +184,7 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
 
         ChatClientMemberAgentFactory memberAgentFactory = new ChatClientMemberAgentFactory(
             clusterElementMap, connectionParameters, createToolExecutionListener(toolExecutionEvents, context),
-            agentRunJournal, resume, taskContext);
+            agentRunJournal, resume, inputParameters.get(TOOL_SIMULATIONS), taskContext);
 
         try (AutoCloseable _ = startTypingIndicators(connectionParameters, extensions, context)) {
             AgentGraphChatModel agentGraphChatModel = new AgentGraphChatModel(
@@ -319,11 +321,12 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         private final AtomicReference<@Nullable Resume> resumeReference;
         private final ActionContextAware taskContext;
         private final ToolExecutionListener toolExecutionListener;
+        private final @Nullable Object toolSimulations;
 
         private ChatClientMemberAgentFactory(
             ClusterElementMap containerClusterElementMap, Map<String, ComponentConnection> connectionParameters,
             ToolExecutionListener toolExecutionListener, AgentRunJournal agentRunJournal, @Nullable Resume resume,
-            ActionContextAware taskContext) {
+            @Nullable Object toolSimulations, ActionContextAware taskContext) {
 
             this.agentRunJournal = agentRunJournal;
             this.connectionParameters = connectionParameters;
@@ -331,13 +334,15 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
             this.resumeReference = new AtomicReference<>(resume);
             this.taskContext = taskContext;
             this.toolExecutionListener = toolExecutionListener;
+            this.toolSimulations = toolSimulations;
         }
 
         @Override
         public MemberAgent createAgent(
-            ClusterElement member, Parameters parameters, Map<String, ?> extensions, String runId,
+            ClusterElement member, Parameters memberParameters, Map<String, ?> extensions, String runId,
             boolean suspendable) {
 
+            Parameters parameters = withToolSimulations(memberParameters);
             ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
 
             if (!suspendable) {
@@ -420,6 +425,21 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
 
             return deferredConversation == null
                 ? null : ResumedTurn.withDeferredToolCalls(deferredConversation.toMessages());
+        }
+
+        /**
+         * An evaluation simulates tools for the whole container, whichever agent they belong to.
+         */
+        private Parameters withToolSimulations(Parameters memberParameters) {
+            if (toolSimulations == null) {
+                return memberParameters;
+            }
+
+            Map<String, Object> parameterMap = new HashMap<>(memberParameters.toMap());
+
+            parameterMap.put(TOOL_SIMULATIONS, toolSimulations);
+
+            return ParametersFactory.create(parameterMap);
         }
 
         /**

@@ -296,6 +296,10 @@ public abstract class AbstractAiAgentChatAction {
 
         ChatModel chatModel = attributeModelFailures(providerChatModel, clusterElementMap, context);
 
+        @SuppressWarnings("unchecked")
+        Map<String, Map<String, String>> toolSimulations =
+            (Map<String, Map<String, String>>) inputParameters.get(TOOL_SIMULATIONS);
+
         List<String> instructions = new ArrayList<>();
 
         String systemPrompt = inputParameters.getString(SYSTEM_PROMPT);
@@ -317,7 +321,7 @@ public abstract class AbstractAiAgentChatAction {
             .defaultToolCallbacks(
                 getToolCallbacks(
                     clusterElementMap.getClusterElements(BaseToolFunction.TOOLS), connectionParameters,
-                    toolExecutionListener, null, providerChatModel, null, suspendable, context))
+                    toolExecutionListener, toolSimulations, providerChatModel, null, suspendable, context))
             .defaultToolContext(new AiAgentToolContext(context).toMap());
 
         if (isResponseFormatRequired(inputParameters)) {

@@ -39,6 +39,7 @@ import com.bytechef.component.ai.agent.spring.graph.AgentRunState.GroupRun;
 import com.bytechef.component.ai.agent.spring.graph.AgentRunState.MemberRun;
 import com.bytechef.component.ai.agent.tool.ConversationState;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.ai.util.ToolCallHolder;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
@@ -606,7 +607,15 @@ public class AgentGraphFactory {
 
         return memberRunObserver.observe(
             member, runId, prompt, agentRunJournal.isPaused(runId),
-            () -> runAgent(member, runId, parameters, prompt, context, suspendable));
+            () -> ToolCallHolder.recordAgent(
+                getAgentName(member),
+                () -> runAgent(member, runId, parameters, prompt, context, suspendable)));
+    }
+
+    private static String getAgentName(ClusterElement member) {
+        String label = member.getLabel();
+
+        return label == null || label.isBlank() ? member.getWorkflowNodeName() : label;
     }
 
     private String runAgent(
