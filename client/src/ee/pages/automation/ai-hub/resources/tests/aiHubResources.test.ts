@@ -24,6 +24,9 @@ const DEPLOYMENT_QUERY_KEYS = [
     ['projectDeploymentApps'],
 ];
 
+const getDeploymentKeysWithout = (...names: string[]) =>
+    DEPLOYMENT_QUERY_KEYS.filter(([name]) => !names.includes(name));
+
 const BYTECHEF_APP_QUERY_KEYS = [
     ['appDraft'],
     ['appPreview'],
@@ -92,7 +95,7 @@ describe('aiHubResources', () => {
         ]),
         [
             'deployByteChefAppWorkflows',
-            [...BYTECHEF_APP_QUERY_KEYS, ['projects'], ...DEPLOYMENT_QUERY_KEYS, ['projectVersions']],
+            [...BYTECHEF_APP_QUERY_KEYS, ['projects'], ...getDeploymentKeysWithout('app', 'apps'), ['projectVersions']],
         ],
         [
             'publishProjectWithApps',
@@ -103,6 +106,17 @@ describe('aiHubResources', () => {
                 ['dataSyncDeployments'],
                 ['projects'],
                 ['projectVersions'],
+            ],
+        ],
+        [
+            'deleteProject',
+            [
+                ...BYTECHEF_APP_QUERY_KEYS,
+                ['dataSyncs'],
+                ['dataSync'],
+                ['dataSyncDeployments'],
+                ['projects'],
+                ...getDeploymentKeysWithout('app', 'apps', 'dataSyncDeployments'),
             ],
         ],
         ...['createProjectDeployment', 'deleteProjectDeployment', 'promoteWorkflow'].map(
