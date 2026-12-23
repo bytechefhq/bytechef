@@ -8,8 +8,26 @@ import ByteChefAppChangeApprovalBody from '../ByteChefAppChangeApprovalBody';
 const ALLOWS_SENTENCE =
     "Allowing this lets the assistant change this app's screen and connect its planned workflows in this chat without asking again. People who have the Development preview open see changes at once. The published screen of the app stays as it is.";
 
-const DEPLOYMENT_OPEN_SENTENCE =
-    'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. Workflows that need a connection ask again.';
+const OPEN_STEPS_CASES = [
+    {
+        planDeploymentOpen: true,
+        planPublishOpen: true,
+        sentence:
+            'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. If a workflow needs a connection, only the deployment asks again.',
+    },
+    {
+        planDeploymentOpen: false,
+        planPublishOpen: true,
+        sentence:
+            'The assistant may still publish this project once without asking again, as long as the project holds only the planned workflows. The deployment in Development asks again.',
+    },
+    {
+        planDeploymentOpen: true,
+        planPublishOpen: false,
+        sentence:
+            'The assistant may still deploy this project in Development once without asking again, as long as the project holds only the planned workflows. If a workflow needs a connection, the deployment asks again.',
+    },
+];
 
 const hoisted = vi.hoisted(() => ({getProject: vi.fn()}));
 
@@ -32,7 +50,12 @@ const args = {appId: 5, request: 'Add a filter to the list'};
 const answers = {
     MyWorkspaceScopes: () => ({myWorkspaceScopes: ['APP_MANAGE']}),
     byteChefAppBuilderState: () => ({
-        byteChefAppBuilderState: {name: 'Equipment requests', planDeploymentOpen: false, projectId: '3'},
+        byteChefAppBuilderState: {
+            name: 'Equipment requests',
+            planDeploymentOpen: false,
+            planPublishOpen: false,
+            projectId: '3',
+        },
     }),
 };
 
@@ -72,7 +95,7 @@ describe('ByteChefAppChangeApprovalBody', () => {
         expect(screen.getByText('In the words of the assistant')).toBeInTheDocument();
         expect(screen.getByText('Add a filter to the list')).toBeInTheDocument();
         expect(screen.getByText(ALLOWS_SENTENCE)).toBeInTheDocument();
-        expect(screen.queryByText(DEPLOYMENT_OPEN_SENTENCE)).not.toBeInTheDocument();
+        expect(screen.queryByText(/The assistant may still/)).not.toBeInTheDocument();
         expect(getReason()).toBeNull();
         expect(hoisted.getProject).toHaveBeenCalledWith(3);
         expect(graphQlRequests.at(-1)).toMatchObject({
@@ -81,24 +104,32 @@ describe('ByteChefAppChangeApprovalBody', () => {
         });
     });
 
-    it('says that the one covered deployment is still open', async () => {
-        stubGraphQl({
-            ...answers,
-            byteChefAppBuilderState: () => ({
-                byteChefAppBuilderState: {name: 'Equipment requests', planDeploymentOpen: true, projectId: '3'},
-            }),
-        });
+    it.each(OPEN_STEPS_CASES)(
+        'says only what goes without another card: $sentence',
+        async ({sentence, ...openSteps}) => {
+            stubGraphQl({
+                ...answers,
+                byteChefAppBuilderState: () => ({
+                    byteChefAppBuilderState: {name: 'Equipment requests', ...openSteps, projectId: '3'},
+                }),
+            });
 
-        renderBody();
+            renderBody();
 
-        expect(await screen.findByText(DEPLOYMENT_OPEN_SENTENCE)).toBeInTheDocument();
-    });
+            expect(await screen.findByText(/The assistant may still/)).toHaveTextContent(sentence);
+        }
+    );
 
     it('makes hidden characters visible in the names and in the words of the assistant', async () => {
         stubGraphQl({
             ...answers,
             byteChefAppBuilderState: () => ({
-                byteChefAppBuilderState: {name: 'Pay\u202Eroll', planDeploymentOpen: false, projectId: '3'},
+                byteChefAppBuilderState: {
+                    name: 'Pay\u202Eroll',
+                    planDeploymentOpen: false,
+                    planPublishOpen: false,
+                    projectId: '3',
+                },
             }),
         });
 

@@ -3,8 +3,26 @@ import {AppServerSetValueType} from '@/shared/middleware/graphql';
 
 import {type ByteChefAppPlanType, type PlannedTableType, type PlannedWorkflowType} from './toolApprovalArguments';
 
-export const DEPLOYMENT_OPEN_SENTENCE =
-    'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. Workflows that need a connection ask again.';
+interface OpenPlanStepsI {
+    planDeploymentOpen: boolean;
+    planPublishOpen: boolean;
+}
+
+export const getOpenPlanStepsSentence = ({planDeploymentOpen, planPublishOpen}: OpenPlanStepsI) => {
+    if (planPublishOpen && planDeploymentOpen) {
+        return 'The assistant may still publish this project and deploy it in Development once without asking again, as long as the project holds only the planned workflows. If a workflow needs a connection, only the deployment asks again.';
+    }
+
+    if (planPublishOpen) {
+        return 'The assistant may still publish this project once without asking again, as long as the project holds only the planned workflows. The deployment in Development asks again.';
+    }
+
+    if (planDeploymentOpen) {
+        return 'The assistant may still deploy this project in Development once without asking again, as long as the project holds only the planned workflows. If a workflow needs a connection, the deployment asks again.';
+    }
+
+    return undefined;
+};
 
 export type PlanChangeType = 'added' | 'removed';
 

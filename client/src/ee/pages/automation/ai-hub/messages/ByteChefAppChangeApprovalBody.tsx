@@ -11,7 +11,7 @@ import ToolApprovalBlockedReason, {
     type ToolApprovalBlockI,
 } from './ToolApprovalBlockedReason';
 import ToolApprovalUnreadableArguments from './ToolApprovalUnreadableArguments';
-import {DEPLOYMENT_OPEN_SENTENCE, toContextField} from './byteChefAppPlanDescription';
+import {getOpenPlanStepsSentence, toContextField} from './byteChefAppPlanDescription';
 import {type AppChangeArgumentsType, parseAppChangeArguments} from './toolApprovalArguments';
 import {type ToolApprovalBodyProps} from './toolApprovalBodies';
 
@@ -93,6 +93,7 @@ const PendingAppChange = ({blockedReasonId, changeArguments, onBlockedChange}: P
 
     const block = getBlock();
     const blocked = block !== undefined;
+    const openPlanStepsSentence = builderState && getOpenPlanStepsSentence(builderState);
 
     useEffect(() => onBlockedChange(blocked), [blocked, onBlockedChange]);
 
@@ -106,7 +107,7 @@ const PendingAppChange = ({blockedReasonId, changeArguments, onBlockedChange}: P
 
             <p className="text-sm">{ALLOWS_SENTENCE}</p>
 
-            {builderState?.planDeploymentOpen && <p className="text-sm">{DEPLOYMENT_OPEN_SENTENCE}</p>}
+            {openPlanStepsSentence && <p className="text-sm">{openPlanStepsSentence}</p>}
 
             {block && <ToolApprovalBlockedReason block={block} id={blockedReasonId} />}
         </>
