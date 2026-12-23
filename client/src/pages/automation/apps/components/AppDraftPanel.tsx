@@ -5,6 +5,7 @@ import {Label} from '@/components/ui/label';
 import AppNeedChangeList from '@/pages/automation/apps/components/AppNeedChangeList';
 import ByteChefAppSourceCard from '@/pages/automation/apps/components/ByteChefAppSourceCard';
 import useAppWorkflowNames from '@/pages/automation/apps/hooks/useAppWorkflowNames';
+import useShownRevisionChanges, {formatChangeCount} from '@/pages/automation/apps/hooks/useShownRevisionChanges';
 import {isAppDraftChangedError} from '@/pages/automation/apps/utils/appErrors';
 import {AppNeedsType, diffAppNeeds} from '@/pages/automation/apps/utils/appNeeds';
 import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
@@ -180,6 +181,21 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
     const acceptedSourceSha256 = sourceDiffData?.byteChefAppSourceDiff?.acceptedSha256;
     const currentSourceSha256 = sourceDiffData?.byteChefAppSourceDiff?.currentSha256;
 
+    const draftShown =
+        !!appDraft && !appDraft.accepted && (!runByByteChef || sourceDiffData?.byteChefAppSourceDiff !== undefined);
+
+    const draftChangeCount = useShownRevisionChanges(
+        draftShown
+            ? JSON.stringify([
+                  appDraft.needsSha256,
+                  appDraft.gitCommitSha,
+                  appDraft.gitRef,
+                  acceptedSourceSha256,
+                  currentSourceSha256,
+              ])
+            : undefined
+    );
+
     const needChanges = useMemo(
         () =>
             appDraft
@@ -230,20 +246,30 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
         <PageLoader errors={[error as Error | null]} loading={isLoading}>
             {appDraft && (
                 <div className="flex flex-col gap-6">
-                    <div className="flex flex-wrap items-center justify-between gap-4">
-                        <p className="text-sm text-content-neutral-secondary">
-                            {appDraft.accepted
-                                ? 'Accepted. The preview uses the accepted draft, and publishing the project publishes it.'
-                                : 'Not accepted. Review the source and the needs below, then accept them together.'}
-                        </p>
+                    <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                            <p className="text-sm text-content-neutral-secondary">
+                                {appDraft.accepted
+                                    ? 'Accepted. The preview uses the accepted draft, and publishing the project publishes it.'
+                                    : 'Not accepted. Review the source and the needs below, then accept them together.'}
+                            </p>
 
-                        {!appDraft.accepted && (
-                            <Button
-                                disabled={acceptAppDraftMutation.isPending || (runByByteChef && !currentSourceSha256)}
-                                label="Accept"
-                                onClick={handleAccept}
-                            />
-                        )}
+                            {!appDraft.accepted && (
+                                <Button
+                                    disabled={
+                                        acceptAppDraftMutation.isPending || (runByByteChef && !currentSourceSha256)
+                                    }
+                                    label="Accept"
+                                    onClick={handleAccept}
+                                />
+                            )}
+                        </div>
+
+                        <p className="text-sm text-content-warning-primary" role="status">
+                            {draftChangeCount > 0 &&
+                                !refusedDraft &&
+                                `The draft changed while it was shown${formatChangeCount(draftChangeCount)}. Review it again before you accept it.`}
+                        </p>
                     </div>
 
                     {refusedDraft && (

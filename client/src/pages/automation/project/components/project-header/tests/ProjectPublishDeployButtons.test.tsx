@@ -46,6 +46,10 @@ vi.mock('@/shared/mutations/automation/projects.mutations', () => ({
     },
 }));
 
+vi.mock('@/pages/automation/apps/hooks/useProjectAppPublishReview', {spy: true});
+
+const {default: useProjectAppPublishReview} = await import('@/pages/automation/apps/hooks/useProjectAppPublishReview');
+
 const {useProjectAppPublishReviewQuery} = await import('@/shared/middleware/graphql');
 
 const grantScopes = (scopes: string[]) =>
@@ -221,4 +225,33 @@ it('refreshes the app list when the server answers APP_DRAFT_NOT_ACCEPTED', asyn
     act(() => hoisted.publishOptions?.onError?.(error));
 
     await waitFor(() => expect(hoisted.refetch).toHaveBeenCalledTimes(1));
+});
+
+it('sends the unread keys a person confirmed', async () => {
+    vi.mocked(useProjectAppPublishReview).mockReturnValue({
+        acknowledgedContentKeys: [],
+        acknowledgedUnreadKeys: ['app:u5:unread:1'],
+        blocked: false,
+        handlePublishError: vi.fn(),
+        reviewFailed: false,
+        reviews: [],
+        toggleContentKey: vi.fn(),
+        unreadSources: undefined,
+    });
+
+    renderButtons({unpublishedChanges: true});
+
+    await publish();
+
+    await waitFor(() =>
+        expect(hoisted.mutate).toHaveBeenCalledWith(
+            {
+                id: 7,
+                publishProjectRequest: {acknowledgedUnreadKeys: ['app:u5:unread:1'], description: undefined},
+            },
+            expect.anything()
+        )
+    );
+
+    vi.mocked(useProjectAppPublishReview).mockRestore();
 });

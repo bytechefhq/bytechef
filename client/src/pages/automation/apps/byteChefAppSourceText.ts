@@ -16,6 +16,8 @@ export const describeHiddenCharacters = (hiddenCharacterCount: number) =>
         ? `The file has ${hiddenCharacterCount} ${hiddenCharacterCount === 1 ? 'character' : 'characters'} shown as <U+code point>: invisible or bidirectional characters, and any "<" that starts the text "<U+".`
         : undefined;
 
+export const toVisibleName = (name: string) => name.replace(HIDDEN_CHARACTER_PATTERN, toCodePointMarker);
+
 export const toVisibleSource = (source: string): VisibleSourceI => {
     let hiddenCharacterCount = 0;
 

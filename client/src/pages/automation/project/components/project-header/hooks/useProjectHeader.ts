@@ -229,11 +229,13 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
 
     const handlePublishProjectSubmit = ({
         acknowledgedContentKeys = [],
+        acknowledgedUnreadKeys = [],
         description,
         onError,
         onSuccess,
     }: {
         acknowledgedContentKeys?: string[];
+        acknowledgedUnreadKeys?: string[];
         description?: string;
         onError?: (error: unknown) => void;
         onSuccess: () => void;
@@ -244,6 +246,7 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
                     id: project.id!,
                     publishProjectRequest: {
                         ...(acknowledgedContentKeys.length > 0 ? {acknowledgedContentKeys} : {}),
+                        ...(acknowledgedUnreadKeys.length > 0 ? {acknowledgedUnreadKeys} : {}),
                         description,
                     },
                 },

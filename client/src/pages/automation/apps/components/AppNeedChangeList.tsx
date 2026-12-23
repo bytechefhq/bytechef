@@ -1,4 +1,5 @@
 import Badge from '@/components/Badge/Badge';
+import {toVisibleName} from '@/pages/automation/apps/byteChefAppSourceText';
 import {APP_NEED_GROUP_LABELS, AppNeedChangeI, AppNeedChangeKindType} from '@/pages/automation/apps/utils/appNeeds';
 
 const CHANGE_LABELS: Record<AppNeedChangeKindType, string> = {
@@ -6,6 +7,10 @@ const CHANGE_LABELS: Record<AppNeedChangeKindType, string> = {
     changed: 'Changed',
     removed: 'Removed',
 };
+
+const NeedText = ({text = ''}: {text?: string}) => (
+    <bdi className="break-words text-content-neutral-secondary">{toVisibleName(text)}</bdi>
+);
 
 interface AppNeedChangeListProps {
     changes: AppNeedChangeI[];
@@ -17,7 +22,7 @@ const AppNeedChangeList = ({changes, showChange = true}: AppNeedChangeListProps)
         {changes.map((change) => (
             <li className="flex flex-col gap-1 px-3 py-2 text-sm" key={`${change.group}:${change.key}`}>
                 <div className="flex items-center gap-2">
-                    <span className="font-medium">{change.key}</span>
+                    <bdi className="min-w-0 font-medium break-words">{toVisibleName(change.key)}</bdi>
 
                     <span className="text-content-neutral-secondary">{APP_NEED_GROUP_LABELS[change.group]}</span>
 
@@ -37,17 +42,17 @@ const AppNeedChangeList = ({changes, showChange = true}: AppNeedChangeListProps)
                         )}
 
                         {change.before === change.after ? (
-                            <span className="text-content-neutral-secondary">{change.after}</span>
+                            <NeedText text={change.after} />
                         ) : (
                             <>
-                                <span className="text-content-neutral-secondary">{`Was: ${change.before}`}</span>
+                                <NeedText text={`Was: ${change.before}`} />
 
-                                <span className="text-content-neutral-secondary">{`Now: ${change.after}`}</span>
+                                <NeedText text={`Now: ${change.after}`} />
                             </>
                         )}
                     </>
                 ) : (
-                    <span className="text-content-neutral-secondary">{change.after ?? change.before}</span>
+                    <NeedText text={change.after ?? change.before} />
                 )}
             </li>
         ))}

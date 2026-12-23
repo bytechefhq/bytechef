@@ -1,5 +1,7 @@
 import {ButtonGroup} from '@/components/ui/button-group';
-import ProjectAppPublishReview from '@/pages/automation/apps/components/ProjectAppPublishReview';
+import ProjectAppPublishReview, {
+    SOURCE_REVIEW_POPOVER_CLASS_NAME,
+} from '@/pages/automation/apps/components/ProjectAppPublishReview';
 import useProjectAppPublishReview from '@/pages/automation/apps/hooks/useProjectAppPublishReview';
 import useOpenSavedProjectDeployment from '@/pages/automation/project-deployments/hooks/useOpenSavedProjectDeployment';
 import ProjectDeploymentsSheet from '@/pages/automation/project/components/ProjectDeploymentsSheet';
@@ -135,8 +137,16 @@ const ProjectHeader = ({
         projectId,
     });
     const {canPublishProject, disabledTooltip: publishDisabledTooltip} = useProjectPublishPermission();
-    const {acknowledgedContentKeys, blocked, handlePublishError, reviewFailed, reviews, toggleContentKey} =
-        useProjectAppPublishReview(projectId, publishPopoverOpen);
+    const {
+        acknowledgedContentKeys,
+        acknowledgedUnreadKeys,
+        blocked,
+        handlePublishError,
+        reviewFailed,
+        reviews,
+        toggleContentKey,
+        unreadSources,
+    } = useProjectAppPublishReview(projectId, publishPopoverOpen);
 
     handleRunClickRef.current = handleRunClick;
 
@@ -246,6 +256,7 @@ const ProjectHeader = ({
 
                 <ButtonGroup>
                     <PublishPopover
+                        contentClassName={unreadSources && SOURCE_REVIEW_POPOVER_CLASS_NAME}
                         disabled={!canPublishProject || !hasUnpublishedChanges}
                         disabledTooltip={publishDisabledTooltip}
                         isPending={publishProjectMutationIsPending}
@@ -253,6 +264,7 @@ const ProjectHeader = ({
                         onPublishSubmit={({description, onSuccess}) =>
                             handlePublishProjectSubmit({
                                 acknowledgedContentKeys,
+                                acknowledgedUnreadKeys,
                                 description,
                                 onError: (error) => void handlePublishError(error),
                                 onSuccess,
@@ -268,6 +280,7 @@ const ProjectHeader = ({
                             onContentKeyChange={toggleContentKey}
                             reviewFailed={reviewFailed}
                             reviews={reviews}
+                            unreadSources={unreadSources}
                         />
                     </PublishPopover>
 
