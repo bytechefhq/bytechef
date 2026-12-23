@@ -34,6 +34,7 @@ import com.bytechef.automation.ai.mcp.tool.McpServerToolCallbacksFactory;
 import com.bytechef.automation.ai.mcp.tool.config.McpServerAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.ai.tool.AutomationWorkspaceScopedToolCallbackFactory;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.automation.assetfile.facade.AssetFileToolChangeGuard;
 import com.bytechef.automation.assetfile.tool.AssetFileToolCallbacksFactory;
 import com.bytechef.automation.assetfile.tool.config.AssetFileAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.configuration.facade.ProjectCategoryFacade;
@@ -176,7 +177,8 @@ public final class AiHubAgentFixtures {
             mock(ComponentRuleFacade.class), mock(ComponentDefinitionService.class),
             mock(ClusterElementDefinitionService.class), mock(Evaluator.class));
     public final AssetFileToolCallbacksFactory assetFileToolCallbacksFactory = new AssetFileToolCallbacksFactory(
-        mock(AssetFileFacade.class), null);
+        mock(AssetFileFacade.class), null,
+        new StaticListableBeanFactory().getBeanProvider(AssetFileToolChangeGuard.class));
     public final DataSyncToolCallbacksFactory dataSyncToolCallbacksFactory = new DataSyncToolCallbacksFactory(
         mock(ClusterElementDefinitionService.class), mock(ComponentDefinitionService.class),
         mock(DataSyncFacade.class), mock(TriggerScheduler.class));

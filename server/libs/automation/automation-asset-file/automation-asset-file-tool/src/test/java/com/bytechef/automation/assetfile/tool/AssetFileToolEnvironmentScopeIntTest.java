@@ -22,6 +22,7 @@ import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
 import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.automation.assetfile.facade.AssetFileToolChangeGuard;
 import com.bytechef.automation.assetfile.tool.ListAssetFilesToolCallback.AssetFileSummary;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.commons.util.JsonUtils;
@@ -40,6 +41,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -145,7 +147,8 @@ class AssetFileToolEnvironmentScopeIntTest extends AbstractAssetFileToolIntTest 
             Arguments.of(
                 "updateAssetFileContent",
                 (Function<AssetFileFacade, ToolCallback>) assetFileFacade -> new UpdateAssetFileContentToolCallback(
-                    assetFileFacade, null),
+                    assetFileFacade, null,
+                    new StaticListableBeanFactory().getBeanProvider(AssetFileToolChangeGuard.class)),
                 "{\"assetFileId\":%d,\"content\":\"overwritten\"}"),
             Arguments.of(
                 "cloneAssetFile",
