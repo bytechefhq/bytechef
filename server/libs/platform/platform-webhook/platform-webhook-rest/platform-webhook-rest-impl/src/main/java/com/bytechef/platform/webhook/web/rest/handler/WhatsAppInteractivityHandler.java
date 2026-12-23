@@ -21,8 +21,10 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -33,6 +35,8 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.Callable;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
@@ -54,15 +58,16 @@ public class WhatsAppInteractivityHandler {
 
     private static final String ALREADY_RESOLVED_TEXT = "ℹ️ This approval was already resolved.";
     private static final String EXPIRED_TEXT = "⌛ This approval expired before it was resolved.";
+    private static final String NOT_A_DECISION_TEXT =
+        "This request cannot be approved or discarded here. Open it on the page instead.";
     private static final String NO_LONGER_AVAILABLE_TEXT = "⚠️ This approval is no longer available.";
-    private static final String NOT_YET_SUSPENDED_TEXT = "Still preparing — try again in a moment.";
     private static final String REVIEWER_REQUIRED_TEXT =
         "This request needs an identified approver. It is still open under Approval Tasks in ByteChef.";
     private static final String WAITING_FOR_ANOTHER_STEP_TEXT =
         "This approval is still open, but the run is waiting for another step first. "
             + "Try again once that step is done.";
 
-    private static final Connection UNAVAILABLE = new Connection();
+    private static final VerifiedConnection UNAVAILABLE = VerifiedConnection.unverified();
 
     private final ApprovalResolutionLookup approvalResolutionLookup;
     private final ConnectionService connectionService;
@@ -141,49 +146,73 @@ public class WhatsAppInteractivityHandler {
             return Result.IGNORED;
         }
 
-        Map<String, Connection> connections = new HashMap<>();
+        Map<String, VerifiedConnection> verifiedConnections = new HashMap<>();
 
         for (ApprovalReply approvalReply : approvalReplies) {
             String tenantId = approvalReply.tenantId();
 
-            if (connections.containsKey(tenantId)) {
+            if (verifiedConnections.containsKey(tenantId)) {
                 continue;
             }
 
-            Connection connection = signature == null ? null : findVerifiedConnection(tenantId, rawBody, signature);
+            VerifiedConnection verifiedConnection =
+                signature == null ? null : findVerifiedConnection(tenantId, rawBody, signature);
 
-            if (connection == UNAVAILABLE) {
+            if (verifiedConnection == UNAVAILABLE) {
                 return Result.UNAVAILABLE;
             }
 
-            if (connection == null) {
+            if (verifiedConnection == null) {
                 log.warn("Rejected WhatsApp interactivity callback with an unverifiable signature");
 
                 return Result.UNAUTHORIZED;
             }
 
-            connections.put(tenantId, connection);
+            verifiedConnections.put(tenantId, verifiedConnection);
         }
 
         for (ApprovalReply approvalReply : approvalReplies) {
-            resolve(approvalReply, connections.get(approvalReply.tenantId()));
+            resolve(approvalReply, verifiedConnections.get(approvalReply.tenantId()));
         }
 
         return otherMessages ? Result.HANDLED_PARTIALLY : Result.HANDLED;
     }
 
-    private void resolve(ApprovalReply approvalReply, Connection connection) {
+    private void resolve(ApprovalReply approvalReply, VerifiedConnection verifiedConnection) {
         String resumeId = approvalReply.resumeId();
 
-        JobResumeOutcome outcome = TenantContext.callWithTenantId(
-            approvalReply.tenantId(),
-            () -> jobResumeFacade.resumeJob(
-                resumeId, Map.of("approved", approvalReply.approved()), approvalReply.userName()));
+        Responder responder = Responder.whatsApp(
+            Objects.requireNonNullElse(approvalReply.sender(), ""), approvalReply.userName(),
+            verifiedConnection.connectionIds());
+
+        JobResumeOutcome outcome;
+
+        try {
+            outcome = resumeInTenant(
+                approvalReply.tenantId(),
+                () -> jobResumeFacade.resumeJob(resumeId, Map.of("approved", approvalReply.approved()), responder));
+        } catch (ApprovalInputException approvalInputException) {
+            reply(verifiedConnection.connection(), approvalReply.sender(), NOT_A_DECISION_TEXT);
+
+            return;
+        }
 
         if (outcome != JobResumeOutcome.OK) {
             log.warn("WhatsApp in-place approval resolution returned {}", outcome);
 
-            reply(connection, approvalReply.sender(), toReplyText(resumeId, outcome));
+            reply(verifiedConnection.connection(), approvalReply.sender(), toReplyText(resumeId, outcome));
+        }
+    }
+
+    private static JobResumeOutcome resumeInTenant(String tenantId, Callable<JobResumeOutcome> resume) {
+        try {
+            return TenantContext.callWithTenantId(tenantId, resume);
+        } catch (RuntimeException runtimeException) {
+            if (runtimeException.getCause() instanceof ApprovalInputException approvalInputException) {
+                throw approvalInputException;
+            }
+
+            throw runtimeException;
         }
     }
 
@@ -220,8 +249,9 @@ public class WhatsAppInteractivityHandler {
                 case EXPIRED -> EXPIRED_TEXT;
                 case UNAVAILABLE -> NO_LONGER_AVAILABLE_TEXT;
             };
-            case NOT_YET_SUSPENDED -> NOT_YET_SUSPENDED_TEXT;
+            case NOT_YET_SUSPENDED -> JobResumeFacade.NOT_YET_SUSPENDED_TEXT;
             case REVIEWER_REQUIRED -> REVIEWER_REQUIRED_TEXT;
+            case NOT_ALLOWED -> JobResumeFacade.NOT_ALLOWED_TEXT;
             case INVALID_ID -> approvalResolutionLookup.isQueued(resumeId)
                 ? WAITING_FOR_ANOTHER_STEP_TEXT : NO_LONGER_AVAILABLE_TEXT;
             case OK, JOB_FAILED, STREAMING_NOT_ALLOWED -> NO_LONGER_AVAILABLE_TEXT;
@@ -282,10 +312,13 @@ public class WhatsAppInteractivityHandler {
         }
     }
 
-    private @Nullable Connection findVerifiedConnection(String tenantId, String rawBody, String signature) {
+    private @Nullable VerifiedConnection findVerifiedConnection(
+        String tenantId, String rawBody, String signature) {
+
         return TenantContext.callWithTenantId(tenantId, () -> {
             byte[] signatureBytes = signature.getBytes(StandardCharsets.UTF_8);
             boolean enumerationFailed = false;
+            List<Connection> connections = new ArrayList<>();
 
             for (PlatformType platformType : PlatformType.values()) {
                 try {
@@ -299,7 +332,7 @@ public class WhatsAppInteractivityHandler {
                             if (MessageDigest.isEqual(
                                 expected.getBytes(StandardCharsets.UTF_8), signatureBytes)) {
 
-                                return connection;
+                                connections.add(connection);
                             }
                         }
                     }
@@ -308,6 +341,10 @@ public class WhatsAppInteractivityHandler {
 
                     enumerationFailed = true;
                 }
+            }
+
+            if (!connections.isEmpty()) {
+                return VerifiedConnection.of(connections);
             }
 
             return enumerationFailed ? UNAVAILABLE : null;
