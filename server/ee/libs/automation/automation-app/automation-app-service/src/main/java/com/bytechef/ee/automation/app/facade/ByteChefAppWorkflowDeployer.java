@@ -49,8 +49,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -62,6 +65,8 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnEEVersion
 class ByteChefAppWorkflowDeployer {
+
+    private static final Logger log = LoggerFactory.getLogger(ByteChefAppWorkflowDeployer.class);
 
     private final AppService appService;
     private final AppVersionService appVersionService;
@@ -170,7 +175,12 @@ class ByteChefAppWorkflowDeployer {
         }
 
         reasons.addAll(getPublishedContentReasons(project, plannedWorkflowUuids, otherContents));
-        reasons.addAll(getDeploymentReasons(projectDeployments, getPublishedProjectWorkflows(project)));
+        ComponentConnectionFacade componentConnectionFacade = componentConnectionFacadeProvider.getObject();
+
+        reasons.addAll(
+            getDeploymentReasons(
+                projectDeployments, getPublishedProjectWorkflows(project),
+                componentConnectionFacade::getWorkflowComponentConnections));
 
         if (!reasons.isEmpty()) {
             return newDeploymentNeedsApproval(reasons, project, projectDeployments, neededWorkflowUuids);
@@ -189,13 +199,14 @@ class ByteChefAppWorkflowDeployer {
         return new WorkflowDeployment(Outcome.DEPLOYED, null, projectDeploymentId, true);
     }
 
-    boolean isPlanDeploymentOpen(
-        App app, @Nullable AppBuilderPlan appBuilderPlan, Set<String> plannedWorkflowUuids, boolean workflowPending) {
+    OpenPlanSteps getOpenPlanSteps(
+        App app, @Nullable AppBuilderPlan appBuilderPlan, Set<String> plannedWorkflowUuids,
+        Set<String> unlinkedWorkflowUuids, boolean workflowPending) {
 
         List<String> planReasons = getApprovalReasons(app, appBuilderPlan, Set.of());
 
         if (!planReasons.isEmpty()) {
-            return false;
+            return OpenPlanSteps.NONE;
         }
 
         Project project = projectService.getProject(app.getProjectId());
@@ -204,15 +215,17 @@ class ByteChefAppWorkflowDeployer {
         List<String> reasons = getApprovalReasons(app, appBuilderPlan, otherContents);
 
         if (!reasons.isEmpty()) {
-            return false;
+            return OpenPlanSteps.NONE;
         }
 
+        boolean publishNeeded = workflowPending ||
+            isPublishNeeded(project, getDefinitions(project, project.getLastProjectVersion()));
+
+        List<String> publishReasons = List.of();
         List<ProjectWorkflow> deployedProjectWorkflows;
 
-        if (workflowPending ||
-            isPublishNeeded(project, getDefinitions(project, project.getLastProjectVersion()))) {
-
-            reasons.addAll(getPublishReasons(project, plannedWorkflowUuids, otherContents));
+        if (publishNeeded) {
+            publishReasons = getPublishReasons(project, plannedWorkflowUuids, otherContents);
 
             deployedProjectWorkflows = projectWorkflowService.getProjectWorkflows(
                 project.getId(), project.getLastProjectVersion());
@@ -222,9 +235,16 @@ class ByteChefAppWorkflowDeployer {
             deployedProjectWorkflows = getPublishedProjectWorkflows(project);
         }
 
-        reasons.addAll(getDeploymentReasons(getDevelopmentProjectDeployments(project), deployedProjectWorkflows));
+        List<ProjectWorkflow> linkedProjectWorkflows = deployedProjectWorkflows.stream()
+            .filter(projectWorkflow -> !unlinkedWorkflowUuids.contains(projectWorkflow.getUuidAsString()))
+            .toList();
 
-        return reasons.isEmpty();
+        reasons.addAll(
+            getDeploymentReasons(
+                getDevelopmentProjectDeployments(project), linkedProjectWorkflows,
+                this::getKnownComponentConnections));
+
+        return new OpenPlanSteps(publishNeeded && publishReasons.isEmpty(), reasons.isEmpty());
     }
 
     static Set<String> getNeededWorkflowUuids(App app, Project project) {
@@ -331,7 +351,8 @@ class ByteChefAppWorkflowDeployer {
     }
 
     private List<String> getDeploymentReasons(
-        List<ProjectDeployment> projectDeployments, List<ProjectWorkflow> projectWorkflows) {
+        List<ProjectDeployment> projectDeployments, List<ProjectWorkflow> projectWorkflows,
+        Function<String, List<ComponentConnection>> componentConnectionsFunction) {
 
         List<String> reasons = new ArrayList<>();
 
@@ -339,7 +360,7 @@ class ByteChefAppWorkflowDeployer {
             reasons.add("the project already has a Development deployment");
         }
 
-        reasons.addAll(getOpenChoices(projectWorkflows));
+        reasons.addAll(getOpenChoices(projectWorkflows, componentConnectionsFunction));
 
         return reasons;
     }
@@ -365,8 +386,22 @@ class ByteChefAppWorkflowDeployer {
         return disabledWorkflowIds;
     }
 
-    private List<String> getOpenChoices(List<ProjectWorkflow> projectWorkflows) {
+    private List<ComponentConnection> getKnownComponentConnections(String workflowId) {
         ComponentConnectionFacade componentConnectionFacade = componentConnectionFacadeProvider.getObject();
+
+        try {
+            return componentConnectionFacade.getWorkflowComponentConnections(workflowId);
+        } catch (RuntimeException exception) {
+            log.warn("The connections of workflow {} cannot be determined", workflowId, exception);
+
+            return List.of();
+        }
+    }
+
+    private List<String> getOpenChoices(
+        List<ProjectWorkflow> projectWorkflows,
+        Function<String, List<ComponentConnection>> componentConnectionsFunction) {
+
         List<String> openChoices = new ArrayList<>();
 
         for (ProjectWorkflow projectWorkflow : projectWorkflows) {
@@ -375,7 +410,7 @@ class ByteChefAppWorkflowDeployer {
 
             String label = getLabel(projectWorkflow, workflow);
 
-            for (ComponentConnection componentConnection : componentConnectionFacade.getWorkflowComponentConnections(
+            for (ComponentConnection componentConnection : componentConnectionsFunction.apply(
                 projectWorkflow.getWorkflowId())) {
 
                 openChoices.add(
@@ -609,6 +644,11 @@ class ByteChefAppWorkflowDeployer {
     private static String toVersionText(@Nullable Integer publishedVersion) {
         return publishedVersion == null
             ? "set to the publishedVersion that publishProjectWithApps answers" : String.valueOf(publishedVersion);
+    }
+
+    record OpenPlanSteps(boolean publishOpen, boolean deploymentOpen) {
+
+        static final OpenPlanSteps NONE = new OpenPlanSteps(false, false);
     }
 
     record WorkflowDeployment(
