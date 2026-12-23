@@ -10,9 +10,35 @@ Tasks inbox section). Load-bearing pieces:
 - **Two primitives, disjoint jobs.** **Approval** is a decision: resume data carries a boolean `approved`, plus
   `comment` (valid on BOTH outcomes) and `approvedBy`. **AskUserQuestion** (`aiAgentUtils` `askUserQuestion` tool)
   is LLM clarification and resumes with `STREAMING_RESUME`. Typing in chat NEVER resolves an approval.
-  A question needs a run started from a chat (`STREAMED_EXECUTION` on the job). In any other run (schedule, webhook,
-  Slack, a called sub-agent) the tool does not suspend; it tells the model that nobody can answer. When a chat's
-  connection is gone before the question arrives, `SseStreamBridgeRegistry` resumes the run without an answer.
+  In a streamed chat (`STREAMED_EXECUTION` on the job) a question is asked in the chat and the tool's channels are
+  ignored. When a chat's connection is gone before the question arrives, `SseStreamBridgeRegistry` resumes the run
+  without an answer.
+  In any other run that can pause, the tool delivers over its own `APPROVAL_CHANNELS` children
+  (`AiAgentUtilsAskUserQuestionTool.askOverChannels`) with `requestKind: QUESTION`, and suspends once at least one
+  channel delivered. A channel whose `questionTriggerName` is set is used only in runs of that trigger; a schedule's
+  `questionChannel` (`AiAgentWorkflowUtils`, checked when the agent is published in
+  `AiAgentFacadeImpl.validateQuestionChannel`) is added that way. Slack (`SlackQuestionBlocks`, `signingSecret`),
+  Telegram (`TelegramQuestionKeyboard`, `webhookSecretToken`), Discord (`DiscordQuestionComponents`, public key) and
+  the Microsoft Teams Bot (`MicrosoftTeamsBotCards`) show supported fields in the message; anything they cannot show,
+  and every other channel, links to the hosted form. Editor runs, synchronous runs and subagents never use the channels.
+  A called agent (`WorkflowCallAiAgentTool`) runs synchronously when its caller is synchronous or an editor run that
+  cannot pause, so it does not ask. In a pausable test run it asks in the test chat. Otherwise its child job copies the caller's metadata (`SubflowChildJobLauncher`; `STREAMED_EXECUTION`
+  and `SYNC_EXECUTION` are not among `AGENT_LINK_KEYS`) and gets its own trigger name. So under a streamed chat or a
+  synchronous caller it uses no channels, and it cannot ask in the caller's chat either, because the chat's SSE
+  bridges are registered for the caller's job id only (`SseStreamBridgeRegistry`). Otherwise it uses
+  only channels on its own tool without a `questionTriggerName`: a schedule's `questionChannel` does not carry over.
+  With no channels, or when
+  every channel fails, the model is told so and the run does not suspend.
+  A question suspend sets `QUESTION_RESUME`, never `APPROVAL_RESUME` (read it with `JobSuspends.isAwaitingQuestion` and
+  `isSuspendedForQuestion`). An expired question does not fail the run: it resumes with no data and the agent gets
+  `NO_HUMAN_RESPONSE_TOOL_RESULT` (`JobResumeFacadeImpl.failIfApprovalExpired` returns early for it). An approval link
+  does not resolve a question, and a restart of a run that waits on one answers 409 (`JobApiController`).
+- **Ask and Wait is the third request.** `wait/v1/askAndWait` (`WaitAskAndWaitAction`) delivers with
+  `requestKind: FORM` and suspends with `QUESTION_RESUME` like a question. It fails without channels, when every
+  channel fails, or when Who Can Answer leaves nobody reachable. An expired one continues the run with
+  `answered: false`. `ApprovalChannelFunction.isAnswerRequest` covers QUESTION and FORM. A question or form never
+  carries `approved`: an `approved` press on one is refused ("This request cannot be approved or discarded here.
+  Open it on the page instead."), and question answers on an approval resolve to `INVALID_ID`.
 - **The approval step** is `approval/v1/requestApproval` (`RequestApprovalApprovalAction`) plus the same action
   as an agent TOOLS element (`RequestApprovalApprovalTool`, same component). Both take `APPROVAL_CHANNELS`
   children (`ApprovalComponentDefinition`). Expiry comes from `expiresIn`/`expiresInUnit` (HOURS/DAYS); blank means
@@ -70,7 +96,8 @@ Tasks inbox section). Load-bearing pieces:
   - A stop of an editor test run also stops the called workflows that still work and the other branches of a paused
     job.
   - `askUserQuestion` also asks when the test runs the non-streaming `aiAgent/v1/chat`. A deployed run of that action
-    has no event transport, so there the tool tells the model that nobody can answer.
+    has no event transport, so there the tool asks over its channels, or tells the model that nobody can answer when it
+    has none.
 - **The suspend is recorded when it happens.** `SuspendTaskCompletionHandler` writes the whole `Suspend`
   (`expiresAt` + continue parameters) to the suspended task execution's `suspend` metadata. It also copies
   `APPROVAL_RESUME`/`STREAMING_RESUME`/`SUBFLOW_RESUME` and `TASK_EXECUTION_RESUME_ID` onto the job. Read them only
@@ -91,13 +118,16 @@ Tasks inbox section). Load-bearing pieces:
   The anonymous `POST /approval/short-token` shortens a valid signed token for external callers.
 - **Channel fan-out is best-effort.** `deliverToChannels` tries every channel and fails the step only when every
   channel fails, and the step error lists each channel's root cause. `ClusterElementDefinitionServiceImpl.executeApprovalChannel`
-  counts deliveries in `bytechef_approval_request` and failures in `bytechef_approval_delivery_failure`.
+  counts deliveries in `bytechef_approval_request` and failures in `bytechef_approval_delivery_failure`; a delivery whose input
+  carries an answer request kind (QUESTION or FORM) counts in `bytechef_question_request` and `bytechef_question_delivery_failure` instead.
+  The shared loop is `ApprovalChannelDeliveryUtils`, which never lets a channel's own parameters set `requestKind`.
   `TokenRefreshAspect` refreshes only the connection of the failing component, and surfaces the HTTP error when it
   cannot refresh.
   The step passes server-owned parameters (`EXPIRES_AT` ISO-8601, `PUBLIC_URL`, `RESUME_ID`, `RESUME_URL`,
-  `SHORT_RESUME_ID`), which override the channel's own parameters. 15 elements: chat, Slack, Discord, Telegram,
-  Mattermost, Rocket.Chat, Gmail, Outlook 365, SMTP email, WhatsApp (Meta), Twilio SMS/WhatsApp, Infobip SMS/WhatsApp,
-  approval task.
+  `SHORT_RESUME_ID`, and with a Who Can Answer list `respondentPlaces` and `respondentsRestricted`), which override
+  the channel's own parameters. 17 elements: chat, Slack, Discord, Telegram, Mattermost, Rocket.Chat, Gmail,
+  Outlook 365, SMTP email, WhatsApp (Meta), Twilio SMS/WhatsApp, Infobip SMS/WhatsApp, approval task, Microsoft Teams
+  (link only, posted as the connection owner) and Microsoft Teams Bot.
   - The approval-task channel maps `EXPIRES_AT` to the row's `dueDate`.
   - Mattermost and Rocket.Chat escape characters that form markdown links.
   - **Chat** (`chat/chat`, on the chat component) sends an `__eventType: approval_request` data event
@@ -109,7 +139,7 @@ Tasks inbox section). Load-bearing pieces:
   has delivered. Both delivery loops (`RequestApprovalApprovalAction`, `ToolApprovalRequestUtils`) apply it.
   `AiAgentWorkflowUtils` adds one to every agent, so a chat-only agent called in a run without a chat can still be
   approved. An agent with a schedule gets the approval task without the flag, so each of its approvals is listed.
-- **In-place resolution (5 interactivity controllers** in `platform-webhook-rest-impl`, anonymous, permit-listed by
+- **In-place resolution (6 interactivity controllers** in `platform-webhook-rest-impl`, anonymous, permit-listed by
   `WebhookAuthorizeHttpRequestContributor`). The tenant always comes from the resume id, and each controller then
   verifies the callback against that tenant's connections:
   - Slack `/slack/interactivity`: `signingSecret` on the connection. The `X-Slack-Signature` HMAC is computed over the
@@ -124,6 +154,14 @@ Tasks inbox section). Load-bearing pieces:
   - Discord `/discord/interactivity`: Ed25519 check against `bytechef.webhook.discord.public-key`, and `PING` is
     answered with `PONG`.
   - Mattermost `/mattermost/interactivity`: unsigned, so no `approvedBy`.
+  - Microsoft Teams Bot `/microsoft-teams/interactivity` and the `/webhooks/{id}` of a Teams New Message trigger
+    (`WebhookTriggerController` hands card presses to `MicrosoftTeamsBotInteractivityHandler` first): the Bot
+    Framework JWT is checked by `platform-bot-framework` (`BotFrameworkTokenVerifier`, `BotFrameworkKeys`), and
+    outbound tokens (`BotFrameworkTokens`) go only to `BotFrameworkServiceUrls` hosts. Answered cards are
+    remembered per instance (10 minutes, 1000 cards).
+  - One Teams bot (App ID, case-insensitive) listens for one workflow or agent across all environments:
+    `MicrosoftTeamsBotGuard` refuses enabling or updating a second one (`TEAMS_BOT_IN_USE`). It does not see embedded
+    integrations, replaced credentials, or two Teams triggers in one workflow. Sending is not limited.
 
   On `GONE`, `ApprovalResolutionLookup.describe` words the reply by how the approval closed: `EXPIRED` (the job's
   `expiredJobResumeId` marker), `RESOLVED` (consumed id, or the run moved past it) or `UNAVAILABLE` (cancelled via the
@@ -138,6 +176,9 @@ Tasks inbox section). Load-bearing pieces:
   stored, so a chat card can load first. The client keeps asking on 409 and shows the form once the run pauses. A 404 is
   final. The job keeps only its last decided resume id, so an older decided approval also answers 409 while the run
   works.
+  A question or form queues the same way: an answer press on it keeps the message and tells the person it waits for
+  another step, and its page answers 409. A queued request with a Who Can Answer list checks the list of its own
+  suspended task before the 409, so the page answers 401 or 403 there as it does for the current request.
 - **Resume contract** (`JobResumeController` `/job/resume/{id}` → `JobResumeFacadeImpl`):
   - An approval resume requires a **signed** token, whatever `bytechef.approval.signed-token.required` is set to, and
     `approved` must be a JSON boolean. Otherwise the result is `INVALID_ID` → 400.
@@ -157,12 +198,27 @@ Tasks inbox section). Load-bearing pieces:
     (`JobSuspends.closeCancelledApproval`), `JobApprovalClosedEvent`. Falls back to `stopJob` when the run is not
     waiting on an approval.
   - Every resolution metric is `bytechef_approval_resolution{approved}`.
+- **Who Can Answer** (`respondents` on Request Approval, Ask and Wait, the gate and the question tool; suspend keys
+  `respondents` and `respondentConnectionIds`). Every in-place path builds a `Responder(place, id, displayName,
+  connectionIds)` and calls `checkResponder`, `resumeJob`, `resumeJobWithChoices`, `resumeJobWithAnswers` or
+  `fetchQuestionTextFields`; `ResponderAccessResolver` answers ALLOWED, REFUSED, UNREADABLE or UNRESTRICTED. A
+  refused responder gets `NOT_ALLOWED` and the request stays open. Slack, Telegram, WhatsApp and Teams Bot entries
+  match only when the press came through a connection the request was sent with; ByteChef and Discord entries do not
+  need one. Unsigned resume ids are refused for approvals and questions. The list never satisfies a component rule's
+  reviewer, and a rule's own approval has no list. The model can never set it: the tools take it only from
+  configuration, and `fromAi(` is refused. An absent `respondents` key means no list. A `null` or `[]` value fails
+  the step before anything is asked, and the editor drops a hand-written `[]` the next time the step is edited. The
+  Ask User Question tool with a list in a streamed chat asks nothing and tells the model the questions were not
+  delivered. An old link of the same step can open a later request of that step.
 - **Expired approvals FAIL the run, with the reason stored on the job error.** There are three paths:
   - A resume after expiry fails the run and answers `GONE` (410), `bytechef_approval_expired{source=resume}`.
   - The suspend timer → `JobResumeFacade.resumeExpiredJob` → `failExpiredApproval` (`source=timer`). Non-approval
     suspends are still resumed without data.
   - `ApprovalExpiryMonitor` (platform-coordinator, per tenant, every 15 min over `getStaleJobs(STOPPED, now)`):
-    `source=sweep`, plus the `bytechef_approval_pending` gauge.
+    `source=sweep`, plus the `bytechef_approval_pending` gauge. For a run waiting on a question the sweep does not
+    fail it: `sweepQuestion` calls `resumeExpiredJob` so the run continues without an answer. The suspend timer does
+    the same at the expiry (`OneTimeSchedulerJob`), so the sweep is a backstop and a missed timer can delay the
+    continuation by up to one sweep, 15 minutes.
 
   Every path fails through `JobSuspends.failExpiredApproval`, which spends the resume id and records it as
   `expiredJobResumeId`; the resume and timer paths also fail the suspended task execution. All paths that fail or
@@ -194,7 +250,22 @@ Tasks inbox section). Load-bearing pieces:
 - **The hosted form** is the SPA route `/resume/{token}`, which loads `/api/platform/internal/approval-form/{id}`
   (permit-all). In multi-tenant mode `MultiTenantInternalFilter` passes that path through without a session, and
   `ApprovalFormFacadeImpl` takes the tenant from the signed token. It returns a form only while the job is STOPPED on
-  that exact resume id. Load failures are 500.
+  that exact resume id. Load failures are 500. A restricted request is served only to a signed-in session (401 without
+  one, 403 when the account is not listed) and is answered by `POST .../approval-form/{id}/responses`
+  (`resumeRestrictedJob`, CSRF token needed): 204, 400, 401, 403 (`NOT_ALLOWED` or `REVIEWER_REQUIRED`, request stays
+  open), 409, 410, 422. The session tenant must match the token's, so `MultiTenantInternalFilter` runs that path as
+  the session tenant when there is one. Form login, remember-me and OAuth2 or OIDC sessions (social login, OIDC SSO)
+  are accepted; an EE SAML session is not, because its principal name is the NameID and not the login, so a person
+  signed in only through SAML gets 401 on a restricted request.
+- **Distributed EE limits.** execution-app has no session login, so a restricted request always answers 401 there,
+  and the remote `resumeRestrictedJob` throws `UnsupportedOperationException`. configuration-app's remote
+  `UserService` cannot `fetchUserByLogin`, so `decideApprovalTask` cannot decide an approval that has a list.
+  Requests without a list are unaffected; in-place channels work.
+- **A ByteChef entry of Who Can Answer is an account's email.** `ApprovalFormApiController` (the hosted form) and
+  `ApprovalTaskFacadeImpl.decideApprovalTask` look up the account behind the session's login and compare its email with
+  the list, ignoring case. The login is only the recorded name (`approvedBy`/`answeredBy`). An account that is missing,
+  deactivated or without an email matches no entry. An email change (`POST /api/account`) is not confirmed today, so an
+  address without an account can be taken by any user of the tenant: list only addresses that have an account.
 - **SSE.** `SseStreamBridgeRegistry` keys open streams by **(tenantId, jobId)**, because job ids are unique only
   within a tenant, and routes each event by the tenant in its metadata. `SseEmitterStreamBridge` maps `__eventType`
   payloads to named events. On COMPLETED, `SseStreamApplicationEventListener` sends a named `result` event (taken from
@@ -247,6 +318,8 @@ Tasks inbox section). Load-bearing pieces:
   - `ApprovalResolutionContext` is provided by the CE Chats page (`ChatRuntimeProvider`), which streams the
     continuation, and by the AI Hub (`AiHubRuntimeProvider`), whose workflow chats decide through
     `decideAiHubWorkflowChatApproval` (see `docs/agents/ai-hub.md`). Other surfaces use the resume mutation.
+    The answer of a form goes the same way without `approved` (`answerHandler` of `ApprovalForm`), and the AI Hub
+    history keeps it as `answered`.
   - The `@bytechef/chat` SDK has its own `ApprovalCard` plus a `drainSseResponse` continuation.
   - A 410 reads as "expired or already resolved".
 - **Config** (declared in `ApplicationProperties`; defaults from `application-bytechef.yml`):
@@ -264,8 +337,9 @@ Tasks inbox section). Load-bearing pieces:
   | `bytechef.automation.approval-task.reconciliation.enabled` | `true` |
   | `bytechef.workflow.execution.agent.max-subflow-depth` | `10` |
 
-- **Only approval-scoped sweeps exist.** There is no orphaned-job recovery, no worker heartbeat, no per-run timeout
-  and no retention monitor. A run that never resolves its approval ends only through expiry or stop.
+- **Only approval and question sweeps exist.** There is no orphaned-job recovery, no worker heartbeat, no per-run
+  timeout and no retention monitor. A run that never resolves its approval ends only through expiry or stop; a run
+  that waits on a question continues when the question expires, or ends through stop.
 
 ## AI-agent approval gate
 
@@ -321,7 +395,7 @@ Tasks inbox section). Load-bearing pieces:
   - no `requestApproval` under a gate (it already raises its own approval);
   - no gate under a gate;
   - no `askUserQuestionTool` under a gate, because the approved call runs when the approval resolves, outside the
-    streamed turn whose `SseTransport` would show its questions;
+    turn its questions are asked in;
   - no gate and no `requestApproval` under a **subagent**, because the sentinel would be lost in the subagent's own
     ChatClient and the suspend orphaned.
 - **Chat-only gate warning.** `validateChatOnlyApprovalChannels` also warns, attributed to the gate node, when a
