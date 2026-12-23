@@ -28,6 +28,7 @@ export interface UseTestRunInteractionsPropsI {
     closeStream: () => void;
     getResumeRequest?: (jobId: string, payload: Record<string, unknown>) => {init: RequestInit; url: string};
     onPaused: () => void;
+    onPausedChange?: (paused: boolean) => void;
     onResumed: () => void;
     placeAssistantContent: (content: ThreadMessageLike['content']) => void;
     removeLastAssistantMessage: () => void;
@@ -227,6 +228,8 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
                 if (isSuspendedEvent(data)) {
                     activeRunRef.current = null;
                     pausedJobIdRef.current = data.jobId;
+
+                    propsRef.current.onPausedChange?.(true);
                 }
 
                 propsRef.current.onPaused();
@@ -288,6 +291,8 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
 
             if (status === 410) {
                 pausedJobIdRef.current = null;
+
+                propsRef.current.onPausedChange?.(false);
             }
 
             const {approval, jobId} = pendingResume;
@@ -335,6 +340,8 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
         pausedJobIdRef.current = null;
         pendingResumeRef.current = null;
 
+        propsRef.current.onPausedChange?.(false);
+
         const {approval} = pendingResume;
 
         if (approval) {
@@ -378,6 +385,8 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
         pausedJobIdRef.current = null;
         pendingQuestionJobIdRef.current = null;
         pendingResumeRef.current = null;
+
+        propsRef.current.onPausedChange?.(false);
 
         if (jobIdsRef.current.size > 0) {
             updateJobIds(new Map());

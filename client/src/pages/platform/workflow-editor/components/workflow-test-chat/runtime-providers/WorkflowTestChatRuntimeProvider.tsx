@@ -70,9 +70,11 @@ export function WorkflowTestChatRuntimeProvider({
     const awaitingStreamEventRef = useRef(false);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
-    const {setWorkflowIsRunning} = useWorkflowEditorStore(
+    const {setWorkflowIsRunning, setWorkflowTestExecution, setWorkflowTestIsPaused} = useWorkflowEditorStore(
         useShallow((state) => ({
             setWorkflowIsRunning: state.setWorkflowIsRunning,
+            setWorkflowTestExecution: state.setWorkflowTestExecution,
+            setWorkflowTestIsPaused: state.setWorkflowTestIsPaused,
         }))
     );
     const workflow = useWorkflowDataStore((state) => state.workflow!);
@@ -120,6 +122,13 @@ export function WorkflowTestChatRuntimeProvider({
             persistJobId(null);
             setIsRunning(false);
             setWorkflowIsRunning(false);
+        },
+        onPausedChange: (paused) => {
+            setWorkflowTestIsPaused(paused);
+
+            if (paused) {
+                setWorkflowTestExecution(undefined);
+            }
         },
         onResumed: () => {
             awaitingStreamEventRef.current = true;
