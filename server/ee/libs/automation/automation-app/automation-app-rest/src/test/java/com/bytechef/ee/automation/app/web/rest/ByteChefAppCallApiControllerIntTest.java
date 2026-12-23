@@ -1130,7 +1130,7 @@ class ByteChefAppCallApiControllerIntTest {
         doThrow(new AccessDeniedException("Access Denied")).when(byteChefAppPreviewReportFacade)
             .report(anyLong(), any());
 
-        for (Object appInstanceId : List.of(APP_INSTANCE_ID, 99L, "abc")) {
+        for (Object appInstanceId : List.of(APP_INSTANCE_ID, "abc")) {
             report(appInstanceId, REPORT_BODY)
                 .andExpect(status().isForbidden())
                 .andExpect(header().string("Cache-Control", "no-store"))
@@ -1138,6 +1138,19 @@ class ByteChefAppCallApiControllerIntTest {
                 .andExpect(jsonPath("$.errorCode").value("ACCESS_DENIED"))
                 .andExpect(jsonPath("$.detail").value("Access denied"));
         }
+    }
+
+    @Test
+    void testReportForAnUnknownInstanceIs404() throws Exception {
+        doThrow(new ConfigurationException("App instance 99 not found", AppErrorType.APP_INSTANCE_NOT_FOUND))
+            .when(byteChefAppPreviewReportFacade)
+            .report(eq(99L), any());
+
+        report(99L, REPORT_BODY)
+            .andExpect(status().isNotFound())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.errorCode").value("APP_INSTANCE_NOT_FOUND"));
     }
 
     static Stream<Arguments> appErrors() {
