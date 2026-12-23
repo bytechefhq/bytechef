@@ -2,6 +2,7 @@ import {FieldType, PRODUCTION_ENVIRONMENT, toEnvironmentName} from '@/shared/con
 import {ApprovalForm} from '@/shared/middleware/platform/workflow/execution';
 import {useResumeJobMutation} from '@/shared/mutations/platform/resumeJobs.mutations';
 import {useGetApprovalFormQuery} from '@/shared/queries/platform/approvalForms.queries';
+import {encodeApprovalFiles, omitApprovalFiles} from '@/shared/util/approval-form-files';
 import {useEffect, useMemo, useState} from 'react';
 import {useForm} from 'react-hook-form';
 
@@ -57,6 +58,8 @@ interface UseApprovalFormOptionsI {
 
 export default function useApprovalForm(id: string | undefined, options?: UseApprovalFormOptionsI) {
     const [approved, setApproved] = useState<boolean | null>(null);
+    const [encodingFiles, setEncodingFiles] = useState(false);
+    const [fileError, setFileError] = useState<string | null>(null);
     const [overrideError, setOverrideError] = useState<string | null>(null);
     const [overrideSubmitted, setOverrideSubmitted] = useState(false);
     const [overrideSubmitting, setOverrideSubmitting] = useState(false);
@@ -97,7 +100,22 @@ export default function useApprovalForm(id: string | undefined, options?: UseApp
             return;
         }
 
-        const submittedValues = toSubmittedValues(definition?.inputs, values);
+        const formValues = toSubmittedValues(definition?.inputs, values);
+
+        let submittedValues: Record<string, unknown>;
+
+        setFileError(null);
+        setEncodingFiles(true);
+
+        try {
+            submittedValues = approveValue ? await encodeApprovalFiles(formValues) : omitApprovalFiles(formValues);
+        } catch (encodeError) {
+            setFileError(encodeError instanceof Error ? encodeError.message : 'Failed to read the file.');
+
+            return;
+        } finally {
+            setEncodingFiles(false);
+        }
 
         if (options?.submitOverride) {
             setOverrideSubmitting(true);
@@ -159,9 +177,10 @@ export default function useApprovalForm(id: string | undefined, options?: UseApp
         form,
         handleSubmit,
         loading,
-        submitError: options?.submitOverride ? overrideError : (resumeJobMutation.error?.message ?? null),
+        submitError:
+            fileError ?? (options?.submitOverride ? overrideError : (resumeJobMutation.error?.message ?? null)),
         submitted: options?.submitOverride ? overrideSubmitted : resumeJobMutation.isSuccess,
-        submitting: options?.submitOverride ? overrideSubmitting : resumeJobMutation.isPending,
+        submitting: encodingFiles || (options?.submitOverride ? overrideSubmitting : resumeJobMutation.isPending),
         uiDefinition,
     };
 }
