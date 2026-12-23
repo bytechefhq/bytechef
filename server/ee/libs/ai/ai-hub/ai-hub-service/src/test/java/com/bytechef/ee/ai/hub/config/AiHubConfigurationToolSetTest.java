@@ -238,9 +238,9 @@ class AiHubConfigurationToolSetTest {
 
         assertThat(appsPrompt).contains(
             "the App Portal never shows an app in Development. To open it to other people, a person promotes the " +
-                "project's deployment to Staging or Production, confirms there what the app needs, switches on the " +
-                "app and the deployment, and on the app's page switches the app to Active and turns on Show in App " +
-                "Portal.");
+                "project's deployment to Staging or Production, promotes separately the data tables that no workflow " +
+                "uses, confirms there what the app needs, switches on the app and the deployment, and on the app's " +
+                "page switches the app to Active and turns on Show in App Portal.");
     }
 
     @Test
