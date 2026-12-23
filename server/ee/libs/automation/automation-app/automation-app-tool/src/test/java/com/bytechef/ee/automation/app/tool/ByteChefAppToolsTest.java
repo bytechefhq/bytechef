@@ -908,7 +908,7 @@ class ByteChefAppToolsTest {
             APP_ID, 9, PROJECT_ID, "Requests",
             new ByteChefAppPlanDTO("Requests", null, PROJECT_ID, null, null, null), PLAN_SHA_256, List.of(), List.of(),
             List.of(),
-            List.of(), true, null, false,
+            List.of(), true, null, false, false,
             null);
     }
 

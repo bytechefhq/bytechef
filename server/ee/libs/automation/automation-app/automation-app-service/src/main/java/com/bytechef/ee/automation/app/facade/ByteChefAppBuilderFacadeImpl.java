@@ -894,12 +894,20 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             app, project, new WorkflowNeed(UUID.fromString(project.getUuid()), workflowUuid, null, null));
     }
 
+    private boolean hasEarlierAcceptedSource(App app) {
+        Optional<String> previousSha256 = appService.fetchPreviousAcceptedSourceHash(app.getId());
+
+        return previousSha256.isPresent();
+    }
+
     private ByteChefAppBuilderStateDTO toState(App app, @Nullable AppBuilderPlan appBuilderPlan) {
         AppInstance preview = getPreview(app.getId());
         ByteChefAppCurrentPlan currentPlan = getCurrentPlan(app, appBuilderPlan);
 
         AppNeeds acceptedNeeds = currentPlan.acceptedNeeds();
         Set<String> pendingWorkflowKeys = currentPlan.pendingWorkflowKeys();
+        boolean draftAccepted = byteChefAppDraftFiles.isAccepted(app);
+        boolean sourceUndoable = draftAccepted && hasEarlierAcceptedSource(app);
         Boolean workflowsDeployed = null;
 
         if (currentPlan.hasNewWorkflows()) {
@@ -911,8 +919,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             app.getId(), preview.getId(), app.getProjectId(), app.getName(), currentPlan.plan(),
             currentPlan.sha256(), List.copyOf(pendingWorkflowKeys), getNeededTables(acceptedNeeds),
             getNeededWorkflows(app, preview, acceptedNeeds),
-            getMissingNeeds(app, preview, acceptedNeeds), byteChefAppDraftFiles.isAccepted(app),
-            app.getAcceptedSourceHash(), app.isSourceUnread(), workflowsDeployed);
+            getMissingNeeds(app, preview, acceptedNeeds), draftAccepted,
+            app.getAcceptedSourceHash(), app.isSourceUnread(), sourceUndoable, workflowsDeployed);
     }
 
     private static ByteChefAppSummaryDTO toSummary(App app, @Nullable AppBuilderPlan appBuilderPlan) {
