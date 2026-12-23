@@ -679,7 +679,7 @@ describe('AiAgentTestRuntimeProvider', () => {
                 'Failed to submit your decision (HTTP 403). Please try again.',
             ],
             [403, undefined, 'Failed to submit your decision (HTTP 403). Please try again.'],
-            [410, undefined, 'This test run expired. Send the message again.'],
+            [410, undefined, 'This test run has ended or expired. Send the message again.'],
             [500, undefined, 'Failed to submit your decision (HTTP 500). Please try again.'],
         ])('shows a refused decision with status %s and body %j on the card only', async (...refusal) => {
             const [status, problemDetail, errorMessage] = refusal;
@@ -706,7 +706,7 @@ describe('AiAgentTestRuntimeProvider', () => {
 
             expect(screen.getAllByTestId('assistant')).toHaveLength(3);
             expect(screen.getAllByTestId('assistant')[2]).toHaveTextContent(
-                'This test run expired. Send the message again.'
+                'This test run has ended or expired. Send the message again.'
             );
             expect(getErrors()).toEqual([]);
         });

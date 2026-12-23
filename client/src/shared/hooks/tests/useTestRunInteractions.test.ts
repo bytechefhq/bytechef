@@ -315,7 +315,7 @@ describe('useTestRunInteractions', () => {
         });
 
         it.each([
-            [410, undefined, 'This test run expired. Send the message again.'],
+            [410, undefined, 'This test run has ended or expired. Send the message again.'],
             [403, 'TEST_RUN_OWNER_REQUIRED', 'Only the person who started this test run can answer it.'],
             [403, 'ACCESS_DENIED', 'Failed to submit your decision (HTTP 403). Please try again.'],
             [403, undefined, 'Failed to submit your decision (HTTP 403). Please try again.'],
@@ -577,7 +577,7 @@ describe('useTestRunInteractions', () => {
             expect(consumed).toBe(true);
             expect(messages).toHaveLength(3);
             expect(messages[2]).toEqual({
-                content: 'This test run expired. Send the message again.',
+                content: 'This test run has ended or expired. Send the message again.',
                 role: 'assistant',
             });
             expect(result.current.answerQuestion('Blue')).toBe(false);
