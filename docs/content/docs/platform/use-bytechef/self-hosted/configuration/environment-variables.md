@@ -229,7 +229,7 @@ effort, so the model picker offers `OFF` only where it works. Users can pick ano
 | `BYTECHEF_APPROVAL_SIGNED_TOKEN_CLOCK_SKEW` | Tolerance added to a link's expiry when it is checked, for clocks that differ between apps (ISO-8601 duration) | `PT60S` |
 | `BYTECHEF_WORKFLOW_EXECUTION_APPROVAL_EXPIRY_ENABLED` | Enable the sweep that fails a run shortly after its pending approval expires | `true` |
 | `BYTECHEF_AUTOMATION_APPROVAL_TASK_RECONCILIATION_ENABLED` | Mark an open Approval Tasks entry as expired when its approval expires, instead of leaving it open with a dead link | `true` |
-| `BYTECHEF_WEBHOOK_DISCORD_PUBLIC_KEY` | Public key of the Discord app whose Interactions Endpoint URL is `<public-url>/discord/interactivity`. It verifies the signature of the Approve and Discard button callbacks; set the same key on the Discord connection | - |
+| `BYTECHEF_WEBHOOK_DISCORD_PUBLIC_KEY` | Public key of the Discord app whose Interactions Endpoint URL is `<public-url>/discord/interactivity`. It verifies the signature of the button presses and answers sent from Discord messages; set the same key on the Discord connection | - |
 | `BYTECHEF_WEBHOOK_WHATSAPP_VERIFY_TOKEN` | Token that Meta sends back when it verifies the WhatsApp interactivity webhook at `<public-url>/whatsapp/interactivity`. Without it, the verification request is refused | - |
 
 ## Asset File Configuration
