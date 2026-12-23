@@ -203,6 +203,29 @@ class ApprovalExpiryMonitorIntTest {
     }
 
     @Test
+    void testTaskExecutionFinishedDuringTheSweepKeepsItsResult() {
+        long jobId = saveApprovalJob(hoursFromNow(-1));
+
+        doAnswer(invocation -> {
+            TaskExecution taskExecution = getSuspendedTaskExecution(getJob(jobId));
+
+            taskExecution.setStatus(TaskExecution.Status.COMPLETED);
+
+            taskExecutionRepository.save(taskExecution);
+
+            return invocation.callRealMethod();
+        }).when(jobService)
+            .update(any());
+
+        approvalExpiryMonitor.sweepExpiredApprovals();
+
+        TaskExecution taskExecution = getSuspendedTaskExecution(getJob(jobId));
+
+        assertThat(taskExecution.getStatus()).isEqualTo(TaskExecution.Status.COMPLETED);
+        assertThat(taskExecution.getError()).isNull();
+    }
+
+    @Test
     void testMissingSuspendedTaskExecutionFailsTheJobAsOrphaned() {
         long jobId = saveApprovalJob(hoursFromNow(1));
 
@@ -226,7 +249,7 @@ class ApprovalExpiryMonitorIntTest {
             .isEqualTo("The suspended task execution of the pending approval no longer exists");
         assertThat(applicationEvents.stream(JobStatusApplicationEvent.class)).hasSize(1);
 
-        verify(taskExecutionService, never()).update(any());
+        verify(taskExecutionService, never()).failIfUnfinished(anyLong(), any());
     }
 
     @Test

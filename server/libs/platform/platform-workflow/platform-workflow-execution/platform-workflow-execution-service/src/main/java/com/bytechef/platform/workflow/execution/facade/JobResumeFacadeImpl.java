@@ -506,7 +506,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
         jobService.update(job);
 
-        failSuspendedTaskExecution(job, now);
+        failSuspendedTaskExecution(job);
 
         taskStateFacade.delete(jobResumeId);
 
@@ -520,7 +520,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         log.warn("Failed job {}: {}", jobId, executionError.getMessage());
     }
 
-    private void failSuspendedTaskExecution(Job job, Instant now) {
+    private void failSuspendedTaskExecution(Job job) {
         Long taskExecutionResumeId = MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID);
 
         if (taskExecutionResumeId == null) {
@@ -533,19 +533,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
             return;
         }
 
-        TaskExecution taskExecution = taskExecutionOptional.get();
-
-        TaskExecution.Status status = taskExecution.getStatus();
-
-        if (status != null && status.isTerminated()) {
-            return;
-        }
-
-        taskExecution.setEndDate(now);
-        taskExecution.setError(job.getError());
-        taskExecution.setStatus(TaskExecution.Status.FAILED);
-
-        taskExecutionService.update(taskExecution);
+        taskExecutionService.failIfUnfinished(taskExecutionResumeId, Objects.requireNonNull(job.getError()));
     }
 
     private @Nullable Instant fetchSuspendExpiresAt(Job job) {

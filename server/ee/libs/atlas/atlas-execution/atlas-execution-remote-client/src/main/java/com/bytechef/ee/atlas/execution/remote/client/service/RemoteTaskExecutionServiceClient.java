@@ -10,6 +10,7 @@ package com.bytechef.ee.atlas.execution.remote.client.service;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.ee.remote.client.LoadBalancedRestClient;
+import com.bytechef.error.ExecutionError;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,18 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
             null, Boolean.class);
 
         return Boolean.TRUE.equals(completed);
+    }
+
+    @Override
+    public boolean failIfUnfinished(long id, ExecutionError error) {
+        Boolean failed = loadBalancedRestClient.put(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(TASK_EXECUTION_SERVICE + "/fail-if-unfinished/{id}")
+                .build(id),
+            error, Boolean.class);
+
+        return Boolean.TRUE.equals(failed);
     }
 
     @Override
@@ -237,5 +250,15 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
     @Override
     public TaskExecution update(long id, Consumer<TaskExecution> taskExecutionModifier) {
         throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void updateProgress(long id, int progress) {
+        loadBalancedRestClient.put(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(TASK_EXECUTION_SERVICE + "/update-progress/{id}")
+                .build(id),
+            progress);
     }
 }
