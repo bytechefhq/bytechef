@@ -1666,7 +1666,16 @@ class ByteChefAppSourceFacadeIntTest {
     }
 
     private boolean isLockWaitedFor() {
-        Integer count = jdbcTemplate.queryForObject("SELECT count(*) FROM pg_locks WHERE NOT granted", Integer.class);
+        Integer count = jdbcTemplate.queryForObject(
+            """
+                SELECT count(*) FROM pg_locks waiting WHERE NOT waiting.granted AND (
+                    (waiting.locktype = 'advisory'
+                        AND waiting.classid::bigint = hashtext('app_source_asset_file')::bigint & 4294967295)
+                    OR EXISTS (
+                        SELECT 1 FROM pg_locks held WHERE held.pid = waiting.pid
+                            AND held.relation IN ('app'::regclass, 'asset_file'::regclass)))
+                """,
+            Integer.class);
 
         return Objects.requireNonNull(count) > 0;
     }
