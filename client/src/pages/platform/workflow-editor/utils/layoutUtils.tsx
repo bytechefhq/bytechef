@@ -43,7 +43,11 @@ import {Edge, Node} from '@xyflow/react';
 import {ComponentIcon, PlayIcon} from 'lucide-react';
 import InlineSVG from 'react-inlinesvg';
 
-import {calculateNodeWidth, getHandlePosition} from '../../cluster-element-editor/utils/clusterElementsUtils';
+import {
+    calculateNodeWidth,
+    calculateParentNodeWidth,
+    getHandlePosition,
+} from '../../cluster-element-editor/utils/clusterElementsUtils';
 import {getConditionBranchSide} from './createConditionEdges';
 import {getForkJoinBranchSide} from './createForkJoinEdges';
 import {getOnErrorBranchSide} from './createOnErrorEdges';
@@ -416,7 +420,8 @@ export const getClusterElementsLayoutElements = ({
 
         const parentTypesCount = (children[0].data.parentClusterRootElementsTypeCount as number) || 1;
         const parentWidth =
-            calculateNodeWidth(parentTypesCount, children[0].data.clusterElementType as string) || ROOT_CLUSTER_WIDTH;
+            calculateParentNodeWidth(parentTypesCount, children[0].data.clusterElementType as string) ||
+            ROOT_CLUSTER_WIDTH;
         const parentCenterX = parentWidth / 2;
 
         const typeGroups = new Map<string, Node[]>();
