@@ -21,10 +21,14 @@ service ConnectionLifecycleFacadeRemoteService {
 
 service JobResumeFacadeRemoteService {
   rpc CancelSuspendedJob(bytechef.atlas.execution.remote.v1.IdRequest) returns (bytechef.atlas.execution.remote.v1.BoolResponse);
-  rpc IsApprovalResumeId(ResumeJobRequest) returns (bytechef.atlas.execution.remote.v1.BoolResponse);
+  rpc CheckResponder(ResponderRequest) returns (ResumeJobResponse);
+  rpc FetchQuestionTextFields(ResponderRequest) returns (QuestionTextFieldsResponse);
+  rpc IsHumanResponseResumeId(ResumeJobRequest) returns (bytechef.atlas.execution.remote.v1.BoolResponse);
   rpc ResumeApproval(ResumeJobRequest) returns (ResumeJobResponse);
   rpc ResumeExpiredJob(ResumeJobRequest) returns (ResumeJobResponse);
   rpc ResumeJob(ResumeJobRequest) returns (ResumeJobResponse);
+  rpc ResumeJobWithAnswers(ResumeJobWithAnswersRequest) returns (ResumeJobResponse);
+  rpc ResumeJobWithChoices(ResumeJobWithChoicesRequest) returns (ResumeJobResponse);
   rpc ResumeJobStreaming(stream ResumeJobStreamingRequest) returns (stream ResumeJobStreamingResponse);
 }
 
@@ -86,10 +90,51 @@ message ConnectionRefreshRequest {
   optional string tenant_id = 3;
 }
 
+message RemoteResponder {
+  string place = 1;
+  string id = 2;
+  optional string display_name = 3;
+  repeated int64 connection_ids = 4;
+}
+
+message ResponderRequest {
+  string id = 1;
+  RemoteResponder responder = 2;
+}
+
+message RemoteQuestionTextField {
+  int32 index = 1;
+  string label = 2;
+}
+
+message QuestionTextFieldsResponse {
+  string outcome = 1;
+  repeated RemoteQuestionTextField text_fields = 2;
+}
+
 message ResumeJobRequest {
+  reserved 3;
+
   string id = 1;
   bytes data = 2;
-  optional string approved_by = 3;
+  optional RemoteResponder responder = 4;
+}
+
+message RemoteChoices {
+  repeated int32 indexes = 1;
+}
+
+message ResumeJobWithAnswersRequest {
+  string id = 1;
+  map<int32, RemoteChoices> choices = 2;
+  map<int32, string> texts = 3;
+  RemoteResponder responder = 4;
+}
+
+message ResumeJobWithChoicesRequest {
+  string id = 1;
+  map<int32, RemoteChoices> choices = 2;
+  RemoteResponder responder = 3;
 }
 
 message ResumeJobResponse {

@@ -20,9 +20,14 @@ import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
 import com.bytechef.ee.remote.grpc.InProcessGrpc;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.QuestionTextField;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.QuestionTextFields;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterEach;
@@ -38,6 +43,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class RemoteJobResumeFacadeClientTest {
 
+    private static final Responder ADMIN = Responder.byteChef("admin@example.com", null);
+    private static final Responder ANA = Responder.slack("U1", "@ana", Set.of(10L));
     private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder()
         .build();
 
@@ -65,14 +72,66 @@ class RemoteJobResumeFacadeClientTest {
     }
 
     @Test
-    void testCancelSuspendedJobAndIsApprovalResumeId() {
+    void testCancelSuspendedJobAndIsHumanResponseResumeId() {
         when(jobResumeFacade.cancelSuspendedJob(1L)).thenReturn(true);
-        when(jobResumeFacade.isApprovalResumeId("resume-id")).thenReturn(true);
+        when(jobResumeFacade.isHumanResponseResumeId("resume-id")).thenReturn(true);
 
         assertThat(remoteJobResumeFacadeClient.cancelSuspendedJob(1L)).isTrue();
         assertThat(remoteJobResumeFacadeClient.cancelSuspendedJob(2L)).isFalse();
-        assertThat(remoteJobResumeFacadeClient.isApprovalResumeId("resume-id")).isTrue();
-        assertThat(remoteJobResumeFacadeClient.isApprovalResumeId("other-id")).isFalse();
+        assertThat(remoteJobResumeFacadeClient.isHumanResponseResumeId("resume-id")).isTrue();
+        assertThat(remoteJobResumeFacadeClient.isHumanResponseResumeId("other-id")).isFalse();
+    }
+
+    @Test
+    void testCheckResponderSendsTheTokenAndTheResponder() {
+        when(jobResumeFacade.checkResponder("token", ANA)).thenReturn(JobResumeOutcome.NOT_ALLOWED);
+
+        assertThat(remoteJobResumeFacadeClient.checkResponder("token", ANA)).isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+    }
+
+    @Test
+    void testFetchQuestionTextFieldsReadsTheTextFields() {
+        QuestionTextFields questionTextFields = new QuestionTextFields(
+            JobResumeOutcome.OK, List.of(new QuestionTextField(2, "Note"), new QuestionTextField(0, "Plan")));
+
+        when(jobResumeFacade.fetchQuestionTextFields("token", ANA)).thenReturn(questionTextFields);
+
+        assertThat(remoteJobResumeFacadeClient.fetchQuestionTextFields("token", ANA)).isEqualTo(questionTextFields);
+    }
+
+    @Test
+    void testResumeJobSendsTheDecisionAndTheResponder() {
+        when(jobResumeFacade.resumeJob("token", Map.of("approved", true), ADMIN)).thenReturn(JobResumeOutcome.OK);
+        when(jobResumeFacade.resumeJob("token", Map.of("approved", true), ANA))
+            .thenReturn(JobResumeOutcome.NOT_ALLOWED);
+        when(jobResumeFacade.resumeJob("token", Map.of("approved", true))).thenReturn(JobResumeOutcome.GONE);
+
+        assertThat(remoteJobResumeFacadeClient.resumeJob("token", Map.of("approved", true), ADMIN))
+            .isEqualTo(JobResumeOutcome.OK);
+        assertThat(remoteJobResumeFacadeClient.resumeJob("token", Map.of("approved", true), ANA))
+            .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+        assertThat(remoteJobResumeFacadeClient.resumeJob("token", Map.of("approved", true)))
+            .isEqualTo(JobResumeOutcome.GONE);
+    }
+
+    @Test
+    void testResumeJobWithAnswersSendsTheChoicesTheTextsAndTheResponder() {
+        Map<Integer, List<Integer>> choices = Map.of(1, List.of(0), 2, List.of());
+
+        when(jobResumeFacade.resumeJobWithAnswers("token", choices, Map.of(0, "Both"), ANA))
+            .thenReturn(JobResumeOutcome.OK);
+
+        assertThat(remoteJobResumeFacadeClient.resumeJobWithAnswers("token", choices, Map.of(0, "Both"), ANA))
+            .isEqualTo(JobResumeOutcome.OK);
+    }
+
+    @Test
+    void testResumeJobWithChoicesSendsTheChoicesAndTheResponder() {
+        when(jobResumeFacade.resumeJobWithChoices("token", Map.of(0, List.of(1, 2)), ANA))
+            .thenReturn(JobResumeOutcome.OK);
+
+        assertThat(remoteJobResumeFacadeClient.resumeJobWithChoices("token", Map.of(0, List.of(1, 2)), ANA))
+            .isEqualTo(JobResumeOutcome.OK);
     }
 
     @Test

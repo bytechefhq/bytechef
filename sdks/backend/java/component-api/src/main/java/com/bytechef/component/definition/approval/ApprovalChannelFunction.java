@@ -19,6 +19,7 @@ package com.bytechef.component.definition.approval;
 import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.component.definition.Parameters;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -52,6 +53,16 @@ public interface ApprovalChannelFunction {
 
     String PUBLIC_URL = "publicUrl";
 
+    String REQUEST_KIND = "requestKind";
+
+    String REQUEST_KIND_FORM = "FORM";
+
+    String REQUEST_KIND_QUESTION = "QUESTION";
+
+    String RESPONDENTS_RESTRICTED = "respondentsRestricted";
+
+    String RESPONDENT_PLACES = "respondentPlaces";
+
     String RESUME_ID = "resumeId";
 
     String RESUME_URL = "resumeUrl";
@@ -61,6 +72,10 @@ public interface ApprovalChannelFunction {
      * cannot hold the full token. Absent when the platform could not mint one.
      */
     String SHORT_RESUME_ID = "shortResumeId";
+
+    static boolean isAnswerRequest(@Nullable String requestKind) {
+        return REQUEST_KIND_QUESTION.equals(requestKind) || REQUEST_KIND_FORM.equals(requestKind);
+    }
 
     Object apply(
         Parameters inputParameters, Parameters connectionParameters, String formUrl, ClusterElementContext context)
