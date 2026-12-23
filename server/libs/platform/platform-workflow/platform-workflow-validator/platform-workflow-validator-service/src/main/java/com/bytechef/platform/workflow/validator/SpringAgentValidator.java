@@ -58,7 +58,7 @@ class SpringAgentValidator {
                 validateGroup(taskJsonNode, true, groupErrors, groupWarnings);
             }
 
-            validateTools(taskJsonNode, groupErrors, groupWarnings);
+            validateTools(taskJsonNode, true, groupErrors, groupWarnings);
         }
 
         for (String groupError : groupErrors) {
@@ -71,18 +71,30 @@ class SpringAgentValidator {
     }
 
     /**
-     * A Spring Agent can be a tool of an agent, at any depth.
+     * A Spring Agent can be a tool of an agent, at any depth. Its agents can pause the run when the agent that calls it
+     * can.
      */
-    private static void validateTools(JsonNode jsonNode, Set<String> errors, Set<String> warnings) {
+    private static void validateTools(
+        JsonNode jsonNode, boolean suspendable, Set<String> errors, Set<String> warnings) {
+
+        boolean elementsSuspendable = suspendable && !isFirstResultUsed(jsonNode) &&
+            !isClusterElementType(jsonNode, "aiAgentUtils", "taskTool") &&
+            !isClusterElementType(jsonNode, "aiAgent", "aiAgent");
+
         for (JsonNode slotJsonNode : jsonNode.path("clusterElements")) {
             for (JsonNode elementJsonNode : slotJsonNode.isArray() ? slotJsonNode : List.of(slotJsonNode)) {
                 if (isClusterElementType(elementJsonNode, SPRING_AGENT, SPRING_AGENT)) {
-                    validateGroup(elementJsonNode, false, errors, warnings);
+                    validateGroup(elementJsonNode, elementsSuspendable, errors, warnings);
                 }
 
-                validateTools(elementJsonNode, errors, warnings);
+                validateTools(elementJsonNode, elementsSuspendable, errors, warnings);
             }
         }
+    }
+
+    private static boolean isFirstResultUsed(JsonNode jsonNode) {
+        return isClusterElementType(jsonNode, SPRING_AGENT, "parallel") &&
+            "FIRST".equals(getText(jsonNode.path(PARAMETERS), "selection"));
     }
 
     private static void validateGroup(
@@ -108,10 +120,7 @@ class SpringAgentValidator {
             validateGraph(groupJsonNode, agentNames, prefix, errors, warnings);
         }
 
-        boolean firstResultUsed = isClusterElementType(groupJsonNode, SPRING_AGENT, "parallel") &&
-            "FIRST".equals(getText(groupJsonNode.path(PARAMETERS), "selection"));
-
-        boolean agentsSuspendable = suspendable && !firstResultUsed;
+        boolean agentsSuspendable = suspendable && !isFirstResultUsed(groupJsonNode);
 
         for (JsonNode agentJsonNode : agentJsonNodes) {
             if (isClusterElementType(agentJsonNode, SPRING_AGENT, "guardrail")) {
@@ -191,9 +200,9 @@ class SpringAgentValidator {
                 isClusterElementType(toolJsonNode, "approval", "requestApproval")) {
 
                 errors.add(
-                    "[" + getText(toolJsonNode, "name") + "] An agent that is part of a tool, or of a parallel " +
-                        "group that waits for the first result, cannot pause for an approval. Move the agent or let " +
-                        "the group wait for all results.");
+                    "[" + getText(toolJsonNode, "name") + "] An agent cannot pause for an approval when it is part " +
+                        "of a parallel group that waits for the first result, or of a tool of a subagent or of an " +
+                        "AI Agent that is a tool itself. Move the agent or let the group wait for all results.");
             }
         }
     }

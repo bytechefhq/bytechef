@@ -32,6 +32,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.MemberExpressions;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.component.ai.agent.tool.NestedAgentSuspension;
 import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsApprovalToolGate;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
@@ -1008,13 +1009,90 @@ class SpringAgentRunActionTest {
     }
 
     @Test
-    void testAnAgentOfAToolCannotWaitForAnApproval() throws Exception {
+    void testAnAgentOfAToolCannotWaitForAnApprovalWhenTheCallerCannotPause() throws Exception {
         setPayTool();
 
         answer("payer", prompt -> "paid");
 
         assertThatThrownBy(() -> runTool("pay", payer("payer")))
             .hasStackTraceContaining("cannot wait for an approval");
+    }
+
+    @Test
+    void testAnAgentOfAToolOfARaceCannotWaitForAnApproval() throws Exception {
+        setPayTool();
+        setCashierTool(payer("payer"));
+
+        script.put("boss", SpringAgentRunActionTest::callCashiers);
+        script.put("payer", SpringAgentRunActionTest::pay);
+
+        assertThat(run("refund", group("parallel", "race", Map.of("selection", "FIRST"), boss(false)))).asString()
+            .startsWith("boss heard")
+            .contains("cannot wait for an approval");
+        assertThat(suspendReference.get()).isNull();
+        assertThat(payments).isEmpty();
+    }
+
+    @Test
+    void testAnAgentOfAToolWaitsForAnApproval() throws Exception {
+        setPayTool();
+        setCashierTool(agent("reader"), payer("payer"));
+
+        script.put("boss", SpringAgentRunActionTest::callCashiers);
+        answer("reader", prompt -> "bill");
+        script.put("payer", SpringAgentRunActionTest::pay);
+
+        assertThat(run("refund", boss(false))).isNull();
+        assertThat(approvalRequests).containsExactly("payer");
+        assertThat(payments).isEmpty();
+
+        assertThat(resume("refund", Map.of("approved", true), boss(false))).asString()
+            .startsWith("boss heard")
+            .contains("payer got paid payer");
+        assertThat(agentRuns).containsExactly("boss", "reader", "payer", "payer", "boss");
+        assertThat(payments).containsExactly("payer");
+        assertThat(suspendReference.get()).isNull();
+    }
+
+    @Test
+    void testTheCallerOfAToolGoesOnAfterARejection() throws Exception {
+        setPayTool();
+        setCashierTool(payer("payer"));
+
+        script.put("boss", SpringAgentRunActionTest::callCashiers);
+        script.put("payer", SpringAgentRunActionTest::pay);
+
+        run("refund", boss(false));
+
+        assertThat(resume("refund", Map.of("approved", false, "comment", "too much"), boss(false))).asString()
+            .startsWith("boss heard")
+            .contains("too much");
+        assertThat(payments).isEmpty();
+    }
+
+    @Test
+    void testAToolAndItsAgentsAskForTheirApprovalsOneAfterTheOther() throws Exception {
+        setPayTool();
+        setCashierTool(payer("first"), payer("second"));
+
+        script.put("boss", SpringAgentRunActionTest::callCashiers);
+        script.put("first", SpringAgentRunActionTest::pay);
+        script.put("second", SpringAgentRunActionTest::pay);
+
+        assertThat(run("refund", boss(true))).isNull();
+        assertThat(approvalRequests).containsExactly("boss");
+        assertThat(agentRuns).containsExactly("boss");
+
+        assertThat(resume("refund", Map.of("approved", true), boss(true))).isNull();
+        assertThat(resume("refund", Map.of("approved", true), boss(true))).isNull();
+        assertThat(approvalRequests).containsExactly("boss", "first", "second");
+        assertThat(payments).containsExactly("first");
+
+        assertThat(resume("refund", Map.of("approved", true), boss(true))).asString()
+            .startsWith("boss heard")
+            .contains("second got paid second");
+        assertThat(agentRuns).containsExactly("boss", "first", "first", "second", "second", "boss");
+        assertThat(payments).containsExactly("first", "second");
     }
 
     @Test
@@ -1322,6 +1400,71 @@ class SpringAgentRunActionTest {
             .build();
     }
 
+    /**
+     * An agent whose tool is a Spring Agent of its own.
+     */
+    private static Map<String, Object> boss(boolean gated) {
+        Map<String, Object> boss = new HashMap<>(agent("boss"));
+        Map<String, Object> tool = element("testComponent/v1/cashierTool", "cashiers");
+
+        if (gated) {
+            Map<String, Object> approvalToolGate = new HashMap<>(
+                element("aiAgentUtils/v1/approvalToolGate", "approvalToolGate_boss"));
+
+            approvalToolGate.put("clusterElements", Map.of("tools", List.of(tool)));
+
+            tool = approvalToolGate;
+        }
+
+        boss.put("clusterElements", Map.of("tools", List.of(tool)));
+
+        return boss;
+    }
+
+    private static AssistantMessage callCashiers(Prompt prompt) {
+        if (prompt.getInstructions()
+            .getLast() instanceof ToolResponseMessage toolResponseMessage) {
+
+            return new AssistantMessage(
+                "boss heard " + toolResponseMessage.getResponses()
+                    .getFirst()
+                    .responseData());
+        }
+
+        return AssistantMessage.builder()
+            .content("")
+            .toolCalls(
+                List.of(
+                    new AssistantMessage.ToolCall(
+                        "call_" + UUID.randomUUID(), "function", "cashiers", "{\"payer\":\"boss\"}")))
+            .build();
+    }
+
+    @SafeVarargs
+    private void setCashierTool(Map<String, Object>... members) {
+        ToolCallbackProviderFunction toolCallbackProviderFunction = (
+            inputParameters, connectionParameters, context) -> ToolCallbackProvider.from(
+                FunctionToolCallback.builder("cashiers", (Map<?, ?> input) -> {
+                    try {
+                        return callTool("pay", (ActionContext) context, members);
+                    } catch (Exception exception) {
+                        throw new IllegalStateException(exception.getMessage(), exception);
+                    }
+                })
+                    .description("Pays bills")
+                    .inputType(Map.class)
+                    .build());
+
+        when(clusterElementDefinitionService.<ToolCallbackProviderFunction>getClusterElement(
+            anyString(), anyInt(), eq("cashierTool"))).thenReturn(toolCallbackProviderFunction);
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.isToolsProvider()).thenReturn(true);
+        when(clusterElementDefinitionService.getClusterElementDefinition(anyString(), anyInt(), eq("cashierTool")))
+            .thenReturn(clusterElementDefinition);
+    }
+
     private void setPayTool() throws Exception {
         ToolCallback payToolCallback = FunctionToolCallback.builder("pay", (Map<?, ?> input) -> {
             payments.add((String) input.get("payer"));
@@ -1460,6 +1603,13 @@ class SpringAgentRunActionTest {
      */
     @SafeVarargs
     private Object runTool(String text, Map<String, Object>... members) throws Exception {
+        return callTool(text, createActionContext(), members);
+    }
+
+    @SafeVarargs
+    private Object callTool(String text, ActionContext actionContext, Map<String, Object>... members)
+        throws Exception {
+
         Map<String, Object> tool = Map.of(
             "clusterElements",
             Map.of("model", element("testComponent/v1/testModel", "model_1"), "agents", List.of(members)), "name",
@@ -1484,8 +1634,6 @@ class SpringAgentRunActionTest {
             .getElement();
 
         ClusterElementContextAware clusterElementContext = mock(ClusterElementContextAware.class);
-
-        ActionContext actionContext = createActionContext();
 
         when(clusterElementContext.toActionContext("springAgent", 1, "run", null)).thenReturn(actionContext);
 
@@ -1622,7 +1770,11 @@ class SpringAgentRunActionTest {
         ActionContext.Suspend suspend = suspendReference.get();
 
         if (suspend != null) {
-            GatedToolSuspension gatedToolSuspension = GatedToolSuspension.from(suspend.continueParameters())
+            Parameters nestedContinueParameters = NestedAgentSuspension.fetch(suspend.continueParameters());
+
+            GatedToolSuspension gatedToolSuspension = GatedToolSuspension.from(
+                nestedContinueParameters == null
+                    ? suspend.continueParameters() : nestedContinueParameters.toMap())
                 .orElseThrow();
 
             approvalRequests.add((String) JsonUtils.readMap(gatedToolSuspension.toolInput())

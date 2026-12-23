@@ -41,6 +41,7 @@ import com.bytechef.component.ai.agent.tool.AgentToolSuspension;
 import com.bytechef.component.ai.agent.tool.AgentToolSuspensionStorage;
 import com.bytechef.component.ai.agent.tool.ConversationState;
 import com.bytechef.component.ai.agent.tool.DeferredToolCallReplay;
+import com.bytechef.component.ai.agent.tool.NestedAgentSuspension;
 import com.bytechef.component.ai.agent.tool.PendingToolCall;
 import com.bytechef.component.ai.agent.tool.ResumedTurn;
 import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
@@ -50,6 +51,7 @@ import com.bytechef.component.ai.llm.advisor.ContextLoggerAdvisor;
 import com.bytechef.component.ai.llm.advisor.JsonSchemaValidationAdvisor;
 import com.bytechef.component.ai.llm.converter.JsonSchemaStructuredOutputConverter;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
+import com.bytechef.component.ai.llm.tool.AgentToolPause;
 import com.bytechef.component.ai.llm.tool.AttributedToolCallback;
 import com.bytechef.component.ai.llm.tool.ClusterElementCallObservingToolCallback;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
@@ -672,7 +674,7 @@ public abstract class AbstractAiAgentChatAction {
     /**
      * Never fails the resume: a call that cannot be reported is logged and skipped.
      */
-    private static void notifySubflowToolExecutions(
+    private static void notifyResumedToolExecutions(
         AgentToolSuspension agentToolSuspension, Map<String, String> toolResults,
         ToolExecutionListener toolExecutionListener, ActionContext context) {
 
@@ -681,7 +683,7 @@ public abstract class AbstractAiAgentChatAction {
         try {
             toolCallEntries = agentToolSuspension.findPendingToolCallEntries();
         } catch (RuntimeException exception) {
-            context.log(log -> log.warn("Failed to find the resumed sub-workflow tool calls to report", exception));
+            context.log(log -> log.warn("Failed to find the resumed tool calls to report", exception));
 
             return;
         }
@@ -698,7 +700,7 @@ public abstract class AbstractAiAgentChatAction {
             } catch (RuntimeException exception) {
                 context.log(
                     log -> log.warn(
-                        "Failed to report the resumed sub-workflow tool call '{}'", toolCallEntry.id(), exception));
+                        "Failed to report the resumed tool call '{}'", toolCallEntry.id(), exception));
             }
         }
     }
@@ -783,6 +785,14 @@ public abstract class AbstractAiAgentChatAction {
 
         Map<String, ?> resumeData = data.toMap();
 
+        Parameters nestedContinueParameters = NestedAgentSuspension.fetch(continueParameters.toMap());
+
+        if (nestedContinueParameters != null) {
+            return resumeToolCall(
+                agentToolSuspension, nestedContinueParameters, data, connectionParameters, extensions,
+                toolExecutionListener, context);
+        }
+
         Map<String, String> toolResults;
 
         Optional<GatedToolSuspension> gatedToolSuspensionOptional = GatedToolSuspension.from(
@@ -821,7 +831,7 @@ public abstract class AbstractAiAgentChatAction {
         if (toolExecutionListener != null && gatedToolSuspensionOptional.isEmpty() &&
             isSubflowResume(agentToolSuspension, continueParameters, resumeData)) {
 
-            notifySubflowToolExecutions(agentToolSuspension, toolResults, toolExecutionListener, context);
+            notifyResumedToolExecutions(agentToolSuspension, toolResults, toolExecutionListener, context);
         }
 
         List<Message> resumedConversation = agentToolSuspension.resumeConversation(toolResults);
@@ -831,6 +841,91 @@ public abstract class AbstractAiAgentChatAction {
         }
 
         return ResumedTurn.withDeferredToolCalls(resumedConversation);
+    }
+
+    /**
+     * Calls a tool again whose own agent paused the run, so that this agent gets the answer. The result is {@code null}
+     * when it paused the run again.
+     */
+    private @Nullable ResumedTurn resumeToolCall(
+        AgentToolSuspension agentToolSuspension, Parameters nestedContinueParameters, Parameters data,
+        Map<String, ComponentConnection> connectionParameters, Map<String, ?> extensions,
+        @Nullable ToolExecutionListener toolExecutionListener, ActionContext context) {
+
+        PendingToolCall pendingToolCall = agentToolSuspension.single();
+
+        List<ConversationState.ToolCallEntry> toolCallEntries = agentToolSuspension.findPendingToolCallEntries();
+
+        ConversationState.ToolCallEntry toolCallEntry = toolCallEntries.getFirst();
+
+        AgentTool agentTool = findAgentTool(
+            toolCallEntry.name(), ClusterElementMap.of(extensions), connectionParameters, context);
+
+        if (agentTool == null) {
+            throw new IllegalStateException(
+                "The paused tool '" + toolCallEntry.name() + "' is no longer configured on the agent node, so it " +
+                    "cannot go on.");
+        }
+
+        // the gate has let the call pass before it paused the run
+        ToolCallback toolCallback = DelegatingToolCallback.unwrap(agentTool.toolCallback());
+        ToolContext toolContext = new ToolContext(new AiAgentToolContext(context).toMap());
+
+        String toolResult;
+
+        try {
+            toolResult = ClusterElementCallScope.callWith(
+                getSuspendedCallRef(pendingToolCall),
+                () -> AgentToolPause.callResumed(
+                    nestedContinueParameters, data, () -> toolCallback.call(toolCallEntry.arguments(), toolContext)));
+        } catch (RuntimeException exception) {
+            if (ToolSuspension.isToolSuspensionFailure(exception)) {
+                throw exception;
+            }
+
+            throwIfInterrupted(exception, "The agent was stopped while it was running a resumed tool.");
+
+            context.log(log -> log.warn("The resumed tool '{}' failed", toolCallEntry.name(), exception));
+
+            toolResult = Objects.toString(exception.getMessage(), "The tool failed after the run was resumed.");
+        }
+
+        if (context instanceof ActionContextAware actionContextAware &&
+            ToolSuspension.isSuspendedToolResult(toolResult, actionContextAware.getSuspend())) {
+
+            suspendUntilTheApprovedToolResumes(actionContextAware, agentToolSuspension, toolResult, null);
+
+            return null;
+        }
+
+        Map<String, String> toolResults = Map.of(pendingToolCall.toolCallId(), toolResult);
+
+        endSuspendedCall(agentToolSuspension, pendingToolCall, toolResult, null, context);
+
+        if (toolExecutionListener != null) {
+            notifyResumedToolExecutions(agentToolSuspension, toolResults, toolExecutionListener, context);
+        }
+
+        return ResumedTurn.withDeferredToolCalls(agentToolSuspension.resumeConversation(toolResults));
+    }
+
+    private @Nullable AgentTool findAgentTool(
+        String toolName, ClusterElementMap clusterElementMap, Map<String, ComponentConnection> connectionParameters,
+        ActionContext context) {
+
+        for (ClusterElement clusterElement : clusterElementMap.getClusterElements(BaseToolFunction.TOOLS)) {
+            for (ToolCallback toolCallback : clusterElementToolCallbacks.build(
+                clusterElement, connectionParameters, context)) {
+
+                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                if (toolName.equals(toolDefinition.name())) {
+                    return new AgentTool(clusterElement, toolCallback);
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -1014,33 +1109,16 @@ public abstract class AbstractAiAgentChatAction {
 
         ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
 
-        ClusterElement gatedClusterElement = null;
-        ToolCallback gatedToolCallback = null;
+        AgentTool agentTool = findAgentTool(gatedToolName, clusterElementMap, connectionParameters, context);
 
-        for (ClusterElement clusterElement : clusterElementMap.getClusterElements(BaseToolFunction.TOOLS)) {
-            for (ToolCallback toolCallback : clusterElementToolCallbacks.build(
-                clusterElement, connectionParameters, context)) {
-
-                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
-
-                if (gatedToolName.equals(toolDefinition.name())) {
-                    gatedClusterElement = clusterElement;
-                    gatedToolCallback = toolCallback;
-
-                    break;
-                }
-            }
-
-            if (gatedToolCallback != null) {
-                break;
-            }
-        }
-
-        if (gatedClusterElement == null || gatedToolCallback == null) {
+        if (agentTool == null) {
             throw new IllegalStateException(
                 "The approved tool '" + gatedToolName + "' is no longer configured on the agent node; the " +
                     "approval cannot be applied.");
         }
+
+        ClusterElement gatedClusterElement = agentTool.clusterElement();
+        ToolCallback gatedToolCallback = agentTool.toolCallback();
 
         GatedToolCallback gate = findDelegate(gatedToolCallback, GatedToolCallback.class);
         AttributedToolCallback attributedToolCallback = findDelegate(gatedToolCallback, AttributedToolCallback.class);
@@ -1182,7 +1260,7 @@ public abstract class AbstractAiAgentChatAction {
 
     private static void suspendUntilTheApprovedToolResumes(
         ActionContextAware actionContextAware, AgentToolSuspension agentToolSuspension, String approvedToolResult,
-        GateDecision gateDecision) {
+        @Nullable GateDecision gateDecision) {
 
         ActionContext.Suspend suspend = Objects.requireNonNull(actionContextAware.getSuspend());
 
@@ -1192,7 +1270,9 @@ public abstract class AbstractAiAgentChatAction {
             continueParameters,
             recordApprovalOfSuspendedTool(
                 actionContextAware, agentToolSuspension, findSuspendedToolResult(approvedToolResult, suspend),
-                Boolean.TRUE.equals(continueParameters.get(MetadataConstants.SUBFLOW_RESUME)), gateDecision),
+                !NestedAgentSuspension.isNested(continueParameters) &&
+                    Boolean.TRUE.equals(continueParameters.get(MetadataConstants.SUBFLOW_RESUME)),
+                gateDecision),
             actionContextAware);
 
         actionContextAware.suspend(new ActionContext.Suspend(continueParameters, suspend.expiresAt()));
@@ -1210,7 +1290,7 @@ public abstract class AbstractAiAgentChatAction {
 
     private static AgentToolSuspension recordApprovalOfSuspendedTool(
         ActionContextAware actionContextAware, AgentToolSuspension agentToolSuspension,
-        String approvedSuspendedToolResult, boolean subflowSuspend, GateDecision gateDecision) {
+        String approvedSuspendedToolResult, boolean subflowSuspend, @Nullable GateDecision gateDecision) {
 
         PendingToolCall pendingToolCall = agentToolSuspension.single();
 
@@ -1802,5 +1882,8 @@ public abstract class AbstractAiAgentChatAction {
         }
 
         return parentConversationId + ":" + clusterElement.getWorkflowNodeName();
+    }
+
+    private record AgentTool(ClusterElement clusterElement, ToolCallback toolCallback) {
     }
 }

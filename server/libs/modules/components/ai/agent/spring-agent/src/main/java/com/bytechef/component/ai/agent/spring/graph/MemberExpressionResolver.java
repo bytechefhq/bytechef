@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -126,7 +127,12 @@ public class MemberExpressionResolver {
             disabledTaskNames.forEach(disabledTaskName -> namesWithoutOutput.add(String.valueOf(disabledTaskName)));
         }
 
-        context.put(Evaluator.DISABLED_TASK_NAMES, namesWithoutOutput);
+        // what the expression does not use would make the same tool call look like another one after a pause
+        context.keySet()
+            .removeIf(name -> !MemberExpressions.isReferenced(expression, name));
+        namesWithoutOutput.removeIf(name -> !MemberExpressions.isReferenced(expression, name));
+
+        context.put(Evaluator.DISABLED_TASK_NAMES, List.copyOf(new TreeSet<>(namesWithoutOutput)));
 
         boolean toolMemberReferenced = toolMemberNames.stream()
             .anyMatch(name -> MemberExpressions.isReferenced(expression, name));

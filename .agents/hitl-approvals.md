@@ -289,7 +289,13 @@ Tasks inbox section). Load-bearing pieces:
     name), the input and the agents, because a retry has a new task execution id. An agent that failed starts from its
     beginning: it asks for its approvals again and repeats its tool calls. The checkpoint is removed when the run
     succeeds. A child of a dispatcher is found again after a restart by its task path. An agent in a subflow is not.
-  - The agents of a Spring Agent tool cannot pause, because the outer agent waits for the tool in one call.
+  - The agents of a Spring Agent tool pause the agent that called the tool. `NestedAgentSuspension` moves what the inner
+    agent needs one level down in the continue parameters, and what the platform reads (form, reviewer, rule keys) stays
+    on top. On resume `AbstractAiAgentChatAction.resumeToolCall` calls the same tool again without its gate and rules,
+    and `AgentToolPause` hands it the answer. The stored states are kept apart by `ActionContextAware.getToolDepth`.
+    When another outer agent is pausing first, the inner run saves itself in its checkpoint and returns the deferred
+    tool result. A caller that cannot be resumed (subagent, AI Agent as a tool, AI Hub, MCP server) sets no
+    `AgentToolPause`, so a gate inside the tool fails the call.
 - **MCP Client permissions decide per tool.** `McpToolPermissions` (`platform-component`) resolves Allow, Ask first or
   Block for each remote tool of an `mcpClient/v1/mcpTools` element whose `toolFilterType` is `permissions`.
   `McpClientToolsProvider` drops blocked tools and marks the others through their `ToolMetadata`.

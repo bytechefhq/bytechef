@@ -115,16 +115,32 @@ class SpringAgentValidatorTest {
                 "parallel_1", "parallel", "'selection': 'FIRST'",
                 group("sequence_1", "sequence", "", agent("a", gate))));
 
-        assertThat(errors.toString()).startsWith("[gate_1] An agent that is part of a tool, or of a parallel group");
+        assertThat(errors.toString()).startsWith("[gate_1] An agent cannot pause for an approval when");
     }
 
     @Test
-    void testRefusesAnApprovalInASpringAgentThatIsATool() {
+    void testAnApprovalInASpringAgentThatIsAToolNeedsACallerThatCanPause() {
         String gate = "{'name': 'gate_1', 'type': 'aiAgentUtils/v1/approvalToolGate'}";
+        String tool = group("tool_1", "springAgent", "", agent("b", gate));
 
-        validate(agent("a", group("tool_1", "springAgent", "", agent("b", gate))));
+        validate(agent("a", tool));
 
-        assertThat(errors.toString()).startsWith("[gate_1] An agent that is part of a tool");
+        assertThat(errors).isEmpty();
+
+        validate(group("parallel_1", "parallel", "'selection': 'FIRST'", agent("a", tool)));
+
+        assertThat(errors.toString()).startsWith("[gate_1] An agent cannot pause for an approval when");
+
+        errors.setLength(0);
+
+        validate(
+            agent(
+                "a",
+                "{'name': 'task_1', 'type': 'aiAgentUtils/v1/taskTool', 'clusterElements': {'subagent': [{'name': " +
+                    "'subagent_1', 'type': 'aiAgentUtils/v1/subagent', 'clusterElements': {'tools': [" + tool +
+                    "]}}]}}"));
+
+        assertThat(errors.toString()).startsWith("[gate_1] An agent cannot pause for an approval when");
     }
 
     @Test

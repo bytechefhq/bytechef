@@ -81,6 +81,14 @@ public interface ActionContextAware extends ActionContext, JobContextAware {
     }
 
     /**
+     * How many agents called each other as a tool to get here: {@code 0} for a task, {@code 1} for an action that runs
+     * as a tool of that task's agent. Agents of one task use it to keep apart what they store while they are paused.
+     */
+    default int getToolDepth() {
+        return 0;
+    }
+
+    /**
      * Retrieves the suspend state if the action called {@link ActionContext#suspend(Suspend)} during execution.
      *
      * @return the {@link Suspend} instance if the action requested suspension, or {@code null} if no suspension was

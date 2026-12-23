@@ -68,9 +68,11 @@ public final class AgentRunCheckpoint {
     /**
      * Returns {@code null} when the action does not run as a task of a job, so nothing can try it again.
      *
-     * @param input what the results of the members depend on
+     * @param input    what the results of the members depend on
+     * @param toolCall whether another agent calls the members as a tool. It can ask the same again, and must get a new
+     *                 answer.
      */
-    public static @Nullable AgentRunCheckpoint of(ActionContextAware context, Object input) {
+    public static @Nullable AgentRunCheckpoint of(ActionContextAware context, Object input, boolean toolCall) {
         String taskKey = context.getTaskKey();
 
         if (taskKey == null || context.getJobId() == null || (!context.isEditorEnvironment() &&
@@ -83,7 +85,7 @@ public final class AgentRunCheckpoint {
 
         return new AgentRunCheckpoint(
             context, KEY_PREFIX + hash(taskKey + JsonUtils.write(sortedInput)),
-            taskKey.startsWith(ActionContextAware.TASK_PATH_PREFIX));
+            !toolCall && taskKey.startsWith(ActionContextAware.TASK_PATH_PREFIX));
     }
 
     private AgentRunCheckpoint(ActionContextAware context, String key, boolean singleRound) {
@@ -106,7 +108,8 @@ public final class AgentRunCheckpoint {
             }
 
             AgentRunState agentRunState = new AgentRunState(
-                readValue(storedIndex.conversation(), ConversationState.class), Map.of(),
+                readValue(storedIndex.conversation(), ConversationState.class),
+                readValues(storedIndex.deferredConversations(), ConversationState.class),
                 readValues(storedIndex.groupRuns(), GroupRun.class),
                 readValues(storedIndex.memberRuns(), MemberRun.class), null, storedIndex.routes());
 
@@ -159,8 +162,8 @@ public final class AgentRunCheckpoint {
      * Saves what is not saved yet, including what an earlier call failed to save.
      */
     void save(
-        ConversationState conversation, Map<String, GroupRun> groupRuns, Map<String, MemberRun> memberRuns,
-        Map<String, String> routes) {
+        ConversationState conversation, Map<String, ConversationState> deferredConversations,
+        Map<String, GroupRun> groupRuns, Map<String, MemberRun> memberRuns, Map<String, String> routes) {
 
         lock.lock();
 
@@ -170,12 +173,22 @@ public final class AgentRunCheckpoint {
             Index newIndex = new Index(
                 index.conversation()
                     .isEmpty() ? writeValue(conversation, partIds) : index.conversation(),
+                // an agent that waits again has a longer conversation
+                writeValues(deferredConversations, Map.of(), partIds),
                 writeValues(groupRuns, index.groupRuns(), partIds),
                 writeValues(memberRuns, index.memberRuns(), partIds), Map.copyOf(routes));
 
             put(key, JsonUtils.write(newIndex));
 
+            Set<String> unusedPartIds = index.getPartIds();
+
+            unusedPartIds.removeAll(newIndex.getPartIds());
+
             index = newIndex;
+
+            for (String partId : unusedPartIds) {
+                removeKey(getPartKey(partId));
+            }
         } catch (RuntimeException exception) {
             log.warn("The finished agents of the Spring Agent cannot be saved, so a retry may run them again",
                 exception);
@@ -311,13 +324,17 @@ public final class AgentRunCheckpoint {
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record Index(
-        List<String> conversation, Map<String, List<String>> groupRuns, Map<String, List<String>> memberRuns,
-        Map<String, String> routes) {
+        List<String> conversation, Map<String, List<String>> deferredConversations,
+        Map<String, List<String>> groupRuns, Map<String, List<String>> memberRuns, Map<String, String> routes) {
 
-        private static final Index EMPTY = new Index(List.of(), Map.of(), Map.of(), Map.of());
+        private static final Index EMPTY = new Index(List.of(), Map.of(), Map.of(), Map.of(), Map.of());
 
         private Set<String> getPartIds() {
             Set<String> partIds = new HashSet<>(conversation);
+
+            for (List<String> runPartIds : deferredConversations.values()) {
+                partIds.addAll(runPartIds);
+            }
 
             for (List<String> runPartIds : groupRuns.values()) {
                 partIds.addAll(runPartIds);

@@ -77,6 +77,13 @@ public class AgentRunJournal {
         deferredConversations.put(runId, conversationState);
     }
 
+    /**
+     * Saves the agents that have started and wait, because the whole run is given up and starts again later.
+     */
+    public void saveDeferredRuns() {
+        saveCheckpoint();
+    }
+
     public @Nullable ConversationState fetchDeferredConversation(String runId) {
         return deferredConversations.get(runId);
     }
@@ -200,7 +207,7 @@ public class AgentRunJournal {
         ConversationState conversationState = conversation;
 
         if (checkpoint != null && conversationState != null) {
-            checkpoint.save(conversationState, groupRuns, memberRuns, routes);
+            checkpoint.save(conversationState, deferredConversations, groupRuns, memberRuns, routes);
         }
     }
 }

@@ -189,7 +189,9 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
                     describeToolResponses(conversation));
         }
 
-        List<String> requestIds = getPendingSubflowRequestIds(suspend);
+        // the sub-workflows of an agent inside the tool are matched when that agent goes on
+        List<String> requestIds = NestedAgentSuspension.isNested(suspend.continueParameters())
+            ? List.of() : getPendingSubflowRequestIds(suspend);
 
         for (String requestId : requestIds) {
             if (!suspendedToolResults.contains(requestId)) {
