@@ -1830,6 +1830,61 @@ class TestWorkflowExecutorIntTest {
     }
 
     @Test
+    void testStepStartedWhileACalledWorkflowPausesTheRunSendsNoLateEvent() throws InterruptedException {
+        String childWorkflowId = createWorkflow(getApprovalChildWorkflowDefinition("Child workflow", "child"));
+        String workflowId = createWorkflow(
+            getForkJoinWorkflowDefinition(
+                getApprovalTaskDefinition("own"),
+                getBlockTaskDefinition("beforeCall") + ", " + getCallTaskDefinition("call", childWorkflowId)));
+
+        long jobId = startPausableRun(workflowId, new RecordingSseStreamBridge());
+
+        TaskGate taskGate = taskGates.get("beforeCall");
+
+        taskGate.release();
+
+        JobService jobService = getJobService();
+
+        assertThat(waitUntil(() -> !jobService.getChildJobIds(jobId)
+            .isEmpty())).isTrue();
+
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+        CountDownLatch taskStartedLatch = new CountDownLatch(1);
+        CountDownLatch taskStartedReleasedLatch = new CountDownLatch(1);
+        RecordingSseStreamBridge firstResumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        testWorkflowExecutor.resumeAsync(
+            jobId, Map.of("answered", "own"),
+            key -> {
+                getJobSyncExecutor().addTaskStartedListener(
+                    jobId,
+                    event -> {
+                        taskStartedLatch.countDown();
+
+                        awaitLatch(whenCompleteLatch);
+
+                        taskStartedReleasedLatch.countDown();
+                    });
+
+                return payload -> {
+                    if (isEvent("approval_request").test(payload)) {
+                        awaitLatch(taskStartedLatch);
+                    }
+
+                    firstResumeSseStreamBridge.onEvent(payload);
+                };
+            },
+            (key, future) -> {}, key -> whenCompleteLatch.countDown());
+
+        assertThat(taskStartedReleasedLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+        JobDTO jobDTO = resumeToResult(jobId, Map.of("answered", "child"));
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertPaused(firstResumeSseStreamBridge);
+    }
+
+    @Test
     void testWorkflowCalledWhileTheRunIsPausedPausesAfterTheResume() throws InterruptedException {
         String childWorkflowId = createWorkflow(getApprovalChildWorkflowDefinition("Child workflow", "child"));
         String workflowId = createWorkflow(

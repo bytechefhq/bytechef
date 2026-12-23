@@ -1443,7 +1443,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         handles.add(jobSyncExecutor.addJobStatusListener(
             jobId,
             (event) -> {
-                sseStreamBridge.onEvent(
+                jobProgressPublisher.publishEvent(
                     Map.of(
                         "event", "job_status",
                         "payload",
@@ -1455,7 +1455,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         handles.add(
             jobSyncExecutor.addTaskStartedListener(
                 jobId, (event) -> {
-                    sseStreamBridge.onEvent(
+                    jobProgressPublisher.publishEvent(
                         Map.of(
                             "event", "task_started", "payload", getTaskStartedPayload(event.getTaskExecutionId())));
 
@@ -1468,7 +1468,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                     TaskExecution taskExecution = event.getTaskExecution();
 
                     if (!isPausing(jobId, taskExecution)) {
-                        sseStreamBridge.onEvent(
+                        jobProgressPublisher.publishEvent(
                             Map.of("event", "task_completed", "payload", getTaskLifecyclePayload(taskExecution)));
                     }
 
@@ -1482,7 +1482,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 }
 
                 if (event instanceof TaskExecutionErrorEvent taskExecutionErrorEvent) {
-                    sseStreamBridge.onEvent(
+                    jobProgressPublisher.publishEvent(
                         Map.of(
                             "event", "task_failed",
                             "payload", getTaskLifecyclePayload(taskExecutionErrorEvent.getTaskExecution())));
@@ -1496,7 +1496,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         handles.add(
             clusterElementCallRecorder.addListener(
                 jobId, (event) -> {
-                    sseStreamBridge.onEvent(
+                    jobProgressPublisher.publishEvent(
                         Map.of(
                             "event", getClusterElementEventName(event.type()),
                             "payload", getClusterElementCallPayload(event)));
@@ -1666,6 +1666,14 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         public void close() {
             synchronized (lock) {
                 closed = true;
+            }
+        }
+
+        private void publishEvent(Map<String, ?> event) {
+            synchronized (lock) {
+                if (!closed) {
+                    sseStreamBridge.onEvent(event);
+                }
             }
         }
 
