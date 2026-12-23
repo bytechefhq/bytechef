@@ -20,7 +20,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -32,7 +34,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
  *
  * @author Ivica Cardic
  */
-public class CustomOidcUser implements OidcUser {
+public class CustomOidcUser implements OidcUser, UserDetails {
 
     private final Collection<? extends GrantedAuthority> authorities;
     private final String login;
@@ -71,7 +73,17 @@ public class CustomOidcUser implements OidcUser {
     }
 
     @Override
+    public @Nullable String getPassword() {
+        return null;
+    }
+
+    @Override
     public OidcUserInfo getUserInfo() {
         return oidcUser.getUserInfo();
+    }
+
+    @Override
+    public String getUsername() {
+        return login;
     }
 }
