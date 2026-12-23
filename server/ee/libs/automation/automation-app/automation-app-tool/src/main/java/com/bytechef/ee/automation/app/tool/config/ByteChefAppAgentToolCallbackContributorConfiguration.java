@@ -9,11 +9,13 @@ package com.bytechef.ee.automation.app.tool.config;
 
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.ContributedToolCallback;
+import com.bytechef.ai.tool.ToolArgumentCheck;
 import com.bytechef.ee.automation.app.tool.ByteChefAppReadTools;
 import com.bytechef.ee.automation.app.tool.ByteChefAppToolArgumentChecks;
 import com.bytechef.ee.automation.app.tool.ByteChefAppTools;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.beans.factory.ObjectProvider;
@@ -64,13 +66,15 @@ public class ByteChefAppAgentToolCallbackContributorConfiguration {
             List.of(ToolCallbacks.from(byteChefAppReadTools, byteChefAppTools)), PINNED_TOOL_NAMES,
             APPROVAL_REQUIRED_TOOL_NAMES);
 
+        Map<String, ToolArgumentCheck> argumentChecks = ByteChefAppToolArgumentChecks.getArgumentChecks(
+            byteChefAppTools::findPublishProblem);
+
         return contributedToolCallbacks.stream()
             .map(
                 contributedToolCallback -> contributedToolCallback.withApprovalNotExemptible(
                     APPROVAL_REQUIRED_TOOL_NAMES))
             .map(
-                contributedToolCallback -> contributedToolCallback.withArgumentCheck(
-                    ByteChefAppToolArgumentChecks.getArgumentChecks()))
+                contributedToolCallback -> contributedToolCallback.withArgumentCheck(argumentChecks))
             .toList();
     }
 }

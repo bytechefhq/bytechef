@@ -190,7 +190,6 @@ describe('ProjectWithAppsPublishApprovalBody', () => {
     it.each([
         ['another unread key', {...args, unreadKeys: ['app:u5:unread:0']}],
         ['a missing unread key', {...args, unreadKeys: []}],
-        ['no unread keys', {contentKeys: [OUTDATED_KEY], projectId: 3}],
         ['a missing content key', {...args, contentKeys: []}],
         ['a content key too many', {...args, contentKeys: [OUTDATED_KEY, 'app:u9:outdated:1']}],
         ['an unread key among the content keys', {...args, contentKeys: [OUTDATED_KEY, UNREAD_KEY], unreadKeys: []}],

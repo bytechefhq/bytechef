@@ -569,8 +569,10 @@ class ByteChefAppWorkflowDeployer {
         Set<String> neededWorkflowUuids) {
 
         String message =
-            ("Publishing the project needs the approval of the person: %s. Call getProjectPublishReview and " +
-                "publishProjectWithApps with projectId %s, then %s. After that, deploy the workflows again").formatted(
+            ("Publishing the project needs the approval of the person: %s. Call getProjectPublishReview with projectId "
+                +
+                "%s, then publishProjectWithApps with the publishArguments it answers, then %s. After that, deploy " +
+                "the workflows again").formatted(
                     String.join("; ", reasons), project.getId(),
                     toDeploymentCalls(project, null, projectDeployments, neededWorkflowUuids));
 

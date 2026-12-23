@@ -950,7 +950,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         @Nullable String givenWorkflowUuid) {
 
         if (givenWorkflowUuid == null) {
-            throw newPlanException("give the workflowUuid of the workflow built for it");
+            throw newPlanException("give the workflowUuid of the workflow built for it in workflowUuids");
         }
 
         String workflowUuid;

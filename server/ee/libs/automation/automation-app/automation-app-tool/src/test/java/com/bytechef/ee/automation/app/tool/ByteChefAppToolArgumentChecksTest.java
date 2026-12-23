@@ -42,14 +42,16 @@ class ByteChefAppToolArgumentChecksTest {
     void testFindProblemNamesAnIdThatTheToolCannotRead() {
         String largeId = "9".repeat(19);
 
-        assertThat(findProblem("publishProjectWithApps", "{\"projectId\":\"" + largeId + "\"}"))
-            .isEqualTo("projectId must be an id. Call the tool again.");
+        assertThat(findProblem("publishProjectWithApps",
+            "{\"projectId\":\"" + largeId + "\",\"contentKeys\":[],\"unreadKeys\":[]}"))
+                .isEqualTo("projectId must be an id. Call the tool again.");
         assertThat(findProblem("createByteChefApp", "{\"plan\":{\"name\":\"A\",\"projectId\":7.0}}"))
             .isEqualTo("The plan is not valid at projectId. Call the tool again.");
     }
 
     private static @Nullable String findProblem(String tool, String arguments) {
-        Map<String, ToolArgumentCheck> argumentChecks = ByteChefAppToolArgumentChecks.getArgumentChecks();
+        Map<String, ToolArgumentCheck> argumentChecks = ByteChefAppToolArgumentChecks.getArgumentChecks(
+            publishArguments -> null);
 
         ToolArgumentCheck toolArgumentCheck = argumentChecks.get(tool);
 

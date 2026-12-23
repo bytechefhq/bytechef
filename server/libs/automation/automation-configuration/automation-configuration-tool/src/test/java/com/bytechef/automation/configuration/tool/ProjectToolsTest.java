@@ -389,8 +389,8 @@ class ProjectToolsTest {
         assertThatThrownBy(() -> newTools().publishProject(7L, "v1", toolContext))
             .isInstanceOf(ExecutionException.class)
             .hasMessageStartingWith("Nobody has read the accepted source of these apps yet: 'Requests'. ")
-            .hasMessageContaining("getProjectPublishReview")
-            .hasMessageContaining("publishProjectWithApps");
+            .hasMessageContaining(
+                "call getProjectPublishReview and then publishProjectWithApps with the publishArguments it answers");
     }
 
     @Test

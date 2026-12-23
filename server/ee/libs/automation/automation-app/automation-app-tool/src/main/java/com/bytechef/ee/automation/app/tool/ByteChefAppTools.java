@@ -17,6 +17,7 @@ import com.bytechef.automation.configuration.dto.ProjectPublishResultDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
+import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
@@ -43,6 +44,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -86,6 +88,11 @@ public class ByteChefAppTools {
             "this tool again before the person answers.";
     private static final String PLAN_DESCRIPTION = "The whole plan, in the form reviewByteChefAppPlan describes";
     private static final Duration POLL_INTERVAL = Duration.ofSeconds(1);
+    private static final String PUBLISH_KEYS_OUTDATED =
+        "contentKeys and unreadKeys are not those of the current review of project %s. Call getProjectPublishReview " +
+            "for it again, then publishProjectWithApps with the publishArguments it answers.";
+    private static final String PUBLISH_NEXT_STEP =
+        "To publish, call publishProjectWithApps with exactly publishArguments. You may add a description";
     private static final String REBUILT_WORKFLOW_HINT =
         "If a planned workflow was deleted and built again, call updateByteChefAppPlan with the workflowUuid of the " +
             "new workflow at its key, and then deploy without a uuid for it";
@@ -218,9 +225,9 @@ public class ByteChefAppTools {
     @Tool(
         description = "Get the state of each app before its project is published: PUBLISHED, LEFT_OUT " +
             "(never accepted), CHANGED (the last accepted version would be published), SOURCE_UNREAD (no " +
-            "person has read the source) or WORKFLOW_MISSING. An app can be listed more than once. Pass every " +
-            "contentKey and unreadKey to publishProjectWithApps, which shows the person what they confirm.")
-    public List<AppPublishState> getProjectPublishReview(
+            "person has read the source) or WORKFLOW_MISSING. An app can be listed more than once. " +
+            "publishArguments are the arguments of publishProjectWithApps, which shows the person what they confirm.")
+    public ProjectPublishReview getProjectPublishReview(
         @ToolParam(description = "The id of the project") long projectId, ToolContext toolContext) {
 
         long workspaceId = ByteChefAppToolChecks.getDevelopmentWorkspaceId(toolContext);
@@ -230,9 +237,12 @@ public class ByteChefAppTools {
 
             List<AppPublishReviewDTO> appPublishReviews = appPublishReviewFacade.review(projectId);
 
-            return appPublishReviews.stream()
+            List<AppPublishState> appPublishStates = appPublishReviews.stream()
                 .map(ByteChefAppTools::toPublishState)
                 .toList();
+
+            return new ProjectPublishReview(
+                appPublishStates, toPublishArguments(projectId, appPublishReviews), PUBLISH_NEXT_STEP);
         } catch (RuntimeException exception) {
             throw ByteChefAppToolChecks.toFailure(log, "review the apps of the project", exception);
         }
@@ -240,15 +250,15 @@ public class ByteChefAppTools {
 
     @Tool(
         description = "Publish a project that has apps. Call getProjectPublishReview right before it and " +
-            "pass the keys it returned; the person reads the source and approves. Publishing does not move a " +
+            "pass its publishArguments; the person reads the source and approves. Publishing does not move a " +
             "deployment: development says whether Development runs the new version, and nextStep names the " +
             "tool that moves it.")
     public ProjectWithAppsPublishResult publishProjectWithApps(
         @ToolParam(description = "The id of the project") long projectId,
         @ToolParam(
             required = false, description = "The description of the published version") @Nullable String description,
-        @ToolParam(description = "Every contentKey of the review, or an empty list") List<String> contentKeys,
-        @ToolParam(description = "Every unreadKey of the review, or an empty list") List<String> unreadKeys,
+        @ToolParam(description = "The contentKeys of the review, also when empty") List<String> contentKeys,
+        @ToolParam(description = "The unreadKeys of the review, also when empty") List<String> unreadKeys,
         ToolContext toolContext) {
 
         long workspaceId = ByteChefAppToolChecks.getDevelopmentWorkspaceId(toolContext);
@@ -368,6 +378,25 @@ public class ByteChefAppTools {
         return toPlannedAppState(state, CHANGE_NOT_ALLOWED_AFTER_UPDATE, toolContext);
     }
 
+    public @Nullable String findPublishProblem(Map<String, Object> arguments) {
+        long projectId = Objects.requireNonNull(NumberUtils.asLong(arguments.get("projectId")), "projectId");
+
+        PublishArguments publishArguments;
+
+        try {
+            publishArguments = toPublishArguments(projectId, appPublishReviewFacade.review(projectId));
+        } catch (RuntimeException exception) {
+            AbstractException failure = ByteChefAppToolChecks.toFailure(
+                log, "review the apps of the project", exception);
+
+            return failure.getMessage();
+        }
+
+        return hasSameKeys(arguments.get("contentKeys"), publishArguments.contentKeys()) &&
+            hasSameKeys(arguments.get("unreadKeys"), publishArguments.unreadKeys())
+                ? null : PUBLISH_KEYS_OUTDATED.formatted(projectId);
+    }
+
     private void checkProject(long workspaceId, long projectId) {
         Long projectWorkspaceId;
 
@@ -385,6 +414,11 @@ public class ByteChefAppTools {
             throw ByteChefAppToolChecks.newRefusal(
                 "Project %s not found in the current workspace".formatted(projectId));
         }
+    }
+
+    private static boolean hasSameKeys(@Nullable Object keys, List<String> reviewKeys) {
+        return keys instanceof List<?> givenKeys && Set.copyOf(givenKeys)
+            .equals(Set.copyOf(reviewKeys));
     }
 
     private static AppPreviewErrors newMissingReport() {
@@ -427,8 +461,8 @@ public class ByteChefAppTools {
             return rollbackCall;
         }
 
-        return "%s, then toggleProjectDeployment with projectDeploymentId %s and enabled true".formatted(
-            rollbackCall, projectDeployment.id());
+        return ("%s, then, unless it has no workflows, toggleProjectDeployment with projectDeploymentId %s and " +
+            "enabled true").formatted(rollbackCall, projectDeployment.id());
     }
 
     private PlannedAppState toPlannedAppState(
@@ -487,8 +521,9 @@ public class ByteChefAppTools {
             return new ProjectWithAppsPublishResult(
                 projectId, publishedVersion, Development.NOT_DEPLOYED,
                 ("Development does not run the project. Call createProjectDeployment with projectId %s, " +
-                    "projectVersion %s and environment DEVELOPMENT, then toggleProjectDeployment with the " +
-                    "projectDeploymentId it answers and enabled true").formatted(projectId, publishedVersion));
+                    "projectVersion %s and environment DEVELOPMENT, then, unless its workflows are empty, " +
+                    "toggleProjectDeployment with the projectDeploymentId it answers and enabled true")
+                        .formatted(projectId, publishedVersion));
         }
 
         String deploymentCalls = projectDeployments.stream()
@@ -505,13 +540,22 @@ public class ByteChefAppTools {
             "Development still has an older version. To move it forward, call " + deploymentCalls);
     }
 
-    private static AppPublishState toPublishState(AppPublishReviewDTO appPublishReview) {
-        String key = appPublishReview.contentKey();
-        boolean unread = appPublishReview.state() == State.SOURCE_UNREAD;
+    private static List<String> getPublishKeys(List<AppPublishReviewDTO> appPublishReviews, boolean unread) {
+        return appPublishReviews.stream()
+            .filter(appPublishReview -> unread == (appPublishReview.state() == State.SOURCE_UNREAD))
+            .map(AppPublishReviewDTO::contentKey)
+            .filter(Objects::nonNull)
+            .toList();
+    }
 
+    private static PublishArguments toPublishArguments(long projectId, List<AppPublishReviewDTO> appPublishReviews) {
+        return new PublishArguments(
+            projectId, getPublishKeys(appPublishReviews, false), getPublishKeys(appPublishReviews, true));
+    }
+
+    private static AppPublishState toPublishState(AppPublishReviewDTO appPublishReview) {
         return new AppPublishState(
-            appPublishReview.appId(), appPublishReview.name(), appPublishReview.state(), appPublishReview.details(),
-            unread ? null : key, unread ? key : null);
+            appPublishReview.appId(), appPublishReview.name(), appPublishReview.state(), appPublishReview.details());
     }
 
     private Optional<ByteChefAppPreviewReportDTO> waitForReport(long appId, String sourceSha256) {
@@ -562,15 +606,30 @@ public class ByteChefAppTools {
     }
 
     public record AppPublishState(
-        long appId, String name, State state, @Nullable String details, @Nullable String contentKey,
-        @Nullable String unreadKey) {
+        long appId, String name, State state, @Nullable String details) {
     }
 
     public record PlannedAppState(
         @JsonUnwrapped ByteChefAppBuilderStateDTO state, boolean changeAllowed, @Nullable String nextStep) {
     }
 
+    public record ProjectPublishReview(
+        List<AppPublishState> apps, PublishArguments publishArguments, String nextStep) {
+
+        public ProjectPublishReview {
+            apps = List.copyOf(apps);
+        }
+    }
+
     public record ProjectWithAppsPublishResult(
         long projectId, int publishedVersion, Development development, @Nullable String nextStep) {
+    }
+
+    public record PublishArguments(long projectId, List<String> contentKeys, List<String> unreadKeys) {
+
+        public PublishArguments {
+            contentKeys = List.copyOf(contentKeys);
+            unreadKeys = List.copyOf(unreadKeys);
+        }
     }
 }

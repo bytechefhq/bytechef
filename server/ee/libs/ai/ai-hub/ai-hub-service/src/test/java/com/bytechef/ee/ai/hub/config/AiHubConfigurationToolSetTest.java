@@ -46,8 +46,9 @@ class AiHubConfigurationToolSetTest {
 
     private static final Pattern CAMEL_CASE_NAME_PATTERN = Pattern.compile("(?<![\\w/])[a-z]+[A-Z][A-Za-z0-9]*");
     private static final Set<String> APP_ANSWER_AND_ARGUMENT_NAMES = Set.of(
-        "additionalProperties", "inputSchema", "nextStep", "outputSchema", "pendingWorkflowKeys", "sourceSha256",
-        "textFromApp");
+        "additionalProperties", "appId", "expectedPlanSha256", "inputSchema", "nextStep", "outputSchema",
+        "pendingWorkflowKeys", "projectId", "publishArguments", "sourceSha256", "textFromApp", "workflowUuid",
+        "workflowUuids");
 
     @Test
     void testAskPinsOnlyItsCoreTools() throws AGUIException {
@@ -254,10 +255,11 @@ class AiHubConfigurationToolSetTest {
         String appsPrompt = StringUtils.normalizeSpace(getAppsPrompt("prompt_ai_hub_build.txt"));
 
         assertThat(StringUtils.substringAfter(appsPrompt, "1. New app")).containsSubsequence(
-            "reviewByteChefAppPlan", "createByteChefApp", "Existing app: getByteChefApp first", "updateByteChefAppPlan",
-            "2. ", "createProjectWorkflow", "buildWorkflow", "3. deployByteChefAppWorkflows",
-            "4. buildByteChefAppUi", "5. openByteChefAppTab", "getByteChefAppPreviewErrors",
-            "6. ", "getProjectPublishReview", "publishProjectWithApps", "nextStep");
+            "reviewByteChefAppPlan", "createByteChefApp", "Existing app: getByteChefApp first",
+            "updateByteChefAppPlan({appId, plan, expectedPlanSha256})", "2. ", "createProjectWorkflow",
+            "buildWorkflow", "3. deployByteChefAppWorkflows({appId, workflowUuids})", "4. buildByteChefAppUi",
+            "5. openByteChefAppTab", "getByteChefAppPreviewErrors({appId, sourceSha256})", "6. ",
+            "getProjectPublishReview({projectId})", "publishProjectWithApps", "publishArguments", "nextStep");
     }
 
     @Test

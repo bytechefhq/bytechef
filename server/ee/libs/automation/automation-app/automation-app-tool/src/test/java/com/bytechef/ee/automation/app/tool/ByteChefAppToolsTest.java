@@ -57,7 +57,9 @@ import com.bytechef.ee.automation.app.tool.ByteChefAppTools.AppPreviewErrors.Sta
 import com.bytechef.ee.automation.app.tool.ByteChefAppTools.AppPublishState;
 import com.bytechef.ee.automation.app.tool.ByteChefAppTools.Development;
 import com.bytechef.ee.automation.app.tool.ByteChefAppTools.PlannedAppState;
+import com.bytechef.ee.automation.app.tool.ByteChefAppTools.ProjectPublishReview;
 import com.bytechef.ee.automation.app.tool.ByteChefAppTools.ProjectWithAppsPublishResult;
+import com.bytechef.ee.automation.app.tool.ByteChefAppTools.PublishArguments;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.ExecutionException;
@@ -89,6 +91,7 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.DefaultToolExecutionExceptionProcessor;
 import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.security.access.AccessDeniedException;
+import tools.jackson.core.type.TypeReference;
 
 /**
  * @version ee
@@ -881,16 +884,73 @@ class ByteChefAppToolsTest {
     }
 
     @Test
-    void testProjectPublishReviewNamesTheArgumentOfEachKey() {
+    void testProjectPublishReviewHoldsTheArgumentsOfThePublish() {
         when(appPublishReviewFacade.review(PROJECT_ID)).thenReturn(
             List.of(
                 newReview(State.PUBLISHED, null), newReview(State.CHANGED, "content-key"),
                 newReview(State.SOURCE_UNREAD, "unread-key")));
 
-        assertThat(byteChefAppTools.getProjectPublishReview(PROJECT_ID, newToolContext())).containsExactly(
-            new AppPublishState(APP_ID, "Requests", State.PUBLISHED, "details", null, null),
-            new AppPublishState(APP_ID, "Requests", State.CHANGED, "details", "content-key", null),
-            new AppPublishState(APP_ID, "Requests", State.SOURCE_UNREAD, "details", null, "unread-key"));
+        ProjectPublishReview projectPublishReview = byteChefAppTools.getProjectPublishReview(
+            PROJECT_ID, newToolContext());
+
+        assertThat(projectPublishReview.apps()).containsExactly(
+            new AppPublishState(APP_ID, "Requests", State.PUBLISHED, "details"),
+            new AppPublishState(APP_ID, "Requests", State.CHANGED, "details"),
+            new AppPublishState(APP_ID, "Requests", State.SOURCE_UNREAD, "details"));
+        assertThat(projectPublishReview.publishArguments()).isEqualTo(
+            new PublishArguments(PROJECT_ID, List.of("content-key"), List.of("unread-key")));
+        assertThat(projectPublishReview.nextStep()).contains("publishProjectWithApps with exactly publishArguments");
+    }
+
+    @Test
+    void testPublishArgumentsOfTheReviewHaveNoProblem() {
+        when(appPublishReviewFacade.review(PROJECT_ID)).thenReturn(
+            List.of(
+                newReview(State.PUBLISHED, null), newReview(State.CHANGED, "content-key"),
+                newReview(State.SOURCE_UNREAD, "unread-key")));
+
+        ProjectPublishReview projectPublishReview = byteChefAppTools.getProjectPublishReview(
+            PROJECT_ID, newToolContext());
+
+        Map<String, Object> arguments = JsonUtils.read(
+            JsonUtils.write(projectPublishReview.publishArguments()), new TypeReference<>() {});
+
+        assertThat(byteChefAppTools.findPublishProblem(arguments)).isNull();
+        assertThat(
+            byteChefAppTools.findPublishProblem(
+                Map.of(
+                    "projectId", String.valueOf(PROJECT_ID), "contentKeys", List.of("content-key", "content-key"),
+                    "unreadKeys", List.of("unread-key")))).isNull();
+    }
+
+    @Test
+    void testPublishKeysThatAreNotThoseOfTheReviewAreAnswered() {
+        when(appPublishReviewFacade.review(PROJECT_ID)).thenReturn(
+            List.of(newReview(State.CHANGED, "content-key"), newReview(State.SOURCE_UNREAD, "unread-key")));
+
+        List<Map<String, Object>> argumentMaps = List.of(
+            Map.of("projectId", PROJECT_ID, "contentKeys", List.of(), "unreadKeys", List.of()),
+            Map.of("projectId", PROJECT_ID, "contentKeys", List.of("content-key"), "unreadKeys", List.of("older")),
+            Map.of("projectId", PROJECT_ID, "contentKeys", List.of("unread-key"), "unreadKeys", List.of("content-key")),
+            Map.of(
+                "projectId", PROJECT_ID, "contentKeys", List.of("content-key"), "unreadKeys",
+                List.of("unread-key", "other")));
+
+        assertThat(argumentMaps).allSatisfy(
+            arguments -> assertThat(byteChefAppTools.findPublishProblem(arguments)).isEqualTo(
+                "contentKeys and unreadKeys are not those of the current review of project 7. Call " +
+                    "getProjectPublishReview for it again, then publishProjectWithApps with the publishArguments it " +
+                    "answers."));
+    }
+
+    @Test
+    void testPublishOfAProjectThatCannotBeReviewedIsAnswered() {
+        when(appPublishReviewFacade.review(PROJECT_ID)).thenThrow(new AccessDeniedException("Access Denied"));
+
+        assertThat(
+            byteChefAppTools.findPublishProblem(
+                Map.of("projectId", PROJECT_ID, "contentKeys", List.of(), "unreadKeys", List.of())))
+                    .isNotBlank();
     }
 
     @Test
@@ -935,8 +995,8 @@ class ByteChefAppToolsTest {
 
         assertThat(publishResult.nextStep())
             .contains(
-                "rollbackProjectDeployment with projectDeploymentId 11 and projectVersion 4, then " +
-                    "toggleProjectDeployment with projectDeploymentId 11 and enabled true")
+                "rollbackProjectDeployment with projectDeploymentId 11 and projectVersion 4, then, unless it has no " +
+                    "workflows, toggleProjectDeployment with projectDeploymentId 11 and enabled true")
             .contains("rollbackProjectDeployment with projectDeploymentId 12 and projectVersion 4")
             .doesNotContain("toggleProjectDeployment with projectDeploymentId 12");
     }
@@ -952,7 +1012,9 @@ class ByteChefAppToolsTest {
         assertThat(publishResult.development()).isEqualTo(Development.NOT_DEPLOYED);
         assertThat(publishResult.nextStep())
             .contains("createProjectDeployment with projectId 7, projectVersion 1 and environment DEVELOPMENT")
-            .contains("then toggleProjectDeployment with the projectDeploymentId it answers and enabled true");
+            .contains(
+                "then, unless its workflows are empty, toggleProjectDeployment with the projectDeploymentId it " +
+                    "answers and enabled true");
     }
 
     @Test
@@ -978,6 +1040,22 @@ class ByteChefAppToolsTest {
             () -> byteChefAppTools.publishProjectWithApps(
                 PROJECT_ID, null, List.of(), List.of("stale-key"), newToolContext()))
                     .hasMessage("Nobody has read the source");
+    }
+
+    @Test
+    void testAnIdWithAFractionOfZeroIsTheSameProjectForTheCheckAndTheTool() {
+        when(appPublishReviewFacade.review(PROJECT_ID)).thenReturn(
+            List.of(newReview(State.SOURCE_UNREAD, "unread-key")));
+        givenPublishedVersion(1);
+        givenDevelopmentDeployments();
+
+        String arguments = "{\"projectId\":7.0,\"contentKeys\":[],\"unreadKeys\":[\"unread-key\"]}";
+
+        assertThat(byteChefAppTools.findPublishProblem(JsonUtils.read(arguments, new TypeReference<>() {}))).isNull();
+
+        ToolCallback toolCallback = getToolCallback("publishProjectWithApps");
+
+        assertThat(toolCallback.call(arguments, newToolContext())).contains("\"projectId\":7,");
     }
 
     @Test

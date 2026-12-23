@@ -33,6 +33,9 @@ public final class ByteChefAppToolArgumentChecks {
     private static final Pattern ID_PATTERN = Pattern.compile("[0-9]{1,19}");
     private static final double MAX_SAFE_INTEGER = 9007199254740991d;
     private static final String PLAN_ARGUMENT = "plan";
+    private static final String PUBLISH_KEYS_MISSING =
+        "publishProjectWithApps needs contentKeys and unreadKeys. getProjectPublishReview answers both, and either " +
+            "may be []. Call the tool again in this form: {\"projectId\": 1, \"contentKeys\": [], \"unreadKeys\": [\"key\"]}";
     private static final Pattern VISIBLE_TEXT_PATTERN = Pattern.compile(
         "[^\\t\\n\\x0B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]");
 
@@ -90,17 +93,15 @@ public final class ByteChefAppToolArgumentChecks {
     private static final Rule UPDATE_ARGUMENTS = object(
         new Field("appId", ID), new Field(PLAN_ARGUMENT, PLAN), new Field("expectedPlanSha256", TEXT));
 
-    private static final Map<String, ToolArgumentCheck> ARGUMENT_CHECKS = Map.of(
-        "createByteChefApp", arguments -> findPlanProblem(CREATE_ARGUMENTS, arguments),
-        "publishProjectWithApps", arguments -> findProblem(PUBLISH_ARGUMENTS, arguments),
-        "requestByteChefAppChange", arguments -> findProblem(REQUEST_CHANGE_ARGUMENTS, arguments),
-        "updateByteChefAppPlan", arguments -> findPlanProblem(UPDATE_ARGUMENTS, arguments));
-
     private ByteChefAppToolArgumentChecks() {
     }
 
-    public static Map<String, ToolArgumentCheck> getArgumentChecks() {
-        return ARGUMENT_CHECKS;
+    public static Map<String, ToolArgumentCheck> getArgumentChecks(ToolArgumentCheck publishReviewCheck) {
+        return Map.of(
+            "createByteChefApp", arguments -> findPlanProblem(CREATE_ARGUMENTS, arguments),
+            "publishProjectWithApps", arguments -> findPublishProblem(arguments, publishReviewCheck),
+            "requestByteChefAppChange", arguments -> findProblem(REQUEST_CHANGE_ARGUMENTS, arguments),
+            "updateByteChefAppPlan", arguments -> findPlanProblem(UPDATE_ARGUMENTS, arguments));
     }
 
     @SuppressWarnings("unchecked")
@@ -124,6 +125,18 @@ public final class ByteChefAppToolArgumentChecks {
         Problem problem = rule.findProblem("", arguments);
 
         return problem == null ? null : problem.toMessage() + CALL_AGAIN;
+    }
+
+    private static @Nullable String findPublishProblem(
+        Map<String, Object> arguments, ToolArgumentCheck publishReviewCheck) {
+
+        if (arguments.get("contentKeys") == null || arguments.get("unreadKeys") == null) {
+            return PUBLISH_KEYS_MISSING;
+        }
+
+        String problem = findProblem(PUBLISH_ARGUMENTS, arguments);
+
+        return problem == null ? publishReviewCheck.findProblem(arguments) : problem;
     }
 
     private static boolean isId(@Nullable Object value) {
