@@ -716,9 +716,9 @@ accepting a draft**).
 - `getDraftDiff` takes the accepted text from the stored copy. It runs without a transaction, because a failed read would
   roll back the whole query. `acceptedSourceAvailable` is false when the copy cannot be read.
 - `getRunnableDraft`, served by `GET /api/automation/internal/bytechef-app-instances/{id}/source` as JSON with
-  `no-store`, hashes and returns the same read. A missing scope, an unknown instance and another hosting target answer the
-  same 403 as the call endpoint; outside Development, without an acceptance or after an edit it is 409
-  `SOURCE_NOT_ACCEPTED`.
+  `no-store`, hashes and returns the same read. A missing scope and another hosting target answer the same 403 as the call
+  endpoint. An unknown instance, or one in a project the person cannot see, is 404 `APP_INSTANCE_NOT_FOUND`. Outside
+  Development, without an acceptance or after an edit it is 409 `SOURCE_NOT_ACCEPTED`.
 - `AssetFilePublicLinkGuard` (asset file API, CE) is asked by `AssetFileFacadeImpl.enablePublicLink`, the only place that
   creates a link token. `ByteChefAppSourcePublicLinkGuard` refuses the draft of an app. The guard, `setDraft` and the
   deletion listener take the same lock per file (`AppService.lockSourceAssetFile`: an advisory lock on PostgreSQL, the row of
